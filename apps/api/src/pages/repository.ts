@@ -21,6 +21,7 @@ import { auditPage, type PageActor } from "./audit";
 import {
   checkParent,
   isStale,
+  PAGE_SNIPPET_SOURCE_LENGTH,
   PAGE_VERSION_COALESCE_WINDOW_MINUTES,
   type ParentRefusal,
   purgeDeadline,
@@ -86,7 +87,7 @@ export async function listPages(scope: Scope, deletedOnly = false) {
       projectId: projectPageTable.projectId,
       parentId: projectPageTable.parentId,
       title: projectPageTable.title,
-      bodyText: projectPageTable.bodyText,
+      bodyText: sql<string>`left(${projectPageTable.bodyText}, ${PAGE_SNIPPET_SOURCE_LENGTH})`,
       version: projectPageTable.version,
       updatedBy: projectPageTable.updatedBy,
       createdAt: projectPageTable.createdAt,
