@@ -4,6 +4,7 @@ import {
   isStale,
   MAX_PAGE_TREE_DEPTH,
   PAGE_RESTORE_WINDOW_DAYS,
+  PAGE_SNIPPET_SOURCE_LENGTH,
   PAGE_VERSION_COALESCE_WINDOW_MINUTES,
   purgeDeadline,
   shouldCoalesceVersion,
@@ -77,6 +78,14 @@ describe("snippetOf and purgeDeadline", () => {
     const long = snippetOf("x".repeat(500));
     expect(long.length).toBe(160);
     expect(long.endsWith("…")).toBe(true);
+  });
+
+  it("builds the same snippet from the bounded prefix list and search read", () => {
+    const body = `${"word \n\n ".repeat(2000)}tail`;
+    expect(PAGE_SNIPPET_SOURCE_LENGTH).toBeLessThan(body.length);
+    expect(snippetOf(body.slice(0, PAGE_SNIPPET_SOURCE_LENGTH))).toBe(
+      snippetOf(body),
+    );
   });
 
   it("opens the restore window for the contract's days", () => {

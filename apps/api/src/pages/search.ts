@@ -3,7 +3,7 @@ import db from "../database";
 import { projectTable } from "../database/schema";
 import { projectPageTable } from "../database/schema-p5-pages";
 import { escapeLikePattern } from "../search/like-pattern";
-import { snippetOf } from "./logic";
+import { PAGE_SNIPPET_SOURCE_LENGTH, snippetOf } from "./logic";
 
 /**
  * PG-6: pages as their own canonical-search entity type. The caller passes the projects they
@@ -34,7 +34,7 @@ export async function searchProjectPages(params: {
     .select({
       id: projectPageTable.id,
       title: projectPageTable.title,
-      bodyText: projectPageTable.bodyText,
+      bodyText: sql<string>`left(${projectPageTable.bodyText}, ${PAGE_SNIPPET_SOURCE_LENGTH})`,
       projectId: projectPageTable.projectId,
       projectName: projectTable.name,
       projectSlug: projectTable.slug,

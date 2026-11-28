@@ -8,6 +8,12 @@ export const MAX_PAGE_TREE_DEPTH = 8;
 /** Soft-deleted pages are retained this long (PG-7 restore window) before they become purgeable. */
 export const PAGE_RESTORE_WINDOW_DAYS = 30;
 export const PAGE_SNIPPET_LENGTH = 160;
+/**
+ * List and search read only this many leading characters of `body_text` to build a snippet, not the
+ * whole body. shortcut: a body that opens with over ~2,400 characters of whitespace gets a shorter
+ * snippet than the full text would; raise the factor if that ever shows up.
+ */
+export const PAGE_SNIPPET_SOURCE_LENGTH = PAGE_SNIPPET_LENGTH * 16;
 
 export type TreeNode = { id: string; parentId: string | null };
 
