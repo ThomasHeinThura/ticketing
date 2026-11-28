@@ -43,12 +43,7 @@ export async function assertMayAssignRole(
   if (!membership.ok) {
     throw new RoleRankError("You cannot assign roles in this workspace");
   }
-  const rankOf = async (key: string): Promise<number> => {
-    if (key === "owner") return BUILT_IN_ROLES.owner.rank;
-    const row = await findWorkspaceRoleByKey(executor, input.workspaceId, key);
-    // An unknown role is refused earlier by the caller; fail closed to the highest rank.
-    return row ? row.rank : Number.POSITIVE_INFINITY;
-  };
+  const rankOf = (key: string) => roleRank(executor, input.workspaceId, key);
   const actorRank = await rankOf(membership.role);
   if ((await rankOf(input.targetRoleKey)) > actorRank) {
     throw new RoleRankError(
@@ -78,6 +73,60 @@ export async function assertMayAssignRole(
     throw new RoleRankError(
       "You cannot change the role of someone ranked above you",
     );
+  }
+}
+
+/** A role's rank; `owner` is compiled, an unknown role fails closed to the highest rank. */
+async function roleRank(
+  executor: Executor,
+  workspaceId: string,
+  key: string,
+): Promise<number> {
+  if (key === "owner") return BUILT_IN_ROLES.owner.rank;
+  const row = await findWorkspaceRoleByKey(executor, workspaceId, key);
+  return row ? row.rank : Number.POSITIVE_INFINITY;
+}
+
+/**
+ * Removing a member is a membership write too: nobody may remove someone who outranks them
+ * (equal rank is allowed, as for assignment). Same rank source as `assertMayAssignRole`.
+ */
+export async function assertMayRemoveMember(
+  executor: Executor,
+  input: {
+    workspaceId: string;
+    actorUserId: string;
+    targetRoleKeys: readonly string[];
+  },
+): Promise<void> {
+  const membership = await resolveMembershipRole(
+    executor,
+    input.workspaceId,
+    input.actorUserId,
+  );
+  if (!membership.ok) {
+    throw new RoleRankError("You cannot remove members in this workspace");
+  }
+  // Unlike a target, an actor whose role cannot be resolved holds no rank: refuse.
+  const actorRank =
+    membership.role === "owner"
+      ? BUILT_IN_ROLES.owner.rank
+      : (
+          await findWorkspaceRoleByKey(
+            executor,
+            input.workspaceId,
+            membership.role,
+          )
+        )?.rank;
+  if (actorRank === undefined) {
+    throw new RoleRankError("You cannot remove members in this workspace");
+  }
+  for (const key of new Set(input.targetRoleKeys)) {
+    if ((await roleRank(executor, input.workspaceId, key)) > actorRank) {
+      throw new RoleRankError(
+        "You cannot remove someone ranked above your own role",
+      );
+    }
   }
 }
 
