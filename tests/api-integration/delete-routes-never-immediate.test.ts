@@ -431,6 +431,13 @@ describe("API integration: non-OpenAPI better-auth deletion routes are inventori
       if (route.path === "/two-factor/disable")
         expect(response.status, route.path).toBe(403);
     }
+    // A session-only caller must not read the TOTP secret (it would defeat TOTP step-up).
+    const totpUri = await app.request("/api/auth/two-factor/get-totp-uri", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    });
+    expect(totpUri.status).toBe(403);
     expect(await counts()).toEqual(before);
   });
 });
