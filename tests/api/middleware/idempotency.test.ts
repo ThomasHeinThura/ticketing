@@ -1,12 +1,15 @@
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
+import { HTTPException } from "hono/http-exception";
 import { beforeEach, describe, expect, it } from "vitest";
 import { IMPORT_SOURCE_BODY_LIMIT_BYTES } from "../../../apps/api/src/imports/engine/body-limit";
 import {
   createMemoryIdempotencyStore,
   IDEMPOTENCY_RESPONSE_TTL_MS,
+  type IdempotencyStore,
   idempotencyKeyMiddleware,
   idempotencyRequestHash,
 } from "../../../apps/api/src/middleware/idempotency";
+import { installStrictPolicyRegistration } from "../../../apps/api/src/permissions/strict-route-registration";
 
 type Vars = { userId: string; apiKey?: { id: string } };
 
@@ -95,6 +98,81 @@ describe("Idempotency-Key middleware for 202 pending-action requests", () => {
     expect(second.headers.get("idempotent-replayed")).toBe("true");
     expect(first.headers.get("idempotent-replayed")).toBeNull();
     expect(calls).toBe(1);
+  });
+
+  it("never stores read-style POSTs, so a repeat runs the handler and its reach checks again", async () => {
+    const r = new Hono<{ Variables: Vars }>();
+    r.use("*", async (c, next) => {
+      c.set("userId", "user-1");
+      await next();
+    });
+    r.post(
+      "/api/reports/custom/preview",
+      idempotencyKeyMiddleware({ store }),
+      async (c) => {
+        calls += 1;
+        return c.json({ rows: calls }, 200);
+      },
+    );
+    const init = {
+      method: "POST",
+      headers: {
+        "Idempotency-Key": "preview-1",
+        "content-type": "application/json",
+      },
+      body: "{}",
+    };
+    const first = await r.request("/api/reports/custom/preview", init);
+    const second = await r.request("/api/reports/custom/preview", init);
+    expect(first.status).toBe(200);
+    expect(second.headers.get("idempotent-replayed")).toBeNull();
+    expect(calls).toBe(2);
+    expect(store.size()).toBe(0);
+  });
+
+  it("never replays an excluded read, even a response stored before the rule", async () => {
+    const EXCLUDED_READS = [
+      "/api/reports/custom/items",
+      "/api/views/v1/run",
+      "/api/instance/audit/export",
+      "/api/reports/custom/export",
+      "/api/reports/sla/export",
+      "/api/dashboards/d1/widgets/w1/export",
+      "/api/imports/i1/reconciliation",
+      "/api/imports/i1/dry-run",
+      "/api/workflows/w1/versions/2/publish?dryRun=true",
+    ];
+    const stale: IdempotencyStore = {
+      reserve: async () => ({
+        kind: "replay",
+        status: 200,
+        body: '{"rows":"stale"}',
+      }),
+      complete: async () => undefined,
+      release: async () => undefined,
+    };
+    const r = new Hono<{ Variables: Vars }>();
+    r.use("*", async (c, next) => {
+      c.set("userId", "user-1");
+      await next();
+    });
+    for (const path of EXCLUDED_READS)
+      r.post(
+        new URL(path, "http://test").pathname,
+        idempotencyKeyMiddleware({ store: stale }),
+        (c) => c.json({ rows: "fresh" }, 200),
+      );
+    for (const path of EXCLUDED_READS) {
+      const res = await r.request(path, {
+        method: "POST",
+        headers: {
+          "Idempotency-Key": "k-1",
+          "content-type": "application/json",
+        },
+        body: "{}",
+      });
+      expect(await res.json(), path).toEqual({ rows: "fresh" });
+    }
   });
 
   it("rejects the same key reused for a different request with 422", async () => {
@@ -357,6 +435,42 @@ describe("Idempotency-Key body cap on routes that take a large body", () => {
     expect(await first.json()).toEqual({ bytes: 1024 });
     expect(second.headers.get("idempotent-replayed")).toBe("true");
     expect(t.runs()).toBe(1);
+  });
+
+  it("replays a deferred response only after the route's authorization passed", async () => {
+    const guarded = installStrictPolicyRegistration(
+      new Hono<{ Variables: Vars }>(),
+      // Stand-in for enforceRegisteredPolicy: refuses, else lets the terminal step continue.
+      async (c: unknown, next) => {
+        if ((c as Context).req.header("x-revoked"))
+          throw new HTTPException(403);
+        return next();
+      },
+    );
+    guarded.use("*", async (c, next) => {
+      c.set("userId", "user-1");
+      await next();
+    });
+    guarded.use("*", idempotencyKeyMiddleware({ store, deferReplay: true }));
+    let runs = 0;
+    guarded.post("/api/reports/custom", async (c) => {
+      runs += 1;
+      return c.json({ rows: runs });
+    });
+    const send = (headers: Record<string, string> = {}) =>
+      guarded.request("/api/reports/custom", {
+        method: "POST",
+        headers: { "Idempotency-Key": "k-1", ...headers },
+        body: "{}",
+      });
+    expect((await send()).status).toBe(200);
+    const replay = await send();
+    expect(replay.headers.get("idempotent-replayed")).toBe("true");
+    expect(await replay.json()).toEqual({ rows: 1 });
+    const denied = await send({ "x-revoked": "1" });
+    expect(denied.status).toBe(403);
+    expect(denied.headers.get("idempotent-replayed")).toBeNull();
+    expect(runs).toBe(1);
   });
 
   it("does not cap any other route (unchanged behaviour)", async () => {

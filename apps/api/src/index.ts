@@ -2194,6 +2194,7 @@ export function createApp(
 
   const deleteIdempotency = idempotencyKeyMiddleware({
     store: createPostgresIdempotencyStore(),
+    deferReplay: true,
   });
   const authGuard = async (c: Context<ApiVariables>, next: Next) => {
     // No prefix exemptions. kaneo exempted /api/mcp, /api/.well-known/ and
