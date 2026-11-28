@@ -1,5 +1,6 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import acceptInvitation from "@/fetchers/invitation/accept-invitation";
+import { workspacesOptions } from "@/hooks/queries/workspace/use-get-workspaces";
 
 type AcceptInvitationRequest = {
   invitationId: string;
@@ -13,10 +14,14 @@ type AcceptInvitationRequest = {
 // feed `authClient.organization.setActive({ organizationId })` now read
 // `data.invitation.workspaceId` instead.
 function useAcceptInvitation() {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ invitationId }: AcceptInvitationRequest) => {
       return acceptInvitation(invitationId);
     },
+    // The joined workspace is not in the cached list yet; without this it stays unresolved.
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: workspacesOptions().queryKey }),
   });
 }
 
