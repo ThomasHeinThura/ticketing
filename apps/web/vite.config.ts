@@ -238,8 +238,8 @@ function preloadWorkRouteForDirectVisits(): Plugin {
             "These modules can paint on the work route but use a namespace that loads after first paint:\n" +
               deferredUsers
                 .map(
-                  ({ file, namespace }) =>
-                    `  ${path.relative(__dirname, file)} -> ${namespace}`,
+                  ({ file, namespace, key }) =>
+                    `  ${path.relative(__dirname, file)} -> ${key ?? namespace}`,
                 )
                 .join("\n"),
           );
@@ -257,8 +257,8 @@ function preloadWorkRouteForDirectVisits(): Plugin {
             "These modules render on the work route or shell outside a namespace boundary but read a deferred namespace:\n" +
               ungatedReads
                 .map(
-                  ({ file, namespace }) =>
-                    `  ${path.relative(__dirname, file)} -> ${namespace}`,
+                  ({ file, namespace, key }) =>
+                    `  ${path.relative(__dirname, file)} -> ${key ?? namespace}`,
                 )
                 .join("\n"),
           );

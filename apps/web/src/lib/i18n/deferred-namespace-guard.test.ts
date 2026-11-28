@@ -74,9 +74,52 @@ describe("findDeferredNamespaceUsers", () => {
     expect(
       findDeferredNamespaceUsers(modules, KNOWN, {
         slim,
-        allowed: { "components/panel.tsx": ["settings"] },
+        allowed: { "components/panel.tsx": { settings: ["a.b"] } },
       }),
     ).toEqual([{ file: "/src/components/panel.tsx", namespace: "tasks" }]);
+  });
+
+  it("flags another key of an allowlisted namespace in the same file", () => {
+    const allowed = { "components/panel.tsx": { settings: ["a.b"] } };
+    const file = "/src/components/panel.tsx";
+    for (const [source, key] of [
+      ['t("settings:a.b"); t("settings:a.c");', "settings:a.c"],
+      ['t("settings:a.b"); t(`settings:a.$' + "{kind}`);", "settings:a.*"],
+      [
+        'const { t } = useTranslation("settings"); t("a.b"); t("x.y");',
+        "settings:x.y",
+      ],
+      ['t("settings:a.b"); t("settings:a.b-c");', "settings:a.b-c"],
+      [
+        'useTranslation("settings"); useTranslation("common"); t("a.b"); t("x.y");',
+        "settings:x.y",
+      ],
+      [
+        'const { t } = useTranslation("settings"); t("a.b"); t("a.b-c");',
+        "settings:a.b-c",
+      ],
+    ]) {
+      expect(
+        findDeferredNamespaceUsers(new Map([[file, source]]), KNOWN, {
+          slim,
+          allowed,
+        }),
+        source,
+      ).toEqual([{ file, namespace: "settings", key }]);
+    }
+  });
+
+  it("accepts exactly the listed keys, including template holes", () => {
+    const file = "/src/components/panel.tsx";
+    const source =
+      'const { t } = useTranslation("settings"); t("a.b"); t(`k.$' +
+      '{kind}`); t("common:x.y");';
+    expect(
+      findDeferredNamespaceUsers(new Map([[file, source]]), KNOWN, {
+        slim,
+        allowed: { "components/panel.tsx": { settings: ["a.b", "k.*"] } },
+      }),
+    ).toEqual([]);
   });
 });
 
