@@ -110,14 +110,22 @@ export async function lockResetUser(
   return verification.value;
 }
 
-/** A separate keyed namespace in the existing anonymous ingress counter. */
+/**
+ * One address budget (3 per hour) in a keyed namespace of the existing anonymous ingress counter.
+ * Each email-sending flow has its own `purpose`, so one flow cannot spend another's budget; the
+ * default keeps the password-reset keys unchanged.
+ */
 export async function consumeResetAddressLimit(
   email: string,
   secret: string,
+  purpose:
+    | "password-reset-address"
+    | "magic-link-address"
+    | "email-otp-address" = "password-reset-address",
 ): Promise<boolean> {
   const { sql } = await import("drizzle-orm");
   const key = createHmac("sha256", secret)
-    .update("password-reset-address\0")
+    .update(`${purpose}\0`)
     .update(email.trim().toLowerCase())
     .digest("hex");
   const table = schema.requestRateLimitCounterTable;
