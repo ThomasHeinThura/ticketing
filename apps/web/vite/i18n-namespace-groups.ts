@@ -50,10 +50,47 @@ export function referencedNamespaces(
   return found;
 }
 
+const KEY_BODY = String.raw`(?:[\w.-]|\$\{[^}]*\})+`;
+
 /**
- * First-paint modules (path -> source) that refer to a namespace outside the first-paint group
+ * The keys (without the `ns:` prefix) a source file reads from `namespace`: explicit prefixed literals plus
+ * bare `t("key")` calls when the file binds exactly one namespace with `useTranslation("ns")`.
+ * A template hole becomes `*` (`"bulk.kind.*"`).
+ * shortcut: a key built outside a string literal (`t(variable)`) or a read through `{ ns }`
+ * alone is not seen, so the allowlist pins literal reads only; upgrade with an AST pass.
+ */
+export function referencedKeys(source: string, namespace: string): Set<string> {
+  const keys = new Set<string>();
+  const add = (key: string) => keys.add(key.replace(/\$\{[^}]*\}/g, "*"));
+  for (const match of source.matchAll(
+    new RegExp(`["'\`]${namespace}:(${KEY_BODY})`, "g"),
+  ))
+    add(match[1]);
+  const bound = new Set<string>();
+  for (const match of source.matchAll(
+    /useTranslation\(\s*["']([A-Za-z]+)["']/g,
+  ))
+    bound.add(match[1]);
+  if (bound.size === 1 && bound.has(namespace))
+    for (const match of source.matchAll(
+      new RegExp(`\\bt\\(\\s*["'\`](${KEY_BODY})["'\`]`, "g"),
+    ))
+      add(match[1]);
+  return keys;
+}
+
+export type DeferredNamespaceViolation = {
+  file: string;
+  namespace: string;
+  /** Set when the namespace is allowed for the file but this exact key is not. */
+  key?: string;
+};
+
+/**
+ * First-paint modules (path -> source) that read a namespace outside the first-paint group
  * and are not on the reviewed allowlist. Each entry is a screen that could paint raw keys
- * before the deferred group lands.
+ * before the deferred group lands. An allowlist entry lists, per namespace, the exact keys the
+ * file may read; any other key of the same namespace is a violation.
  */
 export function findDeferredNamespaceUsers(
   modules: ReadonlyMap<string, string>,
@@ -63,18 +100,26 @@ export function findDeferredNamespaceUsers(
     allowed = DEFERRED_NAMESPACE_ALLOWLIST,
   }: {
     slim?: readonly string[];
-    allowed?: Readonly<Record<string, readonly string[]>>;
+    allowed?: Readonly<
+      Record<string, Readonly<Record<string, readonly string[]>>>
+    >;
   } = {},
 ) {
-  const violations: { file: string; namespace: string }[] = [];
+  const violations: DeferredNamespaceViolation[] = [];
   for (const [file, source] of modules) {
+    const entry =
+      Object.entries(allowed).find(([suffix]) => file.endsWith(suffix))?.[1] ??
+      {};
     for (const namespace of referencedNamespaces(source, known)) {
       if (slim.includes(namespace)) continue;
-      const entry = Object.entries(allowed).find(([suffix]) =>
-        file.endsWith(suffix),
-      );
-      if (entry?.[1].includes(namespace)) continue;
-      violations.push({ file, namespace });
+      const keys = entry[namespace];
+      if (!keys) {
+        violations.push({ file, namespace });
+        continue;
+      }
+      for (const key of referencedKeys(source, namespace))
+        if (!keys.includes(key))
+          violations.push({ file, namespace, key: `${namespace}:${key}` });
     }
   }
   return violations;

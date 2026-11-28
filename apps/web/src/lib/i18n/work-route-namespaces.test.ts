@@ -6,6 +6,7 @@ import {
   splitI18nNamespaces,
 } from "../../../vite/i18n-namespace-groups";
 import {
+  DEFERRED_NAMESPACE_ALLOWLIST,
   WORK_LIST_PATH_PATTERN,
   WORK_ROUTE_BOUNDARY_FREE_MODULES,
   WORK_ROUTE_I18N_NAMESPACES,
@@ -121,5 +122,30 @@ describe("work route namespace groups", () => {
     expect(
       findDeferredNamespaceUsers(regression, known).map((v) => v.namespace),
     ).toEqual(["tasksExtra", "tasksExtra"]);
+  });
+
+  it("pins the allowlist to exact keys: current code passes, a new key in the same file fails", () => {
+    const srcDir = path.resolve(__dirname, "../..");
+    const known = Object.keys(
+      JSON.parse(readFileSync(path.join(i18nDir, "en-US.json"), "utf8")),
+    );
+    const entries = Object.entries(DEFERRED_NAMESPACE_ALLOWLIST);
+    const modules = new Map(
+      entries.map(([suffix]) => {
+        const file = path.join(srcDir, suffix);
+        return [file, readFileSync(file, "utf8")] as const;
+      }),
+    );
+    expect(findDeferredNamespaceUsers(modules, known)).toEqual([]);
+    for (const [suffix, keys] of entries) {
+      const file = path.join(srcDir, suffix);
+      const namespace = Object.keys(keys)[0];
+      const extra = new Map([
+        [file, `${modules.get(file)}\nt("${namespace}:unlisted.newKey");`],
+      ]);
+      expect(findDeferredNamespaceUsers(extra, known), suffix).toEqual([
+        { file, namespace, key: `${namespace}:unlisted.newKey` },
+      ]);
+    }
   });
 });

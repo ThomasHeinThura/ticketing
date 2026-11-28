@@ -85,32 +85,72 @@ export const WORK_ROUTE_GATED_SURFACES = [
 ] as const;
 
 /**
- * Modules that are part of the work route's first-paint chunks and still refer to a deferred
- * namespace, with the namespaces they may refer to. The build fails for any other module (see
- * `findDeferredNamespaceUsers`), so adding a deferred-namespace string to a first-paint screen
- * is a deliberate decision: either move the namespace into the first-paint group, or add the
- * module here with the reason it cannot paint before the deferred group lands.
+ * Modules that are part of the work route's first-paint chunks and still read a deferred
+ * namespace, with the exact keys they may read per namespace (a template hole is `*`; bare
+ * `t("key")` calls count under the file's one `useTranslation("ns")`). Keys are stored without
+ * the `ns:` prefix so this file never reads as a deferred-namespace user itself. The build fails for any
+ * other module or any other key (see `findDeferredNamespaceUsers`), so a new deferred read in
+ * a first-paint screen is a deliberate decision: either move the namespace into the first-paint
+ * group, or add the key here with the reason it cannot paint before the deferred group lands.
  */
 export const DEFERRED_NAMESPACE_ALLOWLIST: Readonly<
-  Record<string, readonly string[]>
+  Record<string, Readonly<Record<string, readonly string[]>>>
 > = {
   // Renders nothing until `useTranslation(..).ready` reports the namespace loaded, and only
   // after an impersonation status request resolves, so it can never paint raw keys.
-  "/components/god-mode/impersonation-banner.tsx": ["instanceUsers"],
+  "/components/god-mode/impersonation-banner.tsx": {
+    instanceUsers: [
+      "dynamic.impersonation.banner",
+      "dynamic.impersonation.countdown",
+      "dynamic.impersonation.exit",
+    ],
+  },
   // The bulk cycle/module/estimate actions are part of the bulk toolbar, which appears only after
   // the user selects work items, long after the deferred group has landed.
-  "/components/agile/bulk-agile-actions.tsx": ["agile"],
-  "/components/agile/bulk-agile-dialog.tsx": ["agile"],
+  "/components/agile/bulk-agile-actions.tsx": {
+    agile: ["bulk.action"],
+  },
+  "/components/agile/bulk-agile-dialog.tsx": {
+    agile: [
+      "common.close",
+      "common.cancel",
+      "bulk.title",
+      "bulk.description",
+      "bulk.outcome.added",
+      "bulk.outcome.already.*",
+      "bulk.outcome.moved.*",
+      "bulk.outcome.refused",
+      "bulk.kindLabel",
+      "bulk.kind.*",
+      "bulk.none.*",
+      "bulk.targetLabel.*",
+      "bulk.cycleNote",
+      "bulk.failed",
+      "bulk.confirm",
+    ],
+  },
   // A post-action toast after a failed drag-reorder, with a `common` error string as its fallback.
-  "/components/nav-projects-sortable.tsx": ["workspace"],
+  "/components/nav-projects-sortable.tsx": {
+    workspace: ["projects.reorderError"],
+  },
   // The two reads are the toasts after the user confirms inside the approval, which sits behind
   // its own namespace boundary in this module.
-  "/components/pending-action/pending-action-approval-dialog.tsx": [
-    "pendingActions",
-  ],
+  "/components/pending-action/pending-action-approval-dialog.tsx": {
+    pendingActions: ["dialog.executed", "dialog.cancelled"],
+  },
   // The shell imports only `isForbiddenError`; the `settings` strings are in the access-denied
   // components, which render on settings routes (gated by the root route).
-  "/components/settings/settings-access.tsx": ["settings"],
-  // The keys are the fallback message of a failed holiday import, which the user triggers.
-  "/fetchers/service-calendar.ts": ["serviceCalendars"],
+  "/components/settings/settings-access.tsx": {
+    settings: [
+      "accessDenied.title",
+      "accessDenied.description",
+      "accessDenied.checking",
+      "accessDenied.loadErrorTitle",
+      "accessDenied.loadErrorDescription",
+    ],
+  },
+  // The key is the fallback message of a failed holiday import, which the user triggers.
+  "/fetchers/service-calendar.ts": {
+    serviceCalendars: ["clientErrors.importHolidays"],
+  },
 };
