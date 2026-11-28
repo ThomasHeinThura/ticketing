@@ -1295,7 +1295,8 @@ function createAuth(
 
         if (
           ctx.path === "/two-factor/disable" ||
-          ctx.path === "/two-factor/generate-backup-codes"
+          ctx.path === "/two-factor/generate-backup-codes" ||
+          ctx.path === "/two-factor/get-totp-uri"
         ) {
           throw new APIError("FORBIDDEN", {
             message:
