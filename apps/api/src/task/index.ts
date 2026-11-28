@@ -24,6 +24,7 @@ import { normalizeApiServerUrl } from "../utils/openapi-spec";
 import { requirePublicAppOrigin } from "../utils/request-origin";
 import { requireWorkspacePermission } from "../utils/require-workspace-permission";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
+import { authoriseMoveTarget } from "../work-item/controllers/move-work-item";
 import {
   lockProjectAndAssertLiveForTaskNumberForIdentity,
   lockTaskAndAssertProjectLiveForIdentity,
@@ -175,8 +176,10 @@ const moveTaskRoute = createRoute({
       moveTaskResultSchema,
     ),
     400: errorResponse("Invalid body"),
-    403: errorResponse("Missing work_item:update permission"),
-    404: errorResponse("Task or destination project not found"),
+    403: errorResponse(
+      "Missing work_item:update on the task, or work_item:create / work_item:update on the destination project",
+    ),
+    404: errorResponse("Task or destination project not found or out of reach"),
   },
 });
 
@@ -829,6 +832,21 @@ const task = apiRouter<BaseVariables & { workspaceId: string }>()
       destinationProjectId,
       destinationStatus,
       currentUserId,
+      authoriseDestination: async (workspaceId) => {
+        try {
+          await authoriseMoveTarget(
+            c,
+            currentUserId,
+            workspaceId,
+            destinationProjectId,
+          );
+        } catch (error) {
+          // Keep this route's historic body so a hidden project reads like a missing one.
+          if (error instanceof HTTPException && error.status === 404)
+            throw new HTTPException(404, { message: "Project not found" });
+          throw error;
+        }
+      },
     });
 
     return c.json(result, 200);
