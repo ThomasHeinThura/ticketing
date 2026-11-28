@@ -11,6 +11,7 @@ import {
   distinctOwnerUserCount,
   workspaceMemberRoles,
 } from "../../utils/workspace-member-roles";
+import { assertMayRemoveMember } from "../role-assignment-guard";
 import { syncWorkspaceAdminReach } from "../workspace-admin-reach";
 import {
   LastOwnerCannotLeaveError,
@@ -31,6 +32,10 @@ import { WORKSPACE_MEMBERSHIP_LOCK_NAMESPACE } from "./workspace-membership-lock
  * dedicated leave route exists for the ordinary case, but nothing stops an
  * owner calling DELETE on their own membership instead, and the invariant
  * must hold either way.
+ *
+ * `actorUserId` is the acting member: they may not remove someone who outranks them
+ * (`assertMayRemoveMember`). Omitted for the instance-admin path and for internal callers
+ * without an actor; self-removal skips the guard.
  *
  * The caller's OWN authority to remove (whether they hold `member:delete`)
  * is checked by `requireWorkspacePermission`/`requireWorkspaceRoleAuthority`
@@ -56,6 +61,7 @@ import { WORKSPACE_MEMBERSHIP_LOCK_NAMESPACE } from "./workspace-membership-lock
 async function removeWorkspaceMember(
   workspaceId: string,
   userId: string,
+  actorUserId?: string,
 ): Promise<{ userId: string }> {
   return withWorkspaceDeletionAccessLifecycle(workspaceId, async (tx) => {
     await tx.execute(
@@ -76,6 +82,15 @@ async function removeWorkspaceMember(
       if ((await distinctOwnerUserCount(tx, workspaceId)) <= 1) {
         throw new LastOwnerCannotLeaveError();
       }
+    }
+
+    // After the last-owner invariant, so a racing owner still gets that answer.
+    if (actorUserId !== undefined && actorUserId !== userId) {
+      await assertMayRemoveMember(tx, {
+        workspaceId,
+        actorUserId,
+        targetRoleKeys: targetRoles,
+      });
     }
 
     const authorityBefore = await captureWorkspaceServiceKeyAuthority(

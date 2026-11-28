@@ -26,7 +26,10 @@ import {
   transferWorkspaceOwnershipNative,
   updateWorkspaceMemberRoleNative,
 } from "./helpers/workspace-membership-write-http";
-import { createWorkspaceNative } from "./helpers/workspace-write-http";
+import {
+  createWorkspaceNative,
+  grantInstanceAdminForTest,
+} from "./helpers/workspace-write-http";
 
 async function createWorkspace(
   app: ReturnType<typeof createApp>["app"],
@@ -320,6 +323,90 @@ describe("S5 remove member (DELETE /api/workspace/{id}/members/{userId})", () =>
       .from(schema.sessionTable)
       .where(eq(schema.sessionTable.userId, member.user.id));
     expect(sessionAfter?.activeOrganizationId).toBeNull();
+  });
+
+  // Rank guard: removing is a membership write like add/update, so nobody removes someone who
+  // outranks them. The last-owner rule is covered in workspace-membership-writes-negative.test.ts.
+  it("a manager cannot remove an admin (rank_guard) and the admin stays", async () => {
+    const { app } = createApp();
+    const owner = await signUpUser(app);
+    const workspaceId = await createWorkspace(app, owner.cookie, "Rank Remove");
+    const manager = await signUpUser(app);
+    await db.insert(schema.workspaceUserTable).values({
+      workspaceId,
+      userId: manager.user.id,
+      role: "manager",
+      joinedAt: new Date(),
+    });
+    const admin = await inviteAndAcceptAsNewMemberNative(
+      app,
+      owner.cookie,
+      workspaceId,
+      "admin",
+    );
+
+    const removed = await removeWorkspaceMemberNative(
+      app,
+      manager.cookie,
+      workspaceId,
+      admin.user.id,
+    );
+    expect(removed.status).toBe(403);
+    expect(((await removed.json()) as { error?: string }).error).toBe(
+      "rank_guard",
+    );
+    expect(await membershipRole(workspaceId, admin.user.id)).toBe("admin");
+  });
+
+  it("an instance admin holding only manager in the workspace cannot remove an admin", async () => {
+    const { app } = createApp();
+    const owner = await signUpUser(app);
+    const workspaceId = await createWorkspace(app, owner.cookie, "IA Rank");
+    const manager = await signUpUser(app);
+    await db.insert(schema.workspaceUserTable).values({
+      workspaceId,
+      userId: manager.user.id,
+      role: "manager",
+      joinedAt: new Date(),
+    });
+    await grantInstanceAdminForTest(manager.user.id);
+    const admin = await inviteAndAcceptAsNewMemberNative(
+      app,
+      owner.cookie,
+      workspaceId,
+      "admin",
+    );
+
+    const removed = await removeWorkspaceMemberNative(
+      app,
+      manager.cookie,
+      workspaceId,
+      admin.user.id,
+    );
+    expect(removed.status).toBe(403);
+    expect(await membershipRole(workspaceId, admin.user.id)).toBe("admin");
+  });
+
+  it("an owner can remove a co-owner", async () => {
+    const { app } = createApp();
+    const owner = await signUpUser(app);
+    const workspaceId = await createWorkspace(app, owner.cookie, "Co Owner");
+    const coOwner = await signUpUser(app);
+    await db.insert(schema.workspaceUserTable).values({
+      workspaceId,
+      userId: coOwner.user.id,
+      role: "owner",
+      joinedAt: new Date(),
+    });
+
+    const removed = await removeWorkspaceMemberNative(
+      app,
+      owner.cookie,
+      workspaceId,
+      coOwner.user.id,
+    );
+    expect(removed.status).toBe(200);
+    expect(await membershipRole(workspaceId, coOwner.user.id)).toBeUndefined();
   });
 });
 

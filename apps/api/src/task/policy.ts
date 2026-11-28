@@ -158,7 +158,9 @@ export const taskPolicies = {
 
   // Move a task to another project (optionally into a named column;
   // `controllers/move-task.ts`). Addresses the SOURCE task by id; runtime gate is
-  // `requireWorkspacePermission({ work_item: ["update"] })`. The controller separately loads both
+  // `requireWorkspacePermission({ work_item: ["update"] })`. The destination project additionally
+  // needs reach plus `work_item:create` and `work_item:update` (`authoriseMoveTarget`, shared with
+  // `POST /api/v2/work-items/{key}/move`; 403 reachable-but-not-capable, 404 unreachable). The controller separately loads both
   // the source and destination project rows and 400s unless they share one workspace
   // (`sourceProject.workspaceId !== destinationProject.workspaceId`), so scope stays bound to
   // the addressed task's own (source) workspace — a caller cannot use the destination-project
