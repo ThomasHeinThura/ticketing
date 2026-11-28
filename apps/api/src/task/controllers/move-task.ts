@@ -92,6 +92,7 @@ async function moveTask({
   destinationStatus,
   currentUserId,
   apiKeyId,
+  authoriseDestination,
 }: {
   identity: ResolvedIdentity;
   taskId: string;
@@ -99,6 +100,8 @@ async function moveTask({
   destinationStatus?: string;
   currentUserId: string;
   apiKeyId?: string | null;
+  /** Reach plus work_item:create/update on the destination (403/404); runs once it is a live project. */
+  authoriseDestination: (workspaceId: string) => Promise<unknown>;
 }) {
   // #290 S4 sweep: `destinationProjectId` is a body field, not covered by
   // `workspaceAccess.fromTask()` (which only guards `taskId`) -- a NUL byte here
@@ -149,6 +152,7 @@ async function moveTask({
       await assertProjectStillLive(tx, lockedTask.projectId, "Task not found");
       throw new HTTPException(404, { message: "Project not found" });
     }
+    await authoriseDestination(sourcePreflight.workspaceId);
 
     // Keep the shared project lock order, but select the source error only after
     // both rows have been checked under locks.
