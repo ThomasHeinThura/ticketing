@@ -69,8 +69,14 @@ const READ_ONLY_POST_ROUTES: readonly RegExp[] = [
   /^\/api\/automations\/[^/]+\/dry-run$/,
 ];
 
-export function isReadOnlyPostRoute(pathname: string): boolean {
-  return READ_ONLY_POST_ROUTES.some((pattern) => pattern.test(pathname));
+export function isReadOnlyPostRoute(pathname: string, search = ""): boolean {
+  if (READ_ONLY_POST_ROUTES.some((pattern) => pattern.test(pathname)))
+    return true;
+  // A publish dry run is a reach-checked preview; a real publish keeps its replay.
+  return (
+    /^\/api\/workflows\/[^/]+\/versions\/[^/]+\/publish$/.test(pathname) &&
+    new URLSearchParams(search).get("dryRun") === "true"
+  );
 }
 
 /**
@@ -275,7 +281,9 @@ export function idempotencyKeyMiddleware(
     if (!KEY_PATTERN.test(key))
       throw new HTTPException(400, { message: "idempotency_key_invalid" });
     // Before the store: an excluded read never replays, even a response stored earlier.
-    if (isReadOnlyPostRoute(new URL(c.req.url).pathname)) return next();
+    const requestUrl = new URL(c.req.url);
+    if (isReadOnlyPostRoute(requestUrl.pathname, requestUrl.search))
+      return next();
     const actor = idempotencyActor(c);
     // The app-wide auth guard runs first; with no caller there is nothing to scope a key to.
     if (!actor) return next();
@@ -336,7 +344,7 @@ export function idempotencyKeyMiddleware(
       response.status < 200 ||
       response.status > 299 ||
       isSecretBearingRoute(url.pathname) ||
-      isReadOnlyPostRoute(url.pathname) ||
+      isReadOnlyPostRoute(url.pathname, url.search) ||
       !contentType.toLowerCase().startsWith("application/json")
     ) {
       await release();

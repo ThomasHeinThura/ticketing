@@ -140,6 +140,7 @@ describe("Idempotency-Key middleware for 202 pending-action requests", () => {
       "/api/dashboards/d1/widgets/w1/export",
       "/api/imports/i1/reconciliation",
       "/api/imports/i1/dry-run",
+      "/api/workflows/w1/versions/2/publish?dryRun=true",
     ];
     const stale: IdempotencyStore = {
       reserve: async () => ({
@@ -156,8 +157,10 @@ describe("Idempotency-Key middleware for 202 pending-action requests", () => {
       await next();
     });
     for (const path of EXCLUDED_READS)
-      r.post(path, idempotencyKeyMiddleware({ store: stale }), (c) =>
-        c.json({ rows: "fresh" }, 200),
+      r.post(
+        new URL(path, "http://test").pathname,
+        idempotencyKeyMiddleware({ store: stale }),
+        (c) => c.json({ rows: "fresh" }, 200),
       );
     for (const path of EXCLUDED_READS) {
       const res = await r.request(path, {
