@@ -35502,7 +35502,7 @@
             }
           },
           "403": {
-            "description": "An API key or impersonation session (session_required), no workspace access, or missing member:delete permission",
+            "description": "An API key or impersonation session (session_required), no workspace access, missing member:delete permission, or the target outranks the caller (rank_guard)",
             "content": {
               "text/plain": {
                 "schema": {

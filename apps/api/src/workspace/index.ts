@@ -477,7 +477,7 @@ const removeWorkspaceMemberRoute = createRoute({
     401: errorResponse("No credential at all"),
     400: errorResponse("Cannot remove the workspace's only owner"),
     403: errorResponse(
-      "An API key or impersonation session (session_required), no workspace access, or missing member:delete permission",
+      "An API key or impersonation session (session_required), no workspace access, missing member:delete permission, or the target outranks the caller (rank_guard)",
     ),
     404: errorResponse("The target is not a member of this workspace"),
   },
@@ -1233,6 +1233,8 @@ const workspace = apiRouter<BaseVariables & { workspaceId: string }>()
       const removed = await removeWorkspaceMemberCtrl(
         c.get("workspaceId"),
         c.req.valid("param").userId,
+        // Instance admins too: instance reach is not workspace rank (retained constraint).
+        c.get("userId"),
       );
       void invalidateNativeAuthorization({
         userId: c.req.valid("param").userId,
@@ -1240,6 +1242,7 @@ const workspace = apiRouter<BaseVariables & { workspaceId: string }>()
       });
       return c.json(removed, 200);
     } catch (error) {
+      if (error instanceof RoleRankError) return roleErrorToHttp(error);
       if (error instanceof MemberNotFoundError) {
         throw new HTTPException(404, { message: error.message });
       }
