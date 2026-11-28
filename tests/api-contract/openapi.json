@@ -16780,7 +16780,7 @@
             "description": "Missing or invalid credentials"
           },
           "403": {
-            "description": "Missing work_item:update permission",
+            "description": "Missing work_item:update on the task, or work_item:create / work_item:update on the destination project",
             "content": {
               "text/plain": {
                 "schema": {
@@ -16790,7 +16790,7 @@
             }
           },
           "404": {
-            "description": "Task or destination project not found",
+            "description": "Task or destination project not found or out of reach",
             "content": {
               "text/plain": {
                 "schema": {
