@@ -14,7 +14,7 @@ vi.mock("@/hooks/use-native-work-item-realtime", () => ({
 
 import { useScheduleProject } from "./use-schedule-project";
 
-async function intervalFor(status: string) {
+async function intervalFor(status: string, error: unknown = null) {
   realtime.status = status;
   fetcher.mockResolvedValue({ id: "project-1" });
   const client = new QueryClient();
@@ -30,7 +30,7 @@ async function intervalFor(status: string) {
     refetchInterval?: unknown;
   };
   const interval = options.refetchInterval as (q: unknown) => unknown;
-  return interval({ state: { error: null } });
+  return interval({ state: { error } });
 }
 
 beforeEach(() => fetcher.mockReset());
@@ -41,4 +41,8 @@ it("stops polling while realtime is connected", async () => {
 
 it("keeps the 30 s poll as the fallback when realtime is not connected", async () => {
   expect(await intervalFor("unavailable")).toBe(30000);
+});
+
+it("keeps retrying a failed read even while realtime is connected", async () => {
+  expect(await intervalFor("available", new Error("network"))).toBe(30000);
 });
