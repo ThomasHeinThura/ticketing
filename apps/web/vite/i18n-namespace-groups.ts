@@ -54,7 +54,7 @@ const KEY_BODY = String.raw`(?:[\w.-]|\$\{[^}]*\})+`;
 
 /**
  * The keys (without the `ns:` prefix) a source file reads from `namespace`: explicit prefixed literals plus
- * bare `t("key")` calls when the file binds exactly one namespace with `useTranslation("ns")`.
+ * bare `t("key")` calls when the file binds `namespace` with `useTranslation("ns")` (alone or not).
  * A template hole becomes `*` (`"bulk.kind.*"`).
  * shortcut: a key built outside a string literal (`t(variable)`) or a read through `{ ns }`
  * alone is not seen, so the allowlist pins literal reads only; upgrade with an AST pass.
@@ -71,7 +71,9 @@ export function referencedKeys(source: string, namespace: string): Set<string> {
     /useTranslation\(\s*["']([A-Za-z]+)["']/g,
   ))
     bound.add(match[1]);
-  if (bound.size === 1 && bound.has(namespace))
+  // With several bindings a bare key cannot be attributed, so count it against every bound
+  // namespace (fail closed): use an explicit `ns:key` for the other namespaces.
+  if (bound.has(namespace))
     for (const match of source.matchAll(
       new RegExp(`\\bt\\(\\s*["'\`](${KEY_BODY})["'\`]`, "g"),
     ))

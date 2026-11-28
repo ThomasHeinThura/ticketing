@@ -91,6 +91,10 @@ describe("findDeferredNamespaceUsers", () => {
       ],
       ['t("settings:a.b"); t("settings:a.b-c");', "settings:a.b-c"],
       [
+        'useTranslation("settings"); useTranslation("common"); t("a.b"); t("x.y");',
+        "settings:x.y",
+      ],
+      [
         'const { t } = useTranslation("settings"); t("a.b"); t("a.b-c");',
         "settings:a.b-c",
       ],
