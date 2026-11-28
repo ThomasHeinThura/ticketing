@@ -55,6 +55,11 @@ const READ_ONLY_POST_ROUTES: readonly RegExp[] = [
   /^\/api\/reports\/custom\/(preview|items)$/,
   /^\/api\/views\/[^/]+\/run$/,
   /^\/api\/instance\/audit\/export$/,
+  // Report exports enqueue a job after reach checks inside the handler; a retry may enqueue twice.
+  /^\/api\/reports\/(custom|[^/]+)\/export$/,
+  /^\/api\/dashboards\/[^/]+\/widgets\/[^/]+\/export$/,
+  // Import reports and previews check administrator and destination access inside the service.
+  /^\/api\/imports\/[^/]+\/(reconciliation|dry-run)$/,
   /^\/api\/work-items\/search$/,
   /^\/api\/projects\/[^/]+\/work-items\/combined$/,
   /^\/api\/work-items\/[^/]+\/comments\/mention-preflight$/,

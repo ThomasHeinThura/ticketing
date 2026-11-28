@@ -131,6 +131,16 @@ describe("Idempotency-Key middleware for 202 pending-action requests", () => {
   });
 
   it("never replays an excluded read, even a response stored before the rule", async () => {
+    const EXCLUDED_READS = [
+      "/api/reports/custom/items",
+      "/api/views/v1/run",
+      "/api/instance/audit/export",
+      "/api/reports/custom/export",
+      "/api/reports/sla/export",
+      "/api/dashboards/d1/widgets/w1/export",
+      "/api/imports/i1/reconciliation",
+      "/api/imports/i1/dry-run",
+    ];
     const stale: IdempotencyStore = {
       reserve: async () => ({
         kind: "replay",
@@ -145,19 +155,11 @@ describe("Idempotency-Key middleware for 202 pending-action requests", () => {
       c.set("userId", "user-1");
       await next();
     });
-    for (const path of [
-      "/api/reports/custom/items",
-      "/api/views/v1/run",
-      "/api/instance/audit/export",
-    ])
+    for (const path of EXCLUDED_READS)
       r.post(path, idempotencyKeyMiddleware({ store: stale }), (c) =>
         c.json({ rows: "fresh" }, 200),
       );
-    for (const path of [
-      "/api/reports/custom/items",
-      "/api/views/v1/run",
-      "/api/instance/audit/export",
-    ]) {
+    for (const path of EXCLUDED_READS) {
       const res = await r.request(path, {
         method: "POST",
         headers: {
