@@ -87,7 +87,7 @@ export const WORK_ROUTE_GATED_SURFACES = [
 /**
  * Modules that are part of the work route's first-paint chunks and still read a deferred
  * namespace, with the exact keys they may read per namespace (a template hole is `*`; bare
- * `t("key")` calls count under the file's one `useTranslation("ns")`). Keys are stored without
+ * literal-key t() calls count under every namespace the file binds). Keys are stored without
  * the `ns:` prefix so this file never reads as a deferred-namespace user itself. The build fails for any
  * other module or any other key (see `findDeferredNamespaceUsers`), so a new deferred read in
  * a first-paint screen is a deliberate decision: either move the namespace into the first-paint
