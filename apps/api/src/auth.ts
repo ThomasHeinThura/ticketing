@@ -1168,6 +1168,30 @@ function createAuth(
                 "If this email exists in our system, check your email for the reset link",
             });
         }
+        // Better Auth limits these only per IP and path, so each address also gets the reset
+        // budget; over it the mail is skipped and the public success body stays identical.
+        const sendBudget =
+          ctx.path === "/sign-in/magic-link"
+            ? ({
+                purpose: "magic-link-address",
+                body: { status: true },
+              } as const)
+            : ctx.path === "/email-otp/send-verification-otp"
+              ? ({
+                  purpose: "email-otp-address",
+                  body: { success: true },
+                } as const)
+              : null;
+        if (sendBudget && typeof ctx.body?.email === "string") {
+          if (
+            !(await consumeResetAddressLimit(
+              ctx.body.email,
+              authSecret,
+              sendBudget.purpose,
+            ))
+          )
+            return ctx.json(sendBudget.body);
+        }
         // Links go directly to the web app; the library's legacy GET callback
         // also falls back to plaintext identifiers, so it is deliberately closed.
         if (ctx.path.startsWith("/reset-password/")) {
