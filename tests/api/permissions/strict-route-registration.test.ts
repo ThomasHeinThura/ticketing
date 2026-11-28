@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { installStrictPolicyRegistration } from "../../../apps/api/src/permissions/strict-route-registration";
 
 type FakeHandler = (c: object, next: () => Promise<void>) => unknown;
+const fakeContext = { get: () => undefined, set: () => undefined };
 
 describe("strict endpoint registration", () => {
   it("runs after route middleware and validators but before the handler", async () => {
@@ -37,7 +38,7 @@ describe("strict endpoint registration", () => {
     const handlers = route.handlers;
     const dispatch = async (index: number): Promise<void> => {
       const handler = handlers[index];
-      if (handler) await handler({}, () => dispatch(index + 1));
+      if (handler) await handler(fakeContext, () => dispatch(index + 1));
     };
     await dispatch(0);
     expect(order).toEqual(["middleware", "validator", "policy", "handler"]);
@@ -61,7 +62,7 @@ describe("strict endpoint registration", () => {
     route.post("/resource", async () => {
       order.push("handler");
     });
-    await registered?.({}, async () => {});
+    await registered?.(fakeContext, async () => {});
     expect(order).toEqual(["policy", "handler"]);
   });
 });

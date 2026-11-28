@@ -1,3 +1,5 @@
+import type { Context } from "hono";
+import { takeIdempotentReplay } from "../middleware/idempotency";
 import { enforceRegisteredPolicy } from "./strict-policy-enforcement";
 
 type Registration = (...args: unknown[]) => unknown;
@@ -39,10 +41,13 @@ function withStrictTerminal(
   const endpoint = terminal as RouteHandler;
   let wrapped: RouteHandler;
   wrapped = async (c: unknown, next: () => Promise<void>) =>
-    enforce(c, () => endpoint(c, next) as never, {
-      ...route,
-      terminalHandler: wrapped,
-    });
+    enforce(
+      c,
+      // A parked idempotent replay is served here: after the route's guards and policy passed,
+      // before the handler's effects.
+      () => (takeIdempotentReplay(c as Context) ?? endpoint(c, next)) as never,
+      { ...route, terminalHandler: wrapped },
+    );
   handlers[lastIndex] = wrapped;
   return handlers;
 }

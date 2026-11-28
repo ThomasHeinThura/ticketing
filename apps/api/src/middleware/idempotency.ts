@@ -13,12 +13,16 @@ import { idempotencyBodyLimit } from "./body-limits";
  * pending-action layer and gets `409 pending_approval`.
  *
  * - Same actor + same key + same request (method, path, query, body) → the stored response,
- *   marked `Idempotent-Replayed: true`.
+ *   marked `Idempotent-Replayed: true`. With `deferReplay` the response is parked on the context
+ *   and served by the route's strict terminal step (`takeIdempotentReplay`), i.e. only after the
+ *   route's current guards and policy passed, so a caller who lost access gets the same 403 as a
+ *   fresh request. Still before the handler: no mutation and no second pending action.
  * - Same actor + same key + a different request → `422 idempotency_key_reused`
  *   (draft-ietf-httpapi-idempotency-key-header: a reused key with a different payload is 422).
  * - Same actor + same key while the first request is still running → `409
  *   idempotency_key_in_flight`.
- * - Every `2xx` JSON response is stored, except secret-bearing routes (see `isSecretBearingRoute`). Any other outcome releases the key, so a retry
+ * - Every `2xx` JSON response is stored, except secret-bearing routes (see `isSecretBearingRoute`) and
+ *   read-style POSTs (see `isReadOnlyPostRoute`). Any other outcome releases the key, so a retry
  *   runs again (and meets, for example, `409 pending_approval`).
  * - Keys are scoped per actor (API key id for key requests, user id otherwise), so one
  *   caller can never replay another caller's response. Stored responses live 24 hours; an
@@ -39,6 +43,29 @@ const SECRET_BEARING_ROUTES: readonly RegExp[] = [
 
 export function isSecretBearingRoute(pathname: string): boolean {
   return SECRET_BEARING_ROUTES.some((pattern) => pattern.test(pathname));
+}
+
+/**
+ * Read-style POSTs whose answers are filtered by the caller's current reach, sometimes inside the
+ * handler. Replaying them buys no retry safety and could serve data after access was lost, so they
+ * bypass the store entirely (no reservation, no replay of a response stored before this rule).
+ */
+// A step-up-gated export (audit) is here too: a replay would skip its one-use proof.
+const READ_ONLY_POST_ROUTES: readonly RegExp[] = [
+  /^\/api\/reports\/custom\/(preview|items)$/,
+  /^\/api\/views\/[^/]+\/run$/,
+  /^\/api\/instance\/audit\/export$/,
+  /^\/api\/work-items\/search$/,
+  /^\/api\/projects\/[^/]+\/work-items\/combined$/,
+  /^\/api\/work-items\/[^/]+\/comments\/mention-preflight$/,
+  /^\/api\/workspace\/[^/]+\/roles\/[^/]+\/preview$/,
+  /^\/api\/instance\/terminology\/preview$/,
+  /^\/api\/workflows\/[^/]+\/versions\/[^/]+\/validate$/,
+  /^\/api\/automations\/[^/]+\/dry-run$/,
+];
+
+export function isReadOnlyPostRoute(pathname: string): boolean {
+  return READ_ONLY_POST_ROUTES.some((pattern) => pattern.test(pathname));
 }
 
 /**
@@ -212,8 +239,20 @@ export function idempotencyRequestHash(input: {
   return hash.digest("hex");
 }
 
+const REPLAY_CONTEXT_KEY = "idempotentReplay";
+
+/** Returns (once) the replay parked by a `deferReplay` middleware; the route's terminal step serves it instead of the handler. */
+export function takeIdempotentReplay(c: Context): Response | undefined {
+  const replay = c.get(REPLAY_CONTEXT_KEY) as (() => Response) | undefined;
+  if (!replay) return undefined;
+  c.set(REPLAY_CONTEXT_KEY, undefined);
+  return replay();
+}
+
 export type IdempotencyMiddlewareOptions = {
   store: IdempotencyStore;
+  /** Park a replay for the route's terminal step instead of answering before the route guards ran. Needs a router wrapped by `installStrictPolicyRegistration`. */
+  deferReplay?: boolean;
   ttlMs?: number;
   leaseMs?: number;
   newToken?: () => string;
@@ -230,6 +269,8 @@ export function idempotencyKeyMiddleware(
     if (key === undefined) return next();
     if (!KEY_PATTERN.test(key))
       throw new HTTPException(400, { message: "idempotency_key_invalid" });
+    // Before the store: an excluded read never replays, even a response stored earlier.
+    if (isReadOnlyPostRoute(new URL(c.req.url).pathname)) return next();
     const actor = idempotencyActor(c);
     // The app-wide auth guard runs first; with no caller there is nothing to scope a key to.
     if (!actor) return next();
@@ -258,10 +299,14 @@ export function idempotencyKeyMiddleware(
       leaseMs,
     });
     if (reservation.kind === "replay") {
-      return c.body(reservation.body, reservation.status as 200, {
-        "content-type": "application/json; charset=UTF-8",
-        "idempotent-replayed": "true",
-      });
+      const replay = () =>
+        c.body(reservation.body, reservation.status as 200, {
+          "content-type": "application/json; charset=UTF-8",
+          "idempotent-replayed": "true",
+        });
+      if (!options.deferReplay) return replay();
+      c.set(REPLAY_CONTEXT_KEY, replay);
+      return next();
     }
     if (reservation.kind === "in_flight")
       throw new HTTPException(409, { message: "idempotency_key_in_flight" });
@@ -286,6 +331,7 @@ export function idempotencyKeyMiddleware(
       response.status < 200 ||
       response.status > 299 ||
       isSecretBearingRoute(url.pathname) ||
+      isReadOnlyPostRoute(url.pathname) ||
       !contentType.toLowerCase().startsWith("application/json")
     ) {
       await release();
