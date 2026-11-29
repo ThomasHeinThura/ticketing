@@ -286,6 +286,8 @@ For a new UAT or beta install with no real files, none of this applies. Set S3 b
 
 ## Back up the bucket
 
+**For the beta, external S3 needs a paired database and object backup, and a restore drill you have run, before you rely on it.** The shipped backup scripts do not cover this (see below), so set up and test your own procedure first: stop every writer, dump the database with `pg_dump`, copy the bucket as below while still stopped, then restore both into a scratch install and check that attachments open. Until that drill has passed, keep the filesystem driver.
+
 TaskDesk has no backup or restore tooling for S3 yet. `scripts/backup.sh` stops with "storage driver is not filesystem" when `TASKDESK_STORAGE_DRIVER` is `s3`, so no backup is produced. Do not run `scripts/backup-maintenance.sh` on an S3 install: it stops services and writes a maintenance record before `backup.sh` refuses, then tries to release the barrier. If it exits non-zero, check that the services are running and the database is reachable before you go on. `scripts/restore.sh` needs a backup made by `scripts/backup.sh` (it stops with "missing attachments.tar"). These are safety stops, not bugs.
 
 What a correct backup needs, from the [operations contract](https://github.com/ThomasHeinThura/ticketing/blob/main/docs/technical/operations-and-distribution.md#backup-and-restore):
