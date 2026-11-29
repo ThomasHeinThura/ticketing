@@ -6588,7 +6588,7 @@
 				"label": "Drempel voor uitschakelen bij MCP-piek (pogingen/minuut)"
 			},
 			"cspMode": {
-				"help": "Begin with report-only mode, inspect browser reports, then enforce after the rollout checks pass.",
+				"help": "Nieuwe installaties handhaven het beleid. Schakel over naar alleen rapporteren om overtredingen vast te leggen zonder te blokkeren terwijl u een wijziging controleert.",
 				"label": "Beleidsmodus"
 			},
 			"customerInvitationCreateWindowMinutes": {

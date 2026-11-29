@@ -7129,7 +7129,7 @@
 			},
 			"cspMode": {
 				"label": "Policy mode",
-				"help": "Begin with report-only mode, inspect browser reports, then enforce after the rollout checks pass."
+				"help": "New installs enforce the policy. Switch to report-only to record violations without blocking while you check a change."
 			}
 		},
 		"mcpRateLimit": {

@@ -85,3 +85,11 @@ export function decodeAvatarUpload(input: {
 export function buildAvatarUrl(avatarId: string) {
   return `/api/user/avatar/${avatarId}`;
 }
+
+/** The only image URL TaskDesk stores; anything else would be classified by fragile prefixes. */
+export const LOCAL_AVATAR_URL = /^\/api\/user\/avatar\/[A-Za-z0-9_-]+$/;
+
+/** Only the canonical local avatar form is kept; provider and other URLs store null (initials). */
+export function dropExternalImage(image: string | null | undefined) {
+  return image && LOCAL_AVATAR_URL.test(image) ? image : null;
+}

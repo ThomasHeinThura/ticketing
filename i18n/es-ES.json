@@ -6614,7 +6614,7 @@
 				"label": "Umbral de desactivación por ráfaga de MCP (intentos/minuto)"
 			},
 			"cspMode": {
-				"help": "Begin with report-only mode, inspect browser reports, then enforce after the rollout checks pass.",
+				"help": "Las instalaciones nuevas aplican la política. Cambie a solo informe para registrar las infracciones sin bloquear mientras comprueba un cambio.",
 				"label": "Modo de política"
 			},
 			"customerInvitationCreateWindowMinutes": {

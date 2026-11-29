@@ -6588,7 +6588,7 @@
 				"label": "Schwellenwert für MCP-Burst-Deaktivierung (Versuche/Minute)"
 			},
 			"cspMode": {
-				"help": "Begin with report-only mode, inspect browser reports, then enforce after the rollout checks pass.",
+				"help": "Neue Installationen setzen die Richtlinie durch. Wechseln Sie zu „Nur melden“, um Verstöße aufzuzeichnen, ohne sie zu blockieren, während Sie eine Änderung prüfen.",
 				"label": "Richtlinienmodus"
 			},
 			"customerInvitationCreateWindowMinutes": {

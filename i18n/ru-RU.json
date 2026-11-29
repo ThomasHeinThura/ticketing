@@ -6696,7 +6696,7 @@
 				"label": "Порог отключения при всплеске MCP (попыток/минуту)"
 			},
 			"cspMode": {
-				"help": "Begin with report-only mode, inspect browser reports, then enforce after the rollout checks pass.",
+				"help": "Новые установки применяют политику принудительно. Переключитесь на режим только отчётов, чтобы записывать нарушения без блокировки, пока вы проверяете изменение.",
 				"label": "Режим политики"
 			},
 			"customerInvitationCreateWindowMinutes": {
