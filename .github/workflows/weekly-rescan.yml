@@ -53,6 +53,8 @@ jobs:
       - name: Resolve digests and scan both architectures
         env:
           GH_TOKEN: ${{ github.token }}
+          # No checkout in this job, so gh needs the repository named.
+          GH_REPO: ${{ github.repository }}
           # Registry credentials for Trivy's own pulls.
           TRIVY_USERNAME: ${{ github.actor }}
           TRIVY_PASSWORD: ${{ github.token }}
