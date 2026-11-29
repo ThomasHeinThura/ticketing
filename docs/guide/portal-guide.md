@@ -52,3 +52,9 @@ Whether you see only your own requests or all of your organisation's depends on 
 ## Account
 
 Account (`/account`, also reachable as `/settings`) holds your profile, password, two-factor setup and notification preferences. The bell shows portal notifications, with the full list at `/notifications`.
+
+## Known limitations
+
+- Pages are staff-only. A portal read-only view of a Page is not built.
+- Documents is a register of links. Uploading a file as a Documents entry is not built.
+- Remote MCP sign-in with OAuth is off by default and not yet usable end to end.
