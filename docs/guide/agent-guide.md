@@ -49,6 +49,10 @@ Requests from the portal arrive at Triage (`/agent/triage`) when the intake feat
 
 Form answers map onto work item fields according to the request type. Anything unmapped goes into the description under a heading. You only see and link to projects you can reach.
 
+## Language
+
+Beta certifies English (en-US) only, so Account, Preferences lists only English. Other translations stay in the app but are not offered. If your saved language is not English, it keeps working and shows as the current choice until you pick English. To offer another language once it is certified, add it to `CERTIFIED_LOCALES` in `i18n/resources.ts`.
+
 ## Time tracking
 
 With time tracking on, each work item has a time section where you log minutes manually or start and stop a timer. The weekly timesheet is at `/agent/timesheet`. Administrators define time activities, and whether they are billable, under Settings, Workspace. Rates and project budgets appear when cost tracking is on.

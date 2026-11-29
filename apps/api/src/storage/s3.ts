@@ -25,6 +25,7 @@ import {
   getFileExtension,
   isImageContentType,
   matchesKeyContext,
+  normalizeMimeType,
   parseBoolean,
   parsePositiveInt,
   sanitizePathSegment,
@@ -266,19 +267,16 @@ export async function createTaskImageUploadUrl(
   context: TaskImageUploadContext,
 ): Promise<TaskImageUploadUrl> {
   const config = getStorageConfig();
-  validateUploadInput(
-    context.contentType,
-    context.size,
-    config.maxImageUploadBytes,
-  );
+  const contentType = normalizeMimeType(context.contentType);
+  validateUploadInput(contentType, context.size, config.maxImageUploadBytes);
   const client = getClient(config);
-  const rawKey = buildObjectKey(context);
+  const rawKey = buildObjectKey({ ...context, contentType });
   const key = applyKeyPrefix(config.keyPrefix, rawKey);
 
   const command = new PutObjectCommand({
     Bucket: config.bucket,
     Key: key,
-    ContentType: context.contentType,
+    ContentType: contentType,
     ContentLength: context.size,
   });
 
@@ -291,7 +289,7 @@ export async function createTaskImageUploadUrl(
     key,
     uploadUrl,
     headers: {
-      "Content-Type": context.contentType,
+      "Content-Type": contentType,
     },
   };
 }
