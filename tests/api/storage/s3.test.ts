@@ -14,6 +14,7 @@ import {
   sanitizePathSegment,
   validateTaskAssetUploadInput,
 } from "../../../apps/api/src/storage/s3";
+import { normalizeMimeType } from "../../../apps/api/src/storage/shared";
 
 describe("S3 helpers", () => {
   const originalMaxSize = process.env.S3_MAX_IMAGE_UPLOAD_BYTES;
@@ -84,6 +85,14 @@ describe("S3 helpers", () => {
   it("recognizes allowed image content types case-insensitively", () => {
     expect(isImageContentType("IMAGE/PNG")).toBe(true);
     expect(isImageContentType("text/plain")).toBe(false);
+    expect(isImageContentType("image/png; charset=utf-8")).toBe(true);
+  });
+
+  it("normalizes a media type to its bare lowercase base", () => {
+    expect(normalizeMimeType(" IMAGE/PNG ; charset=utf-8")).toBe("image/png");
+    expect(normalizeMimeType("image/jpg; q=1")).toBe("image/jpeg");
+    expect(normalizeMimeType("image/jpgx")).toBe("image/jpgx");
+    expect(normalizeMimeType("; x")).toBe("");
   });
 
   it("parses booleans and positive integers with fallbacks", () => {

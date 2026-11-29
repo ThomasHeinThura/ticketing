@@ -92,7 +92,10 @@ describe("P-23: task image upload quota accounting and HEAD size verification", 
   async function stageFile(key: string, byteLength: number) {
     const filePath = path.join(root, key);
     await mkdir(path.dirname(filePath), { recursive: true });
-    await writeFile(filePath, Buffer.alloc(byteLength, 0x5a));
+    const bytes = Buffer.alloc(byteLength, 0x5a);
+    // PNG signature so the finalize content sniff accepts the declared image/png.
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(bytes);
+    await writeFile(filePath, bytes);
     return filePath;
   }
 
@@ -269,6 +272,8 @@ describe("P-23: task image upload quota accounting and HEAD size verification", 
       where: eq(schema.assetTable.id, realAssetId),
     });
     expect(savedAsset?.size).toBe(777);
+    const realFinalPath = path.join(root, savedAsset?.objectKey ?? "");
+    expect((await stat(realFinalPath)).size).toBe(777);
 
     // 3. Oversize stored object (> DEFAULT_MAX_IMAGE_UPLOAD_BYTES) -> 400 and deletes newly uploaded object.
     const oversizeKey = `${basePrefix}/oversize.png`;
@@ -318,44 +323,45 @@ describe("P-23: task image upload quota accounting and HEAD size verification", 
     expect(overQuotaRes.status).toBe(429);
     await expect(stat(path.join(root, overQuotaKey))).rejects.toThrow();
 
-    // 5. Re-finalizing existing 777-byte asset at maxStorageBytes=777 succeeds (excludeAssetId prevents self-counting).
-    const refinalizeOk = await app.request(
+    // 5. A key an asset row already records (legacy row) is a replay: 200, same asset, storage untouched.
+    const legacyKey = `${basePrefix}/legacy.png`;
+    const legacyPath = await stageFile(legacyKey, 64);
+    const [legacy] = await db
+      .insert(schema.assetTable)
+      .values({
+        workspaceId: member.workspace.id,
+        projectId: project.id,
+        taskId: task.id,
+        objectKey: legacyKey,
+        filename: "legacy.png",
+        mimeType: "image/png",
+        size: 64,
+        kind: "image",
+        surface: "description",
+        createdBy: member.user.id,
+      })
+      .returning();
+    const replay = await app.request(
       `/api/task/image-upload/${task.id}/finalize`,
       {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          key: realKey,
-          filename: "real-777.png",
+          key: legacyKey,
+          filename: "legacy.png",
           contentType: "image/png",
-          size: 777,
+          size: 64,
           surface: "description",
         }),
       },
     );
-    expect(refinalizeOk.status).toBe(200);
+    expect(replay.status).toBe(200);
+    expect(((await replay.json()) as { id: string }).id).toBe(legacy?.id);
+    expect((await stat(legacyPath)).size).toBe(64);
 
-    // Lowering quota below 777 rejects re-finalize with 429 WITHOUT deleting the existing asset's file!
-    await db
-      .update(schema.organisationQuotaTable)
-      .set({ maxStorageBytes: 100 })
-      .where(eq(schema.organisationQuotaTable.organisationId, organisationId));
-    const refinalizeOver = await app.request(
-      `/api/task/image-upload/${task.id}/finalize`,
-      {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          key: realKey,
-          filename: "real-777.png",
-          contentType: "image/png",
-          size: 777,
-          surface: "description",
-        }),
-      },
+    // Only the first asset's final object and the legacy object remain.
+    expect((await listFilesRecursively(root)).sort()).toEqual(
+      [realFinalPath, legacyPath].sort(),
     );
-    expect(refinalizeOver.status).toBe(429);
-    expect((await stat(realFilePath)).size).toBe(777);
-    expect(await listFilesRecursively(root)).toEqual([realFilePath]);
   });
 });
