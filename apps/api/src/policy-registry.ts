@@ -62,6 +62,7 @@ import { featureFlagPolicies } from "./feature-flag/policy";
 import { accountLinkPolicies } from "./identity/account-link-policy";
 import { identityConnectionDeletionPolicies } from "./identity/connection-deletion-policy";
 import { homeRealmPolicies } from "./identity/home-realm-policy";
+import { agentSignInConnectionsPolicies } from "./identity/sign-in-connections-policy";
 import { importPolicies } from "./imports/policy";
 import { instancePolicies } from "./instance/policy";
 import { intakePolicies } from "./intake/policy";
@@ -384,6 +385,10 @@ export const POLICY_SOURCES = [
   {
     name: "apps/api/src/identity/home-realm-policy.ts",
     policies: homeRealmPolicies,
+  },
+  {
+    name: "apps/api/src/identity/sign-in-connections-policy.ts",
+    policies: agentSignInConnectionsPolicies,
   },
   { name: "apps/api/src/instance/policy.ts", policies: instancePolicies },
   { name: "apps/api/src/imports/policy.ts", policies: importPolicies },

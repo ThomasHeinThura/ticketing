@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import {
   createFileRoute,
   useNavigate,
@@ -15,6 +16,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { GithubIcon } from "@/components/icons/github-icon";
 import PageTitle from "@/components/page-title";
+import {
+  agentSignInStartUrl,
+  getAgentSignInConnections,
+} from "@/fetchers/identity-sign-in-connections";
 import useGetConfig from "@/hooks/queries/config/use-get-config";
 import { authClient } from "@/lib/auth-client";
 import { cn } from "@/lib/cn";
@@ -61,6 +66,14 @@ function SignIn() {
         config?.hasCustomOAuth &&
         !autoLoginFailed,
     );
+  const { data: ssoData, isError: ssoError } = useQuery({
+    queryKey: ["agent", "sign-in-connections"],
+    queryFn: getAgentSignInConnections,
+    staleTime: 60_000,
+    retry: false,
+  });
+  // A failed read hides the section, even when an earlier read left stale data.
+  const ssoConnections = ssoError ? [] : (ssoData ?? []);
   const placeholderVisible = useDelayedPending(configPending);
   const autoLoginTriggered = useRef(false);
 
@@ -255,9 +268,23 @@ function SignIn() {
           {(config?.hasGoogleSignIn ||
             config?.hasGithubSignIn ||
             config?.hasDiscordSignIn ||
-            config?.hasCustomOAuth) && (
+            config?.hasCustomOAuth ||
+            ssoConnections.length > 0) && (
             <>
               <div className="space-y-3">
+                {ssoConnections.map((connection) => (
+                  <Button
+                    key={connection.id}
+                    variant="outline"
+                    render={<a href={agentSignInStartUrl(connection.id)} />}
+                    className="w-full"
+                  >
+                    <KeyRound className="w-5 h-5 mr-2" />
+                    {t("auth:signIn.continueWithConnection", {
+                      name: connection.displayName,
+                    })}
+                  </Button>
+                ))}
                 {config?.hasGoogleSignIn && (
                   <div className="relative">
                     <Button

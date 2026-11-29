@@ -1,4 +1,12 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import type { ComponentType, ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Route } from "./sign-in";
@@ -23,6 +31,12 @@ const mocks = vi.hoisted(() => ({
     disableRegistration: true,
     disablePasswordRegistration: false,
   },
+  getConnections: vi.fn().mockResolvedValue([]),
+}));
+
+vi.mock("@/fetchers/identity-sign-in-connections", () => ({
+  getAgentSignInConnections: mocks.getConnections,
+  agentSignInStartUrl: (id: string) => `/api/auth/identity/${id}/start`,
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -66,27 +80,42 @@ vi.mock("react-i18next", () => ({
 const SignIn = (Route as unknown as { options: { component: ComponentType } })
   .options.component;
 
+const client = new QueryClient({
+  defaultOptions: { queries: { retry: false } },
+});
+
+function renderPage() {
+  return render(
+    <QueryClientProvider client={client}>
+      <SignIn />
+    </QueryClientProvider>,
+  );
+}
+
 afterEach(() => {
   cleanup();
+  client.clear();
+  mocks.getConnections.mockReset();
+  mocks.getConnections.mockResolvedValue([]);
   mocks.config.disableEmailOtpSignIn = false;
   mocks.config.hasSmtp = true;
 });
 
 describe("staff sign-in page", () => {
   it("does not offer signup when registration is disabled", () => {
-    render(<SignIn />);
+    renderPage();
     expect(
       screen.queryByText("auth:signIn.toggleLink"),
     ).not.toBeInTheDocument();
   });
   it("links to password recovery", () => {
-    render(<SignIn />);
+    renderPage();
     expect(
       screen.getByRole("link", { name: "auth:passwordRecovery.forgot" }),
     ).toHaveAttribute("href", "/auth/forgot-password");
   });
   it("shows the email-code form while staff email code is on and SMTP is configured", () => {
-    render(<SignIn />);
+    renderPage();
     expect(
       screen.getByRole("form", { name: "email code sign-in" }),
     ).toBeInTheDocument();
@@ -96,7 +125,7 @@ describe("staff sign-in page", () => {
   });
 
   it("keeps staff password reachable next to email code and switches back", () => {
-    render(<SignIn />);
+    renderPage();
     fireEvent.click(
       screen.getByRole("button", { name: "auth:otpSignIn.usePassword" }),
     );
@@ -116,7 +145,7 @@ describe("staff sign-in page", () => {
 
   it("shows the password form when staff email code is off, even with SMTP configured", () => {
     mocks.config.disableEmailOtpSignIn = true;
-    render(<SignIn />);
+    renderPage();
     expect(
       screen.getByRole("form", { name: "password sign-in" }),
     ).toBeInTheDocument();
@@ -128,9 +157,62 @@ describe("staff sign-in page", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("offers one SSO link per enabled staff connection", async () => {
+    mocks.getConnections.mockResolvedValue([
+      { id: "conn-1", displayName: "Microsoft", kind: "entra" },
+    ]);
+    renderPage();
+    const link = await screen.findByRole("link", {
+      name: "auth:signIn.continueWithConnection",
+    });
+    expect(link).toHaveAttribute("href", "/api/auth/identity/conn-1/start");
+    expect(
+      screen.getByRole("form", { name: "email code sign-in" }),
+    ).toBeInTheDocument();
+  });
+
+  it("hides the SSO section when no connection is enabled or the read fails", async () => {
+    renderPage();
+    await waitFor(() => expect(mocks.getConnections).toHaveBeenCalled());
+    expect(
+      screen.queryByRole("link", {
+        name: "auth:signIn.continueWithConnection",
+      }),
+    ).not.toBeInTheDocument();
+    cleanup();
+    client.clear();
+    mocks.getConnections.mockRejectedValue(new Error("boom"));
+    renderPage();
+    await waitFor(() => expect(mocks.getConnections).toHaveBeenCalledTimes(2));
+    expect(
+      screen.queryByRole("link", {
+        name: "auth:signIn.continueWithConnection",
+      }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("hides the SSO links when a refetch fails after an earlier success", async () => {
+    mocks.getConnections.mockResolvedValue([
+      { id: "conn-1", displayName: "Microsoft", kind: "entra" },
+    ]);
+    renderPage();
+    await screen.findByRole("link", {
+      name: "auth:signIn.continueWithConnection",
+    });
+    mocks.getConnections.mockRejectedValue(new Error("boom"));
+    await act(() => client.refetchQueries({ queryKey: ["agent"] }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("link", {
+          name: "auth:signIn.continueWithConnection",
+        }),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
   it("shows the password form when no email provider is configured", () => {
     mocks.config.hasSmtp = false;
-    render(<SignIn />);
+    renderPage();
     expect(
       screen.getByRole("form", { name: "password sign-in" }),
     ).toBeInTheDocument();

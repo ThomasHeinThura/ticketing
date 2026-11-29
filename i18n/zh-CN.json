@@ -301,7 +301,8 @@
 				"oauth_code_verification_failed": "OAuth 校验失败，请重试。",
 				"registration_is_currently_disabled_you_need_a_valid_invitation_to_create_an_account_": "已关闭注册。创建账户需要有效的邀请。"
 			},
-			"instanceStatusError": "无法连接服务器，请稍后重试。"
+			"instanceStatusError": "无法连接服务器，请稍后重试。",
+			"continueWithConnection": "使用 {{name}} 登录"
 		},
 		"providers": {
 			"google": "Google",

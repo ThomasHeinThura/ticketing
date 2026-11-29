@@ -102,6 +102,36 @@
           "customOAuthLogoutUrl"
         ]
       },
+      "AgentSignInConnections": {
+        "type": "object",
+        "properties": {
+          "connections": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "displayName": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "displayName",
+                "kind"
+              ]
+            }
+          }
+        },
+        "required": [
+          "connections"
+        ]
+      },
       "PortalAuthMethods": {
         "type": "object",
         "properties": {
@@ -10146,6 +10176,29 @@
                   "required": [
                     "message"
                   ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/identity/sign-in-connections": {
+      "get": {
+        "operationId": "listAgentSignInConnections",
+        "security": [],
+        "tags": [
+          "Identity"
+        ],
+        "summary": "List enabled staff identity connections for the sign-in page",
+        "description": "Agent-host-only and anonymous-rate-limited. Returns only id, display name and kind; a limiter or lookup failure answers an empty list.",
+        "responses": {
+          "200": {
+            "description": "Enabled staff connections",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentSignInConnections"
                 }
               }
             }

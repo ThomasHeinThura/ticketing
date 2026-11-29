@@ -301,7 +301,8 @@
 				"oauth_code_verification_failed": "La verificación OAuth ha fallado. Por favor, inténtalo de nuevo.",
 				"registration_is_currently_disabled_you_need_a_valid_invitation_to_create_an_account_": "El registro está actualmente deshabilitado. Necesitas una invitación válida para crear una cuenta."
 			},
-			"instanceStatusError": "No se ha podido contactar con el servidor. Vuelve a intentarlo en un momento."
+			"instanceStatusError": "No se ha podido contactar con el servidor. Vuelve a intentarlo en un momento.",
+			"continueWithConnection": "Iniciar sesión con {{name}}"
 		},
 		"providers": {
 			"google": "Google",

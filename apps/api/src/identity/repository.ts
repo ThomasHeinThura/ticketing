@@ -2293,6 +2293,38 @@ export async function getOidcConnectionForStart(connectionId: string) {
   );
 }
 
+/** Enabled staff-scope candidates for the sign-in list; callers apply the start eligibility check. */
+export async function listAgentSignInConnections() {
+  return materializeConnectionRows(
+    await db
+      .select({
+        id: schema.identityConnectionTable.id,
+        displayName: schema.identityConnectionTable.displayName,
+        kind: schema.identityConnectionTable.providerType,
+        organisationId: schema.identityConnectionTable.organisationId,
+        portalScope: schema.identityConnectionTable.portalScope,
+        enabled: schema.identityConnectionTable.enabled,
+        tenantId: schema.identityConnectionTable.tenantId,
+        defaultWorkspaceId: schema.identityConnectionTable.defaultWorkspaceId,
+        issuer: schema.identityConnectionTable.issuer,
+        clientId: schema.identityConnectionTable.clientId,
+        redirectUri: schema.identityConnectionTable.redirectUri,
+        scopes: schema.identityConnectionTable.scopes,
+        claimMapping: schema.identityConnectionTable.claimMapping,
+        jitPolicy: schema.identityConnectionTable.jitPolicy,
+      })
+      .from(schema.identityConnectionTable)
+      .where(
+        and(
+          eq(schema.identityConnectionTable.portalScope, "agent"),
+          eq(schema.identityConnectionTable.enabled, true),
+          isNull(schema.identityConnectionTable.deletedAt),
+        ),
+      )
+      .orderBy(schema.identityConnectionTable.displayName),
+  );
+}
+
 /** Resolve a typed portal domain only when exactly one enabled customer IdP owns it. */
 export async function resolveCustomerOidcDomain(domain: string) {
   const rows = await db
