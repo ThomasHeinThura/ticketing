@@ -380,6 +380,12 @@ describe("per-person customer project reach", () => {
   });
   it("isolates same-organisation customers and changes reach on grant and revoke", async () => {
     const s = await seedIntake("customer-project-access");
+    // The tenant fixture shares its own item with the organisation (CP-16 lists it as a team
+    // item); this test pins per-person reach to submissions without it.
+    await db
+      .update(schema.workItemTable)
+      .set({ customerVisibility: "private" })
+      .where(eq(schema.workItemTable.key, s.t.key));
     const b = await addCustomer(s.t);
     const c = await addCustomer(s.t);
     const foreign = await createCustomerPrincipal();

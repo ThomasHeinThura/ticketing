@@ -1349,7 +1349,7 @@ const bulkWorkItemsRoute = createRoute({
   tags: ["Work items"],
   summary: "Bulk work item operation",
   description:
-    "Bulk delete returns durable approval with typed count and step-up above 50 affected targets. Nothing is deleted until browser approval. Other operations (`assign`, `set_priority`, `set_due_date`, `add_label`, `remove_label`, `archive`, or `transition`) run " +
+    "Bulk delete returns durable approval with typed count and step-up above 50 affected targets. Nothing is deleted until browser approval. Other operations (`assign`, `set_priority`, `set_due_date`, `set_customer_visibility`, `add_label`, `remove_label`, `archive`, or `transition`) run " +
     "over multiple work items, transactional PER ITEM (`WI-25`): a partial failure reports " +
     "per-item reasons rather than rolling back the whole batch. `workspaceId` scopes the " +
     "batch; every id is re-checked for reach and capability the same way a single-item call " +
@@ -1693,6 +1693,7 @@ const workItem = apiRouter<
       templateId,
       customFields,
       requesterId,
+      customerVisibility,
     } = c.req.valid("json");
     const { actorId, actorType } = resolveActor(
       c.get("userId"),
@@ -1717,6 +1718,7 @@ const workItem = apiRouter<
       labelIds,
       assigneeId,
       ...(requesterId !== undefined ? { requesterId } : {}),
+      ...(customerVisibility !== undefined ? { customerVisibility } : {}),
       afterInsert: async (tx, inserted) => {
         const templateDefaults = template
           ? await applyTemplateInTransaction(tx, template, inserted, {
@@ -1968,6 +1970,7 @@ const workItem = apiRouter<
       labelIds,
       customFields,
       requesterId,
+      customerVisibility,
     } = c.req.valid("json");
 
     // Field-level authority, on top of the route's `work_item:update` gate above: rbac.md
@@ -2006,6 +2009,7 @@ const workItem = apiRouter<
           labelIds,
           customFields,
           requesterId,
+          customerVisibility,
         },
         {
           apiKeyId: c.get("apiKey")?.id ?? null,
@@ -2602,6 +2606,7 @@ const workItem = apiRouter<
       expectedCurrentAssigneeIds,
       labelId,
       dueDate,
+      customerVisibility,
     } = c.req.valid("json");
     const userId = c.get("userId");
 
@@ -2622,9 +2627,13 @@ const workItem = apiRouter<
           ? "work_item:assign"
           : operation === "set_priority"
             ? "work_item:set_priority"
-            : ["archive", "add_label", "remove_label", "set_due_date"].includes(
-                  operation,
-                )
+            : [
+                  "archive",
+                  "add_label",
+                  "remove_label",
+                  "set_due_date",
+                  "set_customer_visibility",
+                ].includes(operation)
               ? "work_item:update"
               : "work_item:transition";
 
@@ -2686,6 +2695,11 @@ const workItem = apiRouter<
       bulkOp = { operation, labelId: labelId as string };
     } else if (operation === "set_due_date") {
       bulkOp = { operation, dueDate: dueDate ?? null };
+    } else if (operation === "set_customer_visibility") {
+      bulkOp = {
+        operation,
+        customerVisibility: customerVisibility as "private" | "organisation",
+      };
     } else if (operation === "archive") {
       bulkOp = { operation: "archive" };
     } else {

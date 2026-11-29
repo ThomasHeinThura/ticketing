@@ -33,6 +33,8 @@ export type InitialWorkItemFields = {
   assigneeId?: string;
   /** A-03: a customer of the project's organisation, validated in the create transaction. */
   requesterId?: string;
+  /** `CP-16`: share with the project's customer organisation; needs `work_item:update`. */
+  customerVisibility?: "private" | "organisation";
   priority?: "low" | "medium" | "high" | "urgent";
 };
 
@@ -74,6 +76,7 @@ export async function prepareWorkItemCreation(
     input.labelIds !== undefined ||
     input.assigneeId !== undefined ||
     input.requesterId !== undefined ||
+    input.customerVisibility !== undefined ||
     input.priority !== undefined;
   if (!input.authorization && needsAuthority)
     throw new HTTPException(403, {
@@ -160,12 +163,14 @@ export async function prepareWorkItemCreation(
         input.dueDate !== undefined ||
         input.labelIds !== undefined ||
         // A-03: naming the requester is a field edit.
-        input.requesterId !== undefined) &&
+        input.requesterId !== undefined ||
+        // CP-16: sharing with the customer organisation is a field edit too.
+        input.customerVisibility !== undefined) &&
       !can(identity, "work_item:update", "work_item", target)
     )
       throw new HTTPException(403, {
         message:
-          "Initial dates, labels and requester require work item update permission",
+          "Initial dates, labels, requester and customer visibility require work item update permission",
       });
     // #348: initial priority is field-level like the PATCH rule, not part of bare create.
     if (

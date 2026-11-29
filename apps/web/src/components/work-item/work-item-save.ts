@@ -127,6 +127,7 @@ const PATCH_FIELDS = [
   "startDate",
   "dueDate",
   "requesterId",
+  "customerVisibility",
   "updatedAt",
 ] as const;
 

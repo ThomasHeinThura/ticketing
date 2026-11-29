@@ -599,3 +599,42 @@ describe("bulk durable deletion", () => {
     expect(mocks.openPending).not.toHaveBeenCalled();
   });
 });
+
+describe("bulk customer visibility (CP-16)", () => {
+  it("confirms the count once, then shares the selection in one operation", async () => {
+    const { onAssigned } = mount();
+    await choose(translate("workItems:customerVisibility.bulk.share"));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Share 2");
+    expect(mocks.operation).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Share" }));
+    await waitFor(() =>
+      expect(mocks.operation).toHaveBeenCalledWith({
+        workspaceId: "ws_1",
+        workItemKeys: ["WLP-1", "WLP-2"],
+        operation: "set_customer_visibility",
+        customerVisibility: "organisation",
+      }),
+    );
+    await waitFor(() => expect(onAssigned).toHaveBeenCalledWith(["WLP-1"]));
+  });
+
+  it("cancelling the confirmation changes nothing", async () => {
+    mount();
+    await choose(translate("workItems:customerVisibility.bulk.hide"));
+    const dialog = await screen.findByRole("alertdialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(mocks.operation).not.toHaveBeenCalled();
+  });
+
+  it("is offered only with work_item:update", async () => {
+    mocks.canUpdate = false;
+    mount();
+    await openActions();
+    expect(
+      screen.queryByRole("option", {
+        name: translate("workItems:customerVisibility.bulk.share"),
+      }),
+    ).toBeNull();
+  });
+});

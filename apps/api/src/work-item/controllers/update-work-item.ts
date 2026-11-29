@@ -23,6 +23,7 @@ import {
   assertProjectStillLive,
   projectNotDeletedClause,
 } from "../assert-work-item-live";
+import { assertCustomerShareable } from "../customer-visibility";
 import { replaceWorkItemLabels } from "../labels-repository";
 import { publishWorkItemHint, recordWorkItemEvent } from "../native-event";
 import { assertProjectCustomerRequester } from "../requester";
@@ -48,6 +49,8 @@ export type UpdateWorkItemInput = {
    * Recorded as an internal `updated`/`requester` activity row and in the audit row.
    */
   requesterId?: string | null;
+  /** `CP-16`: share with (`organisation`) or unshare from (`private`) the customer organisation. */
+  customerVisibility?: "private" | "organisation";
 };
 
 /**
@@ -161,6 +164,8 @@ export async function updateWorkItem(
   if (input.startDate !== undefined) values.startDate = input.startDate;
   if (input.dueDate !== undefined) values.dueDate = input.dueDate;
   if (input.requesterId !== undefined) values.requesterId = input.requesterId;
+  if (input.customerVisibility !== undefined)
+    values.customerVisibility = input.customerVisibility;
 
   const { updated, activityRows, realtimeEvent, auditFailed } =
     await db.transaction(async (tx) => {
@@ -205,6 +210,13 @@ export async function updateWorkItem(
           locked.projectId,
           input.requesterId,
         );
+
+      // CP-16: a new share is checked under the row lock; unsharing is never refused.
+      if (
+        input.customerVisibility === "organisation" &&
+        locked.customerVisibility !== "organisation"
+      )
+        await assertCustomerShareable(tx, locked.projectId, locked.id);
 
       const labelChange =
         input.labelIds === undefined
@@ -285,6 +297,10 @@ export async function updateWorkItem(
       if (input.requesterId !== undefined) {
         before.requesterId = locked.requesterId;
         after.requesterId = updated.requesterId;
+      }
+      if (input.customerVisibility !== undefined) {
+        before.customerVisibility = locked.customerVisibility;
+        after.customerVisibility = updated.customerVisibility;
       }
 
       const activityRows = [

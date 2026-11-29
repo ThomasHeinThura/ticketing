@@ -288,6 +288,25 @@ describe("PortalRequestDetails", () => {
     expect(screen.queryByText(/@/)).toBeNull();
   });
 
+  it("names the requester of a shared team item 'Support team', not 'A colleague'", async () => {
+    getPortalRequest.mockResolvedValue(
+      detail({
+        isRequester: false,
+        raisedBySupport: true,
+        createdBy: { name: null, isYou: false },
+        canReply: false,
+        canViewAttachments: false,
+        canUpload: false,
+      }),
+    );
+    render(<PortalRequestDetails portalUserId="u1" requestRef="SUP-12" />, {
+      wrapper,
+    });
+    expect(await screen.findByText("cases.columns.requester")).toBeVisible();
+    expect(screen.queryByText("request.author.colleague")).toBeNull();
+    expect(screen.getAllByText("cases.supportTeam")).toHaveLength(2);
+  });
+
   it("omits Raised by for a customer-created request", async () => {
     getPortalRequest.mockResolvedValue(detail({ raisedBySupport: false }));
     getPortalRequestFiles.mockResolvedValue([]);

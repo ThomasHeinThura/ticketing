@@ -11,7 +11,7 @@ import {
   AlertDialogTitle,
   Button,
 } from "@taskdesk/ui";
-import { Archive, Trash2 } from "lucide-react";
+import { Archive, Eye, EyeOff, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { BulkAgileActions } from "@/components/agile/bulk-agile-actions";
@@ -62,6 +62,12 @@ type AssignmentIntent = {
   holders: { key: string; name: string }[];
   generation: number;
 };
+/** `CP-16`: a pending share or unshare, confirmed once with the number of items it touches. */
+type VisibilityIntent = {
+  keys: string[];
+  customerVisibility: "private" | "organisation";
+  generation: number;
+};
 
 /** Original Kaneo presentation; canonical per-item writes and durable deletion only. */
 export default function BulkAssignToolbar({
@@ -107,6 +113,7 @@ export default function BulkAssignToolbar({
   const [error, setError] = useState<string>();
   const [preparing, setPreparing] = useState(false);
   const [confirmation, setConfirmation] = useState<AssignmentIntent>();
+  const [visibilityIntent, setVisibilityIntent] = useState<VisibilityIntent>();
   const childrenGuard = useOpenChildrenGuard();
   const busyRef = useRef(false);
   const selectedRef = useRef(selectedKeys);
@@ -115,6 +122,7 @@ export default function BulkAssignToolbar({
     setResult(undefined);
     setError(undefined);
     setConfirmation(undefined);
+    setVisibilityIntent(undefined);
     setIsActionsOpen(false);
     setIsDatePickerOpen(false);
     setPreparing(false);
@@ -172,6 +180,7 @@ export default function BulkAssignToolbar({
     setIsActionsOpen(false);
     setIsDatePickerOpen(false);
     setConfirmation(undefined);
+    setVisibilityIntent(undefined);
     try {
       const response = await write.mutateAsync(input);
       if (lifecycle.isCurrent(generation))
@@ -304,6 +313,18 @@ export default function BulkAssignToolbar({
       }
     }
   }
+  function askVisibility(
+    customerVisibility: VisibilityIntent["customerVisibility"],
+  ) {
+    if (busyRef.current || !selectedKeys.length || selectedKeys.length > 500)
+      return;
+    setIsActionsOpen(false);
+    setVisibilityIntent({
+      keys: [...selectedKeys],
+      customerVisibility,
+      generation: lifecycle.capture(),
+    });
+  }
   async function requestDeletion() {
     if (
       busyRef.current ||
@@ -361,6 +382,25 @@ export default function BulkAssignToolbar({
               },
             ]
           : []),
+      ],
+    });
+  if (canUpdate)
+    groups.push({
+      value: "customer-visibility",
+      label: t("workItems:customerVisibility.bulk.group"),
+      items: [
+        {
+          value: "customer-visibility-share",
+          label: t("workItems:customerVisibility.bulk.share"),
+          icon: <Eye className="h-4 w-4 text-muted-foreground" />,
+          onRun: () => askVisibility("organisation"),
+        },
+        {
+          value: "customer-visibility-hide",
+          label: t("workItems:customerVisibility.bulk.hide"),
+          icon: <EyeOff className="h-4 w-4 text-muted-foreground" />,
+          onRun: () => askVisibility("private"),
+        },
       ],
     });
   if (canTransition)
@@ -443,6 +483,13 @@ export default function BulkAssignToolbar({
     confirmation &&
     sameSelection(confirmation.selectionKeys) &&
     lifecycle.isCurrent(confirmation.generation);
+  const visibilityCurrent =
+    visibilityIntent &&
+    sameSelection(visibilityIntent.keys) &&
+    lifecycle.isCurrent(visibilityIntent.generation)
+      ? visibilityIntent
+      : undefined;
+  const sharing = visibilityCurrent?.customerVisibility === "organisation";
   if (
     !ready ||
     !(canAssign || canPriority || canTransition || canUpdate || canDelete)
@@ -533,6 +580,58 @@ export default function BulkAssignToolbar({
         ) : null}
       </BulkToolbarPresentation>
       {childrenGuard.dialog}
+      <AlertDialog
+        open={Boolean(visibilityCurrent)}
+        onOpenChange={(open) => {
+          if (!open) setVisibilityIntent(undefined);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t(
+                sharing
+                  ? "workItems:customerVisibility.bulk.confirmShareTitle"
+                  : "workItems:customerVisibility.bulk.confirmHideTitle",
+                { count: visibilityCurrent?.keys.length ?? 0 },
+              )}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t(
+                sharing
+                  ? "workItems:customerVisibility.bulk.confirmShareDescription"
+                  : "workItems:customerVisibility.bulk.confirmHideDescription",
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogClose render={<Button variant="outline" size="sm" />}>
+              {t("common:actions.cancel")}
+            </AlertDialogClose>
+            <Button
+              disabled={!visibilityCurrent || !canUpdate || isBusy}
+              onClick={() => {
+                if (visibilityCurrent && canUpdate && !busyRef.current)
+                  void run(
+                    {
+                      workspaceId,
+                      workItemKeys: visibilityCurrent.keys,
+                      operation: "set_customer_visibility",
+                      customerVisibility: visibilityCurrent.customerVisibility,
+                    },
+                    visibilityCurrent.generation,
+                  );
+              }}
+            >
+              {t(
+                sharing
+                  ? "workItems:customerVisibility.bulk.confirmShare"
+                  : "workItems:customerVisibility.bulk.confirmHide",
+              )}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <AlertDialog
         open={Boolean(confirmationCurrent)}
         onOpenChange={(open) => {

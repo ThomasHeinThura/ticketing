@@ -19,8 +19,10 @@ import {
   personTable,
   projectTable,
   requestParticipantTable,
+  requestTypeTable,
   slaPolicyTable,
   slaPolicyVersionTable,
+  submissionTable,
   userTable,
   workItemTable,
   workspaceTable,
@@ -271,4 +273,29 @@ export async function findEffectiveSlaPolicyVersionQuery(
       desc(slaPolicyVersionTable.number),
     )
     .limit(1);
+}
+
+/**
+ * Whether the item was raised through a request type that forces its requests private (`CP-16`):
+ * such an item may never be shared with the customer organisation.
+ */
+export async function isFromForcePrivateRequestType(
+  executor: Executor,
+  workItemId: string,
+): Promise<boolean> {
+  const [row] = await executor
+    .select({ id: requestTypeTable.id })
+    .from(submissionTable)
+    .innerJoin(
+      requestTypeTable,
+      eq(requestTypeTable.id, submissionTable.requestTypeId),
+    )
+    .where(
+      and(
+        eq(submissionTable.workItemId, workItemId),
+        eq(requestTypeTable.forcePrivate, true),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
 }

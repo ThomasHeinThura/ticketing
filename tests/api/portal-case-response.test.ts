@@ -47,4 +47,23 @@ describe("portal case response", () => {
         .raisedBySupport,
     ).toBe(false);
   });
+
+  it("shapes an item staff shared with no customer requester without assignee or staff details", () => {
+    const shared = portalCaseSchema.parse({
+      ...caseRow,
+      createdBy: { name: null, isYou: false },
+      isRequester: false,
+      customerVisibility: "organisation",
+      assigneeId: "staff-1",
+      assignee: { name: "Sam Support", email: "sam@example.test" },
+    });
+    expect(shared).toMatchObject({
+      isRequester: false,
+      customerVisibility: "organisation",
+      createdBy: { name: null, isYou: false },
+    });
+    const raw = JSON.stringify(shared);
+    for (const forbidden of ["assignee", "sam@example.test", "Sam Support"])
+      expect(raw).not.toContain(forbidden);
+  });
 });

@@ -265,6 +265,8 @@ export type WorkItemFieldSnapshot = {
   assigneeId?: string | null;
   /** A-03: internal by CA-7's fail-closed default, like the assignee. */
   requesterId?: string | null;
+  /** `CP-16`: sharing with the customer organisation; internal by the same default. */
+  customerVisibility?: string;
   stateId?: string;
 };
 
@@ -292,6 +294,8 @@ const DIFFABLE_FIELDS: ReadonlyArray<{
   { key: "assigneeId", field: "assignee" },
   // A-03: not a CA-7 public field, so `internal` by the same fail-closed default.
   { key: "requesterId", field: "requester" },
+  // CP-16: share and unshare are audited changes, internal like every unmapped field.
+  { key: "customerVisibility", field: "customer_visibility" },
 ];
 
 function valuesDiffer(a: unknown, b: unknown): boolean {

@@ -48,6 +48,7 @@
     "bootstrap-enrollment-browser.spec.ts",
     "portal-projects-journey.spec.ts",
     "portal-request-conversation-journey.spec.ts",
+    "portal-shared-work-journey.spec.ts",
     "storage-probe-retention-journey.spec.ts",
     "portal-submission-upload-binding.spec.ts",
     "s3-draft-settings-journey.spec.ts",

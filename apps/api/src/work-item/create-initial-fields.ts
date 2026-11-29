@@ -48,6 +48,9 @@ export async function recordInitialWorkItemFields(
     ...(fields.dueDate !== undefined ? { dueDate: null } : {}),
     ...(labels ? { labelIds: [] } : {}),
     ...(fields.requesterId !== undefined ? { requesterId: null } : {}),
+    ...(fields.customerVisibility !== undefined
+      ? { customerVisibility: "private" }
+      : {}),
   };
   const after = {
     ...(fields.startDate !== undefined ? { startDate: item.startDate } : {}),
@@ -55,6 +58,9 @@ export async function recordInitialWorkItemFields(
     ...(labels ? { labelIds: labels.after } : {}),
     ...(fields.requesterId !== undefined
       ? { requesterId: item.requesterId }
+      : {}),
+    ...(fields.customerVisibility !== undefined
+      ? { customerVisibility: item.customerVisibility }
       : {}),
   };
   const rows = diffWorkItemFieldChanges(before, after, common);
@@ -88,8 +94,14 @@ export async function recordInitialWorkItemFields(
       }),
     });
   }
-  // A-03: naming the requester at creation is audited like a later change of it.
-  if (fields.requesterId !== undefined)
+  // A-03 / CP-16: naming the requester or sharing at creation is audited like a later change.
+  const auditedFields = [
+    ...(fields.requesterId !== undefined ? ["requester"] : []),
+    ...(fields.customerVisibility === "organisation"
+      ? ["customer_visibility"]
+      : []),
+  ];
+  if (auditedFields.length)
     await appendAuditLog(tx, {
       actorId,
       actorType,
@@ -99,7 +111,7 @@ export async function recordInitialWorkItemFields(
       entityType: "work_item",
       entityId: item.id,
       before: null,
-      after: { changedFields: ["requester"] },
+      after: { changedFields: auditedFields },
     });
   if (fields.assigneeId !== undefined) {
     await recordWorkItemActivity(tx, [

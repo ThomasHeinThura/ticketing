@@ -1,0 +1,1 @@
+CREATE INDEX "work_item_shared_project_updated_idx" ON "work_item" USING btree ("project_id","updated_at","id") WHERE ((customer_visibility = 'organisation'::text) AND (deleted_at IS NULL) AND (archived_at IS NULL));
