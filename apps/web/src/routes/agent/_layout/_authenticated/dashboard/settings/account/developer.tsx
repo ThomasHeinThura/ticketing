@@ -1,5 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import {
+  Alert,
+  AlertAction,
+  AlertTitle,
   Button,
   Card,
   CardAction,
@@ -34,7 +37,7 @@ export const Route = createFileRoute(
 
 function RouteComponent() {
   const { t } = useTranslation();
-  const { data: apiKeys = [], isLoading } = useGetApiKeys();
+  const { data: apiKeys = [], isLoading, isError, refetch } = useGetApiKeys();
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [createdKey, setCreatedKey] = useState<{
     key: string;
@@ -89,7 +92,24 @@ function RouteComponent() {
 
           <Card className="!rounded-none">
             <CardPanel>
-              <ApiKeyTable apiKeys={apiKeys} isLoading={isLoading} />
+              {isError ? (
+                <Alert variant="error" role="alert">
+                  <AlertTitle>
+                    {t("settings:instanceApiKeys.loadError")}
+                  </AlertTitle>
+                  <AlertAction>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void refetch()}
+                    >
+                      {t("common:actions.retry")}
+                    </Button>
+                  </AlertAction>
+                </Alert>
+              ) : (
+                <ApiKeyTable apiKeys={apiKeys} isLoading={isLoading} />
+              )}
             </CardPanel>
           </Card>
           <Card className="!rounded-none">

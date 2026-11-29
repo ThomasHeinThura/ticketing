@@ -1,3 +1,5 @@
+import { isPastDue } from "@taskdesk/domain/due-date";
+
 export type DueDateStatus =
   | "overdue"
   | "due-soon"
@@ -29,12 +31,11 @@ export function getDueDateStatus(
 
   const now = new Date();
   const due = dueDate instanceof Date ? dueDate : new Date(dueDate);
-  const diffInDays = Math.ceil(
-    (due.getTime() - now.getTime()) / (1000 * 60 * 60 * 24),
-  );
 
-  if (diffInDays < 0) return "overdue";
-  if (diffInDays <= 3) return "due-soon";
+  // Same rule as the `work_item.overdue` reminder; compared before rounding days.
+  if (isPastDue(due, now)) return "overdue";
+  if (due.getTime() - now.getTime() <= 3 * 24 * 60 * 60 * 1000)
+    return "due-soon";
   return "far-future";
 }
 

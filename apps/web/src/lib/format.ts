@@ -49,6 +49,18 @@ export function formatDateShort(value: DateInput, locale?: string) {
   );
 }
 
+/**
+ * Work-item due and start dates are calendar days stored at UTC time, so they
+ * are formatted in UTC; local formatting shows the previous day west of UTC.
+ */
+export function formatCalendarDateShort(value: DateInput, locale?: string) {
+  return formatDate(
+    value,
+    { month: "short", day: "numeric", timeZone: "UTC" },
+    locale,
+  );
+}
+
 export function formatDateMedium(value: DateInput, locale?: string) {
   return formatDate(
     value,

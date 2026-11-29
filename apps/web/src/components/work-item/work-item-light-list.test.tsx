@@ -1,5 +1,4 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { format } from "date-fns";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WorkItemRow } from "@/types/work-item";
 import WorkItemLightList, {
@@ -141,27 +140,30 @@ describe("WorkItemLightList", () => {
     expect(screen.getByText("Title 2")).toBeInTheDocument();
   });
 
-  it("writes due dates as the hydrated row does (date-fns `MMM d`)", () => {
-    const dueDates = [
-      "2026-01-01T12:00:00Z",
-      "2026-09-09T12:00:00Z",
-      "2026-12-31T12:00:00Z",
-    ];
-    render(
-      <WorkItemLightList
-        projectId="project-1"
-        workItems={dueDates.map((dueDate, index) => ({
-          ...item(index + 1, "open"),
-          dueDate,
-        }))}
-        states={states}
-      />,
-    );
+  it("writes due dates as the hydrated row does (UTC calendar day, `MMM d`)", () => {
+    vi.stubEnv("TZ", "Pacific/Kiritimati");
+    try {
+      const dueDates = [
+        ["2026-01-01T12:00:00Z", "Jan 1"],
+        ["2026-09-09T00:00:00Z", "Sep 9"],
+        ["2026-12-31T23:59:00Z", "Dec 31"],
+      ] as const;
+      render(
+        <WorkItemLightList
+          projectId="project-1"
+          workItems={dueDates.map(([dueDate], index) => ({
+            ...item(index + 1, "open"),
+            dueDate,
+          }))}
+          states={states}
+        />,
+      );
 
-    for (const dueDate of dueDates)
-      expect(
-        screen.getByText(format(new Date(dueDate), "MMM d")),
-      ).toBeInTheDocument();
+      for (const [, label] of dueDates)
+        expect(screen.getByText(label)).toBeInTheDocument();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("creates no Intl.DateTimeFormat on its first paint", async () => {

@@ -41,8 +41,7 @@ const CATEGORY_ICON: Record<string, typeof Circle> = {
 };
 
 /**
- * The hydrated row's due date, date-fns `format(date, "MMM d")` (English month names, local
- * time). Written out because the page's first `Intl.DateTimeFormat` costs about 22 ms at the
+ * The hydrated row's due date, date-fns `format(date, "MMM d")` (English month names, UTC calendar day). Written out because the page's first `Intl.DateTimeFormat` costs about 22 ms at the
  * G11 bench's 4x CPU throttle, all of it ahead of the preview's frame (G11 work-list LCP).
  */
 const SHORT_MONTHS = [
@@ -61,7 +60,7 @@ const SHORT_MONTHS = [
 ];
 function formatDueDate(value: string) {
   const date = new Date(value);
-  return `${SHORT_MONTHS[date.getMonth()]} ${date.getDate()}`;
+  return `${SHORT_MONTHS[date.getUTCMonth()]} ${date.getUTCDate()}`;
 }
 
 /**

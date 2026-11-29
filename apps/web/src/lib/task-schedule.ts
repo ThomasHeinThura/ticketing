@@ -1,4 +1,4 @@
-import { parseISO } from "date-fns";
+import { isoToDay } from "./work-item-date";
 
 /**
  * Minimal shape a task needs to be placed on a date-based view. Kept structural
@@ -22,8 +22,10 @@ export type ScheduleSource<TTask> = {
 
 export function parseTaskDate(value: string | null | undefined) {
   if (!value) return null;
-  const parsed = parseISO(value);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
+  // Stored dates are UTC calendar days; local midnight of that day keeps the day
+  // west of UTC, the same representation the date picker uses.
+  const parsed = isoToDay(value);
+  return !parsed || Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
 /**

@@ -5,11 +5,9 @@ import {
   differenceInCalendarDays,
   eachDayOfInterval,
   endOfWeek,
-  format,
   isSameMonth,
   isToday,
   isWeekend,
-  parseISO,
   startOfWeek,
   subDays,
 } from "date-fns";
@@ -53,6 +51,7 @@ import useAgileFeatures from "@/hooks/queries/agile/use-agile-features";
 import { useScheduleProject } from "@/hooks/queries/work-item/use-schedule-project";
 import { cn } from "@/lib/cn";
 import { filterProjectTasks } from "@/lib/filter-project-tasks";
+import { formatDate, formatDateShort } from "@/lib/format";
 import { getDefaultAgentTerm } from "@/lib/i18n/agent-translation";
 import { getStatusLabel } from "@/lib/i18n/domain";
 import type { parseProjectBoardSearch } from "@/lib/project-board-search";
@@ -61,6 +60,7 @@ import {
   withProjectBoardTask,
   withProjectViewState,
 } from "@/lib/project-board-search-state";
+import { parseTaskDate } from "@/lib/task-schedule";
 import { useUserPreferencesStore } from "@/store/user-preferences";
 
 const SelectionCheckbox = lazy(
@@ -79,12 +79,6 @@ type ProjectTimelineProps = {
     update: (previous: ProjectTimelineSearch) => ProjectTimelineSearch,
   ) => void;
 };
-
-function parseTaskDate(value: string | null) {
-  if (!value) return null;
-  const parsed = parseISO(value);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
-}
 
 /**
  * The project Timeline (Kaneo's Gantt), shared by the canonical
@@ -627,7 +621,7 @@ export default function ProjectTimeline({
                         )}
                       >
                         <div className="h-4 text-[10px] font-medium text-muted-foreground">
-                          {showMonth ? format(day, "MMM") : ""}
+                          {showMonth ? formatDate(day, { month: "short" }) : ""}
                         </div>
                         <div
                           className={cn(
@@ -636,7 +630,7 @@ export default function ProjectTimeline({
                               "bg-primary text-primary-foreground",
                           )}
                         >
-                          {format(day, "d")}
+                          {formatDate(day, { day: "numeric" })}
                         </div>
                       </div>
                     );
@@ -789,8 +783,8 @@ export default function ProjectTimeline({
                                 {task.title}
                               </p>
                               <p className="w-full truncate text-[11px] leading-tight text-muted-foreground">
-                                {format(task.scheduleStart, "MMM d")} -{" "}
-                                {format(task.scheduleEnd, "MMM d")}
+                                {formatDateShort(task.scheduleStart)} -{" "}
+                                {formatDateShort(task.scheduleEnd)}
                                 {task.assigneeName
                                   ? ` • ${task.assigneeName}`
                                   : ""}

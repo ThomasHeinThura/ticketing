@@ -47,28 +47,30 @@ vi.mock("react-i18next", () => ({
 }));
 
 const PIXELS_PER_DAY = 10;
-const RANGE_START = new Date(2026, 9, 1);
-const days = Array.from({ length: 60 }, (_, index) =>
-  addDays(RANGE_START, index),
-);
-const timeline = {
-  days,
-  rangeStart: RANGE_START,
-  gridTemplateColumns: `repeat(${days.length}, 2.75rem)`,
-};
-
-const scheduleStart = new Date(2026, 9, 10);
-const scheduleEnd = new Date(2026, 9, 14);
-const task = {
-  id: "TD-1",
-  projectId: "project-1",
-  title: "Plan the rollout",
-  version: 3,
-  startDate: "2026-10-10T09:30:00.000Z",
-  dueDate: "2026-10-14T17:45:00.000Z",
-  scheduleStart,
-  scheduleEnd,
-} as unknown as Task & { scheduleStart: Date; scheduleEnd: Date };
+// Built per render so a test can switch TZ first: local-midnight dates follow the zone.
+function fixture() {
+  const rangeStart = new Date(2026, 9, 1);
+  const days = Array.from({ length: 60 }, (_, index) =>
+    addDays(rangeStart, index),
+  );
+  return {
+    timeline: {
+      days,
+      rangeStart,
+      gridTemplateColumns: `repeat(${days.length}, 2.75rem)`,
+    },
+    task: {
+      id: "TD-1",
+      projectId: "project-1",
+      title: "Plan the rollout",
+      version: 3,
+      startDate: "2026-10-10T09:30:00.000Z",
+      dueDate: "2026-10-14T17:45:00.000Z",
+      scheduleStart: new Date(2026, 9, 10),
+      scheduleEnd: new Date(2026, 9, 14),
+    } as unknown as Task & { scheduleStart: Date; scheduleEnd: Date },
+  };
+}
 
 function drag(target: HTMLElement, deltaPx: number) {
   fireEvent.pointerDown(target, { clientX: 100, button: 0 });
@@ -85,6 +87,7 @@ function renderCanonical(onOpenTask = vi.fn()) {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   );
+  const { task, timeline } = fixture();
   render(
     <CanonicalGanttTaskBar
       workspaceId="workspace-1"
@@ -128,20 +131,27 @@ describe("Gantt bar drag and edge resize (VW-29)", () => {
     });
   });
 
-  it("changes only the due date when the right edge is dragged", async () => {
-    renderCanonical();
-    drag(screen.getByLabelText(enUS.tasksExtra.gantt.resizeDue), 20);
+  it.each(["America/New_York", "Pacific/Kiritimati", "UTC"])(
+    "sends only the due date when the right edge is dragged (%s)",
+    async (tz) => {
+      vi.stubEnv("TZ", tz);
+      try {
+        renderCanonical();
+        drag(screen.getByLabelText(enUS.tasksExtra.gantt.resizeDue), 20);
 
-    await vi.waitFor(() => expect(updateWorkItem).toHaveBeenCalledTimes(1));
-    expect(updateWorkItem).toHaveBeenCalledWith({
-      key: "TD-1",
-      version: 3,
-      startDate: "2026-10-10T09:30:00.000Z",
-      dueDate: "2026-10-16T17:45:00.000Z",
-    });
-  });
+        await vi.waitFor(() => expect(updateWorkItem).toHaveBeenCalledTimes(1));
+        expect(updateWorkItem).toHaveBeenCalledWith({
+          key: "TD-1",
+          version: 3,
+          dueDate: "2026-10-16T17:45:00.000Z",
+        });
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    },
+  );
 
-  it("changes only the start date when the left edge is dragged", async () => {
+  it("sends only the start date when the left edge is dragged", async () => {
     renderCanonical();
     drag(screen.getByLabelText(enUS.tasksExtra.gantt.resizeStart), -20);
 
@@ -150,7 +160,6 @@ describe("Gantt bar drag and edge resize (VW-29)", () => {
       key: "TD-1",
       version: 3,
       startDate: "2026-10-08T09:30:00.000Z",
-      dueDate: "2026-10-14T17:45:00.000Z",
     });
   });
 
@@ -159,12 +168,11 @@ describe("Gantt bar drag and edge resize (VW-29)", () => {
     drag(screen.getByLabelText(enUS.tasksExtra.gantt.resizeStart), 500);
 
     await vi.waitFor(() => expect(updateWorkItem).toHaveBeenCalledTimes(1));
-    expect(updateWorkItem).toHaveBeenCalledWith(
-      expect.objectContaining({
-        startDate: "2026-10-14T09:30:00.000Z",
-        dueDate: "2026-10-14T17:45:00.000Z",
-      }),
-    );
+    expect(updateWorkItem).toHaveBeenCalledWith({
+      key: "TD-1",
+      version: 3,
+      startDate: "2026-10-14T09:30:00.000Z",
+    });
   });
 
   it("opens the item instead of saving when the bar is only clicked", () => {
@@ -227,6 +235,7 @@ describe("Gantt bar drag and edge resize (VW-29)", () => {
 describe("GanttTaskBar delegates to the supplied saver", () => {
   it("reports the moved range through onDatesChange", async () => {
     const onDatesChange = vi.fn().mockResolvedValue(undefined);
+    const { task, timeline } = fixture();
     render(
       <GanttTaskBar
         task={task}

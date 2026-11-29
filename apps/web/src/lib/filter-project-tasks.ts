@@ -5,6 +5,7 @@ import {
   type BoardFilters,
   DUE_DATE_FILTER_VALUES,
 } from "./project-board-search";
+import { isoToDay } from "./work-item-date";
 
 export function filterProjectTasks<T extends Task>(
   tasks: T[],
@@ -63,7 +64,8 @@ export function filterProjectTasks<T extends Task>(
       return false;
     }
     if (options.filters.dueDate?.length) {
-      const taskDate = task.dueDate ? new Date(task.dueDate) : null;
+      // The stored due date is a UTC calendar day; compare it as that day, like the picker.
+      const taskDate = task.dueDate ? (isoToDay(task.dueDate) ?? null) : null;
       const matchesAnyDueDate = options.filters.dueDate.some((value) => {
         if (value === DUE_DATE_FILTER_VALUES.noDueDate) return !task.dueDate;
         if (!taskDate) return false;

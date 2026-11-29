@@ -111,6 +111,10 @@ vi.mock("@/store/user-preferences", () => ({
   ),
 }));
 
+vi.mock("@/lib/i18n", () => ({
+  i18n: { resolvedLanguage: "en-US", language: "en-US" },
+}));
+
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
@@ -170,6 +174,32 @@ const displayPreferences = {
   showTaskNumbers: false,
   showTaskItemCounts: false,
 };
+
+describe("TaskCard due date", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("shows the stored UTC calendar day west of UTC", () => {
+    vi.stubEnv("TZ", "America/New_York");
+    render(
+      <TaskCard
+        task={{ ...task, dueDate: "2099-11-29T00:00:00.000Z" }}
+        projectSlug="PRJ"
+        taskIsCompleted={false}
+        displayPreferences={{ ...displayPreferences, showDueDates: true }}
+        isSelected={false}
+        isFocused={false}
+        onOpenTask={mocks.openTask}
+        t={mockT}
+        workspaceId="workspace-1"
+        assignee={undefined}
+        onContextMenuTask={mocks.openContextMenu}
+      />,
+    );
+    expect(screen.getByText("Nov 29")).toBeInTheDocument();
+  });
+});
 
 describe("TaskCard keyboard context menu", () => {
   it("suppresses deferred Escape for disconnected or inactive cards and marks replay", async () => {

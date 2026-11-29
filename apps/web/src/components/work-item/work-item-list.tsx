@@ -48,7 +48,7 @@ import useRestoreWorkItem from "@/hooks/mutations/work-item/use-restore-work-ite
 import { useProjectViewPreferenceWithSave } from "@/hooks/use-project-view-preference-with-save";
 import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
 import { formatValue } from "@/lib/custom-field";
-import { formatDateShort } from "@/lib/format";
+import { formatCalendarDateShort } from "@/lib/format";
 import { getPriorityIcon } from "@/lib/priority";
 import {
   type NativeWorkItemSearchColumn,
@@ -985,7 +985,7 @@ function WorkItemListPresentation({
         ) : controls?.dueDateControl ? (
           controls.dueDateControl
         ) : item.dueDate ? (
-          formatDateShort(item.dueDate)
+          formatCalendarDateShort(item.dueDate)
         ) : (
           noDueDateLabel
         );

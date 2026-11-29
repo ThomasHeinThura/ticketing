@@ -3,7 +3,7 @@
  * One reminder per item and type, only for live, assigned, non-final items, and never twice
  * under two concurrent scans.
  */
-import { eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import { updateImportedWorkItemInTransaction } from "../../apps/api/src/imports/reconcile";
@@ -51,11 +51,17 @@ async function setup() {
   return { workspace, project, person, user, world, item };
 }
 
+// Sent reminders only: the `rearmed` marker is scheduler bookkeeping, not a reminder.
 const markers = (workItemId: string) =>
   db
     .select()
     .from(schema.workItemReminderSentTable)
-    .where(eq(schema.workItemReminderSentTable.workItemId, workItemId));
+    .where(
+      and(
+        eq(schema.workItemReminderSentTable.workItemId, workItemId),
+        ne(schema.workItemReminderSentTable.reminderType, "rearmed"),
+      ),
+    );
 const notifications = (workItemId: string) =>
   db
     .select()
@@ -228,5 +234,40 @@ describe("API integration: work item due-date reminders (#1294)", () => {
     expect(await markers(id)).toHaveLength(0);
     await scanWorkItemReminders();
     expect(await markers(id)).toHaveLength(1);
+  });
+  it("reminds about an item overdue by more than a window once its due date is moved, and only that item", async () => {
+    const { item, project, workspace, user } = await setup();
+    const longAgo = () => new Date(Date.now() - 48 * 3_600_000);
+    const moved = await item("Moved", { dueDate: longAgo() });
+    const untouched = await item("Untouched", { dueDate: longAgo() });
+    await scanWorkItemReminders();
+    expect(await notifications(moved)).toHaveLength(0);
+    expect(await notifications(untouched)).toHaveLength(0);
+
+    const [row] = await db
+      .select({ title: schema.workItemTable.title })
+      .from(schema.workItemTable)
+      .where(eq(schema.workItemTable.id, moved));
+    await db.transaction((tx) =>
+      updateImportedWorkItemInTransaction(tx, {
+        workspaceId: workspace.id,
+        projectId: project.id,
+        targetId: moved,
+        actorId: user.id,
+        actorType: "person",
+        apiKeyId: null,
+        item: {
+          title: row?.title ?? "Moved",
+          dueDate: new Date(Date.now() - 72 * 3_600_000),
+        } as ImportItem,
+      }),
+    );
+    await scanWorkItemReminders();
+    expect(await markers(moved)).toHaveLength(1);
+    expect(await notifications(moved)).toHaveLength(1);
+    expect(await notifications(untouched)).toHaveLength(0);
+
+    await scanWorkItemReminders();
+    expect(await notifications(moved)).toHaveLength(1);
   });
 });

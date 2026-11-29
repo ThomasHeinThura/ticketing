@@ -11,7 +11,6 @@ import {
   motionEasing,
   useKeyboardPress,
 } from "@taskdesk/ui";
-import { format } from "date-fns";
 import type { TFunction } from "i18next";
 import {
   Calendar,
@@ -26,6 +25,7 @@ import { useShallow } from "zustand/react/shallow";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/avatar";
 import { cn } from "@/lib/cn";
 import { dueDateStatusColors, getDueDateStatus } from "@/lib/due-date-status";
+import { formatCalendarDateShort } from "@/lib/format";
 import { getInitials } from "@/lib/get-initials";
 import { getPriorityIcon } from "@/lib/priority";
 import useBulkSelectionStore from "@/store/bulk-selection";
@@ -479,7 +479,7 @@ function TaskRow({
               "far-future" ||
               getDueDateStatus(task.dueDate, taskIsCompleted) ===
                 "no-due-date") && <Calendar className="w-3 h-3" />}
-            <span>{format(new Date(task.dueDate), "MMM d")}</span>
+            <span>{formatCalendarDateShort(task.dueDate)}</span>
           </div>
         )}
 
