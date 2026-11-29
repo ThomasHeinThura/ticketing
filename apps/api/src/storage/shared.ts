@@ -34,21 +34,35 @@ export const DEFAULT_UPLOAD_URL_TTL_SECONDS = 300;
 // constant secretly meaning two different things.
 export const DEFAULT_DOWNLOAD_URL_TTL_SECONDS = 300;
 
-const allowedImageMimeTypes = new Set([
-  "image/apng",
-  "image/avif",
-  "image/gif",
-  "image/heic",
-  "image/heif",
-  "image/jpeg",
-  "image/jpg",
-  "image/png",
-  "image/webp",
-]);
+/**
+ * The base media type every upload check compares: parameters stripped, trimmed, lowercased,
+ * `image/jpg` spelled `image/jpeg`. Presign, finalize, the stored type and the download handler
+ * all go through this, so `image/png; charset=utf-8` can never be "generic" in one place and an
+ * image in another.
+ */
+export function normalizeMimeType(contentType: string) {
+  const base = (contentType.split(";")[0] ?? "").trim().toLowerCase();
+  return base === "image/jpg" ? "image/jpeg" : base;
+}
 
 export function isImageContentType(contentType: string) {
-  return allowedImageMimeTypes.has(contentType.toLowerCase());
+  return normalizeMimeType(contentType) in IMAGE_MIME_EXTENSION;
 }
+
+/**
+ * The key extension an image upload always gets: it comes from the content type validated at
+ * presign, never from the client's filename, so the key itself binds the type finalize must sniff.
+ */
+const IMAGE_MIME_EXTENSION: Record<string, string> = {
+  "image/apng": "apng",
+  "image/avif": "avif",
+  "image/gif": "gif",
+  "image/heic": "heic",
+  "image/heif": "heif",
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+};
 
 export type UploadSurface = "description" | "comment";
 
@@ -139,7 +153,15 @@ export function buildObjectKeyPrefix(
 }
 
 export function buildObjectKey(context: Omit<TaskImageUploadContext, "size">) {
-  const extension = getFileExtension(context.filename);
+  // An image extension on a key means "presigned as that image type"; a non-image upload never
+  // carries one, whatever its filename says.
+  const filenameExtension = getFileExtension(context.filename).toLowerCase();
+  const extension =
+    IMAGE_MIME_EXTENSION[normalizeMimeType(context.contentType)] ??
+    (filenameExtension === "jpeg" ||
+    Object.values(IMAGE_MIME_EXTENSION).includes(filenameExtension)
+      ? ""
+      : getFileExtension(context.filename));
   const objectKeyPrefix = buildObjectKeyPrefix(context);
   const timestamp = Date.now();
   const randomId = createId();

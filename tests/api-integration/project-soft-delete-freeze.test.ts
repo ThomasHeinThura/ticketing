@@ -564,7 +564,10 @@ describe("API integration: a soft-deleted project is frozen (#202)", () => {
       }
       const targetPath = path.join(root, payload.key);
       await mkdir(path.dirname(targetPath), { recursive: true });
-      await writeFile(targetPath, Buffer.alloc(uploadBody.size, 0x41));
+      const bytes = Buffer.alloc(uploadBody.size, 0x41);
+      // PNG signature so the finalize content sniff accepts the declared image/png.
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(bytes);
+      await writeFile(targetPath, bytes);
       return payload.key;
     }
 
