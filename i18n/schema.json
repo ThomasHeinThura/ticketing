@@ -31723,6 +31723,22 @@
 						},
 						"openSettings": {
 							"type": "string"
+						},
+						"intake": {
+							"type": "object",
+							"additionalProperties": false,
+							"properties": {
+								"title": {
+									"type": "string"
+								},
+								"description": {
+									"type": "string"
+								},
+								"manageDescription": {
+									"type": "string"
+								}
+							},
+							"required": ["title", "description", "manageDescription"]
 						}
 					},
 					"required": [
@@ -31733,7 +31749,8 @@
 						"timeline",
 						"sla",
 						"pages",
-						"openSettings"
+						"openSettings",
+						"intake"
 					]
 				},
 				"cycles": {

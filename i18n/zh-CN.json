@@ -7817,7 +7817,12 @@
 				"title": "Pages are off for this {{term_project_one}}",
 				"manageDescription": "Turn on Pages in this {{term_project_one}}'s feature settings. Existing pages come back when it is switched on."
 			},
-			"openSettings": "打开功能设置"
+			"openSettings": "打开功能设置",
+			"intake": {
+				"title": "Intake is off for this workspace",
+				"description": "A workspace admin can switch on Intake in the workspace's feature settings. Existing {{term_submission_other}} are kept and come back when it is switched on.",
+				"manageDescription": "在工作区功能设置中启用 Intake。启用后，现有的{{term_submission_other}}将重新显示。"
+			}
 		},
 		"modules": {
 			"create": "Create {{term_module_one}}",

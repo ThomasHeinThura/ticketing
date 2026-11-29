@@ -7817,7 +7817,12 @@
 				"title": "Pages are off for this {{term_project_one}}",
 				"manageDescription": "Turn on Pages in this {{term_project_one}}'s feature settings. Existing pages come back when it is switched on."
 			},
-			"openSettings": "Buka pengaturan fitur"
+			"openSettings": "Buka pengaturan fitur",
+			"intake": {
+				"title": "Intake is off for this workspace",
+				"description": "A workspace admin can switch on Intake in the workspace's feature settings. Existing {{term_submission_other}} are kept and come back when it is switched on.",
+				"manageDescription": "Aktifkan Intake di pengaturan fitur ruang kerja. {{term_submission_other}} yang ada akan muncul kembali setelah diaktifkan."
+			}
 		},
 		"modules": {
 			"create": "Create {{term_module_one}}",

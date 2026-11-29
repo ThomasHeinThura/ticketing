@@ -13,6 +13,9 @@ import { Route } from "./request-types";
 
 const mocks = vi.hoisted(() => ({
   role: "admin" as string,
+  intakeOn: true,
+  featuresError: false,
+  featuresRefetch: vi.fn(),
   checking: false,
   getProjects: vi.fn(),
   getWorkItemTypes: vi.fn(),
@@ -37,6 +40,9 @@ vi.mock("@/components/settings/settings-history", () => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
+  Link: ({ to, children }: { to: string; children?: React.ReactNode }) => (
+    <a href={to}>{children}</a>
+  ),
   useRouter: () => ({
     history: { canGoBack: () => true, back: vi.fn() },
     navigate: vi.fn(),
@@ -80,6 +86,14 @@ vi.mock("@/hooks/queries/project/use-get-projects", () => ({
 vi.mock("@/hooks/queries/workspace/use-active-workspace", () => ({
   default: () => ({ data: { id: "workspace-1" }, isLoading: false }),
 }));
+vi.mock("@/hooks/queries/feature-flag/use-workspace-features", () => ({
+  default: () => ({
+    isOn: (key: string) => key === "feature.intake" && mocks.intakeOn,
+    isLoading: false,
+    isError: mocks.featuresError,
+    refetch: mocks.featuresRefetch,
+  }),
+}));
 // `/api/capabilities` reports `manageRequestTypes` from the strict `request_type:manage`, so a
 // role holds the flag exactly when its built-in capability list does.
 vi.mock("@/hooks/use-workspace-permission", () => ({
@@ -88,6 +102,7 @@ vi.mock("@/hooks/use-workspace-permission", () => ({
       (
         BUILT_IN_ROLES[mocks.role as BuiltInRoleKey].capabilities as string[]
       ).includes("request_type:manage"),
+    canManageWorkspaceSettings: () => false,
     isCheckingPermissions: mocks.checking,
   }),
 }));
@@ -157,6 +172,9 @@ describe("request type editor", () => {
   beforeEach(() => {
     mocks.role = "admin";
     mocks.checking = false;
+    mocks.intakeOn = true;
+    mocks.featuresError = false;
+    mocks.featuresRefetch.mockReset();
     mocks.getProjects.mockReset();
     mocks.getWorkItemTypes.mockReset();
     mocks.search = { requestTypeId: "rt-1" };
@@ -181,6 +199,30 @@ describe("request type editor", () => {
       );
   });
   afterEach(() => cleanup());
+
+  it("shows the feature-off state and fires no intake request when feature.intake is off", async () => {
+    mocks.intakeOn = false;
+    renderPage();
+    expect(await screen.findByTestId("feature-off-intake")).toBeTruthy();
+    expect(screen.queryByText("loadError")).toBeNull();
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(mocks.getRequestTypes).not.toHaveBeenCalled();
+    expect(mocks.getRequestTypeGroupOrder).not.toHaveBeenCalled();
+    expect(mocks.getWorkItemTypes).not.toHaveBeenCalled();
+    expect(mocks.getProjects).not.toHaveBeenCalled();
+  });
+
+  it("shows Retry, not the off state, when the features query fails", async () => {
+    mocks.intakeOn = false;
+    mocks.featuresError = true;
+    renderPage();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "common:actions.retry" }),
+    );
+    expect(mocks.featuresRefetch).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("feature-off-intake")).toBeNull();
+    expect(mocks.getRequestTypes).not.toHaveBeenCalled();
+  });
 
   it("uses the loaded request type workspace for history opened from another workspace", async () => {
     const otherType = { ...type, workspaceId: "workspace-2" };
