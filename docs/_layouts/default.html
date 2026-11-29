@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>{% if page.url != '/' %}{{ page.title }} | {% endif %}{{ site.title }}</title>
+  <meta name="description" content="{{ site.description }}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="{{ '/assets/css/site.css' | relative_url }}">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="topbar">
+    <button class="nav-toggle" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="Toggle navigation">
+      <span aria-hidden="true">&#9776;</span>
+    </button>
+    <a class="brand" href="{{ '/' | relative_url }}">{{ site.title }}</a>
+    <span class="tagline">Documentation</span>
+    <a class="gh-link" href="https://github.com/ThomasHeinThura/ticketing">GitHub</a>
+  </header>
+  <div class="shell">
+    <nav class="sidebar" id="sidebar" aria-label="Documentation">
+{% assign p = page.url %}
+      <p class="nav-group">Get started</p>
+      <ul>
+        <li><a href="{{ '/' | relative_url }}"{% if p == '/' or p == '/index.html' %} aria-current="page"{% endif %}>Overview</a></li>
+        <li><a href="{{ '/guide/install-and-deploy.html' | relative_url }}"{% if p == '/guide/install-and-deploy.html' %} aria-current="page"{% endif %}>Install and deploy</a></li>
+      </ul>
+      <p class="nav-group">Administer</p>
+      <ul>
+        <li><a href="{{ '/guide/administration.html' | relative_url }}"{% if p == '/guide/administration.html' %} aria-current="page"{% endif %}>Administration</a></li>
+        <li><a href="{{ '/guide/email-and-ses.html' | relative_url }}"{% if p == '/guide/email-and-ses.html' %} aria-current="page"{% endif %}>Email and SES</a></li>
+        <li><a href="{{ '/guide/entra-sso.html' | relative_url }}"{% if p == '/guide/entra-sso.html' %} aria-current="page"{% endif %}>Entra SSO</a></li>
+        <li><a href="{{ '/guide/s3-storage.html' | relative_url }}"{% if p == '/guide/s3-storage.html' %} aria-current="page"{% endif %}>S3 storage</a></li>
+      </ul>
+      <p class="nav-group">Use</p>
+      <ul>
+        <li><a href="{{ '/guide/agent-guide.html' | relative_url }}"{% if p == '/guide/agent-guide.html' %} aria-current="page"{% endif %}>Agent guide</a></li>
+        <li><a href="{{ '/guide/portal-guide.html' | relative_url }}"{% if p == '/guide/portal-guide.html' %} aria-current="page"{% endif %}>Portal guide</a></li>
+      </ul>
+      <p class="nav-group">Integrate</p>
+      <ul>
+        <li><a href="{{ '/guide/api-and-mcp.html' | relative_url }}"{% if p == '/guide/api-and-mcp.html' %} aria-current="page"{% endif %}>API and MCP</a></li>
+        <li><a href="{{ '/guide/mcp-clients.html' | relative_url }}"{% if p == '/guide/mcp-clients.html' %} aria-current="page"{% endif %}>MCP clients</a></li>
+      </ul>
+      <p class="nav-group">Help</p>
+      <ul>
+        <li><a href="{{ '/guide/troubleshooting.html' | relative_url }}"{% if p == '/guide/troubleshooting.html' %} aria-current="page"{% endif %}>Troubleshooting</a></li>
+      </ul>
+    </nav>
+    <main id="main" class="content">
+      {{ content }}
+      <footer class="page-footer">
+        <a href="https://github.com/ThomasHeinThura/ticketing/edit/main/docs/{{ page.path }}">Improve this page</a>
+        <span>TaskDesk is licensed under AGPL-3.0.</span>
+      </footer>
+    </main>
+  </div>
+  <script>
+    (function () {
+      var b = document.querySelector('.nav-toggle');
+      var s = document.getElementById('sidebar');
+      b.addEventListener('click', function () {
+        var open = s.classList.toggle('open');
+        b.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+    })();
+  </script>
+</body>
+</html>

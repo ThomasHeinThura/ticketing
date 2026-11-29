@@ -136,4 +136,4 @@ What does not come in: members and project roles. Assignees and authors are matc
 3. Discover, review the mapping, then run the dry run. Fix what it reports.
 4. Apply. A run that writes more than 50 records needs an approval with fresh verification in the browser, bound to the dry run you reviewed.
 
-The [technical contract](../technical/import-and-cutover.md#plane) has the full field mapping and edge cases.
+The [technical contract](https://github.com/ThomasHeinThura/ticketing/blob/main/docs/technical/import-and-cutover.md#plane) has the full field mapping and edge cases.
