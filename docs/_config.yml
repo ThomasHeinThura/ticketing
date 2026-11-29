@@ -29,6 +29,7 @@ exclude:
   - screen-test-cases.md
   - screens.md
   - status.md
+  - superpowers
   - technical
   - testing.md
   - uat-role-checklist.md
