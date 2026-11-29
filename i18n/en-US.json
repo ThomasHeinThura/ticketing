@@ -7716,7 +7716,12 @@
 				"description": "A {{term_project_one}} admin can switch on Pages in the {{term_project_one}}'s feature settings. Existing pages are kept and come back when it is switched on.",
 				"manageDescription": "Turn on Pages in this {{term_project_one}}'s feature settings. Existing pages come back when it is switched on."
 			},
-			"openSettings": "Open feature settings"
+			"openSettings": "Open feature settings",
+			"intake": {
+				"title": "Intake is off for this workspace",
+				"description": "A workspace admin can switch on Intake in the workspace's feature settings. Existing {{term_submission_other}} are kept and come back when it is switched on.",
+				"manageDescription": "Turn on Intake in the workspace feature settings. Existing {{term_submission_other}} come back when it is switched on."
+			}
 		},
 		"cycles": {
 			"pageTitle": "{{term_cycle_other}}",
