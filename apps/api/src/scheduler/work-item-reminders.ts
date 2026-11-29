@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isPastDue } from "@taskdesk/domain";
 import db from "../database";
 import { enqueueNotificationEvent } from "../notification/fanout";
 import { resolveWorkItemReminderRecipients } from "../notification/work-item-reminder-recipients";
@@ -48,6 +49,7 @@ export async function processWorkItemReminder(
   await db.transaction(async (tx) => {
     const locked = await lockReminderWorkItem(item.id, tx);
     if (!locked || !workItemReminderStillApplies(locked, item)) return;
+    if (reminderType === "overdue" && !isPastDue(dueDate, now)) return;
     if (!(await lockLiveReminderProject(locked.projectId, tx))) return;
     if (!(await insertWorkItemReminderSent(item.id, reminderType, tx))) return;
     const hours = Math.max(
@@ -93,13 +95,23 @@ export async function scanWorkItemReminders(
   now = new Date(),
 ): Promise<{ degraded: boolean }> {
   let degraded = false;
-  for (const window of Object.values(buildWindows(now))) {
+  // The overdue window is followed by a pass over re-armed items older than the window.
+  const scans = Object.values(buildWindows(now)).flatMap((window) =>
+    window.type === "overdue"
+      ? [
+          { window, rearmed: false },
+          { window, rearmed: true },
+        ]
+      : [{ window, rearmed: false }],
+  );
+  for (const { window, rearmed } of scans) {
     await assertJobExecutionOwned();
     try {
       const items = await listWorkItemsNeedingReminder(
         window.start,
         window.end,
         window.type,
+        rearmed,
       );
       for (const item of items) {
         await assertJobExecutionOwned();

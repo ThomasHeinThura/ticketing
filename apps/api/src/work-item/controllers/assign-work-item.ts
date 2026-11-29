@@ -6,6 +6,7 @@ import db from "../../database";
 import { projectTable, workItemTable } from "../../database/schema";
 import { publishEvent } from "../../events";
 import { resolveWorkItemEventRecipients } from "../../notification/work-item-recipients";
+import { clearWorkItemReminders } from "../../scheduler/repository";
 import {
   type ActivityActorType,
   type NewActivityInput,
@@ -226,6 +227,9 @@ export async function assignWorkItem(
         .limit(1);
       throw new WorkItemAssigneeConflictError(key, current?.assigneeId ?? null);
     }
+
+    // The reminder marker is per item, not per assignee: re-arm it for the new holder.
+    await clearWorkItemReminders(item.id, tx);
 
     // `WI-6`: an assignment change is a field change and gets an `activity` row, with the
     // same shape `diffWorkItemFieldChanges` produces for every other field (`verb:

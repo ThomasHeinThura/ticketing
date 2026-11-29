@@ -9,11 +9,8 @@ import {
 } from "@/components/work-item/work-item-save";
 import updateWorkItem from "@/fetchers/work-item/update-work-item";
 import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
+import { dayMoved, dayToIso } from "@/lib/work-item-date";
 
-function preserveTime(day: Date, original: string | null) {
-  const date = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
-  return `${date}${original?.slice(10) || "T00:00:00.000Z"}`;
-}
 export function CanonicalGanttTaskBar(
   props: ComponentProps<typeof GanttTaskBar> & { workspaceId: string },
 ) {
@@ -24,14 +21,18 @@ export function CanonicalGanttTaskBar(
   const save = useMutation({
     scope: workItemMutationScope(task.id),
     mutationFn: async ({ start, end }: { start: Date; end: Date }) => {
+      // Send only an endpoint whose day moved; the untouched one is never rewritten.
+      const startMoved = dayMoved(start, task.startDate ?? task.dueDate);
+      const endMoved = dayMoved(end, task.dueDate ?? task.startDate);
+      if (!startMoved && !endMoved) return;
       const updated = await updateWorkItem({
         key: task.id,
         version: currentWorkItemVersion(queryClient, {
           key: task.id,
           version: task.version,
         }),
-        startDate: preserveTime(start, task.startDate),
-        dueDate: preserveTime(end, task.dueDate),
+        ...(startMoved ? { startDate: dayToIso(start, task.startDate) } : {}),
+        ...(endMoved ? { dueDate: dayToIso(end, task.dueDate) } : {}),
       });
       writeWorkItemResponse(queryClient, task.id, updated, {
         startDate: updated.startDate,

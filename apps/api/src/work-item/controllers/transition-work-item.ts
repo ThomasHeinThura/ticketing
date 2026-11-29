@@ -44,6 +44,7 @@ import { notifyCurrentInstanceAdminsOfAuditFailure } from "../../instance/observ
 import { resolveWorkItemEventRecipients } from "../../notification/work-item-recipients";
 import type { ApiKey } from "../../openapi";
 import { resolveProjectDefaultAssignee } from "../../project/default-assignee";
+import { clearWorkItemReminders } from "../../scheduler/repository";
 import {
   type ChangeGateBlock,
   changeGateBlocks,
@@ -1039,6 +1040,13 @@ export async function transitionWorkItem(
           .limit(1);
         throw new TransitionConflictError(current?.stateId ?? fromStateId);
       }
+
+      // The reminder marker is per item, not per assignee: re-arm it for the new holder.
+      if (
+        assigneeIdPatch !== undefined &&
+        assigneeIdPatch !== previousAssigneeId
+      )
+        await clearWorkItemReminders(ctx.workItem.id, tx);
 
       // SLA-7: a public note by a staff-side person other than the requester is a first response,
       // exactly like a public comment (`create-comment.ts`). It is stamped before the completed-

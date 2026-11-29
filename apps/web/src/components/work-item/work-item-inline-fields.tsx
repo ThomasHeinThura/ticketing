@@ -32,7 +32,7 @@ import useGetWorkItemTransitions from "@/hooks/queries/work-item/use-get-work-it
 import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
 import { getColumnIcon } from "@/lib/column";
 import { formatValue, isValueSet } from "@/lib/custom-field";
-import { formatDateShort } from "@/lib/format";
+import { formatCalendarDateShort } from "@/lib/format";
 import { getInitials } from "@/lib/get-initials";
 import { HttpError } from "@/lib/http-error";
 import { getPriorityLabel } from "@/lib/i18n/domain";
@@ -658,14 +658,14 @@ export default function WorkItemInlineFields({
           variant="ghost"
           size="sm"
           className="h-7 w-full min-w-0 max-w-full justify-start gap-1.5 px-1.5 text-xs"
-          aria-label={`${t("workItems:list.columnDueDate")}: ${item.dueDate ? formatDateShort(item.dueDate) : t("workItems:list.noDueDate")}`}
+          aria-label={`${t("workItems:list.columnDueDate")}: ${item.dueDate ? formatCalendarDateShort(item.dueDate) : t("workItems:list.noDueDate")}`}
           data-testid="work-item-inline-due-date"
           disabled={!canEditDueDate || mutation.isPending}
         >
           <CalendarClock className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
           <span className="min-w-0 truncate">
             {item.dueDate
-              ? formatDateShort(item.dueDate)
+              ? formatCalendarDateShort(item.dueDate)
               : t("workItems:list.noDueDate")}
           </span>
         </Button>

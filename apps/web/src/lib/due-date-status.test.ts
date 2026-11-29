@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { getDueDateStatus, isTaskCompleted } from "./due-date-status";
 
 const YESTERDAY = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
@@ -23,6 +23,19 @@ describe("getDueDateStatus", () => {
   it("never warns about a completed task, however overdue", () => {
     expect(getDueDateStatus(YESTERDAY, true)).toBe("far-future");
     expect(getDueDateStatus(TOMORROW, true)).toBe("far-future");
+  });
+});
+
+describe("getDueDateStatus at the reminder boundary", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("is overdue from the due instant, in step with the overdue reminder", () => {
+    vi.useFakeTimers({ now: new Date("2026-10-01T20:00:00.000Z") });
+    expect(getDueDateStatus("2026-10-01T00:00:00.000Z")).toBe("overdue");
+    expect(getDueDateStatus("2026-10-01T20:00:00.000Z")).toBe("overdue");
+    expect(getDueDateStatus("2026-10-01T20:00:00.001Z")).toBe("due-soon");
+    expect(getDueDateStatus("2026-10-04T20:00:00.000Z")).toBe("due-soon");
+    expect(getDueDateStatus("2026-10-04T20:00:00.001Z")).toBe("far-future");
   });
 });
 

@@ -14,6 +14,10 @@
 			"types": "./dist/intake/index.d.ts",
 			"default": "./dist/intake/index.js"
 		},
+		"./due-date": {
+			"types": "./dist/due-date.d.ts",
+			"default": "./dist/due-date.js"
+		},
 		"./webhook-secret-rotation": {
 			"types": "./dist/webhook-secret-rotation.d.ts",
 			"default": "./dist/webhook-secret-rotation.js"

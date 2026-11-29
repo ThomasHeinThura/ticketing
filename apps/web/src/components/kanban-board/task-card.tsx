@@ -9,7 +9,6 @@ import {
   HoverCardTrigger,
   useKeyboardPress,
 } from "@taskdesk/ui";
-import { format } from "date-fns";
 import type { TFunction } from "i18next";
 import {
   Calendar,
@@ -24,6 +23,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/avatar";
 import type { useGetActiveWorkspaceUsers } from "@/hooks/queries/workspace-users/use-get-active-workspace-users";
 import { cn } from "@/lib/cn";
 import { dueDateStatusColors, getDueDateStatus } from "@/lib/due-date-status";
+import { formatCalendarDateShort } from "@/lib/format";
 import { getInitials } from "@/lib/get-initials";
 import { getTaskItemStats } from "@/lib/get-task-item-stats";
 import { getPriorityIcon } from "@/lib/priority";
@@ -520,7 +520,7 @@ const TaskCardBody = memo(function TaskCardBody({
                 dueDateStatus === "no-due-date") && (
                 <Calendar className="w-3 h-3" />
               )}
-              <span>{format(dueDate, "MMM d")}</span>
+              <span>{formatCalendarDateShort(dueDate)}</span>
             </div>
           )}
 

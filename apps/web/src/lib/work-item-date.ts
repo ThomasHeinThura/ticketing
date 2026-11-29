@@ -13,3 +13,9 @@ export function isoToDay(value: string | null) {
   const [y, m, d] = value.slice(0, 10).split("-").map(Number);
   return new Date(y, m - 1, d);
 }
+
+/** Whether a day picked on a schedule differs from the stored calendar day. */
+export function dayMoved(day: Date, stored: string | null) {
+  const before = isoToDay(stored);
+  return !before || before.getTime() !== day.getTime();
+}

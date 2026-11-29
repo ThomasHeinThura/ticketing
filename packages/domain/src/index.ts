@@ -27,6 +27,7 @@ export * from "./calendar/holiday-impact.js";
 export * from "./calendar/holiday-import.js";
 export * from "./calendar/types.js";
 export * from "./canned-response.js";
+export * from "./due-date.js";
 export * from "./hierarchy/hierarchy.js";
 export * from "./hierarchy/types.js";
 export * from "./identity/claim-mapping.js";

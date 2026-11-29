@@ -5,6 +5,7 @@ import {
   gte,
   isNotNull,
   isNull,
+  lt,
   lte,
   or,
   sql,
@@ -249,6 +250,11 @@ export async function insertReminderSent(
   return inserted;
 }
 
+/**
+ * Marker (not a sent reminder) left when an item's assignee or due date changed: the
+ * overdue scan then also picks the item up when it is more than a window overdue.
+ */
+const REMINDER_REARMED = "rearmed";
 const REMINDER_ITEM_FINAL_GROUPS = ["completed", "cancelled"];
 /** Upper bound of `dueDateReminderLeadTimeMinutes` (notification-preferences/schema.ts). */
 const MAX_REMINDER_LEAD_MINUTES = 43_200;
@@ -257,11 +263,14 @@ const MAX_REMINDER_LEAD_MINUTES = 43_200;
  * #1294: live, unarchived, assigned work items with a due date in the window, in a non-final
  * state, not yet reminded of this type. The assignee's `person.user_id` supplies the
  * preferences and lead time; the window arithmetic is the legacy task query's.
+ * `rearmed` (overdue only) selects the items older than the window that were re-armed by an
+ * assignee or due-date change; every other old overdue item stays quiet.
  */
 export async function listWorkItemsNeedingReminder(
   windowStart: Date,
   windowEnd: Date,
   reminderType: ReminderType,
+  rearmed = false,
 ) {
   return db
     .select({
@@ -301,11 +310,20 @@ export async function listWorkItemsNeedingReminder(
         isNotNull(workItemTable.dueDate),
         // Coarse, indexable bound (partial index work_item_dueDate_idx) around the exact
         // predicate below: the lead time is never negative and at most MAX_REMINDER_LEAD_MINUTES.
-        gte(workItemTable.dueDate, windowStart),
-        lte(
-          workItemTable.dueDate,
-          new Date(windowEnd.getTime() + MAX_REMINDER_LEAD_MINUTES * 60_000),
-        ),
+        ...(rearmed
+          ? [
+              lt(workItemTable.dueDate, windowStart),
+              sql`EXISTS (SELECT 1 FROM ${workItemReminderSentTable} AS rearm WHERE rearm.work_item_id = ${workItemTable.id} AND rearm.reminder_type = ${REMINDER_REARMED})`,
+            ]
+          : [
+              gte(workItemTable.dueDate, windowStart),
+              lte(
+                workItemTable.dueDate,
+                new Date(
+                  windowEnd.getTime() + MAX_REMINDER_LEAD_MINUTES * 60_000,
+                ),
+              ),
+            ]),
         isNull(workItemTable.archivedAt),
         isNull(workItemTable.deletedAt),
         isNull(workItemTable.resolvedAt),
@@ -317,7 +335,9 @@ export async function listWorkItemsNeedingReminder(
         )})`,
         reminderType === "configured_before"
           ? sql`${workItemTable.dueDate} - (COALESCE(${userNotificationPreferenceTable.dueDateReminderLeadTimeMinutes}, 1440) * interval '1 minute') BETWEEN ${windowStart.toISOString()} AND ${windowEnd.toISOString()}`
-          : between(workItemTable.dueDate, windowStart, windowEnd),
+          : rearmed
+            ? lte(workItemTable.dueDate, windowEnd)
+            : between(workItemTable.dueDate, windowStart, windowEnd),
         isNull(workItemReminderSentTable.workItemId),
         or(
           isNull(userNotificationPreferenceTable.id),
@@ -409,7 +429,10 @@ export async function insertWorkItemReminderSent(
   return inserted;
 }
 
-/** A due-date change makes the item eligible for its reminders again. */
+/**
+ * A due-date or assignee change makes the item eligible for its reminders again, including an
+ * overdue one older than the scan window (the `rearmed` marker, see `listWorkItemsNeedingReminder`).
+ */
 export async function clearWorkItemReminders(
   workItemId: string,
   executor: Executor = db,
@@ -417,4 +440,7 @@ export async function clearWorkItemReminders(
   await executor
     .delete(workItemReminderSentTable)
     .where(eq(workItemReminderSentTable.workItemId, workItemId));
+  await executor
+    .insert(workItemReminderSentTable)
+    .values({ workItemId, reminderType: REMINDER_REARMED });
 }

@@ -11,15 +11,17 @@
  * dishonesty `task/policy.ts`'s comment warned about for the inherited task route.
  */
 import { randomUUID } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import { createApp } from "../../apps/api/src/index";
+import { scanWorkItemReminders } from "../../apps/api/src/scheduler/work-item-reminders";
 import { ensureInternalOrganisation } from "../../apps/api/src/utils/seed-internal-organisation";
 import {
   assignWorkItem,
   WorkItemAssigneeConflictError,
 } from "../../apps/api/src/work-item/controllers/assign-work-item";
+import { unassignWorkItem } from "../../apps/api/src/work-item/controllers/unassign-work-item";
 import { mockAnonymousSession, mockAuthenticatedSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
 import {
@@ -1066,5 +1068,87 @@ describe("API integration: work item assignment (#30, assignment.md)", () => {
     expect(
       activityRows.filter((entry) => entry.field === "assigneeId"),
     ).toHaveLength(0);
+  });
+  it("#1294 follow-up: reassigning or unassigning clears the item's sent reminders", async () => {
+    const { creator, workspace, project, type } = await setupProject();
+    const first = await addPersonOnRoster({ projectId: project.id });
+    const second = await addPersonOnRoster({ projectId: project.id });
+    mockAuthenticatedSession(creator);
+    const { app } = createApp();
+    const { key } = await createWorkItem(app, project.id, type.id);
+    const [row] = await db
+      .select({ id: schema.workItemTable.id })
+      .from(schema.workItemTable)
+      .where(eq(schema.workItemTable.key, key));
+    const workItemId = requireRow([row], "row").id;
+    const sentCount = async () =>
+      (
+        await db
+          .select()
+          .from(schema.workItemReminderSentTable)
+          .where(
+            and(
+              eq(schema.workItemReminderSentTable.workItemId, workItemId),
+              ne(schema.workItemReminderSentTable.reminderType, "rearmed"),
+            ),
+          )
+      ).length;
+    const mark = () =>
+      db
+        .insert(schema.workItemReminderSentTable)
+        .values({ workItemId, reminderType: "overdue" });
+
+    await assignWorkItem(key, workspace.id, creator.id, "person", null, {
+      assigneeId: first.id,
+    });
+    await mark();
+    await assignWorkItem(key, workspace.id, creator.id, "person", null, {
+      assigneeId: second.id,
+      expectedCurrentAssigneeId: first.id,
+    });
+    expect(await sentCount()).toBe(0);
+
+    await mark();
+    await unassignWorkItem(key, workspace.id, creator.id, "person", second.id);
+    expect(await sentCount()).toBe(0);
+  });
+
+  it("#1294 follow-up: the new assignee is reminded of an item overdue by more than a window", async () => {
+    const { creator, workspace, project, type } = await setupProject();
+    const first = await addPersonOnRoster({ projectId: project.id });
+    const second = await addPersonOnRoster({
+      userId: creator.id,
+      projectId: project.id,
+    });
+    mockAuthenticatedSession(creator);
+    const { app } = createApp();
+    const { key } = await createWorkItem(app, project.id, type.id);
+    const [row] = await db
+      .select({ id: schema.workItemTable.id })
+      .from(schema.workItemTable)
+      .where(eq(schema.workItemTable.key, key));
+    const workItemId = requireRow([row], "row").id;
+    const reminders = () =>
+      db
+        .select()
+        .from(schema.notificationTable)
+        .where(eq(schema.notificationTable.resourceId, workItemId));
+
+    await assignWorkItem(key, workspace.id, creator.id, "person", null, {
+      assigneeId: first.id,
+    });
+    await db
+      .update(schema.workItemTable)
+      .set({ dueDate: new Date(Date.now() - 48 * 3_600_000) })
+      .where(eq(schema.workItemTable.id, workItemId));
+    await scanWorkItemReminders();
+    expect(await reminders()).toHaveLength(0);
+
+    await assignWorkItem(key, workspace.id, creator.id, "person", null, {
+      assigneeId: second.id,
+      expectedCurrentAssigneeId: first.id,
+    });
+    await scanWorkItemReminders();
+    expect(await reminders()).toHaveLength(1);
   });
 });

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { dayToIso, isoToDay } from "./work-item-date";
+import { dayMoved, dayToIso, isoToDay } from "./work-item-date";
 
 it("edits the selected calendar day while retaining the original UTC time", () => {
   expect(dayToIso(new Date(2026, 11, 4), "2026-10-22T15:30:00.000Z")).toBe(
@@ -17,4 +17,11 @@ it("maps an existing UTC date to the same calendar day rather than converting th
   expect([day?.getFullYear(), day?.getMonth(), day?.getDate()]).toEqual([
     2026, 9, 22,
   ]);
+});
+it("reports a schedule endpoint as moved only when its calendar day differs", () => {
+  expect(dayMoved(new Date(2026, 9, 1), "2026-10-01T00:00:00.000Z")).toBe(
+    false,
+  );
+  expect(dayMoved(new Date(2026, 9, 6), "2026-10-01T00:00:00.000Z")).toBe(true);
+  expect(dayMoved(new Date(2026, 9, 6), null)).toBe(true);
 });

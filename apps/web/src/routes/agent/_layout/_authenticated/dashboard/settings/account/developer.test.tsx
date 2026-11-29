@@ -1,9 +1,13 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentType } from "react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Route } from "./developer";
 
-const mocks = vi.hoisted(() => ({ history: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  history: vi.fn(),
+  keys: vi.fn(),
+  refetch: vi.fn(),
+}));
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: Record<string, unknown>) => options,
 }));
@@ -30,13 +34,18 @@ vi.mock("@/components/settings/settings-history", () => ({
   },
 }));
 vi.mock("@/hooks/queries/use-get-api-keys", () => ({
-  default: () => ({ data: [], isLoading: false }),
+  default: () => mocks.keys(),
 }));
 
 const Developer = (Route as unknown as { component: ComponentType }).component;
+beforeEach(() => {
+  mocks.keys.mockReturnValue({ data: [], isLoading: false });
+});
 afterEach(() => {
   cleanup();
   mocks.history.mockReset();
+  mocks.keys.mockReset();
+  mocks.refetch.mockReset();
 });
 
 it("keeps the personal-key table and service keys while mounting self History", async () => {
@@ -47,4 +56,20 @@ it("keeps the personal-key table and service keys while mounting self History", 
   expect(mocks.history).toHaveBeenCalledWith({
     target: { kind: "self", audience: "staff", section: "apiKeys" },
   });
+});
+
+it("shows a retryable error instead of an empty key list when the load fails", () => {
+  mocks.keys.mockReturnValue({
+    data: undefined,
+    isLoading: false,
+    isError: true,
+    refetch: mocks.refetch,
+  });
+  render(<Developer />);
+  expect(screen.queryByText("Personal key table")).not.toBeInTheDocument();
+  expect(
+    screen.getByText("settings:instanceApiKeys.loadError"),
+  ).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "common:actions.retry" }));
+  expect(mocks.refetch).toHaveBeenCalledTimes(1);
 });
