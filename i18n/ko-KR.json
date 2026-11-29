@@ -4687,7 +4687,25 @@
 					"successCriteria": "Success criteria",
 					"title": "About this project"
 				},
-				"figures": "Project figures"
+				"figures": "Project figures",
+				"overview": {
+					"attention": "확인이 필요합니다",
+					"nextMilestones": "다음 마일스톤",
+					"noUpcoming": "예정된 마일스톤이 없습니다.",
+					"recent": "최근 업데이트된 요청"
+				},
+				"requests": {
+					"description": "이 프로젝트에서 접수된 모든 요청입니다.",
+					"outstanding": "진행 중"
+				},
+				"tabs": {
+					"documents": "문서",
+					"label": "프로젝트 섹션",
+					"milestones": "마일스톤",
+					"overview": "개요",
+					"requests": "요청",
+					"work": "작업"
+				}
 			},
 			"empty": {
 				"description": "Projects your team runs for your organisation appear here.",

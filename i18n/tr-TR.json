@@ -4704,7 +4704,25 @@
 					"successCriteria": "Success criteria",
 					"title": "About this project"
 				},
-				"figures": "Project figures"
+				"figures": "Project figures",
+				"overview": {
+					"attention": "İlginizi gerektiriyor",
+					"nextMilestones": "Sonraki kilometre taşları",
+					"noUpcoming": "Yaklaşan kilometre taşı yok.",
+					"recent": "Yakın zamanda güncellenen talepler"
+				},
+				"requests": {
+					"description": "Bu projede açılan tüm talepler.",
+					"outstanding": "Bekleyen"
+				},
+				"tabs": {
+					"documents": "Belgeler",
+					"label": "Proje bölümleri",
+					"milestones": "Kilometre taşları",
+					"overview": "Genel bakış",
+					"requests": "Talepler",
+					"work": "İş"
+				}
 			},
 			"empty": {
 				"description": "Projects your team runs for your organisation appear here.",

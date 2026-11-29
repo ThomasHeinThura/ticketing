@@ -4,6 +4,7 @@ import {
   type PortalHomeSearch,
   type PortalInboxSearch,
   type PortalKbSearch,
+  type PortalProjectDetailSearch,
   type PortalProjectSearch,
   type PortalProjectsSearch,
   type PortalRequestsSearch,
@@ -15,6 +16,7 @@ import {
   parsePortalInboxSearch,
   parsePortalKbSearch,
   parsePortalProjectsSearch,
+  parsePortalProjectTabSearch,
   parsePortalReleasesSearch,
   parsePortalRequestsSearch,
   parsePortalSignInSearch,
@@ -167,8 +169,15 @@ export const portalRouteBuilders = {
    */
   portalProject: {
     path: "/projects/$projectKey" as const,
-    build: (params: { projectKey: string }, search: PortalHomeSearch = {}) =>
-      `/projects/${encodeURIComponent(params.projectKey)}${portalProjectQuery(portalCaseFilterQuery(parsePortalHomeSearch(search)), search)}`,
+    build: (
+      params: { projectKey: string },
+      search: PortalProjectDetailSearch = {},
+    ) => {
+      const query = portalCaseFilterQuery(parsePortalHomeSearch(search));
+      const { tab } = parsePortalProjectTabSearch(search);
+      if (tab && tab !== "overview") query.set("tab", tab);
+      return `/projects/${encodeURIComponent(params.projectKey)}${portalProjectQuery(query, search)}`;
+    },
   },
 };
 export const routes = portalRouteBuilders;

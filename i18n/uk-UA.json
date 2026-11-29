@@ -4740,7 +4740,25 @@
 					"successCriteria": "Success criteria",
 					"title": "About this project"
 				},
-				"figures": "Project figures"
+				"figures": "Project figures",
+				"overview": {
+					"attention": "Потребує вашої уваги",
+					"nextMilestones": "Найближчі віхи",
+					"noUpcoming": "Найближчих віх немає.",
+					"recent": "Нещодавно оновлені запити"
+				},
+				"requests": {
+					"description": "Усі запити за цим проєктом.",
+					"outstanding": "Відкриті"
+				},
+				"tabs": {
+					"documents": "Документи",
+					"label": "Розділи проєкту",
+					"milestones": "Віхи",
+					"overview": "Огляд",
+					"requests": "Запити",
+					"work": "Робота"
+				}
 			},
 			"empty": {
 				"description": "Projects your team runs for your organisation appear here.",

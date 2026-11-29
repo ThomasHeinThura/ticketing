@@ -167,12 +167,18 @@ it.each([401, 403, 404])(
         return (
           <>
             <PortalProjectSelector portalUserId={portalUserId} />
-            <PortalProjectDetails
-              projectKey="A"
-              portalUserId={portalUserId}
-              caseFilters={{}}
-              onCaseFiltersChange={() => {}}
-            />
+            {/* Contacts are on Overview, documents on their own tab. */}
+            {(["overview", "documents"] as const).map((tab) => (
+              <PortalProjectDetails
+                key={tab}
+                projectKey="A"
+                portalUserId={portalUserId}
+                caseFilters={{}}
+                onCaseFiltersChange={() => {}}
+                tab={tab}
+                onTabChange={() => {}}
+              />
+            ))}
           </>
         );
       },

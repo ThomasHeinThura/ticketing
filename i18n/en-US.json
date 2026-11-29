@@ -4741,7 +4741,25 @@
 						"other": "Other"
 					}
 				},
-				"figures": "Project figures"
+				"figures": "Project figures",
+				"tabs": {
+					"label": "Project sections",
+					"overview": "Overview",
+					"requests": "Requests",
+					"work": "Work",
+					"milestones": "Milestones",
+					"documents": "Documents"
+				},
+				"overview": {
+					"attention": "Needs your attention",
+					"nextMilestones": "Next milestones",
+					"noUpcoming": "No upcoming milestones.",
+					"recent": "Recently updated requests"
+				},
+				"requests": {
+					"description": "Every request raised on this project.",
+					"outstanding": "Outstanding"
+				}
 			},
 			"dashboard": {
 				"title": "Your projects",

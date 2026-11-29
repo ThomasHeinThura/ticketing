@@ -219,7 +219,8 @@ it.each([401, 403, 404, 200])(
       </PortalApplicationProviders>,
     );
     expect(await screen.findByText("A private contact")).toBeVisible();
-    expect(screen.getByText("A private document")).toBeVisible();
+    // Documents live on their own tab, which shows because the project has one.
+    expect(screen.getByRole("tab", { name: "Documents" })).toBeVisible();
     await waitFor(() => expect(document.title).toContain("A private project"));
     await waitFor(() => expect(seen).toContain("a:/api/portal/requests"));
     const { getPortalProject } = await import("@/fetchers/portal/projects");
