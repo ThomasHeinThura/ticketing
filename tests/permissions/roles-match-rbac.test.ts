@@ -1,6 +1,8 @@
 import {
+  AUTHORITY_GRANTING,
   BUILT_IN_ROLES,
   type BuiltInRoleKey,
+  CAPABILITIES,
   CAPABILITY_NAMES,
 } from "@taskdesk/permissions";
 import { describe, expect, it } from "vitest";
@@ -63,5 +65,21 @@ describe("the built-in roles match rbac.md", () => {
     expect([...BUILT_IN_ROLES.instance_admin.capabilities].sort()).toEqual(
       CAPABILITY_NAMES.filter((name) => name.startsWith("instance:")).sort(),
     );
+  });
+
+  it("gives organisation:manage to manager (and the owner/admin everything roles) and to no lower role", () => {
+    expect(BUILT_IN_ROLES.manager.capabilities).toContain(
+      "organisation:manage",
+    );
+    for (const key of ["lead", "member", "viewer", "customer"] as const) {
+      expect(BUILT_IN_ROLES[key].capabilities, key).not.toContain(
+        "organisation:manage",
+      );
+    }
+  });
+
+  it("keeps organisation:manage out of AUTHORITY_GRANTING and implying nothing", () => {
+    expect(AUTHORITY_GRANTING).not.toContain("organisation:manage");
+    expect(CAPABILITIES["organisation:manage"].implies).toEqual([]);
   });
 });

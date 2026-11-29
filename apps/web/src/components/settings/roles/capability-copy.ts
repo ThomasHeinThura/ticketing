@@ -88,6 +88,7 @@ export const CAPABILITY_LABEL_KEYS: Readonly<Record<string, string>> = {
   "service:manage": "roles:capabilityCatalog.labels.service__manage",
   "change:manage": "roles:capabilityCatalog.labels.change__manage",
   "release:manage": "roles:capabilityCatalog.labels.release__manage",
+  "organisation:manage": "roles:capabilityCatalog.labels.organisation__manage",
   "member:invite": "roles:capabilityCatalog.labels.member__invite",
   "member:remove": "roles:capabilityCatalog.labels.member__remove",
   "api_key:manage": "roles:capabilityCatalog.labels.api_key__manage",
@@ -207,6 +208,8 @@ export const CAPABILITY_DESCRIPTION_KEYS: Readonly<Record<string, string>> = {
   "service:manage": "roles:capabilityCatalog.descriptions.service__manage",
   "change:manage": "roles:capabilityCatalog.descriptions.change__manage",
   "release:manage": "roles:capabilityCatalog.descriptions.release__manage",
+  "organisation:manage":
+    "roles:capabilityCatalog.descriptions.organisation__manage",
   "member:invite": "roles:capabilityCatalog.descriptions.member__invite",
   "member:remove": "roles:capabilityCatalog.descriptions.member__remove",
   "api_key:manage": "settings:serviceKeys.title",

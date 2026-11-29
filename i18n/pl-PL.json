@@ -7672,7 +7672,8 @@
 				"member__remove": "Member: remove",
 				"api_key__manage": "Api key: manage",
 				"webhook__manage": "Webhook: manage",
-				"automation__manage": "Automation: manage"
+				"automation__manage": "Automation: manage",
+				"organisation__manage": "Organisation: manage"
 			},
 			"descriptions": {
 				"workspace__read": "See the workspace and its settings",
@@ -7751,7 +7752,8 @@
 				"instance__read_audit": "Read the instance audit log",
 				"instance__manage_plugins": "Configure, test, enable and disable plugins",
 				"instance__manage_jobs": "Change job cadence, enable/disable, trigger manually",
-				"instance__manage_terminology": "Edit instance-level terminology overrides"
+				"instance__manage_terminology": "Edit instance-level terminology overrides",
+				"organisation__manage": "Create and manage customer organisations your workspace created"
 			}
 		},
 		"clientErrors": {

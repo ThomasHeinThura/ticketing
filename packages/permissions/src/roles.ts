@@ -101,6 +101,7 @@ const MANAGER_CAPABILITIES: Capability[] = [
   "release:manage",
   "member:invite",
   "member:remove",
+  "organisation:manage",
   "webhook:manage",
   "automation:manage",
 ];

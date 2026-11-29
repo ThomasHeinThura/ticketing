@@ -2,6 +2,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { and, eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import { appendAuditLog } from "../../audit/audit-writer";
+import { organisationCreatedByWorkspace } from "../../customer-organisation/reach.repository";
 import db from "../../database";
 import {
   apikeyTable,
@@ -159,6 +160,11 @@ async function createProjectRow(
           workspaceId,
           configuration.organisationId,
           false,
+        )) &&
+        !(await organisationCreatedByWorkspace(
+          tx,
+          workspaceId,
+          configuration.organisationId,
         ))
       ) {
         throw new HTTPException(403, {
@@ -176,7 +182,17 @@ async function createProjectRow(
         workspaceId,
         configuration.organisationId,
       ));
-      if (firstLink && !instanceAdmin) {
+      // The creator workspace may link its own organisation's first project; the organisation
+      // row is share-locked above, so a concurrent edit cannot reassign it meanwhile.
+      if (
+        firstLink &&
+        !instanceAdmin &&
+        !(await organisationCreatedByWorkspace(
+          tx,
+          workspaceId,
+          configuration.organisationId,
+        ))
+      ) {
         throw new HTTPException(403, {
           message: "instance_admin_required_for_new_customer_organisation",
         });

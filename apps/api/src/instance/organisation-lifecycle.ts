@@ -1,6 +1,15 @@
 import { createHash } from "node:crypto";
 import { createId } from "@paralleldrive/cuid2";
-import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import { clientIpForContext } from "../api-key/enforce";
 import { appendAuditLog } from "../audit/audit-writer";
@@ -12,6 +21,7 @@ import {
   type PreparedCustomerInvitation,
   prepareCustomerInvitation,
 } from "../customer-invitation/service";
+import { workspaceWriteAccess } from "../customer-organisation/reach.repository";
 import db, { schema } from "../database";
 import { retireOrganisationExternalGrants } from "../identity/repository";
 import { apiRouter, createRoute, jsonResponse, z } from "../openapi";
@@ -98,7 +108,7 @@ const initialContactSchema = z
     workspaceId: z.string().min(1).max(128),
   })
   .strict();
-const profileFieldsSchema = z
+export const profileFieldsSchema = z
   .object({
     name: z.string().trim().min(1).max(200),
     key: z
@@ -181,7 +191,7 @@ export type OrganisationProfile = z.infer<
   typeof organisationProfileResponseSchema
 >;
 
-const DEFAULT_QUOTA: Quota = {
+export const DEFAULT_QUOTA: Quota = {
   maxProjects: 200,
   maxWorkItems: 500_000,
   maxStorageBytes: 21_474_836_480,
@@ -822,7 +832,11 @@ export async function restoreOrganisationInTransaction(
   return { kind: "restored", profile };
 }
 
-export async function readOrganisationProfiles(executor: Executor = db) {
+/** Every live profile, or only those matching `restrictTo` (a fragment bound to `organisation`). */
+export async function readOrganisationProfiles(
+  executor: Executor = db,
+  restrictTo?: SQL,
+) {
   const rows = await executor
     .select({
       id: O.id,
@@ -845,7 +859,7 @@ export async function readOrganisationProfiles(executor: Executor = db) {
     .from(O)
     .leftJoin(Q, eq(Q.organisationId, O.id))
     .leftJoin(D, eq(D.organisationId, O.id))
-    .where(and(eq(O.isInternal, false), isNull(O.deletedAt)))
+    .where(and(eq(O.isInternal, false), isNull(O.deletedAt), restrictTo))
     .orderBy(asc(O.name), asc(O.id), asc(D.workspaceId));
   const grouped = new Map<string, OrganisationProfile>();
   for (const row of rows) {
@@ -1330,7 +1344,7 @@ function changedProfileKeys(before: OrganisationProfile, after: ProfileValues) {
   return changed;
 }
 
-function isOrganisationKeyConflict(error: unknown) {
+export function isOrganisationKeyConflict(error: unknown) {
   let current: unknown = error;
   for (
     let depth = 0;
@@ -1350,6 +1364,153 @@ function isOrganisationKeyConflict(error: unknown) {
     current = candidate.cause;
   }
   return false;
+}
+
+/** Who is writing: an instance admin, or a workspace manager acting inside one workspace. */
+export type OrganisationActor =
+  | { kind: "admin"; userId: string }
+  | { kind: "workspace"; userId: string; workspaceId: string };
+
+/** Audit scope for a write: workspace actors are recorded against their workspace. */
+function actorAudit(actor: OrganisationActor): {
+  workspaceId: string | null;
+  extra: Record<string, string>;
+} {
+  return actor.kind === "workspace"
+    ? {
+        workspaceId: actor.workspaceId,
+        extra: { actorWorkspaceId: actor.workspaceId, via: "workspace" },
+      }
+    : { workspaceId: null, extra: {} };
+}
+
+type CreateBody = z.infer<typeof createBodySchema>;
+
+/**
+ * The one create path. The admin route and the workspace service both call it, so key, quota,
+ * catalogue and audit behave identically; the workspace service narrows the body first.
+ */
+export async function createOrganisationInTransaction(
+  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+  input: {
+    id: string;
+    body: CreateBody;
+    actor: OrganisationActor;
+    actorPersonId: string;
+    identity: Awaited<ReturnType<typeof resolveIdentity>>;
+    invitationRef: { value: PreparedCustomerInvitation | null };
+    traceId: string;
+  },
+) {
+  const { id, body, actor, actorPersonId, identity, invitationRef, traceId } =
+    input;
+  const audit = actorAudit(actor);
+  // The global domain lock protects domain uniqueness; workspace actors never set domains.
+  if (actor.kind === "admin") await lockIdentityDomainBindings(tx);
+  await assertDomainsAvailable(tx, body.emailDomains);
+  const selectedTypes = await validateRequestTypes(tx, body.requestTypeIds, id);
+  if (
+    body.initialContact &&
+    !selectedTypes.some(
+      (type) => type.workspaceId === body.initialContact?.workspaceId,
+    )
+  )
+    throw new HTTPException(422, {
+      message: "Initial contact workspace must serve an assigned request type",
+    });
+  await validateProjectDefaults(tx, body.projectDefaults);
+  const [created] = await tx
+    .insert(O)
+    .values({
+      id,
+      key: body.key,
+      name: body.name,
+      domain: body.emailDomains,
+      active: true,
+      portalAccess: body.portalAccess,
+      defaultCustomerVisibility: body.defaultCustomerVisibility,
+      createdByWorkspaceId:
+        actor.kind === "workspace" ? actor.workspaceId : null,
+    })
+    .returning({ id: O.id });
+  if (!created)
+    throw new HTTPException(503, { message: "Organisation unavailable" });
+  await replaceQuota(tx, id, body.quota, actorPersonId);
+  await replaceProjectDefaults(tx, id, body.projectDefaults);
+  if (body.requestTypeIds.length)
+    await tx.insert(M).values(
+      [...body.requestTypeIds].sort().map((requestTypeId) => ({
+        organisationId: id,
+        requestTypeId,
+      })),
+    );
+  if (body.initialContact && identity) {
+    invitationRef.value = await prepareCustomerInvitation(tx, {
+      actor: {
+        userId: actor.userId,
+        actorType: "person",
+        apiKeyId: null,
+      },
+      identity,
+      scope: {
+        workspaceId: body.initialContact.workspaceId,
+        organisationId: id,
+      },
+      email: body.initialContact.email,
+    });
+  }
+  const [saved] = await tx
+    .select({
+      id: O.id,
+      key: O.key,
+      name: O.name,
+      domain: O.domain,
+      active: O.active,
+      portalAccess: O.portalAccess,
+      defaultCustomerVisibility: O.defaultCustomerVisibility,
+      maxProjects: Q.maxProjects,
+      maxWorkItems: Q.maxWorkItems,
+      maxStorageBytes: Q.maxStorageBytes,
+      maxPortalUsers: Q.maxPortalUsers,
+      maxApiRequestsPerMinute: Q.maxApiRequestsPerMinute,
+      maxWebhooks: Q.maxWebhooks,
+    })
+    .from(O)
+    .innerJoin(Q, eq(Q.organisationId, O.id))
+    .where(eq(O.id, id))
+    .limit(1);
+  if (!saved)
+    throw new HTTPException(503, { message: "Organisation unavailable" });
+  const profile = normalizeProfile({
+    ...saved,
+    quota: quotaFromRow(saved),
+    projectDefaults: body.projectDefaults,
+  });
+  await appendAuditLog(tx, {
+    action: "organisation.created",
+    actorId: actor.userId,
+    actorType: "person",
+    traceId,
+    workspaceId: audit.workspaceId,
+    organisationId: id,
+    entityType: "organisation",
+    entityId: id,
+    before: null,
+    after: {
+      changedKeys: [
+        "name",
+        "key",
+        "emailDomains",
+        "portalAccess",
+        "defaultCustomerVisibility",
+        "quota",
+        "projectDefaults",
+        "requestCatalogue",
+      ],
+      ...audit.extra,
+    },
+  });
+  return { profile, preparedInvitation: invitationRef.value };
 }
 
 const createRouteDefinition = createRoute({
@@ -1512,115 +1673,17 @@ const routes = apiRouter()
       preparedInvitation: PreparedCustomerInvitation | null;
     };
     try {
-      result = await db.transaction(async (tx) => {
-        await lockIdentityDomainBindings(tx);
-        await assertDomainsAvailable(tx, body.emailDomains);
-        const selectedTypes = await validateRequestTypes(
-          tx,
-          body.requestTypeIds,
+      result = await db.transaction((tx) =>
+        createOrganisationInTransaction(tx, {
           id,
-        );
-        if (
-          body.initialContact &&
-          !selectedTypes.some(
-            (type) => type.workspaceId === body.initialContact?.workspaceId,
-          )
-        )
-          throw new HTTPException(422, {
-            message:
-              "Initial contact workspace must serve an assigned request type",
-          });
-        await validateProjectDefaults(tx, body.projectDefaults);
-        const [created] = await tx
-          .insert(O)
-          .values({
-            id,
-            key: body.key,
-            name: body.name,
-            domain: body.emailDomains,
-            active: true,
-            portalAccess: body.portalAccess,
-            defaultCustomerVisibility: body.defaultCustomerVisibility,
-          })
-          .returning({ id: O.id });
-        if (!created)
-          throw new HTTPException(503, { message: "Organisation unavailable" });
-        await replaceQuota(tx, id, body.quota, actor.id);
-        await replaceProjectDefaults(tx, id, body.projectDefaults);
-        if (body.requestTypeIds.length)
-          await tx.insert(M).values(
-            [...body.requestTypeIds].sort().map((requestTypeId) => ({
-              organisationId: id,
-              requestTypeId,
-            })),
-          );
-        if (body.initialContact && identity) {
-          invitationRef.value = await prepareCustomerInvitation(tx, {
-            actor: {
-              userId: actorUserId,
-              actorType: "person",
-              apiKeyId: null,
-            },
-            identity,
-            scope: {
-              workspaceId: body.initialContact.workspaceId,
-              organisationId: id,
-            },
-            email: body.initialContact.email,
-          });
-        }
-        const [saved] = await tx
-          .select({
-            id: O.id,
-            key: O.key,
-            name: O.name,
-            domain: O.domain,
-            active: O.active,
-            portalAccess: O.portalAccess,
-            defaultCustomerVisibility: O.defaultCustomerVisibility,
-            maxProjects: Q.maxProjects,
-            maxWorkItems: Q.maxWorkItems,
-            maxStorageBytes: Q.maxStorageBytes,
-            maxPortalUsers: Q.maxPortalUsers,
-            maxApiRequestsPerMinute: Q.maxApiRequestsPerMinute,
-            maxWebhooks: Q.maxWebhooks,
-          })
-          .from(O)
-          .innerJoin(Q, eq(Q.organisationId, O.id))
-          .where(eq(O.id, id))
-          .limit(1);
-        if (!saved)
-          throw new HTTPException(503, { message: "Organisation unavailable" });
-        const profile = normalizeProfile({
-          ...saved,
-          quota: quotaFromRow(saved),
-          projectDefaults: body.projectDefaults,
-        });
-        await appendAuditLog(tx, {
-          action: "organisation.created",
-          actorId: actorUserId,
-          actorType: "person",
+          body,
+          actor: { kind: "admin", userId: actorUserId },
+          actorPersonId: actor.id,
+          identity,
+          invitationRef,
           traceId: normaliseTraceId(c.req.header("x-request-id")),
-          workspaceId: null,
-          organisationId: id,
-          entityType: "organisation",
-          entityId: id,
-          before: null,
-          after: {
-            changedKeys: [
-              "name",
-              "key",
-              "emailDomains",
-              "portalAccess",
-              "defaultCustomerVisibility",
-              "quota",
-              "projectDefaults",
-              "requestCatalogue",
-            ],
-          },
-        });
-        return { profile, preparedInvitation: invitationRef.value };
-      });
+        }),
+      );
     } catch (error) {
       invitationRef.value?.rollback();
       if (isOrganisationKeyConflict(error))
@@ -1701,8 +1764,8 @@ const routes = apiRouter()
       result = await patchOrganisationProfile({
         id,
         body,
+        actor: { kind: "admin", userId: actorUserId },
         actorId: actor.id,
-        actorUserId,
         traceId: normaliseTraceId(c.req.header("x-request-id")),
       });
     } catch (error) {
@@ -1712,6 +1775,9 @@ const routes = apiRouter()
     }
     if (result.kind === "not_found")
       throw new HTTPException(404, { message: "Organisation not found" });
+    // Only a workspace actor can be refused as `shared`; an admin writes any organisation.
+    if (result.kind === "shared")
+      throw new HTTPException(403, { message: "Forbidden" });
     if (result.kind === "conflict")
       return c.json(
         {
@@ -1738,12 +1804,15 @@ const routes = apiRouter()
     const result = await updateOrganisationStatus({
       id,
       expectedProfileEtag,
-      actorUserId,
+      actor: { kind: "admin", userId: actorUserId },
       action: "suspend",
       traceId: normaliseTraceId(c.req.header("x-request-id")),
     });
     if (result.kind === "not_found")
       throw new HTTPException(404, { message: "Organisation not found" });
+    // Only a workspace actor can be refused as `shared`; an admin writes any organisation.
+    if (result.kind === "shared")
+      throw new HTTPException(403, { message: "Forbidden" });
     if (result.kind === "conflict")
       return c.json(
         {
@@ -1770,12 +1839,15 @@ const routes = apiRouter()
     const result = await updateOrganisationStatus({
       id,
       expectedProfileEtag,
-      actorUserId,
+      actor: { kind: "admin", userId: actorUserId },
       action: "unsuspend",
       traceId: normaliseTraceId(c.req.header("x-request-id")),
     });
     if (result.kind === "not_found")
       throw new HTTPException(404, { message: "Organisation not found" });
+    // Only a workspace actor can be refused as `shared`; an admin writes any organisation.
+    if (result.kind === "shared")
+      throw new HTTPException(403, { message: "Forbidden" });
     if (result.kind === "conflict")
       return c.json(
         {
@@ -1833,30 +1905,51 @@ const routes = apiRouter()
     return c.json({ data: result.profile }, 200);
   });
 
-async function patchOrganisationProfile(input: {
+/**
+ * The shared profile writer. An admin sends the whole profile. A workspace actor may only change
+ * `name`, `key` and `defaultCustomerVisibility`: every other field is carried over from the
+ * locked current row, so a manager edit can never rewrite domains, portal access, quota or
+ * project defaults. The workspace gate runs after the organisation row lock, before the ETag
+ * check, so an unreached organisation never reveals its ETag.
+ */
+export async function patchOrganisationProfile(input: {
   id: string;
-  body: ProfileValues & { expectedProfileEtag: string };
+  body: Partial<ProfileValues> & { expectedProfileEtag: string };
+  actor: OrganisationActor;
   actorId: string;
-  actorUserId: string;
   traceId: string;
 }) {
-  const { id, body, actorId, actorUserId, traceId } = input;
+  const { id, body, actor, actorId, traceId } = input;
+  const audit = actorAudit(actor);
   return db.transaction(async (tx) => {
     // Match the IDP configuration writer's global domain lock order before the
     // organisation row lock, including profile edits that leave domains unchanged.
     await lockIdentityDomainBindings(tx);
     const current = await readLockedProfile(tx, id, false);
     if (!current) return { kind: "not_found" as const };
+    if (actor.kind === "workspace") {
+      const access = await workspaceWriteAccess(tx, actor.workspaceId, id);
+      if (access === "not_found") return { kind: "not_found" as const };
+      if (access === "shared") return { kind: "shared" as const };
+    }
     if (current.profileEtag !== body.expectedProfileEtag)
       return { kind: "conflict" as const, profileEtag: current.profileEtag };
+    const admin = actor.kind === "admin";
     const values: ProfileValues = {
-      name: body.name,
-      key: body.key,
-      emailDomains: body.emailDomains,
-      portalAccess: body.portalAccess,
-      defaultCustomerVisibility: body.defaultCustomerVisibility,
-      quota: body.quota,
-      projectDefaults: body.projectDefaults,
+      name: body.name ?? current.name,
+      key: body.key ?? current.key,
+      emailDomains: admin
+        ? (body.emailDomains ?? current.emailDomains)
+        : current.emailDomains,
+      portalAccess: admin
+        ? (body.portalAccess ?? current.portalAccess)
+        : current.portalAccess,
+      defaultCustomerVisibility:
+        body.defaultCustomerVisibility ?? current.defaultCustomerVisibility,
+      quota: admin ? (body.quota ?? current.quota) : current.quota,
+      projectDefaults: admin
+        ? (body.projectDefaults ?? current.projectDefaults)
+        : current.projectDefaults,
     };
     const changedKeys = changedProfileKeys(current, values);
     if (changedKeys.length === 0)
@@ -1905,32 +1998,39 @@ async function patchOrganisationProfile(input: {
     if (!saved) return { kind: "not_found" as const };
     await appendAuditLog(tx, {
       action: "organisation.updated",
-      actorId: actorUserId,
+      actorId: actor.userId,
       actorType: "person",
       traceId,
-      workspaceId: null,
+      workspaceId: audit.workspaceId,
       organisationId: id,
       entityType: "organisation",
       entityId: id,
       before: null,
-      after: { changedKeys: lockedChangedKeys },
+      after: { changedKeys: lockedChangedKeys, ...audit.extra },
     });
     return { kind: "updated" as const, profile: saved };
   });
 }
 
-async function updateOrganisationStatus(input: {
+/** Suspend or unsuspend. Same workspace gate and ordering as `patchOrganisationProfile`. */
+export async function updateOrganisationStatus(input: {
   id: string;
   expectedProfileEtag: string;
-  actorUserId: string;
+  actor: OrganisationActor;
   action: "suspend" | "unsuspend";
   traceId: string;
 }) {
-  const { id, expectedProfileEtag, actorUserId, action, traceId } = input;
+  const { id, expectedProfileEtag, actor, action, traceId } = input;
+  const audit = actorAudit(actor);
   return db.transaction(async (tx) => {
     await lockIdentityDomainBindings(tx);
     const current = await readLockedProfile(tx, id, false);
     if (!current) return { kind: "not_found" as const };
+    if (actor.kind === "workspace") {
+      const access = await workspaceWriteAccess(tx, actor.workspaceId, id);
+      if (access === "not_found") return { kind: "not_found" as const };
+      if (access === "shared") return { kind: "shared" as const };
+    }
     if (current.profileEtag !== expectedProfileEtag)
       return { kind: "conflict" as const, profileEtag: current.profileEtag };
     const active = action === "unsuspend";
@@ -1952,15 +2052,15 @@ async function updateOrganisationStatus(input: {
     if (!profile) return { kind: "not_found" as const };
     await appendAuditLog(tx, {
       action: active ? "organisation.unsuspended" : "organisation.suspended",
-      actorId: actorUserId,
+      actorId: actor.userId,
       actorType: "person",
       traceId,
-      workspaceId: null,
+      workspaceId: audit.workspaceId,
       organisationId: id,
       entityType: "organisation",
       entityId: id,
       before: null,
-      after: { changedKeys: ["active"] },
+      after: { changedKeys: ["active"], ...audit.extra },
     });
     return { kind: "updated" as const, profile };
   });
