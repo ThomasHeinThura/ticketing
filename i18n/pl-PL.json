@@ -820,6 +820,10 @@
 				"title": "Rozpoczęto śledzenie czasu",
 				"contentWithTask": "Rozpoczęto śledzenie czasu dla {{term_work_item_other}}: {{taskTitle}}",
 				"contentWithoutTask": "Rozpoczęto śledzenie czasu dla {{term_work_item_other}}"
+			},
+			"mcp_oauth_refresh_reuse": {
+				"title": "Połączona aplikacja została wylogowana",
+				"content": "Token odświeżania dla „{{clientName}}” został użyty dwukrotnie, więc jego dostęp został cofnięty."
 			}
 		}
 	},

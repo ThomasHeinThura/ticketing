@@ -2542,6 +2542,10 @@
 			"task_overdue": {
 				"title": "{{term_work_item_one}} прострочено",
 				"content": "Дата завершення {{taskTitle}} вже минула"
+			},
+			"mcp_oauth_refresh_reuse": {
+				"title": "Підключений застосунок було відключено",
+				"content": "Токен оновлення для «{{clientName}}» використано двічі, тому доступ скасовано."
 			}
 		},
 		"reminderLeadTime": {

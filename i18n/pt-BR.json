@@ -2546,6 +2546,10 @@
 				"title": "Registro de tempo iniciado",
 				"contentWithTask": "Registro de tempo iniciado na {{term_work_item_one}}: {{taskTitle}}",
 				"contentWithoutTask": "Registro de tempo iniciado em uma {{term_work_item_one}}"
+			},
+			"mcp_oauth_refresh_reuse": {
+				"title": "Um aplicativo conectado foi desconectado",
+				"content": "Um token de atualização de \"{{clientName}}\" foi usado duas vezes, então o acesso foi revogado."
 			}
 		},
 		"newCount_many": "{{count}} novas"

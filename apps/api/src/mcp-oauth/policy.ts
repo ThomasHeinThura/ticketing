@@ -1,0 +1,61 @@
+import type { PolicyMap } from "@taskdesk/permissions";
+
+const clientAdminPolicy = {
+  capability: "instance:admin",
+  scope: "instance",
+  scopeSource: "instance",
+  reach: {
+    exempt: "no_single_resource",
+    reason:
+      "instance-wide registry of pre-registered remote MCP OAuth clients; a client grants no access until a signed-in staff member approves a consent screen",
+  },
+  elevated: false,
+  elevationExemptionReason:
+    "registering or disabling a client changes no one's authority; every change is audited and a confidential secret is shown once",
+  sessionOnly: true,
+} as const;
+
+/**
+ * Remote MCP OAuth (`docs/superpowers/specs/2026-11-29-mcp-oauth-design.md` 6.2). The public
+ * routes carry no session or key by design: the OAuth parameters (PKCE, exact redirect URI,
+ * client authentication) are the credential. All of them answer 404 unless `feature.mcp` and
+ * the remote setting are on, and on the portal host.
+ */
+export const mcpOAuthPolicies = {
+  "GET /.well-known/oauth-protected-resource/api/mcp": {
+    public: true,
+    reason:
+      "RFC 9728 discovery document, derived from configured TASKDESK_AGENT_URL only; reveals nothing but public endpoint URLs and is 404 while remote MCP is off",
+  },
+  "GET /.well-known/oauth-authorization-server": {
+    public: true,
+    reason:
+      "RFC 8414 discovery document, derived from configured TASKDESK_AGENT_URL only; reveals nothing but public endpoint URLs and is 404 while remote MCP is off",
+  },
+  "GET /api/oauth/authorize": {
+    public: true,
+    reason:
+      "starts an OAuth authorization request; validates a pre-registered client and exact redirect URI, stores parameters server-side and sends the browser to sign-in and consent. Issues nothing itself, rate limited per address",
+  },
+  "POST /api/oauth/token": {
+    public: true,
+    reason:
+      "OAuth token endpoint; authenticated by a single-use PKCE-bound code or a rotating refresh token plus client authentication, rate limited per address and per client",
+  },
+  "POST /api/oauth/revoke": {
+    public: true,
+    reason:
+      "RFC 7009 revocation; the caller must be the authenticated client the token was issued to, otherwise nothing happens, rate limited per address and per client",
+  },
+  "POST /api/instance/mcp/oauth-clients": clientAdminPolicy,
+  "GET /api/instance/mcp/oauth-clients": {
+    ...clientAdminPolicy,
+    elevationExemptionReason: "read-only list; no secret is ever returned",
+  },
+  "PATCH /api/instance/mcp/oauth-clients/{id}": clientAdminPolicy,
+  "DELETE /api/instance/mcp/oauth-clients/{id}": {
+    ...clientAdminPolicy,
+    elevationExemptionReason:
+      "removes only a client registration and revokes its own grants; no customer data is touched and the change is audited",
+  },
+} as const satisfies PolicyMap;

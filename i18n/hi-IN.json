@@ -2538,6 +2538,10 @@
 				"title": "समय ट्रैकिंग शुरू",
 				"contentWithTask": "{{term_work_item_one}} पर समय ट्रैकिंग शुरू: {{taskTitle}}",
 				"contentWithoutTask": "एक {{term_work_item_one}} पर समय ट्रैकिंग शुरू"
+			},
+			"mcp_oauth_refresh_reuse": {
+				"title": "एक कनेक्टेड ऐप साइन आउट कर दिया गया",
+				"content": "\"{{clientName}}\" के रिफ्रेश टोकन का दो बार उपयोग हुआ, इसलिए उसकी पहुँच रद्द कर दी गई।"
 			}
 		}
 	},

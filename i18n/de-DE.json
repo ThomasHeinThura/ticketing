@@ -2538,6 +2538,10 @@
 				"title": "Zeiterfassung gestartet",
 				"contentWithTask": "Die Zeiterfassung für die {{term_work_item_one}} \"{{taskTitle}}\" wurde gestartet",
 				"contentWithoutTask": "Die Zeiterfassung für eine {{term_work_item_one}} wurde gestartet"
+			},
+			"mcp_oauth_refresh_reuse": {
+				"title": "Eine verbundene App wurde abgemeldet",
+				"content": "Ein Refresh-Token für „{{clientName}}“ wurde zweimal verwendet, daher wurde der Zugriff widerrufen."
 			}
 		}
 	},

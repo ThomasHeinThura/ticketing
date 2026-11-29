@@ -2524,6 +2524,10 @@
 			"task_overdue": {
 				"title": "{{term_work_item_one}} terlambat",
 				"content": "{{taskTitle}} telah melewati tenggatnya"
+			},
+			"mcp_oauth_refresh_reuse": {
+				"title": "Aplikasi yang terhubung telah dikeluarkan",
+				"content": "Token penyegaran untuk \"{{clientName}}\" digunakan dua kali, sehingga aksesnya dicabut."
 			}
 		},
 		"reminderLeadTime": {

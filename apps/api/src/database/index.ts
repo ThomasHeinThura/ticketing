@@ -106,6 +106,13 @@ import {
   milestoneTable,
   notificationPreferenceHandoffTable,
   notificationTable,
+  oauthAccessTokenTable,
+  oauthAuthCodeTable,
+  oauthAuthorizationRequestTable,
+  oauthClientTable,
+  oauthGrantTable,
+  oauthRefreshTokenTable,
+  oauthStepUpTable,
   oidcGroupMappingTable,
   organisationDeletionProjectSnapshotTable,
   organisationDeletionSnapshotTable,
@@ -199,6 +206,13 @@ import { withUtcDatabaseSession } from "./utc-connection-string";
 config();
 
 export const schema = {
+  oauthAccessTokenTable,
+  oauthAuthCodeTable,
+  oauthAuthorizationRequestTable,
+  oauthClientTable,
+  oauthGrantTable,
+  oauthRefreshTokenTable,
+  oauthStepUpTable,
   savedViewTable,
   serviceCalendarTable,
   slaGoalTable,

@@ -67,6 +67,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+### `@taskdesk/mcp` in-process use
+
+`packages/mcp` (`@taskdesk/mcp`) descends from the Kaneo MCP server and is MIT-licensed, Copyright (c) 2026 Kaneo MCP contributors; its licence text stays verbatim in `packages/mcp/LICENSE`. Since 29 November 2026 `apps/api` imports this workspace package to serve remote MCP in process (`<agent-url>/api/mcp`). No new third-party package is added and the MIT notice applies to this use as it does to the stdio server.
+
 ## 2. Projects we studied but did not copy
 
 Recorded so the distinction is on the record rather than in someone's memory. No code from

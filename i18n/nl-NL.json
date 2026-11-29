@@ -2530,6 +2530,10 @@
 			"task_overdue": {
 				"title": "{{term_work_item_one}} te laat",
 				"content": "{{taskTitle}} is over de einddatum heen"
+			},
+			"mcp_oauth_refresh_reuse": {
+				"title": "Een gekoppelde app is afgemeld",
+				"content": "Een vernieuwingstoken voor \"{{clientName}}\" is twee keer gebruikt, daarom is de toegang ingetrokken."
 			}
 		},
 		"reminderLeadTime": {
