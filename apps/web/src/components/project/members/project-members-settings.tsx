@@ -52,6 +52,7 @@ import {
 import useGetProjectMemberCandidates from "@/hooks/queries/project-member/use-get-project-member-candidates";
 import useGetProjectMembers from "@/hooks/queries/project-member/use-get-project-members";
 import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
+import { useOwnPersonId } from "@/hooks/use-own-person-id";
 import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
 import { getInitials } from "@/lib/get-initials";
 import { toast } from "@/lib/toast";
@@ -647,15 +648,22 @@ function AddMemberDialog({
   const candidates = useGetProjectMemberCandidates(projectId, open);
   const { mutateAsync: addMember, isPending } = useAddProjectMember();
   const { data: workspace } = useActiveWorkspace();
+  const identity = useOwnPersonId(open);
+  const ownPersonId = identity.data;
 
   const roleItems = rosterRoleItems(roles);
-  const personItems = (candidates.data ?? []).map((candidate) => ({
+  // The API refuses self-grants; hide the caller instead of offering a doomed choice. The picker
+  // waits for the identity read; if that read fails the server still refuses with a clear message.
+  const candidateList = (candidates.data ?? []).filter(
+    (candidate) => candidate.personId !== ownPersonId,
+  );
+  const personItems = candidateList.map((candidate) => ({
     value: candidate.personId,
     label: candidate.email
       ? `${candidate.displayName ?? candidate.email} (${candidate.email})`
       : (candidate.displayName ?? candidate.personId),
   }));
-  const selected = (candidates.data ?? []).find(
+  const selected = candidateList.find(
     (candidate) => candidate.personId === personId,
   );
 
@@ -666,12 +674,12 @@ function AddMemberDialog({
   };
 
   const submit = async () => {
-    if (!personId) return;
+    if (!selected) return;
     try {
       await addMember({
         workspaceId: workspace?.id ?? "",
         projectId,
-        personId,
+        personId: selected.personId,
         roleKey,
       });
       toast.success(t("settings:projectMembers.added"));
@@ -711,7 +719,7 @@ function AddMemberDialog({
             <Select
               items={personItems}
               value={personId}
-              disabled={candidates.isLoading}
+              disabled={candidates.isLoading || identity.isLoading}
               onValueChange={(value) =>
                 setPersonId(typeof value === "string" ? value : null)
               }
@@ -780,7 +788,7 @@ function AddMemberDialog({
           <Button
             type="button"
             size="sm"
-            disabled={!personId || isPending}
+            disabled={!selected || isPending}
             onClick={() => void submit()}
           >
             {t("settings:projectMembers.addMember")}

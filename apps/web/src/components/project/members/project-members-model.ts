@@ -92,6 +92,7 @@ const ERROR_KEYS: Record<string, string> = {
   role_exceeds_caller_authority:
     "settings:projectMembers.errors.roleExceedsAuthority",
   already_member: "settings:projectMembers.errors.alreadyMember",
+  cannot_grant_to_self: "settings:projectMembers.errors.cannotGrantToSelf",
   person_not_eligible: "settings:projectMembers.errors.personNotEligible",
   project_role_not_found: "settings:projectMembers.errors.roleNotFound",
   pending_action_target_changed: "settings:projectMembers.errors.targetChanged",
