@@ -1,8 +1,17 @@
 # Handover — 12 November 2026 (Codex → Claude, fleet in Orca)
 
+> **Current (29 Nov 2026):** release `ace9d82dc` runs on SIT 1, SIT 2 and UAT: work-item reminders (#1311, closes #1294), portal sharing (#1312), organisation suspend and settings (#1313) and MCP OAuth core (#1314, off by default). #1315 (portal project tabs) and #1316 (`organisation:manage`) are in the merge queue; only #626 is open. Current state is in [status](status.md), the ordered backlog in [roadmap](roadmap.md).
+
+Read [AGENTS.md](../AGENTS.md), [status](status.md), [roadmap](roadmap.md) and [testing](testing.md) first. Thomas's current instructions override everything here.
+
+---
+
+## History (older notes; the current note above wins where they differ)
+
 > **26 Nov:** the hardening batch (#1244–#1262) is merged; local SIT, a fresh-install SIT 2 and UAT run the same signed release and pass the release suite; current state and open items are in [status](status.md).
 
-> **29 Nov:** SIT 1, SIT 2 and UAT run `c3990d5e7` (#1295 to #1302: pre-beta audit fixes for access control, TOTP, mail flooding, idempotent replay, page list, invite refresh and the exact-key namespace allowlist). Full release suite passes on SIT 1; smoke passes 125/125 on SIT 2 and UAT. Work-item reminders (#1294) are the known beta gap. Current state is in [status](status.md).
+> **29 Nov:** SIT 1, SIT 2 and UAT run `c3990d5e7` (#1295 to #1302: pre-beta audit fixes for access control, TOTP, mail flooding, idempotent replay, page list, invite refresh and the exact-key namespace allowlist). Full release suite passes on SIT 1; smoke passes 125/125 on SIT 2 and UAT. Work-item reminders (#1294) were the known beta gap then; #1311 closed it. Current state is in [status](status.md).
+
 > **25 Nov:** local SIT and UAT run `62f067564` (train k #1239 plus #1240 and the #929 release suite #1241). Smoke passes 125/125 on both and `pnpm test:release` passes on SIT. Current state is in [status](status.md).
 
 > **20 Nov (Thomas):** Claude coordinates again under [plan section 0](plan.md#0-plan-of-20-nov-thomas-approved-all-phases) and the AGENTS.md fleet rules (Sonnet-only Claude subagents; Codex Terra/Luna/Sol via Orca; up to six review rounds). No hourly report. #1195, #1196, #1197 and #1201 are merged; #1098 merged 12 Nov and #1089 closed 13 Nov. The 13 Nov worktree list below is history: 108 merged or closed-PR remote branches and 25 local ones were removed on 20 Nov. Older notes below may contradict this; this note wins.
@@ -13,7 +22,6 @@
 
 > **16 Nov update (Thomas):** Argon coordinates the Orca fleet under `AGENTS.md` using Codex `gpt-6.1-terra` and `gpt-6.1-sol --effort high` and Claude Sonnet/Opus for implementation, audits, and independent high-risk reviews, with standing approval to merge reviewed green PRs, close resolved/superseded PRs and issues, and remove clean merged worktrees. All Pre-UAT streams (`A`–`H`, `P-1`–`P-32`: Trains 1–9, `#1173`, `#1174`, Batch 1 `#1187`, Batch 2 `#1189`), Pre-UAT Decision A (`#1190`, `79f79762c`), After-UAT Batch 1 (`#1191`, `10bf9bfbfb0`), After-UAT Batch 2 (`#1192`, `721fa828b`), and Stage 2 Batch 3 (`#1193`, `10ff3b50e`, closing `#988`, `#916`, `#915`, `#675`) are merged to `main`, with Local SIT running the cosign-verified `#1193` image `ghcr.io/thomasheinthura/taskdesk@sha256:3a984ded174457bc531a3056acf449d2e6601d7e1dbd50ea2243511577355364` (`sha-10ff3b50e`; `/api/public/health/ready` `200` on both hosts, `0` leftover containers; multi-role `/browser` verification ran on `#1190` + `#1191`). Stage 1 (`L-01`) closed **23** verified historical issues plus **4** in Batch 3 (`66` open historical issues pre-Batch 4), and **Stage 2 Batch 4 (`fix/after-uat-stage-2-batch-4`)** lands `#680` (Request-type editor labelled Default project `Select`), `#681` (Staff submission detail `workItem: { key, title }` on reload), and `H-4` clean archive of historical `docs/report/*` → `docs/archive/reports/` (`64` open historical issues remaining across Stages 3A–4C once Batch 4 merges). Technexus UAT deploy awaits Azure resumption (~3 days from 15 Nov, Action C).
 
-Read [AGENTS.md](../AGENTS.md), [status](status.md), [roadmap](roadmap.md) and [testing](testing.md) first. Thomas's current instructions override everything here.
 
 ## Who works on version 2
 

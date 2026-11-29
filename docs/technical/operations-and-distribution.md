@@ -540,8 +540,8 @@ production guidance below; those modes have separate requirements.
 | `deploy/compose.prod.yml` | Overlay — Traefik labels, resource limits, external proxy network |
 | `deploy/compose.uat.yml` | Overlay — as production, different hostnames, and the UAT host's real topology: CloudFront terminates TLS, so the routers use the plain `web` entrypoint with no certificate resolver ([proxy topology evidence](#proxy-topology-evidence)) |
 | `deploy/compose.traefik.yml` | Local Traefik, so production labels can be tested locally |
-| `deploy/compose.keycloak.yml` | Optional Keycloak |
-| `deploy/compose.observability.yml` | Optional Prometheus, Grafana, Loki |
+
+No Keycloak, Prometheus, Grafana or Loki Compose files ship. To monitor a deployment, scrape `/metrics` on port 9464 with the bearer token (see the metrics endpoint note below).
 
 ```bash
 # production
