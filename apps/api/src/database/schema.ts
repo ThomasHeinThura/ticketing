@@ -1359,6 +1359,16 @@ export const instanceSettingTable = pgTable(
     staffSessionMaxDays: integer("staff_session_max_days")
       .notNull()
       .default(30),
+    // Workspace managers may create customer organisations (default off) and how many each
+    // workspace may create (1-1000).
+    workspaceManagersMayCreateOrganisations: boolean(
+      "workspace_managers_may_create_organisations",
+    )
+      .notNull()
+      .default(false),
+    workspaceOrganisationCap: integer("workspace_organisation_cap")
+      .notNull()
+      .default(25),
     observabilityLogLevels: jsonb("observability_log_levels")
       .$type<{ default: string; modules: Record<string, string> }>()
       .notNull()
@@ -1513,6 +1523,12 @@ export const instanceSettingTable = pgTable(
       "instance_setting_staff_session_max_days_range",
       sql.raw(
         "(staff_session_max_days >= 1) AND (staff_session_max_days <= 90)",
+      ),
+    ),
+    check(
+      "instance_setting_workspace_organisation_cap_range",
+      sql.raw(
+        "(workspace_organisation_cap >= 1) AND (workspace_organisation_cap <= 1000)",
       ),
     ),
   ],

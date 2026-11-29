@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
+import { readOrganisationManagerSettings } from "../../apps/api/src/customer-organisation/settings.repository";
 import db, { schema } from "../../apps/api/src/database";
 import { createApp } from "../../apps/api/src/index";
 import { ensureStaffPersonForUser } from "../../apps/api/src/utils/seed-internal-organisation";
@@ -85,6 +86,66 @@ describe("God Mode settings, features and health routes", () => {
     ]);
     expect(body.checks[0]?.state).toBe("ok");
     expect(JSON.stringify(body)).not.toMatch(/secret.*[a-f0-9]{16}/);
+  });
+
+  it("workspace organisation switch and cap default off and 25, validate, audit and read back", async () => {
+    const admin = await seedAdmin();
+    mockAuthenticatedSession(admin);
+    const { app } = createApp();
+    const first = (await (
+      await request(app, "/api/instance/settings")
+    ).json()) as { updatedAt: string; settings: Record<string, unknown> };
+    expect(first.settings).toMatchObject({
+      workspaceManagersMayCreateOrganisations: false,
+      workspaceOrganisationCap: 25,
+    });
+    expect(await readOrganisationManagerSettings(db)).toEqual({
+      mayCreate: false,
+      cap: 25,
+    });
+
+    for (const workspaceOrganisationCap of [0, 1001, 2.5]) {
+      const invalid = await request(app, "/api/instance/settings", {
+        method: "PATCH",
+        body: JSON.stringify({
+          expectedUpdatedAt: first.updatedAt,
+          changes: { workspaceOrganisationCap },
+        }),
+      });
+      expect(invalid.status).toBe(400);
+    }
+
+    const saved = await request(app, "/api/instance/settings", {
+      method: "PATCH",
+      body: JSON.stringify({
+        expectedUpdatedAt: first.updatedAt,
+        changes: {
+          workspaceManagersMayCreateOrganisations: true,
+          workspaceOrganisationCap: 40,
+        },
+      }),
+    });
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toMatchObject({
+      settings: {
+        workspaceManagersMayCreateOrganisations: true,
+        workspaceOrganisationCap: 40,
+      },
+    });
+    expect(await readOrganisationManagerSettings(db)).toEqual({
+      mayCreate: true,
+      cap: 40,
+    });
+    const [row] = await db
+      .select({ after: schema.auditLogTable.after })
+      .from(schema.auditLogTable)
+      .where(eq(schema.auditLogTable.action, "instance.settings_changed"));
+    const changedKeys = (row?.after as { changedKeys: string[] } | undefined)
+      ?.changedKeys;
+    expect([...(changedKeys ?? [])].sort()).toEqual([
+      "workspaceManagersMayCreateOrganisations",
+      "workspaceOrganisationCap",
+    ]);
   });
 
   it("settings round-trip with optimistic concurrency and validation", async () => {

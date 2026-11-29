@@ -658,7 +658,9 @@
 				"currency": "Валюта",
 				"billable": "Оплачиваемое",
 				"hasDefaultRate": "Ставка по умолчанию",
-				"rateSet": "Ставка задана"
+				"rateSet": "Ставка задана",
+				"workspaceManagersMayCreateOrganisations": "Workspace managers may create customer organisations",
+				"workspaceOrganisationCap": "Organisations each workspace may create"
 			},
 			"actions": {
 				"workflow_created": "Рабочий процесс создан",
@@ -6694,6 +6696,15 @@
 			"invitationLifetimeHours": {
 				"help": "Applies to new and renewed staff and customer invitations. Existing expiry dates stay unchanged.",
 				"label": "Срок действия приглашений (часы)"
+			},
+			"workspaceManagersMayCreateOrganisations": {
+				"help": "Off by default. When on, a workspace manager can create customer organisations for their own workspace. Editing and suspending organisations they already created is not affected by this switch.",
+				"label": "Workspace managers may create customer organisations"
+			},
+			"workspaceOrganisationCap": {
+				"help": "The most customer organisations one workspace can create. Lowering it blocks new ones and removes none.",
+				"invalid": "Enter a whole number from 1 to 1000.",
+				"label": "Organisations each workspace may create"
 			}
 		},
 		"general": {
@@ -6782,6 +6793,10 @@
 			},
 			"sessionMaxDays": "Staff session maximum lifetime (days)",
 			"sessionMaxDaysHelp": "A staff session older than this is signed out, even if it is still in use. 1 to 90 days."
+		},
+		"workspaceOrganisations": {
+			"description": "Let workspace managers set up customer organisations for their own workspace. Deleting organisations, domains, portal access, quota and single sign-on stay with instance admins.",
+			"title": "Workspace customer organisations"
 		}
 	},
 	"customFields": {

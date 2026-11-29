@@ -43,6 +43,9 @@ const columns = {
   mcpWriteCeilingPerMinute: T.mcpWriteCeilingPerMinute,
   apiKeyBurstThreshold: T.apiKeyBurstThreshold,
   timezone: T.timezone,
+  workspaceManagersMayCreateOrganisations:
+    T.workspaceManagersMayCreateOrganisations,
+  workspaceOrganisationCap: T.workspaceOrganisationCap,
   attachmentMaxBytes: T.attachmentMaxBytes,
   attachmentMaxPerItem: T.attachmentMaxPerItem,
   attachmentAllowedExtensions: T.attachmentAllowedExtensions,

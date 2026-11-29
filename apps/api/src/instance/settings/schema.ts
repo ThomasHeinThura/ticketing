@@ -33,6 +33,8 @@ export const settingsFields = {
     .min(1)
     .max(64)
     .refine(isKnownTimezone, "unknown_timezone"),
+  workspaceManagersMayCreateOrganisations: z.boolean(),
+  workspaceOrganisationCap: z.number().int().min(1).max(1000),
   attachmentMaxBytes: z.number().int().min(1024).max(2_147_483_647),
   attachmentMaxPerItem: z.number().int().min(1).max(10_000),
   attachmentAllowedExtensions: z
@@ -72,6 +74,8 @@ export const settingsResponseSchema = z.object({
     mcpWriteCeilingPerMinute: z.number().int(),
     apiKeyBurstThreshold: z.number().int(),
     timezone: z.string(),
+    workspaceManagersMayCreateOrganisations: z.boolean(),
+    workspaceOrganisationCap: z.number().int(),
     attachmentMaxBytes: z.number().int(),
     attachmentMaxPerItem: z.number().int(),
     attachmentAllowedExtensions: z.array(z.string()),

@@ -20,6 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
   Skeleton,
+  Switch,
   useDelayedPending,
 } from "@taskdesk/ui";
 import {
@@ -69,9 +70,11 @@ type Draft = Record<
     | "timezone"
     | "anonymousRateLimitWindowMs"
     | "cspMode"
+    | "workspaceManagersMayCreateOrganisations"
   >,
   string
 > & {
+  workspaceManagersMayCreateOrganisations: boolean;
   timezone: string;
   attachmentAllowedExtensions: string;
   anonymousRateLimitWindowMinutes: string;
@@ -104,6 +107,9 @@ function toDraft(settings: InstanceSettings): Draft {
     anonymousRateLimitMax: String(settings.anonymousRateLimitMax),
     mcpWriteCeilingPerMinute: String(settings.mcpWriteCeilingPerMinute),
     apiKeyBurstThreshold: String(settings.apiKeyBurstThreshold),
+    workspaceManagersMayCreateOrganisations:
+      settings.workspaceManagersMayCreateOrganisations,
+    workspaceOrganisationCap: String(settings.workspaceOrganisationCap),
     timezone: settings.timezone,
     attachmentMaxBytes: String(settings.attachmentMaxBytes),
     attachmentMaxPerItem: String(settings.attachmentMaxPerItem),
@@ -125,6 +131,7 @@ const numericKeys = [
   "anonymousRateLimitMax",
   "mcpWriteCeilingPerMinute",
   "apiKeyBurstThreshold",
+  "workspaceOrganisationCap",
   "attachmentMaxBytes",
   "attachmentMaxPerItem",
 ] as const;
@@ -144,6 +151,12 @@ function diff(
     changes.anonymousRateLimitWindowMs = windowMs;
   if (draft.timezone !== original.timezone) changes.timezone = draft.timezone;
   if (draft.cspMode !== original.cspMode) changes.cspMode = draft.cspMode;
+  if (
+    draft.workspaceManagersMayCreateOrganisations !==
+    original.workspaceManagersMayCreateOrganisations
+  )
+    changes.workspaceManagersMayCreateOrganisations =
+      draft.workspaceManagersMayCreateOrganisations;
   const extensions = draft.attachmentAllowedExtensions
     .split(/[\s,]+/u)
     .map((value) => value.trim().replace(/^\./u, "").toLowerCase())
@@ -309,6 +322,9 @@ function SettingsFields({
   ];
   const changes = diff(loaded.settings, draft);
   const dirty = Object.keys(changes).length > 0;
+  const capValue = Number(draft.workspaceOrganisationCap);
+  const capInvalid =
+    !Number.isInteger(capValue) || capValue < 1 || capValue > 1000;
   const save = useMutation({
     // The session scope is captured when the write starts, so a later session change cannot
     // redirect the result or the Saved feedback.
@@ -376,7 +392,7 @@ function SettingsFields({
       className="space-y-6"
       onSubmit={(event) => {
         event.preventDefault();
-        if (dirty && !save.isPending) {
+        if (dirty && !capInvalid && !save.isPending) {
           onStart();
           save.mutate({ scopeId, settingsKey });
         }
@@ -519,6 +535,65 @@ function SettingsFields({
 
       <Card>
         <CardHeader>
+          <CardTitle>{t("workspaceOrganisations.title")}</CardTitle>
+          <CardDescription>
+            {t("workspaceOrganisations.description")}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-2">
+            <div className="flex items-center gap-3">
+              <Switch
+                id="setting-workspaceManagersMayCreateOrganisations"
+                checked={draft.workspaceManagersMayCreateOrganisations}
+                disabled={save.isPending}
+                onCheckedChange={(checked) =>
+                  set("workspaceManagersMayCreateOrganisations", checked)
+                }
+              />
+              <Label htmlFor="setting-workspaceManagersMayCreateOrganisations">
+                {t("fields.workspaceManagersMayCreateOrganisations.label")}
+              </Label>
+            </div>
+            <p className="text-muted-foreground text-xs">
+              {t("fields.workspaceManagersMayCreateOrganisations.help")}
+            </p>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="setting-workspaceOrganisationCap">
+              {t("fields.workspaceOrganisationCap.label")}
+            </Label>
+            <Input
+              id="setting-workspaceOrganisationCap"
+              type="number"
+              min={1}
+              max={1000}
+              value={draft.workspaceOrganisationCap}
+              aria-invalid={capInvalid}
+              disabled={save.isPending}
+              onChange={(event) =>
+                set("workspaceOrganisationCap", event.target.value)
+              }
+            />
+            <p
+              className={
+                capInvalid
+                  ? "text-destructive text-xs"
+                  : "text-muted-foreground text-xs"
+              }
+            >
+              {t(
+                capInvalid
+                  ? "fields.workspaceOrganisationCap.invalid"
+                  : "fields.workspaceOrganisationCap.help",
+              )}
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
           <CardTitle>{t("mcpRateLimit.title")}</CardTitle>
           <CardDescription>{t("mcpRateLimit.description")}</CardDescription>
         </CardHeader>
@@ -570,7 +645,7 @@ function SettingsFields({
       <div className="flex flex-wrap items-center gap-3">
         <SaveButton
           type="submit"
-          disabled={!dirty && !save.isPending}
+          disabled={(!dirty || capInvalid) && !save.isPending}
           pending={save.isPending}
           success={completed}
           retainedSuccess

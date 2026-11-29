@@ -18,6 +18,8 @@ export type InstanceSettings = {
   mcpWriteCeilingPerMinute: number;
   apiKeyBurstThreshold: number;
   timezone: string;
+  workspaceManagersMayCreateOrganisations: boolean;
+  workspaceOrganisationCap: number;
   attachmentMaxBytes: number;
   attachmentMaxPerItem: number;
   attachmentAllowedExtensions: string[];

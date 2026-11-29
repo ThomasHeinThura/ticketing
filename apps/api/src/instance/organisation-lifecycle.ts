@@ -13,6 +13,7 @@ import {
   prepareCustomerInvitation,
 } from "../customer-invitation/service";
 import db, { schema } from "../database";
+import { retireOrganisationExternalGrants } from "../identity/repository";
 import { apiRouter, createRoute, jsonResponse, z } from "../openapi";
 import { resolveIdentity } from "../permissions/resolve-identity";
 import { setShadowLegacyAuthorization } from "../permissions/shadow-context";
@@ -1933,6 +1934,11 @@ async function updateOrganisationStatus(input: {
     if (current.profileEtag !== expectedProfileEtag)
       return { kind: "conflict" as const, profileEtag: current.profileEtag };
     const active = action === "unsuspend";
+    // Retirement also runs on a repeat suspend and before reactivation: an organisation
+    // suspended by the earlier implementation still holds its external grants, and
+    // unsuspend must not make them usable again without fresh source evidence.
+    if (!current.active || !active)
+      await retireOrganisationExternalGrants(tx, id);
     if (current.active === active)
       return { kind: "updated" as const, profile: current };
     const [updated] = await tx

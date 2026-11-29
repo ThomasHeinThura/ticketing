@@ -13153,6 +13153,7 @@
 			"apps/web/src/components/account/quiet-hours-preference.tsx::QuietHoursForm::form[0]/p[0]::text-destructive#1",
 			"apps/web/src/components/god-mode/imports/wizard/connect-step.tsx::ConnectStep::div[0]/Card[0]/CardContent[0]/div[0]/p[0]::text-destructive#0",
 			"apps/web/src/components/god-mode/imports/wizard/connect-step.tsx::ConnectStep::div[0]/Card[0]/CardContent[0]/div[0]/p[0]::text-destructive#1",
+			"apps/web/src/components/god-mode/instance-settings-form.tsx::SettingsFields::form[0]/Card[4]/CardContent[0]/div[1]/p[0]::text-destructive#0",
 			"apps/web/src/components/god-mode/notification-provider-editor.tsx::ProviderForm::Card[0]/CardContent[0]/form[0]/p[0]::text-destructive#0",
 			"apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-destructive#0",
 			"apps/web/src/components/god-mode/storage-usage-panel.tsx::StorageUsagePanel::div[0]/Card[0]/CardContent[0]/div[0]/span[0]::text-destructive#0",
@@ -13276,6 +13277,18 @@
 				"id": "apps/web/src/components/god-mode/imports/wizard/connect-step.tsx::ConnectStep::div[0]/Card[0]/CardContent[0]/div[0]/p[0]::text-destructive#1",
 				"surfaceContext": "imported-opaque-wrapper",
 				"usage": "apps/web/src/components/god-mode/imports/wizard/connect-step.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/instance-settings-form.tsx:SettingsFields",
+					"jsx:form[0]/Card[4]/CardContent[0]/div[1]/p[0]",
+					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
+				],
+				"id": "apps/web/src/components/god-mode/instance-settings-form.tsx::SettingsFields::form[0]/Card[4]/CardContent[0]/div[1]/p[0]::text-destructive#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/god-mode/instance-settings-form.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -13850,6 +13863,7 @@
 			"apps/web/src/components/account/quiet-hours-preference.tsx::QuietHoursForm::form[0]/p[0]::text-destructive#1",
 			"apps/web/src/components/god-mode/imports/wizard/connect-step.tsx::ConnectStep::div[0]/Card[0]/CardContent[0]/div[0]/p[0]::text-destructive#0",
 			"apps/web/src/components/god-mode/imports/wizard/connect-step.tsx::ConnectStep::div[0]/Card[0]/CardContent[0]/div[0]/p[0]::text-destructive#1",
+			"apps/web/src/components/god-mode/instance-settings-form.tsx::SettingsFields::form[0]/Card[4]/CardContent[0]/div[1]/p[0]::text-destructive#0",
 			"apps/web/src/components/god-mode/notification-provider-editor.tsx::ProviderForm::Card[0]/CardContent[0]/form[0]/p[0]::text-destructive#0",
 			"apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-destructive#0",
 			"apps/web/src/components/god-mode/storage-usage-panel.tsx::StorageUsagePanel::div[0]/Card[0]/CardContent[0]/div[0]/span[0]::text-destructive#0",
@@ -13973,6 +13987,18 @@
 				"id": "apps/web/src/components/god-mode/imports/wizard/connect-step.tsx::ConnectStep::div[0]/Card[0]/CardContent[0]/div[0]/p[0]::text-destructive#1",
 				"surfaceContext": "imported-opaque-wrapper",
 				"usage": "apps/web/src/components/god-mode/imports/wizard/connect-step.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/instance-settings-form.tsx:SettingsFields",
+					"jsx:form[0]/Card[4]/CardContent[0]/div[1]/p[0]",
+					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
+				],
+				"id": "apps/web/src/components/god-mode/instance-settings-form.tsx::SettingsFields::form[0]/Card[4]/CardContent[0]/div[1]/p[0]::text-destructive#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/god-mode/instance-settings-form.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -66192,7 +66218,9 @@
 			"apps/web/src/components/god-mode/instance-settings-form.tsx::SettingsFields::form[0]/Card[0]/CardContent[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/instance-settings-form.tsx::SettingsFields::form[0]/Card[1]/CardContent[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/instance-settings-form.tsx::SettingsFields::form[0]/Card[2]/CardContent[0]/div[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/components/god-mode/instance-settings-form.tsx::SettingsFields::form[0]/Card[6]/CardContent[0]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/god-mode/instance-settings-form.tsx::SettingsFields::form[0]/Card[4]/CardContent[0]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/god-mode/instance-settings-form.tsx::SettingsFields::form[0]/Card[4]/CardContent[0]/div[1]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/god-mode/instance-settings-form.tsx::SettingsFields::form[0]/Card[7]/CardContent[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/legal-holds-panel.tsx::LegalHoldsPanel::Card[0]/CardContent[0]/Frame[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/legal-holds-panel.tsx::LegalHoldsPanel::Card[0]/CardContent[0]/Frame[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]/p[1]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/legal-holds-panel.tsx::LegalHoldsPanel::Card[0]/CardContent[0]/Frame[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/p[1]::text-muted-foreground#0",
@@ -67357,10 +67385,34 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/components/god-mode/instance-settings-form.tsx:SettingsFields",
-					"jsx:form[0]/Card[6]/CardContent[0]/div[0]/p[0]",
+					"jsx:form[0]/Card[4]/CardContent[0]/div[0]/p[0]",
 					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
 				],
-				"id": "apps/web/src/components/god-mode/instance-settings-form.tsx::SettingsFields::form[0]/Card[6]/CardContent[0]/div[0]/p[0]::text-muted-foreground#0",
+				"id": "apps/web/src/components/god-mode/instance-settings-form.tsx::SettingsFields::form[0]/Card[4]/CardContent[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/god-mode/instance-settings-form.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/instance-settings-form.tsx:SettingsFields",
+					"jsx:form[0]/Card[4]/CardContent[0]/div[1]/p[0]",
+					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
+				],
+				"id": "apps/web/src/components/god-mode/instance-settings-form.tsx::SettingsFields::form[0]/Card[4]/CardContent[0]/div[1]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/god-mode/instance-settings-form.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/instance-settings-form.tsx:SettingsFields",
+					"jsx:form[0]/Card[7]/CardContent[0]/div[0]/p[0]",
+					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
+				],
+				"id": "apps/web/src/components/god-mode/instance-settings-form.tsx::SettingsFields::form[0]/Card[7]/CardContent[0]/div[0]/p[0]::text-muted-foreground#0",
 				"surfaceContext": "imported-opaque-wrapper",
 				"usage": "apps/web/src/components/god-mode/instance-settings-form.tsx"
 			},
@@ -72301,7 +72353,9 @@
 			"apps/web/src/components/god-mode/instance-settings-form.tsx::SettingsFields::form[0]/Card[0]/CardContent[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/instance-settings-form.tsx::SettingsFields::form[0]/Card[1]/CardContent[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/instance-settings-form.tsx::SettingsFields::form[0]/Card[2]/CardContent[0]/div[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/components/god-mode/instance-settings-form.tsx::SettingsFields::form[0]/Card[6]/CardContent[0]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/god-mode/instance-settings-form.tsx::SettingsFields::form[0]/Card[4]/CardContent[0]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/god-mode/instance-settings-form.tsx::SettingsFields::form[0]/Card[4]/CardContent[0]/div[1]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/god-mode/instance-settings-form.tsx::SettingsFields::form[0]/Card[7]/CardContent[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/legal-holds-panel.tsx::LegalHoldsPanel::Card[0]/CardContent[0]/Frame[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/legal-holds-panel.tsx::LegalHoldsPanel::Card[0]/CardContent[0]/Frame[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]/p[1]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/legal-holds-panel.tsx::LegalHoldsPanel::Card[0]/CardContent[0]/Frame[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/p[1]::text-muted-foreground#0",
@@ -73466,10 +73520,34 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/components/god-mode/instance-settings-form.tsx:SettingsFields",
-					"jsx:form[0]/Card[6]/CardContent[0]/div[0]/p[0]",
+					"jsx:form[0]/Card[4]/CardContent[0]/div[0]/p[0]",
 					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
 				],
-				"id": "apps/web/src/components/god-mode/instance-settings-form.tsx::SettingsFields::form[0]/Card[6]/CardContent[0]/div[0]/p[0]::text-muted-foreground#0",
+				"id": "apps/web/src/components/god-mode/instance-settings-form.tsx::SettingsFields::form[0]/Card[4]/CardContent[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/god-mode/instance-settings-form.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/instance-settings-form.tsx:SettingsFields",
+					"jsx:form[0]/Card[4]/CardContent[0]/div[1]/p[0]",
+					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
+				],
+				"id": "apps/web/src/components/god-mode/instance-settings-form.tsx::SettingsFields::form[0]/Card[4]/CardContent[0]/div[1]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/god-mode/instance-settings-form.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/instance-settings-form.tsx:SettingsFields",
+					"jsx:form[0]/Card[7]/CardContent[0]/div[0]/p[0]",
+					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
+				],
+				"id": "apps/web/src/components/god-mode/instance-settings-form.tsx::SettingsFields::form[0]/Card[7]/CardContent[0]/div[0]/p[0]::text-muted-foreground#0",
 				"surfaceContext": "imported-opaque-wrapper",
 				"usage": "apps/web/src/components/god-mode/instance-settings-form.tsx"
 			},
