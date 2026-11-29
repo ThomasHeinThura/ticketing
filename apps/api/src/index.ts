@@ -235,6 +235,7 @@ import {
   getPrivateObject,
   getStorageBrowserOrigins,
   getStorageDriver,
+  normalizeMimeType,
 } from "./storage";
 import { buildContentDisposition } from "./storage/content-disposition";
 import {
@@ -406,7 +407,6 @@ const SAFE_INLINE_ASSET_TYPES = new Set([
   "image/heic",
   "image/heif",
   "image/jpeg",
-  "image/jpg",
   "image/png",
   "image/webp",
 ]);
@@ -2364,11 +2364,9 @@ export function createApp(
 
       try {
         const object = await getPrivateObject(asset.objectKey);
-        const storedContentType =
-          (object.contentType || asset.mimeType)
-            .toLowerCase()
-            .split(";")[0]
-            ?.trim() ?? "";
+        const storedContentType = normalizeMimeType(
+          object.contentType || asset.mimeType,
+        );
         const inline = SAFE_INLINE_ASSET_TYPES.has(storedContentType);
 
         return new Response(object.body as BodyInit, {

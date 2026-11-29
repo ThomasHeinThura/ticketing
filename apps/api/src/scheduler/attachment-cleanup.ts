@@ -14,6 +14,7 @@ import { logTaskDesk } from "../instance/observability/runtime";
 import { parseTaskDeskRole } from "../runtime-role";
 import { deleteStorageObject, getStorageBackendFingerprint } from "../storage";
 import { contentReferencesAsset } from "../storage/cleanup-assets";
+import { assetObjectKeyExists } from "../task/repository";
 import { dbClockUtc } from "../utils/db-time";
 import {
   openHoldOver,
@@ -385,6 +386,7 @@ async function collectQueueRow(
   if (!row) return "skipped";
   const { next, days } = nextRetry(row.attempts);
   const retention = sql`"attempts" = ${next}, "retry_at" = now() + make_interval(days => ${days})`;
+  // A task image asset owns the key it was finalized under, like an attachment row does.
   const referenced = async () =>
     (
       await tx
@@ -392,7 +394,7 @@ async function collectQueueRow(
         .from(attachmentTable)
         .where(eq(attachmentTable.objectKey, objectKey))
         .limit(1)
-    ).length > 0;
+    ).length > 0 || (await assetObjectKeyExists(tx, objectKey));
   const dropRow = () =>
     tx.execute(
       sql`DELETE FROM "attachment_object_gc" WHERE "object_key" = ${objectKey}`,

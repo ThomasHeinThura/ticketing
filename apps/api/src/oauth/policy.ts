@@ -35,19 +35,15 @@ import type { PolicyMap } from "@taskdesk/permissions";
  * -- the route names no person id at all; the caller IS the person, identified by their own
  * session/credential.
  *
- * No `sessionOnly`: the 2026-09-08 decision (`docs/07-planning/decision-log.md`, "Native
- * organization routes preserve inherited session-only reach") restricts personal-API-key reach
- * specifically to routes that replace a better-auth `organization()` route and touch
- * "workspace, membership, invitation or capability data". This route does none of that -- it
- * is a kaneo-inherited OAuth-account read, unrelated to the organization plugin -- and nothing
- * in `apps/api/src/oauth/index.ts` calls `requireSessionOnly()`, so declaring it here would be
- * the declared-and-inert shape `packages/permissions/src/policy.ts`'s own doc comment says this
- * registry exists to refuse.
+ * `sessionOnly`: the id_token is a bearer credential for the upstream IdP (only the web sign-out
+ * flow reads it), so an API or MCP key must never be able to fetch it. `index.ts` enforces this
+ * with `requireSessionOnly()`.
  */
 export const oauthPolicies = {
   "GET /api/oauth/id-token": {
     authenticated: true,
     self: true,
+    sessionOnly: true,
     personParam: {
       exempt: "no_person_parameter",
       reason:

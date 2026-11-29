@@ -1,10 +1,22 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import {
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import db, { schema } from "../../apps/api/src/database";
+import db, { getDatabasePool, schema } from "../../apps/api/src/database";
 import { createApp } from "../../apps/api/src/index";
+import { collectQueuedAttachmentObjects } from "../../apps/api/src/scheduler/attachment-cleanup";
+import * as storage from "../../apps/api/src/storage";
 import { mockAnonymousSession, mockAuthenticatedSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
 import {
@@ -22,10 +34,21 @@ const filesystemRootEnv = "TASKDESK_STORAGE_FILESYSTEM_ROOT";
 const originalFilesystemRoot = process.env[filesystemRootEnv];
 let filesystemRoot: string;
 
-async function stageFilesystemObject(key: string, byteLength: number) {
+const PNG_SIGNATURE = Buffer.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+]);
+const PDF_SIGNATURE = Buffer.from("%PDF-1.7");
+
+async function stageFilesystemObject(
+  key: string,
+  byteLength: number,
+  signature: Buffer = key.endsWith(".pdf") ? PDF_SIGNATURE : PNG_SIGNATURE,
+) {
   const filePath = join(filesystemRoot, key);
   await mkdir(dirname(filePath), { recursive: true });
-  await writeFile(filePath, Buffer.alloc(byteLength, 0x61));
+  const bytes = Buffer.alloc(byteLength, 0x61);
+  signature.copy(bytes);
+  await writeFile(filePath, bytes);
 }
 
 function restoreAgentUrl() {
@@ -292,7 +315,13 @@ describe("API integration: task image upload finalize", () => {
 
     expect(asset).toBeDefined();
     expect(asset?.id).toBe(payload.id);
-    expect(asset?.objectKey).toBe(key);
+    // Finalize moves the upload to a key no presigned URL names.
+    expect(asset?.objectKey).not.toBe(key);
+    expect(asset?.objectKey).toContain("/final/");
+    await expect(stat(join(filesystemRoot, key))).rejects.toThrow();
+    expect(
+      (await stat(join(filesystemRoot, asset?.objectKey ?? ""))).size,
+    ).toBe(45678);
     expect(asset?.filename).toBe("persist-asset.png");
     expect(asset?.mimeType).toBe("image/png");
     expect(asset?.size).toBe(45678);
@@ -358,6 +387,502 @@ describe("API integration: task image upload finalize", () => {
       where: (t, { eq }) => eq(t.id, payload.id),
     });
     expect(asset?.kind).toBe("attachment");
+  });
+
+  it("rejects an upload whose bytes do not match the declared type and deletes the object", async () => {
+    const member = await createWorkspaceMember();
+    const { project, columns } = await createProjectFixture({
+      workspaceId: member.workspace.id,
+    });
+    await grantWorkItemProjectAccess(member.user.id, project.id);
+    const task = requireRow(
+      await db
+        .insert(schema.taskTable)
+        .values({
+          projectId: project.id,
+          userId: member.user.id,
+          title: "Sniff test",
+          status: "to-do",
+          columnId: columns.todo.id,
+          priority: "medium",
+          number: 1,
+          position: 1,
+        })
+        .returning(),
+      "task",
+    );
+    mockAuthenticatedSession(member.user);
+    const { app } = createApp();
+
+    // A shell script renamed to .png and declared image/png.
+    const key = `workspace/${member.workspace.id}/project/${project.id}/task/${task.id}/descriptions/evil.png`;
+    await stageFilesystemObject(key, 2048, Buffer.from("#!/bin/sh\n"));
+
+    const response = await app.request(
+      `/api/task/image-upload/${task.id}/finalize`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          key,
+          filename: "evil.png",
+          contentType: "image/png",
+          size: 2048,
+          surface: "description",
+        }),
+      },
+    );
+
+    expect(response.status).toBe(400);
+    expect(await db.query.assetTable.findMany()).toHaveLength(0);
+    await expect(stat(join(filesystemRoot, key))).rejects.toThrow();
+  });
+
+  async function finalizeFixture() {
+    const member = await createWorkspaceMember();
+    const { project, columns } = await createProjectFixture({
+      workspaceId: member.workspace.id,
+    });
+    await grantWorkItemProjectAccess(member.user.id, project.id);
+    const task = requireRow(
+      await db
+        .insert(schema.taskTable)
+        .values({
+          projectId: project.id,
+          userId: member.user.id,
+          title: "Finalize fixture",
+          status: "to-do",
+          columnId: columns.todo.id,
+          priority: "medium",
+          number: 1,
+          position: 1,
+        })
+        .returning(),
+      "task",
+    );
+    mockAuthenticatedSession(member.user);
+    const { app } = createApp();
+    const prefix = `workspace/${member.workspace.id}/project/${project.id}/task/${task.id}/descriptions`;
+    const finalize = (key: string, contentType: string, size: number) =>
+      app.request(`/api/task/image-upload/${task.id}/finalize`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          key,
+          filename: key.split("/").pop(),
+          contentType,
+          size,
+          surface: "description",
+        }),
+      });
+    const presign = async (
+      filename: string,
+      contentType: string,
+      size: number,
+    ) => {
+      const response = await app.request(
+        new Request(`http://localhost:1337/api/task/image-upload/${task.id}`, {
+          method: "PUT",
+          headers: {
+            "content-type": "application/json",
+            host: "localhost:1337",
+          },
+          body: JSON.stringify({
+            filename,
+            contentType,
+            size,
+            surface: "description",
+          }),
+        }),
+      );
+      expect(response.status).toBe(200);
+      return ((await response.json()) as { key: string }).key;
+    };
+    return { prefix, finalize, presign };
+  }
+
+  const gcRowsFor = async (key: string) =>
+    (
+      await db.execute<{ object_key: string }>(
+        sql`SELECT object_key FROM attachment_object_gc WHERE object_key LIKE ${`%/final/%${key.split("/").pop()}`}`,
+      )
+    ).rows;
+
+  const finalFiles = async (prefix: string) =>
+    (await readdir(join(filesystemRoot, prefix, "final")).catch(() => [])).map(
+      (name) => join(prefix, "final", name),
+    );
+
+  it("serves the validated bytes even when the presigned upload URL is replayed after finalize", async () => {
+    const { prefix, finalize } = await finalizeFixture();
+    const key = `${prefix}/replay.png`;
+    await stageFilesystemObject(key, 2048);
+
+    const response = await finalize(key, "image/png", 2048);
+    expect(response.status).toBe(200);
+    const { id } = (await response.json()) as { id: string };
+
+    // A second PUT through the still-valid URL lands on the vacated key.
+    await stageFilesystemObject(key, 2048, Buffer.from("<script>x</script>"));
+
+    const asset = await db.query.assetTable.findFirst({
+      where: (t, { eq }) => eq(t.id, id),
+    });
+    const served = await readFile(join(filesystemRoot, asset?.objectKey ?? ""));
+    expect(served.subarray(0, 8).equals(PNG_SIGNATURE)).toBe(true);
+  });
+
+  it("sniffs by the key's image extension even when finalize declares a non-image type", async () => {
+    const { prefix, finalize } = await finalizeFixture();
+    for (const declared of ["text/plain", "application/octet-stream"]) {
+      const key = `${prefix}/${declared.replace("/", "-")}.png`;
+      await stageFilesystemObject(key, 512, Buffer.from("#!/bin/sh\n"));
+      expect((await finalize(key, declared, 512)).status).toBe(400);
+      await expect(stat(join(filesystemRoot, key))).rejects.toThrow();
+    }
+    expect(await db.query.assetTable.findMany()).toHaveLength(0);
+  });
+
+  it("accepts every type the web uploader sends when the bytes match", async () => {
+    const { prefix, finalize } = await finalizeFixture();
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0]);
+    const avif = Buffer.concat([Buffer.alloc(4), Buffer.from("ftypavif")]);
+    const cases: [string, string, Buffer][] = [
+      ["a.apng", "image/apng", PNG_SIGNATURE],
+      ["b.avif", "image/avif", avif],
+      ["c.jpg", "image/jpg", jpeg],
+      ["d.bin", "application/octet-stream", PNG_SIGNATURE],
+    ];
+    for (const [name, declared, signature] of cases) {
+      const key = `${prefix}/${name}`;
+      await stageFilesystemObject(key, 512, signature);
+      expect((await finalize(key, declared, 512)).status).toBe(200);
+    }
+  });
+
+  it("binds finalize to the type validated at presign", async () => {
+    process.env.TASKDESK_AGENT_URL = "https://localhost:1337";
+    process.env.TASKDESK_STORAGE_DRIVER = "filesystem";
+    const { finalize, presign } = await finalizeFixture();
+
+    // Presigned as image/png under a .txt filename: the key carries the validated type.
+    const key = await presign("payload.txt", "image/png", 512);
+    expect(key).toMatch(/\.png$/u);
+    await stageFilesystemObject(key, 512, Buffer.from("<script>x</script>"));
+
+    // Declaring text/plain at finalize must not skip the sniff, and image/png fails it.
+    expect((await finalize(key, "text/plain", 512)).status).toBe(400);
+    expect((await finalize(key, "image/png", 512)).status).toBe(400);
+    expect(await db.query.assetTable.findMany()).toHaveLength(0);
+
+    // A generic upload cannot be finalized as an image either.
+    const generic = await presign("notes.png", "application/octet-stream", 512);
+    expect(generic).not.toMatch(/\.png$/u);
+    await stageFilesystemObject(generic, 512, PNG_SIGNATURE);
+    expect((await finalize(generic, "image/png", 512)).status).toBe(400);
+  });
+
+  async function failAssetInserts(enabled: boolean) {
+    if (enabled) {
+      await db.execute(
+        sql`CREATE OR REPLACE FUNCTION fail_asset_insert() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'asset insert failed'; END $$ LANGUAGE plpgsql`,
+      );
+      await db.execute(
+        sql`CREATE TRIGGER fail_asset_insert BEFORE INSERT ON asset FOR EACH ROW EXECUTE FUNCTION fail_asset_insert()`,
+      );
+    } else {
+      await db.execute(sql`DROP TRIGGER IF EXISTS fail_asset_insert ON asset`);
+    }
+  }
+
+  it("keeps a durable cleanup owner for the final key when the asset insert fails", async () => {
+    delete process.env.TASKDESK_ROLE;
+    const { prefix, finalize } = await finalizeFixture();
+    const key = `${prefix}/insert-fails.png`;
+    await stageFilesystemObject(key, 512);
+
+    await failAssetInserts(true);
+    let status: number;
+    try {
+      status = (await finalize(key, "image/png", 512)).status;
+    } finally {
+      await failAssetInserts(false);
+    }
+    expect(status).toBeGreaterThanOrEqual(500);
+    expect(await db.query.assetTable.findMany()).toHaveLength(0);
+
+    // The moved object is still there, owned by an intent row.
+    expect(await finalFiles(prefix)).toHaveLength(1);
+    expect(await gcRowsFor(key)).toHaveLength(1);
+
+    await db.execute(
+      sql`UPDATE attachment_object_gc SET retry_at = now() - interval '1 second' WHERE attachment_id IS NOT NULL`,
+    );
+    const outcome = await collectQueuedAttachmentObjects();
+    expect(outcome.deleted).toBe(1);
+    expect(await finalFiles(prefix)).toHaveLength(0);
+  });
+
+  it("cleans the final key when the source delete fails after the copy", async () => {
+    const { prefix, finalize } = await finalizeFixture();
+    const key = `${prefix}/delete-fails.png`;
+    await stageFilesystemObject(key, 512);
+    vi.spyOn(storage, "finalizeStorageObject").mockImplementation(
+      async (from, to) => {
+        await mkdir(dirname(join(filesystemRoot, to)), { recursive: true });
+        await copyFile(join(filesystemRoot, from), join(filesystemRoot, to));
+        throw new Error("source delete failed");
+      },
+    );
+
+    expect((await finalize(key, "image/png", 512)).status).toBe(400);
+    expect(await db.query.assetTable.findMany()).toHaveLength(0);
+    expect(await finalFiles(prefix)).toHaveLength(0);
+    expect(await gcRowsFor(key)).toHaveLength(0);
+  });
+
+  it("keeps the intent when storage cannot confirm the copy", async () => {
+    delete process.env.TASKDESK_ROLE;
+    const { prefix, finalize } = await finalizeFixture();
+    const key = `${prefix}/unknown.png`;
+    await stageFilesystemObject(key, 512);
+    vi.spyOn(storage, "finalizeStorageObject").mockImplementation(
+      async (from, to) => {
+        await mkdir(dirname(join(filesystemRoot, to)), { recursive: true });
+        await copyFile(join(filesystemRoot, from), join(filesystemRoot, to));
+        throw new storage.FinalizeOutcomeUnknownError("unconfirmed");
+      },
+    );
+
+    expect((await finalize(key, "image/png", 512)).status).toBe(503);
+    expect(await finalFiles(prefix)).toHaveLength(1);
+    expect(await gcRowsFor(key)).toHaveLength(1);
+  });
+
+  it("treats MIME parameters and case like the bare type at presign and finalize", async () => {
+    process.env.TASKDESK_AGENT_URL = "https://localhost:1337";
+    process.env.TASKDESK_STORAGE_DRIVER = "filesystem";
+    const { prefix, finalize, presign } = await finalizeFixture();
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0]);
+
+    // Parameters on the presigned type still bind the key to image/png.
+    const evil = await presign("payload.txt", "image/png; charset=utf-8", 512);
+    expect(evil).toMatch(/\.png$/u);
+    await stageFilesystemObject(evil, 512, Buffer.from("<script>x</script>"));
+    expect((await finalize(evil, "text/plain", 512)).status).toBe(400);
+    await expect(stat(join(filesystemRoot, evil))).rejects.toThrow();
+    expect(await finalFiles(prefix)).toHaveLength(0);
+
+    // Upper case with valid bytes is accepted and stored as the bare type.
+    const upper = await presign("shot.txt", "IMAGE/PNG", 512);
+    expect(upper).toMatch(/\.png$/u);
+    await stageFilesystemObject(upper, 512, PNG_SIGNATURE);
+    expect((await finalize(upper, "IMAGE/PNG", 512)).status).toBe(200);
+
+    // image/jpg with a parameter is JPEG; non-JPEG bytes are refused.
+    const good = await presign("a.txt", "image/jpg; q=1", 512);
+    expect(good).toMatch(/\.jpg$/u);
+    await stageFilesystemObject(good, 512, jpeg);
+    expect((await finalize(good, "image/jpg; q=1", 512)).status).toBe(200);
+    const bad = await presign("b.txt", "image/jpg; q=1", 512);
+    await stageFilesystemObject(bad, 512, PNG_SIGNATURE);
+    expect((await finalize(bad, "image/jpg; q=1", 512)).status).toBe(400);
+
+    const mimes = (await db.query.assetTable.findMany())
+      .map((asset) => asset.mimeType)
+      .sort();
+    expect(mimes).toEqual(["image/jpeg", "image/png"]);
+  });
+
+  async function tasksFixture(count: number) {
+    const member = await createWorkspaceMember();
+    const { project, columns } = await createProjectFixture({
+      workspaceId: member.workspace.id,
+    });
+    await grantWorkItemProjectAccess(member.user.id, project.id);
+    const tasks = await db
+      .insert(schema.taskTable)
+      .values(
+        Array.from({ length: count }, (_, index) => ({
+          projectId: project.id,
+          userId: member.user.id,
+          title: `Task ${index + 1}`,
+          status: "to-do",
+          columnId: columns.todo.id,
+          priority: "medium",
+          number: index + 1,
+          position: index + 1,
+        })),
+      )
+      .returning();
+    mockAuthenticatedSession(member.user);
+    const { app } = createApp();
+    const prefixOf = (taskId: string) =>
+      `workspace/${member.workspace.id}/project/${project.id}/task/${taskId}/descriptions`;
+    const finalize = (taskId: string, key: string) =>
+      app.request(`/api/task/image-upload/${taskId}/finalize`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          key,
+          filename: "pool.png",
+          contentType: "image/png",
+          size: 512,
+          surface: "description",
+        }),
+      });
+    return { project, tasks, prefixOf, finalize };
+  }
+
+  /** Parks every caller until `release()`; `full` resolves once `parties` have arrived. */
+  function gate(parties: number) {
+    let arrived = 0;
+    let release: () => void = () => {};
+    let fill: () => void = () => {};
+    const open = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const full = new Promise<void>((resolve) => {
+      fill = resolve;
+    });
+    return {
+      full,
+      release,
+      arrive: async () => {
+        arrived += 1;
+        if (arrived >= parties) fill();
+        await open;
+      },
+    };
+  }
+
+  it("holds no database connection during storage I/O, so ten concurrent finalizes finish", async () => {
+    const { tasks, prefixOf, finalize } = await tasksFixture(10);
+    const pool = getDatabasePool();
+    const original = storage.finalizeStorageObject;
+    const parked = gate(10);
+    vi.spyOn(storage, "finalizeStorageObject").mockImplementation(
+      async (from, to) => {
+        await parked.arrive();
+        return original(from, to);
+      },
+    );
+    const keys = tasks.map((task) => `${prefixOf(task.id)}/pool.png`);
+    await Promise.all(keys.map((key) => stageFilesystemObject(key, 512)));
+
+    const responses = tasks.map((task, index) =>
+      finalize(task.id, keys[index] ?? ""),
+    );
+    let checkedOut = -1;
+    try {
+      await Promise.race([
+        parked.full,
+        new Promise((_, reject) =>
+          setTimeout(
+            () => reject(new Error("finalizes never reached storage")),
+            20_000,
+          ),
+        ),
+      ]);
+      checkedOut = pool.totalCount - pool.idleCount;
+    } finally {
+      parked.release();
+    }
+    const statuses = await Promise.all(
+      responses.map(async (response) => (await response).status),
+    );
+
+    // The pool has ten connections: every request was in storage at once and held none.
+    expect(checkedOut).toBe(0);
+    expect(statuses).toEqual(Array(10).fill(200));
+    expect(await db.query.assetTable.findMany()).toHaveLength(10);
+    expect(
+      (
+        await db.execute(
+          sql`SELECT 1 FROM attachment_object_gc WHERE attachment_id IS NOT NULL`,
+        )
+      ).rows,
+    ).toHaveLength(0);
+  });
+
+  it("refuses and discards the object when the project is soft-deleted between phases", async () => {
+    const { project, tasks, prefixOf, finalize } = await tasksFixture(1);
+    const task = requireRow(tasks, "task");
+    const prefix = prefixOf(task.id);
+    const key = `${prefix}/freeze.png`;
+    await stageFilesystemObject(key, 512);
+    const original = storage.finalizeStorageObject;
+    vi.spyOn(storage, "finalizeStorageObject").mockImplementation(
+      async (from, to) => {
+        await original(from, to);
+        await db
+          .update(schema.projectTable)
+          .set({ deletedAt: new Date(), purgeAfter: new Date() })
+          .where(eq(schema.projectTable.id, project.id));
+      },
+    );
+
+    expect((await finalize(task.id, key)).status).toBe(404);
+    expect(await db.query.assetTable.findMany()).toHaveLength(0);
+    expect(await finalFiles(prefix)).toHaveLength(0);
+    expect(await gcRowsFor(key)).toHaveLength(0);
+  });
+
+  it("records one asset when the same key is finalized twice at once", async () => {
+    const { tasks, prefixOf, finalize } = await tasksFixture(1);
+    const task = requireRow(tasks, "task");
+    const prefix = prefixOf(task.id);
+    const key = `${prefix}/duplicate.png`;
+    await stageFilesystemObject(key, 512);
+    // Both calls copy the source before either looks at the bytes (the source is kept), so both
+    // reach the final transaction; the task lock serialises them there.
+    const parked = gate(2);
+    vi.spyOn(storage, "finalizeStorageObject").mockImplementation(
+      async (from, to) => {
+        await copyFile(
+          join(filesystemRoot, from),
+          join(filesystemRoot, to),
+        ).catch(async () => {
+          await mkdir(dirname(join(filesystemRoot, to)), { recursive: true });
+          await copyFile(join(filesystemRoot, from), join(filesystemRoot, to));
+        });
+      },
+    );
+    const original = storage.getObjectSizeAndHeader;
+    vi.spyOn(storage, "getObjectSizeAndHeader").mockImplementation(
+      async (objectKey, bytes) => {
+        await parked.arrive();
+        return original(objectKey, bytes);
+      },
+    );
+
+    const both = Promise.all([finalize(task.id, key), finalize(task.id, key)]);
+    await Promise.race([
+      parked.full,
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error("finalizes never met")), 20_000),
+      ),
+    ]).finally(parked.release);
+    const responses = await both;
+
+    expect(responses.map((response) => response.status)).toEqual([200, 200]);
+    const ids = await Promise.all(
+      responses.map(
+        async (response) => ((await response.json()) as { id: string }).id,
+      ),
+    );
+    expect(ids[0]).toBe(ids[1]);
+    const assets = await db.query.assetTable.findMany();
+    expect(assets).toHaveLength(1);
+    // The loser's own object is gone; the winner's stays under the asset.
+    expect(await finalFiles(prefix)).toEqual([assets[0]?.objectKey]);
+    expect(await gcRowsFor(key)).toHaveLength(0);
+
+    // A later replay answers with the recorded asset and touches nothing.
+    const replay = await finalize(task.id, key);
+    expect(replay.status).toBe(200);
+    expect(((await replay.json()) as { id: string }).id).toBe(ids[0]);
+    expect(await db.query.assetTable.findMany()).toHaveLength(1);
   });
 
   it("rejects key that does not match the task context", async () => {

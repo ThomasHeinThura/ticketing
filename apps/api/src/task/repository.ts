@@ -738,18 +738,42 @@ export async function insertTaskActivity(
 
 // ---- assets (task image uploads) -------------------------------------------------------
 
+/** Whether any asset row names the object key (no reach filter: storage cleanup, not a read path). */
+export async function assetObjectKeyExists(
+  executor: Executor,
+  objectKey: string,
+): Promise<boolean> {
+  const [row] = await executor
+    .select({ id: assetTable.id })
+    .from(assetTable)
+    .where(eq(assetTable.objectKey, objectKey))
+    .limit(1);
+  return row !== undefined;
+}
+
+/**
+ * The asset already recorded for an uploaded key: under the key itself (legacy rows) or under the
+ * `<dir>/final/<token>-<name>` key finalize moved it to. The name carries a timestamp and a cuid,
+ * so the suffix identifies the upload.
+ */
 export async function findAssetIdByObjectKey(
   executor: Executor,
   identity: ResolvedIdentity,
   objectKey: string,
   taskId: string,
 ) {
+  const slash = objectKey.lastIndexOf("/");
+  const literal = (text: string) => text.replace(/[\\%_]/g, "\\$&");
+  const finalizedPattern = `${literal(objectKey.slice(0, slash + 1))}final/%-${literal(objectKey.slice(slash + 1))}`;
   const [existingAsset] = await executor
     .select({ id: assetTable.id })
     .from(assetTable)
     .where(
       and(
-        eq(assetTable.objectKey, objectKey),
+        or(
+          eq(assetTable.objectKey, objectKey),
+          sql`${assetTable.objectKey} LIKE ${finalizedPattern}`,
+        ),
         eq(assetTable.taskId, taskId),
         exists(
           executor
