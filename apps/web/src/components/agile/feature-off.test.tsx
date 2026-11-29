@@ -85,6 +85,26 @@ describe("FeatureOff (UX-1a, W-08/PH-09)", () => {
     },
   );
 
+  it("shows the workspace intake off state, with Turn on wording only for a manager", () => {
+    render(<FeatureOff feature="intake" />);
+    expect(screen.getByTestId("feature-off-intake")).toBeInTheDocument();
+    expect(screen.getByText("featureOff.intake.title")).toBeInTheDocument();
+    expect(
+      screen.getByText("featureOff.intake.description"),
+    ).toBeInTheDocument();
+    cleanup();
+    render(
+      <FeatureOff
+        feature="intake"
+        manage={{ label: "Turn on", render: <a href="/features">Turn on</a> }}
+      />,
+    );
+    expect(
+      screen.getByText("featureOff.intake.manageDescription"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Turn on" })).toBeInTheDocument();
+  });
+
   it.each(["calendar", "timeline"] as const)(
     "opens the id-based feature settings from the Kaneo %s view, only for a project settings manager",
     (feature) => {

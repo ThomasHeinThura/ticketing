@@ -7967,7 +7967,12 @@
 				"title": "Pages are off for this {{term_project_one}}",
 				"manageDescription": "Turn on Pages in this {{term_project_one}}'s feature settings. Existing pages come back when it is switched on."
 			},
-			"openSettings": "Відкрити налаштування функцій"
+			"openSettings": "Відкрити налаштування функцій",
+			"intake": {
+				"title": "Intake is off for this workspace",
+				"description": "A workspace admin can switch on Intake in the workspace's feature settings. Existing {{term_submission_other}} are kept and come back when it is switched on.",
+				"manageDescription": "Увімкніть Intake у налаштуваннях функцій робочого простору. Наявні {{term_submission_other}} знову з’являться після ввімкнення."
+			}
 		},
 		"modules": {
 			"create": "Create {{term_module_one}}",

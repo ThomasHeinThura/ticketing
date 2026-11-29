@@ -19,10 +19,11 @@ type OffFeature =
   | "calendar"
   | "timeline"
   | "sla"
+  | "intake"
   | "pages";
 
-/** The project features a project settings manager can switch on (`sla` is a workspace switch). */
-type ProjectOffFeature = Exclude<OffFeature, "sla">;
+/** The project features a project settings manager can switch on (`sla` and `intake` are workspace switches). */
+type ProjectOffFeature = Exclude<OffFeature, "sla" | "intake">;
 
 /**
  * Level of the off state's title. Default 2: the off state sits under the page's own `h1`. Pass 1
@@ -33,7 +34,7 @@ type HeadingLevelProp = { headingLevel?: EmptyStateProps["headingLevel"] };
 
 /**
  * The standard empty state when a feature is switched off (404 from the API): the agile project
- * features, the Kaneo Calendar/Gantt views, project Pages, and the workspace SLA settings (`sla`).
+ * features, the Kaneo Calendar/Gantt views, project Pages, and the workspace SLA and request type settings (`sla`, `intake`).
  * Built on the shared `FeatureOff` (UX-1a); `manage` adds the settings link and its wording, and
  * is passed only when the viewer can switch the feature on.
  */

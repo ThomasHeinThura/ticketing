@@ -25,6 +25,8 @@ export default function useWorkspaceFeatures(
     isOn,
     isLoading: query.isLoading,
     isError: query.isError,
+    /** True once flags have been read; a failed background refetch keeps them. */
+    hasData: query.data !== undefined,
     refetch: query.refetch,
   };
 }

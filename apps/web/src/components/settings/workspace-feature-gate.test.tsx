@@ -1,4 +1,10 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { headingLevels } from "@/test/headings";
 
@@ -6,7 +12,11 @@ const state = vi.hoisted(() => ({
   workspace: { id: "w1" } as { id: string } | undefined,
   workspaceLoading: false,
   sla: false,
+  intake: false,
   featuresLoading: false,
+  featuresError: false,
+  featuresHasData: false,
+  refetch: vi.fn(),
   canManageSettings: false,
 }));
 
@@ -40,8 +50,13 @@ vi.mock("@/hooks/queries/workspace/use-active-workspace", () => ({
 vi.mock("@/hooks/queries/feature-flag/use-workspace-features", () => ({
   default: (workspaceId: string | undefined) => ({
     isOn: (key: string) =>
-      workspaceId === "w1" && key === "feature.sla" && state.sla,
+      workspaceId === "w1" &&
+      ((key === "feature.sla" && state.sla) ||
+        (key === "feature.intake" && state.intake)),
     isLoading: state.featuresLoading,
+    isError: state.featuresError,
+    hasData: state.featuresHasData,
+    refetch: state.refetch,
   }),
 }));
 
@@ -53,9 +68,13 @@ afterEach(() => {
     workspace: { id: "w1" },
     workspaceLoading: false,
     sla: false,
+    intake: false,
     featuresLoading: false,
+    featuresHasData: false,
+    featuresError: false,
     canManageSettings: false,
   });
+  state.refetch.mockReset();
 });
 
 const renderGate = () =>
@@ -134,5 +153,47 @@ describe("WorkspaceFeatureGate (P4R2-M1)", () => {
         .getByRole("link", { name: "common:featureOff.turnOn" })
         .getAttribute("href"),
     ).toBe("/dashboard/settings/workspace/features");
+  });
+
+  it("gates the intake area with its own off copy", () => {
+    const view = (
+      <WorkspaceFeatureGate
+        feature="feature.intake"
+        off="intake"
+        title="Request types"
+        description="Forms customers submit."
+      >
+        <p>Request types editor</p>
+      </WorkspaceFeatureGate>
+    );
+    const first = render(view);
+    expect(screen.getByTestId("feature-off-intake")).toBeTruthy();
+    expect(screen.queryByText("Request types editor")).toBeNull();
+    first.unmount();
+    state.intake = true;
+    render(view);
+    expect(screen.getByText("Request types editor")).toBeTruthy();
+  });
+
+  it("offers Retry, not the off state, when the flags fail to load", () => {
+    state.featuresError = true;
+    renderGate();
+    expect(screen.queryByTestId("feature-off-sla")).toBeNull();
+    expect(screen.queryByText("SLA policies list")).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "common:actions.retry" }),
+    );
+    expect(state.refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the area mounted when a background refetch fails after flags were read", () => {
+    state.sla = true;
+    state.featuresError = true;
+    state.featuresHasData = true;
+    renderGate();
+    expect(screen.getByText("SLA policies list")).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "common:actions.retry" }),
+    ).toBeNull();
   });
 });

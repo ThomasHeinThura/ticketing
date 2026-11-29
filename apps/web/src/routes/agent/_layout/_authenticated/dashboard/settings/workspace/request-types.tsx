@@ -30,6 +30,7 @@ import {
   useSettingsAccess,
 } from "@/components/settings/settings-access";
 import { SettingsAccessPage } from "@/components/settings/settings-access-page";
+import { WorkspaceFeatureGate } from "@/components/settings/workspace-feature-gate";
 import {
   getRequestType,
   getRequestTypes,
@@ -139,6 +140,7 @@ const blank = (
 });
 
 function RequestTypesPage() {
+  const { t } = useTranslation("requestTypes");
   const access = useSettingsAccess(
     (permission) => permission.canManageRequestTypes(),
     undefined,
@@ -152,7 +154,16 @@ function RequestTypesPage() {
         descriptionKey="requestTypes:description"
       />
     );
-  return <RequestTypesEditor />;
+  return (
+    <WorkspaceFeatureGate
+      feature="feature.intake"
+      off="intake"
+      title={t("title")}
+      description={t("description")}
+    >
+      <RequestTypesEditor />
+    </WorkspaceFeatureGate>
+  );
 }
 
 function RequestTypesEditor() {
