@@ -69,6 +69,7 @@ import { intakePolicies } from "./intake/policy";
 import { invitationPolicies } from "./invitation/policy";
 import { kbPolicies } from "./kb/policy";
 import { labelPolicies } from "./label/policy";
+import { mcpOAuthPolicies } from "./mcp-oauth/policy";
 import { mcpTelemetryPolicies } from "./mcp-telemetry/policy";
 import { meIdentityPolicies } from "./me-identity/policy";
 import { notificationPolicies } from "./notification/policy";
@@ -483,6 +484,7 @@ export const POLICY_SOURCES = [
     policies: pendingActionPolicies,
   },
   { name: "apps/api/src/oauth/policy.ts", policies: oauthPolicies },
+  { name: "apps/api/src/mcp-oauth/policy.ts", policies: mcpOAuthPolicies },
   { name: "apps/api/src/config/policy.ts", policies: configPolicies },
   { name: "apps/api/src/audit/policy.ts", policies: auditPolicies },
   { name: "apps/api/src/label/policy.ts", policies: labelPolicies },

@@ -2538,6 +2538,10 @@
 				"title": "Time tracking started",
 				"contentWithTask": "Time tracking started on {{term_work_item_one}}: {{taskTitle}}",
 				"contentWithoutTask": "Time tracking started on a {{term_work_item_one}}"
+			},
+			"mcp_oauth_refresh_reuse": {
+				"title": "A connected app was signed out",
+				"content": "A refresh token for \"{{clientName}}\" was used twice, so its access was revoked."
 			}
 		}
 	},

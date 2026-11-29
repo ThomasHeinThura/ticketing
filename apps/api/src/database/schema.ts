@@ -1406,6 +1406,22 @@ export const instanceSettingTable = pgTable(
         'txt','csv','md','json','log','rtf'
       ]::text[]`),
       ),
+    // Remote MCP with OAuth sign-in (`docs/superpowers/specs/2026-11-29-mcp-oauth-design.md`).
+    // Default off; the lifetime caps can be lowered, never raised past these defaults.
+    mcpRemoteEnabled: boolean("mcp_remote_enabled").notNull().default(false),
+    mcpOauthAllowedOrigins: text("mcp_oauth_allowed_origins")
+      .array()
+      .notNull()
+      .default(sql.raw("ARRAY[]::text[]")),
+    mcpOauthAccessTtlSec: integer("mcp_oauth_access_ttl_sec")
+      .notNull()
+      .default(900),
+    mcpOauthRefreshIdleSec: integer("mcp_oauth_refresh_idle_sec")
+      .notNull()
+      .default(604_800),
+    mcpOauthAbsoluteSec: integer("mcp_oauth_absolute_sec")
+      .notNull()
+      .default(2_592_000),
     createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { mode: "date" })
       .defaultNow()
@@ -1421,6 +1437,12 @@ export const instanceSettingTable = pgTable(
     // going red. This CHECK makes the single-row invariant the comment above
     // already claims into something Postgres actually enforces.
     check("instance_setting_id_singleton", sql.raw("id = 'singleton'::text")),
+    check(
+      "instance_setting_mcp_oauth_lifetimes_range",
+      sql.raw(
+        "mcp_oauth_access_ttl_sec BETWEEN 1 AND 900 AND mcp_oauth_refresh_idle_sec BETWEEN 1 AND 604800 AND mcp_oauth_absolute_sec BETWEEN 1 AND 2592000",
+      ),
+    ),
     check(
       "instance_setting_clarification_window_days_positive",
       sql.raw("clarification_window_days >= 1"),
@@ -7354,6 +7376,10 @@ export const apiKeyExtensionTable = pgTable(
     lastUsedAt: timestamp("last_used_at", { mode: "date", withTimezone: true }),
     lastUsedIp: text("last_used_ip"),
     isMcp: boolean("is_mcp").default(false).notNull(),
+    // Remote MCP OAuth: a grant owns exactly one hidden key row. No FK here (the grant table
+    // lives at the end of this file and points at this key); `oauth_grant.api_key_id` is the link.
+    oauthGrantId: uuid("oauth_grant_id"),
+    origin: text("origin").notNull().default("manual"),
     disabledAt: timestamp("disabled_at", { mode: "date", withTimezone: true }),
     disabledReason: text("disabled_reason"),
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true })
@@ -7384,6 +7410,11 @@ export const apiKeyExtensionTable = pgTable(
     check(
       "api_key_mcp_requires_person",
       sql.raw("(NOT is_mcp) OR (person_id IS NOT NULL)"),
+    ),
+    check("api_key_origin_allowed", sql.raw("origin IN ('manual', 'oauth')")),
+    check(
+      "api_key_oauth_origin_has_grant",
+      sql.raw("(origin = 'oauth') = (oauth_grant_id IS NOT NULL)"),
     ),
     check(
       "api_key_rate_limit_positive",
@@ -7421,7 +7452,7 @@ export const requestRateLimitCounterTable = pgTable(
     primaryKey({ columns: [table.bucket, table.keyHash] }),
     check(
       "request_rate_limit_counter_bucket_check",
-      sql`${table.bucket} IN ('anonymous_scim_failure', 'scim_connection', 'anonymous_invitation', 'anonymous_csp_report', 'step_up_challenge', 'step_up_proof_failure')`,
+      sql`${table.bucket} IN ('anonymous_scim_failure', 'scim_connection', 'anonymous_invitation', 'anonymous_csp_report', 'step_up_challenge', 'step_up_proof_failure', 'mcp_oauth_ip', 'mcp_oauth_client')`,
     ),
     check(
       "request_rate_limit_counter_hash_check",
@@ -7637,4 +7668,186 @@ export const customerInvitationProjectTable = pgTable(
     }),
     index("customer_invitation_project_project_idx").on(table.projectId),
   ],
+);
+
+// ---- Remote MCP with OAuth sign-in tables ----
+/**
+ * Remote MCP with OAuth sign-in (`docs/superpowers/specs/2026-11-29-mcp-oauth-design.md` 6.1).
+ * No plaintext token is stored anywhere: every `*_hash` column is sha256 base64url of a
+ * `tdo_`, `tdr_` or `tdc_` token, and a confidential client secret is an Argon2id PHC string.
+ */
+const oauthTimestamp = (name: string) =>
+  timestamp(name, { mode: "date", withTimezone: true });
+
+/** Pre-registered clients only: an administrator creates every row. */
+export const oauthClientTable = pgTable(
+  "oauth_client",
+  {
+    id: text("id")
+      .$defaultFn(() => createId())
+      .primaryKey(),
+    clientName: text("client_name").notNull(),
+    redirectUris: text("redirect_uris").array().notNull(),
+    isPublic: boolean("is_public").notNull(),
+    secretHash: text("secret_hash"),
+    createdVia: text("created_via").notNull().default("admin"),
+    enabled: boolean("enabled").notNull().default(true),
+    createdAt: oauthTimestamp("created_at").notNull().defaultNow(),
+    lastUsedAt: oauthTimestamp("last_used_at"),
+  },
+  (table) => [
+    check(
+      "oauth_client_secret_matches_kind",
+      sql`(${table.isPublic} AND ${table.secretHash} IS NULL) OR (NOT ${table.isPublic} AND ${table.secretHash} IS NOT NULL)`,
+    ),
+    check(
+      "oauth_client_redirect_uris_present",
+      sql`cardinality(${table.redirectUris}) BETWEEN 1 AND 10`,
+    ),
+    check(
+      "oauth_client_created_via_allowed",
+      sql`${table.createdVia} = 'admin'`,
+    ),
+    check(
+      "oauth_client_name_bounded",
+      sql`char_length(${table.clientName}) BETWEEN 1 AND 100`,
+    ),
+  ],
+);
+
+/** One grant owns one hidden `is_mcp` key row (`api_key_id`); the key carries the authority. */
+export const oauthGrantTable = pgTable(
+  "oauth_grant",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => oauthClientTable.id, { onDelete: "cascade" }),
+    personId: text("person_id")
+      .notNull()
+      .references(() => personTable.id, { onDelete: "cascade" }),
+    apiKeyId: text("api_key_id")
+      .notNull()
+      .unique()
+      .references(() => apikeyTable.id, { onDelete: "cascade" }),
+    familyId: uuid("family_id").notNull().defaultRandom(),
+    refreshIdleExpiresAt: oauthTimestamp("refresh_idle_expires_at").notNull(),
+    absoluteExpiresAt: oauthTimestamp("absolute_expires_at").notNull(),
+    revokedAt: oauthTimestamp("revoked_at"),
+    revokedReason: text("revoked_reason"),
+    createdAt: oauthTimestamp("created_at").notNull().defaultNow(),
+    lastUsedAt: oauthTimestamp("last_used_at"),
+  },
+  (table) => [
+    index("oauth_grant_person_idx").on(table.personId),
+    index("oauth_grant_client_idx").on(table.clientId),
+    check(
+      "oauth_grant_revoked_reason_allowed",
+      sql`${table.revokedReason} IS NULL OR ${table.revokedReason} IN ('user', 'admin', 'deactivation', 'security', 'reuse')`,
+    ),
+    check(
+      "oauth_grant_revoked_has_reason",
+      sql`(${table.revokedAt} IS NULL) = (${table.revokedReason} IS NULL)`,
+    ),
+  ],
+);
+
+/** Every refresh token ever issued for a grant keeps its row, so replay of an old one is seen. */
+export const oauthRefreshTokenTable = pgTable(
+  "oauth_refresh_token",
+  {
+    hash: text("hash").primaryKey(),
+    grantId: uuid("grant_id")
+      .notNull()
+      .references(() => oauthGrantTable.id, { onDelete: "cascade" }),
+    familyId: uuid("family_id").notNull(),
+    consumedAt: oauthTimestamp("consumed_at"),
+    createdAt: oauthTimestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [index("oauth_refresh_token_grant_idx").on(table.grantId)],
+);
+
+export const oauthAccessTokenTable = pgTable(
+  "oauth_access_token",
+  {
+    hash: text("hash").primaryKey(),
+    grantId: uuid("grant_id")
+      .notNull()
+      .references(() => oauthGrantTable.id, { onDelete: "cascade" }),
+    expiresAt: oauthTimestamp("expires_at").notNull(),
+    createdAt: oauthTimestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    index("oauth_access_token_grant_idx").on(table.grantId),
+    index("oauth_access_token_expiry_idx").on(table.expiresAt),
+  ],
+);
+
+/** Parameters live server-side, so the browser URL carries only the request id. */
+export const oauthAuthorizationRequestTable = pgTable(
+  "oauth_authorization_request",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => oauthClientTable.id, { onDelete: "cascade" }),
+    redirectUri: text("redirect_uri").notNull(),
+    codeChallenge: text("code_challenge").notNull(),
+    resource: text("resource").notNull(),
+    state: text("state"),
+    boundUserId: text("bound_user_id").references(() => userTable.id, {
+      onDelete: "cascade",
+    }),
+    consumedAt: oauthTimestamp("consumed_at"),
+    expiresAt: oauthTimestamp("expires_at").notNull(),
+    createdAt: oauthTimestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    index("oauth_authorization_request_expiry_idx").on(table.expiresAt),
+  ],
+);
+
+/** A code is a snapshot of the approved request; deleted on first use, 60 seconds long. */
+export const oauthStepUpTable = pgTable(
+  "oauth_step_up",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    personId: text("person_id")
+      .notNull()
+      .references(() => personTable.id, { onDelete: "cascade" }),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => oauthClientTable.id, { onDelete: "cascade" }),
+    capabilitiesHash: text("capabilities_hash").notNull(),
+    expiresAt: oauthTimestamp("expires_at").notNull(),
+    usedAt: oauthTimestamp("used_at"),
+    createdAt: oauthTimestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [index("oauth_step_up_person_idx").on(table.personId)],
+);
+
+export const oauthAuthCodeTable = pgTable(
+  "oauth_auth_code",
+  {
+    codeHash: text("code_hash").primaryKey(),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => oauthClientTable.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => userTable.id, { onDelete: "cascade" }),
+    personId: text("person_id")
+      .notNull()
+      .references(() => personTable.id, { onDelete: "cascade" }),
+    redirectUri: text("redirect_uri").notNull(),
+    codeChallenge: text("code_challenge").notNull(),
+    resource: text("resource").notNull(),
+    capabilities: jsonb("capabilities").$type<string[]>().notNull(),
+    stepUpId: uuid("step_up_id").references(() => oauthStepUpTable.id, {
+      onDelete: "set null",
+    }),
+    expiresAt: oauthTimestamp("expires_at").notNull(),
+    createdAt: oauthTimestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [index("oauth_auth_code_expiry_idx").on(table.expiresAt)],
 );

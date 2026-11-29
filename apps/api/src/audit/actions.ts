@@ -250,6 +250,14 @@ export const AUDIT_ONLY_ACTIONS = new Set<string>([
   "ai.sent_externally",
   // MC-4: mark each MCP request as agent-originated without recording request content.
   "mcp.request",
+  // Remote MCP OAuth (MC-3): client registration, grant lifecycle and refresh-token reuse.
+  "mcp_oauth.client_registered",
+  "mcp_oauth.client_updated",
+  "mcp_oauth.client_deleted",
+  "mcp_oauth.grant_created",
+  "mcp_oauth.grant_revoked",
+  "mcp_oauth.refresh_reuse_detected",
+  "mcp_oauth.authorize_denied",
   // Tenancy lifecycle and legal holds.
   "organisation.created",
   "organisation.updated",

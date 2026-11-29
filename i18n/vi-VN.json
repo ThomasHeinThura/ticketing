@@ -2537,6 +2537,10 @@
 				"title": "Đã bắt đầu theo dõi thời gian",
 				"contentWithTask": "Đã bắt đầu theo dõi thời gian trên công việc: {{taskTitle}}",
 				"contentWithoutTask": "Đã bắt đầu theo dõi thời gian trên một công việc"
+			},
+			"mcp_oauth_refresh_reuse": {
+				"title": "Một ứng dụng đã kết nối đã bị đăng xuất",
+				"content": "Mã làm mới của \"{{clientName}}\" đã được dùng hai lần nên quyền truy cập đã bị thu hồi."
 			}
 		},
 		"newCount_one": "{{count}} new"

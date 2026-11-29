@@ -1,5 +1,7 @@
+import { createInstance } from "i18next";
 import { describe, expect, it } from "vitest";
 import type { Notification } from "@/types/notification";
+import deDE from "../../../../../i18n/de-DE.json";
 import {
   getApiKeyNotificationHref,
   getNotificationContent,
@@ -171,5 +173,38 @@ describe("submission notification deep link (A-09)", () => {
         eventData: null,
       }),
     ).toBeNull();
+  });
+
+  it("renders the MCP refresh-reuse alert in the viewer's locale, not the stored English", async () => {
+    const i18n = createInstance();
+    await i18n.init({
+      lng: "de-DE",
+      resources: { "de-DE": { notifications: deDE.notifications } },
+      interpolation: { escapeValue: false },
+    });
+    const item = {
+      ...notification("security_alert", {
+        kind: "mcp_oauth_refresh_reuse",
+        grantId: "grant-1",
+        clientName: "Claude Desktop",
+      }),
+      title: "A connected app was signed out",
+      content: 'A refresh token for "Claude Desktop" was used twice.',
+    } as Notification;
+
+    expect(getNotificationTitle(item, i18n.t)).toBe(
+      "Eine verbundene App wurde abgemeldet",
+    );
+    expect(getNotificationContent(item, i18n.t)).toContain(
+      "„Claude Desktop“ wurde zweimal verwendet",
+    );
+  });
+
+  it("leaves other security alerts on their stored text", () => {
+    const item = {
+      ...notification("security_alert", { kind: "mfa_reset" }),
+      title: "MFA reset",
+    } as Notification;
+    expect(getNotificationTitle(item, t)).toBe("MFA reset");
   });
 });

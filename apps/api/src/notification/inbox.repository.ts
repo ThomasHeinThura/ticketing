@@ -682,13 +682,15 @@ async function readableNativeRows(
         canReadInstanceAlerts(identity) &&
         (row.type === "audit_write_failed" ||
           (row.type === "security_alert" &&
-            row.eventKind === "instance_admin_granted"))
+            (row.eventKind === "instance_admin_granted" ||
+              row.eventKind === "mcp_oauth_refresh_reuse")))
       );
     }
     if (row.resourceType === "person") {
       return (
         row.type === "security_alert" &&
-        row.eventKind === "mfa_reset" &&
+        (row.eventKind === "mfa_reset" ||
+          row.eventKind === "mcp_oauth_refresh_reuse") &&
         row.resourceId === identity.personId &&
         row.personId === identity.personId
       );

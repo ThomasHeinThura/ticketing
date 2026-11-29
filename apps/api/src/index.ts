@@ -143,6 +143,8 @@ import {
 import invitation from "./invitation";
 import kb from "./kb";
 import label from "./label";
+import { mcpOAuthPublicApi, mcpOAuthWellKnownApi } from "./mcp-oauth";
+import { mcpOAuthAdminApi } from "./mcp-oauth/admin";
 import mcpTelemetry from "./mcp-telemetry";
 import meIdentity from "./me-identity";
 import {
@@ -1378,6 +1380,10 @@ export function createApp(
   // therefore outside the session/API-key guard. The host-routing guard above admits
   // this path only on the agent origin; scimProtocol authenticates its dedicated bearer.
   const scimProtocolApi = app.route("/scim/v2", scimProtocol);
+  // Remote MCP discovery metadata (RFC 9728, RFC 8414). After the host guard (which admits
+  // these GETs on the agent host and still applies security headers) and before the SPA
+  // fallback; each route answers 404 unless remote MCP is on, and on the portal host.
+  app.route("/", mcpOAuthWellKnownApi);
 
   const api = installStrictPolicyRegistration(new OpenAPIHono<ApiVariables>());
   const publicCspReportApi = api.route("/public/csp-report", cspReportApi);
@@ -2197,6 +2203,11 @@ export function createApp(
     publicTerminology,
   );
 
+  // Remote MCP OAuth authorize, token and revoke: public by design, so above the auth guard
+  // (like the CSP report route). A distinct router from `oauth` below, which is the SSO id-token
+  // route behind the guard. Every route here answers 404 unless remote MCP is on.
+  api.route("/oauth", mcpOAuthPublicApi);
+
   const deleteIdempotency = idempotencyKeyMiddleware({
     store: createPostgresIdempotencyStore(),
     deferReplay: true,
@@ -2384,6 +2395,7 @@ export function createApp(
   );
 
   const oauthApi = api.route("/oauth", oauth);
+  api.route("/instance/mcp/oauth-clients", mcpOAuthAdminApi);
   const capabilitiesApi = api.route("/capabilities", capabilities);
   const projectApi = api.route("/project", project);
   const projectOverviewApi = api.route("/project", projectOverview);

@@ -2529,6 +2529,10 @@
 				"title": "時間計測を開始しました",
 				"contentWithTask": "{{term_work_item_one}}「{{taskTitle}}」の時間計測を開始しました",
 				"contentWithoutTask": "{{term_work_item_one}}の時間計測を開始しました"
+			},
+			"mcp_oauth_refresh_reuse": {
+				"title": "連携アプリがサインアウトされました",
+				"content": "「{{clientName}}」のリフレッシュトークンが2回使用されたため、アクセスが取り消されました。"
 			}
 		}
 	},
