@@ -1,7 +1,7 @@
 import {
   type AppLocale,
   defaultLocale,
-  supportedLocales,
+  selectableLocales,
 } from "@i18n/resources";
 import { createFileRoute } from "@tanstack/react-router";
 import {
@@ -201,7 +201,7 @@ function RouteComponent() {
                 </SelectValue>
               </SelectTrigger>
               <SelectContent>
-                {supportedLocales.map((supportedLocale) => (
+                {selectableLocales(selectedLocale).map((supportedLocale) => (
                   <SelectItem key={supportedLocale} value={supportedLocale}>
                     {getLocaleLabel(supportedLocale)}
                   </SelectItem>
