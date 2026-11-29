@@ -6588,7 +6588,7 @@
 				"label": "Праг за исклучување при MCP налет (обиди/минута)"
 			},
 			"cspMode": {
-				"help": "Begin with report-only mode, inspect browser reports, then enforce after the rollout checks pass.",
+				"help": "Новите инсталации ја применуваат политиката. Префрлете се на режим само извештај за да се бележат прекршувањата без блокирање додека проверувате промена.",
 				"label": "Режим на политика"
 			},
 			"customerInvitationCreateWindowMinutes": {

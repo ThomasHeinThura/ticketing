@@ -1660,6 +1660,13 @@
 			"when": 1795954050340,
 			"tag": "0236_organisation_created_by_workspace",
 			"breakpoints": true
+		},
+		{
+			"idx": 237,
+			"version": "7",
+			"when": 1795958148206,
+			"tag": "0237_csp_enforce_default",
+			"breakpoints": true
 		}
 	]
 }

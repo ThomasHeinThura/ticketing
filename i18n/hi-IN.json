@@ -6588,7 +6588,7 @@
 				"label": "MCP बर्स्ट अक्षम करने की सीमा (प्रयास/मिनट)"
 			},
 			"cspMode": {
-				"help": "Begin with report-only mode, inspect browser reports, then enforce after the rollout checks pass.",
+				"help": "नई इंस्टॉलेशन में नीति लागू रहती है। किसी बदलाव की जाँच करते समय उल्लंघनों को रोके बिना दर्ज करने के लिए केवल-रिपोर्ट मोड पर जाएँ।",
 				"label": "नीति मोड"
 			},
 			"customerInvitationCreateWindowMinutes": {

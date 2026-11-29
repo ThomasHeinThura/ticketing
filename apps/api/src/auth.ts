@@ -135,6 +135,7 @@ import {
   withTotpSessionEnrollment,
 } from "./pending-action/credential-invalidation";
 import { hasCanonicalCustomerMembership } from "./permissions/customer-membership";
+import { dropExternalImage } from "./user/avatar";
 import deleteAccountData from "./user/controllers/delete-account-data";
 import { checkRegistrationAllowed } from "./utils/check-registration-allowed";
 import { mapCustomOAuthProfileToUser } from "./utils/custom-oauth-profile";
@@ -877,6 +878,10 @@ function createAuth(
       user: {
         create: {
           before: async (user, ctx) => {
+            // Provider-hosted avatars are blocked by the enforced CSP and never fetched
+            // server-side; drop the URL before insert (mutated so every return path keeps it).
+            user.image = dropExternalImage(user.image);
+
             // The anonymous() plugin creates ephemeral users for guest
             // access; registration limits don't apply to them (guest
             // availability is governed by DISABLE_GUEST_ACCESS instead).

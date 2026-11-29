@@ -6640,7 +6640,7 @@
 				"label": "Поріг вимкнення при сплеску MCP (спроби/хвилину)"
 			},
 			"cspMode": {
-				"help": "Begin with report-only mode, inspect browser reports, then enforce after the rollout checks pass.",
+				"help": "Нові встановлення примусово застосовують політику. Перемкніться на режим лише звітів, щоб записувати порушення без блокування, поки ви перевіряєте зміну.",
 				"label": "Режим політики"
 			},
 			"customerInvitationCreateWindowMinutes": {
