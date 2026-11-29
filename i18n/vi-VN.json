@@ -634,6 +634,8 @@
 				"anonymousRateLimitMax": "Số yêu cầu mỗi khoảng thời gian",
 				"mcpWriteCeilingPerMinute": "Yêu cầu ghi MCP mỗi phút",
 				"apiKeyBurstThreshold": "Ngưỡng tắt khi MCP tăng đột biến (lần thử/phút)",
+				"workspaceManagersMayCreateOrganisations": "Workspace managers may create customer organisations",
+				"workspaceOrganisationCap": "Organisations each workspace may create",
 				"timezone": "Múi giờ",
 				"attachmentMaxBytes": "Tệp lớn nhất (byte)",
 				"attachmentMaxPerItem": "Số tệp mỗi mục công việc",
@@ -6563,6 +6565,15 @@
 				"help": "Automatically disable an MCP key after more than this many write attempts in one minute, including rate-limited attempts.",
 				"label": "Ngưỡng tắt khi MCP tăng đột biến (lần thử/phút)"
 			},
+			"workspaceManagersMayCreateOrganisations": {
+				"label": "Workspace managers may create customer organisations",
+				"help": "Off by default. When on, a workspace manager can create customer organisations for their own workspace. Editing and suspending organisations they already created is not affected by this switch."
+			},
+			"workspaceOrganisationCap": {
+				"label": "Organisations each workspace may create",
+				"help": "The most customer organisations one workspace can create. Lowering it blocks new ones and removes none.",
+				"invalid": "Enter a whole number from 1 to 1000."
+			},
 			"cspMode": {
 				"help": "Begin with report-only mode, inspect browser reports, then enforce after the rollout checks pass.",
 				"label": "Chế độ chính sách"
@@ -6618,6 +6629,10 @@
 		"cspModeOptions": {
 			"enforce": "Enforced",
 			"reportOnly": "Report only"
+		},
+		"workspaceOrganisations": {
+			"title": "Workspace customer organisations",
+			"description": "Let workspace managers set up customer organisations for their own workspace. Deleting organisations, domains, portal access, quota and single sign-on stay with instance admins."
 		},
 		"invitationLimits": {
 			"description": "Set invitation expiry and customer creation and resend limits. Anonymous request limits also protect public invitation lookups and signup.",

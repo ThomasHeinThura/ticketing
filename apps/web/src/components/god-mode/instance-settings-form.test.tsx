@@ -102,6 +102,8 @@ const response = {
     mcpWriteCeilingPerMinute: 30,
     apiKeyBurstThreshold: 300,
     timezone: "UTC",
+    workspaceManagersMayCreateOrganisations: false,
+    workspaceOrganisationCap: 25,
     attachmentMaxBytes: 25 * 1024 * 1024,
     attachmentMaxPerItem: 100,
     attachmentAllowedExtensions: ["pdf"],
@@ -217,6 +219,74 @@ describe("instance MCP rate setting", () => {
         changes: { apiKeyBurstThreshold: 450 },
       }),
     );
+  });
+});
+
+describe("workspace organisation settings", () => {
+  const capLabel = () =>
+    translate("godModeSettings:fields.workspaceOrganisationCap.label");
+  const save = () =>
+    screen.getByRole("button", { name: translate("godModeSettings:save") });
+
+  it("renders the managers-may-create switch off and the cap at 25 by default", async () => {
+    renderForm();
+    expect(
+      await screen.findByRole("switch", {
+        name: translate(
+          "godModeSettings:fields.workspaceManagersMayCreateOrganisations.label",
+        ),
+      }),
+    ).not.toBeChecked();
+    expect(await screen.findByLabelText(capLabel())).toHaveValue(25);
+  });
+
+  it("saves only the changed keys with expectedUpdatedAt", async () => {
+    mocks.patch.mockResolvedValue({
+      ...response,
+      updatedAt: "2026-10-25T00:04:00.000Z",
+      settings: {
+        ...response.settings,
+        workspaceManagersMayCreateOrganisations: true,
+        workspaceOrganisationCap: 40,
+      },
+    });
+    renderForm();
+    fireEvent.click(
+      await screen.findByRole("switch", {
+        name: translate(
+          "godModeSettings:fields.workspaceManagersMayCreateOrganisations.label",
+        ),
+      }),
+    );
+    fireEvent.change(await screen.findByLabelText(capLabel()), {
+      target: { value: "40" },
+    });
+    fireEvent.click(save());
+    await waitFor(() =>
+      expect(mocks.patch).toHaveBeenCalledWith({
+        expectedUpdatedAt: response.updatedAt,
+        changes: {
+          workspaceManagersMayCreateOrganisations: true,
+          workspaceOrganisationCap: 40,
+        },
+      }),
+    );
+  });
+
+  it("rejects a cap of 0 or 1001 before submit", async () => {
+    renderForm();
+    const input = await screen.findByLabelText(capLabel());
+    for (const value of ["0", "1001"]) {
+      fireEvent.change(input, { target: { value } });
+      expect(save()).toBeDisabled();
+      expect(
+        screen.getByText(
+          translate("godModeSettings:fields.workspaceOrganisationCap.invalid"),
+        ),
+      ).toBeInTheDocument();
+      fireEvent.submit(input.closest("form") as HTMLFormElement);
+    }
+    expect(mocks.patch).not.toHaveBeenCalled();
   });
 });
 

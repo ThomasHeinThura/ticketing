@@ -440,7 +440,7 @@ export async function ensureCustomerOrg(t: Tenant) {
   return { orgId, roleId: role.id };
 }
 
-async function ensureCanonicalCustomerRole() {
+export async function ensureCanonicalCustomerRole() {
   await db
     .insert(schema.roleTable)
     .values({

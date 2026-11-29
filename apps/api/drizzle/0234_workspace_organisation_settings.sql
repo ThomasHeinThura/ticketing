@@ -1,0 +1,3 @@
+ALTER TABLE "instance_setting" ADD COLUMN "workspace_managers_may_create_organisations" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "instance_setting" ADD COLUMN "workspace_organisation_cap" integer DEFAULT 25 NOT NULL;--> statement-breakpoint
+ALTER TABLE "instance_setting" ADD CONSTRAINT "instance_setting_workspace_organisation_cap_range" CHECK ((workspace_organisation_cap >= 1) AND (workspace_organisation_cap <= 1000));

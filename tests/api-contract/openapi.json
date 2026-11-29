@@ -96719,6 +96719,12 @@
                         "timezone": {
                           "type": "string"
                         },
+                        "workspaceManagersMayCreateOrganisations": {
+                          "type": "boolean"
+                        },
+                        "workspaceOrganisationCap": {
+                          "type": "integer"
+                        },
                         "attachmentMaxBytes": {
                           "type": "integer"
                         },
@@ -96748,6 +96754,8 @@
                         "mcpWriteCeilingPerMinute",
                         "apiKeyBurstThreshold",
                         "timezone",
+                        "workspaceManagersMayCreateOrganisations",
+                        "workspaceOrganisationCap",
                         "attachmentMaxBytes",
                         "attachmentMaxPerItem",
                         "attachmentAllowedExtensions"
@@ -96901,6 +96909,14 @@
                         "minLength": 1,
                         "maxLength": 64
                       },
+                      "workspaceManagersMayCreateOrganisations": {
+                        "type": "boolean"
+                      },
+                      "workspaceOrganisationCap": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1000
+                      },
                       "attachmentMaxBytes": {
                         "type": "integer",
                         "minimum": 1024,
@@ -96997,6 +97013,12 @@
                         "timezone": {
                           "type": "string"
                         },
+                        "workspaceManagersMayCreateOrganisations": {
+                          "type": "boolean"
+                        },
+                        "workspaceOrganisationCap": {
+                          "type": "integer"
+                        },
                         "attachmentMaxBytes": {
                           "type": "integer"
                         },
@@ -97026,6 +97048,8 @@
                         "mcpWriteCeilingPerMinute",
                         "apiKeyBurstThreshold",
                         "timezone",
+                        "workspaceManagersMayCreateOrganisations",
+                        "workspaceOrganisationCap",
                         "attachmentMaxBytes",
                         "attachmentMaxPerItem",
                         "attachmentAllowedExtensions"

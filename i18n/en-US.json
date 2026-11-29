@@ -634,6 +634,8 @@
 				"anonymousRateLimitMax": "Requests per window",
 				"mcpWriteCeilingPerMinute": "MCP write requests per minute",
 				"apiKeyBurstThreshold": "MCP burst disable threshold (attempts/minute)",
+				"workspaceManagersMayCreateOrganisations": "Workspace managers may create customer organisations",
+				"workspaceOrganisationCap": "Organisations each workspace may create",
 				"timezone": "Time zone",
 				"attachmentMaxBytes": "Largest file (bytes)",
 				"attachmentMaxPerItem": "Files per work item",
@@ -7074,6 +7076,15 @@
 				"label": "MCP burst disable threshold (attempts/minute)",
 				"help": "Automatically disable an MCP key after more than this many write attempts in one minute, including rate-limited attempts."
 			},
+			"workspaceManagersMayCreateOrganisations": {
+				"label": "Workspace managers may create customer organisations",
+				"help": "Off by default. When on, a workspace manager can create customer organisations for their own workspace. Editing and suspending organisations they already created is not affected by this switch."
+			},
+			"workspaceOrganisationCap": {
+				"label": "Organisations each workspace may create",
+				"help": "The most customer organisations one workspace can create. Lowering it blocks new ones and removes none.",
+				"invalid": "Enter a whole number from 1 to 1000."
+			},
 			"invitationLifetimeHours": {
 				"label": "Invitation lifetime (hours)",
 				"help": "Applies to new and renewed staff and customer invitations. Existing expiry dates stay unchanged."
@@ -7102,6 +7113,10 @@
 		"mcpRateLimit": {
 			"title": "MCP write rate limit",
 			"description": "Maximum write requests per minute for every MCP key. Each key’s own limit may be lower; all requests count toward its total limit."
+		},
+		"workspaceOrganisations": {
+			"title": "Workspace customer organisations",
+			"description": "Let workspace managers set up customer organisations for their own workspace. Deleting organisations, domains, portal access, quota and single sign-on stay with instance admins."
 		},
 		"invitationLimits": {
 			"title": "Invitation limits",

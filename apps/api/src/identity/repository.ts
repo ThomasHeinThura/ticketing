@@ -2720,6 +2720,105 @@ export async function retireConnectionGrantSources(
 }
 
 /**
+ * IP-22 organisation suspension: retire every active external grant of the organisation's
+ * customer people with `mapping_changed` and reproject the affected keys in the caller's
+ * transaction. Direct grants keep their provenance; reactivation revives nothing.
+ * Callers hold `lockIdentityDomainBindings` and the organisation row lock.
+ */
+export async function retireOrganisationExternalGrants(
+  tx: IdentityTransaction,
+  organisationId: string,
+) {
+  const external = ["jit_default", "oidc_group", "scim_group"] as const;
+  const discovered = await tx
+    .select({
+      personId: schema.membershipGrantTable.personId,
+      scope: schema.membershipGrantTable.scope,
+      scopeId: schema.membershipGrantTable.scopeId,
+      roleId: schema.membershipGrantTable.roleId,
+      externalIdentityId: schema.membershipGrantTable.externalIdentityId,
+      identityConnectionId: schema.membershipGrantTable.identityConnectionId,
+    })
+    .from(schema.membershipGrantTable)
+    .innerJoin(
+      schema.personTable,
+      eq(schema.personTable.id, schema.membershipGrantTable.personId),
+    )
+    .where(
+      and(
+        eq(schema.personTable.organisationId, organisationId),
+        eq(schema.personTable.side, "customer"),
+        inArray(schema.membershipGrantTable.sourceKind, external),
+        isNull(schema.membershipGrantTable.revokedAt),
+      ),
+    );
+  if (!discovered.length) return { retiredGrantCount: 0 };
+  // Lock only; a shared connection may also hold other people's grants, which stay.
+  await lockScimGrantClosure(tx, {
+    connectionIds: [
+      ...new Set(
+        discovered.flatMap((grant) =>
+          grant.identityConnectionId ? [grant.identityConnectionId] : [],
+        ),
+      ),
+    ],
+    sourceKinds: external,
+    additionalProjectionKeys: discovered,
+  });
+  const keys = [
+    ...new Map(
+      discovered.map((grant) => [
+        `${grant.personId}\0${grant.scope}\0${grant.scopeId}`,
+        {
+          personId: grant.personId,
+          scope: grant.scope,
+          scopeId: grant.scopeId,
+        },
+      ]),
+    ).values(),
+  ];
+  const grants = await tx
+    .select({ id: schema.membershipGrantTable.id })
+    .from(schema.membershipGrantTable)
+    .where(
+      and(
+        or(
+          ...keys.map((key) =>
+            and(
+              eq(schema.membershipGrantTable.personId, key.personId),
+              eq(schema.membershipGrantTable.scope, key.scope),
+              eq(schema.membershipGrantTable.scopeId, key.scopeId),
+            ),
+          ),
+        ),
+        inArray(schema.membershipGrantTable.sourceKind, external),
+        isNull(schema.membershipGrantTable.revokedAt),
+      ),
+    )
+    .orderBy(schema.membershipGrantTable.id)
+    .for("update");
+  const now = new Date();
+  if (grants.length) {
+    const grantIds = grants.map((grant) => grant.id);
+    await tx
+      .update(schema.scimGroupMemberTable)
+      .set({ revokedAt: now, membershipId: null })
+      .where(inArray(schema.scimGroupMemberTable.membershipGrantId, grantIds));
+    await tx
+      .update(schema.membershipGrantTable)
+      .set({
+        revokedAt: now,
+        revocationReason: "mapping_changed",
+        membershipId: null,
+        updatedAt: now,
+      })
+      .where(inArray(schema.membershipGrantTable.id, grantIds));
+  }
+  await projectMembershipKeys(tx, keys);
+  return { retiredGrantCount: grants.length };
+}
+
+/**
  * IP-22 JIT transition: disabling JIT or changing its default role or target workspace
  * retires this connection's old `jit_default` grants with the existing `mapping_changed`
  * reason and reprojects every affected key from the remaining valid sources. Re-enabling

@@ -1639,6 +1639,13 @@
 			"when": 1795943828721,
 			"tag": "0233_work_item_shared_index",
 			"breakpoints": true
+		},
+		{
+			"idx": 234,
+			"version": "7",
+			"when": 1795946998221,
+			"tag": "0234_workspace_organisation_settings",
+			"breakpoints": true
 		}
 	]
 }
