@@ -301,7 +301,8 @@
 				"oauth_code_verification_failed": "Не вдалося пройти перевірку OAuth. Спробуйте ще раз.",
 				"registration_is_currently_disabled_you_need_a_valid_invitation_to_create_an_account_": "Реєстрацію наразі вимкнено. Для створення облікового запису потрібне дійсне запрошення."
 			},
-			"instanceStatusError": "Не вдалося зв'язатися із сервером. Повторіть спробу за мить."
+			"instanceStatusError": "Не вдалося зв'язатися із сервером. Повторіть спробу за мить.",
+			"continueWithConnection": "Увійти через {{name}}"
 		},
 		"providers": {
 			"google": "Google",

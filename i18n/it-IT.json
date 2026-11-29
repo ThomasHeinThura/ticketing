@@ -301,7 +301,8 @@
 				"oauth_code_verification_failed": "Verifica OAuth fallita. Riprova.",
 				"registration_is_currently_disabled_you_need_a_valid_invitation_to_create_an_account_": "La registrazione è attualmente disabilitata. Hai bisogno di un invito valido per creare un account."
 			},
-			"instanceStatusError": "Impossibile raggiungere il server. Riprova tra un momento."
+			"instanceStatusError": "Impossibile raggiungere il server. Riprova tra un momento.",
+			"continueWithConnection": "Accedi con {{name}}"
 		},
 		"providers": {
 			"google": "Google",

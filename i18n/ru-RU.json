@@ -301,7 +301,8 @@
 				"oauth_code_verification_failed": "Не удалось выполнить проверку OAuth. Попробуйте ещё раз.",
 				"registration_is_currently_disabled_you_need_a_valid_invitation_to_create_an_account_": "Регистрация в данный момент отключена. Для создания аккаунта требуется действительное приглашение."
 			},
-			"instanceStatusError": "Не удалось связаться с сервером. Повторите попытку чуть позже."
+			"instanceStatusError": "Не удалось связаться с сервером. Повторите попытку чуть позже.",
+			"continueWithConnection": "Войти через {{name}}"
 		},
 		"providers": {
 			"google": "Google",

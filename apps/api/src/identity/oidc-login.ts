@@ -326,6 +326,29 @@ export type OidcStartConnection = Pick<
   | "jitPolicy"
 >;
 
+/** Local (no network) checks the start routes apply; the sign-in list reuses them. */
+export function isOidcStartConfigurationValid(
+  connection: OidcStartConnection,
+  portal: "agent" | "customer",
+) {
+  const jit = parseIdentityJitPolicy(connection.jitPolicy);
+  return (
+    connection.portalScope === portal &&
+    connection.enabled &&
+    !!connection.tenantId &&
+    !(portal === "customer" && !connection.organisationId) &&
+    jit.ok &&
+    !(
+      portal === "agent" &&
+      jit.value.enabled &&
+      !connection.defaultWorkspaceId
+    ) &&
+    parseIdentityClaimMapping(connection.claimMapping).ok &&
+    connection.redirectUri ===
+      `${originForPortal(portal)}/api/auth/identity/${connection.id}/callback`
+  );
+}
+
 /** Shared, server-side OIDC initiation for both legacy by-id and fixed home-realm routes. */
 export async function createOidcAuthorizationStart(input: {
   connection: OidcStartConnection;
@@ -335,18 +358,7 @@ export async function createOidcAuthorizationStart(input: {
   revalidate?: () => Promise<boolean>;
 }): Promise<OidcAuthorizationStart | null> {
   const { connection, portal } = input;
-  const jit = parseIdentityJitPolicy(connection.jitPolicy);
-  if (
-    connection.portalScope !== portal ||
-    !connection.enabled ||
-    !connection.tenantId ||
-    (portal === "customer" && !connection.organisationId) ||
-    !jit.ok ||
-    (portal === "agent" &&
-      jit.value.enabled &&
-      !connection.defaultWorkspaceId) ||
-    !parseIdentityClaimMapping(connection.claimMapping).ok
-  ) {
+  if (!isOidcStartConfigurationValid(connection, portal)) {
     await recordOidcFailure(
       connection.id,
       "request.denied",
@@ -357,17 +369,11 @@ export async function createOidcAuthorizationStart(input: {
 
   const origin = originForPortal(portal);
   const callback = `${origin}/api/auth/identity/${connection.id}/callback`;
-  if (connection.redirectUri !== callback) {
-    await recordOidcFailure(
-      connection.id,
-      "request.denied",
-      "configuration_invalid",
-    );
-    return null;
-  }
+  // The tenant id is guaranteed by the validity check above.
+  const tenantId = connection.tenantId as string;
   let discovery: Awaited<ReturnType<typeof loadEntraDiscovery>>;
   try {
-    discovery = await loadEntraDiscovery(connection.tenantId);
+    discovery = await loadEntraDiscovery(tenantId);
   } catch {
     logTaskDesk({
       module: "auth",

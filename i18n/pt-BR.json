@@ -301,7 +301,8 @@
 				"oauth_code_verification_failed": "Falha na verificação do OAuth. Tente novamente.",
 				"registration_is_currently_disabled_you_need_a_valid_invitation_to_create_an_account_": "O cadastro está atualmente desativado. Você precisa de um convite válido para criar uma conta."
 			},
-			"instanceStatusError": "Não foi possível acessar o servidor. Tente novamente em alguns instantes."
+			"instanceStatusError": "Não foi possível acessar o servidor. Tente novamente em alguns instantes.",
+			"continueWithConnection": "Entrar com {{name}}"
 		},
 		"providers": {
 			"google": "Google",

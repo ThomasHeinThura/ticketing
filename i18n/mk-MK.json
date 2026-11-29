@@ -301,7 +301,8 @@
 				"oauth_code_verification_failed": "OAuth верификацијата не успеа. Обиди се повторно.",
 				"registration_is_currently_disabled_you_need_a_valid_invitation_to_create_an_account_": "Регистрацијата е моментално оневозможена. Потребна ти е валидна покана за да креираш сметка."
 			},
-			"instanceStatusError": "Не можеше да се воспостави врска со серверот. Обиди се повторно за момент."
+			"instanceStatusError": "Не можеше да се воспостави врска со серверот. Обиди се повторно за момент.",
+			"continueWithConnection": "Најавете се со {{name}}"
 		},
 		"providers": {
 			"google": "Google",
