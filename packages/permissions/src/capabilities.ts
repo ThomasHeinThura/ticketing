@@ -98,6 +98,12 @@ export const CAPABILITIES = {
     implies: ["workspace:read"],
     description: "Create and edit roles",
   },
+  "organisation:manage": {
+    group: "Workspace",
+    implies: [],
+    description:
+      "Create and manage customer organisations your workspace created",
+  },
   /**
    * Where this attaches, asked and answered rather than assumed.
    *

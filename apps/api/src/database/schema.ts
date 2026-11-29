@@ -2295,6 +2295,11 @@ export const organisationTable = pgTable(
     defaultCustomerVisibility: text("default_customer_visibility")
       .default("organisation")
       .notNull(),
+    // The workspace whose manager created this row; null means instance-created (admin only).
+    createdByWorkspaceId: text("created_by_workspace_id").references(
+      (): AnyPgColumn => workspaceTable.id,
+      { onDelete: "set null" },
+    ),
     createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { mode: "date" })
       .defaultNow()
@@ -2302,6 +2307,9 @@ export const organisationTable = pgTable(
       .notNull(),
   },
   (table) => [
+    index("organisation_created_by_workspace_idx").on(
+      table.createdByWorkspaceId,
+    ),
     check(
       "organisation_deletion_generation_safe",
       sql.raw(

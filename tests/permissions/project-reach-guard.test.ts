@@ -240,6 +240,8 @@ const LIST_REACH_EXEMPT: Readonly<Record<string, string>> = {
   // P5 customer invitations.
   "GET /api/workspace/{workspaceId}/customer-organisations":
     "customer organisation names an invitation may target (member:invite); organisation rows, not project rows",
+  "GET /api/workspace/{workspaceId}/customer-organisations/manage":
+    "customer organisations the workspace created, serves or holds a catalogue assignment for (organisation:manage); organisation rows with this workspace's own project and customer counts, never project rows or another workspace's data",
   "GET /api/workspace/{workspaceId}/organisations/{organisationId}/invitations":
     "one organisation's customer invitations (address, status, dates; never the accept credential); invitation rows, no project rows",
 };

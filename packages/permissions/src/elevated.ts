@@ -35,6 +35,10 @@ import type { PolicyRegistry, RegistryEntry } from "./registry.js";
  * - `webhook:manage` — a standing outbound data channel carrying every event in the owner's
  *   reach to an arbitrary endpoint, indefinitely (`WH-14`).
  * - `change:manage` — the change-freeze override.
+ *
+ * Deliberately absent: `organisation:manage`. It grants access to no person: customer reach
+ * still needs `project:manage_members`, invitations still need `member:invite`, and it only
+ * touches organisations the holder's own workspace created and no other workspace serves.
  */
 export const AUTHORITY_GRANTING: readonly Capability[] = [
   "instance:admin",

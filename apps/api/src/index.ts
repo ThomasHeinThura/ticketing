@@ -59,6 +59,7 @@ import {
 import portalAuthMethods from "./customer-invitation/auth-methods";
 import { customerInvitationDeliveryKeyring } from "./customer-invitation/delivery/keyring";
 import { purgeExpiredCustomerInvitationEnvelopes } from "./customer-invitation/delivery/repository";
+import customerOrganisation from "./customer-organisation";
 import db, {
   closeMigrationPool,
   getDatabase,
@@ -2557,6 +2558,7 @@ export function createApp(
   const agileApi = api.route("/", agile);
   const pagesApi = api.route("/", pages);
   const customerInvitationApi = api.route("/", customerInvitation);
+  const customerOrganisationApi = api.route("/", customerOrganisation);
   const customerInvitationAcceptContinuationApi = api.route(
     "/",
     acceptContinuation,
@@ -2922,6 +2924,7 @@ export function createApp(
     agileApi,
     pagesApi,
     customerInvitationApi,
+    customerOrganisationApi,
     portalAuthMethodsApi,
     agentSignInConnectionsApi,
     customerInvitationPublicContinuationApi,
@@ -3479,6 +3482,7 @@ const {
   agileApi,
   pagesApi,
   customerInvitationApi,
+  customerOrganisationApi,
   portalAuthMethodsApi,
   customerInvitationPublicContinuationApi,
   customerInvitationAcceptContinuationApi,
@@ -3650,6 +3654,7 @@ export type AppType =
   | typeof agileApi
   | typeof pagesApi
   | typeof customerInvitationApi
+  | typeof customerOrganisationApi
   | typeof portalAuthMethodsApi
   | typeof customerInvitationPublicContinuationApi
   | typeof customerInvitationAcceptContinuationApi

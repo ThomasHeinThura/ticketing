@@ -124,6 +124,26 @@ describe("an administrator-created role", () => {
     expect(seen).toEqual(["work_item:supervise"]);
   });
 
+  it("may be granted organisation:manage without elevation or instance authority", () => {
+    const role = customRole("customer-setup", [
+      "workspace:read",
+      "organisation:manage",
+    ]);
+    expect(roleCompositionProblems("workspace", role.capabilities)).toEqual([]);
+    const identity = withRole(role);
+    expect(
+      can(identity, "organisation:manage", "workspace", {
+        workspaceId: WORKSPACE_ID,
+      }),
+    ).toBe(true);
+    for (const capability of capabilitiesInGroup("Instance")) {
+      expect(
+        can(identity, capability, "workspace", { workspaceId: WORKSPACE_ID }),
+        capability,
+      ).toBe(false);
+    }
+  });
+
   it("cannot mint instance authority through a workspace role", () => {
     // instance:admin is not grantable through workspace roles at all — nor through any identity
     // connection, OIDC claim, SCIM attribute or group mapping (rbac.md § "Roles are editable

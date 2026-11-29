@@ -11,6 +11,7 @@ import {
   type SQL,
   sql,
 } from "drizzle-orm";
+import { createdByWorkspace } from "../customer-organisation/reach.repository";
 import db, { schema } from "../database";
 import { type Executor, executorOrDefault } from "../database/executor";
 import { currentProjectReachPredicate } from "../database/repositories/identity-scope.repository";
@@ -41,7 +42,8 @@ function invitableOrganisation(): SQL {
 /**
  * The workspace serves the organisation: the organisation is bound to a live, non-archived project
  * in it, or holds a published, customer-visible request type from it (the same binding the portal
- * knowledge base uses). Without it any workspace could invite into any customer organisation.
+ * knowledge base uses), or the workspace's own manager created it (it may have no project yet).
+ * Without it any workspace could invite into any customer organisation.
  */
 function servedByWorkspace(workspaceId: string): SQL {
   return or(
@@ -81,6 +83,7 @@ function servedByWorkspace(workspaceId: string): SQL {
           ),
         ),
     ),
+    createdByWorkspace(workspaceId),
   ) as SQL;
 }
 
@@ -89,8 +92,9 @@ function servedByWorkspace(workspaceId: string): SQL {
  * workspace-wide reach (instance admin, or a workspace `sees_all` grant for this workspace), or
  * reaches at least one live, non-archived project bound to the organisation (the project's roster,
  * an ancestor project, the owner team: the same predicate every project read uses), or reaches the
- * default project of a published, customer-visible request type served to the organisation. A
- * request type with no default project is therefore reachable by workspace-wide callers only.
+ * default project of a published, customer-visible request type served to the organisation, or the
+ * organisation was created by this workspace. A request type with no default project is therefore
+ * reachable by workspace-wide callers only.
  * Customers never reach anything here.
  */
 function reachableByCaller(
@@ -169,6 +173,9 @@ function reachableByCaller(
           ),
         ),
     ),
+    // The workspace's own manager created it: reachable before any project exists. Inviting
+    // still needs `member:invite`, checked by the route, not here.
+    createdByWorkspace(workspaceId),
   ) as SQL;
 }
 

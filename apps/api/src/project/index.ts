@@ -1,12 +1,11 @@
 import type { ProjectReachFacts } from "@taskdesk/permissions";
 import { workspaceRoleSeesAllProjects } from "@taskdesk/permissions";
-import { and, eq, exists, isNull } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import { requestAuditActor } from "../audit/controllers/audit-read-common";
+import { listServableCustomerOrganisations } from "../customer-organisation/reach.repository";
 import db from "../database";
 import {
-  organisationProjectDefaultTable,
-  organisationTable,
   projectTable,
   serviceCalendarTable,
   workspaceTable,
@@ -111,7 +110,7 @@ import {
   PREREQUISITE_DELETION_ROUTE,
   PROJECT_DELETION_ROUTE,
 } from "./project-deletion-target";
-import { findCurrentSlugByClaim, projectServesCustomer } from "./repository";
+import { findCurrentSlugByClaim } from "./repository";
 import {
   customerOrganisationListSchema,
   documentLinkSchema,
@@ -328,7 +327,7 @@ const listCustomerOrganisationsRoute = createRoute({
   description:
     "Active, live customer organisations (never the internal one), for the create-project " +
     "selector, each with the service calendar a new project for it inherits in this " +
-    "workspace. Instance admins see all; other callers see only organisations served by a live or recoverable project in this workspace. Requires project:create in the workspace.",
+    "workspace. Instance admins see all; other callers see only organisations served by a live or recoverable project in this workspace, or created by it. Requires project:create in the workspace.",
   middleware: [
     workspaceAccess.fromQuery(),
     // STRICT capability check, not the legacy `requireWorkspacePermission`: the legacy
@@ -1076,48 +1075,11 @@ const project = apiRouter<
       .from(workspaceTable)
       .where(eq(workspaceTable.id, workspaceId))
       .limit(1);
-    const rows = await db
-      .select({
-        id: organisationTable.id,
-        name: organisationTable.name,
-        // The left join's key column: non-null exactly when this workspace has a default row.
-        defaultWorkspaceId: organisationProjectDefaultTable.workspaceId,
-        defaultServiceCalendarId:
-          organisationProjectDefaultTable.serviceCalendarId,
-      })
-      .from(organisationTable)
-      .leftJoin(
-        organisationProjectDefaultTable,
-        and(
-          eq(
-            organisationProjectDefaultTable.organisationId,
-            organisationTable.id,
-          ),
-          eq(organisationProjectDefaultTable.workspaceId, workspaceId),
-        ),
-      )
-      .where(
-        and(
-          eq(organisationTable.active, true),
-          eq(organisationTable.isInternal, false),
-          isNull(organisationTable.deletedAt),
-          instanceAdmin
-            ? undefined
-            : exists(
-                db
-                  .select({ id: projectTable.id })
-                  .from(projectTable)
-                  .where(
-                    and(
-                      eq(projectTable.workspaceId, workspaceId),
-                      eq(projectTable.organisationId, organisationTable.id),
-                      projectServesCustomer(),
-                    ),
-                  ),
-              ),
-        ),
-      )
-      .orderBy(organisationTable.name);
+    const rows = await listServableCustomerOrganisations(
+      db,
+      workspaceId,
+      instanceAdmin,
+    );
     return c.json(
       rows.map((row) => ({
         id: row.id,

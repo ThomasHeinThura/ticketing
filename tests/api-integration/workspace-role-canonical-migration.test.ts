@@ -23,6 +23,16 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BUILT_IN_ROLES, defaultRolePayloads } from "@taskdesk/permissions";
+
+/**
+ * Capabilities the compiled lists gained after migration 0145. That migration seeds the lists as
+ * they stood then; each later capability reaches existing rows through its own backfill (the
+ * `organisation:manage` one is in 0235), so these are compared without them.
+ */
+const ADDED_AFTER_0145 = new Set(["organisation:manage"]);
+const at0145 = (capabilities: readonly string[]) =>
+  capabilities.filter((name) => !ADDED_AFTER_0145.has(name));
+
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Client, Pool } from "pg";
@@ -304,7 +314,7 @@ describe("migration 0145_canonical_workspace_roles", () => {
         is_editable: compiled.isEditable,
       });
       expect(sorted(row("wsB", key)?.capabilities as string[])).toEqual(
-        sorted(compiled.capabilities),
+        sorted(at0145(compiled.capabilities)),
       );
     }
 
@@ -317,15 +327,15 @@ describe("migration 0145_canonical_workspace_roles", () => {
     // The owner carrier keeps its id and is filled with the compiled owner capabilities.
     expect(row("wsA", "owner")?.id).toBe("carrierOwnerA");
     expect(sorted(row("wsA", "owner")?.capabilities as string[])).toEqual(
-      sorted(BUILT_IN_ROLES.owner.capabilities),
+      sorted(at0145(BUILT_IN_ROLES.owner.capabilities)),
     );
 
     // Untouched default rows take the compiled lists.
     expect(sorted(row("wsA", "viewer")?.capabilities as string[])).toEqual(
-      sorted(BUILT_IN_ROLES.viewer.capabilities),
+      sorted(at0145(BUILT_IN_ROLES.viewer.capabilities)),
     );
     expect(sorted(row("wsA", "admin")?.capabilities as string[])).toEqual(
-      sorted(BUILT_IN_ROLES.admin.capabilities),
+      sorted(at0145(BUILT_IN_ROLES.admin.capabilities)),
     );
     // A narrowed row is NEVER re-widened: the compiled list minus what was removed.
     expect(sorted(row("wsA", "member")?.capabilities as string[])).toEqual(

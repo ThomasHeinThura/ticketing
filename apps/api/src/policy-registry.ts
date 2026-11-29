@@ -57,6 +57,7 @@ import { commentPolicies } from "./comment/policy";
 import { configPolicies } from "./config/policy";
 import { customFieldPolicies } from "./custom-field/policy";
 import { customerInvitationPolicies } from "./customer-invitation/policy";
+import { customerOrganisationPolicies } from "./customer-organisation/policy";
 import { externalLinkPolicies } from "./external-link/policy";
 import { featureFlagPolicies } from "./feature-flag/policy";
 import { accountLinkPolicies } from "./identity/account-link-policy";
@@ -539,6 +540,10 @@ export const POLICY_SOURCES = [
   {
     name: "apps/api/src/customer-invitation/policy.ts",
     policies: customerInvitationPolicies,
+  },
+  {
+    name: "apps/api/src/customer-organisation/policy.ts",
+    policies: customerOrganisationPolicies,
   },
   { name: "apps/api/src/automation/policy.ts", policies: automationPolicies },
   {

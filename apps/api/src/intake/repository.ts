@@ -34,6 +34,7 @@ import {
   sql,
 } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
+import { lockAssignedOrganisationsShared } from "../customer-organisation/reach.repository";
 import db, { schema } from "../database";
 import type { Executor } from "../database/executor";
 import {
@@ -53,6 +54,7 @@ import {
   projectFeatureEnabled,
 } from "../feature-flag/enforce";
 import { logTaskDesk } from "../instance/observability/runtime";
+import { lockOrganisationIdentityDomainBindings } from "../instance/organisation-lifecycle";
 import { enqueueNotificationEvent } from "../notification/fanout";
 import { resolveSubmissionRepliedRecipients } from "../notification/submission-recipients";
 import { resolveProjectSlaPolicyId } from "../project/effective-settings";
@@ -297,6 +299,11 @@ export async function updateRequestType(
   actorId: string,
 ) {
   return db.transaction(async (tx) => {
+    // Lock order for customer-visible publication: advisory lock, workspace, request type,
+    // organisations. Organisation profile edits take the same advisory lock first, then the
+    // organisation, then the workspace, so the two can never wait on each other in a cycle.
+    if (input.customerVisible === true)
+      await lockOrganisationIdentityDomainBindings(tx);
     const [scope] = await tx
       .select({ workspaceId: schema.requestTypeTable.workspaceId })
       .from(schema.requestTypeTable)
@@ -324,6 +331,8 @@ export async function updateRequestType(
       throw new HTTPException(409, {
         message: "Request type changed; reload before saving",
       });
+    if (input.customerVisible === true)
+      await lockAssignedOrganisationsShared(tx, id);
     if (current.published && input.customerVisible === true) {
       const [latest] = await tx
         .select()
@@ -458,6 +467,7 @@ async function requireAutoAcceptAudienceBinding(
 
 export async function publishRequestType(id: string, actorId: string) {
   return db.transaction(async (tx) => {
+    await lockOrganisationIdentityDomainBindings(tx); // lock order: see updateRequestType
     const [type] = await tx
       .select()
       .from(schema.requestTypeTable)
@@ -466,6 +476,7 @@ export async function publishRequestType(id: string, actorId: string) {
       .limit(1);
     if (!type)
       throw new HTTPException(404, { message: "Request type not found" });
+    await lockAssignedOrganisationsShared(tx, id);
     const formSchema = type.formSchema as FormSchema;
     await requireAutoAcceptAudienceBinding(tx, {
       requestTypeId: id,
@@ -617,6 +628,7 @@ export async function setRequestTypePublished(
   actorId: string,
 ) {
   return db.transaction(async (tx) => {
+    if (published) await lockOrganisationIdentityDomainBindings(tx); // lock order: see updateRequestType
     const [current] = await tx
       .select()
       .from(schema.requestTypeTable)
@@ -627,6 +639,7 @@ export async function setRequestTypePublished(
       throw new HTTPException(404, { message: "Request type not found" });
     if (current.published === published) return materializeRequestType(current);
     if (published) {
+      await lockAssignedOrganisationsShared(tx, id);
       const [latest] = await tx
         .select()
         .from(schema.requestTypeVersionTable)
