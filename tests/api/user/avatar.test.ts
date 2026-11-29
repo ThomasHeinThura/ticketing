@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   buildAvatarUrl,
   decodeAvatarUpload,
+  dropExternalImage,
   MAX_AVATAR_BYTES,
   normalizeAvatarMimeType,
 } from "../../../apps/api/src/user/avatar";
@@ -117,5 +118,34 @@ describe("decodeAvatarUpload", () => {
 describe("buildAvatarUrl", () => {
   it("builds an API-relative URL", () => {
     expect(buildAvatarUrl("abc123")).toBe("/api/user/avatar/abc123");
+  });
+});
+
+describe("dropExternalImage", () => {
+  it("stores null for an external image without any network call", () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    expect(
+      dropExternalImage("https://lh3.googleusercontent.com/a.png"),
+    ).toBeNull();
+    expect(dropExternalImage("HTTP://example.com/a.png")).toBeNull();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+  });
+
+  it("keeps a local avatar URL and maps empty to null", () => {
+    const local = buildAvatarUrl("abc");
+    expect(dropExternalImage(local)).toBe(local);
+    expect(dropExternalImage(undefined)).toBeNull();
+  });
+
+  it.each([
+    " https://evil.example/a.png",
+    "https:\t//evil.example/a.png",
+    "/\\evil.example/a.png",
+    "/api/user/avatar/../../evil",
+    "/api/user/avatar/%2e%2e/evil",
+    "/api/user/avatar/abc?x=1",
+  ])("stores null for non-canonical image %j", (image) => {
+    expect(dropExternalImage(image)).toBeNull();
   });
 });

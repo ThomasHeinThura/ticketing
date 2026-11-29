@@ -6588,7 +6588,7 @@
 				"label": "MCP ani artış devre dışı bırakma eşiği (deneme/dakika)"
 			},
 			"cspMode": {
-				"help": "Begin with report-only mode, inspect browser reports, then enforce after the rollout checks pass.",
+				"help": "Yeni kurulumlar ilkeyi uygular. Bir değişikliği kontrol ederken ihlalleri engellemeden kaydetmek için yalnızca rapor moduna geçin.",
 				"label": "İlke modu"
 			},
 			"customerInvitationCreateWindowMinutes": {

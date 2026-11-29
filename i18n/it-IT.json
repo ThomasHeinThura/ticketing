@@ -6614,7 +6614,7 @@
 				"label": "Soglia di disattivazione per picco MCP (tentativi/minuto)"
 			},
 			"cspMode": {
-				"help": "Begin with report-only mode, inspect browser reports, then enforce after the rollout checks pass.",
+				"help": "Le nuove installazioni applicano la policy. Passa alla modalità solo report per registrare le violazioni senza bloccarle mentre verifichi una modifica.",
 				"label": "Modalità del criterio"
 			},
 			"customerInvitationCreateWindowMinutes": {

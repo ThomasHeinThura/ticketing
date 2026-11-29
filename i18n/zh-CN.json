@@ -6565,7 +6565,7 @@
 				"label": "MCP 突发停用阈值（次/分钟）"
 			},
 			"cspMode": {
-				"help": "Begin with report-only mode, inspect browser reports, then enforce after the rollout checks pass.",
+				"help": "新安装默认强制执行该策略。检查变更时，可切换为仅报告模式，只记录违规而不拦截。",
 				"label": "策略模式"
 			},
 			"customerInvitationCreateWindowMinutes": {

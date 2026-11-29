@@ -6640,7 +6640,7 @@
 				"label": "Próg wyłączenia przy skoku MCP (próby/minutę)"
 			},
 			"cspMode": {
-				"help": "Begin with report-only mode, inspect browser reports, then enforce after the rollout checks pass.",
+				"help": "Nowe instalacje egzekwują politykę. Przełącz na tryb tylko raportowania, aby rejestrować naruszenia bez blokowania podczas sprawdzania zmiany.",
 				"label": "Tryb zasad"
 			},
 			"customerInvitationCreateWindowMinutes": {

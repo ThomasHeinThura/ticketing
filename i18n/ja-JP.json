@@ -6565,7 +6565,7 @@
 				"label": "MCP バースト無効化のしきい値（回/分）"
 			},
 			"cspMode": {
-				"help": "Begin with report-only mode, inspect browser reports, then enforce after the rollout checks pass.",
+				"help": "新規インストールではポリシーが適用されます。変更を確認する間は、レポートのみに切り替えると、違反をブロックせずに記録できます。",
 				"label": "ポリシーモード"
 			},
 			"customerInvitationCreateWindowMinutes": {

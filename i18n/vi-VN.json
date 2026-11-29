@@ -6597,7 +6597,7 @@
 				"invalid": "Enter a whole number from 1 to 1000."
 			},
 			"cspMode": {
-				"help": "Begin with report-only mode, inspect browser reports, then enforce after the rollout checks pass.",
+				"help": "Bản cài đặt mới áp dụng chính sách. Chuyển sang chế độ chỉ báo cáo để ghi lại vi phạm mà không chặn trong khi bạn kiểm tra một thay đổi.",
 				"label": "Chế độ chính sách"
 			},
 			"customerInvitationCreateWindowMinutes": {

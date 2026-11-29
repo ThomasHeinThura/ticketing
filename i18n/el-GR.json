@@ -6588,7 +6588,7 @@
 				"label": "Όριο απενεργοποίησης ριπής MCP (προσπάθειες/λεπτό)"
 			},
 			"cspMode": {
-				"help": "Begin with report-only mode, inspect browser reports, then enforce after the rollout checks pass.",
+				"help": "Οι νέες εγκαταστάσεις επιβάλλουν την πολιτική. Μεταβείτε σε λειτουργία μόνο αναφοράς για να καταγράφονται οι παραβάσεις χωρίς αποκλεισμό όσο ελέγχετε μια αλλαγή.",
 				"label": "Λειτουργία πολιτικής"
 			},
 			"customerInvitationCreateWindowMinutes": {

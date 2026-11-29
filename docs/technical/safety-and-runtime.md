@@ -3859,7 +3859,7 @@ frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-
 report-to csp-endpoint
 ```
 
-Rolled out `Content-Security-Policy-Report-Only` first for one release, then enforced.
+The policy was rolled out as `Content-Security-Policy-Report-Only` first, then enforced. Since migration 0237 the `instance_setting.csp_mode` column default is `enforce`, so fresh installs enforce from first boot (a missing setting also falls back to `enforce`). Instances created earlier keep their stored value; an administrator can still switch to `report_only` in God Mode to check a change without blocking.
 Reports land at `POST /api/public/csp-report` (rate-limited, `public` with reason).
 
 Thomas approved a narrow frame exception on 25 October 2026: allow only HTTPS `https://www.youtube.com/embed/` frames produced by the existing Kaneo embed component, with iframe sandbox restrictions. Other external frames remain blocked. The baseline `frame-src none` applies without this registered exception.

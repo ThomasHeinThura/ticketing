@@ -6614,7 +6614,7 @@
 				"label": "Seuil de désactivation en cas de rafale MCP (tentatives/minute)"
 			},
 			"cspMode": {
-				"help": "Begin with report-only mode, inspect browser reports, then enforce after the rollout checks pass.",
+				"help": "Les nouvelles installations appliquent la politique. Passez en mode rapport seul pour consigner les violations sans bloquer pendant que vous vérifiez une modification.",
 				"label": "Mode de la politique"
 			},
 			"customerInvitationCreateWindowMinutes": {

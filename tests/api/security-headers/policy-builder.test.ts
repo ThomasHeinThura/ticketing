@@ -20,6 +20,22 @@ const origins = validateSecurityOrigins({
 });
 
 describe("per-surface CSP policy", () => {
+  it("keeps img-src free of third-party avatar hosts", () => {
+    const imgSrc = buildContentSecurityPolicy({
+      surface: "agent",
+      nonce: "A1234567890123456789_abcd",
+      origins,
+    })
+      .split("; ")
+      .find((directive) => directive.startsWith("img-src"));
+
+    expect(imgSrc?.split(" ").slice(1)).toEqual([
+      "'self'",
+      "blob:",
+      "https://files.example.test",
+    ]);
+  });
+
   it("allows only explicit origins and keeps script, frame, and attachment rules strict", () => {
     const policy = buildContentSecurityPolicy({
       surface: "agent",

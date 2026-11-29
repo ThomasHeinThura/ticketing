@@ -176,7 +176,7 @@ describe("God Mode settings, features and health routes", () => {
       customerInvitationPerInviterLimit: 20,
       customerInvitationPerOrganisationLimit: 50,
       customerInvitationResendCooldownSeconds: 60,
-      cspMode: "report_only",
+      cspMode: "enforce",
       timezone: "UTC",
       mcpWriteCeilingPerMinute: 30,
       apiKeyBurstThreshold: 300,

@@ -6565,7 +6565,7 @@
 				"label": "Ambang penonaktifan lonjakan MCP (percobaan/menit)"
 			},
 			"cspMode": {
-				"help": "Begin with report-only mode, inspect browser reports, then enforce after the rollout checks pass.",
+				"help": "Instalasi baru menerapkan kebijakan ini. Beralihlah ke mode hanya-laporan untuk mencatat pelanggaran tanpa memblokir saat Anda memeriksa suatu perubahan.",
 				"label": "Mode kebijakan"
 			},
 			"customerInvitationCreateWindowMinutes": {
