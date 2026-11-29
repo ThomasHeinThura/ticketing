@@ -3,15 +3,13 @@ import { filterProjectTasks } from "./filter-project-tasks";
 import { DUE_DATE_FILTER_VALUES } from "./project-board-search";
 
 describe("filterProjectTasks due-this-week", () => {
-  const originalTz = process.env.TZ;
   afterEach(() => {
     vi.useRealTimers();
-    if (originalTz === undefined) delete process.env.TZ;
-    else process.env.TZ = originalTz;
+    vi.unstubAllEnvs();
   });
 
   it("keeps a Monday due date (stored at UTC midnight) in its week west of UTC", () => {
-    process.env.TZ = "America/New_York";
+    vi.stubEnv("TZ", "America/New_York");
     // Wednesday 7 Oct 2026; Monday-first week is Oct 5-11.
     vi.useFakeTimers({ now: new Date("2026-10-07T16:00:00.000Z") });
     const tasks = [

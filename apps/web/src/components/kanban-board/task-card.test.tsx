@@ -176,14 +176,12 @@ const displayPreferences = {
 };
 
 describe("TaskCard due date", () => {
-  const originalTz = process.env.TZ;
   afterEach(() => {
-    if (originalTz === undefined) delete process.env.TZ;
-    else process.env.TZ = originalTz;
+    vi.unstubAllEnvs();
   });
 
   it("shows the stored UTC calendar day west of UTC", () => {
-    process.env.TZ = "America/New_York";
+    vi.stubEnv("TZ", "America/New_York");
     render(
       <TaskCard
         task={{ ...task, dueDate: "2099-11-29T00:00:00.000Z" }}

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   parseTaskDate,
   toScheduledTask,
@@ -27,8 +27,7 @@ describe("parseTaskDate", () => {
   it.each(["America/New_York", "Pacific/Kiritimati", "UTC"])(
     "keeps the stored UTC calendar day in %s",
     (tz) => {
-      const originalTz = process.env.TZ;
-      process.env.TZ = tz;
+      vi.stubEnv("TZ", tz);
       try {
         expect(day(parseTaskDate("2026-10-01T00:00:00.000Z"))).toBe(
           "2026-10-01",
@@ -37,8 +36,7 @@ describe("parseTaskDate", () => {
           "2026-10-01",
         );
       } finally {
-        if (originalTz === undefined) delete process.env.TZ;
-        else process.env.TZ = originalTz;
+        vi.unstubAllEnvs();
       }
     },
   );

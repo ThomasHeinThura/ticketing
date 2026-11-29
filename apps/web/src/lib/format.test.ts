@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { formatCalendarDateShort, formatDateShort } from "./format";
 
 describe("formatDateShort", () => {
@@ -11,16 +11,14 @@ describe("formatDateShort", () => {
 });
 
 describe("formatCalendarDateShort", () => {
-  const originalTz = process.env.TZ;
   afterEach(() => {
-    if (originalTz === undefined) delete process.env.TZ;
-    else process.env.TZ = originalTz;
+    vi.unstubAllEnvs();
   });
 
   it.each(["America/New_York", "Asia/Yangon", "Pacific/Kiritimati", "UTC"])(
     "keeps a UTC-midnight Oct 1 due date on Oct 1 in %s",
     (tz) => {
-      process.env.TZ = tz;
+      vi.stubEnv("TZ", tz);
       expect(formatCalendarDateShort("2026-10-01T00:00:00.000Z", "en-US")).toBe(
         "Oct 1",
       );

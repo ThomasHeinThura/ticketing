@@ -134,8 +134,7 @@ describe("Gantt bar drag and edge resize (VW-29)", () => {
   it.each(["America/New_York", "Pacific/Kiritimati", "UTC"])(
     "sends only the due date when the right edge is dragged (%s)",
     async (tz) => {
-      const originalTz = process.env.TZ;
-      process.env.TZ = tz;
+      vi.stubEnv("TZ", tz);
       try {
         renderCanonical();
         drag(screen.getByLabelText(enUS.tasksExtra.gantt.resizeDue), 20);
@@ -147,8 +146,7 @@ describe("Gantt bar drag and edge resize (VW-29)", () => {
           dueDate: "2026-10-16T17:45:00.000Z",
         });
       } finally {
-        if (originalTz === undefined) delete process.env.TZ;
-        else process.env.TZ = originalTz;
+        vi.unstubAllEnvs();
       }
     },
   );

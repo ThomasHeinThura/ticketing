@@ -141,8 +141,7 @@ describe("WorkItemLightList", () => {
   });
 
   it("writes due dates as the hydrated row does (UTC calendar day, `MMM d`)", () => {
-    const originalTz = process.env.TZ;
-    process.env.TZ = "Pacific/Kiritimati";
+    vi.stubEnv("TZ", "Pacific/Kiritimati");
     try {
       const dueDates = [
         ["2026-01-01T12:00:00Z", "Jan 1"],
@@ -163,8 +162,7 @@ describe("WorkItemLightList", () => {
       for (const [, label] of dueDates)
         expect(screen.getByText(label)).toBeInTheDocument();
     } finally {
-      if (originalTz === undefined) delete process.env.TZ;
-      else process.env.TZ = originalTz;
+      vi.unstubAllEnvs();
     }
   });
 
