@@ -1,0 +1,104 @@
+# Weekly re-scan of the images already published by release.yml (#1326). A new
+# CVE can land against an image that passed its scan at release time; this finds
+# it without waiting for the next release. Same pinned Trivy and same severity
+# policy as the release scan. Read-only: it never pushes, signs or re-tags.
+
+name: Weekly image rescan
+
+on:
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: taskdesk-weekly-rescan
+  cancel-in-progress: false
+
+jobs:
+  rescan:
+    name: rescan edge and latest release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    env:
+      REGISTRY: ghcr.io
+      IMAGE_NAME: taskdesk
+    steps:
+      - name: Log in to GitHub Container Registry
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login "$REGISTRY" --username "$GITHUB_ACTOR" --password-stdin
+
+      # Same pinned v0.73.0 tarball and SHA-256 as release.yml (4 Nov 2026 note there).
+      - name: Install Trivy v0.73.0 (pinned tarball, checksum verified)
+        env:
+          TRIVY_VERSION: 0.73.0
+          TRIVY_SHA256: 2edd39da482bb4e9831962487b68f68e3928ec3137794757f54d00383d79547b
+        run: |
+          set -euo pipefail
+          archive="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$archive" \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/${archive}"
+          echo "${TRIVY_SHA256}  $RUNNER_TEMP/$archive" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/trivy-bin"
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/trivy-bin" trivy
+          echo "$RUNNER_TEMP/trivy-bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/trivy-bin/trivy" --version
+
+      - name: Resolve digests and scan both architectures
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # No checkout in this job, so gh needs the repository named.
+          GH_REPO: ${{ github.repository }}
+          # Registry credentials for Trivy's own pulls.
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ github.token }}
+          # #402: an end-of-life base image fails the scan like a fixable HIGH finding.
+          TRIVY_EXIT_ON_EOL: '1'
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          image="${REGISTRY}/${GITHUB_REPOSITORY_OWNER,,}/${IMAGE_NAME}"
+          mkdir -p reports
+
+          tags=(edge)
+          release_tag="$(gh release list --limit 1 --exclude-drafts --json tagName --jq '.[0].tagName // empty')"
+          if [[ -n "$release_tag" ]]; then
+            tags+=("$release_tag")
+          else
+            echo "No versioned release yet; scanning edge only."
+          fi
+
+          failed=0
+          for tag in "${tags[@]}"; do
+            docker buildx imagetools inspect --raw "${image}:${tag}" > index.json
+            for arch in amd64 arm64; do
+              digest="$(jq -er --arg a "$arch" '.manifests[] | select(.platform.os == "linux" and .platform.architecture == $a) | .digest' index.json | head -n 1)"
+              [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+              report="reports/${tag}-${arch}.json"
+              echo "::group::${tag} ${arch} ${digest}"
+              # Severity, ignore-unfixed and exit-code match the release scan.
+              if ! trivy image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+                --format json --output "$report" "${image}@${digest}"; then
+                failed=1
+                echo "::error::${tag} ${arch} (${digest}) has fixable HIGH/CRITICAL findings"
+                [[ -s "$report" ]] && trivy convert --format table "$report" || true
+              fi
+              echo "::endgroup::"
+            done
+          done
+          exit "$failed"
+
+      - name: Upload Trivy reports
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: weekly-rescan-reports
+          path: reports/
+          if-no-files-found: ignore
+          retention-days: 30
