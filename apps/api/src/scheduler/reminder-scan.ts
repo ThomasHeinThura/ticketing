@@ -3,13 +3,15 @@ import { logTaskDesk } from "../instance/observability/runtime";
 import { autoDeclineStaleClarifications } from "../intake/auto-decline";
 import { withJobLease } from "./leader-lock";
 import { advanceDueEscalations } from "./sla-escalation";
+import { scanWorkItemReminders } from "./work-item-reminders";
 
 /**
  * The composite `reminder-scan` job (background-jobs.md, every 15 minutes, one 5-minute lease).
  * Steps implemented here: approval expiry/reminders, the NO-22 escalation walk (SLA-17) and the
- * IQ-15 clarification auto-decline. Each step is fail-soft so one error never skips the rest;
+ * IQ-15 clarification auto-decline and the `work_item.due_soon`/`overdue` reminders (#1294).
+ * Each step is fail-soft so one error never skips the rest;
  * any failing step marks the run degraded. Steps listed in the contract but not built yet
- * (`work_item.due_soon`/`overdue`, `prerequisite.overdue`, `sla_pause` > 30 days, KB review)
+ * (`prerequisite.overdue`, `sla_pause` > 30 days, KB review)
  * belong to other requirements. Scheduled transitions run in their own one-minute job.
  */
 export type ReminderScanOutcome = {
@@ -17,6 +19,7 @@ export type ReminderScanOutcome = {
   approvals?: Awaited<ReturnType<typeof scanApprovalRemindersUnleased>>;
   escalations?: Awaited<ReturnType<typeof advanceDueEscalations>>;
   clarifications?: Awaited<ReturnType<typeof autoDeclineStaleClarifications>>;
+  workItemReminders?: Awaited<ReturnType<typeof scanWorkItemReminders>>;
 };
 
 export async function runReminderScanSteps(): Promise<ReminderScanOutcome> {
@@ -38,7 +41,12 @@ export async function runReminderScanSteps(): Promise<ReminderScanOutcome> {
   outcome.approvals = await step(scanApprovalRemindersUnleased);
   outcome.escalations = await step(advanceDueEscalations);
   outcome.clarifications = await step(autoDeclineStaleClarifications);
-  if (outcome.escalations?.degraded || outcome.clarifications?.degraded)
+  outcome.workItemReminders = await step(scanWorkItemReminders);
+  if (
+    outcome.escalations?.degraded ||
+    outcome.clarifications?.degraded ||
+    outcome.workItemReminders?.degraded
+  )
     outcome.degraded = true;
   return outcome;
 }

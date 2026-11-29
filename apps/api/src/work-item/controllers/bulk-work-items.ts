@@ -8,6 +8,7 @@ import db from "../../database";
 import { labelTable, projectTable, workItemTable } from "../../database/schema";
 import { publishEvent } from "../../events";
 import { lockWorkspaceLabelNames } from "../../label/repository";
+import { clearWorkItemReminders } from "../../scheduler/repository";
 import {
   type ActivityActorType,
   diffWorkItemFieldChanges,
@@ -203,6 +204,10 @@ async function updateBulkFields(
         if (!updated) {
           throw new HTTPException(404, { message: "Work item not found" });
         }
+
+        // #1294: a moved due date re-arms the item's due-soon and overdue reminders.
+        if (locked.dueDate?.getTime() !== updated.dueDate?.getTime())
+          await clearWorkItemReminders(updated.id, tx);
 
         const before: Record<string, JsonValue> =
           op.operation === "set_priority"

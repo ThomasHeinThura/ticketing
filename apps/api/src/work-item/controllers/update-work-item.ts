@@ -10,6 +10,7 @@ import { publishEvent } from "../../events";
 import { appendAuditSavepoint } from "../../events/audit-savepoint";
 import { notifyCurrentInstanceAdminsOfAuditFailure } from "../../instance/observability/audit-failure-notifier";
 import { lockWorkspaceLabelNames } from "../../label/repository";
+import { clearWorkItemReminders } from "../../scheduler/repository";
 import {
   type ActivityActorType,
   diffWorkItemFieldChanges,
@@ -246,6 +247,10 @@ export async function updateWorkItem(
         // by the lock. Same outcome as the "already soft-deleted" case: 404.
         throw new HTTPException(404, { message: "Work item not found" });
       }
+
+      // #1294: a moved due date re-arms the item's due-soon and overdue reminders.
+      if (locked.dueDate?.getTime() !== updated.dueDate?.getTime())
+        await clearWorkItemReminders(updated.id, tx);
 
       // WI-6/CA-6: one `updated` row per changed field named in `DIFFABLE_FIELDS`, built
       // from ONLY the fields this PATCH actually supplied (matching the partial-update
