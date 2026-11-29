@@ -44,7 +44,7 @@ After 10 failed password, authenticator or backup-code attempts in 15 minutes fo
 
 The lock clears by itself when the 15-minute window ends. There is no unlock button or command, and God Mode, Users, Sign out revokes sessions but does not reset the counters. To recover:
 
-1. Wait 15 minutes without retrying. Each failed try while locked still counts toward the 100-attempt limit.
+1. Wait 15 minutes. Retrying from the locked address does nothing useful, but it does not count toward the 100-attempt limit either.
 2. Sign in once the window has passed. If the cause was a forgotten password, use the password reset link first so the next attempt succeeds.
 3. Do not restart for this. The shipped Compose files run Valkey, which holds the counters, so restarting `taskdesk` does not clear them.
 4. If the locked person is the only administrator, an administrator who can still sign in can wait it out with them. If none can, run `grant-instance-admin <email>` for another user, as in [Administration](administration.md). It audits as a system action and does not unlock the first account.
