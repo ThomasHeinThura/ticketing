@@ -301,7 +301,8 @@
 				"oauth_code_verification_failed": "OAuth-verificatie mislukt. Probeer het opnieuw.",
 				"registration_is_currently_disabled_you_need_a_valid_invitation_to_create_an_account_": "Registratie is momenteel uitgeschakeld. Je hebt een geldige uitnodiging nodig om een account aan te maken."
 			},
-			"instanceStatusError": "Kan de server niet bereiken. Probeer het over een moment opnieuw."
+			"instanceStatusError": "Kan de server niet bereiken. Probeer het over een moment opnieuw.",
+			"continueWithConnection": "Inloggen met {{name}}"
 		},
 		"providers": {
 			"google": "Google",

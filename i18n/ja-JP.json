@@ -301,7 +301,8 @@
 				"oauth_code_verification_failed": "OAuth 認証に失敗しました。もう一度お試しください。",
 				"registration_is_currently_disabled_you_need_a_valid_invitation_to_create_an_account_": "現在、新規登録は無効になっています。アカウントを作成するには有効な招待が必要です。"
 			},
-			"instanceStatusError": "サーバーに接続できませんでした。しばらくしてから再試行してください。"
+			"instanceStatusError": "サーバーに接続できませんでした。しばらくしてから再試行してください。",
+			"continueWithConnection": "{{name}} でサインイン"
 		},
 		"providers": {
 			"google": "Google",

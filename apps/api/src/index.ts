@@ -88,6 +88,7 @@ import { createHomeRealmApi } from "./identity/home-realm";
 import { oidcGroupMappingAdminRouter } from "./identity/oidc-group-mapping-admin";
 import scimAdmin from "./identity/scim-admin";
 import scimProtocol from "./identity/scim-protocol";
+import { createAgentSignInConnectionsApi } from "./identity/sign-in-connections";
 import { createImportRouter } from "./imports";
 import { requestImportChunkApproval } from "./imports/pending-action";
 import authLocalMethods from "./instance/auth-local-methods";
@@ -2180,6 +2181,10 @@ export function createApp(
   // Keep both routes above the app-wide session guard; the host guard and explicit
   // public policy entries restrict the exposed methods and portal origin.
   api.route("/", createHomeRealmApi());
+  const agentSignInConnectionsApi = api.route(
+    "/",
+    createAgentSignInConnectionsApi(),
+  );
 
   const portalAuthMethodsApi = api.route("/", portalAuthMethods);
   const customerInvitationPublicContinuationApi = api.route(
@@ -2906,6 +2911,7 @@ export function createApp(
     pagesApi,
     customerInvitationApi,
     portalAuthMethodsApi,
+    agentSignInConnectionsApi,
     customerInvitationPublicContinuationApi,
     customerInvitationAcceptContinuationApi,
     apiKeyApi,

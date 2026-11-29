@@ -301,7 +301,8 @@
 				"oauth_code_verification_failed": "Weryfikacja OAuth nie powiodła się. Spróbuj ponownie.",
 				"registration_is_currently_disabled_you_need_a_valid_invitation_to_create_an_account_": "Rejestracja jest obecnie wyłączona. Do utworzenia konta potrzebujesz prawidłowego zaproszenia."
 			},
-			"instanceStatusError": "Nie można połączyć się z serwerem. Spróbuj ponownie za chwilę."
+			"instanceStatusError": "Nie można połączyć się z serwerem. Spróbuj ponownie za chwilę.",
+			"continueWithConnection": "Zaloguj się przez {{name}}"
 		},
 		"providers": {
 			"google": "Google",

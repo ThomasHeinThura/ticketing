@@ -301,7 +301,8 @@
 				"oauth_code_verification_failed": "OAuth 인증에 실패했습니다. 다시 시도하세요.",
 				"registration_is_currently_disabled_you_need_a_valid_invitation_to_create_an_account_": "회원가입이 현재 비활성화되어 있습니다. 계정을 만들려면 유효한 초대가 필요합니다."
 			},
-			"instanceStatusError": "서버에 연결할 수 없습니다. 잠시 후 다시 시도하세요."
+			"instanceStatusError": "서버에 연결할 수 없습니다. 잠시 후 다시 시도하세요.",
+			"continueWithConnection": "{{name}}(으)로 로그인"
 		},
 		"providers": {
 			"google": "Google",
