@@ -352,6 +352,39 @@ export function parsePortalHomeSearch(raw: unknown): PortalHomeSearch {
   };
 }
 
+export const PORTAL_PROJECT_TABS = [
+  "overview",
+  "requests",
+  "work",
+  "milestones",
+  "documents",
+] as const;
+
+export type PortalProjectTab = (typeof PORTAL_PROJECT_TABS)[number];
+
+export type PortalProjectDetailSearch = PortalHomeSearch & {
+  tab?: PortalProjectTab;
+};
+
+/** The project page's own `?tab=`; the home page's `projects|services` values are not tabs here. */
+export function parsePortalProjectTabSearch(raw: unknown): {
+  tab?: PortalProjectTab;
+} {
+  const tab = (raw as { tab?: unknown } | null)?.tab;
+  return (PORTAL_PROJECT_TABS as readonly unknown[]).includes(tab)
+    ? { tab: tab as PortalProjectTab }
+    : {};
+}
+
+export function parsePortalProjectDetailSearch(
+  raw: unknown,
+): PortalProjectDetailSearch {
+  return {
+    ...parsePortalHomeSearch(raw),
+    ...parsePortalProjectTabSearch(raw),
+  };
+}
+
 export function portalCaseFilterQuery(search: PortalCaseFilterSearch) {
   const query = new URLSearchParams();
   for (const key of [

@@ -4700,7 +4700,25 @@
 					"successCriteria": "Success criteria",
 					"title": "About this project"
 				},
-				"figures": "Project figures"
+				"figures": "Project figures",
+				"overview": {
+					"attention": "Heeft uw aandacht nodig",
+					"nextMilestones": "Volgende mijlpalen",
+					"noUpcoming": "Geen aankomende mijlpalen.",
+					"recent": "Onlangs bijgewerkte verzoeken"
+				},
+				"requests": {
+					"description": "Alle verzoeken die voor dit project zijn ingediend.",
+					"outstanding": "Openstaand"
+				},
+				"tabs": {
+					"documents": "Documenten",
+					"label": "Projectsecties",
+					"milestones": "Mijlpalen",
+					"overview": "Overzicht",
+					"requests": "Verzoeken",
+					"work": "Werk"
+				}
 			},
 			"empty": {
 				"description": "Projects your team runs for your organisation appear here.",

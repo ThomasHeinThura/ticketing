@@ -4700,7 +4700,25 @@
 					"successCriteria": "Success criteria",
 					"title": "About this project"
 				},
-				"figures": "Project figures"
+				"figures": "Project figures",
+				"overview": {
+					"attention": "Απαιτεί την προσοχή σας",
+					"nextMilestones": "Επόμενα ορόσημα",
+					"noUpcoming": "Δεν υπάρχουν επερχόμενα ορόσημα.",
+					"recent": "Πρόσφατα ενημερωμένα αιτήματα"
+				},
+				"requests": {
+					"description": "Όλα τα αιτήματα που υποβλήθηκαν σε αυτό το έργο.",
+					"outstanding": "Εκκρεμή"
+				},
+				"tabs": {
+					"documents": "Έγγραφα",
+					"label": "Ενότητες έργου",
+					"milestones": "Ορόσημα",
+					"overview": "Επισκόπηση",
+					"requests": "Αιτήματα",
+					"work": "Εργασία"
+				}
 			},
 			"empty": {
 				"description": "Projects your team runs for your organisation appear here.",

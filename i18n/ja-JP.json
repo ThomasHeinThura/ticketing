@@ -4683,7 +4683,25 @@
 					"successCriteria": "Success criteria",
 					"title": "About this project"
 				},
-				"figures": "Project figures"
+				"figures": "Project figures",
+				"overview": {
+					"attention": "対応が必要です",
+					"nextMilestones": "次のマイルストーン",
+					"noUpcoming": "予定されているマイルストーンはありません。",
+					"recent": "最近更新されたリクエスト"
+				},
+				"requests": {
+					"description": "このプロジェクトで出されたすべてのリクエスト。",
+					"outstanding": "未完了"
+				},
+				"tabs": {
+					"documents": "ドキュメント",
+					"label": "プロジェクトのセクション",
+					"milestones": "マイルストーン",
+					"overview": "概要",
+					"requests": "リクエスト",
+					"work": "作業"
+				}
 			},
 			"empty": {
 				"description": "Projects your team runs for your organisation appear here.",

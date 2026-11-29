@@ -4683,7 +4683,25 @@
 					"successCriteria": "Success criteria",
 					"title": "About this project"
 				},
-				"figures": "Project figures"
+				"figures": "Project figures",
+				"overview": {
+					"attention": "Perlu perhatian Anda",
+					"nextMilestones": "Tonggak berikutnya",
+					"noUpcoming": "Tidak ada tonggak mendatang.",
+					"recent": "Permintaan yang baru diperbarui"
+				},
+				"requests": {
+					"description": "Semua permintaan yang diajukan pada proyek ini.",
+					"outstanding": "Belum selesai"
+				},
+				"tabs": {
+					"documents": "Dokumen",
+					"label": "Bagian proyek",
+					"milestones": "Tonggak",
+					"overview": "Ringkasan",
+					"requests": "Permintaan",
+					"work": "Pekerjaan"
+				}
 			},
 			"empty": {
 				"description": "Projects your team runs for your organisation appear here.",

@@ -547,9 +547,13 @@ for (const [viewportName, viewport] of VIEWPORTS)
       await expect(
         page.getByRole("link", { name: "SUB-7", exact: true }),
       ).toBeVisible();
+      // Overview lists the latest requests and opens the project's Requests tab.
       await expect(
         page.getByRole("link", { name: /^View all / }),
-      ).toHaveAttribute("href", /[?&]project=INFRA(&|$)/);
+      ).toHaveAttribute(
+        "href",
+        /\/projects\/INFRA\?(?=.*\btab=requests\b)(?=.*\bscope=all\b)[^#]*$/,
+      );
       await expectSeverityAndStatus(page, viewportName);
       await expectTableFitsWithServiceTarget(page);
       // Never a sideways page scroll.

@@ -4718,7 +4718,25 @@
 					"successCriteria": "Success criteria",
 					"title": "About this project"
 				},
-				"figures": "Project figures"
+				"figures": "Project figures",
+				"overview": {
+					"attention": "Nécessite votre attention",
+					"nextMilestones": "Prochains jalons",
+					"noUpcoming": "Aucun jalon à venir.",
+					"recent": "Demandes mises à jour récemment"
+				},
+				"requests": {
+					"description": "Toutes les demandes créées sur ce projet.",
+					"outstanding": "En cours"
+				},
+				"tabs": {
+					"documents": "Documents",
+					"label": "Sections du projet",
+					"milestones": "Jalons",
+					"overview": "Vue d'ensemble",
+					"requests": "Demandes",
+					"work": "Travail"
+				}
 			},
 			"empty": {
 				"description": "Projects your team runs for your organisation appear here.",

@@ -4792,7 +4792,25 @@
 					"successCriteria": "Success criteria",
 					"title": "About this project"
 				},
-				"figures": "Project figures"
+				"figures": "Project figures",
+				"overview": {
+					"attention": "Требует вашего внимания",
+					"nextMilestones": "Ближайшие вехи",
+					"noUpcoming": "Предстоящих вех нет.",
+					"recent": "Недавно обновлённые запросы"
+				},
+				"requests": {
+					"description": "Все запросы по этому проекту.",
+					"outstanding": "Открытые"
+				},
+				"tabs": {
+					"documents": "Документы",
+					"label": "Разделы проекта",
+					"milestones": "Вехи",
+					"overview": "Обзор",
+					"requests": "Запросы",
+					"work": "Работа"
+				}
 			},
 			"empty": {
 				"description": "Projects your team runs for your organisation appear here.",

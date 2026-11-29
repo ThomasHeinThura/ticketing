@@ -4700,7 +4700,25 @@
 					"successCriteria": "Success criteria",
 					"title": "About this project"
 				},
-				"figures": "Project figures"
+				"figures": "Project figures",
+				"overview": {
+					"attention": "Cần bạn chú ý",
+					"nextMilestones": "Cột mốc sắp tới",
+					"noUpcoming": "Không có cột mốc sắp tới.",
+					"recent": "Yêu cầu cập nhật gần đây"
+				},
+				"requests": {
+					"description": "Tất cả yêu cầu được tạo trong dự án này.",
+					"outstanding": "Chưa xử lý"
+				},
+				"tabs": {
+					"documents": "Tài liệu",
+					"label": "Các phần của dự án",
+					"milestones": "Cột mốc",
+					"overview": "Tổng quan",
+					"requests": "Yêu cầu",
+					"work": "Công việc"
+				}
 			},
 			"empty": {
 				"description": "Projects your team runs for your organisation appear here.",

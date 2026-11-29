@@ -4700,7 +4700,25 @@
 					"successCriteria": "Success criteria",
 					"title": "About this project"
 				},
-				"figures": "Project figures"
+				"figures": "Project figures",
+				"overview": {
+					"attention": "Бара вашето внимание",
+					"nextMilestones": "Следни пресвртници",
+					"noUpcoming": "Нема претстојни пресвртници.",
+					"recent": "Неодамна ажурирани барања"
+				},
+				"requests": {
+					"description": "Сите барања поднесени за овој проект.",
+					"outstanding": "Во тек"
+				},
+				"tabs": {
+					"documents": "Документи",
+					"label": "Секции на проектот",
+					"milestones": "Пресвртници",
+					"overview": "Преглед",
+					"requests": "Барања",
+					"work": "Работа"
+				}
 			},
 			"empty": {
 				"description": "Projects your team runs for your organisation appear here.",
