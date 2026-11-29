@@ -308,6 +308,8 @@ function personalKeyOwnedBy(userId: string) {
     or(eq(apikeyTable.userId, userId), eq(apikeyTable.referenceId, userId)),
     // A service key is never a person's key even if a stray user id were stored on it.
     isNull(apiKeyExtensionTable.workspaceId),
+    // An OAuth grant's hidden key is managed through the grant, not the key screens.
+    sql`${apiKeyExtensionTable.origin} IS DISTINCT FROM 'oauth'`,
   );
 }
 
@@ -443,6 +445,9 @@ export type NewApiKey = {
     capabilities: string[] | null;
     ipAllowlist: string[] | null;
     isMcp: boolean;
+    /** Remote MCP OAuth grants own one hidden `oauth` key; every other key is `manual`. */
+    origin?: "manual" | "oauth";
+    oauthGrantId?: string | null;
   };
 };
 
@@ -479,6 +484,8 @@ export async function insertApiKey(
     ipAllowlist: input.extension.ipAllowlist,
     rateLimitPerMinute: input.rateLimitPerMinute,
     isMcp: input.extension.isMcp,
+    origin: input.extension.origin ?? "manual",
+    oauthGrantId: input.extension.oauthGrantId ?? null,
   });
 }
 

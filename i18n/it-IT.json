@@ -2546,6 +2546,10 @@
 				"title": "Tracciamento tempo iniziato",
 				"contentWithTask": "Tracciamento tempo iniziato sull'{{term_work_item_one}}: {{taskTitle}}",
 				"contentWithoutTask": "Tracciamento tempo iniziato su un'{{term_work_item_one}}"
+			},
+			"mcp_oauth_refresh_reuse": {
+				"title": "Un'app collegata è stata disconnessa",
+				"content": "Un token di aggiornamento per «{{clientName}}» è stato usato due volte, quindi il suo accesso è stato revocato."
 			}
 		},
 		"newCount_many": "{{count}} nuove"

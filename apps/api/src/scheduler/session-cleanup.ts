@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import db from "../database";
+import { purgeExpiredOAuthState } from "../mcp-oauth/cleanup.repository";
 import { purgeExpiredToolReports } from "../mcp-telemetry/repository";
 import { deleteExpiredPreferenceHandoffs } from "../notification/preference-handoff.repository";
 import {
@@ -183,6 +184,7 @@ export async function runSessionCleanup(): Promise<SessionCleanupOutcome> {
   let invitationsDeleted = 0;
   let requestRateCountersDeleted = 0;
   let mcpToolReportsDeleted = 0;
+  let oauthStateDeleted = 0;
   let notificationDeliveriesPurged = 0;
   let notificationDigestsPurged = 0;
   let outboxEventsPurged = 0;
@@ -230,6 +232,11 @@ export async function runSessionCleanup(): Promise<SessionCleanupOutcome> {
         } catch {
           retentionFailed = true;
         }
+        try {
+          oauthStateDeleted = await purgeExpiredOAuthState();
+        } catch {
+          retentionFailed = true;
+        }
         const softDelete = await purgeSoftDeletedRows();
         return {
           sessionsDeleted,
@@ -265,6 +272,7 @@ export async function runSessionCleanup(): Promise<SessionCleanupOutcome> {
         invitationsDeleted +
         requestRateCountersDeleted +
         mcpToolReportsDeleted +
+        oauthStateDeleted +
         outcome.softDelete.projectsPurged +
         outcome.softDelete.workItemsPurged,
       outcome.degraded ? "degraded" : "ok",

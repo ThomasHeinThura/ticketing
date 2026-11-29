@@ -2749,14 +2749,10 @@ and it would inevitably drift.
 <a id="mcp-server-authentication"></a>
 ### Authentication
 
-- `MC-1` An API key, created under profile settings with an explicit capability subset.
+- `MC-1` An API key, created under profile settings with an explicit capability subset, or, when the instance enables remote MCP, an OAuth grant (`MC-3`). Both resolve to a person-owned `is_mcp` key row, so every later check is the same.
 - `MC-2` The key can never exceed its owner's authority. See
   [webhooks and API keys](feature-contracts-p4.md#webhooks-and-api-keys).
-- `MC-3` *(Out of scope for P4 — moved to candidates.)* An OAuth device flow for
-  interactive setup is a whole authentication mechanism (device-authorisation endpoint,
-  verification URI, poll interval, code TTL, issued credential shape) and is not specified
-  here; until it is, `taskdesk-mcp setup` pastes an API key, and the key is the only
-  credential.
+- `MC-3` Remote MCP with OAuth sign-in, behind a default-off instance setting that also needs `feature.mcp`. TaskDesk is its own small OAuth 2.1 authorization server for pre-registered clients (no registration endpoint). Staff only, agent host only; the portal host and a disabled setting answer 404. The only scope string is `mcp`; there are no `mcp:*` capabilities (`MC-19`). PKCE S256, exact `redirect_uri` (https or loopback http), `resource` equal to `<TASKDESK_AGENT_URL>/api/mcp`, metadata derived from configured `TASKDESK_AGENT_URL` and never the Host header. Authorization codes are single use for 60 seconds; authorization requests are single use for 10 minutes and bound to the first signed-in user. Access tokens (`tdo_`) last 15 minutes and work only on `/api/mcp`; refresh tokens (`tdr_`) rotate on every use, idle 7 days, absolute 30 days, and reuse of a consumed token revokes the grant. The owner may lower these caps and never raise them; lowered caps apply to existing grants. Consent defaults to the read capability set, write is opt-in with a one-use step-up bound to the client and the exact capability set, and instance-tier capabilities are never grantable. OAuth never creates a better-auth session. Decision record: [2026-11-29 MCP OAuth design](../superpowers/specs/2026-11-29-mcp-oauth-design.md). `taskdesk-mcp setup` with a pasted API key keeps working.
 - `MC-4` Every MCP request is audited with the key's identity, and the audit row is marked
   as agent-originated.
 
@@ -2862,7 +2858,7 @@ that opens the ticket. The corpus treats this as the primary MCP threat, not an 
   bearer credential with the owner's (clamped) authority — `taskdesk-mcp setup` says so,
   recommends a dedicated read-only key per client, and refuses a `TASKDESK_API_URL` that
   is not `https://` outside development (a proxying attacker host is the obvious phish).
-- `MC-13` An interactive `taskdesk-mcp setup` walks through URL and authentication.
+- `MC-13` An interactive `taskdesk-mcp setup` walks through URL and authentication. A remote client needs only the single URL `<agent-url>/api/mcp` and discovers sign-in itself (`MC-3`); `MC-12`'s key and URL variables apply to the stdio server only.
 - `MC-14` The instance can be disabled from serving MCP entirely with `feature.mcp`.
   **Mechanism:** an API key created for an agent is flagged `api_key.is_mcp` at creation
   (the "Use with an AI agent" flow sets it); when the flag is off, requests authenticated
@@ -2983,7 +2979,7 @@ the verified key’s total request quota, but never business-write or auto-disab
 <a id="mcp-server-out-of-scope"></a>
 ### Out of scope
 
-- Interactive OAuth device flow (`MC-3`) — deferred beyond P4; personal API keys are the sole MCP credential in P4.
+- OAuth device flow, dynamic client registration and accepting Entra-issued access tokens — not planned. Remote MCP uses the pre-registered OAuth authorization-code flow of `MC-3`; credentials are personal API keys, or OAuth grants behind a default-off instance flag (staff only, capability-clamped, token-bound).
 - Workspace service keys acting as MCP keys (`MC-21`).
 - Any hard-delete or purge MCP tool (`PA-13`).
 

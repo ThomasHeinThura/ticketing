@@ -2530,6 +2530,10 @@
 			"task_overdue": {
 				"title": "Задачата е задоцнета",
 				"content": "{{taskTitle}} го помина крајниот рок"
+			},
+			"mcp_oauth_refresh_reuse": {
+				"title": "Поврзана апликација беше одјавена",
+				"content": "Токенот за обновување за „{{clientName}}“ беше употребен двапати, па пристапот беше одземен."
 			}
 		},
 		"reminderLeadTime": {

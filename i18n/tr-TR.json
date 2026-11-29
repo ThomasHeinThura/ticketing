@@ -2530,6 +2530,10 @@
 			"task_overdue": {
 				"title": "Talep gecikti",
 				"content": "{{taskTitle}} talebinin bitiş tarihi geçti"
+			},
+			"mcp_oauth_refresh_reuse": {
+				"title": "Bağlı bir uygulamanın oturumu kapatıldı",
+				"content": "\"{{clientName}}\" için bir yenileme belirteci iki kez kullanıldı, bu yüzden erişimi iptal edildi."
 			}
 		},
 		"reminderLeadTime": {

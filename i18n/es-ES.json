@@ -2535,6 +2535,10 @@
 			"task_overdue": {
 				"title": "{{term_work_item_one}} vencida",
 				"content": "{{taskTitle}} ha superado su fecha de vencimiento"
+			},
+			"mcp_oauth_refresh_reuse": {
+				"title": "Se cerró la sesión de una aplicación conectada",
+				"content": "Un token de actualización de «{{clientName}}» se usó dos veces, por lo que se revocó su acceso."
 			}
 		},
 		"reminderLeadTime": {

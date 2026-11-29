@@ -74,6 +74,11 @@ const BODY_LIMIT_RULES: readonly BodyLimitRule[] = [
     maxBytes: AUTH_BODY_LIMIT_BYTES,
   },
   {
+    // Remote MCP OAuth: small form bodies on public endpoints.
+    matches: (path) => path === "/api/oauth" || path.startsWith("/api/oauth/"),
+    maxBytes: AUTH_BODY_LIMIT_BYTES,
+  },
+  {
     matches: (path) => path === "/api" || path.startsWith("/api/"),
     maxBytes: API_DEFAULT_BODY_LIMIT_BYTES,
   },

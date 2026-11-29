@@ -70,5 +70,13 @@
 		"reason": "Legacy JSON task import retired under Decision 20 (P-15): after reach, work_item:create capability, and live-project checks, the handler always answers 410 Gone with Deprecation/Sunset/Link headers pointing to POST /api/instance/imports. No 2XX response exists.",
 		"decision": "docs/plan.md section 4 P-15 (14 Nov 2026); docs/technical/design-and-decisions.md Decision 20",
 		"pr": 0
+	},
+	{
+		"operation": "GET /oauth/authorize",
+		"rule": "operation-2xx-response",
+		"pointer": "#/paths/~1oauth~1authorize/get/responses",
+		"reason": "Redirect-only by design (RFC 6749 authorization endpoint): the handler answers 302 to the consent screen or back to the registered redirect URI, 400 for an unknown client or unregistered redirect URI, 404 while remote MCP is off and 429 when rate limited. The real responses are documented; no 200 response exists or is intended.",
+		"decision": "docs/technical/feature-contracts-p4.md MC-3; docs/superpowers/specs/2026-11-29-mcp-oauth-design.md",
+		"pr": 0
 	}
 ]

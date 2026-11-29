@@ -8,6 +8,19 @@ Product decisions and their rationale, original Kaneo design/token/motion contra
 - [Licensing/source boundary](#licensing-and-attribution) · [Risks and owner decisions](#risks)
 - [Precedence and source conflicts](#decision-provenance)
 
+## Remote MCP with OAuth sign-in — 29 November 2026
+
+The owner delegated these decisions to the council (Sonnet proposals and judge, Sol high review, coordinator). Full record: [MCP OAuth design](../superpowers/specs/2026-11-29-mcp-oauth-design.md); contracts `MC-3` and the workspace-discovery rule in [retained constraints](retained-constraints.md).
+1. Reverse issue #6 and the old `MC-3` narrowly: OAuth and remote MCP are allowed behind a default-off instance flag, staff only, with capability-clamped, token-bound grants.
+2. Pre-registered clients only in v1 (public and confidential). Dynamic client registration waits until a real client needs it.
+3. Entra token federation is deferred. Each promised client needs its own acceptance evidence before it is called supported.
+4. `apps/api` may import the `@taskdesk/mcp` workspace package; MIT attribution stays in `THIRD-PARTY-NOTICES.md` and `packages/mcp/LICENSE`.
+5. Access tokens 15 minutes, refresh idle 7 days, absolute 30 days. The owner can lower the caps, never raise them; lowered caps apply to existing grants on use and on refresh.
+6. Write grants need a one-use step-up bound to the client and the consented capability set.
+7. Ordinary logout keeps grants. Password change, MFA reset, sign-out-everywhere and deactivation revoke them.
+
+The new `GET /api/mcp/workspaces` discovery contract needs Thomas's sign-off before slice 2 starts.
+
 ## Phase 4 owner decisions — 24 November 2026
 
 Thomas accepted all 41 recommendations in the [Phase 4 decision record](../archive/reports/phase4-decisions-2026-11-21.md). Each item's recommended option is approved scope; anything beyond it still needs asking. CI time limits (24 Nov): `e2e` goes to 60 minutes, `unit + component` to 35 and `static` to 30, because they ran near their old limits (45, 25 and 20). The record covers:

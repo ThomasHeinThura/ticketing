@@ -2530,6 +2530,10 @@
 			"task_overdue": {
 				"title": "Εκπρόθεσμη {{term_work_item_one}}",
 				"content": "Η {{term_work_item_one}} {{taskTitle}} έχει ξεπεράσει την ημερομηνία λήξης της"
+			},
+			"mcp_oauth_refresh_reuse": {
+				"title": "Μια συνδεδεμένη εφαρμογή αποσυνδέθηκε",
+				"content": "Ένα διακριτικό ανανέωσης για την εφαρμογή «{{clientName}}» χρησιμοποιήθηκε δύο φορές, γι' αυτό η πρόσβασή της ανακλήθηκε."
 			}
 		},
 		"reminderLeadTime": {

@@ -2535,6 +2535,10 @@
 			"task_overdue": {
 				"title": "{{term_work_item_one}} en retard",
 				"content": "{{taskTitle}} a dépassé sa date d'échéance"
+			},
+			"mcp_oauth_refresh_reuse": {
+				"title": "Une application connectée a été déconnectée",
+				"content": "Un jeton d'actualisation de « {{clientName}} » a été utilisé deux fois ; son accès a donc été révoqué."
 			}
 		},
 		"reminderLeadTime": {

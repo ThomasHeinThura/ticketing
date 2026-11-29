@@ -2529,6 +2529,10 @@
 				"title": "已开始计时",
 				"contentWithTask": "已开始为{{term_work_item_one}} {{taskTitle}} 计时",
 				"contentWithoutTask": "已开始为某个{{term_work_item_one}}计时"
+			},
+			"mcp_oauth_refresh_reuse": {
+				"title": "已退出一个已连接的应用",
+				"content": "“{{clientName}}”的刷新令牌被使用了两次，因此其访问权限已被撤销。"
 			}
 		}
 	},

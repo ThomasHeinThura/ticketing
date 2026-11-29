@@ -2550,6 +2550,10 @@
 			"task_overdue": {
 				"title": "{{term_work_item_one}} просрочена",
 				"content": "Срок выполнения {{term_work_item_other}} «{{taskTitle}}» истёк"
+			},
+			"mcp_oauth_refresh_reuse": {
+				"title": "Подключённое приложение было отключено",
+				"content": "Токен обновления для «{{clientName}}» был использован дважды, поэтому доступ отозван."
 			}
 		},
 		"reminderLeadTime": {

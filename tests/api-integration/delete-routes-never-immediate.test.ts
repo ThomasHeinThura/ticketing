@@ -54,6 +54,8 @@ const ALLOWED_IMMEDIATE: Record<string, string> = {
     "unlink: clears the work item's module (MO-2); the work item and the module survive, audited as module.work_item_removed; module deletion is DELETE /api/modules/{id} (202)",
   "DELETE /api/custom-field-sections/{id}":
     "configuration row with no history: only an EMPTY section can go (409 while any field, including one inside its 30-day restore window, still belongs to it), so no field, value or work item data is removed; custom_field:manage, audited; field deletion is DELETE /api/custom-fields/{id} (202)",
+  "DELETE /api/instance/mcp/oauth-clients/{id}":
+    "credential revocation: removes one remote MCP OAuth client registration and revokes its grants and tokens at once, so a compromised client cannot keep access for a pending-action window; instance administrators only, audited as client_deleted; no business data",
   "DELETE /api/instance/impersonate":
     "ends the caller's own impersonation session (GM-11, always allowed): deletes only that session row and restores the administrator's session; no business data, audited as impersonation.ended",
   // Own-settings housekeeping with no shared business data.
