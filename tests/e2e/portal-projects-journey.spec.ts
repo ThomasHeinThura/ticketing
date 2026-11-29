@@ -21,7 +21,8 @@ import { uniqueProjectKey } from "./helpers/project-key";
 /**
  * S4c customer portal projects, end to end on the real API, database and both web builds:
  * the customer lists their organisation's projects, opens Project Details (information,
- * contacts, subscription period, service hours, milestones, prerequisites, documents), never
+ * contacts, subscription period, service hours in the Overview tab, then the Requests,
+ * Milestones and Documents tabs with prerequisites), never
  * sees an internal note or a hidden document, and gets "not found" for another organisation's
  * project key (CP-2). Axe runs on both screens (G4), desktop and mobile. U-11: Project Details
  * shows the dashboard's figures and outstanding cases for that project only.
@@ -390,19 +391,23 @@ async function runJourney(
     await expect(
       page.getByRole("heading", { level: 1, name: "Portal rollout" }),
     ).toBeVisible();
+    // Overview is the short default tab; the long sections moved to their own tabs.
     for (const title of [
       "Project information",
       "Contact information",
       "Subscription period",
       "Service hours allocation",
-      "About this project",
-      "Milestones",
-      "What we need from you",
-      "Documents",
+      "Next milestones",
     ])
       await expect(
         page.getByRole("heading", { level: 2, name: title }),
       ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "About this project" }),
+    ).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByRole("tab", { selected: true })).toHaveText(
+      "Overview",
+    );
     const home = await scopedHome;
     expect(home.status()).toBe(200);
     const figures = (await home.json()) as { outstanding: number };
@@ -415,25 +420,11 @@ async function runJourney(
     await expect(
       projectFigures.getByRole("link", { name: /^Outstanding/u }),
     ).toContainText(String(figures.outstanding));
-    await expect(
-      page.getByRole("link", { name: /^View all /u }),
-    ).toHaveAttribute(
-      "href",
-      new RegExp(`[?&]project=${projects.projectKey}(&|$)`, "u"),
-    );
     await expect(page.getByText("29 days remaining")).toBeVisible();
     await expect(page.getByText("0 of 100 hours used")).toBeVisible();
     await expect(
       page.getByText("Provide VPN access for the support team"),
-    ).toBeVisible();
-    const document = page.getByRole("link", { name: /Statement of work/u });
-    await expect(document).toHaveAttribute("rel", "noopener noreferrer");
-    await expect(document).toHaveAttribute("target", "_blank");
-    // U-15: the entry shows its description; only customer-visible entries are listed.
-    await expect(page.getByText("Signed scope and fees")).toBeVisible();
-    await expect(page.getByTestId("portal-project-document")).toHaveCount(1);
-    await expect(page.getByText("Internal margin sheet")).toHaveCount(0);
-    await expect(page.getByText("INTERNAL NOTE")).toHaveCount(0);
+    ).toHaveCount(0);
     await expectNoSeriousAxeViolations(page);
     await page.screenshot({
       path: evidencePath("portal-project-detail-desktop-light.png"),
@@ -446,6 +437,63 @@ async function runJourney(
       fullPage: true,
     });
     await page.emulateMedia({ colorScheme: "light" });
+
+    // Requests tab: the tab is the URL's `?tab=`, every status of this project, and View all
+    // opens the full list scoped to the project.
+    await page.getByRole("tab", { name: "Requests" }).click();
+    await expect(page).toHaveURL(/\?tab=requests$/u);
+    await expect(
+      page.getByRole("button", { name: "Outstanding" }),
+    ).toHaveAttribute("aria-pressed", "false");
+    await expect(
+      page.getByRole("link", { name: /^View all /u }),
+    ).toHaveAttribute(
+      "href",
+      new RegExp(`[?&]project=${projects.projectKey}(&|$)`, "u"),
+    );
+    await expectNoSeriousAxeViolations(page);
+    // Reload keeps the tab; Back returns to Overview.
+    await page.reload();
+    await expect(page.getByRole("tab", { selected: true })).toHaveText(
+      "Requests",
+    );
+    await page.goBack();
+    await expect(page.getByRole("tab", { selected: true })).toHaveText(
+      "Overview",
+    );
+    await page.goForward();
+    await expect(page.getByRole("tab", { selected: true })).toHaveText(
+      "Requests",
+    );
+    // Arrow keys move focus; Enter activates the tab and writes the URL.
+    await page.getByRole("tab", { selected: true }).focus();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\?tab=(work|milestones|documents)$/u);
+
+    // Milestones tab.
+    await page.getByRole("tab", { name: "Milestones" }).click();
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Milestones" }),
+    ).toBeVisible();
+
+    // Documents tab: documents plus what the team needs from the customer.
+    await page.getByRole("tab", { name: "Documents" }).click();
+    await expect(
+      page.getByRole("heading", { level: 2, name: "What we need from you" }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Provide VPN access for the support team"),
+    ).toBeVisible();
+    const document = page.getByRole("link", { name: /Statement of work/u });
+    await expect(document).toHaveAttribute("rel", "noopener noreferrer");
+    await expect(document).toHaveAttribute("target", "_blank");
+    // U-15: the entry shows its description; only customer-visible entries are listed.
+    await expect(page.getByText("Signed scope and fees")).toBeVisible();
+    await expect(page.getByTestId("portal-project-document")).toHaveCount(1);
+    await expect(page.getByText("Internal margin sheet")).toHaveCount(0);
+    await expect(page.getByText("INTERNAL NOTE")).toHaveCount(0);
+    await expectNoSeriousAxeViolations(page);
 
     // Keyboard: Back to the list from the page's own link.
     await page.getByRole("link", { name: "All projects" }).focus();

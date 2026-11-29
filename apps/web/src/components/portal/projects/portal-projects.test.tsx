@@ -219,6 +219,7 @@ function Details(
       portalUserId="customer-a"
       caseFilters={{}}
       onCaseFiltersChange={() => undefined}
+      onTabChange={() => undefined}
       {...props}
     />
   );
@@ -481,14 +482,171 @@ describe("PortalProjectDetails", () => {
     expect(
       screen.getByText("projects.detail.hours.remaining(hours=74.5)"),
     ).toBeInTheDocument();
-    expect(screen.getByText("Go live on the new portal")).toBeInTheDocument();
+    // The summary is reference text: collapsed until opened.
+    expect(screen.queryByText("Go live on the new portal")).toBeNull();
+    fireEvent.click(screen.getByTestId("portal-project-summary-toggle"));
+    expect(
+      await screen.findByText("Go live on the new portal"),
+    ).toBeInTheDocument();
     expect(screen.queryByText("projects.detail.summary.outOfScope")).toBeNull();
-    expect(screen.getByText("Provide VPN access")).toBeInTheDocument();
   });
+
+  it("keeps the summary collapsed by default", async () => {
+    getPortalProject.mockResolvedValue(detail());
+    wrap(<Details projectKey="CON" />);
+    const toggle = await screen.findByTestId("portal-project-summary-toggle");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Migration")).toBeNull();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(await screen.findByText("Migration")).toBeInTheDocument();
+  });
+
+  it("shows at most three upcoming milestones, earliest first, on Overview", async () => {
+    const planned = (id: string, name: string, date: string) => ({
+      id,
+      name,
+      date,
+      reachedAt: null,
+    });
+    getPortalProject.mockResolvedValue(
+      detail({
+        milestones: [
+          planned("m5", "Fifth", "2026-09-01T00:00:00.000Z"),
+          {
+            id: "m0",
+            name: "Done already",
+            date: "2026-01-10T00:00:00.000Z",
+            reachedAt: "2026-01-10T00:00:00.000Z",
+          },
+          planned("m3", "Third", "2026-07-01T00:00:00.000Z"),
+          planned("m1", "First", "2026-05-01T00:00:00.000Z"),
+          planned("m4", "Fourth", "2026-08-01T00:00:00.000Z"),
+          planned("m2", "Second", "2026-06-01T00:00:00.000Z"),
+        ],
+      }),
+    );
+    wrap(<Details projectKey="CON" />);
+    const heading = await screen.findByRole("heading", {
+      name: "projects.detail.overview.nextMilestones",
+    });
+    const items = within(
+      heading.closest("[data-slot=card]") as HTMLElement,
+    ).getAllByRole("listitem");
+    expect(items.map((item) => item.textContent)).toEqual([
+      expect.stringContaining("First"),
+      expect.stringContaining("Second"),
+      expect.stringContaining("Third"),
+    ]);
+  });
+
+  it("lists every milestone on the Milestones tab", async () => {
+    getPortalProject.mockResolvedValue(detail());
+    wrap(<Details projectKey="CON" tab="milestones" />);
+    expect(
+      await screen.findByRole("heading", {
+        name: "projects.detail.milestones.title",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Kick-off")).toBeInTheDocument();
+    expect(screen.getByText("Launch")).toBeInTheDocument();
+  });
+
+  it("renders the prerequisites under Documents", async () => {
+    getPortalProject.mockResolvedValue(detail());
+    wrap(<Details projectKey="CON" tab="documents" />);
+    expect(await screen.findByText("Provide VPN access")).toBeInTheDocument();
+    expect(screen.getByText("Statement of work")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", {
+        name: "projects.detail.prerequisites.title",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the prerequisites off Overview", async () => {
+    getPortalProject.mockResolvedValue(detail());
+    wrap(<Details projectKey="CON" />);
+    await screen.findByRole("region", { name: "projects.detail.figures" });
+    expect(screen.queryByText("Provide VPN access")).toBeNull();
+  });
+
+  it("lists recently updated requests on Overview", async () => {
+    getPortalProject.mockResolvedValue(detail());
+    wrap(<Details projectKey="CON" />);
+    expect(
+      await screen.findByText("Printer offline in Building 2"),
+    ).toBeInTheDocument();
+    expect(getPortalCases).toHaveBeenCalledWith({
+      scope: "all",
+      project: "CON",
+      limit: 5,
+    });
+    expect(screen.getByRole("link", { name: "cases.viewAll" })).toHaveAttribute(
+      "href",
+      "/projects/CON?tab=requests&scope=all",
+    );
+  });
+
+  it("flags requests and approvals waiting on the customer", async () => {
+    getPortalProject.mockResolvedValue(detail());
+    wrap(<Details projectKey="CON" />);
+    const strip = await screen.findByText("projects.detail.overview.attention");
+    const container = strip.closest("[data-slot=alert]") as HTMLElement;
+    expect(
+      within(container).getByRole("link", {
+        name: "cases.kpi.actionRequiredCases(cases=2)",
+      }),
+    ).toHaveAttribute(
+      "href",
+      "/requests?scope=all&status=need_more_info&project=CON",
+    );
+    expect(
+      within(container).getByRole("link", {
+        name: "cases.kpi.actionRequiredApprovals(approvals=1)",
+      }),
+    ).toHaveAttribute("href", "/approvals?project=CON");
+  });
+
+  it("shows only the tabs that have content and asks for another on a click", async () => {
+    getPortalProject.mockResolvedValue(
+      detail({ milestones: [], prerequisites: [], documents: [] }),
+    );
+    const onTabChange = vi.fn();
+    wrap(<Details projectKey="CON" onTabChange={onTabChange} />);
+    await screen.findByRole("heading", { level: 1, name: "Contoso rollout" });
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+      "projects.detail.tabs.overview",
+      "projects.detail.tabs.requests",
+    ]);
+    fireEvent.click(
+      screen.getByRole("tab", { name: "projects.detail.tabs.requests" }),
+    );
+    expect(onTabChange).toHaveBeenCalledWith("requests");
+  });
+
+  it.each(["milestones", "documents", "work"] as const)(
+    "falls back to Overview for the hidden %s tab in the URL",
+    async (tab) => {
+      getPortalProject.mockResolvedValue(
+        detail({ milestones: [], prerequisites: [], documents: [] }),
+      );
+      wrap(<Details projectKey="CON" tab={tab} />);
+      expect(
+        await screen.findByRole("region", { name: "projects.detail.figures" }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("tab", {
+          name: "projects.detail.tabs.overview",
+          selected: true,
+        }),
+      ).toBeInTheDocument();
+    },
+  );
 
   it("opens documents safely and never links a non-web URL", async () => {
     getPortalProject.mockResolvedValue(detail());
-    wrap(<Details projectKey="CON" />);
+    wrap(<Details projectKey="CON" tab="documents" />);
     const document = await screen.findByRole("link", {
       name: /Statement of work/u,
     });
@@ -591,12 +749,13 @@ describe("PortalProjectDetails", () => {
     ).toHaveAttribute("href", "/approvals?project=CON");
   });
 
-  it("lists this project's outstanding cases with My/All and a scoped View all (U-11)", async () => {
+  it("lists all of this project's requests with My/All and a scoped View all (U-11)", async () => {
     getPortalProject.mockResolvedValue(detail());
     const onCaseFiltersChange = vi.fn();
     wrap(
       <Details
         projectKey="CON"
+        tab="requests"
         caseFilters={{ scope: "all" }}
         onCaseFiltersChange={onCaseFiltersChange}
       />,
@@ -604,18 +763,61 @@ describe("PortalProjectDetails", () => {
     expect(
       await screen.findByText("Printer offline in Building 2"),
     ).toBeInTheDocument();
+    // Every status, not only the outstanding ones.
     expect(getPortalCases).toHaveBeenCalledWith({
       scope: "all",
-      status: "received,need_more_info,in_progress",
       project: "CON",
-      limit: 10,
+      limit: 25,
     });
     expect(screen.getByRole("link", { name: "cases.viewAll" })).toHaveAttribute(
       "href",
-      "/requests?scope=all&status=received%2Cneed_more_info%2Cin_progress&project=CON",
+      "/requests?scope=all&project=CON",
     );
     fireEvent.click(screen.getByRole("button", { name: "cases.scope.mine" }));
     expect(onCaseFiltersChange).toHaveBeenCalledWith({ scope: undefined });
+  });
+
+  it("narrows the Requests tab to the outstanding statuses with a chip and clears it", async () => {
+    getPortalProject.mockResolvedValue(detail());
+    const onCaseFiltersChange = vi.fn();
+    const { unmount } = wrap(
+      <Details
+        projectKey="CON"
+        tab="requests"
+        onCaseFiltersChange={onCaseFiltersChange}
+      />,
+    );
+    const chip = await screen.findByRole("button", {
+      name: "projects.detail.requests.outstanding",
+    });
+    expect(chip).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(chip);
+    expect(onCaseFiltersChange).toHaveBeenCalledWith({
+      status: "received,need_more_info,in_progress",
+    });
+    unmount();
+    wrap(
+      <Details
+        projectKey="CON"
+        tab="requests"
+        caseFilters={{ status: "received,need_more_info,in_progress" }}
+        onCaseFiltersChange={onCaseFiltersChange}
+      />,
+    );
+    await vi.waitFor(() =>
+      expect(getPortalCases).toHaveBeenCalledWith({
+        scope: "mine",
+        status: "received,need_more_info,in_progress",
+        project: "CON",
+        limit: 25,
+      }),
+    );
+    const pressed = await screen.findByRole("button", {
+      name: "projects.detail.requests.outstanding",
+    });
+    expect(pressed).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(pressed);
+    expect(onCaseFiltersChange).toHaveBeenLastCalledWith({ status: undefined });
   });
 
   it("has no serious or critical axe violations (G4)", async () => {

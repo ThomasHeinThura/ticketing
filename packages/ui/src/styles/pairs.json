@@ -9991,7 +9991,7 @@
 		"category": "body",
 		"minRatio": 4.5,
 		"themes": ["dark"],
-		"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx",
+		"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx",
 		"backdrop": "--color-card",
 		"foregroundClass": "text-destructive-foreground",
 		"backgroundClass": {
@@ -9999,7 +9999,7 @@
 		},
 		"surfaceContext": "imported-opaque-wrapper",
 		"occurrenceIds": [
-			"apps/web/src/components/portal/projects/portal-project-details.tsx::HoursCard::Section[0]/span[0]::text-destructive-foreground#0",
+			"apps/web/src/components/portal/projects/portal-project-overview.tsx::HoursCard::Section[0]/span[0]::text-destructive-foreground#0",
 			"apps/web/src/components/project/overview/contract-panel.tsx::ContractPanel::Panel[0]/div[0]/p[0]::text-destructive-foreground#0",
 			"apps/web/src/components/project/overview/contract-panel.tsx::ContractPanel::Panel[0]/div[1]/span[0]::text-destructive-foreground#0",
 			"apps/web/src/components/project/overview/milestones-panel.tsx::MilestonesPanel::Panel[0]/div[0]/p[0]::text-destructive-foreground#0",
@@ -10019,13 +10019,13 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/components/portal/projects/portal-project-details.tsx:HoursCard",
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:HoursCard",
 					"jsx:Section[0]/span[0]",
-					"Section->apps/web/src/components/portal/projects/portal-project-details.tsx:Section>bg-card"
+					"Section->apps/web/src/components/portal/projects/portal-project-overview.tsx:Section>bg-card"
 				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::HoursCard::Section[0]/span[0]::text-destructive-foreground#0",
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::HoursCard::Section[0]/span[0]::text-destructive-foreground#0",
 				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -10200,7 +10200,7 @@
 		"category": "body",
 		"minRatio": 4.5,
 		"themes": ["light"],
-		"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx",
+		"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx",
 		"backdrop": "--color-card",
 		"foregroundClass": "text-destructive-foreground",
 		"backgroundClass": {
@@ -10208,7 +10208,7 @@
 		},
 		"surfaceContext": "imported-opaque-wrapper",
 		"occurrenceIds": [
-			"apps/web/src/components/portal/projects/portal-project-details.tsx::HoursCard::Section[0]/span[0]::text-destructive-foreground#0",
+			"apps/web/src/components/portal/projects/portal-project-overview.tsx::HoursCard::Section[0]/span[0]::text-destructive-foreground#0",
 			"apps/web/src/components/project/overview/contract-panel.tsx::ContractPanel::Panel[0]/div[0]/p[0]::text-destructive-foreground#0",
 			"apps/web/src/components/project/overview/contract-panel.tsx::ContractPanel::Panel[0]/div[1]/span[0]::text-destructive-foreground#0",
 			"apps/web/src/components/project/overview/milestones-panel.tsx::MilestonesPanel::Panel[0]/div[0]/p[0]::text-destructive-foreground#0",
@@ -10228,13 +10228,13 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/components/portal/projects/portal-project-details.tsx:HoursCard",
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:HoursCard",
 					"jsx:Section[0]/span[0]",
-					"Section->apps/web/src/components/portal/projects/portal-project-details.tsx:Section>bg-card"
+					"Section->apps/web/src/components/portal/projects/portal-project-overview.tsx:Section>bg-card"
 				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::HoursCard::Section[0]/span[0]::text-destructive-foreground#0",
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::HoursCard::Section[0]/span[0]::text-destructive-foreground#0",
 				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -17230,6 +17230,20 @@
 				"backdropLayers": ["bg-background"],
 				"category": "body",
 				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-tabs.tsx:PortalProjectTabs",
+					"jsx:Tabs[0]/TabsList[0]/TabsTab[0]",
+					"component-slot:packages/ui/src/components/tabs.tsx:TabsList.children",
+					"apps/web/src/routes/portal/projects_.$projectKey.tsx:/projects_/$projectKey",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "packages/ui/src/components/tabs.tsx::TabsTab::TabsPrimitive.Tab[0]::data-active:text-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/tabs.tsx"
+			},
+			{
+				"backdropLayers": ["bg-background"],
+				"category": "body",
+				"chain": [
 					"apps/web/src/components/portal/projects/portal-projects-list.tsx:PortalProjectsList",
 					"jsx:PageContainer[0]/div[0]/Tabs[0]/TabsList[0]/TabsTrigger[0]",
 					"component-slot:packages/ui/src/components/tabs.tsx:TabsList.children",
@@ -17946,6 +17960,20 @@
 					"apps/web/src/routes/agent/_layout/_authenticated/god-mode.tsx:/_layout/_authenticated/god-mode",
 					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
 					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "packages/ui/src/components/tabs.tsx::TabsTab::TabsPrimitive.Tab[0]::data-active:text-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/tabs.tsx"
+			},
+			{
+				"backdropLayers": ["bg-background"],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-tabs.tsx:PortalProjectTabs",
+					"jsx:Tabs[0]/TabsList[0]/TabsTab[0]",
+					"component-slot:packages/ui/src/components/tabs.tsx:TabsList.children",
+					"apps/web/src/routes/portal/projects_.$projectKey.tsx:/projects_/$projectKey",
 					"apps/web/src/index.css:body>@apply bg-background"
 				],
 				"id": "packages/ui/src/components/tabs.tsx::TabsTab::TabsPrimitive.Tab[0]::data-active:text-foreground#0",
@@ -28310,6 +28338,20 @@
 				"backdropLayers": ["bg-background"],
 				"category": "body",
 				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-tabs.tsx:PortalProjectTabs",
+					"jsx:Tabs[0]/TabsList[0]/TabsTab[0]",
+					"component-slot:packages/ui/src/components/tabs.tsx:TabsList.children",
+					"apps/web/src/routes/portal/projects_.$projectKey.tsx:/projects_/$projectKey",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "packages/ui/src/components/tabs.tsx::TabsTab::TabsPrimitive.Tab[0]::data-active:text-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/tabs.tsx"
+			},
+			{
+				"backdropLayers": ["bg-background"],
+				"category": "body",
+				"chain": [
 					"apps/web/src/components/portal/projects/portal-projects-list.tsx:PortalProjectsList",
 					"jsx:PageContainer[0]/div[0]/Tabs[0]/TabsList[0]/TabsTrigger[0]",
 					"component-slot:packages/ui/src/components/tabs.tsx:TabsList.children",
@@ -29057,6 +29099,20 @@
 					"apps/web/src/routes/agent/_layout/_authenticated/god-mode.tsx:/_layout/_authenticated/god-mode",
 					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
 					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "packages/ui/src/components/tabs.tsx::TabsTab::TabsPrimitive.Tab[0]::data-active:text-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/tabs.tsx"
+			},
+			{
+				"backdropLayers": ["bg-background"],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-tabs.tsx:PortalProjectTabs",
+					"jsx:Tabs[0]/TabsList[0]/TabsTab[0]",
+					"component-slot:packages/ui/src/components/tabs.tsx:TabsList.children",
+					"apps/web/src/routes/portal/projects_.$projectKey.tsx:/projects_/$projectKey",
 					"apps/web/src/index.css:body>@apply bg-background"
 				],
 				"id": "packages/ui/src/components/tabs.tsx::TabsTab::TabsPrimitive.Tab[0]::data-active:text-foreground#0",
@@ -33934,6 +33990,19 @@
 				"chain": [
 					"packages/ui/src/components/tabs.tsx:TabsList",
 					"jsx:TabsPrimitive.List[0]>*:data-[slot=tabs-tab]:hover:bg-accent",
+					"apps/web/src/routes/portal/projects_.$projectKey.tsx:/projects_/$projectKey",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "packages/ui/src/components/tabs.tsx::TabsList::TabsPrimitive.List[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/tabs.tsx"
+			},
+			{
+				"backdropLayers": ["bg-background"],
+				"category": "body",
+				"chain": [
+					"packages/ui/src/components/tabs.tsx:TabsList",
+					"jsx:TabsPrimitive.List[0]>*:data-[slot=tabs-tab]:hover:bg-accent",
 					"apps/web/src/routes/portal/projects.tsx:/projects",
 					"apps/web/src/index.css:body>@apply bg-background"
 				],
@@ -33966,6 +34035,20 @@
 					"apps/web/src/routes/agent/_layout/_authenticated/god-mode.tsx:/_layout/_authenticated/god-mode",
 					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
 					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "packages/ui/src/components/tabs.tsx::TabsTab::TabsPrimitive.Tab[0]::hover:text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/tabs.tsx"
+			},
+			{
+				"backdropLayers": ["bg-background"],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-tabs.tsx:PortalProjectTabs",
+					"jsx:Tabs[0]/TabsList[0]/TabsTab[0]",
+					"component-slot:packages/ui/src/components/tabs.tsx:TabsList.children",
+					"apps/web/src/routes/portal/projects_.$projectKey.tsx:/projects_/$projectKey",
 					"apps/web/src/index.css:body>@apply bg-background"
 				],
 				"id": "packages/ui/src/components/tabs.tsx::TabsTab::TabsPrimitive.Tab[0]::hover:text-muted-foreground#0",
@@ -34892,6 +34975,19 @@
 				"chain": [
 					"packages/ui/src/components/tabs.tsx:TabsList",
 					"jsx:TabsPrimitive.List[0]>*:data-[slot=tabs-tab]:hover:bg-accent",
+					"apps/web/src/routes/portal/projects_.$projectKey.tsx:/projects_/$projectKey",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "packages/ui/src/components/tabs.tsx::TabsList::TabsPrimitive.List[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/tabs.tsx"
+			},
+			{
+				"backdropLayers": ["bg-background"],
+				"category": "body",
+				"chain": [
+					"packages/ui/src/components/tabs.tsx:TabsList",
+					"jsx:TabsPrimitive.List[0]>*:data-[slot=tabs-tab]:hover:bg-accent",
 					"apps/web/src/routes/portal/projects.tsx:/projects",
 					"apps/web/src/index.css:body>@apply bg-background"
 				],
@@ -34924,6 +35020,20 @@
 					"apps/web/src/routes/agent/_layout/_authenticated/god-mode.tsx:/_layout/_authenticated/god-mode",
 					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
 					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "packages/ui/src/components/tabs.tsx::TabsTab::TabsPrimitive.Tab[0]::hover:text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/tabs.tsx"
+			},
+			{
+				"backdropLayers": ["bg-background"],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-tabs.tsx:PortalProjectTabs",
+					"jsx:Tabs[0]/TabsList[0]/TabsTab[0]",
+					"component-slot:packages/ui/src/components/tabs.tsx:TabsList.children",
+					"apps/web/src/routes/portal/projects_.$projectKey.tsx:/projects_/$projectKey",
 					"apps/web/src/index.css:body>@apply bg-background"
 				],
 				"id": "packages/ui/src/components/tabs.tsx::TabsTab::TabsPrimitive.Tab[0]::hover:text-muted-foreground#0",
@@ -38439,9 +38549,10 @@
 			"apps/web/src/components/portal/portal-kpi-card.tsx::PortalKpiCard::Card[0]/span[1]/span[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/portal-kpi-card.tsx::PortalKpiCard::Card[0]/span[1]/span[0]::text-muted-foreground#1",
 			"apps/web/src/components/portal/portal-notification-inbox.tsx::PortalNotificationInbox::PageContainer[0]/section[0]/header[0]/div[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/components/portal/projects/portal-project-details.tsx::InformationCard::span[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/projects/portal-project-details.tsx::PortalProjectDetails::PageContainer[0]/header[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/projects/portal-project-details.tsx::PortalProjectDetails::PageContainer[0]/section[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/portal/projects/portal-project-overview.tsx::InformationCard::span[0]::text-muted-foreground#0",
+			"apps/web/src/components/portal/projects/portal-project-overview.tsx::Muted::p[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/projects/portal-projects-list.tsx::PortalProjectsList::PageContainer[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[2]::text-muted-foreground#0",
 			"apps/web/src/components/portal/projects/portal-projects-list.tsx::PortalProjectsList::PageContainer[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[4]/span[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/projects/portal-projects-list.tsx::PortalProjectsList::PageContainer[0]/header[0]/p[0]::text-muted-foreground#0",
@@ -42173,17 +42284,6 @@
 					"apps/web/src/routes/portal/projects_.$projectKey.tsx:/projects_/$projectKey",
 					"apps/web/src/index.css:body>@apply bg-background"
 				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::InformationCard::span[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/routes/portal/projects_.$projectKey.tsx:/projects_/$projectKey",
-					"apps/web/src/index.css:body>@apply bg-background"
-				],
 				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::PortalProjectDetails::PageContainer[0]/header[0]/div[0]/p[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
@@ -42198,6 +42298,28 @@
 				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::PortalProjectDetails::PageContainer[0]/section[0]/p[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/portal/projects_.$projectKey.tsx:/projects_/$projectKey",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::InformationCard::span[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/portal/projects_.$projectKey.tsx:/projects_/$projectKey",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::Muted::p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -51978,9 +52100,10 @@
 			"apps/web/src/components/portal/portal-kpi-card.tsx::PortalKpiCard::Card[0]/span[1]/span[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/portal-kpi-card.tsx::PortalKpiCard::Card[0]/span[1]/span[0]::text-muted-foreground#1",
 			"apps/web/src/components/portal/portal-notification-inbox.tsx::PortalNotificationInbox::PageContainer[0]/section[0]/header[0]/div[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/components/portal/projects/portal-project-details.tsx::InformationCard::span[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/projects/portal-project-details.tsx::PortalProjectDetails::PageContainer[0]/header[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/projects/portal-project-details.tsx::PortalProjectDetails::PageContainer[0]/section[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/portal/projects/portal-project-overview.tsx::InformationCard::span[0]::text-muted-foreground#0",
+			"apps/web/src/components/portal/projects/portal-project-overview.tsx::Muted::p[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/projects/portal-projects-list.tsx::PortalProjectsList::PageContainer[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[2]::text-muted-foreground#0",
 			"apps/web/src/components/portal/projects/portal-projects-list.tsx::PortalProjectsList::PageContainer[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[4]/span[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/projects/portal-projects-list.tsx::PortalProjectsList::PageContainer[0]/header[0]/p[0]::text-muted-foreground#0",
@@ -55713,17 +55836,6 @@
 					"apps/web/src/routes/portal/projects_.$projectKey.tsx:/projects_/$projectKey",
 					"apps/web/src/index.css:body>@apply bg-background"
 				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::InformationCard::span[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/routes/portal/projects_.$projectKey.tsx:/projects_/$projectKey",
-					"apps/web/src/index.css:body>@apply bg-background"
-				],
 				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::PortalProjectDetails::PageContainer[0]/header[0]/div[0]/p[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
@@ -55738,6 +55850,28 @@
 				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::PortalProjectDetails::PageContainer[0]/section[0]/p[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/portal/projects_.$projectKey.tsx:/projects_/$projectKey",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::InformationCard::span[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/portal/projects_.$projectKey.tsx:/projects_/$projectKey",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::Muted::p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -66291,19 +66425,20 @@
 			"apps/web/src/components/portal/announcements/portal-announcement-detail.tsx::PortalAnnouncementDetail::PageContainer[0]/Card[0]/CardContent[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/cases/portal-case-table.tsx::PortalCaseSeverity::span[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/portal-notification-inbox.tsx::PortalNotificationRow::li[0]/div[0]/span[1]::text-muted-foreground#0",
-			"apps/web/src/components/portal/projects/portal-project-details.tsx::ContactsCard::Section[0]/ul[0]/li[0]/span[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/projects/portal-project-details.tsx::DocumentsCard::Section[0]/ul[0]/li[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/components/portal/projects/portal-project-details.tsx::Fact::div[0]/dt[0]::text-muted-foreground#0",
-			"apps/web/src/components/portal/projects/portal-project-details.tsx::HoursCard::Section[0]/div[0]/span[1]::text-muted-foreground#0",
-			"apps/web/src/components/portal/projects/portal-project-details.tsx::HoursCard::Section[0]/span[0]::text-muted-foreground#0",
-			"apps/web/src/components/portal/projects/portal-project-details.tsx::InformationCard::Section[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/components/portal/projects/portal-project-details.tsx::MilestonesCard::Section[0]/ol[0]/li[0]/Icon[0]::text-muted-foreground#0",
-			"apps/web/src/components/portal/projects/portal-project-details.tsx::MilestonesCard::Section[0]/ol[0]/li[0]/span[0]/span[1]::text-muted-foreground#0",
-			"apps/web/src/components/portal/projects/portal-project-details.tsx::Muted::p[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/projects/portal-project-details.tsx::PrerequisitesCard::Section[0]/ul[0]/li[0]/span[0]/span[1]::text-muted-foreground#0",
-			"apps/web/src/components/portal/projects/portal-project-details.tsx::SubscriptionCard::Section[0]/div[0]/div[0]/span[0]::text-muted-foreground#0",
-			"apps/web/src/components/portal/projects/portal-project-details.tsx::SubscriptionCard::Section[0]/div[0]/div[1]/span[0]::text-muted-foreground#0",
-			"apps/web/src/components/portal/projects/portal-project-details.tsx::SummaryCard::Section[0]/dl[0]/div[0]/dd[0]::text-muted-foreground#0",
+			"apps/web/src/components/portal/projects/portal-project-overview.tsx::ContactsCard::Section[0]/ul[0]/li[0]/span[0]::text-muted-foreground#0",
+			"apps/web/src/components/portal/projects/portal-project-overview.tsx::Fact::div[0]/dt[0]::text-muted-foreground#0",
+			"apps/web/src/components/portal/projects/portal-project-overview.tsx::HoursCard::Section[0]/div[0]/span[1]::text-muted-foreground#0",
+			"apps/web/src/components/portal/projects/portal-project-overview.tsx::HoursCard::Section[0]/span[0]::text-muted-foreground#0",
+			"apps/web/src/components/portal/projects/portal-project-overview.tsx::InformationCard::Section[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/portal/projects/portal-project-overview.tsx::MilestonesCard::Section[0]/ol[0]/li[0]/Icon[0]::text-muted-foreground#0",
+			"apps/web/src/components/portal/projects/portal-project-overview.tsx::MilestonesCard::Section[0]/ol[0]/li[0]/span[0]/span[1]::text-muted-foreground#0",
+			"apps/web/src/components/portal/projects/portal-project-overview.tsx::Muted::p[0]::text-muted-foreground#0",
+			"apps/web/src/components/portal/projects/portal-project-overview.tsx::SubscriptionCard::Section[0]/div[0]/div[0]/span[0]::text-muted-foreground#0",
+			"apps/web/src/components/portal/projects/portal-project-overview.tsx::SubscriptionCard::Section[0]/div[0]/div[1]/span[0]::text-muted-foreground#0",
+			"apps/web/src/components/portal/projects/portal-project-overview.tsx::SummaryCard::Collapsible[0]/Card[0]/CollapsiblePanel[0]/div[0]/dl[0]/div[0]/dd[0]::text-muted-foreground#0",
+			"apps/web/src/components/portal/projects/portal-project-overview.tsx::SummaryCard::Collapsible[0]/Card[0]/CollapsibleTrigger[0]/ChevronDown[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/projects/portal-projects-cards.tsx::ProjectCard::Card[0]/CardPanel[0]/dl[0]/div[0]/dd[0]/span[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/projects/portal-projects-cards.tsx::ProjectCard::Card[0]/CardPanel[0]/dl[0]/div[0]/dt[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/projects/portal-projects-cards.tsx::ProjectCard::Card[0]/CardPanel[0]/dl[0]/div[1]/dt[0]::text-muted-foreground#0",
@@ -68320,21 +68455,9 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/components/portal/projects/portal-project-details.tsx:ContactsCard",
-					"jsx:Section[0]/ul[0]/li[0]/span[0]",
-					"Section->apps/web/src/components/portal/projects/portal-project-details.tsx:Section>bg-card"
-				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::ContactsCard::Section[0]/ul[0]/li[0]/span[0]::text-muted-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
 					"apps/web/src/components/portal/projects/portal-project-details.tsx:DocumentsCard",
 					"jsx:Section[0]/ul[0]/li[0]/p[0]",
-					"Section->apps/web/src/components/portal/projects/portal-project-details.tsx:Section>bg-card"
+					"Section->apps/web/src/components/portal/projects/portal-project-overview.tsx:Section>bg-card"
 				],
 				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::DocumentsCard::Section[0]/ul[0]/li[0]/p[0]::text-muted-foreground#0",
 				"surfaceContext": "imported-opaque-wrapper",
@@ -68344,157 +68467,9 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/components/portal/projects/portal-project-details.tsx:InformationCard",
-					"Card->packages/ui/src/components/card.tsx:Card"
-				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::Fact::div[0]/dt[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/portal/projects/portal-project-details.tsx:HoursCard",
-					"jsx:Section[0]/div[0]/span[1]",
-					"Section->apps/web/src/components/portal/projects/portal-project-details.tsx:Section>bg-card"
-				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::HoursCard::Section[0]/div[0]/span[1]::text-muted-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/portal/projects/portal-project-details.tsx:HoursCard",
-					"jsx:Section[0]/span[0]",
-					"Section->apps/web/src/components/portal/projects/portal-project-details.tsx:Section>bg-card"
-				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::HoursCard::Section[0]/span[0]::text-muted-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/portal/projects/portal-project-details.tsx:InformationCard",
-					"jsx:Section[0]/p[0]",
-					"Section->apps/web/src/components/portal/projects/portal-project-details.tsx:Section>bg-card"
-				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::InformationCard::Section[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/portal/projects/portal-project-details.tsx:MilestonesCard",
-					"jsx:Section[0]/ol[0]/li[0]/Icon[0]",
-					"Section->apps/web/src/components/portal/projects/portal-project-details.tsx:Section>bg-card"
-				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::MilestonesCard::Section[0]/ol[0]/li[0]/Icon[0]::text-muted-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/portal/projects/portal-project-details.tsx:MilestonesCard",
-					"jsx:Section[0]/ol[0]/li[0]/span[0]/span[1]",
-					"Section->apps/web/src/components/portal/projects/portal-project-details.tsx:Section>bg-card"
-				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::MilestonesCard::Section[0]/ol[0]/li[0]/span[0]/span[1]::text-muted-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/portal/projects/portal-project-details.tsx:ContactsCard",
-					"Card->packages/ui/src/components/card.tsx:Card"
-				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::Muted::p[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/portal/projects/portal-project-details.tsx:DocumentsCard",
-					"Card->packages/ui/src/components/card.tsx:Card"
-				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::Muted::p[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/portal/projects/portal-project-details.tsx:HoursCard",
-					"Card->packages/ui/src/components/card.tsx:Card"
-				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::Muted::p[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/portal/projects/portal-project-details.tsx:MilestonesCard",
-					"Card->packages/ui/src/components/card.tsx:Card"
-				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::Muted::p[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/portal/projects/portal-project-details.tsx:PrerequisitesCard",
-					"Card->packages/ui/src/components/card.tsx:Card"
-				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::Muted::p[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/portal/projects/portal-project-details.tsx:SubscriptionCard",
-					"Card->packages/ui/src/components/card.tsx:Card"
-				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::Muted::p[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/portal/projects/portal-project-details.tsx:SummaryCard",
-					"Card->packages/ui/src/components/card.tsx:Card"
-				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::Muted::p[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
 					"apps/web/src/components/portal/projects/portal-project-details.tsx:PrerequisitesCard",
 					"jsx:Section[0]/ul[0]/li[0]/span[0]/span[1]",
-					"Section->apps/web/src/components/portal/projects/portal-project-details.tsx:Section>bg-card"
+					"Section->apps/web/src/components/portal/projects/portal-project-overview.tsx:Section>bg-card"
 				],
 				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::PrerequisitesCard::Section[0]/ul[0]/li[0]/span[0]/span[1]::text-muted-foreground#0",
 				"surfaceContext": "imported-opaque-wrapper",
@@ -68504,37 +68479,209 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/components/portal/projects/portal-project-details.tsx:SubscriptionCard",
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:ContactsCard",
+					"jsx:Section[0]/ul[0]/li[0]/span[0]",
+					"Section->apps/web/src/components/portal/projects/portal-project-overview.tsx:Section>bg-card"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::ContactsCard::Section[0]/ul[0]/li[0]/span[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:InformationCard",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::Fact::div[0]/dt[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:HoursCard",
+					"jsx:Section[0]/div[0]/span[1]",
+					"Section->apps/web/src/components/portal/projects/portal-project-overview.tsx:Section>bg-card"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::HoursCard::Section[0]/div[0]/span[1]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:HoursCard",
+					"jsx:Section[0]/span[0]",
+					"Section->apps/web/src/components/portal/projects/portal-project-overview.tsx:Section>bg-card"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::HoursCard::Section[0]/span[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:InformationCard",
+					"jsx:Section[0]/p[0]",
+					"Section->apps/web/src/components/portal/projects/portal-project-overview.tsx:Section>bg-card"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::InformationCard::Section[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:MilestonesCard",
+					"jsx:Section[0]/ol[0]/li[0]/Icon[0]",
+					"Section->apps/web/src/components/portal/projects/portal-project-overview.tsx:Section>bg-card"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::MilestonesCard::Section[0]/ol[0]/li[0]/Icon[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:MilestonesCard",
+					"jsx:Section[0]/ol[0]/li[0]/span[0]/span[1]",
+					"Section->apps/web/src/components/portal/projects/portal-project-overview.tsx:Section>bg-card"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::MilestonesCard::Section[0]/ol[0]/li[0]/span[0]/span[1]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-details.tsx:DocumentsCard",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::Muted::p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-details.tsx:PrerequisitesCard",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::Muted::p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:ContactsCard",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::Muted::p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:HoursCard",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::Muted::p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:MilestonesCard",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::Muted::p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:SubscriptionCard",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::Muted::p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:SummaryCard",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::Muted::p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:SubscriptionCard",
 					"jsx:Section[0]/div[0]/div[0]/span[0]",
-					"Section->apps/web/src/components/portal/projects/portal-project-details.tsx:Section>bg-card"
+					"Section->apps/web/src/components/portal/projects/portal-project-overview.tsx:Section>bg-card"
 				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::SubscriptionCard::Section[0]/div[0]/div[0]/span[0]::text-muted-foreground#0",
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::SubscriptionCard::Section[0]/div[0]/div[0]/span[0]::text-muted-foreground#0",
 				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
 			},
 			{
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/components/portal/projects/portal-project-details.tsx:SubscriptionCard",
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:SubscriptionCard",
 					"jsx:Section[0]/div[0]/div[1]/span[0]",
-					"Section->apps/web/src/components/portal/projects/portal-project-details.tsx:Section>bg-card"
+					"Section->apps/web/src/components/portal/projects/portal-project-overview.tsx:Section>bg-card"
 				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::SubscriptionCard::Section[0]/div[0]/div[1]/span[0]::text-muted-foreground#0",
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::SubscriptionCard::Section[0]/div[0]/div[1]/span[0]::text-muted-foreground#0",
 				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
 			},
 			{
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/components/portal/projects/portal-project-details.tsx:SummaryCard",
-					"jsx:Section[0]/dl[0]/div[0]/dd[0]",
-					"Section->apps/web/src/components/portal/projects/portal-project-details.tsx:Section>bg-card"
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:SummaryCard",
+					"jsx:Collapsible[0]/Card[0]/CollapsiblePanel[0]/div[0]/dl[0]/div[0]/dd[0]",
+					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
 				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::SummaryCard::Section[0]/dl[0]/div[0]/dd[0]::text-muted-foreground#0",
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::SummaryCard::Collapsible[0]/Card[0]/CollapsiblePanel[0]/div[0]/dl[0]/div[0]/dd[0]::text-muted-foreground#0",
 				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "non-text",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:SummaryCard",
+					"jsx:Collapsible[0]/Card[0]/CollapsibleTrigger[0]/ChevronDown[0]",
+					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::SummaryCard::Collapsible[0]/Card[0]/CollapsibleTrigger[0]/ChevronDown[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -72426,19 +72573,20 @@
 			"apps/web/src/components/portal/announcements/portal-announcement-detail.tsx::PortalAnnouncementDetail::PageContainer[0]/Card[0]/CardContent[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/cases/portal-case-table.tsx::PortalCaseSeverity::span[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/portal-notification-inbox.tsx::PortalNotificationRow::li[0]/div[0]/span[1]::text-muted-foreground#0",
-			"apps/web/src/components/portal/projects/portal-project-details.tsx::ContactsCard::Section[0]/ul[0]/li[0]/span[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/projects/portal-project-details.tsx::DocumentsCard::Section[0]/ul[0]/li[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/components/portal/projects/portal-project-details.tsx::Fact::div[0]/dt[0]::text-muted-foreground#0",
-			"apps/web/src/components/portal/projects/portal-project-details.tsx::HoursCard::Section[0]/div[0]/span[1]::text-muted-foreground#0",
-			"apps/web/src/components/portal/projects/portal-project-details.tsx::HoursCard::Section[0]/span[0]::text-muted-foreground#0",
-			"apps/web/src/components/portal/projects/portal-project-details.tsx::InformationCard::Section[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/components/portal/projects/portal-project-details.tsx::MilestonesCard::Section[0]/ol[0]/li[0]/Icon[0]::text-muted-foreground#0",
-			"apps/web/src/components/portal/projects/portal-project-details.tsx::MilestonesCard::Section[0]/ol[0]/li[0]/span[0]/span[1]::text-muted-foreground#0",
-			"apps/web/src/components/portal/projects/portal-project-details.tsx::Muted::p[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/projects/portal-project-details.tsx::PrerequisitesCard::Section[0]/ul[0]/li[0]/span[0]/span[1]::text-muted-foreground#0",
-			"apps/web/src/components/portal/projects/portal-project-details.tsx::SubscriptionCard::Section[0]/div[0]/div[0]/span[0]::text-muted-foreground#0",
-			"apps/web/src/components/portal/projects/portal-project-details.tsx::SubscriptionCard::Section[0]/div[0]/div[1]/span[0]::text-muted-foreground#0",
-			"apps/web/src/components/portal/projects/portal-project-details.tsx::SummaryCard::Section[0]/dl[0]/div[0]/dd[0]::text-muted-foreground#0",
+			"apps/web/src/components/portal/projects/portal-project-overview.tsx::ContactsCard::Section[0]/ul[0]/li[0]/span[0]::text-muted-foreground#0",
+			"apps/web/src/components/portal/projects/portal-project-overview.tsx::Fact::div[0]/dt[0]::text-muted-foreground#0",
+			"apps/web/src/components/portal/projects/portal-project-overview.tsx::HoursCard::Section[0]/div[0]/span[1]::text-muted-foreground#0",
+			"apps/web/src/components/portal/projects/portal-project-overview.tsx::HoursCard::Section[0]/span[0]::text-muted-foreground#0",
+			"apps/web/src/components/portal/projects/portal-project-overview.tsx::InformationCard::Section[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/portal/projects/portal-project-overview.tsx::MilestonesCard::Section[0]/ol[0]/li[0]/Icon[0]::text-muted-foreground#0",
+			"apps/web/src/components/portal/projects/portal-project-overview.tsx::MilestonesCard::Section[0]/ol[0]/li[0]/span[0]/span[1]::text-muted-foreground#0",
+			"apps/web/src/components/portal/projects/portal-project-overview.tsx::Muted::p[0]::text-muted-foreground#0",
+			"apps/web/src/components/portal/projects/portal-project-overview.tsx::SubscriptionCard::Section[0]/div[0]/div[0]/span[0]::text-muted-foreground#0",
+			"apps/web/src/components/portal/projects/portal-project-overview.tsx::SubscriptionCard::Section[0]/div[0]/div[1]/span[0]::text-muted-foreground#0",
+			"apps/web/src/components/portal/projects/portal-project-overview.tsx::SummaryCard::Collapsible[0]/Card[0]/CollapsiblePanel[0]/div[0]/dl[0]/div[0]/dd[0]::text-muted-foreground#0",
+			"apps/web/src/components/portal/projects/portal-project-overview.tsx::SummaryCard::Collapsible[0]/Card[0]/CollapsibleTrigger[0]/ChevronDown[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/projects/portal-projects-cards.tsx::ProjectCard::Card[0]/CardPanel[0]/dl[0]/div[0]/dd[0]/span[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/projects/portal-projects-cards.tsx::ProjectCard::Card[0]/CardPanel[0]/dl[0]/div[0]/dt[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/projects/portal-projects-cards.tsx::ProjectCard::Card[0]/CardPanel[0]/dl[0]/div[1]/dt[0]::text-muted-foreground#0",
@@ -74455,21 +74603,9 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/components/portal/projects/portal-project-details.tsx:ContactsCard",
-					"jsx:Section[0]/ul[0]/li[0]/span[0]",
-					"Section->apps/web/src/components/portal/projects/portal-project-details.tsx:Section>bg-card"
-				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::ContactsCard::Section[0]/ul[0]/li[0]/span[0]::text-muted-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
 					"apps/web/src/components/portal/projects/portal-project-details.tsx:DocumentsCard",
 					"jsx:Section[0]/ul[0]/li[0]/p[0]",
-					"Section->apps/web/src/components/portal/projects/portal-project-details.tsx:Section>bg-card"
+					"Section->apps/web/src/components/portal/projects/portal-project-overview.tsx:Section>bg-card"
 				],
 				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::DocumentsCard::Section[0]/ul[0]/li[0]/p[0]::text-muted-foreground#0",
 				"surfaceContext": "imported-opaque-wrapper",
@@ -74479,157 +74615,9 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/components/portal/projects/portal-project-details.tsx:InformationCard",
-					"Card->packages/ui/src/components/card.tsx:Card"
-				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::Fact::div[0]/dt[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/portal/projects/portal-project-details.tsx:HoursCard",
-					"jsx:Section[0]/div[0]/span[1]",
-					"Section->apps/web/src/components/portal/projects/portal-project-details.tsx:Section>bg-card"
-				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::HoursCard::Section[0]/div[0]/span[1]::text-muted-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/portal/projects/portal-project-details.tsx:HoursCard",
-					"jsx:Section[0]/span[0]",
-					"Section->apps/web/src/components/portal/projects/portal-project-details.tsx:Section>bg-card"
-				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::HoursCard::Section[0]/span[0]::text-muted-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/portal/projects/portal-project-details.tsx:InformationCard",
-					"jsx:Section[0]/p[0]",
-					"Section->apps/web/src/components/portal/projects/portal-project-details.tsx:Section>bg-card"
-				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::InformationCard::Section[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/portal/projects/portal-project-details.tsx:MilestonesCard",
-					"jsx:Section[0]/ol[0]/li[0]/Icon[0]",
-					"Section->apps/web/src/components/portal/projects/portal-project-details.tsx:Section>bg-card"
-				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::MilestonesCard::Section[0]/ol[0]/li[0]/Icon[0]::text-muted-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/portal/projects/portal-project-details.tsx:MilestonesCard",
-					"jsx:Section[0]/ol[0]/li[0]/span[0]/span[1]",
-					"Section->apps/web/src/components/portal/projects/portal-project-details.tsx:Section>bg-card"
-				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::MilestonesCard::Section[0]/ol[0]/li[0]/span[0]/span[1]::text-muted-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/portal/projects/portal-project-details.tsx:ContactsCard",
-					"Card->packages/ui/src/components/card.tsx:Card"
-				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::Muted::p[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/portal/projects/portal-project-details.tsx:DocumentsCard",
-					"Card->packages/ui/src/components/card.tsx:Card"
-				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::Muted::p[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/portal/projects/portal-project-details.tsx:HoursCard",
-					"Card->packages/ui/src/components/card.tsx:Card"
-				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::Muted::p[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/portal/projects/portal-project-details.tsx:MilestonesCard",
-					"Card->packages/ui/src/components/card.tsx:Card"
-				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::Muted::p[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/portal/projects/portal-project-details.tsx:PrerequisitesCard",
-					"Card->packages/ui/src/components/card.tsx:Card"
-				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::Muted::p[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/portal/projects/portal-project-details.tsx:SubscriptionCard",
-					"Card->packages/ui/src/components/card.tsx:Card"
-				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::Muted::p[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/portal/projects/portal-project-details.tsx:SummaryCard",
-					"Card->packages/ui/src/components/card.tsx:Card"
-				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::Muted::p[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
 					"apps/web/src/components/portal/projects/portal-project-details.tsx:PrerequisitesCard",
 					"jsx:Section[0]/ul[0]/li[0]/span[0]/span[1]",
-					"Section->apps/web/src/components/portal/projects/portal-project-details.tsx:Section>bg-card"
+					"Section->apps/web/src/components/portal/projects/portal-project-overview.tsx:Section>bg-card"
 				],
 				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::PrerequisitesCard::Section[0]/ul[0]/li[0]/span[0]/span[1]::text-muted-foreground#0",
 				"surfaceContext": "imported-opaque-wrapper",
@@ -74639,37 +74627,209 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/components/portal/projects/portal-project-details.tsx:SubscriptionCard",
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:ContactsCard",
+					"jsx:Section[0]/ul[0]/li[0]/span[0]",
+					"Section->apps/web/src/components/portal/projects/portal-project-overview.tsx:Section>bg-card"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::ContactsCard::Section[0]/ul[0]/li[0]/span[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:InformationCard",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::Fact::div[0]/dt[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:HoursCard",
+					"jsx:Section[0]/div[0]/span[1]",
+					"Section->apps/web/src/components/portal/projects/portal-project-overview.tsx:Section>bg-card"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::HoursCard::Section[0]/div[0]/span[1]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:HoursCard",
+					"jsx:Section[0]/span[0]",
+					"Section->apps/web/src/components/portal/projects/portal-project-overview.tsx:Section>bg-card"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::HoursCard::Section[0]/span[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:InformationCard",
+					"jsx:Section[0]/p[0]",
+					"Section->apps/web/src/components/portal/projects/portal-project-overview.tsx:Section>bg-card"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::InformationCard::Section[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:MilestonesCard",
+					"jsx:Section[0]/ol[0]/li[0]/Icon[0]",
+					"Section->apps/web/src/components/portal/projects/portal-project-overview.tsx:Section>bg-card"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::MilestonesCard::Section[0]/ol[0]/li[0]/Icon[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:MilestonesCard",
+					"jsx:Section[0]/ol[0]/li[0]/span[0]/span[1]",
+					"Section->apps/web/src/components/portal/projects/portal-project-overview.tsx:Section>bg-card"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::MilestonesCard::Section[0]/ol[0]/li[0]/span[0]/span[1]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-details.tsx:DocumentsCard",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::Muted::p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-details.tsx:PrerequisitesCard",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::Muted::p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:ContactsCard",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::Muted::p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:HoursCard",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::Muted::p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:MilestonesCard",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::Muted::p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:SubscriptionCard",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::Muted::p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:SummaryCard",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::Muted::p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:SubscriptionCard",
 					"jsx:Section[0]/div[0]/div[0]/span[0]",
-					"Section->apps/web/src/components/portal/projects/portal-project-details.tsx:Section>bg-card"
+					"Section->apps/web/src/components/portal/projects/portal-project-overview.tsx:Section>bg-card"
 				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::SubscriptionCard::Section[0]/div[0]/div[0]/span[0]::text-muted-foreground#0",
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::SubscriptionCard::Section[0]/div[0]/div[0]/span[0]::text-muted-foreground#0",
 				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
 			},
 			{
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/components/portal/projects/portal-project-details.tsx:SubscriptionCard",
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:SubscriptionCard",
 					"jsx:Section[0]/div[0]/div[1]/span[0]",
-					"Section->apps/web/src/components/portal/projects/portal-project-details.tsx:Section>bg-card"
+					"Section->apps/web/src/components/portal/projects/portal-project-overview.tsx:Section>bg-card"
 				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::SubscriptionCard::Section[0]/div[0]/div[1]/span[0]::text-muted-foreground#0",
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::SubscriptionCard::Section[0]/div[0]/div[1]/span[0]::text-muted-foreground#0",
 				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
 			},
 			{
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/components/portal/projects/portal-project-details.tsx:SummaryCard",
-					"jsx:Section[0]/dl[0]/div[0]/dd[0]",
-					"Section->apps/web/src/components/portal/projects/portal-project-details.tsx:Section>bg-card"
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:SummaryCard",
+					"jsx:Collapsible[0]/Card[0]/CollapsiblePanel[0]/div[0]/dl[0]/div[0]/dd[0]",
+					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
 				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::SummaryCard::Section[0]/dl[0]/div[0]/dd[0]::text-muted-foreground#0",
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::SummaryCard::Collapsible[0]/Card[0]/CollapsiblePanel[0]/div[0]/dl[0]/div[0]/dd[0]::text-muted-foreground#0",
 				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "non-text",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:SummaryCard",
+					"jsx:Collapsible[0]/Card[0]/CollapsibleTrigger[0]/ChevronDown[0]",
+					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::SummaryCard::Collapsible[0]/Card[0]/CollapsibleTrigger[0]/ChevronDown[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -96061,6 +96221,19 @@
 				"chain": [
 					"packages/ui/src/components/tabs.tsx:TabsList",
 					"jsx:TabsPrimitive.List[0]>bg-muted",
+					"apps/web/src/routes/portal/projects_.$projectKey.tsx:/projects_/$projectKey",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "packages/ui/src/components/tabs.tsx::TabsList::TabsPrimitive.List[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/tabs.tsx"
+			},
+			{
+				"backdropLayers": ["bg-background"],
+				"category": "body",
+				"chain": [
+					"packages/ui/src/components/tabs.tsx:TabsList",
+					"jsx:TabsPrimitive.List[0]>bg-muted",
 					"apps/web/src/routes/portal/projects.tsx:/projects",
 					"apps/web/src/index.css:body>@apply bg-background"
 				],
@@ -96093,6 +96266,20 @@
 					"apps/web/src/routes/agent/_layout/_authenticated/god-mode.tsx:/_layout/_authenticated/god-mode",
 					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
 					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "packages/ui/src/components/tabs.tsx::TabsTab::TabsPrimitive.Tab[0]::hover:text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/tabs.tsx"
+			},
+			{
+				"backdropLayers": ["bg-background"],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-tabs.tsx:PortalProjectTabs",
+					"jsx:Tabs[0]/TabsList[0]/TabsTab[0]",
+					"component-slot:packages/ui/src/components/tabs.tsx:TabsList.children",
+					"apps/web/src/routes/portal/projects_.$projectKey.tsx:/projects_/$projectKey",
 					"apps/web/src/index.css:body>@apply bg-background"
 				],
 				"id": "packages/ui/src/components/tabs.tsx::TabsTab::TabsPrimitive.Tab[0]::hover:text-muted-foreground#0",
@@ -97579,6 +97766,19 @@
 				"chain": [
 					"packages/ui/src/components/tabs.tsx:TabsList",
 					"jsx:TabsPrimitive.List[0]>bg-muted",
+					"apps/web/src/routes/portal/projects_.$projectKey.tsx:/projects_/$projectKey",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "packages/ui/src/components/tabs.tsx::TabsList::TabsPrimitive.List[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/tabs.tsx"
+			},
+			{
+				"backdropLayers": ["bg-background"],
+				"category": "body",
+				"chain": [
+					"packages/ui/src/components/tabs.tsx:TabsList",
+					"jsx:TabsPrimitive.List[0]>bg-muted",
 					"apps/web/src/routes/portal/projects.tsx:/projects",
 					"apps/web/src/index.css:body>@apply bg-background"
 				],
@@ -97611,6 +97811,20 @@
 					"apps/web/src/routes/agent/_layout/_authenticated/god-mode.tsx:/_layout/_authenticated/god-mode",
 					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
 					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "packages/ui/src/components/tabs.tsx::TabsTab::TabsPrimitive.Tab[0]::hover:text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/tabs.tsx"
+			},
+			{
+				"backdropLayers": ["bg-background"],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-tabs.tsx:PortalProjectTabs",
+					"jsx:Tabs[0]/TabsList[0]/TabsTab[0]",
+					"component-slot:packages/ui/src/components/tabs.tsx:TabsList.children",
+					"apps/web/src/routes/portal/projects_.$projectKey.tsx:/projects_/$projectKey",
 					"apps/web/src/index.css:body>@apply bg-background"
 				],
 				"id": "packages/ui/src/components/tabs.tsx::TabsTab::TabsPrimitive.Tab[0]::hover:text-muted-foreground#0",
@@ -114476,6 +114690,19 @@
 				"backdropLayers": ["bg-background"],
 				"category": "body",
 				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:AttentionStrip",
+					"Alert->packages/ui/src/components/alert.tsx:Alert",
+					"apps/web/src/routes/portal/projects_.$projectKey.tsx:/projects_/$projectKey",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/alert.tsx"
+			},
+			{
+				"backdropLayers": ["bg-background"],
+				"category": "body",
+				"chain": [
 					"apps/web/src/components/project/managed-service-unused-notice.tsx:ManagedServiceUnusedNotice",
 					"Alert->packages/ui/src/components/alert.tsx:Alert",
 					"apps/web/src/routes/agent/_layout/_authenticated/agent/projects/$projectKey.tsx:/_layout/_authenticated/agent/projects/$projectKey",
@@ -116102,6 +116329,19 @@
 					"apps/web/src/routes/agent/_layout/_authenticated/dashboard.tsx:/_layout/_authenticated/dashboard",
 					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
 					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/alert.tsx"
+			},
+			{
+				"backdropLayers": ["bg-background"],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:AttentionStrip",
+					"Alert->packages/ui/src/components/alert.tsx:Alert",
+					"apps/web/src/routes/portal/projects_.$projectKey.tsx:/projects_/$projectKey",
 					"apps/web/src/index.css:body>@apply bg-background"
 				],
 				"id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
@@ -118260,8 +118500,8 @@
 		"surfaceContext": "caller-chain",
 		"occurrenceIds": [
 			"apps/web/src/components/auth/toggle.tsx::AuthToggle::div[0]/Link[0]::hover:text-primary#0",
-			"apps/web/src/components/portal/projects/portal-project-details.tsx::ContactsCard::Section[0]/ul[0]/li[0]/a[0]::text-primary#0",
 			"apps/web/src/components/portal/projects/portal-project-details.tsx::DocumentsCard::Section[0]/ul[0]/li[0]/div[0]/a[0]::text-primary#0",
+			"apps/web/src/components/portal/projects/portal-project-overview.tsx::ContactsCard::Section[0]/ul[0]/li[0]/a[0]::text-primary#0",
 			"packages/ui/src/components/empty.tsx::EmptyDescription::div[0]::[&>a:hover]:text-primary#0"
 		],
 		"occurrences": [
@@ -118291,11 +118531,11 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/components/portal/projects/portal-project-details.tsx:ContactsCard",
-					"jsx:Section[0]/ul[0]/li[0]/a[0]",
-					"Section->apps/web/src/components/portal/projects/portal-project-details.tsx:Section>bg-card"
+					"apps/web/src/components/portal/projects/portal-project-details.tsx:DocumentsCard",
+					"jsx:Section[0]/ul[0]/li[0]/div[0]/a[0]",
+					"Section->apps/web/src/components/portal/projects/portal-project-overview.tsx:Section>bg-card"
 				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::ContactsCard::Section[0]/ul[0]/li[0]/a[0]::text-primary#0",
+				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::DocumentsCard::Section[0]/ul[0]/li[0]/div[0]/a[0]::text-primary#0",
 				"surfaceContext": "imported-opaque-wrapper",
 				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
 			},
@@ -118303,13 +118543,13 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/components/portal/projects/portal-project-details.tsx:DocumentsCard",
-					"jsx:Section[0]/ul[0]/li[0]/div[0]/a[0]",
-					"Section->apps/web/src/components/portal/projects/portal-project-details.tsx:Section>bg-card"
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:ContactsCard",
+					"jsx:Section[0]/ul[0]/li[0]/a[0]",
+					"Section->apps/web/src/components/portal/projects/portal-project-overview.tsx:Section>bg-card"
 				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::DocumentsCard::Section[0]/ul[0]/li[0]/div[0]/a[0]::text-primary#0",
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::ContactsCard::Section[0]/ul[0]/li[0]/a[0]::text-primary#0",
 				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -119164,8 +119404,8 @@
 		"surfaceContext": "caller-chain",
 		"occurrenceIds": [
 			"apps/web/src/components/auth/toggle.tsx::AuthToggle::div[0]/Link[0]::hover:text-primary#0",
-			"apps/web/src/components/portal/projects/portal-project-details.tsx::ContactsCard::Section[0]/ul[0]/li[0]/a[0]::text-primary#0",
 			"apps/web/src/components/portal/projects/portal-project-details.tsx::DocumentsCard::Section[0]/ul[0]/li[0]/div[0]/a[0]::text-primary#0",
+			"apps/web/src/components/portal/projects/portal-project-overview.tsx::ContactsCard::Section[0]/ul[0]/li[0]/a[0]::text-primary#0",
 			"packages/ui/src/components/empty.tsx::EmptyDescription::div[0]::[&>a:hover]:text-primary#0"
 		],
 		"occurrences": [
@@ -119195,11 +119435,11 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/components/portal/projects/portal-project-details.tsx:ContactsCard",
-					"jsx:Section[0]/ul[0]/li[0]/a[0]",
-					"Section->apps/web/src/components/portal/projects/portal-project-details.tsx:Section>bg-card"
+					"apps/web/src/components/portal/projects/portal-project-details.tsx:DocumentsCard",
+					"jsx:Section[0]/ul[0]/li[0]/div[0]/a[0]",
+					"Section->apps/web/src/components/portal/projects/portal-project-overview.tsx:Section>bg-card"
 				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::ContactsCard::Section[0]/ul[0]/li[0]/a[0]::text-primary#0",
+				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::DocumentsCard::Section[0]/ul[0]/li[0]/div[0]/a[0]::text-primary#0",
 				"surfaceContext": "imported-opaque-wrapper",
 				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
 			},
@@ -119207,13 +119447,13 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/components/portal/projects/portal-project-details.tsx:DocumentsCard",
-					"jsx:Section[0]/ul[0]/li[0]/div[0]/a[0]",
-					"Section->apps/web/src/components/portal/projects/portal-project-details.tsx:Section>bg-card"
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:ContactsCard",
+					"jsx:Section[0]/ul[0]/li[0]/a[0]",
+					"Section->apps/web/src/components/portal/projects/portal-project-overview.tsx:Section>bg-card"
 				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::DocumentsCard::Section[0]/ul[0]/li[0]/div[0]/a[0]::text-primary#0",
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::ContactsCard::Section[0]/ul[0]/li[0]/a[0]::text-primary#0",
 				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -122081,33 +122321,33 @@
 		},
 		"surfaceContext": "imported-opaque-wrapper",
 		"occurrenceIds": [
-			"apps/web/src/components/portal/projects/portal-project-details.tsx::MilestonesCard::Section[0]/ol[0]/li[0]/Icon[0]::text-success-foreground#0",
-			"apps/web/src/components/portal/projects/portal-project-details.tsx::PrerequisitesCard::Section[0]/ul[0]/li[0]/CircleCheck[0]::text-success-foreground#0"
+			"apps/web/src/components/portal/projects/portal-project-details.tsx::PrerequisitesCard::Section[0]/ul[0]/li[0]/CircleCheck[0]::text-success-foreground#0",
+			"apps/web/src/components/portal/projects/portal-project-overview.tsx::MilestonesCard::Section[0]/ol[0]/li[0]/Icon[0]::text-success-foreground#0"
 		],
 		"occurrences": [
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/portal/projects/portal-project-details.tsx:MilestonesCard",
-					"jsx:Section[0]/ol[0]/li[0]/Icon[0]",
-					"Section->apps/web/src/components/portal/projects/portal-project-details.tsx:Section>bg-card"
-				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::MilestonesCard::Section[0]/ol[0]/li[0]/Icon[0]::text-success-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
-			},
 			{
 				"backdropLayers": [],
 				"category": "non-text",
 				"chain": [
 					"apps/web/src/components/portal/projects/portal-project-details.tsx:PrerequisitesCard",
 					"jsx:Section[0]/ul[0]/li[0]/CircleCheck[0]",
-					"Section->apps/web/src/components/portal/projects/portal-project-details.tsx:Section>bg-card"
+					"Section->apps/web/src/components/portal/projects/portal-project-overview.tsx:Section>bg-card"
 				],
 				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::PrerequisitesCard::Section[0]/ul[0]/li[0]/CircleCheck[0]::text-success-foreground#0",
 				"surfaceContext": "imported-opaque-wrapper",
 				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:MilestonesCard",
+					"jsx:Section[0]/ol[0]/li[0]/Icon[0]",
+					"Section->apps/web/src/components/portal/projects/portal-project-overview.tsx:Section>bg-card"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::MilestonesCard::Section[0]/ol[0]/li[0]/Icon[0]::text-success-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
 			}
 		]
 	},
@@ -122125,33 +122365,33 @@
 		},
 		"surfaceContext": "imported-opaque-wrapper",
 		"occurrenceIds": [
-			"apps/web/src/components/portal/projects/portal-project-details.tsx::MilestonesCard::Section[0]/ol[0]/li[0]/Icon[0]::text-success-foreground#0",
-			"apps/web/src/components/portal/projects/portal-project-details.tsx::PrerequisitesCard::Section[0]/ul[0]/li[0]/CircleCheck[0]::text-success-foreground#0"
+			"apps/web/src/components/portal/projects/portal-project-details.tsx::PrerequisitesCard::Section[0]/ul[0]/li[0]/CircleCheck[0]::text-success-foreground#0",
+			"apps/web/src/components/portal/projects/portal-project-overview.tsx::MilestonesCard::Section[0]/ol[0]/li[0]/Icon[0]::text-success-foreground#0"
 		],
 		"occurrences": [
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/portal/projects/portal-project-details.tsx:MilestonesCard",
-					"jsx:Section[0]/ol[0]/li[0]/Icon[0]",
-					"Section->apps/web/src/components/portal/projects/portal-project-details.tsx:Section>bg-card"
-				],
-				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::MilestonesCard::Section[0]/ol[0]/li[0]/Icon[0]::text-success-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
-			},
 			{
 				"backdropLayers": [],
 				"category": "non-text",
 				"chain": [
 					"apps/web/src/components/portal/projects/portal-project-details.tsx:PrerequisitesCard",
 					"jsx:Section[0]/ul[0]/li[0]/CircleCheck[0]",
-					"Section->apps/web/src/components/portal/projects/portal-project-details.tsx:Section>bg-card"
+					"Section->apps/web/src/components/portal/projects/portal-project-overview.tsx:Section>bg-card"
 				],
 				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::PrerequisitesCard::Section[0]/ul[0]/li[0]/CircleCheck[0]::text-success-foreground#0",
 				"surfaceContext": "imported-opaque-wrapper",
 				"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:MilestonesCard",
+					"jsx:Section[0]/ol[0]/li[0]/Icon[0]",
+					"Section->apps/web/src/components/portal/projects/portal-project-overview.tsx:Section>bg-card"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::MilestonesCard::Section[0]/ol[0]/li[0]/Icon[0]::text-success-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
 			}
 		]
 	},
@@ -124249,7 +124489,7 @@
 				"chain": [
 					"apps/web/src/components/portal/projects/portal-project-details.tsx:PrerequisitesCard",
 					"jsx:Section[0]/ul[0]/li[0]/CircleAlert[0]",
-					"Section->apps/web/src/components/portal/projects/portal-project-details.tsx:Section>bg-card"
+					"Section->apps/web/src/components/portal/projects/portal-project-overview.tsx:Section>bg-card"
 				],
 				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::PrerequisitesCard::Section[0]/ul[0]/li[0]/CircleAlert[0]::text-warning-foreground#0",
 				"surfaceContext": "imported-opaque-wrapper",
@@ -124370,7 +124610,7 @@
 				"chain": [
 					"apps/web/src/components/portal/projects/portal-project-details.tsx:PrerequisitesCard",
 					"jsx:Section[0]/ul[0]/li[0]/CircleAlert[0]",
-					"Section->apps/web/src/components/portal/projects/portal-project-details.tsx:Section>bg-card"
+					"Section->apps/web/src/components/portal/projects/portal-project-overview.tsx:Section>bg-card"
 				],
 				"id": "apps/web/src/components/portal/projects/portal-project-details.tsx::PrerequisitesCard::Section[0]/ul[0]/li[0]/CircleAlert[0]::text-warning-foreground#0",
 				"surfaceContext": "imported-opaque-wrapper",

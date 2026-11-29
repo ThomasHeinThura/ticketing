@@ -4740,7 +4740,25 @@
 					"successCriteria": "Success criteria",
 					"title": "About this project"
 				},
-				"figures": "Project figures"
+				"figures": "Project figures",
+				"overview": {
+					"attention": "Wymaga Twojej uwagi",
+					"nextMilestones": "Najbliższe kamienie milowe",
+					"noUpcoming": "Brak nadchodzących kamieni milowych.",
+					"recent": "Ostatnio zaktualizowane zgłoszenia"
+				},
+				"requests": {
+					"description": "Wszystkie zgłoszenia w tym projekcie.",
+					"outstanding": "Otwarte"
+				},
+				"tabs": {
+					"documents": "Dokumenty",
+					"label": "Sekcje projektu",
+					"milestones": "Kamienie milowe",
+					"overview": "Przegląd",
+					"requests": "Zgłoszenia",
+					"work": "Praca"
+				}
 			},
 			"empty": {
 				"description": "Projects your team runs for your organisation appear here.",

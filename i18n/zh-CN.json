@@ -4687,7 +4687,25 @@
 					"successCriteria": "Success criteria",
 					"title": "About this project"
 				},
-				"figures": "Project figures"
+				"figures": "Project figures",
+				"overview": {
+					"attention": "需要您关注",
+					"nextMilestones": "即将到来的里程碑",
+					"noUpcoming": "暂无即将到来的里程碑。",
+					"recent": "最近更新的请求"
+				},
+				"requests": {
+					"description": "此项目上提出的所有请求。",
+					"outstanding": "未完成"
+				},
+				"tabs": {
+					"documents": "文档",
+					"label": "项目分区",
+					"milestones": "里程碑",
+					"overview": "概览",
+					"requests": "请求",
+					"work": "工作"
+				}
 			},
 			"empty": {
 				"description": "Projects your team runs for your organisation appear here.",

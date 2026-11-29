@@ -4704,7 +4704,25 @@
 					"successCriteria": "Success criteria",
 					"title": "About this project"
 				},
-				"figures": "Project figures"
+				"figures": "Project figures",
+				"overview": {
+					"attention": "आपके ध्यान की आवश्यकता है",
+					"nextMilestones": "आगामी माइलस्टोन",
+					"noUpcoming": "कोई आगामी माइलस्टोन नहीं है।",
+					"recent": "हाल ही में अपडेट किए गए अनुरोध"
+				},
+				"requests": {
+					"description": "इस प्रोजेक्ट पर किए गए सभी अनुरोध।",
+					"outstanding": "लंबित"
+				},
+				"tabs": {
+					"documents": "दस्तावेज़",
+					"label": "प्रोजेक्ट अनुभाग",
+					"milestones": "माइलस्टोन",
+					"overview": "अवलोकन",
+					"requests": "अनुरोध",
+					"work": "कार्य"
+				}
 			},
 			"empty": {
 				"description": "Projects your team runs for your organisation appear here.",
