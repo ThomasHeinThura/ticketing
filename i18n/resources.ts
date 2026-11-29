@@ -24,6 +24,17 @@ export type AppLocale = (typeof supportedLocales)[number];
 
 export const defaultLocale: AppLocale = "en-US";
 
+// Beta certifies en-US only (#1325). Pickers list these; every supported locale still renders.
+// Add a locale here once it is certified.
+export const CERTIFIED_LOCALES: readonly AppLocale[] = ["en-US"];
+
+/** Locales a picker offers: the certified ones, plus the user's current locale so it stays selectable. */
+export function selectableLocales(current?: AppLocale | null): AppLocale[] {
+  return current && !CERTIFIED_LOCALES.includes(current)
+    ? [...CERTIFIED_LOCALES, current]
+    : [...CERTIFIED_LOCALES];
+}
+
 export function isSupportedLocale(locale: string): locale is AppLocale {
   return (supportedLocales as readonly string[]).includes(locale);
 }
