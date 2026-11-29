@@ -91,6 +91,11 @@ export function PortalCaseTable({
   const { t, i18n } = usePortalTranslation("portal");
   const locale = i18n?.resolvedLanguage || i18n?.language || undefined;
   const show = (column: PortalCaseColumn) => columns.includes(column);
+  // A shared team item has no customer requester: it reads "Support team", not "Colleague".
+  const unnamed = (item: PortalCase) =>
+    item.raisedBySupport
+      ? t("cases.supportTeam")
+      : t("request.author.colleague");
   return (
     <Frame className="@container">
       <Table scrollLabel={caption}>
@@ -174,15 +179,12 @@ export function PortalCaseTable({
                       {t("cases.columns.requester")}:{" "}
                       {item.createdBy.isYou
                         ? t("request.author.you")
-                        : (item.createdBy.name ??
-                          t("request.author.colleague"))}
+                        : (item.createdBy.name ?? unnamed(item))}
                     </span>
                   ) : !item.createdBy.isYou ? (
                     <span className="text-muted-foreground text-xs">
                       {t("cases.columns.requester")}:{" "}
-                      <span>
-                        {item.createdBy.name ?? t("request.author.colleague")}
-                      </span>
+                      <span>{item.createdBy.name ?? unnamed(item)}</span>
                     </span>
                   ) : null}
                   <span className="@2xl:hidden mt-1 flex flex-col gap-1">
@@ -234,8 +236,7 @@ export function PortalCaseTable({
                     <span className="line-clamp-2 break-words">
                       {item.createdBy.isYou
                         ? t("request.author.you")
-                        : (item.createdBy.name ??
-                          t("request.author.colleague"))}
+                        : (item.createdBy.name ?? unnamed(item))}
                     </span>
                   </TableCell>
                   <TableCell className="@4xl:table-cell hidden whitespace-normal text-muted-foreground text-sm">

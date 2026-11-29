@@ -40,6 +40,7 @@ import { Avatar, AvatarFallback } from "@/components/avatar";
 import { ActionTooltip } from "@/components/common/action-tooltip";
 import { TaskPropertiesPresentation } from "@/components/task/task-detail-presentation";
 import { getWorkItemLabels } from "@/fetchers/work-item/get-work-item-labels";
+import { useProjectFeature } from "@/hooks/queries/feature-flag/use-project-pages-feature";
 import useGetAssignablePeople from "@/hooks/queries/work-item/use-get-assignable-people";
 import useGetRequesterCandidates from "@/hooks/queries/work-item/use-get-requester-candidates";
 import useGetWorkItemTransitions from "@/hooks/queries/work-item/use-get-work-item-transitions";
@@ -77,6 +78,7 @@ import {
 } from "./open-children-warning";
 import { PropertyRadioMenu } from "./property-radio-menu";
 import WorkItemAgileRows from "./work-item-agile-rows";
+import WorkItemCustomerVisibility from "./work-item-customer-visibility";
 import {
   useHasWorkItemFeedback,
   useWorkItemFeedback,
@@ -1017,6 +1019,33 @@ function RequesterControl({ item, compact, onAccessLost }: ControlProps) {
   );
 }
 
+/** CP-16: share the item with the customer organisation (needs `work_item:update`). */
+function CustomerVisibilityControl({
+  item,
+  compact,
+  onAccessLost,
+}: ControlProps) {
+  const update = useUpdateWorkItemFields(item, onAccessLost);
+  const { canUpdateTasks } = useWorkspacePermission(
+    item.workspaceId,
+    item.projectId,
+  );
+  const portalEnabled = useProjectFeature(
+    item.projectId,
+    "feature.customer_portal",
+  );
+  return (
+    <WorkItemCustomerVisibility
+      workItem={item}
+      canEdit={canUpdateTasks()}
+      portalEnabled={portalEnabled}
+      pending={update.isPending}
+      compact={compact}
+      onChange={(customerVisibility) => update.mutate({ customerVisibility })}
+    />
+  );
+}
+
 function DateControl({
   item,
   compact,
@@ -1383,6 +1412,10 @@ function WorkItemPropertiesPanel({
             />
             <RequesterControl
               key={`RequesterControl:${item.workspaceId}:${item.projectId}:${item.key}`}
+              {...controlProps}
+            />
+            <CustomerVisibilityControl
+              key={`CustomerVisibilityControl:${item.workspaceId}:${item.projectId}:${item.key}`}
               {...controlProps}
             />
             <DateControl {...controlProps} field="startDate" />

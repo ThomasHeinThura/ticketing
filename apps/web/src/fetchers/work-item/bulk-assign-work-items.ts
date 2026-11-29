@@ -86,6 +86,12 @@ export type BulkWorkItemsOperationInput =
   | {
       workspaceId: string;
       workItemKeys: string[];
+      operation: "set_customer_visibility";
+      customerVisibility: "private" | "organisation";
+    }
+  | {
+      workspaceId: string;
+      workItemKeys: string[];
       operation: "transition";
       toStateTemplateId: string;
     };

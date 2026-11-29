@@ -23,6 +23,7 @@ import {
   prepareWorkItemCreation,
   withCreationTransaction,
 } from "../create-preparation";
+import { assertCustomerShareable } from "../customer-visibility";
 import { publishWorkItemHint, recordWorkItemEvent } from "../native-event";
 import { assertProjectCustomerRequester } from "../requester";
 import { claimWorkItemNumber } from "./claim-work-item-number";
@@ -128,6 +129,9 @@ export async function createWorkItemInTransaction(
   // A-03: a requester named at creation must be a customer of this project's organisation.
   if (input.requesterId !== undefined)
     await assertProjectCustomerRequester(tx, project.id, input.requesterId);
+  // CP-16: shared at creation only where customers can see the project.
+  if (input.customerVisibility === "organisation")
+    await assertCustomerShareable(tx, project.id, null);
   const defaultAssigneeId =
     input.assigneeId === undefined
       ? await resolveProjectDefaultAssignee(tx, { projectId: project.id })
@@ -209,6 +213,9 @@ export async function createWorkItemInTransaction(
       dueDate: input.dueDate ?? null,
       assigneeId: effectiveFields.assigneeId ?? null,
       requesterId: input.requesterId ?? null,
+      ...(input.customerVisibility
+        ? { customerVisibility: input.customerVisibility }
+        : {}),
       createdAt: slaStartedAt,
       updatedAt: slaStartedAt,
       slaStartedAt,

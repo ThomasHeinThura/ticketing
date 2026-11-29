@@ -245,6 +245,15 @@ export const createWorkItemBody = z.object({
         "A-03: the request's requester, an active customer of the project's organisation " +
         "(422 otherwise). Requires work_item:update as well as work_item:create.",
     }),
+  customerVisibility: z
+    .enum(["private", "organisation"])
+    .optional()
+    .openapi({
+      description:
+        "CP-16: `organisation` shares the item with the customer organisation of the project " +
+        "(default `private`). Requires work_item:update as well as work_item:create; 422 when " +
+        "the project's customer portal is off.",
+    }),
 });
 
 export const updateWorkItemBody = z
@@ -280,6 +289,16 @@ export const updateWorkItemBody = z
           "A-03: the request's requester, an active customer of the project's organisation " +
           "(422 otherwise); null clears it. The portal then lists the item as that " +
           "customer's own request.",
+      }),
+    customerVisibility: z
+      .enum(["private", "organisation"])
+      .optional()
+      .openapi({
+        description:
+          "CP-16: `organisation` shares the item with the customer organisation of the project; " +
+          "`private` unshares it (the requester and participants keep their access). 422 when " +
+          "sharing in a project whose customer portal is off or an item from a force-private " +
+          "request type.",
       }),
   })
   .refine((body) => Object.keys(body).length > 0, {
@@ -562,6 +581,7 @@ export const bulkWorkItemsBody = z
       "add_label",
       "remove_label",
       "set_due_date",
+      "set_customer_visibility",
     ]),
     expectedCurrentAssigneeIds: z
       .preprocess(
@@ -587,6 +607,8 @@ export const bulkWorkItemsBody = z
       .optional(),
     labelId: bulkWorkItemKey.optional(),
     dueDate: workItemDateTime.nullable().optional(),
+    // Required by `.refine` below when `operation === "set_customer_visibility"` (`CP-16`).
+    customerVisibility: z.enum(["private", "organisation"]).optional(),
     // Required by `.refine` below only when `operation === "assign"`.
     assigneeId: z
       .string()
@@ -643,6 +665,15 @@ export const bulkWorkItemsBody = z
   .refine(
     (body) => body.operation !== "set_priority" || body.priority !== undefined,
     { message: 'priority is required when operation is "set_priority"' },
+  )
+  .refine(
+    (body) =>
+      body.operation !== "set_customer_visibility" ||
+      body.customerVisibility !== undefined,
+    {
+      message:
+        'customerVisibility is required when operation is "set_customer_visibility"',
+    },
   )
   .refine(
     (body) =>

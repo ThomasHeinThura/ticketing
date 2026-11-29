@@ -135,6 +135,12 @@ async function setProject(
 beforeEach(async () => {
   await resetTestDatabase();
   s = await seedIntake("s4c");
+  // The tenant fixture shares its own item with the organisation, which CP-16 (29 Nov) now lists
+  // as a team item; these counts pin submissions without it (portal-shared-work-reach covers it).
+  await db
+    .update(schema.workItemTable)
+    .set({ customerVisibility: "private" })
+    .where(eq(schema.workItemTable.key, s.t.key));
   contosoKey = s.t.project.slug;
   await setProject(s.t.project.id, { name: "Contoso rollout" });
 });
@@ -791,19 +797,21 @@ describe("action required: pending customer approvals addressed to the caller", 
       )?.counts;
     };
 
+    // The tenant's own work item is organisation-shared with no requester (CP-16, 29 Nov), so
+    // it is one outstanding case for every customer of the organisation.
     expect(await counts(approver)).toEqual({
       actionRequired: 1,
-      outstanding: 0,
+      outstanding: 1,
     });
     // The same approval count as the dashboard for that project.
     expect(await homeCounts(t, approver, t.project.slug)).toEqual({
       actionRequired: 1,
-      outstanding: 0,
+      outstanding: 1,
     });
     // Addressed to someone else: not this colleague's action.
     expect(await counts(colleague)).toEqual({
       actionRequired: 0,
-      outstanding: 0,
+      outstanding: 1,
     });
 
     // The customer portal off for the project hides the project and its approval.

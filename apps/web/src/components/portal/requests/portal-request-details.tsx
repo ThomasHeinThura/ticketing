@@ -247,7 +247,10 @@ function RequestFacts({
               <dd className="text-sm">
                 {request.createdBy.isYou
                   ? t("request.author.you")
-                  : (request.createdBy.name ?? t("request.author.colleague"))}
+                  : (request.createdBy.name ??
+                    (request.raisedBySupport
+                      ? t("cases.supportTeam")
+                      : t("request.author.colleague")))}
               </dd>
             </div>
             {request.raisedBySupport ? (

@@ -37754,6 +37754,14 @@
                     "type": "string",
                     "minLength": 1,
                     "description": "A-03: the request's requester, an active customer of the project's organisation (422 otherwise). Requires work_item:update as well as work_item:create."
+                  },
+                  "customerVisibility": {
+                    "type": "string",
+                    "enum": [
+                      "private",
+                      "organisation"
+                    ],
+                    "description": "CP-16: `organisation` shares the item with the customer organisation of the project (default `private`). Requires work_item:update as well as work_item:create; 422 when the project's customer portal is off."
                   }
                 },
                 "required": [
@@ -38420,6 +38428,14 @@
                     ],
                     "minLength": 1,
                     "description": "A-03: the request's requester, an active customer of the project's organisation (422 otherwise); null clears it. The portal then lists the item as that customer's own request."
+                  },
+                  "customerVisibility": {
+                    "type": "string",
+                    "enum": [
+                      "private",
+                      "organisation"
+                    ],
+                    "description": "CP-16: `organisation` shares the item with the customer organisation of the project; `private` unshares it (the requester and participants keep their access). 422 when sharing in a project whose customer portal is off or an item from a force-private request type."
                   }
                 }
               }
@@ -41226,7 +41242,7 @@
           "Work items"
         ],
         "summary": "Bulk work item operation",
-        "description": "Bulk delete returns durable approval with typed count and step-up above 50 affected targets. Nothing is deleted until browser approval. Other operations (`assign`, `set_priority`, `set_due_date`, `add_label`, `remove_label`, `archive`, or `transition`) run over multiple work items, transactional PER ITEM (`WI-25`): a partial failure reports per-item reasons rather than rolling back the whole batch. `workspaceId` scopes the batch; every id is re-checked for reach and capability the same way a single-item call would (`WI-25`: 'not found' and 'out of reach' share one reason).",
+        "description": "Bulk delete returns durable approval with typed count and step-up above 50 affected targets. Nothing is deleted until browser approval. Other operations (`assign`, `set_priority`, `set_due_date`, `set_customer_visibility`, `add_label`, `remove_label`, `archive`, or `transition`) run over multiple work items, transactional PER ITEM (`WI-25`): a partial failure reports per-item reasons rather than rolling back the whole batch. `workspaceId` scopes the batch; every id is re-checked for reach and capability the same way a single-item call would (`WI-25`: 'not found' and 'out of reach' share one reason).",
         "requestBody": {
           "required": true,
           "content": {
@@ -41257,7 +41273,8 @@
                       "transition",
                       "add_label",
                       "remove_label",
-                      "set_due_date"
+                      "set_due_date",
+                      "set_customer_visibility"
                     ]
                   },
                   "expectedCurrentAssigneeIds": {
@@ -41280,6 +41297,13 @@
                       "null"
                     ],
                     "pattern": "^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2}):(\\d{2})(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2})$"
+                  },
+                  "customerVisibility": {
+                    "type": "string",
+                    "enum": [
+                      "private",
+                      "organisation"
+                    ]
                   },
                   "assigneeId": {
                     "type": "string",

@@ -4790,6 +4790,15 @@ export const workItemTable = pgTable(
     index("work_item_dueDate_idx")
       .on(table.dueDate)
       .where(sql.raw("(resolved_at IS NULL)")),
+    // Portal work list: items staff shared with the customer organisation, keyset-ordered per
+    // project (`CP-16`). Partial, so the private majority never enters the index.
+    index("work_item_shared_project_updated_idx")
+      .on(table.projectId, table.updatedAt, table.id)
+      .where(
+        sql.raw(
+          "((customer_visibility = 'organisation'::text) AND (deleted_at IS NULL) AND (archived_at IS NULL))",
+        ),
+      ),
     // Global key uniqueness -- see the `key` column comment above.
     uniqueIndex("work_item_key_unique").on(table.key),
     // SV search: a normalized key prefix can use B-tree pattern matching without the

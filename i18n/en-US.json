@@ -3901,6 +3901,35 @@
 			"ariaLabel": "{{term_work_item_one}} {{key}}",
 			"openFullPage": "Open full page",
 			"close": "Close {{term_work_item_one}}"
+		},
+		"customerVisibility": {
+			"label": "Visible to customer organisation",
+			"shared": "Customer visible",
+			"private": "Private",
+			"portalOff": "The customer portal is off for this project, so nothing can be shared.",
+			"previewTitle": "What customers will see",
+			"preview": {
+				"title": "Title",
+				"status": "Status",
+				"priority": "Priority",
+				"dates": "Start and due dates",
+				"description": "Description",
+				"publicComments": "Public comments"
+			},
+			"neverShared": "Assignee, internal comments, time entries and labels are never shown.",
+			"bulk": {
+				"group": "Customer visibility",
+				"share": "Share with customer organisation",
+				"hide": "Hide from customer organisation",
+				"confirmShareTitle_one": "Share {{count}} {{term_work_item_one}} with the customer organisation?",
+				"confirmShareTitle_other": "Share {{count}} {{term_work_item_other}} with the customer organisation?",
+				"confirmShareDescription": "Customers of the organisation will see the title, status, priority, dates, description and public comments.",
+				"confirmShare": "Share",
+				"confirmHideTitle_one": "Hide {{count}} {{term_work_item_one}} from the customer organisation?",
+				"confirmHideTitle_other": "Hide {{count}} {{term_work_item_other}} from the customer organisation?",
+				"confirmHideDescription": "Colleagues lose access. The requester and any participants keep theirs.",
+				"confirmHide": "Hide"
+			}
 		}
 	},
 	"workItemsExtra": {

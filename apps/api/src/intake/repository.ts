@@ -1821,7 +1821,24 @@ export function portalReadablePredicate(viewer: PortalViewer) {
     portalSubmissionProjectPredicate(viewer),
     or(
       eq(schema.submissionTable.requesterId, viewer.personId),
-      eq(schema.submissionTable.customerVisibility, "organisation"),
+      // A colleague reads through the organisation flag only while the linked item (when the
+      // submission still projects it: same requester, live) is also shared with the
+      // organisation or names the viewer; unsharing the item revokes this path too (CP-16).
+      and(
+        eq(schema.submissionTable.customerVisibility, "organisation"),
+        sql`NOT EXISTS (
+          SELECT 1 FROM work_item wi_aud
+          WHERE wi_aud.id = ${schema.submissionTable.workItemId}
+            AND wi_aud.requester_id = ${schema.submissionTable.requesterId}
+            AND wi_aud.deleted_at IS NULL
+            AND wi_aud.customer_visibility <> 'organisation'
+            AND NOT EXISTS (
+              SELECT 1 FROM request_participant rp_aud
+              WHERE rp_aud.work_item_id = wi_aud.id
+                AND rp_aud.person_id = ${viewer.personId}
+            )
+        )`,
+      ),
       exists(
         db
           .select({ one: sql`1` })

@@ -276,6 +276,30 @@ describe("PortalCaseTable", () => {
     expect(screen.queryByText(/@/)).toBeNull();
   });
 
+  it("names the requester of a shared team item 'Support team', not 'A colleague'", () => {
+    render(
+      <PortalCaseTable
+        caption="Requests"
+        columns={["people"]}
+        cases={[
+          {
+            ...base,
+            ref: "HELP-6",
+            source: "direct",
+            raisedBySupport: true,
+            createdBy: { name: null, isYou: false },
+            isRequester: false,
+          },
+        ]}
+      />,
+    );
+    const row = within(
+      screen.getByRole("table", { name: "Requests" }),
+    ).getAllByRole("row")[1];
+    expect(within(row).queryByText("A colleague")).toBeNull();
+    expect(within(row).getAllByText("Support team").length).toBeGreaterThan(0);
+  });
+
   it("rings a keyboard-focused case reference like the other portal controls", () => {
     render(
       <PortalCaseTable

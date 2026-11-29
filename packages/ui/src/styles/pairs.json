@@ -38564,6 +38564,8 @@
 			"apps/web/src/components/webhook/webhook-editor.tsx::WebhookEditor::div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/webhook/webhook-list.tsx::WebhookList::div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/work-item/bulk-assign-toolbar.tsx::BulkAssignToolbar::Archive[0]::text-muted-foreground#0",
+			"apps/web/src/components/work-item/bulk-assign-toolbar.tsx::BulkAssignToolbar::Eye[0]::text-muted-foreground#0",
+			"apps/web/src/components/work-item/bulk-assign-toolbar.tsx::BulkAssignToolbar::EyeOff[0]::text-muted-foreground#0",
 			"apps/web/src/components/work-item/bulk-assign-toolbar.tsx::BulkAssignToolbar::Trash2[0]::text-muted-foreground#0",
 			"apps/web/src/components/work-item/create-work-item-dialog-form.tsx::CreateWorkItemDialogForm::form[0]/CreateTaskBody[0]/CreateWorkItemProperties[0]/Button[0]::text-muted-foreground#0",
 			"apps/web/src/components/work-item/create-work-item-dialog-form.tsx::CreateWorkItemDialogForm::form[0]/CreateTaskBody[0]/p[0]::text-muted-foreground#0",
@@ -38604,6 +38606,8 @@
 			"apps/web/src/components/work-item/work-item-custom-fields.tsx::FieldRow::div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/work-item/work-item-custom-fields.tsx::FieldRow::div[0]/p[0]::text-muted-foreground#1",
 			"apps/web/src/components/work-item/work-item-custom-fields.tsx::FieldRow::div[0]/p[0]/span[0]::text-muted-foreground#0",
+			"apps/web/src/components/work-item/work-item-customer-visibility.tsx::WorkItemCustomerVisibility::Popover[0]/ActionTooltip[0]/PopoverTrigger[0]/Button[0]/Icon[0]::text-muted-foreground#0",
+			"apps/web/src/components/work-item/work-item-customer-visibility.tsx::WorkItemCustomerVisibility::Popover[0]/ActionTooltip[0]/PopoverTrigger[0]/Button[0]/span[1]::text-muted-foreground#0",
 			"apps/web/src/components/work-item/work-item-description.tsx::WorkItemDescription::TaskDescriptionPresentation[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/work-item/work-item-detail.tsx::WorkItemDetail::dl[0]::text-muted-foreground#0",
 			"apps/web/src/components/work-item/work-item-detail.tsx::WorkItemDetailSections::div[0]/Collapsible[0]/CollapsibleTrigger[0]/Button[0]::text-muted-foreground#0",
@@ -45559,6 +45563,110 @@
 					"apps/web/src/components/calendar/project-calendar-view.tsx:ProjectCalendarView",
 					"jsx:ProjectLayout[0]/div[0]/ScheduleSelectionBar[0]"
 				],
+				"id": "apps/web/src/components/work-item/bulk-assign-toolbar.tsx::BulkAssignToolbar::Eye[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/work-item/bulk-assign-toolbar.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "non-text",
+				"chain": [
+					"apps/web/src/components/project/project-timeline.tsx:ProjectTimeline",
+					"jsx:div[0]/ScheduleSelectionBar[0]"
+				],
+				"id": "apps/web/src/components/work-item/bulk-assign-toolbar.tsx::BulkAssignToolbar::Eye[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/work-item/bulk-assign-toolbar.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "non-text",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/projects/$projectKey/backlog.tsx:/_layout/_authenticated/agent/projects/$projectKey/backlog",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/projects/$projectKey.tsx:/_layout/_authenticated/agent/projects/$projectKey",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/work-item/bulk-assign-toolbar.tsx::BulkAssignToolbar::Eye[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/work-item/bulk-assign-toolbar.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "non-text",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/projects/$projectKey/work.tsx:/_layout/_authenticated/agent/projects/$projectKey/work",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/projects/$projectKey.tsx:/_layout/_authenticated/agent/projects/$projectKey",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/work-item/bulk-assign-toolbar.tsx::BulkAssignToolbar::Eye[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/work-item/bulk-assign-toolbar.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "non-text",
+				"chain": [
+					"apps/web/src/components/calendar/project-calendar-view.tsx:ProjectCalendarView",
+					"jsx:ProjectLayout[0]/div[0]/ScheduleSelectionBar[0]"
+				],
+				"id": "apps/web/src/components/work-item/bulk-assign-toolbar.tsx::BulkAssignToolbar::EyeOff[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/work-item/bulk-assign-toolbar.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "non-text",
+				"chain": [
+					"apps/web/src/components/project/project-timeline.tsx:ProjectTimeline",
+					"jsx:div[0]/ScheduleSelectionBar[0]"
+				],
+				"id": "apps/web/src/components/work-item/bulk-assign-toolbar.tsx::BulkAssignToolbar::EyeOff[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/work-item/bulk-assign-toolbar.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "non-text",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/projects/$projectKey/backlog.tsx:/_layout/_authenticated/agent/projects/$projectKey/backlog",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/projects/$projectKey.tsx:/_layout/_authenticated/agent/projects/$projectKey",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/work-item/bulk-assign-toolbar.tsx::BulkAssignToolbar::EyeOff[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/work-item/bulk-assign-toolbar.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "non-text",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/projects/$projectKey/work.tsx:/_layout/_authenticated/agent/projects/$projectKey/work",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/projects/$projectKey.tsx:/_layout/_authenticated/agent/projects/$projectKey",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/work-item/bulk-assign-toolbar.tsx::BulkAssignToolbar::EyeOff[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/work-item/bulk-assign-toolbar.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "non-text",
+				"chain": [
+					"apps/web/src/components/calendar/project-calendar-view.tsx:ProjectCalendarView",
+					"jsx:ProjectLayout[0]/div[0]/ScheduleSelectionBar[0]"
+				],
 				"id": "apps/web/src/components/work-item/bulk-assign-toolbar.tsx::BulkAssignToolbar::Trash2[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "apps/web/src/components/work-item/bulk-assign-toolbar.tsx"
@@ -46657,6 +46765,60 @@
 				"id": "apps/web/src/components/work-item/work-item-custom-fields.tsx::FieldRow::div[0]/p[0]/span[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "apps/web/src/components/work-item/work-item-custom-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/work-items/$key.tsx:/_layout/_authenticated/agent/work-items/$key",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/work-item/work-item-customer-visibility.tsx::WorkItemCustomerVisibility::Popover[0]/ActionTooltip[0]/PopoverTrigger[0]/Button[0]/Icon[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/work-item/work-item-customer-visibility.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/work-items/$key.tsx:WorkItemDetailRouteComponent",
+					"jsx:div[0]/DelayedSuspense[0]/TaskPageFrame[0]/WorkItemDetail[0]",
+					"component-slot:apps/web/src/components/common/task-layout.tsx:TaskPageFrame.children",
+					"component-slot:apps/web/src/components/common/layout.tsx:default.children"
+				],
+				"id": "apps/web/src/components/work-item/work-item-customer-visibility.tsx::WorkItemCustomerVisibility::Popover[0]/ActionTooltip[0]/PopoverTrigger[0]/Button[0]/Icon[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/work-item/work-item-customer-visibility.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/work-items/$key.tsx:/_layout/_authenticated/agent/work-items/$key",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/work-item/work-item-customer-visibility.tsx::WorkItemCustomerVisibility::Popover[0]/ActionTooltip[0]/PopoverTrigger[0]/Button[0]/span[1]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/work-item/work-item-customer-visibility.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/work-items/$key.tsx:WorkItemDetailRouteComponent",
+					"jsx:div[0]/DelayedSuspense[0]/TaskPageFrame[0]/WorkItemDetail[0]",
+					"component-slot:apps/web/src/components/common/task-layout.tsx:TaskPageFrame.children",
+					"component-slot:apps/web/src/components/common/layout.tsx:default.children"
+				],
+				"id": "apps/web/src/components/work-item/work-item-customer-visibility.tsx::WorkItemCustomerVisibility::Popover[0]/ActionTooltip[0]/PopoverTrigger[0]/Button[0]/span[1]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/work-item/work-item-customer-visibility.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -51941,6 +52103,8 @@
 			"apps/web/src/components/webhook/webhook-editor.tsx::WebhookEditor::div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/webhook/webhook-list.tsx::WebhookList::div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/work-item/bulk-assign-toolbar.tsx::BulkAssignToolbar::Archive[0]::text-muted-foreground#0",
+			"apps/web/src/components/work-item/bulk-assign-toolbar.tsx::BulkAssignToolbar::Eye[0]::text-muted-foreground#0",
+			"apps/web/src/components/work-item/bulk-assign-toolbar.tsx::BulkAssignToolbar::EyeOff[0]::text-muted-foreground#0",
 			"apps/web/src/components/work-item/bulk-assign-toolbar.tsx::BulkAssignToolbar::Trash2[0]::text-muted-foreground#0",
 			"apps/web/src/components/work-item/create-work-item-dialog-form.tsx::CreateWorkItemDialogForm::form[0]/CreateTaskBody[0]/CreateWorkItemProperties[0]/Button[0]::text-muted-foreground#0",
 			"apps/web/src/components/work-item/create-work-item-dialog-form.tsx::CreateWorkItemDialogForm::form[0]/CreateTaskBody[0]/p[0]::text-muted-foreground#0",
@@ -51981,6 +52145,8 @@
 			"apps/web/src/components/work-item/work-item-custom-fields.tsx::FieldRow::div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/work-item/work-item-custom-fields.tsx::FieldRow::div[0]/p[0]::text-muted-foreground#1",
 			"apps/web/src/components/work-item/work-item-custom-fields.tsx::FieldRow::div[0]/p[0]/span[0]::text-muted-foreground#0",
+			"apps/web/src/components/work-item/work-item-customer-visibility.tsx::WorkItemCustomerVisibility::Popover[0]/ActionTooltip[0]/PopoverTrigger[0]/Button[0]/Icon[0]::text-muted-foreground#0",
+			"apps/web/src/components/work-item/work-item-customer-visibility.tsx::WorkItemCustomerVisibility::Popover[0]/ActionTooltip[0]/PopoverTrigger[0]/Button[0]/span[1]::text-muted-foreground#0",
 			"apps/web/src/components/work-item/work-item-description.tsx::WorkItemDescription::TaskDescriptionPresentation[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/work-item/work-item-detail.tsx::WorkItemDetail::dl[0]::text-muted-foreground#0",
 			"apps/web/src/components/work-item/work-item-detail.tsx::WorkItemDetailSections::div[0]/Collapsible[0]/CollapsibleTrigger[0]/Button[0]::text-muted-foreground#0",
@@ -58937,6 +59103,110 @@
 					"apps/web/src/components/calendar/project-calendar-view.tsx:ProjectCalendarView",
 					"jsx:ProjectLayout[0]/div[0]/ScheduleSelectionBar[0]"
 				],
+				"id": "apps/web/src/components/work-item/bulk-assign-toolbar.tsx::BulkAssignToolbar::Eye[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/work-item/bulk-assign-toolbar.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "non-text",
+				"chain": [
+					"apps/web/src/components/project/project-timeline.tsx:ProjectTimeline",
+					"jsx:div[0]/ScheduleSelectionBar[0]"
+				],
+				"id": "apps/web/src/components/work-item/bulk-assign-toolbar.tsx::BulkAssignToolbar::Eye[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/work-item/bulk-assign-toolbar.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "non-text",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/projects/$projectKey/backlog.tsx:/_layout/_authenticated/agent/projects/$projectKey/backlog",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/projects/$projectKey.tsx:/_layout/_authenticated/agent/projects/$projectKey",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/work-item/bulk-assign-toolbar.tsx::BulkAssignToolbar::Eye[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/work-item/bulk-assign-toolbar.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "non-text",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/projects/$projectKey/work.tsx:/_layout/_authenticated/agent/projects/$projectKey/work",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/projects/$projectKey.tsx:/_layout/_authenticated/agent/projects/$projectKey",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/work-item/bulk-assign-toolbar.tsx::BulkAssignToolbar::Eye[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/work-item/bulk-assign-toolbar.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "non-text",
+				"chain": [
+					"apps/web/src/components/calendar/project-calendar-view.tsx:ProjectCalendarView",
+					"jsx:ProjectLayout[0]/div[0]/ScheduleSelectionBar[0]"
+				],
+				"id": "apps/web/src/components/work-item/bulk-assign-toolbar.tsx::BulkAssignToolbar::EyeOff[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/work-item/bulk-assign-toolbar.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "non-text",
+				"chain": [
+					"apps/web/src/components/project/project-timeline.tsx:ProjectTimeline",
+					"jsx:div[0]/ScheduleSelectionBar[0]"
+				],
+				"id": "apps/web/src/components/work-item/bulk-assign-toolbar.tsx::BulkAssignToolbar::EyeOff[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/work-item/bulk-assign-toolbar.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "non-text",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/projects/$projectKey/backlog.tsx:/_layout/_authenticated/agent/projects/$projectKey/backlog",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/projects/$projectKey.tsx:/_layout/_authenticated/agent/projects/$projectKey",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/work-item/bulk-assign-toolbar.tsx::BulkAssignToolbar::EyeOff[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/work-item/bulk-assign-toolbar.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "non-text",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/projects/$projectKey/work.tsx:/_layout/_authenticated/agent/projects/$projectKey/work",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/projects/$projectKey.tsx:/_layout/_authenticated/agent/projects/$projectKey",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/work-item/bulk-assign-toolbar.tsx::BulkAssignToolbar::EyeOff[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/work-item/bulk-assign-toolbar.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "non-text",
+				"chain": [
+					"apps/web/src/components/calendar/project-calendar-view.tsx:ProjectCalendarView",
+					"jsx:ProjectLayout[0]/div[0]/ScheduleSelectionBar[0]"
+				],
 				"id": "apps/web/src/components/work-item/bulk-assign-toolbar.tsx::BulkAssignToolbar::Trash2[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "apps/web/src/components/work-item/bulk-assign-toolbar.tsx"
@@ -60035,6 +60305,60 @@
 				"id": "apps/web/src/components/work-item/work-item-custom-fields.tsx::FieldRow::div[0]/p[0]/span[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "apps/web/src/components/work-item/work-item-custom-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/work-items/$key.tsx:/_layout/_authenticated/agent/work-items/$key",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/work-item/work-item-customer-visibility.tsx::WorkItemCustomerVisibility::Popover[0]/ActionTooltip[0]/PopoverTrigger[0]/Button[0]/Icon[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/work-item/work-item-customer-visibility.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/work-items/$key.tsx:WorkItemDetailRouteComponent",
+					"jsx:div[0]/DelayedSuspense[0]/TaskPageFrame[0]/WorkItemDetail[0]",
+					"component-slot:apps/web/src/components/common/task-layout.tsx:TaskPageFrame.children",
+					"component-slot:apps/web/src/components/common/layout.tsx:default.children"
+				],
+				"id": "apps/web/src/components/work-item/work-item-customer-visibility.tsx::WorkItemCustomerVisibility::Popover[0]/ActionTooltip[0]/PopoverTrigger[0]/Button[0]/Icon[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/work-item/work-item-customer-visibility.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/work-items/$key.tsx:/_layout/_authenticated/agent/work-items/$key",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/work-item/work-item-customer-visibility.tsx::WorkItemCustomerVisibility::Popover[0]/ActionTooltip[0]/PopoverTrigger[0]/Button[0]/span[1]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/work-item/work-item-customer-visibility.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/work-items/$key.tsx:WorkItemDetailRouteComponent",
+					"jsx:div[0]/DelayedSuspense[0]/TaskPageFrame[0]/WorkItemDetail[0]",
+					"component-slot:apps/web/src/components/common/task-layout.tsx:TaskPageFrame.children",
+					"component-slot:apps/web/src/components/common/layout.tsx:default.children"
+				],
+				"id": "apps/web/src/components/work-item/work-item-customer-visibility.tsx::WorkItemCustomerVisibility::Popover[0]/ActionTooltip[0]/PopoverTrigger[0]/Button[0]/span[1]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/work-item/work-item-customer-visibility.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -98654,6 +98978,11 @@
 			"apps/web/src/components/work-item/work-item-custom-fields.tsx::FieldRow::div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/work-item/work-item-custom-fields.tsx::FieldRow::div[0]/p[0]::text-muted-foreground#1",
 			"apps/web/src/components/work-item/work-item-custom-fields.tsx::FieldRow::div[0]/p[0]/span[0]::text-muted-foreground#0",
+			"apps/web/src/components/work-item/work-item-customer-visibility.tsx::WorkItemCustomerVisibility::Popover[0]/ActionTooltip[0]/PopoverTrigger[0]/Button[0]/Icon[0]::text-muted-foreground#0",
+			"apps/web/src/components/work-item/work-item-customer-visibility.tsx::WorkItemCustomerVisibility::Popover[0]/ActionTooltip[0]/PopoverTrigger[0]/Button[0]/span[1]::text-muted-foreground#0",
+			"apps/web/src/components/work-item/work-item-customer-visibility.tsx::WorkItemCustomerVisibility::Popover[0]/PopoverContent[0]/div[1]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/work-item/work-item-customer-visibility.tsx::WorkItemCustomerVisibility::Popover[0]/PopoverContent[0]/div[1]/ul[0]::text-muted-foreground#0",
+			"apps/web/src/components/work-item/work-item-customer-visibility.tsx::WorkItemCustomerVisibility::Popover[0]/PopoverContent[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/work-item/work-item-description.tsx::WorkItemDescription::TaskDescriptionPresentation[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/work-item/work-item-detail.tsx::WorkItemDetail::dl[0]::text-muted-foreground#0",
 			"apps/web/src/components/work-item/work-item-detail.tsx::WorkItemDetailSections::div[0]/Collapsible[0]/CollapsibleTrigger[0]/Button[0]::text-muted-foreground#0",
@@ -102040,6 +102369,68 @@
 				"id": "apps/web/src/components/work-item/work-item-custom-fields.tsx::FieldRow::div[0]/p[0]/span[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "apps/web/src/components/work-item/work-item-custom-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/work-item/work-item-side-pane.tsx:WorkItemSidePane",
+					"jsx:TaskDetailsSheetFrame[0]/DelayedSuspense[0]/WorkItemNamespaceBoundary[0]/WorkItemSidePaneBody[0]",
+					"component-slot:apps/web/src/components/task/task-details-sheet.tsx:TaskDetailsSheetFrame.children",
+					"component-slot:packages/ui/src/components/sheet.tsx:SheetPopup.children"
+				],
+				"id": "apps/web/src/components/work-item/work-item-customer-visibility.tsx::WorkItemCustomerVisibility::Popover[0]/ActionTooltip[0]/PopoverTrigger[0]/Button[0]/Icon[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/work-item/work-item-customer-visibility.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/work-item/work-item-side-pane.tsx:WorkItemSidePane",
+					"jsx:TaskDetailsSheetFrame[0]/DelayedSuspense[0]/WorkItemNamespaceBoundary[0]/WorkItemSidePaneBody[0]",
+					"component-slot:apps/web/src/components/task/task-details-sheet.tsx:TaskDetailsSheetFrame.children",
+					"component-slot:packages/ui/src/components/sheet.tsx:SheetPopup.children"
+				],
+				"id": "apps/web/src/components/work-item/work-item-customer-visibility.tsx::WorkItemCustomerVisibility::Popover[0]/ActionTooltip[0]/PopoverTrigger[0]/Button[0]/span[1]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/work-item/work-item-customer-visibility.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/work-item/work-item-customer-visibility.tsx:WorkItemCustomerVisibility",
+					"jsx:Popover[0]/PopoverContent[0]/div[1]/p[0]",
+					"PopoverContent->packages/ui/src/components/popover.tsx:PopoverPopup>bg-popover"
+				],
+				"id": "apps/web/src/components/work-item/work-item-customer-visibility.tsx::WorkItemCustomerVisibility::Popover[0]/PopoverContent[0]/div[1]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/work-item/work-item-customer-visibility.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/work-item/work-item-customer-visibility.tsx:WorkItemCustomerVisibility",
+					"jsx:Popover[0]/PopoverContent[0]/div[1]/ul[0]",
+					"PopoverContent->packages/ui/src/components/popover.tsx:PopoverPopup>bg-popover"
+				],
+				"id": "apps/web/src/components/work-item/work-item-customer-visibility.tsx::WorkItemCustomerVisibility::Popover[0]/PopoverContent[0]/div[1]/ul[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/work-item/work-item-customer-visibility.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/work-item/work-item-customer-visibility.tsx:WorkItemCustomerVisibility",
+					"jsx:Popover[0]/PopoverContent[0]/p[0]",
+					"PopoverContent->packages/ui/src/components/popover.tsx:PopoverPopup>bg-popover"
+				],
+				"id": "apps/web/src/components/work-item/work-item-customer-visibility.tsx::WorkItemCustomerVisibility::Popover[0]/PopoverContent[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/work-item/work-item-customer-visibility.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -104649,6 +105040,11 @@
 			"apps/web/src/components/work-item/work-item-custom-fields.tsx::FieldRow::div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/work-item/work-item-custom-fields.tsx::FieldRow::div[0]/p[0]::text-muted-foreground#1",
 			"apps/web/src/components/work-item/work-item-custom-fields.tsx::FieldRow::div[0]/p[0]/span[0]::text-muted-foreground#0",
+			"apps/web/src/components/work-item/work-item-customer-visibility.tsx::WorkItemCustomerVisibility::Popover[0]/ActionTooltip[0]/PopoverTrigger[0]/Button[0]/Icon[0]::text-muted-foreground#0",
+			"apps/web/src/components/work-item/work-item-customer-visibility.tsx::WorkItemCustomerVisibility::Popover[0]/ActionTooltip[0]/PopoverTrigger[0]/Button[0]/span[1]::text-muted-foreground#0",
+			"apps/web/src/components/work-item/work-item-customer-visibility.tsx::WorkItemCustomerVisibility::Popover[0]/PopoverContent[0]/div[1]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/work-item/work-item-customer-visibility.tsx::WorkItemCustomerVisibility::Popover[0]/PopoverContent[0]/div[1]/ul[0]::text-muted-foreground#0",
+			"apps/web/src/components/work-item/work-item-customer-visibility.tsx::WorkItemCustomerVisibility::Popover[0]/PopoverContent[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/work-item/work-item-description.tsx::WorkItemDescription::TaskDescriptionPresentation[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/work-item/work-item-detail.tsx::WorkItemDetail::dl[0]::text-muted-foreground#0",
 			"apps/web/src/components/work-item/work-item-detail.tsx::WorkItemDetailSections::div[0]/Collapsible[0]/CollapsibleTrigger[0]/Button[0]::text-muted-foreground#0",
@@ -108035,6 +108431,68 @@
 				"id": "apps/web/src/components/work-item/work-item-custom-fields.tsx::FieldRow::div[0]/p[0]/span[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "apps/web/src/components/work-item/work-item-custom-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/work-item/work-item-side-pane.tsx:WorkItemSidePane",
+					"jsx:TaskDetailsSheetFrame[0]/DelayedSuspense[0]/WorkItemNamespaceBoundary[0]/WorkItemSidePaneBody[0]",
+					"component-slot:apps/web/src/components/task/task-details-sheet.tsx:TaskDetailsSheetFrame.children",
+					"component-slot:packages/ui/src/components/sheet.tsx:SheetPopup.children"
+				],
+				"id": "apps/web/src/components/work-item/work-item-customer-visibility.tsx::WorkItemCustomerVisibility::Popover[0]/ActionTooltip[0]/PopoverTrigger[0]/Button[0]/Icon[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/work-item/work-item-customer-visibility.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/work-item/work-item-side-pane.tsx:WorkItemSidePane",
+					"jsx:TaskDetailsSheetFrame[0]/DelayedSuspense[0]/WorkItemNamespaceBoundary[0]/WorkItemSidePaneBody[0]",
+					"component-slot:apps/web/src/components/task/task-details-sheet.tsx:TaskDetailsSheetFrame.children",
+					"component-slot:packages/ui/src/components/sheet.tsx:SheetPopup.children"
+				],
+				"id": "apps/web/src/components/work-item/work-item-customer-visibility.tsx::WorkItemCustomerVisibility::Popover[0]/ActionTooltip[0]/PopoverTrigger[0]/Button[0]/span[1]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/work-item/work-item-customer-visibility.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/work-item/work-item-customer-visibility.tsx:WorkItemCustomerVisibility",
+					"jsx:Popover[0]/PopoverContent[0]/div[1]/p[0]",
+					"PopoverContent->packages/ui/src/components/popover.tsx:PopoverPopup>bg-popover"
+				],
+				"id": "apps/web/src/components/work-item/work-item-customer-visibility.tsx::WorkItemCustomerVisibility::Popover[0]/PopoverContent[0]/div[1]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/work-item/work-item-customer-visibility.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/work-item/work-item-customer-visibility.tsx:WorkItemCustomerVisibility",
+					"jsx:Popover[0]/PopoverContent[0]/div[1]/ul[0]",
+					"PopoverContent->packages/ui/src/components/popover.tsx:PopoverPopup>bg-popover"
+				],
+				"id": "apps/web/src/components/work-item/work-item-customer-visibility.tsx::WorkItemCustomerVisibility::Popover[0]/PopoverContent[0]/div[1]/ul[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/work-item/work-item-customer-visibility.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/work-item/work-item-customer-visibility.tsx:WorkItemCustomerVisibility",
+					"jsx:Popover[0]/PopoverContent[0]/p[0]",
+					"PopoverContent->packages/ui/src/components/popover.tsx:PopoverPopup>bg-popover"
+				],
+				"id": "apps/web/src/components/work-item/work-item-customer-visibility.tsx::WorkItemCustomerVisibility::Popover[0]/PopoverContent[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/work-item/work-item-customer-visibility.tsx"
 			},
 			{
 				"backdropLayers": [],

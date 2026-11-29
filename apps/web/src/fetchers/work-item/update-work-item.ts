@@ -17,6 +17,8 @@ export type UpdateWorkItemInput = {
   customFields?: Record<string, unknown>;
   // A-03: a customer of the project's organisation; null clears the requester.
   requesterId?: string | null;
+  // CP-16: share with (`organisation`) or hide from (`private`) the customer organisation.
+  customerVisibility?: "private" | "organisation";
 };
 
 export default async function updateWorkItem({

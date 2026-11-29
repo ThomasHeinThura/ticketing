@@ -130,7 +130,10 @@ async function raiseItem(values: {
         number: itemNumber,
         key: `U11-${randomUUID().slice(0, 8)}`,
         requesterId: values.requesterId,
-        customerVisibility: "organisation",
+        // Internal work (no requester) is private: an unrequested item is a portal case only when
+        // staff share it (CP-16).
+        customerVisibility:
+          values.requesterId === null ? "private" : "organisation",
         ...(values.createdAt
           ? { createdAt: values.createdAt, slaStartedAt: values.createdAt }
           : {}),
@@ -154,6 +157,12 @@ async function raiseItem(values: {
 beforeEach(async () => {
   await resetTestDatabase();
   s = await seedIntake("u11");
+  // The tenant fixture shares its own item with the organisation (CP-16 lists it as a team item);
+  // these figures pin submissions and staff-raised requests without it.
+  await db
+    .update(schema.workItemTable)
+    .set({ customerVisibility: "private" })
+    .where(eq(schema.workItemTable.key, s.t.key));
   contosoKey = s.t.project.slug;
   await setFlag("feature.sla", true);
 });

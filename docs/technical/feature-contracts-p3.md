@@ -199,6 +199,21 @@ misconfigured away through the role editor.
   otherwise). On the filesystem storage driver files move through portal-bound signed links
   (`CP-19`). Staff name the requester with the Requester field (A-03: an active customer of the
   project's organisation, `work_item:update`, audited; 422 for anyone else).
+  **Items staff share (Thomas, 29 Nov 2026):** staff with `work_item:update` (checked on create
+  and on update) may set a work item's `customer_visibility` to `organisation`; it defaults to
+  `private` and nothing is shared by default or by inheritance. A shared item needs no customer
+  requester: it is listed for every customer of the project's organisation who holds
+  `customer_project_access`, as a `direct` row, with the customer-safe fields only (never the
+  assignee, internal comments, time, rates, SLA policy, status note or labels). A requester
+  guard keeps another organisation's item out: an item is reachable only when it has no
+  requester, a staff requester or a requester of the caller's organisation. Sharing is refused
+  (422) where the project's customer portal is off and for an item from a force-private request
+  type. **Unshare** removes only the organisation-wide access: the requester and participants
+  keep what this contract already gives them, and a submission-backed case stays readable
+  through its submission. Share and unshare are audited (`work_item.updated`,
+  `customer_visibility`). Colleagues stay read-only, files stay requester-only, and nobody
+  new is notified (`NO-18`). Every portal read of an item (list, detail, files, CSV, inbox)
+  goes through one reach rule, so they cannot disagree.
 - `CP-17` **Organisation SSO.** A customer organisation may have its own identity
   connection — Microsoft Entra first — bound to that organisation and to the customer
   portal only ([identity-provisioning.md](feature-contracts-p3.md#identity-provisioning) `IP-1`, `IP-2`). Its

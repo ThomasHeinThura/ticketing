@@ -22,6 +22,7 @@ import {
   projectNotDeletedClause,
 } from "../assert-work-item-live";
 import type { BulkItemDecision } from "../bulk-reach";
+import { assertCustomerShareable } from "../customer-visibility";
 import {
   listAssignedLabelIds,
   replaceWorkItemLabels,
@@ -80,6 +81,10 @@ export type BulkWorkItemOperation =
   | { operation: "remove_label"; labelId: string }
   | { operation: "set_due_date"; dueDate: Date | null }
   | {
+      operation: "set_customer_visibility";
+      customerVisibility: "private" | "organisation";
+    }
+  | {
       operation: "set_priority";
       priority: "low" | "medium" | "high" | "urgent" | null;
     }
@@ -113,7 +118,12 @@ async function updateBulkFields(
   op: Extract<
     BulkWorkItemOperation,
     {
-      operation: "set_priority" | "set_due_date" | "add_label" | "remove_label";
+      operation:
+        | "set_priority"
+        | "set_due_date"
+        | "add_label"
+        | "remove_label"
+        | "set_customer_visibility";
     }
   >,
 ): Promise<void> {
@@ -140,6 +150,13 @@ async function updateBulkFields(
 
         assertWorkItemStillLive(locked);
         await assertProjectStillLive(tx, locked.projectId);
+        // CP-16: a new share is checked per item; unsharing is never refused.
+        if (
+          op.operation === "set_customer_visibility" &&
+          op.customerVisibility === "organisation" &&
+          locked.customerVisibility !== "organisation"
+        )
+          await assertCustomerShareable(tx, locked.projectId, locked.id);
 
         let labelChange: { before: string[]; after: string[] } | undefined;
         if (op.operation === "add_label" || op.operation === "remove_label") {
@@ -183,7 +200,9 @@ async function updateBulkFields(
             ? { priority: op.priority }
             : op.operation === "set_due_date"
               ? { dueDate: op.dueDate }
-              : {};
+              : op.operation === "set_customer_visibility"
+                ? { customerVisibility: op.customerVisibility }
+                : {};
         const [updated] = await tx
           .update(workItemTable)
           .set({
@@ -214,13 +233,17 @@ async function updateBulkFields(
             ? { priority: locked.priority }
             : op.operation === "set_due_date"
               ? { dueDate: locked.dueDate?.toISOString() ?? null }
-              : { labelIds: labelChange?.before ?? [] };
+              : op.operation === "set_customer_visibility"
+                ? { customerVisibility: locked.customerVisibility }
+                : { labelIds: labelChange?.before ?? [] };
         const after: Record<string, JsonValue> =
           op.operation === "set_priority"
             ? { priority: updated.priority }
             : op.operation === "set_due_date"
               ? { dueDate: updated.dueDate?.toISOString() ?? null }
-              : { labelIds: labelChange?.after ?? [] };
+              : op.operation === "set_customer_visibility"
+                ? { customerVisibility: updated.customerVisibility }
+                : { labelIds: labelChange?.after ?? [] };
         const activityRows = diffWorkItemFieldChanges(before, after, {
           workspaceId: updated.workspaceId,
           workItemId: updated.id,
@@ -381,6 +404,7 @@ async function runOne(
   if (
     op.operation === "set_priority" ||
     op.operation === "set_due_date" ||
+    op.operation === "set_customer_visibility" ||
     op.operation === "add_label" ||
     op.operation === "remove_label"
   ) {

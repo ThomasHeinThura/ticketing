@@ -277,6 +277,13 @@ async function seed() {
   for (const tenant of [contoso, fabrikam]) {
     await setFlag(tenant.workspaceId, "feature.intake", true);
     await setFlag(tenant.workspaceId, "feature.sla", true);
+    // The tenant fixture shares its own item with the organisation, which CP-16 (29 Nov) now
+    // lists as a team item; these cases pin the list without it (see
+    // portal-shared-work-reach.test.ts for shared items).
+    await db
+      .update(schema.workItemTable)
+      .set({ customerVisibility: "private" })
+      .where(eq(schema.workItemTable.key, tenant.key));
   }
 
   // A project in Contoso's workspace that serves Fabrikam: its name must never reach Alice.
@@ -428,9 +435,10 @@ async function seed() {
     requesterId: bob.person.id,
     customerVisibility: "private",
   });
-  // An internal item requested by staff never appears.
+  // An internal item requested by staff never appears (a shared one does: see
+  // portal-shared-work-reach.test.ts).
   const staffOnly = await workItem(contoso, "Staff internal", {
-    customerVisibility: "organisation",
+    customerVisibility: "private",
   });
 
   // Fabrikam.
@@ -845,6 +853,12 @@ describe("portal cases (S4b)", () => {
 
   it("computes the dashboard figures from the same readable set", async () => {
     const s = await seed();
+    // A customer approver must reach the item (`CP-16`): staff share the fixture item with the
+    // organisation, so it is also one team item Alice reads in progress (outstanding below).
+    await db
+      .update(schema.workItemTable)
+      .set({ customerVisibility: "organisation" })
+      .where(eq(schema.workItemTable.key, s.contoso.key));
     const approval = await approvalRequest(s.contoso, s.contoso.requester, {
       kind: "customer",
       approverId: s.alice.person.id,
@@ -879,7 +893,7 @@ describe("portal cases (S4b)", () => {
       "status=received,need_more_info,in_progress&limit=1",
     );
     expect(home.outstanding).toBe(outstanding.meta.total);
-    expect(home.outstanding).toBe(5);
+    expect(home.outstanding).toBe(6);
     // Alice reads two need-more-info cases: her waiting pause and Bob's organisation-visible
     // clarifying submission. Private colleague cases and other organisations' are left out.
     const needMoreInfo = await list(

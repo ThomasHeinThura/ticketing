@@ -7,12 +7,17 @@ import { z } from "zod";
 import db, { schema } from "../database";
 import { customerProjectAccessExists } from "../database/repositories/identity-scope.repository";
 import {
-  customerPortalOnSql,
   customerPortalScope,
   projectsWithFeatureEnabled,
 } from "../feature-flag/enforce";
 import { csvRow } from "../report/logic";
 import { escapeLikePattern } from "../search/like-pattern";
+import {
+  caseSourceSql,
+  type HiddenMapped,
+  mappedFieldNeedsCheck,
+  type VisibleSnapshot,
+} from "./portal-case-source.repository";
 import { PORTAL_PRIORITIES } from "./portal-priority";
 import { loadPortalSla, type PortalSla } from "./portal-sla";
 import {
@@ -181,248 +186,6 @@ export type PortalHome = z.infer<typeof portalHomeSchema>;
 // ---------------------------------------------------------------------------------------------
 // SQL
 // ---------------------------------------------------------------------------------------------
-
-/**
- * `portalCustomerStatus` in SQL for a submission state (`null` for a request raised by staff,
- * which behaves like an accepted submission) and its work item columns.
- */
-function customerStatusSql(submissionState: SQL): SQL {
-  const workItemStatus = sql`CASE
-    WHEN wi.id IS NULL THEN 'in_progress'
-    WHEN stt."group" = 'cancelled' THEN 'closed'
-    WHEN wi.resolved_at IS NOT NULL OR stt."group" = 'completed' THEN 'resolved'
-    WHEN EXISTS (
-      SELECT 1 FROM sla_pause sp
-      WHERE sp.work_item_id = wi.id
-        AND sp.reason = 'waiting_customer'
-        AND sp.ended_at IS NULL
-    ) THEN 'need_more_info'
-    ELSE 'in_progress'
-  END`;
-  return sql`CASE
-    WHEN ${submissionState} IS NULL THEN ${workItemStatus}
-    WHEN ${submissionState} = 'new' THEN 'received'
-    WHEN ${submissionState} = 'clarifying' THEN 'need_more_info'
-    WHEN ${submissionState} = 'declined' THEN 'declined'
-    WHEN ${submissionState} = 'withdrawn' THEN 'withdrawn'
-    WHEN ${submissionState} IN ('accepted', 'duplicate') THEN ${workItemStatus}
-    ELSE 'received'
-  END`;
-}
-
-/**
- * Snapshots of mapped answers shown by the pinned form. The SQL rechecks each snapshot so
- * concurrent changes cannot cause a stale visibility decision to reveal an answer.
- */
-type VisibleSnapshot = { id: string; data: unknown; schema: unknown };
-type HiddenMapped = { title: VisibleSnapshot[]; priority: VisibleSnapshot[] };
-
-/** The stored answer of the form field mapped to `title` or `priority` on the pinned version. */
-function mappedFormValue(
-  field: "title" | "priority",
-  visibleSnapshots?: readonly VisibleSnapshot[],
-): SQL {
-  const stored = sql`s.form_data ->> (
-    SELECT f ->> 'key'
-    FROM jsonb_array_elements(COALESCE(rtv.form_schema -> 'fields', '[]'::jsonb)) f
-    WHERE f -> 'mapsTo' ->> 'field' = ${field}
-    LIMIT 1
-  )`;
-  if (!visibleSnapshots) return sql`btrim(${stored})`;
-  return sql`btrim(CASE
-    WHEN NOT ${mappedFieldNeedsCheck(field)} OR EXISTS (
-      SELECT 1 FROM jsonb_array_elements(${JSON.stringify(visibleSnapshots)}::jsonb) v
-      WHERE v ->> 'id' = s.id AND v -> 'data' = s.form_data
-        AND v -> 'schema' = rtv.form_schema
-    ) THEN ${stored} ELSE NULL
-  END)`;
-}
-
-/**
- * Whether the pinned version's field mapped to `title`/`priority` could be hidden for some answers
- * (it has a `showIf`) or never carries an answer (a file field). Only such submissions need the
- * visibility check; an unconditional mapped field is always shown.
- */
-function mappedFieldNeedsCheck(field: "title" | "priority"): SQL {
-  return sql`EXISTS (
-    SELECT 1
-    FROM jsonb_array_elements(COALESCE(rtv.form_schema -> 'fields', '[]'::jsonb)) f
-    WHERE f -> 'mapsTo' ->> 'field' = ${field}
-      AND (jsonb_typeof(f -> 'showIf') = 'object' OR f ->> 'type' = 'file')
-  )`;
-}
-
-function participantOf(column: SQL, viewer: PortalViewer): SQL {
-  return sql`EXISTS (
-    SELECT 1 FROM request_participant rp
-    WHERE ${column} AND rp.person_id = ${viewer.personId}
-  )`;
-}
-
-type CaseSourceContext = {
-  viewer: PortalViewer;
-  /** Workspaces where `feature.intake` is on; submissions elsewhere are not listed. */
-  intakeWorkspaceIds: string[];
-  portalScope: Awaited<ReturnType<typeof customerPortalScope>>;
-  /** Visible mapped answer snapshots; see {@link hiddenMappedValues}. */
-  hiddenMapped?: HiddenMapped;
-};
-
-/**
- * Every case the viewer may read, as one row shape. Columns: source, id, ref, title,
- * request_type_name, priority, title_from_form, priority_from_form, customer_status, created_at, updated_at, closed_at, project_*,
- * requester_id, customer_visibility, work_item_id.
- */
-function caseSourceSql(context: CaseSourceContext): SQL {
-  const { viewer, intakeWorkspaceIds, portalScope, hiddenMapped } = context;
-  const submissionOwnOrParticipant = sql`(
-    s.requester_id = ${viewer.personId}
-    OR ${participantOf(sql`rp.submission_id = s.id`, viewer)}
-  )`;
-  const submissionEffectiveProjectId = sql`COALESCE(
-    (SELECT wi_p.project_id FROM work_item wi_p WHERE wi_p.id = s.work_item_id),
-    rtv.default_project_id,
-    rt.default_project_id
-  )`;
-  const submissionPortalOn = customerPortalOnSql(
-    portalScope,
-    sql`rt.workspace_id`,
-    submissionEffectiveProjectId,
-  );
-  const workItemPortalOn = customerPortalOnSql(
-    portalScope,
-    sql`wi.workspace_id`,
-    sql`wi.project_id`,
-  );
-  const submissions = intakeWorkspaceIds.length
-    ? sql`
-    SELECT
-      'submission'::text AS source,
-      s.id AS id,
-      'SUB-' || s.number::text AS ref,
-      COALESCE(NULLIF(wi.title, ''), NULLIF(${mappedFormValue("title", hiddenMapped?.title)}, ''), '') AS title,
-      rt.name AS request_type_name,
-      CASE
-        WHEN wi.id IS NOT NULL THEN wi.priority
-        ELSE ${mappedFormValue("priority", hiddenMapped?.priority)}
-      END AS priority,
-      -- Whether title and priority came from the stored answers (not the work item): the rows
-      -- {@link withVisibleMappedValues} must check against the form's visibility rules.
-      NULLIF(wi.title, '') IS NULL AS title_from_form,
-      wi.id IS NULL AS priority_from_form,
-      ${customerStatusSql(sql`s.state`)} AS customer_status,
-      s.created_at AS created_at,
-      GREATEST(s.updated_at, wi.updated_at AT TIME ZONE 'UTC') AS updated_at,
-      CASE
-        WHEN s.state = 'declined' THEN s.updated_at
-        WHEN wi.resolved_at IS NOT NULL THEN wi.resolved_at AT TIME ZONE 'UTC'
-        WHEN stt."group" IN ('completed', 'cancelled') THEN wi.updated_at AT TIME ZONE 'UTC'
-        ELSE NULL
-      END AS closed_at,
-      p.id AS project_id,
-      p.slug AS project_key,
-      p.name AS project_name,
-      s.requester_id AS requester_id,
-      s.customer_visibility AS customer_visibility,
-      wi.id AS work_item_id
-    FROM submission s
-    JOIN request_type rt ON rt.id = s.request_type_id
-    JOIN request_type_version rtv ON rtv.id = s.request_type_version_id
-    LEFT JOIN work_item wi
-      ON wi.id = s.work_item_id
-      AND wi.requester_id = s.requester_id
-      AND wi.deleted_at IS NULL
-    LEFT JOIN state st ON st.id = wi.state_id
-    LEFT JOIN state_template stt ON stt.id = st.state_template_id
-    LEFT JOIN project p
-      ON p.id = ${submissionEffectiveProjectId}
-      AND p.organisation_id = ${viewer.organisationId}
-      AND p.deleted_at IS NULL
-    WHERE s.organisation_id = ${viewer.organisationId}
-      AND (
-        ${submissionEffectiveProjectId} IS NULL
-        OR (
-          p.id IS NOT NULL
-          AND EXISTS (
-            SELECT 1 FROM customer_project_access cpa
-            WHERE cpa.person_id = ${viewer.personId}
-              AND cpa.project_id = p.id
-          )
-        )
-      )
-      AND (${submissionOwnOrParticipant} OR s.customer_visibility = 'organisation')
-      AND (
-        ${submissionOwnOrParticipant}
-        OR wi.id IS NULL
-        OR wi.customer_visibility = 'organisation'
-        OR wi.requester_id = ${viewer.personId}
-        OR ${participantOf(sql`rp.work_item_id = wi.id`, viewer)}
-      )
-      AND rt.workspace_id IN (${sql.join(
-        intakeWorkspaceIds.map((id) => sql`${id}`),
-        sql`, `,
-      )})
-      AND ${submissionPortalOn}`
-    : null;
-  const direct = sql`
-    SELECT
-      'direct'::text AS source,
-      wi.id AS id,
-      wi.key AS ref,
-      wi.title AS title,
-      wit.name AS request_type_name,
-      wi.priority AS priority,
-      FALSE AS title_from_form,
-      FALSE AS priority_from_form,
-      ${customerStatusSql(sql`NULL::text`)} AS customer_status,
-      wi.created_at AT TIME ZONE 'UTC' AS created_at,
-      wi.updated_at AT TIME ZONE 'UTC' AS updated_at,
-      CASE
-        WHEN wi.resolved_at IS NOT NULL THEN wi.resolved_at AT TIME ZONE 'UTC'
-        WHEN stt."group" IN ('completed', 'cancelled') THEN wi.updated_at AT TIME ZONE 'UTC'
-        ELSE NULL
-      END AS closed_at,
-      p.id AS project_id,
-      p.slug AS project_key,
-      p.name AS project_name,
-      wi.requester_id AS requester_id,
-      wi.customer_visibility AS customer_visibility,
-      wi.id AS work_item_id
-    FROM work_item wi
-    JOIN project p
-      ON p.id = wi.project_id
-      AND p.organisation_id = ${viewer.organisationId}
-      AND p.deleted_at IS NULL
-      AND p.archived_at IS NULL
-    JOIN person rq
-      ON rq.id = wi.requester_id
-      AND rq.organisation_id = ${viewer.organisationId}
-      AND rq.side = 'customer'
-    JOIN work_item_type wit ON wit.id = wi.type_id
-    JOIN state st ON st.id = wi.state_id
-    JOIN state_template stt ON stt.id = st.state_template_id
-    WHERE wi.deleted_at IS NULL
-      AND wi.archived_at IS NULL
-      AND EXISTS (
-        SELECT 1 FROM customer_project_access cpa
-        WHERE cpa.person_id = ${viewer.personId}
-          AND cpa.project_id = p.id
-      )
-      -- Skip only items the submission branch already shows (same requester); an item merged
-      -- from a colleague's duplicate or reassigned to a new requester stays a direct row.
-      AND NOT EXISTS (
-        SELECT 1 FROM submission s2
-        WHERE s2.work_item_id = wi.id AND s2.requester_id = wi.requester_id
-      )
-      AND (
-        wi.requester_id = ${viewer.personId}
-        OR wi.customer_visibility = 'organisation'
-        OR ${participantOf(sql`rp.work_item_id = wi.id`, viewer)}
-      )
-      AND ${workItemPortalOn}`;
-  return submissions ? sql`${submissions} UNION ALL ${direct}` : direct;
-}
-
 async function intakeWorkspaceIds(organisationId: string): Promise<string[]> {
   const rows = await db
     .selectDistinct({ workspaceId: schema.requestTypeTable.workspaceId })
@@ -653,7 +416,8 @@ async function selectCases(
       c.title_from_form, c.priority_from_form, c.customer_status,
       c.created_at, c.updated_at, ${sortAt} AS sort_at, c.source || ':' || c.id AS case_key,
       c.project_key, c.project_name, c.requester_id, c.customer_visibility, c.work_item_id,
-      CASE WHEN c.source = 'direct' THEN COALESCE((
+      -- An item with no requester is the team's own, whoever created it (agent, API key, MCP).
+      CASE WHEN c.source = 'direct' THEN c.requester_id IS NULL OR COALESCE((
         -- Agent creation records a user ID; portal conversion records a person ID.
         -- An ambiguous ID fails closed rather than treating a conversion as staff-raised.
         SELECT a.actor_type IN ('person', 'api_key') AND creator.side = 'staff'
