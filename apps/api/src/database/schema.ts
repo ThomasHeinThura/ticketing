@@ -1518,6 +1518,27 @@ export const instanceSettingTable = pgTable(
   ],
 );
 
+/** #1294: one row per work item and reminder type; the scheduler's duplicate guard. */
+export const workItemReminderSentTable = pgTable(
+  "work_item_reminder_sent",
+  {
+    workItemId: text("work_item_id")
+      .notNull()
+      .references(() => workItemTable.id, {
+        onDelete: "cascade",
+        onUpdate: "cascade",
+      }),
+    reminderType: text("reminder_type").notNull(),
+    sentAt: timestamp("sent_at", { mode: "date" }).defaultNow().notNull(),
+  },
+  (table) => [
+    primaryKey({
+      name: "work_item_reminder_sent_pkey",
+      columns: [table.workItemId, table.reminderType],
+    }),
+  ],
+);
+
 export const taskReminderSentTable = pgTable(
   "task_reminder_sent",
   {

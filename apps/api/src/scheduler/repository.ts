@@ -1,12 +1,28 @@
-import { and, between, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
+import {
+  and,
+  between,
+  eq,
+  gte,
+  isNotNull,
+  isNull,
+  lte,
+  or,
+  sql,
+} from "drizzle-orm";
 import db from "../database";
 import type { Executor } from "../database/executor";
 import { executorOrDefault } from "../database/executor";
 import {
   columnTable,
+  personTable,
+  projectTable,
+  stateTable,
+  stateTemplateTable,
   taskReminderSentTable,
   taskTable,
   userNotificationPreferenceTable,
+  workItemReminderSentTable,
+  workItemTable,
 } from "../database/schema";
 import { dbNowUtc } from "../utils/db-time";
 
@@ -231,4 +247,174 @@ export async function insertReminderSent(
     })
     .returning();
   return inserted;
+}
+
+const REMINDER_ITEM_FINAL_GROUPS = ["completed", "cancelled"];
+/** Upper bound of `dueDateReminderLeadTimeMinutes` (notification-preferences/schema.ts). */
+const MAX_REMINDER_LEAD_MINUTES = 43_200;
+
+/**
+ * #1294: live, unarchived, assigned work items with a due date in the window, in a non-final
+ * state, not yet reminded of this type. The assignee's `person.user_id` supplies the
+ * preferences and lead time; the window arithmetic is the legacy task query's.
+ */
+export async function listWorkItemsNeedingReminder(
+  windowStart: Date,
+  windowEnd: Date,
+  reminderType: ReminderType,
+) {
+  return db
+    .select({
+      id: workItemTable.id,
+      key: workItemTable.key,
+      title: workItemTable.title,
+      assigneeId: workItemTable.assigneeId,
+      userId: personTable.userId,
+      dueDate: workItemTable.dueDate,
+      projectId: workItemTable.projectId,
+      leadTimeMinutes:
+        userNotificationPreferenceTable.dueDateReminderLeadTimeMinutes,
+    })
+    .from(workItemTable)
+    .innerJoin(personTable, eq(personTable.id, workItemTable.assigneeId))
+    .innerJoin(stateTable, eq(stateTable.id, workItemTable.stateId))
+    .innerJoin(
+      stateTemplateTable,
+      eq(stateTemplateTable.id, stateTable.stateTemplateId),
+    )
+    .innerJoin(projectTable, eq(projectTable.id, workItemTable.projectId))
+    .leftJoin(
+      userNotificationPreferenceTable,
+      eq(userNotificationPreferenceTable.userId, personTable.userId),
+    )
+    .leftJoin(
+      workItemReminderSentTable,
+      and(
+        eq(workItemReminderSentTable.workItemId, workItemTable.id),
+        eq(workItemReminderSentTable.reminderType, reminderType),
+      ),
+    )
+    .where(
+      and(
+        isNotNull(personTable.userId),
+        eq(personTable.active, true),
+        isNotNull(workItemTable.dueDate),
+        // Coarse, indexable bound (partial index work_item_dueDate_idx) around the exact
+        // predicate below: the lead time is never negative and at most MAX_REMINDER_LEAD_MINUTES.
+        gte(workItemTable.dueDate, windowStart),
+        lte(
+          workItemTable.dueDate,
+          new Date(windowEnd.getTime() + MAX_REMINDER_LEAD_MINUTES * 60_000),
+        ),
+        isNull(workItemTable.archivedAt),
+        isNull(workItemTable.deletedAt),
+        isNull(workItemTable.resolvedAt),
+        isNull(projectTable.archivedAt),
+        isNull(projectTable.deletedAt),
+        sql`${stateTemplateTable.group} NOT IN (${sql.join(
+          REMINDER_ITEM_FINAL_GROUPS.map((group) => sql`${group}`),
+          sql`, `,
+        )})`,
+        reminderType === "configured_before"
+          ? sql`${workItemTable.dueDate} - (COALESCE(${userNotificationPreferenceTable.dueDateReminderLeadTimeMinutes}, 1440) * interval '1 minute') BETWEEN ${windowStart.toISOString()} AND ${windowEnd.toISOString()}`
+          : between(workItemTable.dueDate, windowStart, windowEnd),
+        isNull(workItemReminderSentTable.workItemId),
+        or(
+          isNull(userNotificationPreferenceTable.id),
+          eq(userNotificationPreferenceTable.dueDateReminderEnabled, true),
+        ),
+      ),
+    );
+}
+
+/**
+ * Locks the item (only the work_item row) and returns it only while it is still fully eligible:
+ * live, unarchived, unresolved, not in a final state, live project, assignee an active person
+ * with a user. `undefined` otherwise.
+ */
+export async function lockReminderWorkItem(
+  workItemId: string,
+  executor: Executor,
+) {
+  const [item] = await executor
+    .select({
+      dueDate: workItemTable.dueDate,
+      assigneeId: workItemTable.assigneeId,
+      key: workItemTable.key,
+      workspaceId: workItemTable.workspaceId,
+      projectId: workItemTable.projectId,
+      organisationId: projectTable.organisationId,
+    })
+    .from(workItemTable)
+    .innerJoin(personTable, eq(personTable.id, workItemTable.assigneeId))
+    .innerJoin(stateTable, eq(stateTable.id, workItemTable.stateId))
+    .innerJoin(
+      stateTemplateTable,
+      eq(stateTemplateTable.id, stateTable.stateTemplateId),
+    )
+    .innerJoin(projectTable, eq(projectTable.id, workItemTable.projectId))
+    .where(
+      and(
+        eq(workItemTable.id, workItemId),
+        isNull(workItemTable.archivedAt),
+        isNull(workItemTable.deletedAt),
+        isNull(workItemTable.resolvedAt),
+        isNull(projectTable.archivedAt),
+        isNull(projectTable.deletedAt),
+        eq(personTable.active, true),
+        isNotNull(personTable.userId),
+        sql`${stateTemplateTable.group} NOT IN (${sql.join(
+          REMINDER_ITEM_FINAL_GROUPS.map((group) => sql`${group}`),
+          sql`, `,
+        )})`,
+      ),
+    )
+    .for("update", { of: workItemTable });
+  return item;
+}
+
+/**
+ * Holds the item's project with `FOR SHARE` after the item lock: the item lock does not
+ * serialise a concurrent project archive or delete, so this waits for it and rechecks.
+ */
+export async function lockLiveReminderProject(
+  projectId: string,
+  executor: Executor,
+) {
+  const [project] = await executor
+    .select({ id: projectTable.id })
+    .from(projectTable)
+    .where(
+      and(
+        eq(projectTable.id, projectId),
+        isNull(projectTable.archivedAt),
+        isNull(projectTable.deletedAt),
+      ),
+    )
+    .for("share");
+  return project !== undefined;
+}
+
+/** Records the reminder; `undefined` when it was already recorded for this item and type. */
+export async function insertWorkItemReminderSent(
+  workItemId: string,
+  reminderType: ReminderType,
+  executor: Executor = db,
+) {
+  const [inserted] = await executor
+    .insert(workItemReminderSentTable)
+    .values({ workItemId, reminderType })
+    .onConflictDoNothing()
+    .returning();
+  return inserted;
+}
+
+/** A due-date change makes the item eligible for its reminders again. */
+export async function clearWorkItemReminders(
+  workItemId: string,
+  executor: Executor = db,
+) {
+  await executor
+    .delete(workItemReminderSentTable)
+    .where(eq(workItemReminderSentTable.workItemId, workItemId));
 }

@@ -5,6 +5,7 @@ import type { Transaction } from "../database/executor";
 import { publishEvent } from "../events";
 import { appendAuditSavepoint } from "../events/audit-savepoint";
 import { notifyCurrentInstanceAdminsOfAuditFailure } from "../instance/observability/audit-failure-notifier";
+import { clearWorkItemReminders } from "../scheduler/repository";
 import type { ActivityActorType } from "../work-item/activity";
 import {
   diffWorkItemFieldChanges,
@@ -110,6 +111,10 @@ export async function updateImportedWorkItemInTransaction(
     throw new HTTPException(409, {
       message: "Linked target changed during import",
     });
+
+  // #1294: a moved due date re-arms the item's due-soon and overdue reminders.
+  if (locked.dueDate?.getTime() !== updated.dueDate?.getTime())
+    await clearWorkItemReminders(updated.id, tx);
 
   const before: Record<string, unknown> = {};
   const after: Record<string, unknown> = {};

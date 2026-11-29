@@ -77,6 +77,7 @@ Identity is connection + subject; email is not a tenant key. Person organisation
 | `watcher` | `work_item_id`, `person_id`, `source` (`explicit`\|`implicit`), `muted` |
 | `label` | `workspace_id`, `project_id` null (null = workspace label), `name`, `colour`; `project_id` is composite-FK'd with `workspace_id` to its project. Workspace catalogue names are unique where `task_id` and `project_id` are null; project catalogue names are unique within their project. Inherited task-bound copies keep `project_id` null and cannot also be project catalogue entries |
 | `work_item_label` | `work_item_id`, `label_id` — composite primary key, cascading foreign keys to `work_item` and `label`; assignment is limited to the workspace catalogue or the work item’s own project catalogue |
+| `work_item_reminder_sent` | `work_item_id` (`ON DELETE CASCADE`), `reminder_type` (`configured_before`\|`overdue`), `sent_at` — composite primary key `(work_item_id, reminder_type)`. The `reminder-scan` due-soon / overdue step inserts the row in the same transaction as its notification, so one item gets one reminder per type across replicas; a due-date change clears the item's rows (#1294) |
 | `comment` | `work_item_id`, `author_id`, `actor_type`, `body jsonb`, `visibility` (`public`\|`internal`), `activity_id` null (links a transition note to its transition), `edited_at`, `deleted_at` null, `deleted_by` null — the tombstone `CA-18` renders ("Comment deleted by Jane, 2 March"): the row, its author and its position survive, the body is not rendered, and the row is purged with the 30-day soft-delete sweep. **v** Migration 0198 adds `origin` (`imported` or null) and `imported_at` (set together): an imported comment keeps the source `created_at`/`updated_at` and its real write time in `imported_at`; its author is the matched staff person or an import placeholder |
 | `comment_version` | `comment_id`, `number`, `body jsonb`, `edited_by`, `created_at` — the edit history `CA-17` renders |
 | `canned_response` | `workspace_id`, `name`, `body jsonb`, `visibility_default`, `created_by` |
@@ -320,6 +321,7 @@ The migration 0225 schema snapshot lists these columns as `timestamp` without ti
 | `work_item` | `start_date`, `due_date`, `sla_started_at`, `first_response_at`, `resolved_at`, `archived_at`, `deleted_at`, `created_at` (default `now()`), `updated_at` (default `now()`) |
 | `work_item_key_alias` | `created_at` (default `now()`), `updated_at` (default `now()`) |
 | `work_item_key_claim` | `created_at` (default `now()`) |
+| `work_item_reminder_sent` | `sent_at` (default `now()`) |
 | `work_item_template` | `archived_at`, `created_at` (default `now()`), `updated_at` (default `now()`) |
 | `work_item_type` | `created_at` (default `now()`), `updated_at` (default `now()`) |
 | `workflow` | `created_at` (default `now()`), `updated_at` (default `now()`) |

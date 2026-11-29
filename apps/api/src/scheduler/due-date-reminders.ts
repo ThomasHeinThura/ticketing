@@ -16,7 +16,7 @@ import {
 
 const MINUTE_MS = 60 * 1000;
 
-function buildWindows(now: Date) {
+export function buildWindows(now: Date) {
   const nowMs = now.getTime();
 
   return {
