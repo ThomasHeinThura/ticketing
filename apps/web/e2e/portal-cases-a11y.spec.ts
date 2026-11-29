@@ -566,7 +566,10 @@ for (const [viewportName, viewport] of VIEWPORTS)
       ).toBe(true);
       expect(await seriousOrCriticalViolations(page)).toEqual([]);
 
-      // Keyboard: the My/All toggle switches the scoped list to All and keeps the project.
+      // Keyboard: on the Requests tab the My/All toggle switches the list to All and keeps
+      // the project.
+      await page.getByRole("tab", { name: "Requests" }).click();
+      await expect(page).toHaveURL(/\/projects\/INFRA\?.*tab=requests/);
       const all = page.getByRole("button", { name: /^All / });
       await all.focus();
       await page.keyboard.press("Enter");
