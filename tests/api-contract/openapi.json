@@ -10202,6 +10202,16 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "Not served on this host (portal or unknown host)",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         }
       }

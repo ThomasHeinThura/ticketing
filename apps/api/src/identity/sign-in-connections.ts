@@ -1,7 +1,13 @@
 import type { Context, Next } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { portalForHost } from "../auth";
-import { apiRouter, createRoute, jsonResponse, z } from "../openapi";
+import {
+  apiRouter,
+  createRoute,
+  errorResponse,
+  jsonResponse,
+  z,
+} from "../openapi";
 import { consumeHomeRealmRateLimit } from "./home-realm-rate-limit";
 import { isOidcStartConfigurationValid } from "./oidc-login";
 import { listAgentSignInConnections } from "./repository";
@@ -32,6 +38,7 @@ const route = createRoute({
   middleware: [agentHostOnly] as const,
   responses: {
     200: jsonResponse("Enabled staff connections", connectionsSchema),
+    404: errorResponse("Not served on this host (portal or unknown host)"),
   },
 });
 
