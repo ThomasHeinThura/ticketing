@@ -38,6 +38,19 @@ The setup token appears only while no administrator exists, lasts an hour and ch
 
 The portal is recognised by its exact host and port. If you serve it on a non-default port, `TASKDESK_PORTAL_URL` must include the port. Staff and customers use separate cookies, so signing in on one host never signs you in on the other.
 
+## An account is locked after failed sign-ins
+
+After 10 failed password, authenticator or backup-code attempts in 15 minutes for one email from one network address, sign-in answers "Too many requests" even with the right secret. A second limit of 100 failures in 15 minutes for that email across all addresses stops guessing from many places. Someone who only knows an email cannot lock the owner out from another address.
+
+The lock clears by itself when the 15-minute window ends. There is no unlock button or command, and God Mode, Users, Sign out revokes sessions but does not reset the counters. To recover:
+
+1. Wait 15 minutes. Retrying from the locked address does nothing useful, but it does not count toward the 100-attempt limit either.
+2. Sign in once the window has passed. If the cause was a forgotten password, use the password reset link first so the next attempt succeeds.
+3. Do not restart for this. The shipped Compose files run Valkey, which holds the counters, so restarting `taskdesk` does not clear them.
+4. If the locked person is the only administrator, an administrator who can still sign in can wait it out with them. If none can, run `grant-instance-admin <email>` for another user, as in [Administration](administration.md). It audits as a system action and does not unlock the first account.
+
+A progressive delay in place of the flat window is planned and not built yet.
+
 ## Everyone was signed out
 
 Changing `TASKDESK_AUTH_SECRET` invalidates all sessions. A rollback to an older image can also reject sessions from the newer one. Sign in again.
