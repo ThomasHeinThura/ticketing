@@ -10947,7 +10947,7 @@
           "Authentication"
         ],
         "summary": "Get OAuth id token",
-        "description": "Get the id_token for the current user's custom OAuth account. Returns null when the user signed in another way.",
+        "description": "Get the id_token for the current user's custom OAuth account. Returns null when the user signed in another way. Browser session only: an API or MCP key is refused.",
         "responses": {
           "200": {
             "description": "The id_token if available",
@@ -10960,7 +10960,24 @@
             }
           },
           "401": {
-            "description": "Missing or invalid credentials"
+            "description": "Authentication required",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A browser session is required; API and MCP keys are refused",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         }
       }

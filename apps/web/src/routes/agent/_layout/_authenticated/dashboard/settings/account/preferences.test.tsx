@@ -37,8 +37,12 @@ vi.mock("@/lib/auth-client", () => ({
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: Record<string, unknown>) => options,
 }));
+const localeState = vi.hoisted(() => ({
+  locale: "en-US",
+  setLocale: vi.fn(),
+}));
 vi.mock("@/hooks/use-locale", () => ({
-  useLocale: () => ({ locale: "en-US", setLocale: vi.fn() }),
+  useLocale: () => localeState,
 }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -164,5 +168,53 @@ describe("preferences page density setter (#673)", () => {
       expect(useUserPreferencesStore.getState().compactMode).toBe(false),
     );
     expect(document.documentElement).not.toHaveClass("compact-mode");
+  });
+});
+
+describe("preferences language picker (#1325)", () => {
+  function renderPicker() {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AuthContext.Provider
+          value={{
+            user: { id: "user-1" } as never,
+            isLoading: false,
+            refetchUser: async () => {},
+          }}
+        >
+          <UserPreferencesEffects />
+          <PreferencesPage />
+        </AuthContext.Provider>
+      </QueryClientProvider>,
+    );
+    const trigger = screen.getByRole("combobox", {
+      name: "settings:preferencesPage.language",
+    });
+    fireEvent.click(trigger);
+    return trigger;
+  }
+
+  afterEach(() => {
+    cleanup();
+    localeState.locale = "en-US";
+    localeState.setLocale.mockReset();
+  });
+
+  it("lists only certified locales and switches to en-US", async () => {
+    renderPicker();
+    const options = await screen.findAllByRole("option", { name: /English/ });
+    expect(options).toHaveLength(1);
+    expect(screen.queryByRole("option", { name: /Deutsch/ })).toBeNull();
+    pick(options[0]);
+    await waitFor(() =>
+      expect(localeState.setLocale).toHaveBeenCalledWith("en-US"),
+    );
+  });
+
+  it("shows a saved hidden locale as the current value", async () => {
+    localeState.locale = "de-DE";
+    const trigger = renderPicker();
+    expect(trigger).toHaveTextContent("Deutsch");
+    expect(await screen.findAllByRole("option")).toHaveLength(2);
   });
 });

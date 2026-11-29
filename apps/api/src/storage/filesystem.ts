@@ -63,6 +63,7 @@ import {
   getFileExtension,
   isImageContentType,
   matchesKeyContext,
+  normalizeMimeType,
   parseBoolean,
   parsePositiveInt,
   sanitizePathSegment,
@@ -406,8 +407,9 @@ export async function createTaskImageUploadUrl(
   context: TaskImageUploadContext,
 ): Promise<TaskImageUploadUrl> {
   const config = await assertStorageConfigured();
-  validateUploadInput(context.contentType, context.size, config.maxUploadBytes);
-  const key = buildObjectKey(context);
+  const contentType = normalizeMimeType(context.contentType);
+  validateUploadInput(contentType, context.size, config.maxUploadBytes);
+  const key = buildObjectKey({ ...context, contentType });
   const expires = Math.floor(Date.now() / 1000) + config.uploadUrlTtlSeconds;
   const token = signUploadToken(key, expires, context.size);
 
@@ -432,7 +434,7 @@ export async function createTaskImageUploadUrl(
     key,
     uploadUrl: `${base}/storage/filesystem-upload?${query.toString()}`,
     headers: {
-      "Content-Type": context.contentType,
+      "Content-Type": contentType,
     },
   };
 }
