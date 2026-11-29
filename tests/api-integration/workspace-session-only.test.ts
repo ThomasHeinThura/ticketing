@@ -74,6 +74,8 @@ describe("session-only enforcement on the S2 native read routes", () => {
       name: "GET /api/capabilities",
       path: (workspaceId) => `/api/capabilities?workspaceId=${workspaceId}`,
     },
+    // Audit finding 19: the stored IdP id_token must never reach an API key.
+    { name: "GET /api/oauth/id-token", path: () => "/api/oauth/id-token" },
   ];
 
   for (const { name, path } of cases) {

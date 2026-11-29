@@ -1,6 +1,8 @@
+import { createId } from "@paralleldrive/cuid2";
 import type { ResolvedIdentity } from "@taskdesk/permissions";
 import type { Context, MiddlewareHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
+import { magicBytesMatchDeclaredMime } from "../attachment/magic-bytes";
 import { assertOrganisationStorageQuota } from "../attachment/storage-quota";
 import db from "../database";
 import {
@@ -12,13 +14,25 @@ import {
 } from "../openapi";
 import {
   assertTaskImageKeyMatchesContext,
+  attachmentUploadUrlTtlSeconds,
   createTaskImageUploadUrl,
   deleteStorageObject,
+  FinalizeOutcomeUnknownError,
+  finalizeStorageObject,
   getMaxImageUploadBytes,
   getObjectSizeAndHeader,
+  getStorageBackendFingerprint,
   isImageContentType,
+  normalizeMimeType,
+  toFinalAttachmentObjectKey,
   validateTaskAssetUploadInput,
 } from "../storage";
+import {
+  consumeCompletionIntent,
+  dropSettledCompletionIntent,
+  queueVacatedUploadKey,
+  reserveCompletionIntent,
+} from "../utils/attachment-object-queue";
 import { resolveCallerIdentity } from "../utils/has-project-reach";
 import { normalizeApiServerUrl } from "../utils/openapi-spec";
 import { requirePublicAppOrigin } from "../utils/request-origin";
@@ -49,7 +63,6 @@ import {
   findLiveProject,
   findProjectWorkspaceContext,
   insertAsset,
-  updateAssetById,
 } from "./repository";
 import {
   boardSchema,
@@ -678,6 +691,262 @@ const updateTaskTitleRoute = createRoute({
   },
 });
 
+// Same bounded header read the attachment `complete` path uses.
+const SNIFF_BYTES = 512;
+
+const IMAGE_EXTENSION_MIME: Record<string, string> = {
+  png: "image/png",
+  apng: "image/apng",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  heic: "image/heic",
+  heif: "image/heif",
+  avif: "image/avif",
+};
+
+/**
+ * The image type a key is bound to. Presign gives every image upload the extension of the content
+ * type it validated, so the key, not the client's finalize body, says what the bytes must be.
+ * Other extensions are generic files with no signature to check.
+ */
+function boundImageMime(key: string): string | null {
+  return (
+    IMAGE_EXTENSION_MIME[key.split(".").pop()?.toLowerCase() ?? ""] ?? null
+  );
+}
+
+type TaskTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * Finalize an uploaded task image in short phases, so no database connection is held across
+ * storage I/O or while another transaction is opened on the same pool (attachment `complete`
+ * does the same): validate and commit; reserve the durable cleanup intent; move, size-check and
+ * sniff in storage; then one final transaction re-checks everything, inserts the asset and
+ * consumes the intent. Every refusal deletes the final key; an unknown storage or COMMIT outcome
+ * leaves the intent for `attachment-gc`, which never deletes a key an asset references.
+ */
+async function finalizeTaskImageUpload(input: {
+  taskId: string;
+  identity: ResolvedIdentity;
+  userId: string | null | undefined;
+  key: string;
+  filename: string;
+  /** Already normalised with `normalizeMimeType`. */
+  contentType: string;
+  size: number;
+  surface: "description" | "comment";
+}): Promise<{ id: string }> {
+  const { taskId, identity, filename, contentType, size, surface } = input;
+  const key = input.key.trim();
+  const notFound = () =>
+    new HTTPException(400, {
+      message:
+        "Upload not found in storage -- the presigned URL was never used, or the upload never finished.",
+    });
+
+  // Run in both short transactions: task lock, liveness, key context and recorded-key replay.
+  const check = async (tx: TaskTx) => {
+    const task = await lockTaskAndAssertProjectLiveForIdentity(
+      tx,
+      taskId,
+      identity,
+    );
+    try {
+      validateTaskAssetUploadInput(contentType, size);
+    } catch (error) {
+      throw new HTTPException(400, {
+        message:
+          error instanceof Error
+            ? error.message
+            : "Invalid image upload request",
+      });
+    }
+    const context = await findProjectWorkspaceContext(
+      tx,
+      identity,
+      task.projectId,
+    );
+    if (!context) throw new HTTPException(404, { message: "Task not found" });
+    if (
+      !assertTaskImageKeyMatchesContext(key, {
+        workspaceId: context.workspaceId,
+        projectId: task.projectId,
+        taskId: task.id,
+        surface,
+      })
+    ) {
+      throw new HTTPException(400, {
+        message: "Image upload key does not match the task context.",
+      });
+    }
+    // A key already recorded by an earlier finalize is a replay: nothing in storage is touched.
+    const existing = await findAssetIdByObjectKey(tx, identity, key, task.id);
+    return { task, context, existing };
+  };
+
+  // (a) Short transaction, committed before any other connection is needed.
+  const first = await db.transaction(check);
+  if (first.existing) return first.existing;
+  const { workspaceId } = first.context;
+
+  // (b) Durable owner of the final key before any storage call, reserved with no transaction held.
+  // Move the upload to a key no presigned URL names BEFORE reading it, so a replayed PUT cannot
+  // swap the bytes after the checks (same order as attachment `complete`).
+  const finalKey = toFinalAttachmentObjectKey(key);
+  const intentId = createId();
+  let backend: string;
+  try {
+    backend = getStorageBackendFingerprint();
+    const reserved = await reserveCompletionIntent({
+      objectKey: finalKey,
+      attachmentId: intentId,
+      workspaceId,
+      backend,
+    });
+    if (reserved !== "reserved") throw new Error("intent not reserved");
+  } catch {
+    throw new HTTPException(503, {
+      message: "Image uploads are temporarily unavailable. Try again.",
+    });
+  }
+  // Delete the final key (ours alone, no asset names it yet) and release the intent once the
+  // delete succeeded.
+  const discard = async () => {
+    const deleted = await deleteStorageObject(finalKey).then(
+      () => true,
+      () => false,
+    );
+    if (deleted) {
+      await dropSettledCompletionIntent(db, {
+        objectKey: finalKey,
+        attachmentId: intentId,
+        backend,
+      }).catch(() => {});
+    }
+  };
+  const reject = async (error: HTTPException) => {
+    await discard();
+    return error;
+  };
+
+  // (c) Storage only: no connection is held.
+  try {
+    await finalizeStorageObject(key, finalKey);
+  } catch (error) {
+    if (error instanceof FinalizeOutcomeUnknownError) {
+      // The copy may have landed: keep the intent for the collector.
+      throw new HTTPException(503, {
+        message: "Storage did not confirm the upload. Try again.",
+      });
+    }
+    // Missing source, or the source delete failed after a settled copy. A concurrent duplicate
+    // finalize that already won leaves the recorded asset to return.
+    await discard();
+    const replay = await findAssetIdByObjectKey(db, identity, key, taskId);
+    if (replay) return replay;
+    throw notFound();
+  }
+  // The vacated key stays writable until its URL expires; a replay only makes an orphan.
+  await queueVacatedUploadKey(db, {
+    objectKey: key,
+    workspaceId,
+    ttlSeconds: attachmentUploadUrlTtlSeconds(),
+  }).catch(() => {});
+
+  const maxImageBytes = getMaxImageUploadBytes();
+  const { contentLength: storedSize, header } = await getObjectSizeAndHeader(
+    finalKey,
+    SNIFF_BYTES,
+  ).catch(async () => {
+    throw await reject(notFound());
+  });
+  if (
+    storedSize === undefined ||
+    storedSize <= 0 ||
+    storedSize > maxImageBytes
+  ) {
+    throw await reject(
+      new HTTPException(400, {
+        message:
+          storedSize !== undefined && storedSize > maxImageBytes
+            ? `Upload exceeds the maximum upload size of ${Math.floor(maxImageBytes / (1024 * 1024))}MB.`
+            : "Uploaded object has an invalid size.",
+      }),
+    );
+  }
+
+  // The declared type must be the one presign validated (bound by the key) and the bytes must
+  // prove it.
+  const boundMime = boundImageMime(key);
+  if (
+    boundMime
+      ? contentType !== boundMime ||
+        !magicBytesMatchDeclaredMime(header, boundMime)
+      : isImageContentType(contentType)
+  ) {
+    throw await reject(
+      new HTTPException(400, {
+        message:
+          "The uploaded file's content does not match its declared type.",
+      }),
+    );
+  }
+
+  // (d) One short transaction: re-lock and re-check, then asset insert and intent consumption.
+  let commitPending = false;
+  try {
+    const result = await db.transaction(async (tx) => {
+      const again = await check(tx);
+      if (again.existing) return { asset: again.existing, duplicate: true };
+      await assertOrganisationStorageQuota(tx, {
+        workspaceId: again.context.workspaceId,
+        additionalBytes: storedSize,
+      });
+      const inserted = await insertAsset(tx, identity, {
+        workspaceId: again.context.workspaceId,
+        projectId: again.task.projectId,
+        taskId: again.task.id,
+        filename,
+        mimeType: contentType,
+        size: storedSize,
+        kind: isImageContentType(contentType) ? "image" : "attachment",
+        surface,
+        createdBy: input.userId || null,
+        detachedAt: null,
+        objectKey: finalKey,
+      });
+      if (!inserted) {
+        throw new HTTPException(500, { message: "Failed to save asset" });
+      }
+      // Consumed with the insert; a rollback or a lost COMMIT leaves the intent to the collector.
+      if (
+        !(await consumeCompletionIntent(tx, {
+          objectKey: finalKey,
+          attachmentId: intentId,
+          workspaceId: again.context.workspaceId,
+        }))
+      ) {
+        throw new HTTPException(409, {
+          message: "Storage did not confirm the upload. Try again.",
+        });
+      }
+      commitPending = true;
+      return { asset: inserted, duplicate: false };
+    });
+    commitPending = false;
+    if (result.duplicate) await discard();
+    return result.asset;
+  } catch (error) {
+    // A lost COMMIT reply can mean the asset row already references this key.
+    if (commitPending) throw error;
+    // A refusal rolled everything back; any other failure leaves the intent for the collector.
+    if (error instanceof HTTPException) await discard();
+    throw error;
+  }
+}
+
 const createTaskImageUploadRoute = createRoute({
   method: "put",
   operationId: "createTaskImageUpload",
@@ -991,7 +1260,9 @@ const task = apiRouter<BaseVariables & { workspaceId: string }>()
   })
   .openapi(createTaskImageUploadRoute, async (c) => {
     const { id } = c.req.valid("param");
-    const { filename, contentType, size, surface } = c.req.valid("json");
+    const body = c.req.valid("json");
+    const { filename, size, surface } = body;
+    const contentType = normalizeMimeType(body.contentType);
     const identity = await requireTaskIdentity(c);
 
     try {
@@ -1047,121 +1318,17 @@ const task = apiRouter<BaseVariables & { workspaceId: string }>()
   })
   .openapi(finalizeTaskImageUploadRoute, async (c) => {
     const { id } = c.req.valid("param");
-    const { key, filename, contentType, size, surface } = c.req.valid("json");
-    const userId = c.get("userId");
-    const identity = await requireTaskIdentity(c);
-
-    const normalizedKey = key.trim();
-    const asset = await db.transaction(async (tx) => {
-      const task = await lockTaskAndAssertProjectLiveForIdentity(
-        tx,
-        id,
-        identity,
-      );
-      try {
-        validateTaskAssetUploadInput(contentType, size);
-      } catch (error) {
-        throw new HTTPException(400, {
-          message:
-            error instanceof Error
-              ? error.message
-              : "Invalid image upload request",
-        });
-      }
-      const context = await findProjectWorkspaceContext(
-        tx,
-        identity,
-        task.projectId,
-      );
-      if (!context) throw new HTTPException(404, { message: "Task not found" });
-      if (
-        !assertTaskImageKeyMatchesContext(normalizedKey, {
-          workspaceId: context.workspaceId,
-          projectId: task.projectId,
-          taskId: task.id,
-          surface,
-        })
-      ) {
-        throw new HTTPException(400, {
-          message: "Image upload key does not match the task context.",
-        });
-      }
-
-      const existingAsset = await findAssetIdByObjectKey(
-        tx,
-        identity,
-        normalizedKey,
-        task.id,
-      );
-
-      const { contentLength: storedSize } = await getObjectSizeAndHeader(
-        normalizedKey,
-        0,
-      ).catch(() => {
-        throw new HTTPException(400, {
-          message:
-            "Upload not found in storage -- the presigned URL was never used, or the upload never finished.",
-        });
-      });
-
-      const maxImageBytes = getMaxImageUploadBytes();
-      if (
-        storedSize === undefined ||
-        storedSize <= 0 ||
-        storedSize > maxImageBytes
-      ) {
-        if (!existingAsset) {
-          await deleteStorageObject(normalizedKey).catch(() => {});
-        }
-        throw new HTTPException(400, {
-          message:
-            storedSize !== undefined && storedSize > maxImageBytes
-              ? `Upload exceeds the maximum upload size of ${Math.floor(maxImageBytes / (1024 * 1024))}MB.`
-              : "Uploaded object has an invalid size.",
-        });
-      }
-
-      try {
-        await assertOrganisationStorageQuota(tx, {
-          workspaceId: context.workspaceId,
-          additionalBytes: storedSize,
-          excludeAssetId: existingAsset?.id,
-        });
-      } catch (error) {
-        if (!existingAsset) {
-          await deleteStorageObject(normalizedKey).catch(() => {});
-        }
-        throw error;
-      }
-
-      const values = {
-        workspaceId: context.workspaceId,
-        projectId: task.projectId,
-        taskId: task.id,
-        filename,
-        mimeType: contentType,
-        size: storedSize,
-        kind: isImageContentType(contentType)
-          ? ("image" as const)
-          : ("attachment" as const),
-        surface,
-        createdBy: userId || null,
-        detachedAt: null,
-      };
-      const asset = existingAsset
-        ? await updateAssetById(tx, identity, existingAsset.id, values)
-        : await insertAsset(tx, identity, {
-            ...values,
-            objectKey: normalizedKey,
-          });
-      return asset;
+    const body = c.req.valid("json");
+    const asset = await finalizeTaskImageUpload({
+      taskId: id,
+      identity: await requireTaskIdentity(c),
+      userId: c.get("userId"),
+      key: body.key,
+      filename: body.filename,
+      contentType: normalizeMimeType(body.contentType),
+      size: body.size,
+      surface: body.surface,
     });
-
-    if (!asset) {
-      throw new HTTPException(500, {
-        message: "Failed to save asset",
-      });
-    }
 
     const apiBaseUrl = normalizeApiServerUrl(
       requirePublicAppOrigin(c.get("appPublicOrigin")),
