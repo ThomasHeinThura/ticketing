@@ -47,7 +47,7 @@ On a first start the log prints a one-time setup URL. Open it to create the firs
 
 `install.sh` at the repository root wraps the same steps. It resolves the latest stable GitHub release (pass `--version <tag>` to pick a pre-release), verifies the cosign bundles and checksum, unpacks into `~/taskdesk` (or `--dir`) and runs `scripts/deploy.sh`. Use `./install.sh --env production --domain example.com --dry-run` to see what it would do.
 
-For Kubernetes, `charts/taskdesk` holds a Helm chart for the same image.
+Docker Compose is the supported deployment for the beta. For Kubernetes, `charts/taskdesk` holds a Helm chart for the same image, but Helm is experimental: it has no backup or restore path (the scripts below work on the Compose stack only) and its optional bundled PostgreSQL is version 16 (`postgresql.image.tag` in `values.yaml`). Do not use it for data you cannot lose.
 
 ## Environment variables
 
