@@ -174,3 +174,15 @@ job/context names are unchanged.
 
 Passing validates evidence structure and binding; it cannot prove reviewer identity,
 review quality or runtime acceptance. Thomas's walkthrough and decision remain separate.
+
+## Weekly image rescan and dependency updates
+
+`.github/workflows/weekly-rescan.yml` runs every Monday (and on dispatch). It resolves the
+current `edge` image and the newest versioned release, then scans both architectures with the
+same pinned Trivy as `release.yml` (HIGH,CRITICAL, ignore-unfixed). A fixable finding fails the
+run and the JSON reports are uploaded. It is read-only and is not a required check.
+`.github/dependabot.yml` opens weekly npm, GitHub Actions and Docker update PRs, with minor and
+patch bumps grouped.
+
+G11 stays non-required. It becomes required only after three consecutive green G11 runs on
+`main`; until then do not add it to the ruleset.
