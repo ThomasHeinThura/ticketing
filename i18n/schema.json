@@ -5779,6 +5779,9 @@
 								"alreadyMember": {
 									"type": "string"
 								},
+								"cannotGrantToSelf": {
+									"type": "string"
+								},
 								"personNotEligible": {
 									"type": "string"
 								},
@@ -5800,6 +5803,7 @@
 								"managedMembership",
 								"roleExceedsAuthority",
 								"alreadyMember",
+								"cannotGrantToSelf",
 								"personNotEligible",
 								"roleNotFound",
 								"targetChanged",

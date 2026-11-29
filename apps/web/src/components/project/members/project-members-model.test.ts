@@ -137,6 +137,14 @@ describe("project members model", () => {
     ).toBe("settings:projectMembers.errors.targetChanged");
     expect(
       projectMemberErrorKey(
+        Object.assign(new Error("cannot_grant_to_self: you cannot ..."), {
+          status: 403,
+        }),
+        fb,
+      ),
+    ).toBe("settings:projectMembers.errors.cannotGrantToSelf");
+    expect(
+      projectMemberErrorKey(
         Object.assign(new Error("Forbidden text"), { status: 403 }),
         fb,
       ),

@@ -1988,6 +1988,7 @@
 			"title": "Members",
 			"errors": {
 				"alreadyMember": "This person is already on the {{term_project_one}} roster.",
+				"cannotGrantToSelf": "You cannot add yourself or change your own role on a {{term_project_one}}.",
 				"conflict": "This change conflicts with the current roster. Reload and try again.",
 				"forbidden": "You do not have permission to make this change.",
 				"inheritedMembership": "This person is a member through a parent {{term_project_one}}. Remove them at the parent {{term_project_one}}.",

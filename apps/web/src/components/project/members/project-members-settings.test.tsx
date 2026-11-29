@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   removeMember: vi.fn(),
   updateRole: vi.fn(),
   addMember: vi.fn(),
+  candidates: [] as unknown[],
 }));
 
 vi.mock("react-i18next", () => ({
@@ -80,7 +81,11 @@ vi.mock("@/hooks/queries/project-member/use-get-project-members", () => ({
 vi.mock(
   "@/hooks/queries/project-member/use-get-project-member-candidates",
   () => ({
-    default: () => ({ data: [], isLoading: false, isError: false }),
+    default: () => ({
+      data: mocks.candidates,
+      isLoading: false,
+      isError: false,
+    }),
   }),
 );
 vi.mock(
@@ -101,6 +106,12 @@ vi.mock(
   }),
 );
 const toastError = vi.hoisted(() => vi.fn());
+const identity = vi.hoisted(() => ({
+  current: { data: "p-me" as string | undefined, isLoading: false },
+}));
+vi.mock("@/hooks/use-own-person-id", () => ({
+  useOwnPersonId: () => identity.current,
+}));
 vi.mock("@/lib/toast", () => ({
   toast: { success: vi.fn(), error: toastError },
 }));
@@ -374,4 +385,67 @@ it("does not submit an unchanged role", async () => {
   expect(screen.queryByText("Creates work.")).toBeNull();
   fireEvent.click(option);
   expect(mocks.updateRole).not.toHaveBeenCalled();
+});
+
+it("does not offer the caller in Add member, while other owners still show the authority note", async () => {
+  mocks.canUpdate = true;
+  mocks.callerRank = undefined;
+  mocks.canManageMembers = undefined;
+  mocks.members = [];
+  mocks.candidates = [
+    {
+      personId: "p-me",
+      displayName: "Me Myself",
+      email: "me@example.test",
+      workspaceRole: "owner",
+    },
+    {
+      personId: "p-owner",
+      displayName: "Olive Owner",
+      email: "olive@example.test",
+      workspaceRole: "owner",
+    },
+  ];
+  render(<ProjectMembersSettings projectId="p1" />);
+  fireEvent.click(
+    screen.getByRole("button", { name: "settings:projectMembers.addMember" }),
+  );
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(within(dialog).getAllByRole("combobox")[0] as HTMLElement);
+  expect(await screen.findByText(/Olive Owner/)).toBeTruthy();
+  expect(screen.queryByText(/Me Myself/)).toBeNull();
+  fireEvent.click(screen.getByText(/Olive Owner/));
+  expect(
+    await screen.findByTestId("project-member-authority-note"),
+  ).toBeTruthy();
+  mocks.candidates = [];
+});
+
+it("keeps the person picker disabled until the caller's identity is known", async () => {
+  mocks.canUpdate = true;
+  mocks.callerRank = undefined;
+  mocks.canManageMembers = undefined;
+  mocks.members = [];
+  mocks.candidates = [
+    {
+      personId: "p-me",
+      displayName: "Me Myself",
+      email: "me@example.test",
+      workspaceRole: "owner",
+    },
+  ];
+  identity.current = { data: undefined, isLoading: true };
+  render(<ProjectMembersSettings projectId="p1" />);
+  fireEvent.click(
+    screen.getByRole("button", { name: "settings:projectMembers.addMember" }),
+  );
+  const dialog = await screen.findByRole("dialog");
+  const person = within(dialog).getAllByRole("combobox")[0] as HTMLElement;
+  expect(
+    person.hasAttribute("disabled") ||
+      person.getAttribute("aria-disabled") === "true" ||
+      person.hasAttribute("data-disabled"),
+  ).toBe(true);
+  identity.current = { data: "p-me", isLoading: false };
+  mocks.candidates = [];
 });

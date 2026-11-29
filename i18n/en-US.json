@@ -1470,6 +1470,7 @@
 				"managedMembership": "This membership comes from an identity-provider mapping. Change the mapping instead.",
 				"roleExceedsAuthority": "You cannot grant, change or remove a role above your own.",
 				"alreadyMember": "This person is already on the {{term_project_one}} roster.",
+				"cannotGrantToSelf": "You cannot add yourself or change your own role on a {{term_project_one}}.",
 				"personNotEligible": "Only active staff members of this workspace can join a {{term_project_one}} roster.",
 				"roleNotFound": "That role is no longer available. Reload and try again.",
 				"targetChanged": "The roster changed while you were working. Reload and try again.",
