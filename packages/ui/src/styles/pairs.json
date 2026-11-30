@@ -38561,8 +38561,8 @@
 			"apps/web/src/components/portal/requests/portal-request-details.tsx::Files::section[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/requests/portal-request-details.tsx::Files::section[0]/ul[0]/li[0]/span[0]/span[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/requests/portal-request-details.tsx::Files::section[0]/ul[0]/li[0]/span[0]/span[1]::text-muted-foreground#0",
-			"apps/web/src/components/portal/requests/portal-request-details.tsx::PortalRequestDetails::PageContainer[0]/header[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/requests/portal-request-details.tsx::PortalRequestDetails::PageContainer[0]/section[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/portal/requests/request-conversation.tsx::RequestConversation::header[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]/IconComponent[0]::text-muted-foreground#0",
 			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[1]/span[0]::text-muted-foreground#0",
 			"apps/web/src/components/project/join-project.tsx::JoinProject::span[0]/span[0]::text-muted-foreground#0",
@@ -38896,11 +38896,10 @@
 			"apps/web/src/routes/portal/requests.tsx::PortalRequestsPage::PageContainer[0]/header[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/portal/requests.tsx::PortalRequestsPage::PageContainer[0]/nav[0]/span[0]::text-muted-foreground#0",
 			"apps/web/src/routes/portal/sign-in.tsx::PortalSignIn::div[0]::text-muted-foreground#0",
-			"apps/web/src/routes/portal/submissions/$ref.tsx::PortalSubmissionContent::PageContainer[0]/header[0]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/routes/portal/submissions/$ref.tsx::PortalSubmissionContent::PageContainer[0]/RequestConversation[0]/section[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/routes/portal/submissions/$ref.tsx::PortalSubmissionContent::PageContainer[0]/RequestConversation[0]/section[0]/ul[0]/li[0]/span[0]/span[0]::text-muted-foreground#0",
+			"apps/web/src/routes/portal/submissions/$ref.tsx::PortalSubmissionContent::PageContainer[0]/RequestConversation[0]/section[0]/ul[0]/li[0]/span[0]/span[1]::text-muted-foreground#0",
 			"apps/web/src/routes/portal/submissions/$ref.tsx::PortalSubmissionContent::PageContainer[0]/section[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/routes/portal/submissions/$ref.tsx::PortalSubmissionContent::PageContainer[0]/section[0]/p[0]::text-muted-foreground#1",
-			"apps/web/src/routes/portal/submissions/$ref.tsx::PortalSubmissionContent::PageContainer[0]/section[0]/ul[0]/li[0]/span[0]/span[0]::text-muted-foreground#0",
-			"apps/web/src/routes/portal/submissions/$ref.tsx::PortalSubmissionContent::PageContainer[0]/section[0]/ul[0]/li[0]/span[0]/span[1]::text-muted-foreground#0",
 			"packages/ui/src/components/accordion.tsx::AccordionPanel::AccordionPrimitive.Panel[0]::text-muted-foreground#0",
 			"packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
 			"packages/ui/src/components/breadcrumb.tsx::BreadcrumbList::ol[0]::text-muted-foreground#0",
@@ -41852,6 +41851,17 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
+					"apps/web/src/routes/portal/submissions/$ref.tsx:/submissions/$ref",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/portal/cases/portal-case-table.tsx::PortalCaseSeverity::span[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/portal/cases/portal-case-table.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
 					"apps/web/src/routes/portal/index.tsx:/",
 					"apps/web/src/index.css:body>@apply bg-background"
 				],
@@ -42438,7 +42448,7 @@
 					"apps/web/src/routes/portal/requests_.$ref.tsx:/requests_/$ref",
 					"apps/web/src/index.css:body>@apply bg-background"
 				],
-				"id": "apps/web/src/components/portal/requests/portal-request-details.tsx::PortalRequestDetails::PageContainer[0]/header[0]/p[0]::text-muted-foreground#0",
+				"id": "apps/web/src/components/portal/requests/portal-request-details.tsx::PortalRequestDetails::PageContainer[0]/section[0]/p[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "apps/web/src/components/portal/requests/portal-request-details.tsx"
 			},
@@ -42449,9 +42459,20 @@
 					"apps/web/src/routes/portal/requests_.$ref.tsx:/requests_/$ref",
 					"apps/web/src/index.css:body>@apply bg-background"
 				],
-				"id": "apps/web/src/components/portal/requests/portal-request-details.tsx::PortalRequestDetails::PageContainer[0]/section[0]/p[0]::text-muted-foreground#0",
+				"id": "apps/web/src/components/portal/requests/request-conversation.tsx::RequestConversation::header[0]/div[0]/p[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/portal/requests/portal-request-details.tsx"
+				"usage": "apps/web/src/components/portal/requests/request-conversation.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/portal/submissions/$ref.tsx:/submissions/$ref",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/portal/requests/request-conversation.tsx::RequestConversation::header[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/portal/requests/request-conversation.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -49507,7 +49528,29 @@
 					"apps/web/src/routes/portal/submissions/$ref.tsx:/submissions/$ref",
 					"apps/web/src/index.css:body>@apply bg-background"
 				],
-				"id": "apps/web/src/routes/portal/submissions/$ref.tsx::PortalSubmissionContent::PageContainer[0]/header[0]/div[0]/p[0]::text-muted-foreground#0",
+				"id": "apps/web/src/routes/portal/submissions/$ref.tsx::PortalSubmissionContent::PageContainer[0]/RequestConversation[0]/section[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "route-layout-body",
+				"usage": "apps/web/src/routes/portal/submissions/$ref.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/portal/submissions/$ref.tsx:/submissions/$ref",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/routes/portal/submissions/$ref.tsx::PortalSubmissionContent::PageContainer[0]/RequestConversation[0]/section[0]/ul[0]/li[0]/span[0]/span[0]::text-muted-foreground#0",
+				"surfaceContext": "route-layout-body",
+				"usage": "apps/web/src/routes/portal/submissions/$ref.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/portal/submissions/$ref.tsx:/submissions/$ref",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/routes/portal/submissions/$ref.tsx::PortalSubmissionContent::PageContainer[0]/RequestConversation[0]/section[0]/ul[0]/li[0]/span[0]/span[1]::text-muted-foreground#0",
 				"surfaceContext": "route-layout-body",
 				"usage": "apps/web/src/routes/portal/submissions/$ref.tsx"
 			},
@@ -49519,39 +49562,6 @@
 					"apps/web/src/index.css:body>@apply bg-background"
 				],
 				"id": "apps/web/src/routes/portal/submissions/$ref.tsx::PortalSubmissionContent::PageContainer[0]/section[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "route-layout-body",
-				"usage": "apps/web/src/routes/portal/submissions/$ref.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/routes/portal/submissions/$ref.tsx:/submissions/$ref",
-					"apps/web/src/index.css:body>@apply bg-background"
-				],
-				"id": "apps/web/src/routes/portal/submissions/$ref.tsx::PortalSubmissionContent::PageContainer[0]/section[0]/p[0]::text-muted-foreground#1",
-				"surfaceContext": "route-layout-body",
-				"usage": "apps/web/src/routes/portal/submissions/$ref.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/routes/portal/submissions/$ref.tsx:/submissions/$ref",
-					"apps/web/src/index.css:body>@apply bg-background"
-				],
-				"id": "apps/web/src/routes/portal/submissions/$ref.tsx::PortalSubmissionContent::PageContainer[0]/section[0]/ul[0]/li[0]/span[0]/span[0]::text-muted-foreground#0",
-				"surfaceContext": "route-layout-body",
-				"usage": "apps/web/src/routes/portal/submissions/$ref.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/routes/portal/submissions/$ref.tsx:/submissions/$ref",
-					"apps/web/src/index.css:body>@apply bg-background"
-				],
-				"id": "apps/web/src/routes/portal/submissions/$ref.tsx::PortalSubmissionContent::PageContainer[0]/section[0]/ul[0]/li[0]/span[0]/span[1]::text-muted-foreground#0",
 				"surfaceContext": "route-layout-body",
 				"usage": "apps/web/src/routes/portal/submissions/$ref.tsx"
 			},
@@ -52112,8 +52122,8 @@
 			"apps/web/src/components/portal/requests/portal-request-details.tsx::Files::section[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/requests/portal-request-details.tsx::Files::section[0]/ul[0]/li[0]/span[0]/span[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/requests/portal-request-details.tsx::Files::section[0]/ul[0]/li[0]/span[0]/span[1]::text-muted-foreground#0",
-			"apps/web/src/components/portal/requests/portal-request-details.tsx::PortalRequestDetails::PageContainer[0]/header[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/requests/portal-request-details.tsx::PortalRequestDetails::PageContainer[0]/section[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/portal/requests/request-conversation.tsx::RequestConversation::header[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]/IconComponent[0]::text-muted-foreground#0",
 			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[1]/span[0]::text-muted-foreground#0",
 			"apps/web/src/components/project/join-project.tsx::JoinProject::span[0]/span[0]::text-muted-foreground#0",
@@ -52447,11 +52457,10 @@
 			"apps/web/src/routes/portal/requests.tsx::PortalRequestsPage::PageContainer[0]/header[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/portal/requests.tsx::PortalRequestsPage::PageContainer[0]/nav[0]/span[0]::text-muted-foreground#0",
 			"apps/web/src/routes/portal/sign-in.tsx::PortalSignIn::div[0]::text-muted-foreground#0",
-			"apps/web/src/routes/portal/submissions/$ref.tsx::PortalSubmissionContent::PageContainer[0]/header[0]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/routes/portal/submissions/$ref.tsx::PortalSubmissionContent::PageContainer[0]/RequestConversation[0]/section[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/routes/portal/submissions/$ref.tsx::PortalSubmissionContent::PageContainer[0]/RequestConversation[0]/section[0]/ul[0]/li[0]/span[0]/span[0]::text-muted-foreground#0",
+			"apps/web/src/routes/portal/submissions/$ref.tsx::PortalSubmissionContent::PageContainer[0]/RequestConversation[0]/section[0]/ul[0]/li[0]/span[0]/span[1]::text-muted-foreground#0",
 			"apps/web/src/routes/portal/submissions/$ref.tsx::PortalSubmissionContent::PageContainer[0]/section[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/routes/portal/submissions/$ref.tsx::PortalSubmissionContent::PageContainer[0]/section[0]/p[0]::text-muted-foreground#1",
-			"apps/web/src/routes/portal/submissions/$ref.tsx::PortalSubmissionContent::PageContainer[0]/section[0]/ul[0]/li[0]/span[0]/span[0]::text-muted-foreground#0",
-			"apps/web/src/routes/portal/submissions/$ref.tsx::PortalSubmissionContent::PageContainer[0]/section[0]/ul[0]/li[0]/span[0]/span[1]::text-muted-foreground#0",
 			"packages/ui/src/components/accordion.tsx::AccordionPanel::AccordionPrimitive.Panel[0]::text-muted-foreground#0",
 			"packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
 			"packages/ui/src/components/breadcrumb.tsx::BreadcrumbList::ol[0]::text-muted-foreground#0",
@@ -55404,6 +55413,17 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
+					"apps/web/src/routes/portal/submissions/$ref.tsx:/submissions/$ref",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/portal/cases/portal-case-table.tsx::PortalCaseSeverity::span[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/portal/cases/portal-case-table.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
 					"apps/web/src/routes/portal/index.tsx:/",
 					"apps/web/src/index.css:body>@apply bg-background"
 				],
@@ -55990,7 +56010,7 @@
 					"apps/web/src/routes/portal/requests_.$ref.tsx:/requests_/$ref",
 					"apps/web/src/index.css:body>@apply bg-background"
 				],
-				"id": "apps/web/src/components/portal/requests/portal-request-details.tsx::PortalRequestDetails::PageContainer[0]/header[0]/p[0]::text-muted-foreground#0",
+				"id": "apps/web/src/components/portal/requests/portal-request-details.tsx::PortalRequestDetails::PageContainer[0]/section[0]/p[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "apps/web/src/components/portal/requests/portal-request-details.tsx"
 			},
@@ -56001,9 +56021,20 @@
 					"apps/web/src/routes/portal/requests_.$ref.tsx:/requests_/$ref",
 					"apps/web/src/index.css:body>@apply bg-background"
 				],
-				"id": "apps/web/src/components/portal/requests/portal-request-details.tsx::PortalRequestDetails::PageContainer[0]/section[0]/p[0]::text-muted-foreground#0",
+				"id": "apps/web/src/components/portal/requests/request-conversation.tsx::RequestConversation::header[0]/div[0]/p[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/portal/requests/portal-request-details.tsx"
+				"usage": "apps/web/src/components/portal/requests/request-conversation.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/portal/submissions/$ref.tsx:/submissions/$ref",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/portal/requests/request-conversation.tsx::RequestConversation::header[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/portal/requests/request-conversation.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -63059,7 +63090,29 @@
 					"apps/web/src/routes/portal/submissions/$ref.tsx:/submissions/$ref",
 					"apps/web/src/index.css:body>@apply bg-background"
 				],
-				"id": "apps/web/src/routes/portal/submissions/$ref.tsx::PortalSubmissionContent::PageContainer[0]/header[0]/div[0]/p[0]::text-muted-foreground#0",
+				"id": "apps/web/src/routes/portal/submissions/$ref.tsx::PortalSubmissionContent::PageContainer[0]/RequestConversation[0]/section[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "route-layout-body",
+				"usage": "apps/web/src/routes/portal/submissions/$ref.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/portal/submissions/$ref.tsx:/submissions/$ref",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/routes/portal/submissions/$ref.tsx::PortalSubmissionContent::PageContainer[0]/RequestConversation[0]/section[0]/ul[0]/li[0]/span[0]/span[0]::text-muted-foreground#0",
+				"surfaceContext": "route-layout-body",
+				"usage": "apps/web/src/routes/portal/submissions/$ref.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/portal/submissions/$ref.tsx:/submissions/$ref",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/routes/portal/submissions/$ref.tsx::PortalSubmissionContent::PageContainer[0]/RequestConversation[0]/section[0]/ul[0]/li[0]/span[0]/span[1]::text-muted-foreground#0",
 				"surfaceContext": "route-layout-body",
 				"usage": "apps/web/src/routes/portal/submissions/$ref.tsx"
 			},
@@ -63071,39 +63124,6 @@
 					"apps/web/src/index.css:body>@apply bg-background"
 				],
 				"id": "apps/web/src/routes/portal/submissions/$ref.tsx::PortalSubmissionContent::PageContainer[0]/section[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "route-layout-body",
-				"usage": "apps/web/src/routes/portal/submissions/$ref.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/routes/portal/submissions/$ref.tsx:/submissions/$ref",
-					"apps/web/src/index.css:body>@apply bg-background"
-				],
-				"id": "apps/web/src/routes/portal/submissions/$ref.tsx::PortalSubmissionContent::PageContainer[0]/section[0]/p[0]::text-muted-foreground#1",
-				"surfaceContext": "route-layout-body",
-				"usage": "apps/web/src/routes/portal/submissions/$ref.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/routes/portal/submissions/$ref.tsx:/submissions/$ref",
-					"apps/web/src/index.css:body>@apply bg-background"
-				],
-				"id": "apps/web/src/routes/portal/submissions/$ref.tsx::PortalSubmissionContent::PageContainer[0]/section[0]/ul[0]/li[0]/span[0]/span[0]::text-muted-foreground#0",
-				"surfaceContext": "route-layout-body",
-				"usage": "apps/web/src/routes/portal/submissions/$ref.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/routes/portal/submissions/$ref.tsx:/submissions/$ref",
-					"apps/web/src/index.css:body>@apply bg-background"
-				],
-				"id": "apps/web/src/routes/portal/submissions/$ref.tsx::PortalSubmissionContent::PageContainer[0]/section[0]/ul[0]/li[0]/span[0]/span[1]::text-muted-foreground#0",
 				"surfaceContext": "route-layout-body",
 				"usage": "apps/web/src/routes/portal/submissions/$ref.tsx"
 			},
@@ -66423,7 +66443,6 @@
 			"apps/web/src/components/pages/pages-list.tsx::PagesList::div[0]/ul[0]/li[0]/Card[0]/CardContent[0]/p[0]::text-muted-foreground#4",
 			"apps/web/src/components/pages/pages-list.tsx::PagesList::div[0]/ul[0]/li[0]/Card[0]/CardContent[0]/p[0]::text-muted-foreground#5",
 			"apps/web/src/components/portal/announcements/portal-announcement-detail.tsx::PortalAnnouncementDetail::PageContainer[0]/Card[0]/CardContent[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/components/portal/cases/portal-case-table.tsx::PortalCaseSeverity::span[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/portal-notification-inbox.tsx::PortalNotificationRow::li[0]/div[0]/span[1]::text-muted-foreground#0",
 			"apps/web/src/components/portal/projects/portal-project-details.tsx::DocumentsCard::Section[0]/ul[0]/li[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/projects/portal-project-details.tsx::PrerequisitesCard::Section[0]/ul[0]/li[0]/span[0]/span[1]::text-muted-foreground#0",
@@ -68418,28 +68437,6 @@
 				"id": "apps/web/src/components/portal/announcements/portal-announcement-detail.tsx::PortalAnnouncementDetail::PageContainer[0]/Card[0]/CardContent[0]/p[0]::text-muted-foreground#0",
 				"surfaceContext": "imported-opaque-wrapper",
 				"usage": "apps/web/src/components/portal/announcements/portal-announcement-detail.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/portal/requests/portal-request-details.tsx:RequestFacts",
-					"Card->packages/ui/src/components/card.tsx:Card"
-				],
-				"id": "apps/web/src/components/portal/cases/portal-case-table.tsx::PortalCaseSeverity::span[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/portal/cases/portal-case-table.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/routes/portal/submissions/$ref.tsx:PortalSubmissionContent",
-					"Card->packages/ui/src/components/card.tsx:Card"
-				],
-				"id": "apps/web/src/components/portal/cases/portal-case-table.tsx::PortalCaseSeverity::span[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/portal/cases/portal-case-table.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -71663,7 +71660,7 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/components/portal/requests/portal-request-details.tsx:Conversation",
+					"apps/web/src/components/portal/requests/portal-request-details.tsx:Files",
 					"EmptyHeader->packages/ui/src/components/empty.tsx:EmptyHeader"
 				],
 				"id": "packages/ui/src/components/empty.tsx::EmptyDescription::div[0]::text-muted-foreground#0",
@@ -71674,7 +71671,7 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/components/portal/requests/portal-request-details.tsx:Files",
+					"apps/web/src/components/portal/requests/request-conversation.tsx:RequestConversation",
 					"EmptyHeader->packages/ui/src/components/empty.tsx:EmptyHeader"
 				],
 				"id": "packages/ui/src/components/empty.tsx::EmptyDescription::div[0]::text-muted-foreground#0",
@@ -72584,7 +72581,6 @@
 			"apps/web/src/components/pages/pages-list.tsx::PagesList::div[0]/ul[0]/li[0]/Card[0]/CardContent[0]/p[0]::text-muted-foreground#4",
 			"apps/web/src/components/pages/pages-list.tsx::PagesList::div[0]/ul[0]/li[0]/Card[0]/CardContent[0]/p[0]::text-muted-foreground#5",
 			"apps/web/src/components/portal/announcements/portal-announcement-detail.tsx::PortalAnnouncementDetail::PageContainer[0]/Card[0]/CardContent[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/components/portal/cases/portal-case-table.tsx::PortalCaseSeverity::span[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/portal-notification-inbox.tsx::PortalNotificationRow::li[0]/div[0]/span[1]::text-muted-foreground#0",
 			"apps/web/src/components/portal/projects/portal-project-details.tsx::DocumentsCard::Section[0]/ul[0]/li[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/projects/portal-project-details.tsx::PrerequisitesCard::Section[0]/ul[0]/li[0]/span[0]/span[1]::text-muted-foreground#0",
@@ -74579,28 +74575,6 @@
 				"id": "apps/web/src/components/portal/announcements/portal-announcement-detail.tsx::PortalAnnouncementDetail::PageContainer[0]/Card[0]/CardContent[0]/p[0]::text-muted-foreground#0",
 				"surfaceContext": "imported-opaque-wrapper",
 				"usage": "apps/web/src/components/portal/announcements/portal-announcement-detail.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/portal/requests/portal-request-details.tsx:RequestFacts",
-					"Card->packages/ui/src/components/card.tsx:Card"
-				],
-				"id": "apps/web/src/components/portal/cases/portal-case-table.tsx::PortalCaseSeverity::span[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/portal/cases/portal-case-table.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/routes/portal/submissions/$ref.tsx:PortalSubmissionContent",
-					"Card->packages/ui/src/components/card.tsx:Card"
-				],
-				"id": "apps/web/src/components/portal/cases/portal-case-table.tsx::PortalCaseSeverity::span[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/portal/cases/portal-case-table.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -77884,7 +77858,7 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/components/portal/requests/portal-request-details.tsx:Conversation",
+					"apps/web/src/components/portal/requests/portal-request-details.tsx:Files",
 					"EmptyHeader->packages/ui/src/components/empty.tsx:EmptyHeader"
 				],
 				"id": "packages/ui/src/components/empty.tsx::EmptyDescription::div[0]::text-muted-foreground#0",
@@ -77895,7 +77869,7 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/components/portal/requests/portal-request-details.tsx:Files",
+					"apps/web/src/components/portal/requests/request-conversation.tsx:RequestConversation",
 					"EmptyHeader->packages/ui/src/components/empty.tsx:EmptyHeader"
 				],
 				"id": "packages/ui/src/components/empty.tsx::EmptyDescription::div[0]::text-muted-foreground#0",
@@ -118878,7 +118852,7 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/components/portal/requests/portal-request-details.tsx:Conversation",
+					"apps/web/src/components/portal/requests/portal-request-details.tsx:Files",
 					"EmptyHeader->packages/ui/src/components/empty.tsx:EmptyHeader"
 				],
 				"id": "packages/ui/src/components/empty.tsx::EmptyDescription::div[0]::[&>a:hover]:text-primary#0",
@@ -118889,7 +118863,7 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/components/portal/requests/portal-request-details.tsx:Files",
+					"apps/web/src/components/portal/requests/request-conversation.tsx:RequestConversation",
 					"EmptyHeader->packages/ui/src/components/empty.tsx:EmptyHeader"
 				],
 				"id": "packages/ui/src/components/empty.tsx::EmptyDescription::div[0]::[&>a:hover]:text-primary#0",
@@ -119782,7 +119756,7 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/components/portal/requests/portal-request-details.tsx:Conversation",
+					"apps/web/src/components/portal/requests/portal-request-details.tsx:Files",
 					"EmptyHeader->packages/ui/src/components/empty.tsx:EmptyHeader"
 				],
 				"id": "packages/ui/src/components/empty.tsx::EmptyDescription::div[0]::[&>a:hover]:text-primary#0",
@@ -119793,7 +119767,7 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/components/portal/requests/portal-request-details.tsx:Files",
+					"apps/web/src/components/portal/requests/request-conversation.tsx:RequestConversation",
 					"EmptyHeader->packages/ui/src/components/empty.tsx:EmptyHeader"
 				],
 				"id": "packages/ui/src/components/empty.tsx::EmptyDescription::div[0]::[&>a:hover]:text-primary#0",
