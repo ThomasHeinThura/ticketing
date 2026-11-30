@@ -42,7 +42,7 @@ Two areas follow the same pattern as deletion. Approvals are requested with `POS
 
 ## MCP server
 
-`@taskdesk/mcp` is a stdio MCP server. Turn on `feature.mcp` in God Mode, Features first, because it is off by default.
+`@taskdesk/mcp` is a stdio MCP server that you run on your own machine and sign in to with an API key. TaskDesk can also serve MCP remotely over HTTPS with OAuth sign-in, see [Remote MCP](#remote-mcp). Turn on `feature.mcp` in God Mode, Features first for either way, because it is off by default.
 
 1. In the agent app, open Account, Developer and create a key with the "Use with an AI agent" option. Grant only the capabilities the assistant needs. Ticket text comes from customers, so a key that can change work can be steered by a hostile ticket.
 2. Register the server in your MCP client:
@@ -63,9 +63,26 @@ Two areas follow the same pattern as deletion. Approvals are requested with `POS
 
 `taskdesk-mcp serve` runs the server directly when you want to test stdio. Tools cover projects, work items, states, comments, labels, relations, time logging, approvals, saved views and imports. Deleting tools only ask TaskDesk to open a pending deletion, and the key's owner approves it in the web app. See `packages/mcp/README.md` for the full package notes.
 
+### Remote MCP
+
+The agent host can serve MCP itself at `https://<agent-host>/api/mcp`, so a client needs only that URL and a browser sign-in. No package and no key to paste. This ships as one set of changes: the remote endpoint, the consent screen, Connected apps in Developer settings, revocation on security events, and a God Mode page for connectors with a kill switch. It is off by default. An instance administrator turns it on in God Mode, MCP, after `feature.mcp`. While it is off, every remote endpoint answers 404.
+
+How it works:
+
+- The client finds the authorization server from the metadata under `/.well-known/` and uses a client an administrator registered in advance. There is no dynamic client registration.
+- You sign in on the usual agent sign-in page, with your password and second factor or with Entra. The consent screen at `/agent/oauth/consent` shows the client and offers only capabilities you already hold. It starts read-only. Write access is an opt-in that asks you to confirm your identity again.
+- A grant behaves like a personal key that you never see. It never exceeds your own access, and tools you cannot use are hidden. Deletes and approval decisions still wait for you in Pending actions.
+- Access tokens last 15 minutes. A refresh token expires after 7 days without use, and every grant ends after 30 days. An administrator can lower these caps but not raise them.
+- You see and revoke your grants under Account, Developer, Connected apps. Administrators see all grants in God Mode, MCP, and can revoke them all.
+- Closing the browser or signing out keeps your grants, so a closed tab does not break your client. Changing your password, resetting your second factor, signing out everywhere and deactivation revoke them.
+- TaskDesk does not ask Entra whether a person still works there. Offboarding relies on SCIM deactivation, and the 30 day cap bounds anything missed.
+- The import tools are not available remotely, because they read local files.
+
+Client setup is in [Connect AI clients](mcp-clients.md#remote-setup). No client is listed as supported yet. Each one needs acceptance evidence on the test environment first.
+
 ### Connect Claude Code
 
-The server speaks stdio only. There is no remote URL and no OAuth, so Claude Code starts it as a local process.
+This is the stdio setup. Claude Code starts the server as a local process and signs in with a key. For the remote URL, see [Remote MCP](#remote-mcp).
 
 1. An instance administrator turns on `feature.mcp` in God Mode, Features.
 2. Create a key under Account, Developer with "Use with an AI agent". Grant the narrowest capabilities that work. The key is read-only unless you add write capabilities, and it never exceeds your own access. Copy it once.

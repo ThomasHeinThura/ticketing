@@ -13,9 +13,9 @@ Client steps for Claude Code and Codex come from the clients' own behaviour, not
 
 The TaskDesk MCP server is a small program that runs on your own computer. Your AI client starts it as a child process and talks to it over stdio (standard input and output). The program then calls the TaskDesk API on your agent host with your API key.
 
-- Stdio is the only transport. There is no HTTP endpoint for MCP, no remote URL and no OAuth sign-in.
+- This section describes the local stdio server. TaskDesk can also serve MCP over HTTPS with OAuth sign-in. See [Remote setup](#remote-setup). Everything else on this page applies to stdio.
 - The server holds no data and no extra permissions. Whatever the API refuses, the server refuses.
-- The only way to sign in is an API key in the `TASKDESK_API_KEY` environment variable.
+- The stdio server signs in with an API key in the `TASKDESK_API_KEY` environment variable.
 - The server is not part of the TaskDesk runtime image. You run it on the machine where the AI client runs.
 - The assistant can only reach the workspaces and projects the key owner can reach.
 
@@ -225,6 +225,69 @@ Any client that can start a local stdio MCP server works. Give it:
 
 Most clients use the `mcpServers` JSON shape shown for Claude Desktop. Cursor uses the same shape in `~/.cursor/mcp.json` or `.cursor/mcp.json` in a project. If your client wants a config file path, the installer's `custom` target writes the same entry into any absolute path that ends in `.json`.
 
+## Remote setup
+
+The agent host can serve MCP at `https://<agent-host>/api/mcp`. The client opens your browser, you sign in and approve, and no key is stored on your machine. Nothing needs to be built or installed.
+
+Status: every client below is pending acceptance. A client is called supported only after we have run it against the test environment and recorded the evidence. Until then the steps are what the client's own documentation says, not something verified here. Do not roll one out to a team before it has its evidence line.
+
+### Before you start
+
+1. An instance administrator turns on `feature.mcp` in God Mode, Features, then turns on remote MCP in God Mode, MCP. If either is off, the endpoints answer 404.
+2. The same page lists the registered clients. An administrator registers each client with its exact redirect addresses. Public clients (a desktop app or a command line tool) use PKCE and have no secret. Confidential clients get a secret that is shown once, so copy it when it appears.
+3. You need a staff account. Customers cannot connect.
+
+Sign-in, consent and limits are described in [API and MCP](api-and-mcp.md#remote-mcp). In short, consent starts read-only, write access needs a fresh identity check, grants last at most 30 days, and deletes still wait for your approval in Pending actions.
+
+### Claude Code
+
+Status: pending acceptance.
+
+```sh
+claude mcp add --transport http taskdesk https://<agent-host>/api/mcp
+```
+
+Run `/mcp` in Claude Code, pick `taskdesk` and choose to authenticate. Your browser opens the TaskDesk consent screen. Approve, then call the `whoami` tool.
+
+### Claude Desktop
+
+Status: pending acceptance.
+
+Open Settings, Connectors, add a custom connector and enter `https://<agent-host>/api/mcp`. Claude Desktop starts the browser sign-in. The local stdio entry shown above still works.
+
+### claude.ai
+
+Status: pending acceptance.
+
+An owner of the claude.ai organization adds a custom connector with the URL `https://<agent-host>/api/mcp`. The agent host must be reachable from the internet, because claude.ai connects from its own servers. Each person then signs in with their own TaskDesk account.
+
+### Codex
+
+Status: pending acceptance.
+
+```sh
+codex mcp add taskdesk --url https://<agent-host>/api/mcp
+codex mcp login taskdesk
+```
+
+Check `codex mcp --help` on your installed version. Flag names change between releases.
+
+### Microsoft Copilot Studio
+
+Status: pending acceptance.
+
+Copilot Studio is registered as a confidential client. An administrator creates the client in God Mode, MCP with the redirect address that Copilot Studio shows for the connector, and copies the secret once. In Copilot Studio, add an MCP tool with the server URL `https://<agent-host>/api/mcp`, choose OAuth 2.0 with manual setup, and enter the client ID, the secret, the authorization URL `https://<agent-host>/api/oauth/authorize` and the token URL `https://<agent-host>/api/oauth/token`. Entra is only a sign-in option on the TaskDesk page. TaskDesk does not accept Entra tokens directly.
+
+### Remote troubleshooting
+
+| What you see | Cause | Fix |
+| --- | --- | --- |
+| 404 on `/api/mcp` or the metadata | Remote MCP or `feature.mcp` is off, or you used the portal host | Turn both on in God Mode and use the agent host |
+| The browser says the client is unknown or the redirect is wrong | The client is not registered, or its redirect address differs | Ask an administrator to register it with the exact redirect address |
+| The client asks you to sign in again | The grant ended: refresh unused for 7 days, 30 days passed, or a security event revoked it | Connect again. See Connected apps in Developer settings |
+| Write tools are missing | You approved read only, or your role has no write access | Connect again and opt in to write, or check your role |
+| The Origin is refused | A browser-based client runs from an address that is not allowed | An administrator adds it to the allowed origins in God Mode, MCP |
+
 ## What the assistant can do
 
 The server registers 40 tools. One of them, `list_work_item_activity`, is an older name kept for `get_work_item_activity`, so there are 39 different tools. Every tool is one documented API route, so each runs under that route's own permission check.
@@ -359,8 +422,9 @@ If every step behaves as described, the MCP setup passes UAT.
 ## Not built
 
 - The npm package is not published, so there is no `npx` install yet.
-- There is no remote or HTTP MCP endpoint and no OAuth sign-in. Only stdio with an API key works.
-- No MCP tool lists workspaces, lists "my work" or creates submissions. Routes that would back them either do not exist or refuse API keys.
+- The remote endpoint has no import tools, and no client has passed acceptance yet.
+- Dynamic client registration and direct Entra token sign-in are not built. Clients are registered by an administrator.
+- No MCP tool lists "my work" or creates submissions. Routes that would back them either do not exist or refuse API keys.
 - Workspace service keys cannot be used for MCP.
 - The installer has no Claude Code or Codex target.
 

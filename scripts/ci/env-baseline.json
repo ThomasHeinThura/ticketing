@@ -75,7 +75,6 @@
 			"apps/api/src/task/index.ts:888"
 		],
 		"KANEO_CLOUD": ["apps/api/src/utils/is-cloud.ts:2"],
-		"KANEO_MCP_CLIENT_ID": ["packages/mcp/src/server.ts:17"],
 		"POSTGRES_DB": ["apps/api/src/database/resolve-database-url.ts:72"],
 		"POSTGRES_HOST": [
 			"apps/api/src/database/resolve-database-url.ts:27",

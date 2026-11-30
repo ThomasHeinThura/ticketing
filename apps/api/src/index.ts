@@ -2098,56 +2098,6 @@ export function createApp(
     return c.json(document);
   });
 
-  // Better Auth serves GET /auth/device as JSON. Browsers that open the API URL
-  // directly expect a page, so redirect full document navigations to the web app.
-  const authDeviceQuerySchema = z.object({
-    user_code: z.string().optional().openapi({
-      description: "The device authorization user code.",
-    }),
-    ui: z.enum(["1"]).optional().openapi({
-      description:
-        "Force a redirect to the web UI, for clients that do not send Sec-Fetch-* headers.",
-    }),
-  });
-
-  api.openapi(
-    createRoute({
-      method: "get",
-      operationId: "getDeviceAuthorizationPage",
-      path: "/auth/device",
-      tags: ["Authentication"],
-      summary: "Device authorization page",
-      description:
-        "Better Auth serves this as JSON. A top-level browser navigation is redirected to the web app's device screen instead, so opening the URL by hand shows a page rather than a JSON blob.",
-      security: [],
-      request: { query: authDeviceQuerySchema },
-      responses: {
-        302: {
-          description: "Redirects the browser to the web app device screen",
-        },
-        200: { description: "Device authorization payload from Better Auth" },
-      },
-    }),
-    async (c) => {
-      const { user_code: userCode, ui } = c.req.valid("query");
-      const secFetchDest = c.req.header("Sec-Fetch-Dest");
-      const forceUiRedirect = ui === "1";
-      // Top-level browser tab / address bar (not `fetch()` / XHR from the SPA).
-      // Optional `ui=1` forces redirect when Sec-Fetch-* headers are missing (e.g. some clients).
-      if (forceUiRedirect || secFetchDest === "document") {
-        const clientUrl = (
-          process.env.TASKDESK_AGENT_URL || "http://localhost:5173"
-        ).replace(/\/$/, "");
-        const deviceUrl = new URL(`${clientUrl}/device`);
-        if (userCode) {
-          deviceUrl.searchParams.set("user_code", userCode);
-        }
-        return c.redirect(deviceUrl.toString(), 302);
-      }
-      return authForRequest(c).handler(buildAuthRequest(c));
-    },
-  );
-
   api.on(["POST", "GET", "PUT", "PATCH", "DELETE"], "/auth/*", async (c) => {
     const mutation = await explicitAuthCredentialMutationForRequest(
       c.req.method,

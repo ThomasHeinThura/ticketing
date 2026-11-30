@@ -9844,50 +9844,6 @@
         }
       }
     },
-    "/auth/device": {
-      "get": {
-        "operationId": "getDeviceAuthorizationPage",
-        "tags": [
-          "Authentication"
-        ],
-        "summary": "Device authorization page",
-        "description": "Better Auth serves this as JSON. A top-level browser navigation is redirected to the web app's device screen instead, so opening the URL by hand shows a page rather than a JSON blob.",
-        "security": [],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "description": "The device authorization user code."
-            },
-            "required": false,
-            "description": "The device authorization user code.",
-            "name": "user_code",
-            "in": "query"
-          },
-          {
-            "schema": {
-              "type": "string",
-              "enum": [
-                "1"
-              ],
-              "description": "Force a redirect to the web UI, for clients that do not send Sec-Fetch-* headers."
-            },
-            "required": false,
-            "description": "Force a redirect to the web UI, for clients that do not send Sec-Fetch-* headers.",
-            "name": "ui",
-            "in": "query"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Device authorization payload from Better Auth"
-          },
-          "302": {
-            "description": "Redirects the browser to the web app device screen"
-          }
-        }
-      }
-    },
     "/public/agent/notification-preference-handoffs": {
       "post": {
         "summary": "Exchange a notification preference link",
