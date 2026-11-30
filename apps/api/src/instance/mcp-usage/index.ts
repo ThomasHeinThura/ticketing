@@ -91,7 +91,7 @@ const getRoute = createRoute({
   tags: ["Instance"],
   summary: "Get recorded MCP key usage metadata",
   description:
-    "Returns bounded 30-day server-recorded MCP-key API request attempts, safe key metadata, and separately labeled low-trust client-reported tool aggregates. Client reports contain no call content and are not authoritative execution evidence.",
+    "Returns bounded 30-day server-recorded MCP-key API request attempts, safe key metadata, separately labeled low-trust client-reported tool aggregates, and tool calls the server itself observed on remote MCP connections. Client reports contain no call content and are not authoritative execution evidence.",
   middleware: [requireSessionOnly()] as const,
   responses: {
     200: jsonResponse("Recorded MCP key usage metadata", responseSchema),

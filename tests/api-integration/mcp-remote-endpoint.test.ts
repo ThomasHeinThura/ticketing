@@ -209,6 +209,77 @@ describe("remote MCP endpoint", () => {
     expect(other.headers.get("access-control-allow-origin")).toBeNull();
   });
 
+  it("MCP CORS headers are withheld when remote MCP is off, feature.mcp is off, or on the portal host", async () => {
+    const { app } = createApp();
+    await db
+      .update(schema.instanceSettingTable)
+      .set({ mcpOauthAllowedOrigins: ["https://claude.ai"] });
+    const paths = [
+      "/api/mcp",
+      "/api/oauth/token",
+      "/.well-known/oauth-protected-resource/api/mcp",
+      "/.well-known/oauth-authorization-server",
+    ];
+    const probe = (path: string, host?: string) =>
+      app.request(path, {
+        method: "OPTIONS",
+        headers: {
+          origin: "https://claude.ai",
+          "access-control-request-method": "POST",
+          "access-control-request-headers": "authorization",
+          ...(host ? { host } : {}),
+        },
+      });
+    const expectClosed = async (host?: string) => {
+      for (const path of paths) {
+        const response = await probe(path, host);
+        expect(
+          response.headers.get("access-control-allow-origin"),
+          path,
+        ).toBeNull();
+        // The closed default only reflects what was asked; it never adds the MCP-specific list.
+        expect(
+          response.headers.get("access-control-allow-headers") ?? "",
+          path,
+        ).not.toMatch(/mcp-session-id/i);
+        expect(
+          response.headers.get("access-control-expose-headers"),
+          path,
+        ).toBeNull();
+      }
+    };
+    // Open: the agent host answers the narrow block.
+    expect(
+      (await probe("/api/mcp")).headers.get("access-control-allow-origin"),
+    ).toBe("https://claude.ai");
+    // Portal host: never.
+    await expectClosed("portal.localhost:5174");
+    // feature.mcp off.
+    await db
+      .update(schema.instanceFeatureFlagTable)
+      .set({ enabled: false })
+      .where(eq(schema.instanceFeatureFlagTable.featureKey, "feature.mcp"));
+    await expectClosed();
+    await db
+      .update(schema.instanceFeatureFlagTable)
+      .set({ enabled: true })
+      .where(eq(schema.instanceFeatureFlagTable.featureKey, "feature.mcp"));
+    // Remote setting off.
+    await db
+      .update(schema.instanceSettingTable)
+      .set({ mcpRemoteEnabled: false });
+    await expectClosed();
+  });
+
+  it("a successful transport response is not cacheable", async () => {
+    const world = await setupWorld();
+    const { app } = createApp();
+    const token = await connect(app, await personOf(world.admin.user.id));
+    const response = await rpc(app, token.access_token, INITIALIZE);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+
   it("404 when the setting is off and on the portal host", async () => {
     const world = await setupWorld();
     const { app } = createApp();

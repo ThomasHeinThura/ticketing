@@ -118,6 +118,16 @@ describe("GET /api/mcp/workspaces: the person's own RBAC, never more", () => {
     expect(await names(app, narrow.key)).toEqual([]);
   });
 
+  it("a personal MCP key still lists its workspaces while remote MCP is off", async () => {
+    const { viewer } = await world();
+    const { app } = createApp();
+    await db
+      .update(schema.instanceSettingTable)
+      .set({ mcpRemoteEnabled: false });
+    const key = await keyFor(viewer.user.id);
+    expect(await names(app, key.key)).toEqual(["Alpha", "Bravo"]);
+  });
+
   it("a plain non-mcp personal key is refused", async () => {
     const { member } = await world();
     const { app } = createApp();

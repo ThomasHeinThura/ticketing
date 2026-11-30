@@ -47,7 +47,6 @@ describe("remote MCP regression", () => {
     const { app } = createApp();
     const token = await connect(app, await personOf(world.admin.user.id));
     await callTool(app, token.access_token, "whoami");
-    await new Promise((resolve) => setTimeout(resolve, 200));
     const rows = await db.select().from(mcpToolInvocationTable);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({

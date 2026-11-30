@@ -36,7 +36,7 @@ export const TOOL_CAPABILITIES: Readonly<Record<string, readonly string[]>> = {
   create_relation: ["work_item:update"],
   delete_relation: ["work_item:update"],
   transition_work_item: ["work_item:transition"],
-  assign_work_item: ["work_item:assign"],
+  assign_work_item: ["work_item:assign", "work_item:update"],
   add_comment: ["comment:create", "comment:create_internal"],
   log_time: ["time_entry:create"],
   delete_work_item: ["work_item:delete"],

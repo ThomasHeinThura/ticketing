@@ -148,6 +148,7 @@ import { mcpOAuthPublicApi, mcpOAuthWellKnownApi } from "./mcp-oauth";
 import { mcpOAuthAdminApi } from "./mcp-oauth/admin";
 import { createMcpTransportApi } from "./mcp-oauth/mcp-handler";
 import { isMcpCorsPath, mcpCors } from "./mcp-oauth/origin";
+import { mcpOAuthAvailable } from "./mcp-oauth/settings";
 import mcpWorkspaces from "./mcp-oauth/workspaces";
 import mcpTelemetry from "./mcp-telemetry";
 import meIdentity from "./me-identity";
@@ -1358,8 +1359,14 @@ export function createApp(
   // Remote MCP discovery, token and `/api/mcp` take a narrow, credential-less allow-list from
   // the instance setting; every other path keeps the closed, credentialed default above. One
   // registration, so the catch-all count at this key does not change.
-  const corsMiddleware = (c: Context, next: Next) =>
-    isMcpCorsPath(c.req.path) ? mcpCors(c, next) : defaultCors(c, next);
+  // When remote MCP is unavailable (feature off, setting off) or on the portal host, the MCP
+  // paths fall back to the closed default so no MCP-specific CORS header fingerprints them.
+  const corsMiddleware = async (c: Context, next: Next) =>
+    isMcpCorsPath(c.req.path) &&
+    c.get("appOrigin") === "agent" &&
+    (await mcpOAuthAvailable())
+      ? mcpCors(c, next)
+      : defaultCors(c, next);
   // Declared to shadow-middleware.ts's classification guard (Opus delta F5) as reviewed
   // catch-all infrastructure -- see that module's own doc comment for why identity, not
   // this registration's `"ALL /*"` key, is what tells it apart from an unclassified route

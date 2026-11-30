@@ -13,7 +13,6 @@ import { lockPendingActionLifecycle } from "../../apps/api/src/pending-action/li
 import { mockAnonymousSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
 import {
-  callTool,
   connect,
   createStaffUser,
   enableRemoteMcp,
@@ -259,6 +258,5 @@ describe("a tdo_ token works only on /api/mcp", () => {
     expect(identity.status).toBe(200);
     const onMcp = await rpc(app, key.key, { id: 1, method: "tools/list" });
     expect(onMcp.status).toBe(401);
-    expect(await callTool).toBeTruthy();
   });
 });

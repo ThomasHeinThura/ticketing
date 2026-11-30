@@ -209,16 +209,21 @@ export function McpUsagePanel() {
                   </span>
                 </AccordionTrigger>
                 <AccordionPanel>
-                  <ToolUsageTable
-                    tools={key.clientReportedTools}
-                    percent={percent}
-                    duration={duration}
-                  />
+                  <div className="space-y-2">
+                    <h4 className="font-medium text-sm">
+                      {t("clientToolsTitle")}
+                    </h4>
+                    <ToolUsageTable
+                      tools={key.clientReportedTools}
+                      percent={percent}
+                      duration={duration}
+                    />
+                  </div>
                   {key.serverObservedTools.length > 0 ? (
                     <div className="mt-4 space-y-2">
-                      <h3 className="font-medium text-sm">
+                      <h4 className="font-medium text-sm">
                         {t("serverToolsTitle")}
-                      </h3>
+                      </h4>
                       <ToolUsageTable
                         tools={key.serverObservedTools}
                         percent={percent}

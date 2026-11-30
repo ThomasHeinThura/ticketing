@@ -88,7 +88,13 @@ export function createMcpHandler(app: AppLike) {
       digest("mcp_transport", verified.grantId),
       MCP_TRANSPORT_LIMIT.windowMs,
       MCP_TRANSPORT_LIMIT.max,
-    );
+    ).catch(() => null);
+    if (!decision)
+      return json(
+        503,
+        { message: "Service unavailable" },
+        { "cache-control": "no-store" },
+      );
     if (!decision.allowed)
       return json(
         429,
@@ -106,18 +112,22 @@ export function createMcpHandler(app: AppLike) {
         clientIp,
       }),
     });
+    // Telemetry writes are settled before the response returns so teardown cannot drop them.
+    const pendingTelemetry: Promise<unknown>[] = [];
     const server = createRemoteMcpServer({
       client,
       capabilities: await liveKeyCapabilities(grantKey.key),
       telemetry: (invocation) => {
         if (!KNOWN_TOOLS.has(invocation.toolName)) return;
-        void recordServerToolInvocation({
-          apiKeyId: verified.keyId,
-          invocationId: invocation.invocationId,
-          toolName: invocation.toolName as McpToolName,
-          outcome: invocation.outcome,
-          durationMs: invocation.durationMs,
-        }).catch(() => undefined);
+        pendingTelemetry.push(
+          recordServerToolInvocation({
+            apiKeyId: verified.keyId,
+            invocationId: invocation.invocationId,
+            toolName: invocation.toolName as McpToolName,
+            outcome: invocation.outcome,
+            durationMs: invocation.durationMs,
+          }).catch(() => undefined),
+        );
       },
     });
     const transport = new WebStandardStreamableHTTPServerTransport({
@@ -125,9 +135,13 @@ export function createMcpHandler(app: AppLike) {
     });
     await server.connect(transport);
     try {
-      return await transport.handleRequest(c.req.raw);
+      const response = await transport.handleRequest(c.req.raw);
+      await Promise.all(pendingTelemetry);
+      response.headers.set("cache-control", "no-store");
+      return response;
     } finally {
       await server.close().catch(() => undefined);
+      await Promise.all(pendingTelemetry);
     }
   };
 }
@@ -146,6 +160,7 @@ const transportResponses = {
   404: jsonResponse("Remote MCP is off", z.object({ message: z.string() })),
   405: jsonResponse("Only POST is served", z.object({ message: z.string() })),
   429: jsonResponse("Rate limited", z.object({ message: z.string() })),
+  503: jsonResponse("Service unavailable", z.object({ message: z.string() })),
 } as const;
 
 /** Mounted on `api` at `/`, above `authGuard`: the handler verifies its own `tdo_` bearer. */

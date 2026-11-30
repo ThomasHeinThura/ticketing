@@ -57,6 +57,19 @@ describe("remote MCP registrar", () => {
     );
   });
 
+  it("assign_work_item is visible with either capability its route accepts", () => {
+    // `POST /api/work-items/{key}/assign` allows work_item:update for self-assignment.
+    expect(
+      toolIsVisible("assign_work_item", new Set(["work_item:update"])),
+    ).toBe(true);
+    expect(
+      toolIsVisible("assign_work_item", new Set(["work_item:assign"])),
+    ).toBe(true);
+    expect(toolIsVisible("assign_work_item", new Set(["work_item:read"]))).toBe(
+      false,
+    );
+  });
+
   it("lists only tools the held capabilities allow", async () => {
     const reader = await listed(
       createRemoteMcpServer({

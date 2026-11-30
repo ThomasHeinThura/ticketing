@@ -111,6 +111,7 @@ describe("McpUsagePanel", () => {
       await screen.findByRole("button", { name: "Build assistant" }),
     );
     expect(await screen.findByText("serverToolsTitle")).toBeInTheDocument();
+    expect(screen.getByText("clientToolsTitle")).toBeInTheDocument();
     expect(screen.getByText("list_workspaces")).toBeInTheDocument();
     // The client-reported table stays empty: the server row is not counted as a client report.
     expect(screen.getByText("toolsEmpty")).toBeInTheDocument();
