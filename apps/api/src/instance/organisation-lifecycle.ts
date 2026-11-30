@@ -21,7 +21,10 @@ import {
   type PreparedCustomerInvitation,
   prepareCustomerInvitation,
 } from "../customer-invitation/service";
-import { workspaceWriteAccess } from "../customer-organisation/reach.repository";
+import {
+  workspaceNamesByIds,
+  workspaceWriteAccess,
+} from "../customer-organisation/reach.repository";
 import db, { schema } from "../database";
 import { retireOrganisationExternalGrants } from "../identity/repository";
 import { apiRouter, createRoute, jsonResponse, z } from "../openapi";
@@ -928,7 +931,6 @@ export async function readOrganisationDirectory(
       deletionGeneration: O.deletionGeneration,
       deletionOperationId: OrganisationDeletion.operationId,
       createdByWorkspaceId: O.createdByWorkspaceId,
-      createdByWorkspaceName: W.name,
       defaultCustomerVisibility: O.defaultCustomerVisibility,
       maxProjects: Q.maxProjects,
       maxWorkItems: Q.maxWorkItems,
@@ -947,7 +949,6 @@ export async function readOrganisationDirectory(
       OrganisationDeletion,
       eq(OrganisationDeletion.organisationId, O.id),
     )
-    .leftJoin(W, eq(W.id, O.createdByWorkspaceId))
     .where(eq(O.isInternal, false))
     .orderBy(asc(O.name), asc(O.id), asc(D.workspaceId));
   const grouped = new Map<string, OrganisationDirectoryEntry>();
@@ -987,13 +988,27 @@ export async function readOrganisationDirectory(
       purgeAfter: row.purgeAfter?.toISOString() ?? null,
       deletionGeneration: row.deletionGeneration,
       deletionOperationId: row.deletionOperationId,
-      createdByWorkspace:
-        row.createdByWorkspaceId && row.createdByWorkspaceName !== null
-          ? { id: row.createdByWorkspaceId, name: row.createdByWorkspaceName }
-          : null,
+      createdByWorkspace: row.createdByWorkspaceId
+        ? { id: row.createdByWorkspaceId, name: "" }
+        : null,
     });
   }
+  const creatorNames = await workspaceNamesByIds(
+    [...grouped.values()].flatMap((organisation) =>
+      organisation.createdByWorkspace
+        ? [organisation.createdByWorkspace.id]
+        : [],
+    ),
+    executor,
+  );
   return [...grouped.values()].map((organisation) => {
+    // A creator workspace that no longer exists shows as no creator.
+    const creator = organisation.createdByWorkspace;
+    const creatorName = creator ? creatorNames.get(creator.id) : undefined;
+    organisation.createdByWorkspace =
+      creator && creatorName !== undefined
+        ? { id: creator.id, name: creatorName }
+        : null;
     organisation.projectDefaults = canonicalDefaults(
       organisation.projectDefaults,
     );
