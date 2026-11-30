@@ -9,6 +9,7 @@ import {
   mkdtemp,
   readdir,
   readFile,
+  realpath,
   rm,
   stat,
   symlink,
@@ -200,11 +201,16 @@ if [[ "\${FAKE_DOCKER_FULL:-0}" == 1 ]]; then
       run)
         # Migration bookkeeping: image journal count / newer SQL (run --entrypoint sh).
         if [[ "\${args[*]}" == *"--entrypoint sh"* ]]; then
-          if [[ "\${args[*]}" == *"grep -c"* ]]; then printf '%s\\n' "\${FAKE_IMAGE_MIGRATIONS:-5}"; else printf '%s' "\${FAKE_IMAGE_SQL:-}"; fi
+          if [[ "\${args[*]}" == *"grep -o"* ]]; then printf '%s\\n' "\${FAKE_IMAGE_MIGRATIONS:-5}"; else printf '%s' "\${FAKE_IMAGE_SQL:-}"; fi
           exit 0
         fi
         [[ "\${FAKE_MIGRATE_FAIL:-0}" != 1 ]] || exit 1; exit 0 ;;
       exec)
+        if [[ "\${args[*]}" == *pg_restore* ]]; then
+          cat >/dev/null
+          [[ -z "\${FAKE_BACKUP_MAX-5}" ]] || printf 'COPY drizzle.__drizzle_migrations (id, hash, created_at) FROM stdin;\\n1\\tabc\\t3\\n2\\tdef\\t%s\\n\\\\.\\n' "\${FAKE_BACKUP_MAX-5}"
+          exit 0
+        fi
         if [[ "\${args[*]}" == *psql* ]]; then
           n="\${FAKE_APPLIED_MIGRATIONS-5}"
           [[ ! -f "$FAKE_DOCKER_LOG.restored" ]] || n="\${FAKE_APPLIED_AFTER_RESTORE:-$n}"
@@ -1488,7 +1494,7 @@ async function rollbackGuardRun(
   t,
   extraEnv,
   extraArgs = [],
-  { stub = false } = {},
+  { stub = false, cwd } = {},
 ) {
   const { f } = await productionRun(t);
   const envBefore = await readFile(path.join(f.path, ".env"), "utf8");
@@ -1497,7 +1503,7 @@ async function rollbackGuardRun(
   if (stub)
     await writeFile(
       path.join(f.path, "scripts/restore.sh"),
-      `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${restoreLog}"\n: > "$FAKE_DOCKER_LOG.restored"\n`,
+      `#!/usr/bin/env bash\nprintf '%s | %s\\n' "$*" "$(grep '^TASKDESK_IMAGE_TAG=' "$(dirname "$0")/../.env")" >> "${restoreLog}"\n: > "$FAKE_DOCKER_LOG.restored"\n`,
     );
   if (stub) await chmod(path.join(f.path, "scripts/restore.sh"), 0o755);
   const result = spawnSync(
@@ -1510,7 +1516,7 @@ async function rollbackGuardRun(
       ...extraArgs,
     ],
     {
-      cwd: f.path,
+      cwd: cwd ?? f.path,
       encoding: "utf8",
       env: {
         ...process.env,
@@ -1544,7 +1550,7 @@ test("rollback refuses an image older than the applied migrations and changes no
   assert.notEqual(r.result.status, 0, r.output);
   assert.match(
     r.output,
-    /refusing rollback: .*7 applied migrations .* ships 5/,
+    /refusing rollback: .*newest migration is 7 but .* newest is 5/,
   );
   assert.match(r.output, /--restore-from <backup>/);
   assert.equal(
@@ -1554,7 +1560,7 @@ test("rollback refuses an image older than the applied migrations and changes no
   assert.doesNotMatch(r.dockerLog, / up -d /);
 });
 
-test("rollback refuses when the migration counts cannot be read", async (t) => {
+test("rollback refuses when the migration timestamps cannot be read", async (t) => {
   const r = await rollbackGuardRun(t, { FAKE_APPLIED_MIGRATIONS: "" });
   assert.notEqual(r.result.status, 0, r.output);
   assert.match(r.output, /refusing rollback: .*unknown/);
@@ -1568,21 +1574,34 @@ test("rollback proceeds when the image carries every applied migration", async (
   assert.equal(r.result.status, 0, r.output);
 });
 
-test("rollback --restore-from restores the backup before starting the older image", async (t) => {
+async function backupDir(t, name = "backup") {
+  const f = await mkdtemp(path.join(os.tmpdir(), "taskdesk-rb-backup-"));
+  t.after(() => rm(f, { recursive: true, force: true }));
+  const dir = path.join(f, name);
+  await mkdir(dir);
+  await writeFile(path.join(dir, "postgres.dump"), "dump");
+  return { root: await realpath(f), dir: path.join(await realpath(f), name) };
+}
+
+test("rollback --restore-from checks the backup, restores it with the rollback image, then persists it", async (t) => {
+  const b = await backupDir(t);
   const r = await rollbackGuardRun(
     t,
     {
       FAKE_APPLIED_MIGRATIONS: "7",
       FAKE_IMAGE_MIGRATIONS: "5",
+      FAKE_BACKUP_MAX: "5",
       FAKE_APPLIED_AFTER_RESTORE: "5",
     },
-    ["--restore-from", os.tmpdir(), "--target", "production"],
+    ["--restore-from", b.dir, "--target", "production"],
     { stub: true },
   );
   assert.equal(r.result.status, 0, r.output);
   assert.match(
     r.restoreLog,
-    new RegExp(`--backup ${os.tmpdir()} --confirm --mode production`),
+    new RegExp(
+      `--backup ${b.dir} --confirm --mode production --image-tag v1\\.2\\.2 --image-digest sha256:${"d".repeat(64)} \\| TASKDESK_IMAGE_TAG=(?!v1\\.2\\.2)`,
+    ),
   );
   assert.match(
     await readFile(path.join(r.f.path, ".env"), "utf8"),
@@ -1590,16 +1609,49 @@ test("rollback --restore-from restores the backup before starting the older imag
   );
 });
 
-test("rollback --restore-from stops when the restored schema is still newer", async (t) => {
+for (const [label, backupMax] of [
+  ["is still newer than the image", "7"],
+  ["has no readable migration ledger", ""],
+]) {
+  test(`rollback --restore-from refuses before restoring when the backup ${label}`, async (t) => {
+    const b = await backupDir(t);
+    const r = await rollbackGuardRun(
+      t,
+      {
+        FAKE_APPLIED_MIGRATIONS: "7",
+        FAKE_IMAGE_MIGRATIONS: "5",
+        FAKE_BACKUP_MAX: backupMax,
+      },
+      ["--restore-from", b.dir],
+      { stub: true },
+    );
+    assert.notEqual(r.result.status, 0, r.output);
+    assert.match(r.output, /backup does not match this release/);
+    assert.match(r.output, /Nothing was changed/);
+    assert.equal(r.restoreLog, "");
+    assert.doesNotMatch(r.dockerLog, /run --rm migrate| up /);
+    assert.equal(
+      await readFile(path.join(r.f.path, ".env"), "utf8"),
+      r.envBefore,
+    );
+  });
+}
+
+test("rollback --restore-from resolves a relative directory against the caller's directory", async (t) => {
+  const b = await backupDir(t, "x");
   const r = await rollbackGuardRun(
     t,
-    { FAKE_APPLIED_MIGRATIONS: "7", FAKE_IMAGE_MIGRATIONS: "5" },
-    ["--restore-from", os.tmpdir()],
-    { stub: true },
+    {
+      FAKE_APPLIED_MIGRATIONS: "7",
+      FAKE_IMAGE_MIGRATIONS: "5",
+      FAKE_BACKUP_MAX: "5",
+      FAKE_APPLIED_AFTER_RESTORE: "5",
+    },
+    ["--restore-from", "./x", "--target", "production"],
+    { stub: true, cwd: b.root },
   );
-  assert.notEqual(r.result.status, 0, r.output);
-  assert.match(r.output, /backup does not match this release/);
-  assert.doesNotMatch(r.dockerLog, / up -d /);
+  assert.equal(r.result.status, 0, r.output);
+  assert.match(r.restoreLog, new RegExp(`--backup ${b.dir} `));
 });
 
 test("--restore-from is rollback only and needs an existing backup", async (t) => {
@@ -1616,6 +1668,54 @@ test("--restore-from is rollback only and needs an existing backup", async (t) =
   );
   assert.notEqual(up.status, 0);
   assert.match(`${up.stdout}${up.stderr}`, /only valid for rollback/);
+});
+
+test("image migration helpers follow drizzle's timestamp rule, not row counts", async (t) => {
+  // Run the exact sh the script sends into the image, against a journal with an out-of-order entry.
+  const src = await readFile(path.join(root, "scripts/deploy.sh"), "utf8");
+  const scripts = [
+    ...src.matchAll(/^\s+image_sh '(.*)'(?: sh "\$1"| \| tr .*)$/gm),
+  ].map((m) => m[1].replace(/'"'"'/g, "'"));
+  assert.equal(scripts.length, 2);
+  const dir = await mkdtemp(path.join(os.tmpdir(), "taskdesk-journal-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await mkdir(path.join(dir, "apps/api/drizzle/meta"), { recursive: true });
+  const entries = [
+    ["0000_a", 100],
+    ["0001_late", 300],
+    ["0002_old", 200], // out of order: drizzle skips it once 300 is applied
+    ["0003_new", 400],
+  ];
+  await writeFile(
+    path.join(dir, "apps/api/drizzle/meta/_journal.json"),
+    `{\n\t"entries": [\n${entries
+      .map(
+        ([tag, when], i) =>
+          `\t\t{\n\t\t\t"idx": ${i},\n\t\t\t"when": ${when},\n\t\t\t"tag": "${tag}",\n\t\t\t"breakpoints": true\n\t\t}`,
+      )
+      .join(",\n")}\n\t]\n}\n`,
+  );
+  for (const [tag] of entries)
+    await writeFile(
+      path.join(dir, `apps/api/drizzle/${tag}.sql`),
+      `-- ${tag}\n`,
+    );
+  const [newest, after] = scripts.map(
+    (script) => (arg) =>
+      spawnSync("sh", ["-c", script, "sh", arg ?? ""], {
+        cwd: dir,
+        encoding: "utf8",
+      }),
+  );
+  // The newest `when` is 400 whatever the entry order or count.
+  assert.equal(newest().stdout.trim(), "400");
+  // With 300 applied only the entry above it is new; the skipped 200 is not listed.
+  assert.deepEqual(
+    after("300")
+      .stdout.split("\n")
+      .filter((l) => l.startsWith("###")),
+    ["### 0003_new"],
+  );
 });
 
 test("upgrade warns about destructive statements in migrations newer than the running image", async (t) => {
@@ -1664,6 +1764,8 @@ test("report_destructive_sql flags drops, type changes, truncate and unfiltered 
     'ALTER TABLE "x" ADD COLUMN "type" text;',
     'ALTER TABLE "x" DROP CONSTRAINT "c";',
     'CREATE INDEX "i" ON "x" ("n");',
+    "### 0003_c",
+    "WITH d AS (DELETE FROM t RETURNING *) SELECT 1;",
   ].join("\n");
   const out = spawnSync(
     "bash",
@@ -1677,7 +1779,7 @@ test("report_destructive_sql flags drops, type changes, truncate and unfiltered 
   const lines = out.stdout.trim().split("\n");
   assert.deepEqual(
     lines.map((l) => l.trim().split(":")[0]),
-    ["0001_a", "0001_a", "0002_b", "0002_b"],
+    ["0001_a", "0001_a", "0002_b", "0002_b", "0003_c"],
   );
   assert.match(out.stdout, /DROP TABLE/);
   assert.match(out.stdout, /SET DATA TYPE/);

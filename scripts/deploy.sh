@@ -90,6 +90,7 @@ UPGRADE_REF=""
 ROLLBACK_DIGEST=""
 ROLLBACK_TAG=""
 RESTORE_FROM=""
+RESTORE_DIR=""
 TARGET="production"
 TARGET_SET=0
 OVERLAY=""
@@ -164,8 +165,17 @@ fi
 if [ -n "$RESTORE_FROM" ]; then
   [ "$MODE" = rollback ] || die "--restore-from is only valid for rollback"
   [ "$OVERLAY_SET" -eq 0 ] || die "--restore-from needs --target (restore.sh selects its Compose files by mode)"
-  [ -d "$RESTORE_FROM" ] || [ -d "${TASKDESK_BACKUP_ROOT:-$REPO_ROOT/backups}/$RESTORE_FROM" ] \
-    || die "backup '$RESTORE_FROM' not found (an id under backups/ or a directory made by scripts/backup-maintenance.sh)"
+  # A relative directory is the caller's, like --overlay; restore.sh gets the absolute path.
+  case "$RESTORE_FROM" in /*) RESTORE_DIR="$RESTORE_FROM" ;; *) RESTORE_DIR="$CALLER_PWD/$RESTORE_FROM" ;; esac
+  if [ -d "$RESTORE_DIR" ]; then
+    :
+  elif [ -d "${TASKDESK_BACKUP_ROOT:-$REPO_ROOT/backups}/$RESTORE_FROM" ]; then
+    RESTORE_DIR="${TASKDESK_BACKUP_ROOT:-$REPO_ROOT/backups}/$RESTORE_FROM"
+  else
+    die "backup '$RESTORE_FROM' not found (an id under backups/ or a directory made by scripts/backup-maintenance.sh)"
+  fi
+  RESTORE_DIR="$(cd "$RESTORE_DIR" && pwd)"
+  [ -f "$RESTORE_DIR/postgres.dump" ] || die "backup '$RESTORE_FROM' has no postgres.dump"
 fi
 
 if [ "$TARGET_SET" -eq 1 ]; then
@@ -227,20 +237,28 @@ COMPOSE_FILES=(-f compose.yml -f "$SELECTED_OVERLAY")
 
 dc() { docker compose "${COMPOSE_FILES[@]}" "$@"; }
 
-# Migration bookkeeping. Rows in drizzle.__drizzle_migrations match the image's
-# journal entries one to one, so counts compare an image with a database.
+# Migration bookkeeping. Drizzle's migrator applies an entry only when its `when`
+# is newer than max(created_at) in drizzle.__drizzle_migrations, and skips
+# out-of-order entries without writing a row, so row counts do not line up with
+# the journal. Compare that same timestamp with the journal's largest `when`.
 applied_migrations() {
   dc exec -T postgres psql -qtAX -U "${POSTGRES_USER:-taskdesk}" -d "${POSTGRES_DB:-taskdesk}" \
-    -c 'select count(*) from drizzle.__drizzle_migrations' 2>/dev/null | tr -d '[:space:]'
+    -c 'select coalesce(max(created_at), 0) from drizzle.__drizzle_migrations' 2>/dev/null | tr -d '[:space:]'
 }
 # image_sh <script> [arg]: run sh in the selected, already pulled image (no database, no entrypoint).
 image_sh() { dc run --rm --no-deps -T --entrypoint sh migrate -c "$@" 2>/dev/null; }
 image_migrations() {
-  image_sh 'grep -c "\"tag\"" apps/api/drizzle/meta/_journal.json' | tr -d '[:space:]'
+  image_sh 'grep -o "\"when\": *[0-9]*" apps/api/drizzle/meta/_journal.json | grep -o "[0-9]*$" | sort -n | tail -n 1' | tr -d '[:space:]'
 }
-# SQL of the image's migrations after the first $1, each under a "### <tag>" line.
+# SQL of the image's migrations whose `when` is newer than $1, each under a "### <tag>" line.
 image_migrations_after() {
-  image_sh 'i=0; for t in $(sed -n "s/.*\"tag\": *\"\([^\"]*\)\".*/\1/p" apps/api/drizzle/meta/_journal.json); do i=$((i+1)); [ "$i" -gt "$1" ] || continue; echo "### $t"; cat "apps/api/drizzle/$t.sql"; done' sh "$1"
+  image_sh 'awk -v m="$1" '"'"'/"when"/ { w = $2 + 0 } /"tag"/ { t = $2; gsub(/[",]/, "", t); if (w > m + 0) print t }'"'"' apps/api/drizzle/meta/_journal.json | while read -r t; do echo "### $t"; cat "apps/api/drizzle/$t.sql"; done' sh "$1"
+}
+# Newest migration timestamp in a backup's dump, read from its ledger rows without restoring it.
+# Prints nothing when the ledger rows cannot be read.
+backup_migrations() {
+  dc exec -T postgres pg_restore --data-only -n drizzle -t __drizzle_migrations -f - < "$RESTORE_DIR/postgres.dump" 2>/dev/null \
+    | awk -F'\t' '/^COPY .*created_at\) FROM stdin;/ { on = 1; seen = 1; next } /^\\\.$/ { on = 0 } on && $NF + 0 > m { m = $NF + 0 } END { if (seen) printf "%.0f", m }'
 }
 
 # Engine-level port check and byte-derived digest resolver (see the file header
@@ -761,20 +779,22 @@ case "$MODE" in
     dc pull migrate taskdesk
     # An older image on a newer schema can run wrongly, or silently corrupt data.
     # Refuse unless the operator names a backup, which is restored before the
-    # older image starts. Unreadable counts are treated as "newer": fail closed.
+    # older image starts. Unreadable timestamps are treated as "newer": fail closed.
     applied="$(applied_migrations || true)"
     available="$(image_migrations || true)"
     schema_is_newer() { ! [[ "$applied" =~ ^[0-9]+$ && "$available" =~ ^[0-9]+$ ]] || [ "$applied" -gt "$available" ]; }
     if schema_is_newer; then
-      [ -n "$RESTORE_FROM" ] || die "refusing rollback: the database has ${applied:-unknown} applied migrations but $ROLLBACK_TAG ships ${available:-unknown}. An older image on a newer schema is unsafe. Restore a pre-upgrade backup with: scripts/deploy.sh rollback $ROLLBACK_DIGEST $ROLLBACK_TAG --target $TARGET --restore-from <backup>"
+      [ -n "$RESTORE_FROM" ] || die "refusing rollback: the database's newest migration is ${applied:-unknown} but $ROLLBACK_TAG's newest is ${available:-unknown}. An older image on a newer schema is unsafe. Restore a pre-upgrade backup with: scripts/deploy.sh rollback $ROLLBACK_DIGEST $ROLLBACK_TAG --target $TARGET --restore-from <backup>"
+      # Check the backup BEFORE restore.sh: restore.sh replaces the database, then migrates and starts an application.
+      backup_newest="$(backup_migrations || true)"
+      [[ "$backup_newest" =~ ^[0-9]+$ && "$available" =~ ^[0-9]+$ ]] && [ "$backup_newest" -le "$available" ] \
+        || die "backup $RESTORE_FROM has migrations up to ${backup_newest:-unknown} but $ROLLBACK_TAG ships up to ${available:-unknown}; the backup does not match this release. Nothing was changed."
       warn "database schema is newer than $ROLLBACK_TAG; restoring $RESTORE_FROM first (this replaces the database and attachments)"
+      # restore.sh keeps the current image until the database is replaced, then starts this one.
+      env -u TASKDESK_IMAGE_TAG -u TASKDESK_IMAGE_DIGEST "$REPO_ROOT/scripts/restore.sh" --backup "$RESTORE_DIR" --confirm --mode "$TARGET" \
+        --image-tag "$ROLLBACK_TAG" --image-digest "$ROLLBACK_DIGEST"
     fi
     persist_image_selection "$ROLLBACK_TAG" "$ROLLBACK_DIGEST"
-    if schema_is_newer; then
-      "$REPO_ROOT/scripts/restore.sh" --backup "$RESTORE_FROM" --confirm --mode "$TARGET"
-      applied="$(applied_migrations || true)"
-      ! schema_is_newer || die "the restored database still has ${applied:-unknown} migrations against ${available:-unknown} in $ROLLBACK_TAG; the backup does not match this release. Stopped before starting the image."
-    fi
     # issue #296: re-running `migrate` against the rollback image is a no-op for
     # already-applied migrations and the idempotent role/grant step — safe, and
     # keeps `taskdesk`'s dependency condition genuinely satisfied for this image

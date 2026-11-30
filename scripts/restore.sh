@@ -23,6 +23,8 @@ CONFIRMED=0
 MODE=""
 PROJECT_NAME=""
 LEGACY_MOUNT=""
+START_IMAGE_TAG=""
+START_IMAGE_DIGEST=""
 
 usage() {
   cat <<'EOF'
@@ -35,6 +37,9 @@ Options:
   --confirm             Required confirmation flag before overwriting database and attachments
   --mode <mode>         Compose overlay mode (required): local, sit, uat, production or isolated
   --legacy-source-mount <path>  Source mount for backups without mount metadata
+  --image-tag <tag> --image-digest <sha256:...>
+                        Start this image after the database is replaced (used by deploy.sh rollback).
+                        Until then the image in .env stays in force, so a failed restore restarts it.
 EOF
   exit "${1:-1}"
 }
@@ -56,6 +61,18 @@ while [ $# -gt 0 ]; do
       [ $# -ge 2 ] || usage 1
       LEGACY_MOUNT="$2"
       [[ "$LEGACY_MOUNT" = /app/data || "$LEGACY_MOUNT" = /app/data/attachments ]] || { printf 'xx invalid legacy source mount\n' >&2; exit 1; }
+      shift 2
+      ;;
+    --image-tag)
+      [ $# -ge 2 ] || usage 1
+      START_IMAGE_TAG="$2"
+      [[ "$START_IMAGE_TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] || { printf 'xx invalid --image-tag\n' >&2; exit 1; }
+      shift 2
+      ;;
+    --image-digest)
+      [ $# -ge 2 ] || usage 1
+      START_IMAGE_DIGEST="$2"
+      [[ "$START_IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { printf 'xx invalid --image-digest\n' >&2; exit 1; }
       shift 2
       ;;
     --confirm)
@@ -85,6 +102,11 @@ fi
 if [ -z "$MODE" ]; then
   printf 'xx --mode is required (a wrong default would restart production as a dev stack)\n' >&2
   usage 1
+fi
+
+if [ -n "$START_IMAGE_TAG" ] && [ -z "$START_IMAGE_DIGEST" ] || { [ -z "$START_IMAGE_TAG" ] && [ -n "$START_IMAGE_DIGEST" ]; }; then
+  printf 'xx --image-tag and --image-digest go together\n' >&2
+  exit 1
 fi
 
 if [ "$CONFIRMED" -ne 1 ]; then
@@ -222,6 +244,12 @@ docker run --rm -i \
   -v "$DATA_VOLUME:/data" \
   --entrypoint sh "$HELPER_IMAGE" \
   -c 'undo="$1"; mkdir "/data/$undo" && tar -C /data --exclude="./$undo" -cf "/data/$undo/attachments.tar" . && tar -C /data --exclude="./$undo" --exclude="./$undo/*" -xf - && chown -R 10001:10001 /data' sh "$UNDO_DIR" < "$ATTACHMENTS_TAR"
+
+# The database is replaced: from here the requested image may run (it must not before, or a
+# failed restore would restart it on the live database that was never replaced).
+if [ -n "$START_IMAGE_TAG" ]; then
+  export TASKDESK_IMAGE_TAG="$START_IMAGE_TAG" TASKDESK_IMAGE_DIGEST="$START_IMAGE_DIGEST"
+fi
 
 printf '==> Step 4: Running migrations and role grants\n'
 dc run --rm migrate

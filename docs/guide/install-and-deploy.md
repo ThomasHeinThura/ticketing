@@ -145,13 +145,13 @@ The script prints the exact rollback command when it finishes. To go back:
 scripts/deploy.sh rollback sha256:<digest> <release tag>
 ```
 
-A rollback changes the image only. It does not undo migrations. Before it changes anything, `rollback` compares the migrations applied to the database with the migrations in the older image and refuses if the database is ahead, or if either count cannot be read. To roll back across a schema change, name a backup made by `scripts/backup-maintenance.sh`. The script restores it (database and attachments, through `scripts/restore.sh`) and only then starts the older image:
+A rollback changes the image only. It does not undo migrations. Before it changes anything, `rollback` compares the newest migration applied to the database with the newest migration in the older image (the same timestamp rule the migrator uses) and refuses if the database is ahead, or if either cannot be read. To roll back across a schema change, name a backup made by `scripts/backup-maintenance.sh`. The script first checks that the backup's own migration ledger is not ahead of the older image, then restores it (database and attachments, through `scripts/restore.sh`) and only then starts the older image:
 
 ```sh
 scripts/deploy.sh rollback sha256:<digest> <release tag> --target production --restore-from <backup id or directory>
 ```
 
-Changes made after that backup are lost. `--restore-from` needs `--target`, not `--overlay`. During `upgrade`, the script also prints a warning that lists any `DROP TABLE`, `DROP COLUMN`, `ALTER COLUMN ... TYPE`, `TRUNCATE` or `DELETE` without `WHERE` found in the migrations the new image will apply.
+Changes made after that backup are lost. `--restore-from` needs `--target`, not `--overlay`. A relative backup directory is resolved against the directory you run the command from. During `upgrade`, the script also prints a warning that lists any `DROP TABLE`, `DROP COLUMN`, `ALTER COLUMN ... TYPE`, `TRUNCATE` or `DELETE` without `WHERE` found in the migrations the new image will apply. That scan is best effort: it reads each statement as plain text, so it can miss a `DELETE` inside a `WITH` clause or a quoted column name that contains a space.
 
 ## Backup
 
