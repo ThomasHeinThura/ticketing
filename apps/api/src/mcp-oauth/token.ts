@@ -21,7 +21,7 @@ import {
   insertRefreshToken,
 } from "./grant.repository";
 import { verifyS256 } from "./pkce";
-import { getMcpOAuthSettings } from "./settings";
+import { lockMcpOAuthSettings } from "./settings";
 import { generateToken, hashToken } from "./tokens";
 
 export type TokenResponse = {
@@ -62,10 +62,13 @@ export async function exchangeAuthCode(input: {
   now?: Date;
 }): Promise<TokenResponse> {
   const now = input.now ?? new Date();
-  const settings = await getMcpOAuthSettings();
   let auditFailed = false;
   const outcome = await db.transaction(
     async (tx): Promise<TokenResponse | OAuthFlowError> => {
+      // Shared lock on the settings row: the kill switch (exclusive) either commits first, so
+      // this refuses, or waits for this commit and then revokes the grant created here.
+      const settings = await lockMcpOAuthSettings(tx, "share");
+      if (!settings.enabled) return new OAuthFlowError("invalid_grant");
       // Shared lock: client deletion (exclusive) cannot slip between this check and the commit.
       const liveClient = await lockClient(tx, input.client.id, "share");
       if (!liveClient?.enabled) return new OAuthFlowError("invalid_client");

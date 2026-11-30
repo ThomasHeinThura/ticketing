@@ -28,6 +28,7 @@ import {
 import { appendAuditLog } from "../audit/audit-writer";
 import db, { schema } from "../database";
 import { apiKeyExtensionTable } from "../database/schema";
+import { revokeAllGrantsForPersonIn } from "../mcp-oauth/revoke-all";
 import {
   invalidatePendingActionsForRequester,
   lockPendingActionLifecycle,
@@ -3595,6 +3596,10 @@ export async function transitionPersonLifecycleInTransaction(
       person.id,
       now,
     );
+    // A failed revoke throws and rolls the whole deactivation back (no half-deactivated person).
+    pendingActionAuditFailures += (
+      await revokeAllGrantsForPersonIn(tx, person.id, "deactivation")
+    ).auditFailures;
     if (person.userId) {
       const sessions = await tx
         .delete(schema.sessionTable)

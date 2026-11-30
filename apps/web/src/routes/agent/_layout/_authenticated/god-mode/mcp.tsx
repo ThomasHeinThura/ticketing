@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { IdentityAccessDenied } from "@/components/god-mode/identity-access-denied";
+import { McpConnectors } from "@/components/god-mode/mcp-connectors";
 import { McpUsagePanel } from "@/components/god-mode/mcp-usage-panel";
 import PageTitle from "@/components/page-title";
 import { useInstanceAdminSignal } from "@/hooks/use-instance-admin-signal";
@@ -21,7 +22,14 @@ function GodModeMcpRoute() {
           <h1 className="text-2xl font-semibold">{t("title")}</h1>
           <p className="text-sm text-muted-foreground">{t("description")}</p>
         </header>
-        {isAdmin ? <McpUsagePanel /> : <IdentityAccessDenied />}
+        {isAdmin ? (
+          <>
+            <McpConnectors />
+            <McpUsagePanel />
+          </>
+        ) : (
+          <IdentityAccessDenied />
+        )}
       </div>
     </>
   );

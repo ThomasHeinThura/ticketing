@@ -11,7 +11,7 @@ import {
   touchGrant,
 } from "./grant.repository";
 import { revokeGrant } from "./revoke";
-import { getMcpOAuthSettings } from "./settings";
+import { lockMcpOAuthSettings } from "./settings";
 import { type TokenResponse, tokenResponse } from "./token";
 import { generateToken, hashToken } from "./tokens";
 
@@ -33,8 +33,12 @@ export async function rotateRefreshToken(input: {
 }): Promise<TokenResponse> {
   const now = input.now ?? new Date();
   const hash = hashToken(input.token);
-  const settings = await getMcpOAuthSettings();
   const outcome = await db.transaction(async (tx): Promise<Outcome> => {
+    // Shared lock on the settings row, first: the kill switch either commits before (refused
+    // here) or waits for this rotation and then revokes the new tokens. Caps are read here too.
+    const settings = await lockMcpOAuthSettings(tx, "share");
+    if (!settings.enabled)
+      return { kind: "error", error: new OAuthFlowError("invalid_grant") };
     const found = await findRefreshWithGrant(tx, hash);
     const invalid = (): Outcome => ({
       kind: "error",

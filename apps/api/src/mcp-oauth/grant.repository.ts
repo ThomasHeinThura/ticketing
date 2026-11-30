@@ -1,4 +1,4 @@
-import { and, eq, gt, isNull, lt } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, lt } from "drizzle-orm";
 import type { Executor } from "../database/executor";
 import {
   apikeyTable,
@@ -6,6 +6,7 @@ import {
   oauthAccessTokenTable,
   oauthAuthCodeTable,
   oauthAuthorizationRequestTable,
+  oauthClientTable,
   oauthGrantTable,
   oauthRefreshTokenTable,
   personTable,
@@ -237,6 +238,72 @@ export async function listActiveGrantIdsForClient(
       ),
     );
   return rows.map((row) => row.id);
+}
+
+export async function listActiveGrantIdsForPerson(
+  executor: Executor,
+  personId: string,
+): Promise<string[]> {
+  const rows = await executor
+    .select({ id: oauthGrantTable.id })
+    .from(oauthGrantTable)
+    .where(
+      and(
+        eq(oauthGrantTable.personId, personId),
+        isNull(oauthGrantTable.revokedAt),
+      ),
+    );
+  return rows.map((row) => row.id);
+}
+
+export async function listPersonIdsForUser(
+  executor: Executor,
+  userId: string,
+): Promise<string[]> {
+  const rows = await executor
+    .select({ id: personTable.id })
+    .from(personTable)
+    .where(eq(personTable.userId, userId));
+  return rows.map((row) => row.id);
+}
+
+export async function listActiveGrantIds(
+  executor: Executor,
+): Promise<string[]> {
+  const rows = await executor
+    .select({ id: oauthGrantTable.id })
+    .from(oauthGrantTable)
+    .where(isNull(oauthGrantTable.revokedAt));
+  return rows.map((row) => row.id);
+}
+
+/** Active grants for the admin list: client and person names, never a token or key. */
+export async function listActiveGrantsForAdmin(executor: Executor) {
+  return executor
+    .select({
+      id: oauthGrantTable.id,
+      clientName: oauthClientTable.clientName,
+      personName: userTable.name,
+      personEmail: userTable.email,
+      createdAt: oauthGrantTable.createdAt,
+      lastUsedAt: oauthGrantTable.lastUsedAt,
+      absoluteExpiresAt: oauthGrantTable.absoluteExpiresAt,
+    })
+    .from(oauthGrantTable)
+    .innerJoin(
+      oauthClientTable,
+      eq(oauthClientTable.id, oauthGrantTable.clientId),
+    )
+    .innerJoin(personTable, eq(personTable.id, oauthGrantTable.personId))
+    .leftJoin(userTable, eq(userTable.id, personTable.userId))
+    .where(
+      and(
+        isNull(oauthGrantTable.revokedAt),
+        gt(oauthGrantTable.absoluteExpiresAt, new Date()),
+      ),
+    )
+    .orderBy(desc(oauthGrantTable.createdAt))
+    .limit(200);
 }
 
 export async function findGrant(

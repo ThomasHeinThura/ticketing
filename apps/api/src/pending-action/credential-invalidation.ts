@@ -10,7 +10,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { and, eq, inArray, like, ne, type SQL } from "drizzle-orm";
 import { appendAuditLog } from "../audit/audit-writer";
 import { RESET_IDENTIFIER_PREFIX } from "../auth/password-reset";
-import { lockFirstUserPromotion } from "../auth/repository";
+import { lockAccountOwner, lockFirstUserPromotion } from "../auth/repository";
 import db, { schema as importedSchema } from "../database";
 import {
   apikeyTable,
@@ -24,6 +24,7 @@ import { appendAuditSavepoint } from "../events/audit-savepoint";
 import { enqueueOutboxEvent, eventScope } from "../events/outbox";
 import { notifyCurrentInstanceAdminsOfAuditFailure } from "../instance/observability/audit-failure-notifier";
 import { recordAuditWriteFailure } from "../instance/observability/runtime";
+import { revokeAllGrantsForUserIn } from "../mcp-oauth/revoke-all";
 import {
   lockPendingActionLifecycle,
   reportPendingActionAuditFailures,
@@ -833,7 +834,7 @@ function sessionRowsQuery(
 ) {
   if (!condition) throw new Error("A session revocation needs a selector");
   return tx
-    .select({ id: sessionTable.id })
+    .select({ id: sessionTable.id, userId: sessionTable.userId })
     .from(sessionTable)
     .where(condition)
     .orderBy(sessionTable.id)
@@ -1040,7 +1041,8 @@ function withCredentialRevocationWrites<
           .where(eq(userTable.id, userId))
           .for("update");
         const result = await txAdapter.updateMany(input);
-        if (result > 0)
+        let auditFailures = 0;
+        if (result > 0) {
           await tx
             .delete(verificationTable)
             .where(
@@ -1052,10 +1054,39 @@ function withCredentialRevocationWrites<
                 ),
               ),
             );
-        return { result };
+          // Password change and reset end connected apps; a failed revoke rolls the change back.
+          auditFailures = (
+            await revokeAllGrantsForUserIn(tx, userId, "password_change")
+          ).auditFailures;
+        }
+        return { result, auditFailures };
       });
     },
     update: async <T>(input: AdapterUpdateInput) => {
+      if (input.model === "account" && input.update.password !== undefined) {
+        // Better Auth's change-password writes the hash with a single-row update by account id.
+        const selector = exactSelector(input.where, "id");
+        if (!selector || typeof selector.value !== "string")
+          throw new Error("Password update requires exact account selector");
+        return runCredentialAdapterTransaction(base, async (txAdapter, tx) => {
+          const accountUserId = await lockAccountOwner(
+            tx,
+            selector.value as string,
+          );
+          const result = await txAdapter.update<T>(input);
+          const auditFailures =
+            result && accountUserId
+              ? (
+                  await revokeAllGrantsForUserIn(
+                    tx,
+                    accountUserId,
+                    "password_change",
+                  )
+                ).auditFailures
+              : 0;
+          return { result, auditFailures };
+        });
+      }
       const profile = selfProfileMutationStorage.getStore();
       if (profile && input.model === "user") {
         const selector = exactSelector(input.where, "id");
@@ -1344,6 +1375,17 @@ function withCredentialRevocationWrites<
               now,
             );
           }
+          // Better Auth ends the other sessions one row at a time. Only that route is "sign out
+          // everywhere"; sign-out and single-session revocation keep the grants.
+          if (state?.route === "/revoke-other-sessions")
+            for (const userId of new Set(revokedRows.map((r) => r.userId)))
+              auditFailures += (
+                await revokeAllGrantsForUserIn(
+                  tx,
+                  userId,
+                  "sign_out_everywhere",
+                )
+              ).auditFailures;
           return { result, auditFailures };
         });
       }
@@ -1375,6 +1417,24 @@ function withCredentialRevocationWrites<
               now,
             );
           }
+          // Sign out everywhere ends connected apps; ordinary sign-out and single-session
+          // revocation never reach this branch with these routes.
+          if (
+            state?.route === "/revoke-sessions" ||
+            state?.route === "/revoke-other-sessions"
+          )
+            for (const userId of new Set(
+              userSelector
+                ? [userSelector.value as string]
+                : revokedRows.map((r) => r.userId),
+            ))
+              auditFailures += (
+                await revokeAllGrantsForUserIn(
+                  tx,
+                  userId,
+                  "sign_out_everywhere",
+                )
+              ).auditFailures;
           return { result, auditFailures };
         });
       }

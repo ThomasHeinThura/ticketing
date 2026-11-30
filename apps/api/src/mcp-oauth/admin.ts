@@ -44,7 +44,7 @@ function toDto(client: OauthClient) {
   };
 }
 
-async function requireAdmin(
+export async function requireAdmin(
   c: Parameters<typeof requireCurrentInstanceAdmin>[0],
   method: "GET" | "POST" | "PATCH" | "DELETE",
   path: string,

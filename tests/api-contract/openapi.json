@@ -11415,6 +11415,410 @@
         }
       }
     },
+    "/instance/mcp/oauth-settings": {
+      "get": {
+        "operationId": "getMcpOAuthSettings",
+        "tags": [
+          "Instance"
+        ],
+        "summary": "Read the remote MCP OAuth settings",
+        "responses": {
+          "200": {
+            "description": "Settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "allowedOrigins": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "accessTtlSec": {
+                      "type": "integer"
+                    },
+                    "refreshIdleSec": {
+                      "type": "integer"
+                    },
+                    "absoluteSec": {
+                      "type": "integer"
+                    },
+                    "featureMcpEnabled": {
+                      "type": "boolean"
+                    },
+                    "maxima": {
+                      "type": "object",
+                      "properties": {
+                        "accessTtlSec": {
+                          "type": "integer"
+                        },
+                        "refreshIdleSec": {
+                          "type": "integer"
+                        },
+                        "absoluteSec": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "accessTtlSec",
+                        "refreshIdleSec",
+                        "absoluteSec"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "enabled",
+                    "allowedOrigins",
+                    "accessTtlSec",
+                    "refreshIdleSec",
+                    "absoluteSec",
+                    "featureMcpEnabled",
+                    "maxima"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials"
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateMcpOAuthSettings",
+        "tags": [
+          "Instance"
+        ],
+        "summary": "Update the remote MCP OAuth settings",
+        "description": "Turning remote MCP off revokes every grant in the same transaction. Lifetime caps may be lowered, never raised above the defaults (422). Allowed origins must be https origins (422).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "allowedOrigins": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 2048
+                    },
+                    "maxItems": 50
+                  },
+                  "accessTtlSec": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "refreshIdleSec": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "absoluteSec": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "allowedOrigins": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "accessTtlSec": {
+                      "type": "integer"
+                    },
+                    "refreshIdleSec": {
+                      "type": "integer"
+                    },
+                    "absoluteSec": {
+                      "type": "integer"
+                    },
+                    "featureMcpEnabled": {
+                      "type": "boolean"
+                    },
+                    "maxima": {
+                      "type": "object",
+                      "properties": {
+                        "accessTtlSec": {
+                          "type": "integer"
+                        },
+                        "refreshIdleSec": {
+                          "type": "integer"
+                        },
+                        "absoluteSec": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "accessTtlSec",
+                        "refreshIdleSec",
+                        "absoluteSec"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "enabled",
+                    "allowedOrigins",
+                    "accessTtlSec",
+                    "refreshIdleSec",
+                    "absoluteSec",
+                    "featureMcpEnabled",
+                    "maxima"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials"
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "feature.mcp is off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A cap or origin is not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instance/mcp/grants": {
+      "get": {
+        "operationId": "listMcpOAuthGrants",
+        "tags": [
+          "Instance"
+        ],
+        "summary": "List active remote MCP connected apps",
+        "responses": {
+          "200": {
+            "description": "Grants",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "grants": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "clientName": {
+                            "type": "string"
+                          },
+                          "personName": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "personEmail": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "lastUsedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          },
+                          "absoluteExpiresAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "clientName",
+                          "personName",
+                          "personEmail",
+                          "createdAt",
+                          "lastUsedAt",
+                          "absoluteExpiresAt"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "grants"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials"
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instance/mcp/revoke-all": {
+      "post": {
+        "operationId": "revokeAllMcpOAuthGrants",
+        "tags": [
+          "Instance"
+        ],
+        "summary": "Revoke every connected app on the instance",
+        "responses": {
+          "200": {
+            "description": "Revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "revoked": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "revoked"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials"
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/capabilities": {
       "get": {
         "operationId": "getCapabilities",

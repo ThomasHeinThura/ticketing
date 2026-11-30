@@ -1545,3 +1545,16 @@ export async function replaceCredentialPasswordHash(
       ),
     );
 }
+
+/** Row-locks one account and returns its user id, so a password write can revoke that user's grants. */
+export async function lockAccountOwner(
+  executor: Executor,
+  accountId: string,
+): Promise<string | undefined> {
+  const [account] = await executor
+    .select({ userId: schema.accountTable.userId })
+    .from(schema.accountTable)
+    .where(eq(schema.accountTable.id, accountId))
+    .for("update");
+  return account?.userId;
+}

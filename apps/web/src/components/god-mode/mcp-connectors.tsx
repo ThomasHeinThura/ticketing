@@ -1,0 +1,427 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  Alert,
+  AlertDescription,
+  AlertDialog,
+  AlertDialogClose,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertTitle,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Frame,
+  Input,
+  Label,
+  Skeleton,
+  Switch,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  Textarea,
+} from "@taskdesk/ui";
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import {
+  getMcpOAuthSettings,
+  listMcpOAuthGrants,
+  type McpOAuthSettings,
+  patchMcpOAuthSettings,
+  revokeAllMcpOAuthGrants,
+} from "@/fetchers/god-mode/mcp-oauth";
+import { formatDateTime } from "@/lib/format";
+import { HttpError } from "@/lib/http-error";
+import { toast } from "@/lib/toast";
+
+const settingsKey = ["god-mode", "mcp-oauth", "settings"] as const;
+const grantsKey = ["god-mode", "mcp-oauth", "grants"] as const;
+
+/** Stored in seconds; shown in the unit an administrator thinks in. */
+const UNITS = {
+  accessTtlSec: 60,
+  refreshIdleSec: 86_400,
+  absoluteSec: 86_400,
+} as const;
+type CapKey = keyof typeof UNITS;
+const CAP_KEYS = Object.keys(UNITS) as CapKey[];
+
+type Draft = {
+  origins: string;
+  caps: Record<CapKey, string>;
+};
+
+function toDraft(settings: McpOAuthSettings): Draft {
+  return {
+    origins: settings.allowedOrigins.join("\n"),
+    caps: {
+      accessTtlSec: String(settings.accessTtlSec / UNITS.accessTtlSec),
+      refreshIdleSec: String(settings.refreshIdleSec / UNITS.refreshIdleSec),
+      absoluteSec: String(settings.absoluteSec / UNITS.absoluteSec),
+    },
+  };
+}
+
+function parseOrigins(text: string): string[] {
+  return text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+/** `null` when the field is not a whole number between 1 and its maximum. */
+function parseCap(
+  value: string,
+  key: CapKey,
+  settings: McpOAuthSettings,
+): number | null {
+  const number = Number(value);
+  const seconds = number * UNITS[key];
+  return Number.isInteger(number) &&
+    number >= 1 &&
+    seconds <= settings.maxima[key]
+    ? seconds
+    : null;
+}
+
+export function McpConnectors() {
+  const { t } = useTranslation("godModeMcpUsage");
+  const queryClient = useQueryClient();
+  const settingsQuery = useQuery({
+    queryKey: settingsKey,
+    queryFn: getMcpOAuthSettings,
+    retry: false,
+  });
+  const grantsQuery = useQuery({
+    queryKey: grantsKey,
+    queryFn: listMcpOAuthGrants,
+    retry: false,
+  });
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [confirm, setConfirm] = useState<"disable" | "revokeAll" | null>(null);
+
+  useEffect(() => {
+    if (settingsQuery.data) setDraft(toDraft(settingsQuery.data));
+  }, [settingsQuery.data]);
+
+  const refresh = async () => {
+    await queryClient.invalidateQueries({
+      queryKey: ["god-mode", "mcp-oauth"],
+    });
+  };
+  const save = useMutation({
+    mutationFn: patchMcpOAuthSettings,
+    onSuccess: async () => {
+      toast.success(t("connectors.saved"));
+      await refresh();
+    },
+    onError: (error) =>
+      toast.error(
+        error instanceof HttpError && error.status === 422
+          ? t("connectors.rejected")
+          : t("connectors.saveFailed"),
+      ),
+  });
+  const revokeAll = useMutation({
+    mutationFn: revokeAllMcpOAuthGrants,
+    onSuccess: async () => {
+      toast.success(t("connectors.revoked"));
+      setConfirm(null);
+      await refresh();
+    },
+    onError: () => toast.error(t("connectors.revokeFailed")),
+  });
+
+  if (settingsQuery.isError)
+    return (
+      <Alert variant="error">
+        <AlertTitle>{t("connectors.loadErrorTitle")}</AlertTitle>
+        <AlertDescription>
+          {t("connectors.loadErrorDescription")}
+        </AlertDescription>
+      </Alert>
+    );
+  const settings = settingsQuery.data;
+  if (!settings || !draft) return <Skeleton className="h-64 w-full" />;
+
+  const caps = CAP_KEYS.map((key) => ({
+    key,
+    seconds: parseCap(draft.caps[key], key, settings),
+  }));
+  const capsValid = caps.every((cap) => cap.seconds !== null);
+  const origins = parseOrigins(draft.origins);
+  const originsValid = origins.every((origin) => {
+    try {
+      const url = new URL(origin);
+      return url.protocol === "https:" && url.origin === origin;
+    } catch {
+      return false;
+    }
+  });
+  const dirty = JSON.stringify(toDraft(settings)) !== JSON.stringify(draft);
+  const grants = grantsQuery.data ?? [];
+
+  return (
+    <div className="min-w-0 space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle render={(props) => <h2 {...props} />}>
+            {t("connectors.title")}
+          </CardTitle>
+          <CardDescription>{t("connectors.description")}</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex items-start gap-3">
+            <Switch
+              id="mcp-remote-enabled"
+              checked={settings.enabled}
+              disabled={
+                save.isPending ||
+                (!settings.enabled && !settings.featureMcpEnabled)
+              }
+              onCheckedChange={(checked) => {
+                if (checked) save.mutate({ enabled: true });
+                else setConfirm("disable");
+              }}
+            />
+            <div className="space-y-1">
+              <Label htmlFor="mcp-remote-enabled">
+                {t("connectors.enabled.label")}
+              </Label>
+              <p className="text-muted-foreground text-xs">
+                {t("connectors.enabled.help")}
+              </p>
+            </div>
+          </div>
+          {settings.featureMcpEnabled ? null : (
+            <Alert variant="info">
+              <AlertTitle>{t("connectors.featureOffTitle")}</AlertTitle>
+              <AlertDescription>
+                {t("connectors.featureOffDescription")}
+              </AlertDescription>
+            </Alert>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle render={(props) => <h2 {...props} />}>
+            {t("connectors.limits.title")}
+          </CardTitle>
+          <CardDescription>
+            {t("connectors.limits.description")}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!dirty || !capsValid || !originsValid || save.isPending)
+                return;
+              save.mutate({
+                allowedOrigins: origins,
+                accessTtlSec: caps[0]?.seconds ?? undefined,
+                refreshIdleSec: caps[1]?.seconds ?? undefined,
+                absoluteSec: caps[2]?.seconds ?? undefined,
+              });
+            }}
+          >
+            <div className="space-y-2">
+              <Label htmlFor="mcp-allowed-origins">
+                {t("connectors.origins.label")}
+              </Label>
+              <Textarea
+                id="mcp-allowed-origins"
+                rows={3}
+                value={draft.origins}
+                disabled={save.isPending}
+                aria-invalid={!originsValid}
+                onChange={(event) =>
+                  setDraft({ ...draft, origins: event.target.value })
+                }
+              />
+              <p
+                className={
+                  originsValid
+                    ? "text-muted-foreground text-xs"
+                    : "text-destructive-foreground text-xs"
+                }
+              >
+                {originsValid
+                  ? t("connectors.origins.help")
+                  : t("connectors.origins.invalid")}
+              </p>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-3">
+              {CAP_KEYS.map((key) => {
+                const invalid =
+                  parseCap(draft.caps[key], key, settings) === null;
+                return (
+                  <div className="space-y-2" key={key}>
+                    <Label htmlFor={`mcp-cap-${key}`}>
+                      {t(`connectors.caps.${key}.label`)}
+                    </Label>
+                    <Input
+                      id={`mcp-cap-${key}`}
+                      type="number"
+                      min={1}
+                      max={settings.maxima[key] / UNITS[key]}
+                      value={draft.caps[key]}
+                      disabled={save.isPending}
+                      aria-invalid={invalid}
+                      onChange={(event) =>
+                        setDraft({
+                          ...draft,
+                          caps: { ...draft.caps, [key]: event.target.value },
+                        })
+                      }
+                    />
+                    <p
+                      className={
+                        invalid
+                          ? "text-destructive-foreground text-xs"
+                          : "text-muted-foreground text-xs"
+                      }
+                    >
+                      {t(`connectors.caps.${key}.help`, {
+                        max: settings.maxima[key] / UNITS[key],
+                      })}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+            <Button
+              type="submit"
+              disabled={!dirty || !capsValid || !originsValid || save.isPending}
+            >
+              {t("connectors.save")}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+
+      <section className="min-w-0 space-y-3" aria-labelledby="mcp-grants-title">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="mcp-grants-title" className="font-semibold text-base">
+            {t("connectors.grants.title")}
+          </h2>
+          <Button
+            variant="destructive"
+            disabled={grants.length === 0 || revokeAll.isPending}
+            onClick={() => setConfirm("revokeAll")}
+          >
+            {t("connectors.grants.revokeAll")}
+          </Button>
+        </div>
+        {grants.length === 0 ? (
+          <Frame>
+            <p className="p-8 text-center text-muted-foreground text-sm">
+              {t("connectors.grants.empty")}
+            </p>
+          </Frame>
+        ) : (
+          <Frame className="min-w-0 overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t("connectors.grants.client")}</TableHead>
+                  <TableHead>{t("connectors.grants.person")}</TableHead>
+                  <TableHead>{t("connectors.grants.connected")}</TableHead>
+                  <TableHead>{t("connectors.grants.lastUsed")}</TableHead>
+                  <TableHead>{t("connectors.grants.expires")}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {grants.map((grant) => (
+                  <TableRow key={grant.id}>
+                    <TableCell className="font-medium">
+                      {grant.clientName}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex min-w-0 flex-col">
+                        <span className="break-words">
+                          {grant.personName ?? t("connectors.grants.unknown")}
+                        </span>
+                        {grant.personEmail ? (
+                          <span className="break-all text-muted-foreground text-xs">
+                            {grant.personEmail}
+                          </span>
+                        ) : null}
+                      </div>
+                    </TableCell>
+                    <TableCell>{formatDateTime(grant.createdAt)}</TableCell>
+                    <TableCell>
+                      {grant.lastUsedAt
+                        ? formatDateTime(grant.lastUsedAt)
+                        : t("connectors.grants.never")}
+                    </TableCell>
+                    <TableCell>
+                      {formatDateTime(grant.absoluteExpiresAt)}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </Frame>
+        )}
+      </section>
+
+      <AlertDialog
+        open={confirm !== null}
+        onOpenChange={(open) => {
+          if (!open && !save.isPending && !revokeAll.isPending)
+            setConfirm(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {confirm === "disable"
+                ? t("connectors.confirmDisable.title")
+                : t("connectors.confirmRevokeAll.title")}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {confirm === "disable"
+                ? t("connectors.confirmDisable.description")
+                : t("connectors.confirmRevokeAll.description", {
+                    total: grants.length,
+                  })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogClose render={<Button variant="outline" />}>
+              {t("common:actions.cancel")}
+            </AlertDialogClose>
+            <Button
+              variant="destructive"
+              disabled={save.isPending || revokeAll.isPending}
+              onClick={() => {
+                if (confirm === "disable")
+                  save.mutate(
+                    { enabled: false },
+                    { onSettled: () => setConfirm(null) },
+                  );
+                else revokeAll.mutate();
+              }}
+            >
+              {confirm === "disable"
+                ? t("connectors.confirmDisable.action")
+                : t("connectors.confirmRevokeAll.action")}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}

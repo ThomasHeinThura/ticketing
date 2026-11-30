@@ -45,6 +45,7 @@ export async function revokeGrantIn(
   reason: GrantRevokeReason,
   actor: McpOAuthAuditActor = SYSTEM_ACTOR,
   now: Date = new Date(),
+  detail?: string,
 ): Promise<{ revoked: boolean; auditFailed: boolean }> {
   let auditFailed = false;
   const grant = await markGrantRevoked(tx, grantId, reason, now);
@@ -61,7 +62,7 @@ export async function revokeGrantIn(
       actor,
       entityType: "oauth_grant",
       entityId: grant.id,
-      after: { ...subject, reason },
+      after: { ...subject, reason, ...(detail ? { detail } : {}) },
     })) || auditFailed;
   if (reason === "reuse") {
     auditFailed =

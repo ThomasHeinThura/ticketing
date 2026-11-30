@@ -8,6 +8,7 @@ import { appendStepUpAudit } from "../auth/step-up-audit";
 import { consumeMfaResetProof } from "../auth/step-up-service";
 import { proofMethodAcceptable } from "../auth/step-up-spend";
 import db, { schema } from "../database";
+import { revokeAllGrantsForUserIn } from "../mcp-oauth/revoke-all";
 import { isRuntimeSmtpConfigured } from "../notification-provider/runtime";
 import { apiRouter, createRoute, jsonResponse, z } from "../openapi";
 import { lockAndInvalidateUserCredentials } from "../pending-action/credential-invalidation";
@@ -158,6 +159,10 @@ const resetMfa = apiRouter().openapi(resetRoute, async (c) => {
       if (!current?.enabled)
         throw new StepUpRejection(409, "factor_reset_unavailable");
       const invalidation = await lockAndInvalidateUserCredentials(tx, id);
+      // Before the key delete below: a grant's key row cascades the grant away unaudited.
+      invalidation.auditFailures += (
+        await revokeAllGrantsForUserIn(tx, id, "mfa_reset")
+      ).auditFailures;
       await tx
         .delete(schema.twoFactorTable)
         .where(eq(schema.twoFactorTable.userId, id));
