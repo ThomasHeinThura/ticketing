@@ -168,7 +168,9 @@
 				"managedServiceIncomplete": "A managed service needs a support level and a service calendar.",
 				"supportLevelLabel": "Support level",
 				"supportLevelOption": "{{level}} support",
-				"supportLevelPlaceholder": "Choose a level"
+				"supportLevelPlaceholder": "Choose a level",
+				"organisationCreateHint": "No active customer organisations yet. You can create one in workspace settings.",
+				"organisationManageLink": "Manage customer organisations"
 			},
 			"createWorkspace": {
 				"breadcrumbTaskDesk": "TASKDESK",
@@ -11154,5 +11156,48 @@
 			},
 			"resizeProperties": "Resize properties panel"
 		}
+	},
+	"customerOrganisations": {
+		"actions": {
+			"edit": "Edit",
+			"invite": "Invite customers",
+			"openProjects": "Open projects",
+			"suspend": "Suspend",
+			"unsuspend": "Reactivate"
+		},
+		"columns": {
+			"actions": "Actions",
+			"customers": "Customers",
+			"name": "Organisation",
+			"projects": "Projects",
+			"status": "Status"
+		},
+		"create": "New organisation",
+		"createDisabled": "An instance admin has turned off creating customer organisations from workspaces.",
+		"deleteNote": "An instance admin deletes customer organisations.",
+		"description": "Create and manage the customer organisations this workspace serves. An instance admin handles email domains, portal access, quotas, single sign-on and deletion.",
+		"emptyAskAdmin": "Ask an instance admin to create a customer organisation for this workspace.",
+		"emptyCreate": "Create a customer organisation, then link projects to it and invite its customers.",
+		"emptyTitle": "No customer organisations yet",
+		"errors": {
+			"adminManaged": "An instance admin manages this organisation.",
+			"capReached": "This workspace has reached its limit of customer organisations.",
+			"createDisabled": "Creating customer organisations from workspaces is turned off.",
+			"keyUnavailable": "That key is not available. Choose another.",
+			"rateLimited": "Too many organisations were created recently. Try again later.",
+			"statusFailed": "Could not change the organisation status. Reload and try again."
+		},
+		"loadErrorDescription": "The customer organisations could not be loaded. Try again.",
+		"loadErrorTitle": "Could not load the customer organisations",
+		"loading": "Loading customer organisations",
+		"managedByAdmin": "Managed by an instance admin",
+		"manageLink": "Manage customer organisations",
+		"ssoManaged": "Single sign-on is managed by an instance admin",
+		"status": {
+			"active": "Active",
+			"suspended": "Suspended"
+		},
+		"title": "Customer organisations",
+		"waitingForAdmin": "Waiting for an admin to enable the portal"
 	}
 }

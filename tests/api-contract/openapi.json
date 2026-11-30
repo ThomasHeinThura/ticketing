@@ -273,6 +273,10 @@
             "type": "boolean",
             "description": "Strict webhook:manage; gates the Webhooks settings entry. Absent means denied."
           },
+          "manageOrganisations": {
+            "type": "boolean",
+            "description": "Strict organisation:manage; gates the Customer organisations settings entry. Absent means denied."
+          },
           "manageApiKeys": {
             "type": "boolean",
             "description": "Strict api_key:manage; gates the Workspace Service API Keys card. Absent means denied."
@@ -110491,10 +110495,14 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "createEnabled": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
-                    "organisations"
+                    "organisations",
+                    "createEnabled"
                   ]
                 }
               }

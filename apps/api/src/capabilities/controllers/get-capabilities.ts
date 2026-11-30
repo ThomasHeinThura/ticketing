@@ -33,6 +33,8 @@ export type CapabilityMap = Record<CapabilityName, boolean> & {
   // pages follow the server instead of the broader `workspace:manage_settings`.
   manageRoles: boolean;
   manageWebhooks: boolean;
+  // Strict organisation:manage: gates the Customer organisations settings entry.
+  manageOrganisations: boolean;
   manageApiKeys: boolean;
   manageCustomFields: boolean;
   // P5: time_entry:manage_rates (Rates), workflow:manage (Workflows, CAB template) and
@@ -77,6 +79,7 @@ async function getCapabilities(c: Context): Promise<CapabilityMap> {
     createAttachments,
     manageRoles,
     manageWebhooks,
+    manageOrganisations,
     manageApiKeys,
     manageCustomFields,
     manageRates,
@@ -126,6 +129,7 @@ async function getCapabilities(c: Context): Promise<CapabilityMap> {
     hasCanonicalCapability(c, "attachment:create"),
     hasCanonicalCapability(c, "workspace:manage_roles"),
     hasCanonicalCapability(c, "webhook:manage"),
+    hasCanonicalCapability(c, "organisation:manage"),
     hasCanonicalCapability(c, "api_key:manage"),
     hasCanonicalCapability(c, "custom_field:manage"),
     hasCanonicalCapability(c, "time_entry:manage_rates"),
@@ -161,6 +165,7 @@ async function getCapabilities(c: Context): Promise<CapabilityMap> {
     archiveProjects,
     manageRoles,
     manageWebhooks,
+    manageOrganisations,
     manageApiKeys,
     manageCustomFields,
     manageRates,
@@ -196,6 +201,7 @@ async function hasCanonicalCapability(
     | "attachment:create"
     | "workspace:manage_roles"
     | "webhook:manage"
+    | "organisation:manage"
     | "api_key:manage"
     | "custom_field:manage"
     | "time_entry:manage_rates"
