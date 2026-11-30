@@ -30,6 +30,7 @@ export type CustomerOrganisation = OrganisationProfile & {
   purgeAfter: string | null;
   deletionGeneration: number;
   deletionOperationId: string | null;
+  createdByWorkspace: { id: string; name: string } | null;
 };
 
 export type OrganisationDirectory = {

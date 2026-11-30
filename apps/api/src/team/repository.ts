@@ -12,6 +12,7 @@ import {
   userTable,
   workspaceUserTable,
 } from "../database/schema";
+import { isUniqueViolation } from "../utils/is-unique-violation";
 import { auditIfRegistered, type GovernanceActor } from "./audit";
 import { memberRefusal, teamDeletionBlockers } from "./logic";
 
@@ -42,17 +43,6 @@ export type TeamMemberRow = {
   allocationPct: number | null;
   active: boolean;
 };
-
-function isUniqueViolation(error: unknown, constraint?: string): boolean {
-  const e = error as {
-    code?: string;
-    constraint?: string;
-    cause?: { code?: string; constraint?: string };
-  } | null;
-  const code = e?.code ?? e?.cause?.code;
-  const name = e?.constraint ?? e?.cause?.constraint;
-  return code === "23505" && (constraint === undefined || name === constraint);
-}
 
 function toCapacity(value: string | null): number | null {
   return value === null ? null : Number(value);
