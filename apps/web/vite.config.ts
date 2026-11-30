@@ -8,6 +8,10 @@ import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 import packageJson from "../../package.json";
 import {
+  brotliStaticMiddleware,
+  precompressDirectory,
+} from "../../scripts/ci/lib/precompress-assets.mjs";
+import {
   WORK_ROUTE_BOUNDARY_FREE_MODULES,
   WORK_ROUTE_GATED_SURFACES,
   WORK_ROUTE_NON_WORK_SCREENS,
@@ -462,6 +466,34 @@ function portalModuleGraphMetadata(): Plugin {
   };
 }
 
+/**
+ * Emits a `.br` beside every compressible built asset, which the API's static server (and the G11
+ * preview server, below) answers with `Content-Encoding: br`. `directories` are the served trees
+ * this build wrote into; the isolated PDF build copies into the agent and portal trees after
+ * their own builds finished, so it lists those copies. Runs in `closeBundle`, after every
+ * plugin's `writeBundle`, so no later copy can leave a file without its `.br`.
+ */
+function precompressBuiltAssets(
+  directories: string[],
+  previewRoot?: string,
+): Plugin {
+  return {
+    name: "taskdesk:precompress-built-assets",
+    enforce: "post",
+    // Not the dev server: its shutdown also runs `closeBundle`.
+    apply: (_config, env) => env.command === "build" || env.isPreview === true,
+    async closeBundle() {
+      for (const directory of directories)
+        if (existsSync(directory)) await precompressDirectory(directory);
+    },
+    // G11 measures what ships: serve the same `.br` files the product serves.
+    configurePreviewServer(server) {
+      if (previewRoot)
+        server.middlewares.use(brotliStaticMiddleware(previewRoot));
+    },
+  };
+}
+
 function isolatedPdfPreviewArtifacts(outputRoot: string): Plugin {
   return {
     name: "taskdesk:isolated-pdf-preview-artifacts",
@@ -594,8 +626,16 @@ export default defineConfig(({ mode }) => {
     },
     base: "/",
     plugins: isPdfPreview
-      ? [isolatedPdfPreviewArtifacts(outDir)]
+      ? [
+          isolatedPdfPreviewArtifacts(outDir),
+          precompressBuiltAssets(
+            ["agent", "portal"].map((surface) =>
+              path.resolve(__dirname, "dist", surface, "assets/pdf-preview"),
+            ),
+          ),
+        ]
       : [
+          precompressBuiltAssets([outDir], outDir),
           tanstackRouter({
             routesDirectory,
             generatedRouteTree: routeTree,

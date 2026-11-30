@@ -1,6 +1,11 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import {
+  brotliCompressSync,
+  brotliDecompressSync,
+  gunzipSync,
+} from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   createApp,
@@ -129,6 +134,11 @@ describe("static file serving", () => {
     );
     writeFileSync(join(staticRoot, "favicon-96x96.png"), "png-marker");
     writeFileSync(privateFile, "private-marker");
+    // A precompressed sibling, as the web build emits it (scripts/ci/lib/precompress-assets.mjs).
+    writeFileSync(
+      join(staticRoot, "assets", "work-route-Bq3x_9Zk.js.br"),
+      brotliCompressSync("console.log('hashed-asset-marker');"),
+    );
   });
 
   afterAll(() => {
@@ -187,6 +197,62 @@ describe("static file serving", () => {
     expect(response.headers.get("cache-control")).toBe(
       "public, max-age=31536000, immutable",
     );
+  });
+
+  it("serves the precompressed brotli sibling to a client that accepts br", async () => {
+    const { app } = createApp({ staticRoot });
+
+    const response = await app.request("/assets/work-route-Bq3x_9Zk.js", {
+      headers: { host: "localhost:5173", "accept-encoding": "gzip, br" },
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-encoding")).toBe("br");
+    expect(response.headers.get("vary")).toContain("Accept-Encoding");
+    expect(response.headers.get("content-type")).toContain("javascript");
+    expect(response.headers.get("cache-control")).toBe(
+      "public, max-age=31536000, immutable",
+    );
+    // Decoded exactly once: a second encoding on top would not decompress to the source.
+    expect(
+      brotliDecompressSync(
+        Buffer.from(await response.arrayBuffer()),
+      ).toString(),
+    ).toBe("console.log('hashed-asset-marker');");
+  });
+
+  it("serves identity or gzip, never brotli, to a client that does not accept br", async () => {
+    const { app } = createApp({ staticRoot });
+
+    for (const acceptEncoding of ["gzip", "identity", "br;q=0, gzip"]) {
+      const response = await app.request("/assets/work-route-Bq3x_9Zk.js", {
+        headers: { host: "localhost:5173", "accept-encoding": acceptEncoding },
+      });
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-encoding")).not.toBe("br");
+      expect(response.headers.get("content-type")).toContain("javascript");
+      // fetch-style decoding is not applied by `app.request`, so gzip is undone by hand.
+      const bytes = Buffer.from(await response.arrayBuffer());
+      const text =
+        response.headers.get("content-encoding") === "gzip"
+          ? gunzipSync(bytes).toString()
+          : bytes.toString();
+      expect(text).toBe("console.log('hashed-asset-marker');");
+    }
+  });
+
+  it("falls back to the plain file when no .br exists, and never compresses HTML as br", async () => {
+    const { app } = createApp({ staticRoot });
+    const headers = { host: "localhost:5173", "accept-encoding": "br" };
+
+    const noSibling = await app.request("/assets/app.js", { headers });
+    expect(noSibling.status).toBe(200);
+    expect(noSibling.headers.get("content-encoding")).not.toBe("br");
+    await expect(noSibling.text()).resolves.toContain("asset-marker");
+
+    const html = await app.request("/", { headers });
+    expect(html.status).toBe(200);
+    expect(html.headers.get("content-encoding")).not.toBe("br");
+    await expect(html.text()).resolves.toContain("index-marker");
   });
 
   it("never marks HTML, unhashed files or missing assets as immutable", async () => {

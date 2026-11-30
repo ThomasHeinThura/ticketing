@@ -834,7 +834,10 @@ export function isContentHashedAssetPath(path: string): boolean {
 
 function staticFileServers(root: string) {
   return {
-    serveAsset: serveStatic({ root }),
+    // The web build emits `<asset>.br` beside compressible assets (apps/web/vite.config.ts); a
+    // client that accepts br gets it with `Content-Encoding` and `Vary`, others the plain file
+    // (the compress middleware then gzips it). HTML never has a `.br`: it needs the CSP nonce.
+    serveAsset: serveStatic({ root, precompressed: true }),
     serveIndex: serveStatic({ root, path: "/index.html" }),
   };
 }
