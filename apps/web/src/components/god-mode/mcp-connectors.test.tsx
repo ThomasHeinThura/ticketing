@@ -121,6 +121,17 @@ describe("McpConnectors", () => {
     );
   });
 
+  it("does not let native validation block saving over a sub-minute stored cap", async () => {
+    // 20 s stored cap shows as 0.33 min, below the field's min and step; only the panel's own
+    // checks may gate the save.
+    mocks.settings.mockResolvedValue({ ...settings, accessTtlSec: 20 });
+    renderPanel();
+    const access = await screen.findByLabelText(
+      "connectors.caps.accessTtlSec.label",
+    );
+    expect(access.closest("form")).toHaveAttribute("novalidate");
+  });
+
   it("refuses a lifetime above the default and a non-https origin", async () => {
     renderPanel();
     const access = await screen.findByLabelText(
@@ -157,6 +168,27 @@ describe("McpConnectors", () => {
         refreshIdleSec: 604_800,
         absoluteSec: 2_592_000,
       }),
+    );
+  });
+
+  it("shows the server's normalised values after saving the limits", async () => {
+    // The server stores 300 s for the "5" minutes typed; the refetch returns the same.
+    const saved = { ...settings, accessTtlSec: 300 };
+    mocks.patch.mockImplementation(async () => {
+      mocks.settings.mockResolvedValue(saved);
+      return saved;
+    });
+    renderPanel();
+    fireEvent.change(
+      await screen.findByLabelText("connectors.caps.accessTtlSec.label"),
+      { target: { value: "5" } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "connectors.save" }));
+    await waitFor(() => expect(mocks.patch).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "connectors.save" }),
+      ).toBeDisabled(),
     );
   });
 

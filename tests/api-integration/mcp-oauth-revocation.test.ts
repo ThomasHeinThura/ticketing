@@ -24,6 +24,8 @@ import { mcpResourceUrl } from "../../apps/api/src/mcp-oauth/config";
 import * as grantRepository from "../../apps/api/src/mcp-oauth/grant.repository";
 import { revokeAllGrantsForUserIn } from "../../apps/api/src/mcp-oauth/revoke-all";
 import { ensureStaffPersonForUser } from "../../apps/api/src/utils/seed-internal-organisation";
+import { withConfiguredAgentAuthority } from "./helpers/agent-authority";
+import { mockAuthenticatedSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
 import {
   createStaffUser,
@@ -36,6 +38,18 @@ import {
   runOAuthFlow,
 } from "./helpers/mcp-oauth";
 import { nextClientIp } from "./helpers/organization-http";
+
+// MFA reset refuses to run without a configured notification service.
+vi.mock(
+  "../../apps/api/src/notification-provider/runtime",
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import("../../apps/api/src/notification-provider/runtime")
+      >();
+    return { ...actual, isRuntimeSmtpConfigured: vi.fn(async () => true) };
+  },
+);
 
 const apiRequire = createRequire(
   new URL("../../apps/api/package.json", import.meta.url),
@@ -106,6 +120,155 @@ async function deactivate(personId: string, active: boolean) {
     ),
   );
 }
+
+function adminRequest(
+  path: string,
+  body: unknown,
+  headers: Record<string, string> = {},
+) {
+  const { app } = createApp();
+  const r = withConfiguredAgentAuthority(path, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...headers },
+    body: JSON.stringify(body),
+  });
+  return app.request(r.input, r.init);
+}
+
+/** An instance administrator with a password and an agent session, as the step-up flow needs. */
+async function asInstanceAdmin() {
+  const admin = await createStaffUser("admin");
+  await db.insert(schema.accountTable).values({
+    id: `${admin.user.id}-account`,
+    accountId: admin.user.id,
+    providerId: "credential",
+    userId: admin.user.id,
+    password: await bcrypt.hash(PASSWORD, 4),
+  });
+  const now = new Date();
+  await db.insert(schema.sessionTable).values({
+    id: `session-${admin.user.id}`,
+    token: `token-${admin.user.id}`,
+    userId: admin.user.id,
+    portal: "agent",
+    expiresAt: new Date(now.getTime() + 60_000),
+    createdAt: now,
+    updatedAt: now,
+  });
+  mockAuthenticatedSession(admin.user);
+  return admin;
+}
+
+async function pendingCounts() {
+  const requests = await db
+    .select()
+    .from(schema.oauthAuthorizationRequestTable);
+  const codes = await db.select().from(schema.oauthAuthCodeTable);
+  return { requests: requests.length, codes: codes.length };
+}
+
+/** A connected user who also has an unredeemed code and an open consent request. */
+async function connectWithPending() {
+  const connected = await connect();
+  await issueCodeFor({
+    client: connected.client,
+    userId: connected.owner.user.id,
+    personId: connected.owner.person.id,
+    challenge: pkcePair().challenge,
+  });
+  const request = await createAuthorizationRequest({
+    clientId: connected.client.id,
+    redirectUri: REDIRECT_URI,
+    codeChallenge: pkcePair().challenge,
+    resource: mcpResourceUrl(),
+    state: null,
+  });
+  await bindRequestToUser(request.id, connected.owner.user.id);
+  expect((await pendingCounts()).codes).toBeGreaterThan(0);
+  expect((await pendingCounts()).requests).toBeGreaterThan(0);
+  return connected;
+}
+
+async function revokedAudit(detail: string) {
+  const rows = await db
+    .select()
+    .from(schema.auditLogTable)
+    .where(eq(schema.auditLogTable.action, "mcp_oauth.grant_revoked"));
+  return rows.filter(
+    (row) => (row.after as { detail?: string } | null)?.detail === detail,
+  );
+}
+
+describe("mcp oauth revocation: administrator routes", () => {
+  it("admin sign-out-everywhere revokes grants and drops pending codes", async () => {
+    const { owner, flow } = await connectWithPending();
+    await asInstanceAdmin();
+    const response = await adminRequest(
+      `/api/instance/users/${owner.user.id}/sign-out`,
+      {},
+    );
+    expect(response.status, await response.clone().text()).toBe(200);
+    expect((await grantState(flow.grantId)).grant.revokedReason).toBe(
+      "security",
+    );
+    expect(await pendingCounts()).toEqual({ requests: 0, codes: 0 });
+    expect(await revokedAudit("sign_out_everywhere")).toHaveLength(1);
+  });
+
+  it("admin suspension audits the grant revoke and drops pending codes", async () => {
+    const { owner, flow } = await connectWithPending();
+    await asInstanceAdmin();
+    const response = await adminRequest(
+      `/api/instance/users/${owner.user.id}/suspend`,
+      { reason: "security investigation" },
+    );
+    expect(response.status, await response.clone().text()).toBe(200);
+    // The key delete cascades the grant row away; the revoke must still be audited first.
+    expect(
+      await db
+        .select()
+        .from(schema.oauthGrantTable)
+        .where(eq(schema.oauthGrantTable.id, flow.grantId)),
+    ).toHaveLength(0);
+    expect(await pendingCounts()).toEqual({ requests: 0, codes: 0 });
+    expect(await revokedAudit("deactivation")).toHaveLength(1);
+  });
+
+  it("revoke-all drops pending codes and open requests with the grants", async () => {
+    const { flow } = await connectWithPending();
+    await asInstanceAdmin();
+    const response = await adminRequest("/api/instance/mcp/revoke-all", {});
+    expect(response.status, await response.clone().text()).toBe(200);
+    expect((await grantState(flow.grantId)).grant.revokedAt).not.toBeNull();
+    expect(await pendingCounts()).toEqual({ requests: 0, codes: 0 });
+  });
+
+  it("an empty settings patch is refused, not a 500", async () => {
+    await asInstanceAdmin();
+    const { app } = createApp();
+    const r = withConfiguredAgentAuthority("/api/instance/mcp/oauth-settings", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    });
+    expect((await app.request(r.input, r.init)).status).toBe(422);
+  });
+
+  it("the kill switch drops pending codes and open requests", async () => {
+    const { flow } = await connectWithPending();
+    await asInstanceAdmin();
+    const { app } = createApp();
+    const r = withConfiguredAgentAuthority("/api/instance/mcp/oauth-settings", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ enabled: false }),
+    });
+    const response = await app.request(r.input, r.init);
+    expect(response.status, await response.clone().text()).toBe(200);
+    expect((await grantState(flow.grantId)).grant.revokedAt).not.toBeNull();
+    expect(await pendingCounts()).toEqual({ requests: 0, codes: 0 });
+  });
+});
 
 describe("mcp oauth revocation: deactivation", () => {
   it("deactivation kills access and refresh in the same transaction", async () => {
@@ -372,14 +535,65 @@ describe("mcp oauth revocation: pending authorizations and owner races", () => {
 });
 
 describe("mcp oauth revocation: credential events", () => {
-  it("MFA reset revokes the user's grants before the key rows are deleted", async () => {
-    const { owner, flow } = await connect();
-    const result = await db.transaction((tx) =>
-      revokeAllGrantsForUserIn(tx, owner.user.id, "mfa_reset"),
+  it("MFA reset through the route revokes grants and pending codes before the key rows go", async () => {
+    const { owner, flow, client } = await connect();
+    const pending = await issueCodeFor({
+      client,
+      userId: owner.user.id,
+      personId: owner.person.id,
+      challenge: pkcePair().challenge,
+    });
+    expect(pending).toBeTruthy();
+    await db
+      .update(schema.userTable)
+      .set({ twoFactorEnabled: true })
+      .where(eq(schema.userTable.id, owner.user.id));
+    await db.insert(schema.twoFactorTable).values({
+      id: "mcp-reset-factor",
+      userId: owner.user.id,
+      secret: "encrypted-secret-fixture",
+      backupCodes: "encrypted-backups-fixture",
+      verified: true,
+    });
+    const admin = await asInstanceAdmin();
+    const verificationNote = "Verified the account recovery request.";
+    const binding = { operation: "mfa_reset", userId: owner.user.id };
+    const challenge = await adminRequest("/api/me/step-up/challenges", {
+      kind: "operation",
+      ...binding,
+      verificationNote,
+    });
+    expect(challenge.status).toBe(200);
+    const { challengeId, nonce } = (await challenge.json()) as {
+      challengeId: string;
+      nonce: string;
+    };
+    const proof = await adminRequest("/api/me/step-up", {
+      kind: "operation",
+      ...binding,
+      verificationNote,
+      challengeId,
+      nonce,
+      method: "password",
+      password: PASSWORD,
+    });
+    expect(proof.status, await proof.clone().text()).toBe(200);
+    const { token } = (await proof.json()) as { token: string };
+    const response = await adminRequest(
+      `/api/instance/users/${owner.user.id}/reset-mfa`,
+      { verificationNote },
+      { "x-taskdesk-step-up-token": token },
     );
-    expect(result.count).toBe(1);
-    const state = await grantState(flow.grantId);
-    expect(state.grant.revokedReason).toBe("security");
+    expect(response.status, await response.clone().text()).toBe(200);
+    expect(admin.user.id).not.toBe(owner.user.id);
+    // The key rows are deleted, which cascades the grant away; the audit proves it was revoked first.
+    expect(
+      await db
+        .select()
+        .from(schema.oauthGrantTable)
+        .where(eq(schema.oauthGrantTable.id, flow.grantId)),
+    ).toHaveLength(0);
+    expect(await pendingCounts()).toEqual({ requests: 0, codes: 0 });
     const [audit] = await db
       .select()
       .from(schema.auditLogTable)
@@ -524,6 +738,25 @@ describe("mcp oauth revocation: credential events", () => {
         .from(schema.auditLogTable)
         .where(eq(schema.auditLogTable.action, "mcp_oauth.grant_revoked"));
       expect(audit?.after).toMatchObject({ detail: "password_change" });
+    });
+
+    it("revoking one session keeps the grant", async () => {
+      const staff = await passwordStaff();
+      const { app, flow } = await connect(staff);
+      const cookie = await signIn(app, staff.user.email);
+      const second = await authRequest(app, "/sign-in/email", {
+        email: staff.user.email,
+        password: PASSWORD,
+      });
+      const { token } = (await second.json()) as { token: string };
+      const response = await authRequest(
+        app,
+        "/revoke-session",
+        { token },
+        cookie,
+      );
+      expect(response.status, await response.clone().text()).toBe(200);
+      expect((await grantState(flow.grantId)).grant.revokedAt).toBeNull();
     });
 
     it("ordinary logout keeps the grant", async () => {

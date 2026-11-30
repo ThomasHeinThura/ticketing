@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, isNull, lt } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, lt, sql } from "drizzle-orm";
 import type { Executor } from "../database/executor";
 import {
   apikeyTable,
@@ -110,6 +110,15 @@ export async function deletePendingAuthorizationsForUser(
     .where(eq(oauthAuthCodeTable.userId, userId));
 }
 
+/** Instance-wide variant for the kill switch and revoke-all: no code or open request survives. */
+export async function deleteAllPendingAuthorizations(
+  executor: Executor,
+): Promise<void> {
+  // Same order as the per-user delete: requests first, so a later issuer finds none to consume.
+  await executor.delete(oauthAuthorizationRequestTable);
+  await executor.delete(oauthAuthCodeTable);
+}
+
 /* ---------------------------------- grants ---------------------------------- */
 
 export async function insertGrant(
@@ -214,7 +223,22 @@ export async function touchGrant(
       refreshIdleExpiresAt: input.idleExpiresAt,
       lastUsedAt: input.now,
     })
-    .where(eq(oauthGrantTable.id, grantId));
+    .where(
+      and(eq(oauthGrantTable.id, grantId), isNull(oauthGrantTable.revokedAt)),
+    );
+}
+
+/** Row lock on a grant; take it after the grant's api key lock (key before grant everywhere). */
+export async function lockGrant(
+  executor: Executor,
+  grantId: string,
+): Promise<GrantRow | null> {
+  const [row] = await executor
+    .select()
+    .from(oauthGrantTable)
+    .where(eq(oauthGrantTable.id, grantId))
+    .for("update");
+  return row ?? null;
 }
 
 /** Revokes once; null when the grant was already revoked or does not exist. */
@@ -340,8 +364,17 @@ export async function listActiveGrantIds(
   return rows.map((row) => row.id);
 }
 
-/** Active grants for the admin list: client and person names, never a token or key. */
-export async function listActiveGrantsForAdmin(executor: Executor) {
+/**
+ * Active grants for the admin list: client and person names, never a token or key. A cap the
+ * owner lowered applies to grants that already exist, so the expiry shown is the effective one.
+ */
+export async function listActiveGrantsForAdmin(
+  executor: Executor,
+  caps: { absoluteSec: number; refreshIdleSec: number },
+) {
+  const now = new Date();
+  const absoluteAt = sql`least(${oauthGrantTable.absoluteExpiresAt}, ${oauthGrantTable.createdAt} + ${caps.absoluteSec} * interval '1 second')`;
+  const idleAt = sql`coalesce(${oauthGrantTable.lastUsedAt}, ${oauthGrantTable.createdAt}) + ${caps.refreshIdleSec} * interval '1 second'`;
   return executor
     .select({
       id: oauthGrantTable.id,
@@ -350,7 +383,7 @@ export async function listActiveGrantsForAdmin(executor: Executor) {
       personEmail: userTable.email,
       createdAt: oauthGrantTable.createdAt,
       lastUsedAt: oauthGrantTable.lastUsedAt,
-      absoluteExpiresAt: oauthGrantTable.absoluteExpiresAt,
+      absoluteExpiresAt: absoluteAt.mapWith(oauthGrantTable.absoluteExpiresAt),
     })
     .from(oauthGrantTable)
     .innerJoin(
@@ -362,7 +395,9 @@ export async function listActiveGrantsForAdmin(executor: Executor) {
     .where(
       and(
         isNull(oauthGrantTable.revokedAt),
-        gt(oauthGrantTable.absoluteExpiresAt, new Date()),
+        sql`${absoluteAt} > ${now}`,
+        gt(oauthGrantTable.refreshIdleExpiresAt, now),
+        sql`${idleAt} > ${now}`,
       ),
     )
     .orderBy(desc(oauthGrantTable.createdAt))

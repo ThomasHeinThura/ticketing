@@ -11,6 +11,7 @@ import {
 } from "../../auth/step-up-service";
 import { proofMethodAcceptable } from "../../auth/step-up-spend";
 import db, { schema } from "../../database";
+import { revokeAllGrantsForUserIn } from "../../mcp-oauth/revoke-all";
 import { apiRouter, createRoute, jsonResponse, z } from "../../openapi";
 import {
   lockAndInvalidateUserCredentials,
@@ -510,6 +511,10 @@ const routes = apiRouter()
           id: schema.sessionTable.id,
           userId: schema.sessionTable.userId,
         });
+      // Audited grant revocation first: the key delete below would otherwise cascade it silently.
+      invalidation.auditFailures += (
+        await revokeAllGrantsForUserIn(tx, id, "deactivation")
+      ).auditFailures;
       await tx
         .delete(schema.apikeyTable)
         .where(eq(schema.apikeyTable.referenceId, id));
@@ -603,6 +608,9 @@ const routes = apiRouter()
       const [target] = await lockUserId(tx, id);
       if (!target) throw new HTTPException(404, { message: "User not found" });
       const invalidation = await lockAndInvalidateUserSessions(tx, id);
+      invalidation.auditFailures += (
+        await revokeAllGrantsForUserIn(tx, id, "sign_out_everywhere")
+      ).auditFailures;
       const sessions = await tx
         .delete(schema.sessionTable)
         .where(eq(schema.sessionTable.userId, id))

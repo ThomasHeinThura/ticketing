@@ -1,4 +1,4 @@
-import { disableApiKey } from "../api-key/repository";
+import { disableApiKey, lockApiKey } from "../api-key/repository";
 import db from "../database";
 import type { Executor } from "../database/executor";
 import {
@@ -9,6 +9,7 @@ import {
 import { findClient } from "./client.repository";
 import {
   deleteAccessTokensForGrant,
+  findGrant,
   findGrantByTokenHash,
   type GrantRevokeReason,
   insertReuseNotifications,
@@ -48,6 +49,11 @@ export async function revokeGrantIn(
   detail?: string,
 ): Promise<{ revoked: boolean; auditFailed: boolean }> {
   let auditFailed = false;
+  // Lock order across the codebase is api key before grant: read the grant unlocked, lock its
+  // key, then revoke it.
+  const existing = await findGrant(tx, grantId);
+  if (!existing || existing.revokedAt) return { revoked: false, auditFailed };
+  await lockApiKey(tx, existing.apiKeyId);
   const grant = await markGrantRevoked(tx, grantId, reason, now);
   if (!grant) return { revoked: false, auditFailed };
   await disableApiKey(tx, grant.apiKeyId, `oauth_grant_${reason}`);

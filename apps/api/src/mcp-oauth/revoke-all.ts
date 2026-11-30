@@ -1,6 +1,7 @@
 import type { Executor } from "../database/executor";
 import type { McpOAuthAuditActor } from "./audit";
 import {
+  deleteAllPendingAuthorizations,
   deletePendingAuthorizationsForUser,
   findUserIdForPerson,
   type GrantRevokeReason,
@@ -94,5 +95,7 @@ export async function revokeAllGrantsForInstanceIn(
   // Exclusive lock first: in-flight token transactions (shared) finish before the list is
   // read, and later ones see the setting after this transaction commits.
   await lockMcpOAuthSettings(tx, "update");
+  // Codes and open consent requests from before the revoke must not become grants after it.
+  await deleteAllPendingAuthorizations(tx);
   return revokeIds(tx, await listActiveGrantIds(tx), reason, actor);
 }

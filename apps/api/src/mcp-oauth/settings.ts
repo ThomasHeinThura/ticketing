@@ -35,12 +35,17 @@ function toSettings(row: McpOAuthSettingsRow): McpOAuthSettings {
   };
 }
 
+/** Throws when the row cannot be read; admin routes use it so defaults are never shown as real. */
+export async function readMcpOAuthSettings(): Promise<McpOAuthSettings> {
+  const row = await readMcpOAuthSettingsRow();
+  if (!row) throw new Error("instance settings unavailable");
+  return toSettings(row);
+}
+
 /** Fails closed: an unreadable setting is "off" with the default caps. */
 export async function getMcpOAuthSettings(): Promise<McpOAuthSettings> {
   try {
-    const row = await readMcpOAuthSettingsRow();
-    if (!row) throw new Error("instance settings unavailable");
-    return toSettings(row);
+    return await readMcpOAuthSettings();
   } catch {
     return { enabled: false, allowedOrigins: [], ...MCP_OAUTH_DEFAULTS };
   }

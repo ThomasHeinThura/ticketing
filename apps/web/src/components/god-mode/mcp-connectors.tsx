@@ -137,8 +137,15 @@ export function McpConnectors() {
   };
   const save = useMutation({
     mutationFn: patchMcpOAuthSettings,
-    onSuccess: async () => {
+    onSuccess: async (saved, variables) => {
       toast.success(t("connectors.saved"));
+      // The limits form takes the server's normalised values, so it is not left dirty. The
+      // switch sends only `enabled` and must keep unsaved edits.
+      if (variables.allowedOrigins !== undefined) {
+        const next = toDraft(saved);
+        baseline.current = JSON.stringify(next);
+        setDraft(next);
+      }
       await refresh();
     },
     onError: (error) =>
@@ -241,6 +248,7 @@ export function McpConnectors() {
         </CardHeader>
         <CardContent>
           <form
+            noValidate
             className="space-y-4"
             onSubmit={(event) => {
               event.preventDefault();

@@ -8,7 +8,7 @@ import { auditMcpOAuth, notifyAuditFailure } from "./audit";
 import { MCP_OAUTH_DEFAULTS } from "./config";
 import { listActiveGrantsForAdmin } from "./grant.repository";
 import { revokeAllGrantsForInstanceIn } from "./revoke-all";
-import { getMcpOAuthSettings } from "./settings";
+import { lockMcpOAuthSettings, readMcpOAuthSettings } from "./settings";
 import { updateMcpOAuthSettingsRow } from "./settings.repository";
 
 const BASE = "/api/instance/mcp";
@@ -37,9 +37,18 @@ const grantSchema = z.object({
   absoluteExpiresAt: z.string().datetime(),
 });
 
+/** An unreadable row is a 503, never fabricated defaults the form could save over real values. */
+async function readSettingsOr503() {
+  try {
+    return await readMcpOAuthSettings();
+  } catch {
+    throw new HTTPException(503, { message: "Settings unavailable" });
+  }
+}
+
 async function settingsDto() {
   return {
-    ...(await getMcpOAuthSettings()),
+    ...(await readSettingsOr503()),
     featureMcpEnabled: await mcpFeatureEnabled(),
     maxima: { ...MCP_OAUTH_DEFAULTS },
   };
@@ -64,6 +73,7 @@ const getSettingsRoute = createRoute({
   responses: {
     200: jsonResponse("Settings", settingsSchema),
     403: jsonResponse("Forbidden", errorSchema),
+    503: jsonResponse("Settings unavailable", errorSchema),
   },
 });
 
@@ -99,6 +109,7 @@ const patchSettingsRoute = createRoute({
     403: jsonResponse("Forbidden", errorSchema),
     409: jsonResponse("feature.mcp is off", errorSchema),
     422: jsonResponse("A cap or origin is not allowed", errorSchema),
+    503: jsonResponse("Settings unavailable", errorSchema),
   },
 });
 
@@ -111,6 +122,7 @@ const listGrantsRoute = createRoute({
   responses: {
     200: jsonResponse("Grants", z.object({ grants: z.array(grantSchema) })),
     403: jsonResponse("Forbidden", errorSchema),
+    503: jsonResponse("Settings unavailable", errorSchema),
   },
 });
 
@@ -134,6 +146,8 @@ export const mcpOAuthSettingsApi = apiRouter()
   .openapi(patchSettingsRoute, async (c) => {
     await requireAdmin(c, "PATCH", `${BASE}/oauth-settings`);
     const body = c.req.valid("json");
+    if (Object.keys(body).length === 0)
+      throw new HTTPException(422, { message: "Nothing to update" });
     for (const key of [
       "accessTtlSec",
       "refreshIdleSec",
@@ -160,10 +174,11 @@ export const mcpOAuthSettingsApi = apiRouter()
     if (body.enabled === true && !(await mcpFeatureEnabled()))
       throw new HTTPException(409, { message: "feature.mcp is off" });
     const actor = requestAuditActor(c);
-    const previous = await getMcpOAuthSettings();
     // The setting and the kill-switch revocation commit together, so switching back on can
     // never revive a grant that was live when it was switched off.
     const result = await db.transaction(async (tx) => {
+      // Read under the exclusive lock so the audit before-snapshot cannot be stale.
+      const previous = await lockMcpOAuthSettings(tx, "update");
       await updateMcpOAuthSettingsRow(tx, { ...body, allowedOrigins });
       const revoked =
         body.enabled === false
@@ -186,7 +201,7 @@ export const mcpOAuthSettingsApi = apiRouter()
   })
   .openapi(listGrantsRoute, async (c) => {
     await requireAdmin(c, "GET", `${BASE}/grants`);
-    const rows = await listActiveGrantsForAdmin(db);
+    const rows = await listActiveGrantsForAdmin(db, await readSettingsOr503());
     return c.json(
       {
         grants: rows.map((row) => ({
