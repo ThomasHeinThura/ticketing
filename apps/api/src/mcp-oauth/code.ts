@@ -4,6 +4,7 @@ import { findPersonIdForUser } from "../api-key/repository";
 import db from "../database";
 import type { Executor } from "../database/executor";
 import { findApiKeyOwnerStatus } from "../utils/access-lookups.repository";
+import { lockClient } from "./client.repository";
 import { AUTH_CODE_TTL_MS } from "./config";
 import { capabilitiesHash } from "./consent-binding";
 import {
@@ -105,6 +106,10 @@ export async function issueAuthCode(input: {
       now,
     });
     if (!request) return false;
+    // Shared lock; a throw rolls the consume and any step-up spend back. A client disabled or
+    // deleted after authorize cannot receive a code.
+    if (!(await lockClient(tx, request.clientId, "share"))?.enabled)
+      throw new OAuthFlowError("access_denied", "the client is not enabled");
     let stepUpId = input.stepUpId;
     // A caller-supplied id must be a spent step-up for this person, client and exact set.
     if (

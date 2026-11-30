@@ -13,6 +13,7 @@ import { requireSessionOnly } from "../utils/require-session-only";
 import { personActor } from "./audit";
 import { findGrant, listLiveGrantsForPerson } from "./grant.repository";
 import { revokeGrant } from "./revoke";
+import { getMcpOAuthSettings } from "./settings";
 
 const connectedAppSchema = z.object({
   id: z.string(),
@@ -91,7 +92,12 @@ async function personIdOrRefuse(userId: string) {
 export const mcpOAuthMyGrantsApi = apiRouter()
   .openapi(listRoute, async (c) => {
     const personId = await personIdOrRefuse(c.get("userId") as string);
-    const rows = await listLiveGrantsForPerson(db, personId, new Date());
+    const rows = await listLiveGrantsForPerson(
+      db,
+      personId,
+      new Date(),
+      await getMcpOAuthSettings(),
+    );
     return c.json(
       {
         connectedApps: rows.map((row) => ({

@@ -10,6 +10,7 @@ import { getConfiguredAgentOrigin } from "../../apps/api/src/auth";
 import db, { schema } from "../../apps/api/src/database";
 import { createApp } from "../../apps/api/src/index";
 import { createAuthorizationRequest } from "../../apps/api/src/mcp-oauth/authorize";
+import { issueAuthCode } from "../../apps/api/src/mcp-oauth/code";
 import { mcpResourceUrl } from "../../apps/api/src/mcp-oauth/config";
 import { apiBodyLimitFor } from "../../apps/api/src/middleware/body-limits";
 import { csrfRequest } from "./helpers/csrf";
@@ -449,6 +450,66 @@ describe("mcp oauth consent: write grants need a bound, one-use step-up", () => 
 });
 
 describe("mcp oauth consent: deny, remote off, logout", () => {
+  it("a client disabled after authorize gets no code, and the proof is not burned", async () => {
+    const all = (await offered(w, w.member.cookie)).offeredCapabilities;
+    const proof = (await mintStepUpToken(w.app, w.member.cookie, OPERATION, {
+      clientId: w.client.id,
+      capabilities: all,
+    })) as string;
+    const { id } = await startRequest(w.client.id);
+    await db
+      .update(schema.oauthClientTable)
+      .set({ enabled: false })
+      .where(eq(schema.oauthClientTable.id, w.client.id));
+    const approve = await decide(
+      w.app,
+      w.member.cookie,
+      id,
+      { decision: "approve", capabilities: all },
+      { [STEP_UP_TOKEN_HEADER]: proof },
+    );
+    expect(approve.status).toBe(404);
+    const deny = await decide(w.app, w.member.cookie, id, {
+      decision: "deny",
+      capabilities: [],
+    });
+    expect(deny.status).toBe(404);
+    expect(await codeRows()).toBe(0);
+    // Re-enabled, the same request and the same proof still work.
+    await db
+      .update(schema.oauthClientTable)
+      .set({ enabled: true })
+      .where(eq(schema.oauthClientTable.id, w.client.id));
+    const ok = await decide(
+      w.app,
+      w.member.cookie,
+      id,
+      { decision: "approve", capabilities: all },
+      { [STEP_UP_TOKEN_HEADER]: proof },
+    );
+    expect(ok.status).toBe(200);
+  });
+
+  it("issueAuthCode refuses a client disabled after the route check", async () => {
+    const { defaultCapabilities } = await offered(w, w.member.cookie);
+    const { id } = await startRequest(w.client.id);
+    // Opening the screen binds the request to this account.
+    expect((await getConsent(w.app, w.member.cookie, id)).status).toBe(200);
+    await db
+      .update(schema.oauthClientTable)
+      .set({ enabled: false })
+      .where(eq(schema.oauthClientTable.id, w.client.id));
+    await expect(
+      issueAuthCode({
+        requestId: id,
+        userId: w.member.user.id,
+        capabilities: defaultCapabilities,
+        stepUpId: null,
+      }),
+    ).rejects.toMatchObject({ error: "access_denied" });
+    expect(await codeRows()).toBe(0);
+  });
+
   it("deny redirects with access_denied, audits and consumes the request", async () => {
     const { id } = await startRequest(w.client.id);
     const response = await decide(w.app, w.member.cookie, id, {

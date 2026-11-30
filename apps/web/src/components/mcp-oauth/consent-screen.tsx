@@ -112,8 +112,11 @@ export function McpConsentScreen({ requestId }: { requestId: string }) {
               { decision: "approve", capabilities: granted },
               token,
             ),
+          { writeErrors: "rethrow" },
         );
         if (result.ok) go(result.value);
+      } catch {
+        setFailed(true);
       } finally {
         setBusy(false);
       }
@@ -174,26 +177,28 @@ export function McpConsentScreen({ requestId }: { requestId: string }) {
           </Button>
         </p>
 
-        <div className="space-y-2">
-          <p className="text-sm font-medium">
-            {t("settings:mcpConsent.readHeading")}
-          </p>
-          <p className="text-xs text-muted-foreground">
-            {t("settings:mcpConsent.readHelp")}
-          </p>
-          <ul className="flex flex-wrap gap-1">
-            {data.defaultCapabilities.map((name) => (
-              <li key={name}>
-                <Badge
-                  variant="outline"
-                  title={translatedCapabilityDescription(name, t)}
-                >
-                  {translatedCapabilityLabel(name, t)}
-                </Badge>
-              </li>
-            ))}
-          </ul>
-        </div>
+        {data.defaultCapabilities.length > 0 ? (
+          <div className="space-y-2">
+            <p className="text-sm font-medium">
+              {t("settings:mcpConsent.readHeading")}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {t("settings:mcpConsent.readHelp")}
+            </p>
+            <ul className="flex flex-wrap gap-1">
+              {data.defaultCapabilities.map((name) => (
+                <li key={name}>
+                  <Badge
+                    variant="outline"
+                    title={translatedCapabilityDescription(name, t)}
+                  >
+                    {translatedCapabilityLabel(name, t)}
+                  </Badge>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
 
         {data.writeRequiresStepUp && writes.length > 0 ? (
           <div className="space-y-3">
@@ -237,7 +242,7 @@ export function McpConsentScreen({ requestId }: { requestId: string }) {
           </div>
         ) : null}
 
-        {data.defaultCapabilities.length === 0 ? (
+        {data.offeredCapabilities.length === 0 ? (
           <Alert variant="warning">
             <AlertDescription>
               {t("settings:mcpConsent.nothingToOffer")}

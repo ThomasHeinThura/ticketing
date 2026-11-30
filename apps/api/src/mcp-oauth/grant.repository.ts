@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, isNotNull, isNull, lt } from "drizzle-orm";
+import { and, desc, eq, gt, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import type { Executor } from "../database/executor";
 import {
   apikeyTable,
@@ -386,6 +386,7 @@ export async function listLiveGrantsForPerson(
   executor: Executor,
   personId: string,
   now: Date,
+  caps: { absoluteSec: number; refreshIdleSec: number },
 ) {
   return executor
     .select({
@@ -406,6 +407,17 @@ export async function listLiveGrantsForPerson(
         eq(oauthGrantTable.personId, personId),
         isNull(oauthGrantTable.revokedAt),
         gt(oauthGrantTable.absoluteExpiresAt, now),
+        gt(oauthGrantTable.refreshIdleExpiresAt, now),
+        eq(apikeyTable.enabled, true),
+        // Instance caps an owner has lowered since issue apply to live grants too.
+        gt(
+          oauthGrantTable.createdAt,
+          new Date(now.getTime() - caps.absoluteSec * 1000),
+        ),
+        gt(
+          sql`coalesce(${oauthGrantTable.lastUsedAt}, ${oauthGrantTable.createdAt})`,
+          new Date(now.getTime() - caps.refreshIdleSec * 1000),
+        ),
       ),
     )
     .orderBy(desc(oauthGrantTable.createdAt));

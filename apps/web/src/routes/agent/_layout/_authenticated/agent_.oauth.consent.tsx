@@ -20,7 +20,7 @@ function ConsentRoute() {
     <>
       <PageTitle title={t("settings:mcpConsent.pageTitle")} />
       {request ? (
-        <McpConsentScreen requestId={request} />
+        <McpConsentScreen key={request} requestId={request} />
       ) : (
         <AuthLayout title={t("settings:mcpConsent.unavailableTitle")}>
           <p className="text-sm text-muted-foreground">

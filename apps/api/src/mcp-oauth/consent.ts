@@ -158,16 +158,26 @@ async function bindOrRefuse(id: string, userId: string) {
   return request;
 }
 
-async function handleGet(c: Context, id: string) {
-  const userId = c.get("userId") as string;
-  const request = await bindOrRefuse(id, userId);
+async function requireActiveStaff(userId: string) {
   const who = await loadConsentIdentity(userId);
   if (!who)
     throw new HTTPException(403, {
       message: "only active staff may connect an app",
     });
-  const client = await findClient(request.clientId);
+  return who;
+}
+
+async function requireEnabledClient(clientId: string) {
+  const client = await findClient(clientId);
   if (!client?.enabled) throw new HTTPException(404, { message: "Not Found" });
+  return client;
+}
+
+async function handleGet(c: Context, id: string) {
+  const userId = c.get("userId") as string;
+  const who = await requireActiveStaff(userId);
+  const request = await bindOrRefuse(id, userId);
+  const client = await requireEnabledClient(request.clientId);
   const { offered, defaults } = offeredCapabilities(who.held);
   const user = c.get("user") as { name: string; email: string };
   return c.json(
@@ -185,7 +195,9 @@ async function handleGet(c: Context, id: string) {
 }
 
 async function handleDeny(c: Context, id: string, userId: string) {
+  await requireActiveStaff(userId);
   const request = await bindOrRefuse(id, userId);
+  await requireEnabledClient(request.clientId);
   const failed = await db.transaction(async (tx) => {
     const consumed = await consumeAuthorizationRequest(tx, {
       requestId: id,
@@ -220,12 +232,9 @@ async function handleApprove(
   userId: string,
   requested: string[],
 ) {
+  const who = await requireActiveStaff(userId);
   const request = await bindOrRefuse(id, userId);
-  const who = await loadConsentIdentity(userId);
-  if (!who)
-    throw new HTTPException(403, {
-      message: "only active staff may connect an app",
-    });
+  await requireEnabledClient(request.clientId);
   let capabilities: string[];
   try {
     capabilities = assertGrantableCapabilities(

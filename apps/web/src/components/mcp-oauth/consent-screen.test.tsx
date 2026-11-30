@@ -211,4 +211,59 @@ describe("McpConsentScreen", () => {
     );
     expect(mocks.signOut).toHaveBeenCalled();
   });
+
+  it("rethrows write errors from the step-up and shows the generic failure", async () => {
+    mocks.stepUp.canRun = true;
+    mocks.run.mockImplementation(
+      async (
+        _binding: unknown,
+        execute: (token: string) => Promise<string>,
+        options?: { writeErrors?: string },
+      ) => {
+        try {
+          return { ok: true, value: await execute("proof") };
+        } catch (error) {
+          if (options?.writeErrors === "rethrow") throw error;
+          return { ok: false };
+        }
+      },
+    );
+    mocks.decide.mockRejectedValue(new HttpError(409, "used"));
+    renderScreen();
+    fireEvent.click(await screen.findByRole("switch"));
+    fireEvent.click(
+      screen.getByRole("button", { name: "settings:mcpConsent.approve" }),
+    );
+    expect(
+      await screen.findByText("settings:mcpConsent.failed"),
+    ).toBeInTheDocument();
+    expect(mocks.run.mock.calls[0]?.[2]).toEqual({ writeErrors: "rethrow" });
+  });
+
+  it("warns only when the role offers nothing, not when only writes are offered", async () => {
+    mocks.getConsent.mockResolvedValue({
+      ...consent,
+      offeredCapabilities: ["work_item:create"],
+      defaultCapabilities: [],
+    });
+    renderScreen();
+    await screen.findByRole("switch");
+    expect(
+      screen.queryByText("settings:mcpConsent.nothingToOffer"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("settings:mcpConsent.readHeading"),
+    ).not.toBeInTheDocument();
+    cleanup();
+    mocks.getConsent.mockResolvedValue({
+      ...consent,
+      offeredCapabilities: [],
+      defaultCapabilities: [],
+      writeRequiresStepUp: false,
+    });
+    renderScreen();
+    expect(
+      await screen.findByText("settings:mcpConsent.nothingToOffer"),
+    ).toBeInTheDocument();
+  });
 });

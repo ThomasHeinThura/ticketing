@@ -80,6 +80,28 @@ describe("mcp oauth connected apps", () => {
     expect(connectedApps[0]?.capabilities.length).toBeGreaterThan(0);
   });
 
+  it("hides idle-expired and key-disabled grants", async () => {
+    const idle = await w.connect(w.alice);
+    const disabled = await w.connect(w.alice);
+    const live = await w.connect(w.alice);
+    await db
+      .update(schema.oauthGrantTable)
+      .set({ refreshIdleExpiresAt: new Date(Date.now() - 1000) })
+      .where(eq(schema.oauthGrantTable.id, idle.grantId));
+    const [grant] = await db
+      .select()
+      .from(schema.oauthGrantTable)
+      .where(eq(schema.oauthGrantTable.id, disabled.grantId));
+    await db
+      .update(schema.apikeyTable)
+      .set({ enabled: false })
+      .where(eq(schema.apikeyTable.id, grant?.apiKeyId ?? ""));
+    const { connectedApps } = (await (
+      await list(w, w.alice.cookie)
+    ).json()) as { connectedApps: Listed[] };
+    expect(connectedApps.map((app) => app.id)).toEqual([live.grantId]);
+  });
+
   it("requires a session", async () => {
     const response = await w.app.request("/api/me/connected-apps", {
       headers: { host: HOST },
