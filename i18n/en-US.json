@@ -660,7 +660,8 @@
 				"currency": "Currency",
 				"billable": "Billable",
 				"hasDefaultRate": "Default rate",
-				"rateSet": "Rate set"
+				"rateSet": "Rate set",
+				"portalSubmissionDailyCap": "Requests per customer each day"
 			},
 			"actions": {
 				"workflow_created": "Workflow created",
@@ -4169,7 +4170,10 @@
 			"reorder": "Reorder",
 			"backlogPagination": "Backlog pagination",
 			"backlogMore": "Load more",
-			"viewLabel": "Views"
+			"viewLabel": "Views",
+			"newRequestOptions": "More ways to raise a {{term_request_one}}",
+			"fromRequestType": "From a {{term_request_one}} type",
+			"somethingElse": "Something else"
 		},
 		"approvals": {
 			"title": "Approvals",
@@ -4261,7 +4265,10 @@
 				"pending": "Withdrawing…"
 			},
 			"typeNotFoundTitle": "This form is not available.",
-			"typeNotFoundDescription": "The link may be out of date, or you may not have access to it."
+			"typeNotFoundDescription": "The link may be out of date, or you may not have access to it.",
+			"projectLabel": "Project",
+			"projectPlaceholder": "Choose a project",
+			"dailyLimit": "You have reached today’s limit for new {{term_request_other}}. Try again tomorrow."
 		},
 		"orientation": {
 			"title": "Welcome to your portal",
@@ -7130,6 +7137,10 @@
 			"cspMode": {
 				"label": "Policy mode",
 				"help": "New installs enforce the policy. Switch to report-only to record violations without blocking while you check a change."
+			},
+			"portalSubmissionDailyCap": {
+				"label": "Requests per customer each day",
+				"help": "The most requests one customer can submit in a day (UTC). Free-form tickets count too."
 			}
 		},
 		"mcpRateLimit": {

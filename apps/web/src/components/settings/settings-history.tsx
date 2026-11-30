@@ -107,6 +107,8 @@ const LABELLED_FIELDS: Partial<Record<string, Record<string, string>>> = {
     mcpWriteCeilingPerMinute:
       "settings:history.fields.mcpWriteCeilingPerMinute",
     apiKeyBurstThreshold: "settings:history.fields.apiKeyBurstThreshold",
+    portalSubmissionDailyCap:
+      "settings:history.fields.portalSubmissionDailyCap",
     workspaceManagersMayCreateOrganisations:
       "settings:history.fields.workspaceManagersMayCreateOrganisations",
     workspaceOrganisationCap:

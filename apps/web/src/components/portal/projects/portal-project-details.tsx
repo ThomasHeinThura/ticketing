@@ -30,6 +30,7 @@ import type {
 
 import type { PortalCaseFilterPatch } from "../cases/portal-case-filters";
 import { PortalOutstandingCases } from "../cases/portal-outstanding-cases";
+import { PortalNewTicketButton } from "../portal-new-ticket-button";
 import { PortalPageTitle } from "../portal-page-title";
 import { formatPortalCalendarDate } from "./portal-project-format";
 import {
@@ -298,13 +299,21 @@ export function PortalProjectDetails({
             visible={visible}
           >
             {activeTab === "requests" ? (
-              <PortalOutstandingCases
-                mode="all"
-                portalUserId={portalUserId}
-                filters={caseFilters}
-                project={project.key}
-                onChange={onCaseFiltersChange}
-              />
+              <div className="flex flex-col gap-4">
+                <div className="flex justify-end">
+                  <PortalNewTicketButton
+                    portalUserId={portalUserId}
+                    projectKey={project.key}
+                  />
+                </div>
+                <PortalOutstandingCases
+                  mode="all"
+                  portalUserId={portalUserId}
+                  filters={caseFilters}
+                  project={project.key}
+                  onChange={onCaseFiltersChange}
+                />
+              </div>
             ) : activeTab === "milestones" ? (
               <MilestonesCard project={project} />
             ) : activeTab === "documents" ? (

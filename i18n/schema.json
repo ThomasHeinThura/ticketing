@@ -1150,6 +1150,9 @@
 						"continueWithOidc": {
 							"type": "string"
 						},
+						"continueWithConnection": {
+							"type": "string"
+						},
 						"lastUsed": {
 							"type": "string"
 						},
@@ -1212,6 +1215,7 @@
 						"continueWithGithub",
 						"continueWithDiscord",
 						"continueWithOidc",
+						"continueWithConnection",
 						"lastUsed",
 						"registrationDisabled",
 						"passwordRegistrationDisabled",
@@ -2480,6 +2484,12 @@
 								"apiKeyBurstThreshold": {
 									"type": "string"
 								},
+								"workspaceManagersMayCreateOrganisations": {
+									"type": "string"
+								},
+								"workspaceOrganisationCap": {
+									"type": "string"
+								},
 								"timezone": {
 									"type": "string"
 								},
@@ -2554,6 +2564,9 @@
 								},
 								"rateSet": {
 									"type": "string"
+								},
+								"portalSubmissionDailyCap": {
+									"type": "string"
 								}
 							},
 							"required": [
@@ -2599,6 +2612,8 @@
 								"anonymousRateLimitMax",
 								"mcpWriteCeilingPerMinute",
 								"apiKeyBurstThreshold",
+								"workspaceManagersMayCreateOrganisations",
+								"workspaceOrganisationCap",
 								"timezone",
 								"attachmentMaxBytes",
 								"attachmentMaxPerItem",
@@ -2623,7 +2638,8 @@
 								"currency",
 								"billable",
 								"hasDefaultRate",
-								"rateSet"
+								"rateSet",
+								"portalSubmissionDailyCap"
 							]
 						},
 						"actions": {
@@ -10306,6 +10322,19 @@
 								}
 							},
 							"required": ["title", "contentWithTask", "contentWithoutTask"]
+						},
+						"mcp_oauth_refresh_reuse": {
+							"type": "object",
+							"additionalProperties": false,
+							"properties": {
+								"title": {
+									"type": "string"
+								},
+								"content": {
+									"type": "string"
+								}
+							},
+							"required": ["title", "content"]
 						}
 					},
 					"required": [
@@ -10317,7 +10346,8 @@
 						"task_comment",
 						"due_date_reminder",
 						"task_overdue",
-						"time_entry_created"
+						"time_entry_created",
+						"mcp_oauth_refresh_reuse"
 					]
 				}
 			},
@@ -15961,6 +15991,144 @@
 						}
 					},
 					"required": ["ariaLabel", "openFullPage", "close"]
+				},
+				"customerVisibility": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"label": {
+							"type": "string"
+						},
+						"shared": {
+							"type": "string"
+						},
+						"private": {
+							"type": "string"
+						},
+						"portalOff": {
+							"type": "string"
+						},
+						"previewTitle": {
+							"type": "string"
+						},
+						"preview": {
+							"type": "object",
+							"additionalProperties": false,
+							"properties": {
+								"title": {
+									"type": "string"
+								},
+								"status": {
+									"type": "string"
+								},
+								"priority": {
+									"type": "string"
+								},
+								"dates": {
+									"type": "string"
+								},
+								"description": {
+									"type": "string"
+								},
+								"publicComments": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"title",
+								"status",
+								"priority",
+								"dates",
+								"description",
+								"publicComments"
+							]
+						},
+						"neverShared": {
+							"type": "string"
+						},
+						"bulk": {
+							"type": "object",
+							"additionalProperties": false,
+							"properties": {
+								"group": {
+									"type": "string"
+								},
+								"share": {
+									"type": "string"
+								},
+								"hide": {
+									"type": "string"
+								},
+								"confirmShareTitle_one": {
+									"type": "string"
+								},
+								"confirmShareTitle_zero": {
+									"type": "string"
+								},
+								"confirmShareTitle_two": {
+									"type": "string"
+								},
+								"confirmShareTitle_few": {
+									"type": "string"
+								},
+								"confirmShareTitle_many": {
+									"type": "string"
+								},
+								"confirmShareTitle_other": {
+									"type": "string"
+								},
+								"confirmShareDescription": {
+									"type": "string"
+								},
+								"confirmShare": {
+									"type": "string"
+								},
+								"confirmHideTitle_one": {
+									"type": "string"
+								},
+								"confirmHideTitle_zero": {
+									"type": "string"
+								},
+								"confirmHideTitle_two": {
+									"type": "string"
+								},
+								"confirmHideTitle_few": {
+									"type": "string"
+								},
+								"confirmHideTitle_many": {
+									"type": "string"
+								},
+								"confirmHideTitle_other": {
+									"type": "string"
+								},
+								"confirmHideDescription": {
+									"type": "string"
+								},
+								"confirmHide": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"group",
+								"share",
+								"hide",
+								"confirmShareDescription",
+								"confirmShare",
+								"confirmHideDescription",
+								"confirmHide"
+							]
+						}
+					},
+					"required": [
+						"label",
+						"shared",
+						"private",
+						"portalOff",
+						"previewTitle",
+						"preview",
+						"neverShared",
+						"bulk"
+					]
 				}
 			},
 			"required": [
@@ -15977,7 +16145,8 @@
 				"sla",
 				"journey",
 				"customFieldValue",
-				"sidePane"
+				"sidePane",
+				"customerVisibility"
 			]
 		},
 		"workItemsExtra": {
@@ -16912,6 +17081,15 @@
 						},
 						"viewLabel": {
 							"type": "string"
+						},
+						"newRequestOptions": {
+							"type": "string"
+						},
+						"fromRequestType": {
+							"type": "string"
+						},
+						"somethingElse": {
+							"type": "string"
 						}
 					},
 					"required": [
@@ -16945,7 +17123,10 @@
 						"reorder",
 						"backlogPagination",
 						"backlogMore",
-						"viewLabel"
+						"viewLabel",
+						"newRequestOptions",
+						"fromRequestType",
+						"somethingElse"
 					]
 				},
 				"approvals": {
@@ -17256,6 +17437,15 @@
 						},
 						"typeNotFoundDescription": {
 							"type": "string"
+						},
+						"projectLabel": {
+							"type": "string"
+						},
+						"projectPlaceholder": {
+							"type": "string"
+						},
+						"dailyLimit": {
+							"type": "string"
 						}
 					},
 					"required": [
@@ -17294,7 +17484,10 @@
 						"openSentRequest",
 						"withdrawConfirm",
 						"typeNotFoundTitle",
-						"typeNotFoundDescription"
+						"typeNotFoundDescription",
+						"projectLabel",
+						"projectPlaceholder",
+						"dailyLimit"
 					]
 				},
 				"orientation": {
@@ -19106,6 +19299,75 @@
 								},
 								"figures": {
 									"type": "string"
+								},
+								"tabs": {
+									"type": "object",
+									"additionalProperties": false,
+									"properties": {
+										"label": {
+											"type": "string"
+										},
+										"overview": {
+											"type": "string"
+										},
+										"requests": {
+											"type": "string"
+										},
+										"work": {
+											"type": "string"
+										},
+										"milestones": {
+											"type": "string"
+										},
+										"documents": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"label",
+										"overview",
+										"requests",
+										"work",
+										"milestones",
+										"documents"
+									]
+								},
+								"overview": {
+									"type": "object",
+									"additionalProperties": false,
+									"properties": {
+										"attention": {
+											"type": "string"
+										},
+										"nextMilestones": {
+											"type": "string"
+										},
+										"noUpcoming": {
+											"type": "string"
+										},
+										"recent": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"attention",
+										"nextMilestones",
+										"noUpcoming",
+										"recent"
+									]
+								},
+								"requests": {
+									"type": "object",
+									"additionalProperties": false,
+									"properties": {
+										"description": {
+											"type": "string"
+										},
+										"outstanding": {
+											"type": "string"
+										}
+									},
+									"required": ["description", "outstanding"]
 								}
 							},
 							"required": [
@@ -19120,7 +19382,10 @@
 								"milestones",
 								"prerequisites",
 								"documents",
-								"figures"
+								"figures",
+								"tabs",
+								"overview",
+								"requests"
 							]
 						},
 						"dashboard": {
@@ -28921,6 +29186,35 @@
 							},
 							"required": ["label", "help"]
 						},
+						"workspaceManagersMayCreateOrganisations": {
+							"type": "object",
+							"additionalProperties": false,
+							"properties": {
+								"label": {
+									"type": "string"
+								},
+								"help": {
+									"type": "string"
+								}
+							},
+							"required": ["label", "help"]
+						},
+						"workspaceOrganisationCap": {
+							"type": "object",
+							"additionalProperties": false,
+							"properties": {
+								"label": {
+									"type": "string"
+								},
+								"help": {
+									"type": "string"
+								},
+								"invalid": {
+									"type": "string"
+								}
+							},
+							"required": ["label", "help", "invalid"]
+						},
 						"invitationLifetimeHours": {
 							"type": "object",
 							"additionalProperties": false,
@@ -28998,6 +29292,19 @@
 								}
 							},
 							"required": ["label", "help"]
+						},
+						"portalSubmissionDailyCap": {
+							"type": "object",
+							"additionalProperties": false,
+							"properties": {
+								"label": {
+									"type": "string"
+								},
+								"help": {
+									"type": "string"
+								}
+							},
+							"required": ["label", "help"]
 						}
 					},
 					"required": [
@@ -29013,15 +29320,31 @@
 						"attachmentAllowedExtensions",
 						"mcpWriteCeilingPerMinute",
 						"apiKeyBurstThreshold",
+						"workspaceManagersMayCreateOrganisations",
+						"workspaceOrganisationCap",
 						"invitationLifetimeHours",
 						"customerInvitationCreateWindowMinutes",
 						"customerInvitationPerInviterLimit",
 						"customerInvitationPerOrganisationLimit",
 						"customerInvitationResendCooldownSeconds",
-						"cspMode"
+						"cspMode",
+						"portalSubmissionDailyCap"
 					]
 				},
 				"mcpRateLimit": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"title": {
+							"type": "string"
+						},
+						"description": {
+							"type": "string"
+						}
+					},
+					"required": ["title", "description"]
+				},
+				"workspaceOrganisations": {
 					"type": "object",
 					"additionalProperties": false,
 					"properties": {
@@ -29289,6 +29612,7 @@
 				"attachments",
 				"fields",
 				"mcpRateLimit",
+				"workspaceOrganisations",
 				"invitationLimits",
 				"contentSecurityPolicy",
 				"cspModeOptions",
@@ -30826,6 +31150,9 @@
 								"release__manage": {
 									"type": "string"
 								},
+								"organisation__manage": {
+									"type": "string"
+								},
 								"member__invite": {
 									"type": "string"
 								},
@@ -30912,6 +31239,7 @@
 								"service__manage",
 								"change__manage",
 								"release__manage",
+								"organisation__manage",
 								"member__invite",
 								"member__remove",
 								"api_key__manage",
@@ -31127,6 +31455,9 @@
 								"release__manage": {
 									"type": "string"
 								},
+								"organisation__manage": {
+									"type": "string"
+								},
 								"member__invite": {
 									"type": "string"
 								},
@@ -31224,6 +31555,7 @@
 								"service__manage",
 								"change__manage",
 								"release__manage",
+								"organisation__manage",
 								"member__invite",
 								"member__remove",
 								"webhook__manage",

@@ -58799,6 +58799,27 @@
                           "forcePrivate": {
                             "type": "boolean"
                           },
+                          "projectBound": {
+                            "type": "boolean"
+                          },
+                          "projects": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "key": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "key",
+                                "name"
+                              ]
+                            }
+                          },
                           "formSchema": {},
                           "version": {
                             "type": "number"
@@ -58812,6 +58833,8 @@
                           "group",
                           "position",
                           "forcePrivate",
+                          "projectBound",
+                          "projects",
                           "version"
                         ]
                       }
@@ -58870,6 +58893,27 @@
                         "null"
                       ]
                     },
+                    "projectBound": {
+                      "type": "boolean"
+                    },
+                    "projects": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "name"
+                        ]
+                      }
+                    },
                     "formSchema": {},
                     "version": {
                       "type": "number"
@@ -58879,6 +58923,8 @@
                     "key",
                     "name",
                     "description",
+                    "projectBound",
+                    "projects",
                     "version"
                   ]
                 }
@@ -58930,6 +58976,11 @@
                       "private",
                       "organisation"
                     ]
+                  },
+                  "projectKey": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
                   }
                 },
                 "required": [
@@ -58992,6 +59043,16 @@
           },
           "422": {
             "description": "Form answers do not match the published form",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Daily request limit reached",
             "content": {
               "text/plain": {
                 "schema": {
@@ -59515,6 +59576,12 @@
                             "null"
                           ]
                         },
+                        "projectId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "version": {
                           "type": "number"
                         },
@@ -59536,6 +59603,7 @@
                         "claimedBy",
                         "claimedAt",
                         "workItemId",
+                        "projectId",
                         "version",
                         "createdAt",
                         "updatedAt"
@@ -97610,6 +97678,9 @@
                         "apiKeyBurstThreshold": {
                           "type": "integer"
                         },
+                        "portalSubmissionDailyCap": {
+                          "type": "integer"
+                        },
                         "timezone": {
                           "type": "string"
                         },
@@ -97647,6 +97718,7 @@
                         "anonymousRateLimitMax",
                         "mcpWriteCeilingPerMinute",
                         "apiKeyBurstThreshold",
+                        "portalSubmissionDailyCap",
                         "timezone",
                         "workspaceManagersMayCreateOrganisations",
                         "workspaceOrganisationCap",
@@ -97798,6 +97870,11 @@
                         "minimum": 1,
                         "maximum": 100000
                       },
+                      "portalSubmissionDailyCap": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1000
+                      },
                       "timezone": {
                         "type": "string",
                         "minLength": 1,
@@ -97904,6 +97981,9 @@
                         "apiKeyBurstThreshold": {
                           "type": "integer"
                         },
+                        "portalSubmissionDailyCap": {
+                          "type": "integer"
+                        },
                         "timezone": {
                           "type": "string"
                         },
@@ -97941,6 +98021,7 @@
                         "anonymousRateLimitMax",
                         "mcpWriteCeilingPerMinute",
                         "apiKeyBurstThreshold",
+                        "portalSubmissionDailyCap",
                         "timezone",
                         "workspaceManagersMayCreateOrganisations",
                         "workspaceOrganisationCap",

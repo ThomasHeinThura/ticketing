@@ -660,7 +660,8 @@
 				"hasDefaultRate": "Tariffa predefinita",
 				"rateSet": "Tariffa impostata",
 				"workspaceManagersMayCreateOrganisations": "Workspace managers may create customer organisations",
-				"workspaceOrganisationCap": "Organisations each workspace may create"
+				"workspaceOrganisationCap": "Organisations each workspace may create",
+				"portalSubmissionDailyCap": "Richieste per cliente al giorno"
 			},
 			"actions": {
 				"workflow_created": "Flusso di lavoro creato",
@@ -4185,7 +4186,10 @@
 			"backlogMore": "Load more",
 			"backlogPagination": "Backlog pagination",
 			"reorder": "Reorder",
-			"viewLabel": "Viste"
+			"viewLabel": "Viste",
+			"newRequestOptions": "More ways to raise a {{term_request_one}}",
+			"fromRequestType": "From a {{term_request_one}} type",
+			"somethingElse": "Something else"
 		},
 		"approvals": {
 			"title": "Approvals",
@@ -4273,7 +4277,10 @@
 				"pending": "Withdrawing…"
 			},
 			"typeNotFoundTitle": "Questo modulo non è disponibile.",
-			"typeNotFoundDescription": "Il link potrebbe non essere aggiornato oppure potresti non avere accesso."
+			"typeNotFoundDescription": "Il link potrebbe non essere aggiornato oppure potresti non avere accesso.",
+			"projectLabel": "Project",
+			"projectPlaceholder": "Choose a project",
+			"dailyLimit": "You have reached today’s limit for new {{term_request_other}}. Try again tomorrow."
 		},
 		"orientation": {
 			"body": "Raise a new {{term_request_one}} from the {{term_request_one}} catalogue. You can follow its progress, reply to our team and see what is due under My {{term_request_other}}.",
@@ -6645,6 +6652,10 @@
 				"help": "The most customer organisations one workspace can create. Lowering it blocks new ones and removes none.",
 				"invalid": "Enter a whole number from 1 to 1000.",
 				"label": "Organisations each workspace may create"
+			},
+			"portalSubmissionDailyCap": {
+				"label": "Richieste per cliente al giorno",
+				"help": "Il numero massimo di richieste che un cliente può inviare al giorno (UTC). Contano anche i ticket liberi."
 			}
 		},
 		"general": {

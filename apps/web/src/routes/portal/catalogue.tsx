@@ -74,6 +74,10 @@ type Entry = {
   group: string;
   position: number;
   forcePrivate: boolean;
+  /** The type names its own project, so the form asks for none. */
+  projectBound: boolean;
+  /** Otherwise the projects this customer may name, in the type's workspace. */
+  projects: Array<{ key: string; name: string }>;
   formSchema: FormSchema;
   version: number;
 };
@@ -122,7 +126,7 @@ function PortalCatalogue() {
 
 function PortalCatalogueContent() {
   const { t } = usePortalTranslation();
-  const { q, key } = Route.useSearch();
+  const { q, key, project: scopedProject } = Route.useSearch();
   const { portalUserId } = Route.useRouteContext();
   const navigate = useNavigate({ from: Route.fullPath });
   const catalogue = useQuery({
@@ -213,6 +217,25 @@ function PortalCatalogueContent() {
     visibilityValue ??
     (selectionMetadata.data ?? catalogue.data)?.defaultCustomerVisibility ??
     "organisation";
+  // A free-form request names the project it belongs to. The form arrives with the projects the
+  // server will accept (this customer's, in the type's workspace), so there is no second load to
+  // race. The screen's project scope comes first, and one project needs no choice.
+  const reachableProjects = selected?.projects ?? [];
+  const [projectChoice, setProjectChoice] = useState<{
+    key: string;
+    value: string;
+  } | null>(null);
+  const [projectError, setProjectError] = useState(false);
+  const chosenProject =
+    projectChoice && projectChoice.key === selected?.key
+      ? projectChoice.value
+      : (reachableProjects.find((project) => project.key === scopedProject)
+          ?.key ??
+        (reachableProjects.length === 1 ? reachableProjects[0]?.key : "") ??
+        "");
+  const askProject = Boolean(
+    selected && !selected.projectBound && reachableProjects.length > 1,
+  );
   const visibilityPrivateLabel = t("portal:intake.visibilityPrivate", {
     defaultValue: "Only me and invited participants",
   });
@@ -303,6 +326,9 @@ function PortalCatalogueContent() {
         customerVisibility: selected?.forcePrivate
           ? "private"
           : effectiveVisibility,
+        ...(selected && !selected.projectBound && chosenProject
+          ? { projectKey: chosenProject }
+          : {}),
       });
       // An auto-accepted request is already being worked on: a form field no longer applies,
       // so its files attach to the request itself.
@@ -565,6 +591,12 @@ function PortalCatalogueContent() {
                     parseNumberAnswer(value) === null
                   );
                 });
+                if (askProject && !chosenProject) {
+                  setProjectError(true);
+                  document.getElementById("request-project")?.focus();
+                  return;
+                }
+                setProjectError(false);
                 if (missingRequired.length > 0 || invalidNumbers.length > 0) {
                   const nextErrors: Record<string, string> = Object.fromEntries(
                     missingRequired.map((key) => [
@@ -810,6 +842,57 @@ function PortalCatalogueContent() {
                   </div>
                 );
               })}
+              {askProject && (
+                <div className="flex flex-col gap-1">
+                  <span>{t("portal:intake.projectLabel")} *</span>
+                  <Select
+                    items={reachableProjects.map((project) => ({
+                      value: project.key,
+                      label: project.name,
+                    }))}
+                    value={chosenProject || null}
+                    onValueChange={(value) => {
+                      setProjectChoice({
+                        key: selected.key,
+                        value: value ?? "",
+                      });
+                      setProjectError(false);
+                    }}
+                  >
+                    <SelectTrigger
+                      id="request-project"
+                      aria-label={t("portal:intake.projectLabel")}
+                      aria-required
+                      aria-invalid={projectError}
+                      aria-describedby={
+                        projectError ? "request-project-error" : undefined
+                      }
+                    >
+                      <SelectValue
+                        placeholder={t("portal:intake.projectPlaceholder")}
+                      />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {reachableProjects.map((project) => (
+                        <SelectItem key={project.key} value={project.key}>
+                          {project.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {projectError && (
+                    <p
+                      className="text-destructive text-sm"
+                      id="request-project-error"
+                      role="alert"
+                    >
+                      {t("portal:intake.fieldRequired", {
+                        defaultValue: "This field is required.",
+                      })}
+                    </p>
+                  )}
+                </div>
+              )}
               {!selected.forcePrivate && (
                 <label
                   className="flex flex-col gap-1"
@@ -849,10 +932,13 @@ function PortalCatalogueContent() {
               {submit.isError && (
                 <Alert variant="error">
                   <AlertDescription>
-                    {t("portal:intake.submitError", {
-                      defaultValue:
-                        "The request could not be submitted. Check your answers and try again.",
-                    })}
+                    {submit.error instanceof HttpError &&
+                    submit.error.status === 429
+                      ? t("portal:intake.dailyLimit")
+                      : t("portal:intake.submitError", {
+                          defaultValue:
+                            "The request could not be submitted. Check your answers and try again.",
+                        })}
                   </AlertDescription>
                 </Alert>
               )}

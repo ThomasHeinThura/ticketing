@@ -269,6 +269,10 @@ export const workspaceTable = pgTable(
       .default(false)
       .notNull(),
     createdAt: timestamp("created_at", { mode: "date" }).notNull(),
+    // Set once the free-form "General" request type was seeded here, so an admin's deletion sticks.
+    generalRequestTypeSeededAt: timestamp("general_request_type_seeded_at", {
+      mode: "date",
+    }),
   },
   (table) => [
     check(
@@ -1347,6 +1351,10 @@ export const instanceSettingTable = pgTable(
     apiKeyBurstThreshold: integer("api_key_burst_threshold")
       .notNull()
       .default(300),
+    // Free-form portal tickets: how many requests one customer may submit per UTC day (0238).
+    portalSubmissionDailyCap: integer("portal_submission_daily_cap")
+      .notNull()
+      .default(20),
     // The instance IANA time zone: the NO-5/NO-6 digest-window fallback when a person has no
     // `quiet_hours_timezone`.
     timezone: text("timezone").notNull().default("UTC"),
@@ -1454,6 +1462,12 @@ export const instanceSettingTable = pgTable(
     check(
       "instance_setting_notification_retention_days_positive",
       sql.raw("notification_retention_days >= 1"),
+    ),
+    check(
+      "instance_setting_portal_submission_daily_cap_range",
+      sql.raw(
+        "portal_submission_daily_cap >= 1 AND portal_submission_daily_cap <= 1000",
+      ),
     ),
     check(
       "instance_setting_csp_mode_allowed",
@@ -5882,6 +5896,13 @@ export const submissionTable = pgTable(
       onDelete: "restrict",
       onUpdate: "cascade",
     }),
+    // Project the customer raised the request in (free-form tickets, 0238). Null on rows from
+    // before it existed and on organisation-level types: reach then derives as it always did.
+    // RESTRICT: nulling it on a project purge would widen a pending request to the organisation.
+    projectId: text("project_id").references(() => projectTable.id, {
+      onDelete: "restrict",
+      onUpdate: "cascade",
+    }),
     // IQ-15: when the current `clarifying` period began (the clock `reminder-scan` measures
     // against `instance_setting.clarification_window_days`). Set on every staff clarification
     // and cleared by the customer's reply (IQ-13). `updated_at` cannot serve: a claim or any
@@ -5927,6 +5948,9 @@ export const submissionTable = pgTable(
       table.state,
       table.createdAt.desc(),
     ),
+    index("submission_project_idx")
+      .on(table.projectId)
+      .where(sql.raw("(project_id IS NOT NULL)")),
     check("submission_number_positive", sql.raw("number > 0")),
     check(
       "submission_auto_declined_state_consistent",

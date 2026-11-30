@@ -107,6 +107,7 @@ function toDraft(settings: InstanceSettings): Draft {
     anonymousRateLimitMax: String(settings.anonymousRateLimitMax),
     mcpWriteCeilingPerMinute: String(settings.mcpWriteCeilingPerMinute),
     apiKeyBurstThreshold: String(settings.apiKeyBurstThreshold),
+    portalSubmissionDailyCap: String(settings.portalSubmissionDailyCap),
     workspaceManagersMayCreateOrganisations:
       settings.workspaceManagersMayCreateOrganisations,
     workspaceOrganisationCap: String(settings.workspaceOrganisationCap),
@@ -131,6 +132,7 @@ const numericKeys = [
   "anonymousRateLimitMax",
   "mcpWriteCeilingPerMinute",
   "apiKeyBurstThreshold",
+  "portalSubmissionDailyCap",
   "workspaceOrganisationCap",
   "attachmentMaxBytes",
   "attachmentMaxPerItem",
@@ -612,6 +614,7 @@ function SettingsFields({
           {numberField("approvalDefaultExpiryDays", 1)}
           {numberField("clarificationWindowDays", 1)}
           {numberField("reopenWindowDays", 1)}
+          {numberField("portalSubmissionDailyCap", 1, 1000)}
         </CardContent>
       </Card>
 

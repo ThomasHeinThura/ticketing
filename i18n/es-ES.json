@@ -660,7 +660,8 @@
 				"hasDefaultRate": "Tarifa predeterminada",
 				"rateSet": "Tarifa establecida",
 				"workspaceManagersMayCreateOrganisations": "Workspace managers may create customer organisations",
-				"workspaceOrganisationCap": "Organisations each workspace may create"
+				"workspaceOrganisationCap": "Organisations each workspace may create",
+				"portalSubmissionDailyCap": "Solicitudes por cliente al día"
 			},
 			"actions": {
 				"workflow_created": "Flujo de trabajo creado",
@@ -4185,7 +4186,10 @@
 			"backlogMore": "Load more",
 			"backlogPagination": "Backlog pagination",
 			"reorder": "Reorder",
-			"viewLabel": "Vistas"
+			"viewLabel": "Vistas",
+			"newRequestOptions": "More ways to raise a {{term_request_one}}",
+			"fromRequestType": "From a {{term_request_one}} type",
+			"somethingElse": "Something else"
 		},
 		"approvals": {
 			"title": "Approvals",
@@ -4273,7 +4277,10 @@
 				"pending": "Withdrawing…"
 			},
 			"typeNotFoundTitle": "Este formulario no está disponible.",
-			"typeNotFoundDescription": "Es posible que el enlace esté obsoleto o que no tengas acceso a él."
+			"typeNotFoundDescription": "Es posible que el enlace esté obsoleto o que no tengas acceso a él.",
+			"projectLabel": "Project",
+			"projectPlaceholder": "Choose a project",
+			"dailyLimit": "You have reached today’s limit for new {{term_request_other}}. Try again tomorrow."
 		},
 		"orientation": {
 			"body": "Raise a new {{term_request_one}} from the {{term_request_one}} catalogue. You can follow its progress, reply to our team and see what is due under My {{term_request_other}}.",
@@ -6645,6 +6652,10 @@
 				"help": "The most customer organisations one workspace can create. Lowering it blocks new ones and removes none.",
 				"invalid": "Enter a whole number from 1 to 1000.",
 				"label": "Organisations each workspace may create"
+			},
+			"portalSubmissionDailyCap": {
+				"label": "Solicitudes por cliente al día",
+				"help": "El máximo de solicitudes que un cliente puede enviar al día (UTC). Los tickets libres también cuentan."
 			}
 		},
 		"general": {

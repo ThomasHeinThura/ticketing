@@ -660,7 +660,8 @@
 				"hasDefaultRate": "Taux par défaut",
 				"rateSet": "Taux défini",
 				"workspaceManagersMayCreateOrganisations": "Workspace managers may create customer organisations",
-				"workspaceOrganisationCap": "Organisations each workspace may create"
+				"workspaceOrganisationCap": "Organisations each workspace may create",
+				"portalSubmissionDailyCap": "Demandes par client et par jour"
 			},
 			"actions": {
 				"workflow_created": "Flux de travail créé",
@@ -4185,7 +4186,10 @@
 			"backlogMore": "Load more",
 			"backlogPagination": "Backlog pagination",
 			"reorder": "Reorder",
-			"viewLabel": "Vues"
+			"viewLabel": "Vues",
+			"newRequestOptions": "More ways to raise a {{term_request_one}}",
+			"fromRequestType": "From a {{term_request_one}} type",
+			"somethingElse": "Something else"
 		},
 		"approvals": {
 			"title": "Approvals",
@@ -4273,7 +4277,10 @@
 				"pending": "Withdrawing…"
 			},
 			"typeNotFoundTitle": "Ce formulaire n’est pas disponible.",
-			"typeNotFoundDescription": "Le lien est peut-être obsolète, ou vous n’y avez pas accès."
+			"typeNotFoundDescription": "Le lien est peut-être obsolète, ou vous n’y avez pas accès.",
+			"projectLabel": "Project",
+			"projectPlaceholder": "Choose a project",
+			"dailyLimit": "You have reached today’s limit for new {{term_request_other}}. Try again tomorrow."
 		},
 		"orientation": {
 			"body": "Raise a new {{term_request_one}} from the {{term_request_one}} catalogue. You can follow its progress, reply to our team and see what is due under My {{term_request_other}}.",
@@ -6645,6 +6652,10 @@
 				"help": "The most customer organisations one workspace can create. Lowering it blocks new ones and removes none.",
 				"invalid": "Enter a whole number from 1 to 1000.",
 				"label": "Organisations each workspace may create"
+			},
+			"portalSubmissionDailyCap": {
+				"label": "Demandes par client et par jour",
+				"help": "Le nombre maximal de demandes qu’un client peut envoyer par jour (UTC). Les tickets libres comptent aussi."
 			}
 		},
 		"general": {

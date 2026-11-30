@@ -276,7 +276,8 @@ async function portalNotificationScopes(
           .select({
             id: schema.submissionTable.id,
             workspaceId: schema.requestTypeTable.workspaceId,
-            projectId: schema.workItemTable.projectId,
+            itemProjectId: schema.workItemTable.projectId,
+            submissionProjectId: schema.submissionTable.projectId,
           })
           .from(schema.submissionTable)
           .innerJoin(
@@ -322,7 +323,19 @@ async function portalNotificationScopes(
   >([
     ["work_item", byKey],
     ["comment", new Map(comments.map((row) => [row.id, row]))],
-    ["submission", new Map(submissions.map((row) => [row.id, row]))],
+    [
+      "submission",
+      new Map(
+        submissions.map((row) => [
+          row.id,
+          {
+            workspaceId: row.workspaceId,
+            // The converted item's project, else the one the customer raised the request in.
+            projectId: row.itemProjectId ?? row.submissionProjectId,
+          },
+        ]),
+      ),
+    ],
     ["approval", new Map(approvals.map((row) => [row.id, row]))],
   ]);
   for (const row of rows) {

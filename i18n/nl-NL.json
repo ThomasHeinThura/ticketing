@@ -660,7 +660,8 @@
 				"hasDefaultRate": "Standaardtarief",
 				"rateSet": "Tarief ingesteld",
 				"workspaceManagersMayCreateOrganisations": "Workspace managers may create customer organisations",
-				"workspaceOrganisationCap": "Organisations each workspace may create"
+				"workspaceOrganisationCap": "Organisations each workspace may create",
+				"portalSubmissionDailyCap": "Verzoeken per klant per dag"
 			},
 			"actions": {
 				"workflow_created": "Workflow aangemaakt",
@@ -4169,7 +4170,10 @@
 			"backlogMore": "Load more",
 			"backlogPagination": "Backlog pagination",
 			"reorder": "Reorder",
-			"viewLabel": "Weergaven"
+			"viewLabel": "Weergaven",
+			"newRequestOptions": "More ways to raise a {{term_request_one}}",
+			"fromRequestType": "From a {{term_request_one}} type",
+			"somethingElse": "Something else"
 		},
 		"approvals": {
 			"title": "Approvals",
@@ -4257,7 +4261,10 @@
 				"pending": "Withdrawing…"
 			},
 			"typeNotFoundTitle": "Dit formulier is niet beschikbaar.",
-			"typeNotFoundDescription": "De link is mogelijk verouderd, of u hebt er geen toegang toe."
+			"typeNotFoundDescription": "De link is mogelijk verouderd, of u hebt er geen toegang toe.",
+			"projectLabel": "Project",
+			"projectPlaceholder": "Choose a project",
+			"dailyLimit": "You have reached today’s limit for new {{term_request_other}}. Try again tomorrow."
 		},
 		"orientation": {
 			"body": "Raise a new {{term_request_one}} from the {{term_request_one}} catalogue. You can follow its progress, reply to our team and see what is due under My {{term_request_other}}.",
@@ -6619,6 +6626,10 @@
 				"help": "The most customer organisations one workspace can create. Lowering it blocks new ones and removes none.",
 				"invalid": "Enter a whole number from 1 to 1000.",
 				"label": "Organisations each workspace may create"
+			},
+			"portalSubmissionDailyCap": {
+				"label": "Verzoeken per klant per dag",
+				"help": "Het maximale aantal verzoeken dat één klant per dag (UTC) kan indienen. Vrije tickets tellen ook mee."
 			}
 		},
 		"general": {

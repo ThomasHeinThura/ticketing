@@ -135,6 +135,7 @@ import { ensureSetupToken, isSetupCompleted } from "./instance/setup-token";
 import instanceStorage from "./instance/storage";
 import users from "./instance/users";
 import intake from "./intake";
+import { seedGeneralRequestTypes } from "./intake/general-request-type.repository";
 import { requestTypeGroupOrderRouter } from "./intake/group-order";
 import {
   intakeQueueReadRouter,
@@ -3141,6 +3142,15 @@ export async function runApiBootTasks(
   // that #309/#313 only seed on NEW workspace/project creation -- see that file's own
   // doc comment for the mechanism and why it is a boot step, not a migration.
   await backfillWorkspaceAndProjectDefaults();
+  // A free-form request type per workspace; its failure must not keep the API from starting.
+  await seedGeneralRequestTypes().catch(() =>
+    logTaskDesk({
+      module: "database",
+      message: "database.failure",
+      level: "error",
+      result: "failed",
+    }),
+  );
   if (roleOwnsGeneralJobs(role)) await runPositionRecoveryBootTask();
 
   // #18: print a fresh setup token (and invalidate the previous one) on

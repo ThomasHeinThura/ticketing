@@ -17,6 +17,7 @@ export type InstanceSettings = {
   anonymousRateLimitMax: number;
   mcpWriteCeilingPerMinute: number;
   apiKeyBurstThreshold: number;
+  portalSubmissionDailyCap: number;
   timezone: string;
   workspaceManagersMayCreateOrganisations: boolean;
   workspaceOrganisationCap: number;

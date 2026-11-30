@@ -26,6 +26,8 @@ export const staffSubmissionSchema = z.object({
   claimedBy: z.string().nullable(),
   claimedAt: z.string().datetime().nullable(),
   workItemId: z.string().nullable(),
+  /** The project the customer raised it in; null when the request type names none. */
+  projectId: z.string().nullable(),
   version: z.number(),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
@@ -119,6 +121,7 @@ export function toStaffSubmission(row: {
   claimedBy: string | null;
   claimedAt: Date | null;
   workItemId: string | null;
+  projectId: string | null;
   version: number;
   createdAt: Date;
   updatedAt: Date;
@@ -132,6 +135,7 @@ export function toStaffSubmission(row: {
     claimedBy: row.claimedBy,
     claimedAt: row.claimedAt ? row.claimedAt.toISOString() : null,
     workItemId: row.workItemId,
+    projectId: row.projectId,
     version: row.version,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),

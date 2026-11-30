@@ -660,7 +660,8 @@
 				"hasDefaultRate": "Ставка за замовчуванням",
 				"rateSet": "Ставку задано",
 				"workspaceManagersMayCreateOrganisations": "Workspace managers may create customer organisations",
-				"workspaceOrganisationCap": "Organisations each workspace may create"
+				"workspaceOrganisationCap": "Organisations each workspace may create",
+				"portalSubmissionDailyCap": "Запитів на клієнта за день"
 			},
 			"actions": {
 				"workflow_created": "Робочий процес створено",
@@ -4201,7 +4202,10 @@
 			"backlogMore": "Load more",
 			"backlogPagination": "Backlog pagination",
 			"reorder": "Reorder",
-			"viewLabel": "Подання"
+			"viewLabel": "Подання",
+			"newRequestOptions": "More ways to raise a {{term_request_one}}",
+			"fromRequestType": "From a {{term_request_one}} type",
+			"somethingElse": "Something else"
 		},
 		"approvals": {
 			"title": "Approvals",
@@ -4289,7 +4293,10 @@
 				"pending": "Withdrawing…"
 			},
 			"typeNotFoundTitle": "Ця форма недоступна.",
-			"typeNotFoundDescription": "Можливо, посилання застаріло або у вас немає до нього доступу."
+			"typeNotFoundDescription": "Можливо, посилання застаріло або у вас немає до нього доступу.",
+			"projectLabel": "Project",
+			"projectPlaceholder": "Choose a project",
+			"dailyLimit": "You have reached today’s limit for new {{term_request_other}}. Try again tomorrow."
 		},
 		"orientation": {
 			"body": "Raise a new {{term_request_one}} from the {{term_request_one}} catalogue. You can follow its progress, reply to our team and see what is due under My {{term_request_other}}.",
@@ -6671,6 +6678,10 @@
 				"help": "The most customer organisations one workspace can create. Lowering it blocks new ones and removes none.",
 				"invalid": "Enter a whole number from 1 to 1000.",
 				"label": "Organisations each workspace may create"
+			},
+			"portalSubmissionDailyCap": {
+				"label": "Запитів на клієнта за день",
+				"help": "Найбільша кількість запитів, яку один клієнт може надіслати за добу (UTC). Вільні заявки теж враховуються."
 			}
 		},
 		"general": {

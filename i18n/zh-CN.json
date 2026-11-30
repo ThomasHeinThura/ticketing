@@ -660,7 +660,8 @@
 				"hasDefaultRate": "默认费率",
 				"rateSet": "已设置费率",
 				"workspaceManagersMayCreateOrganisations": "Workspace managers may create customer organisations",
-				"workspaceOrganisationCap": "Organisations each workspace may create"
+				"workspaceOrganisationCap": "Organisations each workspace may create",
+				"portalSubmissionDailyCap": "每位客户每天的请求数"
 			},
 			"actions": {
 				"workflow_created": "已创建工作流",
@@ -4153,7 +4154,10 @@
 			"backlogMore": "Load more",
 			"backlogPagination": "Backlog pagination",
 			"reorder": "Reorder",
-			"viewLabel": "视图"
+			"viewLabel": "视图",
+			"newRequestOptions": "More ways to raise a {{term_request_one}}",
+			"fromRequestType": "From a {{term_request_one}} type",
+			"somethingElse": "Something else"
 		},
 		"approvals": {
 			"title": "Approvals",
@@ -4241,7 +4245,10 @@
 				"pending": "Withdrawing…"
 			},
 			"typeNotFoundTitle": "此表单不可用。",
-			"typeNotFoundDescription": "链接可能已过期，或者您没有访问权限。"
+			"typeNotFoundDescription": "链接可能已过期，或者您没有访问权限。",
+			"projectLabel": "Project",
+			"projectPlaceholder": "Choose a project",
+			"dailyLimit": "You have reached today’s limit for new {{term_request_other}}. Try again tomorrow."
 		},
 		"orientation": {
 			"body": "Raise a new {{term_request_one}} from the {{term_request_one}} catalogue. You can follow its progress, reply to our team and see what is due under My {{term_request_other}}.",
@@ -6596,6 +6603,10 @@
 				"help": "The most customer organisations one workspace can create. Lowering it blocks new ones and removes none.",
 				"invalid": "Enter a whole number from 1 to 1000.",
 				"label": "Organisations each workspace may create"
+			},
+			"portalSubmissionDailyCap": {
+				"label": "每位客户每天的请求数",
+				"help": "每位客户每天（UTC）最多可提交的请求数。自由格式工单也计入。"
 			}
 		},
 		"general": {

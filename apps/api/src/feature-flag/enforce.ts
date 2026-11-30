@@ -424,7 +424,8 @@ export async function customerPortalStateForUser(
  * `feature.customer_portal` for the workspace or project behind one portal submission
  * (`SUB-n`), so a customer whose organisation is served by several workspaces cannot reach a
  * submission of a workspace that has the portal off. The submission's converted work item
- * decides by its project; otherwise its request type's workspace does. A reference that names
+ * decides by its project, then the project stored on the submission; otherwise its request
+ * type's workspace does. A reference that names
  * no submission answers "on" and is left to the route's own not-found.
  */
 export async function customerPortalStateForSubmission(
@@ -435,7 +436,8 @@ export async function customerPortalStateForSubmission(
     const [row] = await db
       .select({
         workspaceId: schema.requestTypeTable.workspaceId,
-        projectId: schema.workItemTable.projectId,
+        itemProjectId: schema.workItemTable.projectId,
+        submissionProjectId: schema.submissionTable.projectId,
       })
       .from(schema.submissionTable)
       .innerJoin(
@@ -449,8 +451,10 @@ export async function customerPortalStateForSubmission(
       .where(eq(schema.submissionTable.number, submissionNumber))
       .limit(1);
     if (!row) return "on";
-    const enabled = row.projectId
-      ? (await resolveProjects(feature, [row.projectId], db)).has(row.projectId)
+    // The converted item's project, else the one the customer raised the request in.
+    const projectId = row.itemProjectId ?? row.submissionProjectId;
+    const enabled = projectId
+      ? (await resolveProjects(feature, [projectId], db)).has(projectId)
       : await resolveWorkspace(feature, row.workspaceId, db);
     return enabled ? "on" : "off";
   } catch {

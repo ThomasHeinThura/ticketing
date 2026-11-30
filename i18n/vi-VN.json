@@ -660,7 +660,8 @@
 				"currency": "Tiền tệ",
 				"billable": "Có thể tính phí",
 				"hasDefaultRate": "Đơn giá mặc định",
-				"rateSet": "Đã đặt đơn giá"
+				"rateSet": "Đã đặt đơn giá",
+				"portalSubmissionDailyCap": "Số yêu cầu mỗi khách hàng mỗi ngày"
 			},
 			"actions": {
 				"workflow_created": "Đã tạo quy trình làm việc",
@@ -4169,7 +4170,10 @@
 			"backlogMore": "Load more",
 			"backlogPagination": "Backlog pagination",
 			"reorder": "Reorder",
-			"viewLabel": "Chế độ xem"
+			"viewLabel": "Chế độ xem",
+			"newRequestOptions": "More ways to raise a {{term_request_one}}",
+			"fromRequestType": "From a {{term_request_one}} type",
+			"somethingElse": "Something else"
 		},
 		"approvals": {
 			"title": "Approvals",
@@ -4257,7 +4261,10 @@
 				"pending": "Withdrawing…"
 			},
 			"typeNotFoundTitle": "Biểu mẫu này không khả dụng.",
-			"typeNotFoundDescription": "Liên kết có thể đã cũ hoặc bạn không có quyền truy cập."
+			"typeNotFoundDescription": "Liên kết có thể đã cũ hoặc bạn không có quyền truy cập.",
+			"projectLabel": "Project",
+			"projectPlaceholder": "Choose a project",
+			"dailyLimit": "You have reached today’s limit for new {{term_request_other}}. Try again tomorrow."
 		},
 		"orientation": {
 			"body": "Raise a new {{term_request_one}} from the {{term_request_one}} catalogue. You can follow its progress, reply to our team and see what is due under My {{term_request_other}}.",
@@ -6619,6 +6626,10 @@
 			"invitationLifetimeHours": {
 				"help": "Applies to new and renewed staff and customer invitations. Existing expiry dates stay unchanged.",
 				"label": "Thời hạn lời mời (giờ)"
+			},
+			"portalSubmissionDailyCap": {
+				"label": "Số yêu cầu mỗi khách hàng mỗi ngày",
+				"help": "Số yêu cầu tối đa một khách hàng có thể gửi trong một ngày (UTC). Phiếu tự do cũng được tính."
 			}
 		},
 		"general": {

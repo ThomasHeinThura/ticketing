@@ -13,7 +13,11 @@ import { translate } from "@/test/en-translation";
 import { Route } from "./catalogue";
 
 const mocks = vi.hoisted(() => ({
-  search: { q: "access", key: "access" } as { q?: string; key?: string },
+  search: { q: "access", key: "access" } as {
+    q?: string;
+    key?: string;
+    project?: string;
+  },
   navigate: vi.fn(),
   getCatalogue: vi.fn(),
   getRequestType: vi.fn(),
@@ -88,6 +92,8 @@ const catalogue = {
       group: "Access",
       position: 0,
       forcePrivate: false,
+      projectBound: true,
+      projects: [],
       formSchema: {
         fields: [
           { key: "title", label: "Summary", type: "text", required: true },
@@ -106,11 +112,16 @@ const form = {
   key: "access",
   name: "Access request",
   description: "Request access to a support workspace.",
+  projectBound: true,
+  projects: [],
   formSchema: {
     fields: [{ key: "title", label: "Summary", type: "text", required: true }],
   },
   version: 3,
 };
+
+const projects = (...names: string[]) =>
+  names.map((name) => ({ key: name.toUpperCase(), name }));
 
 function renderCatalogue() {
   const queryClient = new QueryClient({
@@ -153,6 +164,124 @@ describe("portal catalogue route", () => {
     expect(mocks.getRequestType).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "Back to catalogue" }));
     expect(mocks.navigate).toHaveBeenCalledWith({ search: { q: "access" } });
+  });
+
+  describe("free-form project", () => {
+    const freeForm = {
+      ...form,
+      projectBound: false,
+      projects: projects("alpha"),
+    };
+    const submitForm = async () => {
+      const textbox = await screen.findByRole("textbox", { name: "Summary" });
+      fireEvent.change(textbox, { target: { value: "Printer is on fire" } });
+      const requestForm = textbox.closest("form");
+      if (!requestForm) throw new Error("The request form is missing");
+      return requestForm;
+    };
+
+    it("asks for no project with one reachable project and sends that key", async () => {
+      mocks.getRequestType.mockResolvedValue(freeForm);
+      mocks.submit.mockResolvedValue({ ref: "SUB-1", state: "new" });
+      renderCatalogue();
+      const requestForm = await submitForm();
+      expect(
+        screen.queryByRole("combobox", { name: "portal:intake.projectLabel" }),
+      ).toBeNull();
+      fireEvent.submit(requestForm);
+      await waitFor(() =>
+        expect(mocks.submit).toHaveBeenCalledWith(
+          expect.objectContaining({ key: "access", projectKey: "ALPHA" }),
+        ),
+      );
+    });
+
+    it("offers only the reachable projects and blocks submit until one is chosen", async () => {
+      mocks.getRequestType.mockResolvedValue({
+        ...freeForm,
+        projects: projects("alpha", "beta"),
+      });
+      mocks.submit.mockResolvedValue({ ref: "SUB-1", state: "new" });
+      renderCatalogue();
+      const requestForm = await submitForm();
+      const picker = await screen.findByRole("combobox", {
+        name: "portal:intake.projectLabel",
+      });
+      fireEvent.submit(requestForm);
+      expect(mocks.submit).not.toHaveBeenCalled();
+      expect(picker).toHaveAttribute("aria-invalid", "true");
+      expect(picker).toHaveFocus();
+      fireEvent.click(picker);
+      const option = await screen.findByRole("option", { name: "beta" });
+      fireEvent.pointerDown(option);
+      fireEvent.mouseDown(option);
+      fireEvent.pointerUp(option);
+      fireEvent.mouseUp(option);
+      fireEvent.click(option);
+      fireEvent.submit(requestForm);
+      await waitFor(() =>
+        expect(mocks.submit).toHaveBeenCalledWith(
+          expect.objectContaining({ projectKey: "BETA" }),
+        ),
+      );
+    });
+
+    it("starts on the project the screen is scoped to", async () => {
+      mocks.search = { q: "access", key: "access", project: "BETA" };
+      mocks.getRequestType.mockResolvedValue({
+        ...freeForm,
+        projects: projects("alpha", "beta"),
+      });
+      mocks.submit.mockResolvedValue({ ref: "SUB-1", state: "new" });
+      renderCatalogue();
+      const requestForm = await submitForm();
+      expect(
+        await screen.findByRole("combobox", {
+          name: "portal:intake.projectLabel",
+        }),
+      ).toHaveTextContent("beta");
+      fireEvent.submit(requestForm);
+      await waitFor(() =>
+        expect(mocks.submit).toHaveBeenCalledWith(
+          expect.objectContaining({ projectKey: "BETA" }),
+        ),
+      );
+    });
+
+    it("sends no project and shows no picker for a request type with its own project", async () => {
+      mocks.submit.mockResolvedValue({ ref: "SUB-1", state: "new" });
+      renderCatalogue();
+      const requestForm = await submitForm();
+      expect(
+        screen.queryByRole("combobox", { name: "portal:intake.projectLabel" }),
+      ).toBeNull();
+      fireEvent.submit(requestForm);
+      await waitFor(() => expect(mocks.submit).toHaveBeenCalled());
+      expect(mocks.submit.mock.calls[0]?.[0]).not.toHaveProperty("projectKey");
+    });
+
+    it("shows no picker and sends no project when the customer reaches none here", async () => {
+      mocks.getRequestType.mockResolvedValue({ ...freeForm, projects: [] });
+      mocks.submit.mockResolvedValue({ ref: "SUB-1", state: "new" });
+      renderCatalogue();
+      const requestForm = await submitForm();
+      expect(
+        screen.queryByRole("combobox", { name: "portal:intake.projectLabel" }),
+      ).toBeNull();
+      fireEvent.submit(requestForm);
+      await waitFor(() => expect(mocks.submit).toHaveBeenCalled());
+      expect(mocks.submit.mock.calls[0]?.[0]).not.toHaveProperty("projectKey");
+    });
+
+    it("names the daily limit when the server refuses with 429", async () => {
+      mocks.getRequestType.mockResolvedValue(freeForm);
+      mocks.submit.mockRejectedValue(new HttpError(429, "limit"));
+      renderCatalogue();
+      fireEvent.submit(await submitForm());
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "portal:intake.dailyLimit",
+      );
+    });
   });
 
   it("shows the visibility label, not the raw value, in the trigger", async () => {
