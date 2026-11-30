@@ -36,6 +36,12 @@ vi.mock("@/components/settings/settings-history", () => ({
 vi.mock("@/hooks/queries/use-get-api-keys", () => ({
   default: () => mocks.keys(),
 }));
+vi.mock("@/hooks/queries/use-get-connected-apps", () => ({
+  default: () => ({ data: [], isLoading: false, isError: false }),
+}));
+vi.mock("@/components/settings/connected-apps-table", () => ({
+  ConnectedAppsTable: () => <p>Connected apps table</p>,
+}));
 
 const Developer = (Route as unknown as { component: ComponentType }).component;
 beforeEach(() => {
@@ -52,6 +58,7 @@ it("keeps the personal-key table and service keys while mounting self History", 
   render(<Developer />);
   expect(screen.getByText("Personal key table")).toBeInTheDocument();
   expect(screen.getByText("Service keys")).toBeInTheDocument();
+  expect(screen.getByText("Connected apps table")).toBeInTheDocument();
   expect(await screen.findByText("Personal key history")).toBeInTheDocument();
   expect(mocks.history).toHaveBeenCalledWith({
     target: { kind: "self", audience: "staff", section: "apiKeys" },

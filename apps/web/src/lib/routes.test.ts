@@ -49,6 +49,7 @@ import {
   WORK_ITEM_SORT_DIRECTIONS,
   WORK_ITEM_SORT_FIELDS,
 } from "./routes";
+import { getSafeRedirectPath } from "./safe-redirect";
 import { parseCalendarEditorSearch } from "./service-calendar-form";
 
 describe("routes.workItemList", () => {
@@ -1616,5 +1617,24 @@ describe("roles list search", () => {
     expect(routes.workspaceRoles.build()).toBe(
       "/dashboard/settings/workspace/roles",
     );
+  });
+});
+
+describe("mcp oauth consent route", () => {
+  const request = "0b6f7d8e-1c2a-4b3d-8e4f-5a6b7c8d9e0f";
+
+  it("keeps only a well-formed request id and survives the sign-in redirect", () => {
+    expect(routes.mcpOAuthConsent.build({ request })).toBe(
+      `/agent/oauth/consent?request=${request}`,
+    );
+    expect(routes.mcpOAuthConsent.build({ request: "../x" })).toBe(
+      "/agent/oauth/consent",
+    );
+    expect(routes.mcpOAuthConsent.parseSearch({ request, extra: "1" })).toEqual(
+      { request },
+    );
+    // `_authenticated` sends a signed-out visitor to sign-in with `redirect=<this url>`.
+    const url = routes.mcpOAuthConsent.build({ request });
+    expect(getSafeRedirectPath(url)).toBe(url);
   });
 });

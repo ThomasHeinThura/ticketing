@@ -154,6 +154,11 @@ export type IdentityOperationBinding =
       reason: string;
       windowStart?: string | null;
       windowEnd?: string | null;
+    }
+  | {
+      operation: "mcp_oauth_write_consent";
+      clientId: string;
+      capabilities: string[];
     };
 
 export type IdentityStepUpFactor = { method: StepUpMethod; secret: string };

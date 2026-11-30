@@ -13,6 +13,7 @@ export const generatedRouteMetadata = {
     "/agent/kb/$id",
     "/agent/kb/$id/edit",
     "/agent/my-work",
+    "/agent/oauth/consent",
     "/agent/projects/",
     "/agent/projects/$projectKey",
     "/agent/projects/$projectKey/backlog",
