@@ -330,6 +330,66 @@ describe("in-place deletion approval", () => {
     );
   });
 
+  it.each([
+    ["GM-6", "organisation"],
+    ["GM-6", "identity_connection"],
+    ["ST-8", "project"],
+    ["ST-8", "workspace"],
+  ] as const)(
+    "%s: %s deletion needs the exact typed name and a step-up before it can be approved",
+    async (_rule, targetType) => {
+      mocks.action.current = {
+        id: "pa-typed-name",
+        action: "delete",
+        targetType,
+        targetIds: ["target-1"],
+        summary: { name: "Acme" },
+        approvalSupported: true,
+        confirmation: "typed_name_step_up",
+        state: "pending",
+        origin: "web",
+        expiresAt: "2026-11-16T00:00:00.000Z",
+      };
+      usePendingActionDialogStore.setState({
+        pendingActionId: "pa-typed-name",
+      });
+      render(<PendingActionApprovalDialog />);
+      const input = await screen.findByLabelText(
+        targetType === "project"
+          ? "pendingActions:registered.confirmProjectKey"
+          : "pendingActions:registered.confirmName",
+      );
+      const password = screen.getByLabelText(
+        "pendingActions:dynamic.accountPassword",
+      );
+      const approveButton = screen.getByRole("button", {
+        name: "common:actions.delete",
+      });
+      fireEvent.change(password, { target: { value: "fresh-password" } });
+      for (const value of ["", "acme", "Acme ", " Acme", "Acm"]) {
+        fireEvent.change(input, { target: { value } });
+        expect(approveButton).toBeDisabled();
+        fireEvent.click(approveButton);
+      }
+      fireEvent.change(input, { target: { value: "Acme" } });
+      fireEvent.change(password, { target: { value: "" } });
+      expect(approveButton).toBeDisabled();
+      expect(mocks.proof).not.toHaveBeenCalled();
+      expect(mocks.approve).not.toHaveBeenCalled();
+
+      fireEvent.change(password, { target: { value: "fresh-password" } });
+      expect(approveButton).toBeEnabled();
+      fireEvent.click(approveButton);
+      await waitFor(() =>
+        expect(mocks.approve).toHaveBeenCalledWith({
+          id: "pa-typed-name",
+          typedName: "Acme",
+          stepUpToken: "proof-1",
+        }),
+      );
+    },
+  );
+
   it.each(["typed_count", "typed_count_step_up", "unknown"])(
     "refuses an unsupported registered team confirmation %s",
     async (confirmation) => {

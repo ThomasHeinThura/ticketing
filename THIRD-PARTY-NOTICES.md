@@ -151,7 +151,7 @@ holidays). Approved by Thomas on 23 October 2026 (decision log: holiday dataset,
 
 ## Mermaid rendering security update
 
-Mermaid 11.16.1 now resolves its existing KaTeX dependency to **0.18.2** (MIT; <https://github.com/KaTeX/KaTeX>) through a scoped package override for GHSA-238p-pmpm-9mq7. No library source or interface is copied. Mermaid strict mode and the existing SVG sanitizer remain enabled.
+Mermaid 12.4.0 declares KaTeX `^0.18.0` and resolves to **0.18.2** (MIT; <https://github.com/KaTeX/KaTeX>), which contains the fix for GHSA-238p-pmpm-9mq7, so the earlier scoped package override is no longer needed. No library source or interface is copied. Mermaid strict mode and the existing SVG sanitizer remain enabled.
 
 ## PDF rendering dependency
 

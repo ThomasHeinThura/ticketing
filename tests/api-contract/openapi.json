@@ -273,6 +273,10 @@
             "type": "boolean",
             "description": "Strict webhook:manage; gates the Webhooks settings entry. Absent means denied."
           },
+          "manageOrganisations": {
+            "type": "boolean",
+            "description": "Strict organisation:manage; gates the Customer organisations settings entry. Absent means denied."
+          },
           "manageApiKeys": {
             "type": "boolean",
             "description": "Strict api_key:manage; gates the Workspace Service API Keys card. Absent means denied."
@@ -54023,6 +54027,24 @@
                               "null"
                             ]
                           },
+                          "createdByWorkspace": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ]
+                          },
                           "catalogue": {
                             "type": "object",
                             "properties": {
@@ -54109,6 +54131,7 @@
                           "purgeAfter",
                           "deletionGeneration",
                           "deletionOperationId",
+                          "createdByWorkspace",
                           "catalogue",
                           "assignedRequestTypes"
                         ],
@@ -110491,10 +110514,14 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "createEnabled": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
-                    "organisations"
+                    "organisations",
+                    "createEnabled"
                   ]
                 }
               }

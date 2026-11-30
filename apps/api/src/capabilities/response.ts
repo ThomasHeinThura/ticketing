@@ -57,6 +57,10 @@ export const capabilitiesResponseSchema = z
       description:
         "Strict webhook:manage; gates the Webhooks settings entry. Absent means denied.",
     }),
+    manageOrganisations: z.boolean().optional().openapi({
+      description:
+        "Strict organisation:manage; gates the Customer organisations settings entry. Absent means denied.",
+    }),
     manageApiKeys: z.boolean().optional().openapi({
       description:
         "Strict api_key:manage; gates the Workspace Service API Keys card. Absent means denied.",

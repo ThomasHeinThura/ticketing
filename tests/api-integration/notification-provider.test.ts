@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import net, { type Socket } from "node:net";
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import { decryptIdentityClientSecret } from "../../apps/api/src/identity/client-secret";
@@ -334,6 +334,66 @@ describe("persisted SMTP provider backend", () => {
         audit.map((row) => ({ before: row.before, after: row.after })),
       ),
     ).not.toContain(password);
+  });
+  it("GM-1: every God Mode change writes an audit row with actor, section and what changed, and never a secret value", async () => {
+    const f = await administrator();
+    const password = `synthetic-gm1-${randomUUID()}`;
+    const saved = await patch(f, {
+      version: 0,
+      enabled: true,
+      config,
+      password,
+    });
+    expect(saved.status, await saved.clone().text()).toBe(200);
+
+    const settingsRead = await f.app.request("/api/instance/settings", {
+      headers: { cookie: f.cookie },
+    });
+    expect(settingsRead.status).toBe(200);
+    const { updatedAt } = (await settingsRead.json()) as { updatedAt: string };
+    const settingsSaved = await csrfRequest(
+      f.app,
+      "/api/instance/settings",
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json", cookie: f.cookie },
+        body: JSON.stringify({
+          expectedUpdatedAt: updatedAt,
+          changes: { workspaceOrganisationCap: 42 },
+        }),
+      },
+      f.cookie,
+    );
+    expect(settingsSaved.status, await settingsSaved.clone().text()).toBe(200);
+
+    const rows = await db
+      .select()
+      .from(schema.auditLogTable)
+      .where(
+        inArray(schema.auditLogTable.action, [
+          "plugin.changed",
+          "instance.settings_changed",
+        ]),
+      );
+    const plugin = rows.find((row) => row.action === "plugin.changed");
+    const settings = rows.find(
+      (row) => row.action === "instance.settings_changed",
+    );
+    // Actor: the administrator who saved. Section: the entity the row is about. What changed: the keys.
+    expect(plugin).toMatchObject({
+      actorId: f.user.id,
+      entityType: "instance_plugin_config",
+    });
+    expect(plugin?.entityId).toBe((await providerRow()).id);
+    expect(
+      ((plugin?.after ?? {}) as { changedKeys?: string[] }).changedKeys,
+    ).toEqual(expect.arrayContaining(["enabled", "config", "password"]));
+    expect(settings).toMatchObject({ actorId: f.user.id });
+    expect(
+      ((settings?.after ?? {}) as { changedKeys?: string[] }).changedKeys,
+    ).toEqual(["workspaceOrganisationCap"]);
+    // The fact that a secret changed is recorded; its value never is, in any row.
+    expect(serializeAuditRows(rows)).not.toContain(password);
   });
   it("CAS permits exactly one concurrent update and does not leak or overwrite the winning secret", async () => {
     const f = await administrator();

@@ -386,6 +386,11 @@ async function runJourney(
     ).toBeVisible();
     await expect(page.getByText("Can you test it today?")).toBeVisible();
     await expect(page.getByText("INTERNAL NOTE")).toHaveCount(0);
+    // The shared conversation shell: a facts rail beside the thread, with no assignee in it.
+    const rail = page.getByRole("complementary", { name: /details/i });
+    await expect(rail).toBeVisible();
+    await expect(rail.getByText("Status", { exact: true })).toBeVisible();
+    await expect(rail).not.toContainText(/assignee/i);
     await expectNoSeriousAxeViolations(page);
     await page.screenshot({
       path: evidencePath("portal-request-desktop-light.png"),
