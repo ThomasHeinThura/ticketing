@@ -6,7 +6,7 @@ import {
   dashboardTable,
   dashboardWidgetTable,
 } from "../database/schema-p5-reports";
-import { isUniqueViolation } from "../time-tracking/repository";
+import { isUniqueViolation } from "../utils/is-unique-violation";
 import { assertRowNotUnderLegalHold } from "../utils/workspace-legal-hold";
 import { auditReport, type ReportActor } from "./audit";
 import { DEFAULT_DASHBOARD_NAME, DEFAULT_WIDGETS } from "./dashboard.logic";
