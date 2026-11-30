@@ -48,6 +48,7 @@ import { resolvePendingActionEventRecipients } from "../notification/recipient-r
 import { resolveIdentity } from "../permissions/resolve-identity";
 import { policyRegistry } from "../policy-registry";
 import { dbNowUtc } from "../utils/db-time";
+import { isUniqueViolation } from "../utils/is-unique-violation";
 import {
   apiKeyCapabilitySubset,
   apiKeyScopeFromStoredPermissions,
@@ -2766,18 +2767,6 @@ export async function toPublicPendingAction(
     createdAt: row.createdAt.toISOString(),
     expiresAt: row.expiresAt.toISOString(),
   };
-}
-
-function isUniqueViolation(error: unknown): boolean {
-  const seen = new Set<object>();
-  let current = error;
-  while (typeof current === "object" && current !== null) {
-    if (seen.has(current)) return false;
-    seen.add(current);
-    if ("code" in current && current.code === "23505") return true;
-    current = "cause" in current ? current.cause : undefined;
-  }
-  return false;
 }
 
 function assertRegisteredRouteKey(
