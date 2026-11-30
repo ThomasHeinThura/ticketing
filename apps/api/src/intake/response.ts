@@ -26,7 +26,7 @@ export const staffSubmissionSchema = z.object({
   claimedBy: z.string().nullable(),
   claimedAt: z.string().datetime().nullable(),
   workItemId: z.string().nullable(),
-  /** The project the customer raised it in; null when the request type names none. */
+  /** The project the request belongs to: the type's default or the customer's choice; null for an organisation-level request. */
   projectId: z.string().nullable(),
   version: z.number(),
   createdAt: z.string().datetime(),

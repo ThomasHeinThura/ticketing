@@ -4259,9 +4259,9 @@
 			"backlogPagination": "Backlog pagination",
 			"reorder": "Reorder",
 			"viewLabel": "Представления",
-			"newRequestOptions": "More ways to raise a {{term_request_one}}",
-			"fromRequestType": "From a {{term_request_one}} type",
-			"somethingElse": "Something else"
+			"newRequestOptions": "Другие способы создать {{term_request_one}}",
+			"fromRequestType": "Из типа {{term_request_one}}",
+			"somethingElse": "Другое"
 		},
 		"approvals": {
 			"title": "Approvals",
@@ -4350,9 +4350,9 @@
 			},
 			"typeNotFoundTitle": "Эта форма недоступна.",
 			"typeNotFoundDescription": "Возможно, ссылка устарела или у вас нет к ней доступа.",
-			"projectLabel": "Project",
-			"projectPlaceholder": "Choose a project",
-			"dailyLimit": "You have reached today’s limit for new {{term_request_other}}. Try again tomorrow."
+			"projectLabel": "Проект",
+			"projectPlaceholder": "Выберите проект",
+			"dailyLimit": "Вы достигли сегодняшнего лимита новых {{term_request_other}}. Повторите попытку завтра."
 		},
 		"orientation": {
 			"body": "Raise a new {{term_request_one}} from the {{term_request_one}} catalogue. You can follow its progress, reply to our team and see what is due under My {{term_request_other}}.",

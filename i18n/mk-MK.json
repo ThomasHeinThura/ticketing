@@ -4171,9 +4171,9 @@
 			"backlogPagination": "Backlog pagination",
 			"reorder": "Reorder",
 			"viewLabel": "Прикази",
-			"newRequestOptions": "More ways to raise a {{term_request_one}}",
-			"fromRequestType": "From a {{term_request_one}} type",
-			"somethingElse": "Something else"
+			"newRequestOptions": "Други начини да поднесете {{term_request_one}}",
+			"fromRequestType": "Од тип на {{term_request_one}}",
+			"somethingElse": "Нешто друго"
 		},
 		"approvals": {
 			"title": "Approvals",
@@ -4262,9 +4262,9 @@
 			},
 			"typeNotFoundTitle": "Овој образец не е достапен.",
 			"typeNotFoundDescription": "Врската можеби е застарена или немате пристап до неа.",
-			"projectLabel": "Project",
-			"projectPlaceholder": "Choose a project",
-			"dailyLimit": "You have reached today’s limit for new {{term_request_other}}. Try again tomorrow."
+			"projectLabel": "Проект",
+			"projectPlaceholder": "Изберете проект",
+			"dailyLimit": "Го достигнавте денешниот лимит за нови {{term_request_other}}. Обидете се повторно утре."
 		},
 		"orientation": {
 			"body": "Raise a new {{term_request_one}} from the {{term_request_one}} catalogue. You can follow its progress, reply to our team and see what is due under My {{term_request_other}}.",

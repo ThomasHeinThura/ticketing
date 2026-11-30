@@ -4187,9 +4187,9 @@
 			"backlogPagination": "Backlog pagination",
 			"reorder": "Reorder",
 			"viewLabel": "Viste",
-			"newRequestOptions": "More ways to raise a {{term_request_one}}",
-			"fromRequestType": "From a {{term_request_one}} type",
-			"somethingElse": "Something else"
+			"newRequestOptions": "Altri modi per creare {{term_request_one}}",
+			"fromRequestType": "Da un tipo di {{term_request_one}}",
+			"somethingElse": "Altro"
 		},
 		"approvals": {
 			"title": "Approvals",
@@ -4278,9 +4278,9 @@
 			},
 			"typeNotFoundTitle": "Questo modulo non è disponibile.",
 			"typeNotFoundDescription": "Il link potrebbe non essere aggiornato oppure potresti non avere accesso.",
-			"projectLabel": "Project",
-			"projectPlaceholder": "Choose a project",
-			"dailyLimit": "You have reached today’s limit for new {{term_request_other}}. Try again tomorrow."
+			"projectLabel": "Progetto",
+			"projectPlaceholder": "Scegli un progetto",
+			"dailyLimit": "Hai raggiunto il limite di oggi per le nuove {{term_request_other}}. Riprova domani."
 		},
 		"orientation": {
 			"body": "Raise a new {{term_request_one}} from the {{term_request_one}} catalogue. You can follow its progress, reply to our team and see what is due under My {{term_request_other}}.",

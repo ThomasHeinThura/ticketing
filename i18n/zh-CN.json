@@ -4155,9 +4155,9 @@
 			"backlogPagination": "Backlog pagination",
 			"reorder": "Reorder",
 			"viewLabel": "视图",
-			"newRequestOptions": "More ways to raise a {{term_request_one}}",
-			"fromRequestType": "From a {{term_request_one}} type",
-			"somethingElse": "Something else"
+			"newRequestOptions": "创建{{term_request_one}}的其他方式",
+			"fromRequestType": "从{{term_request_one}}类型创建",
+			"somethingElse": "其他"
 		},
 		"approvals": {
 			"title": "Approvals",
@@ -4246,9 +4246,9 @@
 			},
 			"typeNotFoundTitle": "此表单不可用。",
 			"typeNotFoundDescription": "链接可能已过期，或者您没有访问权限。",
-			"projectLabel": "Project",
-			"projectPlaceholder": "Choose a project",
-			"dailyLimit": "You have reached today’s limit for new {{term_request_other}}. Try again tomorrow."
+			"projectLabel": "项目",
+			"projectPlaceholder": "选择项目",
+			"dailyLimit": "您已达到今天新建{{term_request_other}}的上限。请明天再试。"
 		},
 		"orientation": {
 			"body": "Raise a new {{term_request_one}} from the {{term_request_one}} catalogue. You can follow its progress, reply to our team and see what is due under My {{term_request_other}}.",

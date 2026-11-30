@@ -4155,9 +4155,9 @@
 			"backlogPagination": "Backlog pagination",
 			"reorder": "Reorder",
 			"viewLabel": "表示",
-			"newRequestOptions": "More ways to raise a {{term_request_one}}",
-			"fromRequestType": "From a {{term_request_one}} type",
-			"somethingElse": "Something else"
+			"newRequestOptions": "{{term_request_one}}を作成するその他の方法",
+			"fromRequestType": "{{term_request_one}}の種類から",
+			"somethingElse": "その他"
 		},
 		"approvals": {
 			"title": "Approvals",
@@ -4246,9 +4246,9 @@
 			},
 			"typeNotFoundTitle": "このフォームは利用できません。",
 			"typeNotFoundDescription": "リンクが古いか、アクセス権がない可能性があります。",
-			"projectLabel": "Project",
-			"projectPlaceholder": "Choose a project",
-			"dailyLimit": "You have reached today’s limit for new {{term_request_other}}. Try again tomorrow."
+			"projectLabel": "プロジェクト",
+			"projectPlaceholder": "プロジェクトを選択",
+			"dailyLimit": "本日の新規{{term_request_other}}の上限に達しました。明日もう一度お試しください。"
 		},
 		"orientation": {
 			"body": "Raise a new {{term_request_one}} from the {{term_request_one}} catalogue. You can follow its progress, reply to our team and see what is due under My {{term_request_other}}.",

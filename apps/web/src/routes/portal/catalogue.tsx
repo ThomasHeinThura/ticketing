@@ -46,6 +46,7 @@ import {
   PortalKbSuggestions,
   usePortalKbDeflection,
 } from "@/components/kb/portal/portal-kb-deflection";
+import { GENERAL_REQUEST_TYPE_PREFIX } from "@/components/portal/portal-new-ticket-button";
 import { PortalPageTitle } from "@/components/portal/portal-page-title";
 import {
   completePortalSubmissionAttachment,
@@ -220,7 +221,13 @@ function PortalCatalogueContent() {
   // A free-form request names the project it belongs to. The form arrives with the projects the
   // server will accept (this customer's, in the type's workspace), so there is no second load to
   // race. The screen's project scope comes first, and one project needs no choice.
-  const reachableProjects = selected?.projects ?? [];
+  // Only the free-form General type is bound to a project by the customer; every other
+  // organisation-level type keeps its organisation-wide reach.
+  const isGeneral = Boolean(
+    selected?.key.startsWith(GENERAL_REQUEST_TYPE_PREFIX) &&
+      !selected.projectBound,
+  );
+  const reachableProjects = isGeneral ? (selected?.projects ?? []) : [];
   const [projectChoice, setProjectChoice] = useState<{
     key: string;
     value: string;
@@ -233,9 +240,7 @@ function PortalCatalogueContent() {
           ?.key ??
         (reachableProjects.length === 1 ? reachableProjects[0]?.key : "") ??
         "");
-  const askProject = Boolean(
-    selected && !selected.projectBound && reachableProjects.length > 1,
-  );
+  const askProject = isGeneral && reachableProjects.length > 1;
   const visibilityPrivateLabel = t("portal:intake.visibilityPrivate", {
     defaultValue: "Only me and invited participants",
   });
@@ -326,9 +331,7 @@ function PortalCatalogueContent() {
         customerVisibility: selected?.forcePrivate
           ? "private"
           : effectiveVisibility,
-        ...(selected && !selected.projectBound && chosenProject
-          ? { projectKey: chosenProject }
-          : {}),
+        ...(isGeneral && chosenProject ? { projectKey: chosenProject } : {}),
       });
       // An auto-accepted request is already being worked on: a form field no longer applies,
       // so its files attach to the request itself.
@@ -591,13 +594,13 @@ function PortalCatalogueContent() {
                     parseNumberAnswer(value) === null
                   );
                 });
-                if (askProject && !chosenProject) {
-                  setProjectError(true);
-                  document.getElementById("request-project")?.focus();
-                  return;
-                }
-                setProjectError(false);
-                if (missingRequired.length > 0 || invalidNumbers.length > 0) {
+                const projectMissing = askProject && !chosenProject;
+                setProjectError(projectMissing);
+                if (
+                  projectMissing ||
+                  missingRequired.length > 0 ||
+                  invalidNumbers.length > 0
+                ) {
                   const nextErrors: Record<string, string> = Object.fromEntries(
                     missingRequired.map((key) => [
                       key,
@@ -617,6 +620,11 @@ function PortalCatalogueContent() {
                   setFieldErrors(nextErrors);
                   // A file field's own input is hidden; its visible Attach button takes focus.
                   const first = missingRequired[0] ?? invalidNumbers[0]?.key;
+                  // The picker sits below the fields, so it takes focus only when it is the sole error.
+                  if (first === undefined) {
+                    document.getElementById("request-project")?.focus();
+                    return;
+                  }
                   const firstIsFile = selected.formSchema.fields.some(
                     (candidate) =>
                       candidate.key === first && candidate.type === "file",

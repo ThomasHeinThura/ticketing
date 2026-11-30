@@ -4171,9 +4171,9 @@
 			"backlogPagination": "Backlog pagination",
 			"reorder": "Reorder",
 			"viewLabel": "Weergaven",
-			"newRequestOptions": "More ways to raise a {{term_request_one}}",
-			"fromRequestType": "From a {{term_request_one}} type",
-			"somethingElse": "Something else"
+			"newRequestOptions": "Meer manieren om een {{term_request_one}} aan te maken",
+			"fromRequestType": "Uit een {{term_request_one}}-type",
+			"somethingElse": "Iets anders"
 		},
 		"approvals": {
 			"title": "Approvals",
@@ -4263,8 +4263,8 @@
 			"typeNotFoundTitle": "Dit formulier is niet beschikbaar.",
 			"typeNotFoundDescription": "De link is mogelijk verouderd, of u hebt er geen toegang toe.",
 			"projectLabel": "Project",
-			"projectPlaceholder": "Choose a project",
-			"dailyLimit": "You have reached today’s limit for new {{term_request_other}}. Try again tomorrow."
+			"projectPlaceholder": "Kies een project",
+			"dailyLimit": "U heeft de limiet van vandaag voor nieuwe {{term_request_other}} bereikt. Probeer het morgen opnieuw."
 		},
 		"orientation": {
 			"body": "Raise a new {{term_request_one}} from the {{term_request_one}} catalogue. You can follow its progress, reply to our team and see what is due under My {{term_request_other}}.",

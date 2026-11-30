@@ -5857,6 +5857,35 @@ export const organisationRequestTypeTable = pgTable(
   ],
 );
 
+/**
+ * Which organisations the boot seed has already offered a General request type, so an
+ * organisation's unassignment sticks while one onboarded later is still offered it.
+ */
+export const generalRequestTypeOfferTable = pgTable(
+  "general_request_type_offer",
+  {
+    organisationId: text("organisation_id")
+      .notNull()
+      .references(() => organisationTable.id, {
+        onDelete: "cascade",
+        onUpdate: "cascade",
+      }),
+    requestTypeId: text("request_type_id")
+      .notNull()
+      .references(() => requestTypeTable.id, {
+        onDelete: "cascade",
+        onUpdate: "cascade",
+      }),
+    offeredAt: timestamp("offered_at", { mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.organisationId, table.requestTypeId] }),
+    index("general_request_type_offer_request_type_idx").on(
+      table.requestTypeId,
+    ),
+  ],
+);
+
 export const submissionTable = pgTable(
   "submission",
   {

@@ -4171,9 +4171,9 @@
 			"backlogPagination": "Backlog pagination",
 			"reorder": "Reorder",
 			"viewLabel": "Görünümler",
-			"newRequestOptions": "More ways to raise a {{term_request_one}}",
-			"fromRequestType": "From a {{term_request_one}} type",
-			"somethingElse": "Something else"
+			"newRequestOptions": "{{term_request_one}} oluşturmanın diğer yolları",
+			"fromRequestType": "Bir {{term_request_one}} türünden",
+			"somethingElse": "Başka bir şey"
 		},
 		"approvals": {
 			"title": "Approvals",
@@ -4262,9 +4262,9 @@
 			},
 			"typeNotFoundTitle": "Bu form kullanılamıyor.",
 			"typeNotFoundDescription": "Bağlantı eski olabilir veya erişim izniniz olmayabilir.",
-			"projectLabel": "Project",
-			"projectPlaceholder": "Choose a project",
-			"dailyLimit": "You have reached today’s limit for new {{term_request_other}}. Try again tomorrow."
+			"projectLabel": "Proje",
+			"projectPlaceholder": "Proje seçin",
+			"dailyLimit": "Yeni {{term_request_other}} için bugünkü sınıra ulaştınız. Yarın tekrar deneyin."
 		},
 		"orientation": {
 			"body": "Raise a new {{term_request_one}} from the {{term_request_one}} catalogue. You can follow its progress, reply to our team and see what is due under My {{term_request_other}}.",

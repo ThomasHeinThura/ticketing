@@ -44,7 +44,9 @@ export function PortalNewTicketButton({
   const general =
     generals.find((entry) =>
       entry.projects.some((project) => project.key === projectKey),
-    ) ?? generals[0];
+    ) ??
+    generals.find((entry) => entry.projects.length > 0) ??
+    generals[0];
   const label = t("requests.newRequest");
   const search = projectKey ? { project: projectKey } : {};
   const primary = (

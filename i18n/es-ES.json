@@ -4187,9 +4187,9 @@
 			"backlogPagination": "Backlog pagination",
 			"reorder": "Reorder",
 			"viewLabel": "Vistas",
-			"newRequestOptions": "More ways to raise a {{term_request_one}}",
-			"fromRequestType": "From a {{term_request_one}} type",
-			"somethingElse": "Something else"
+			"newRequestOptions": "Más formas de crear {{term_request_one}}",
+			"fromRequestType": "Desde un tipo de {{term_request_one}}",
+			"somethingElse": "Otra cosa"
 		},
 		"approvals": {
 			"title": "Approvals",
@@ -4278,9 +4278,9 @@
 			},
 			"typeNotFoundTitle": "Este formulario no está disponible.",
 			"typeNotFoundDescription": "Es posible que el enlace esté obsoleto o que no tengas acceso a él.",
-			"projectLabel": "Project",
-			"projectPlaceholder": "Choose a project",
-			"dailyLimit": "You have reached today’s limit for new {{term_request_other}}. Try again tomorrow."
+			"projectLabel": "Proyecto",
+			"projectPlaceholder": "Elija un proyecto",
+			"dailyLimit": "Ha alcanzado el límite de hoy para nuevas {{term_request_other}}. Inténtelo de nuevo mañana."
 		},
 		"orientation": {
 			"body": "Raise a new {{term_request_one}} from the {{term_request_one}} catalogue. You can follow its progress, reply to our team and see what is due under My {{term_request_other}}.",

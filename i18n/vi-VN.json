@@ -4171,9 +4171,9 @@
 			"backlogPagination": "Backlog pagination",
 			"reorder": "Reorder",
 			"viewLabel": "Chế độ xem",
-			"newRequestOptions": "More ways to raise a {{term_request_one}}",
-			"fromRequestType": "From a {{term_request_one}} type",
-			"somethingElse": "Something else"
+			"newRequestOptions": "Các cách khác để tạo {{term_request_one}}",
+			"fromRequestType": "Từ một loại {{term_request_one}}",
+			"somethingElse": "Việc khác"
 		},
 		"approvals": {
 			"title": "Approvals",
@@ -4262,9 +4262,9 @@
 			},
 			"typeNotFoundTitle": "Biểu mẫu này không khả dụng.",
 			"typeNotFoundDescription": "Liên kết có thể đã cũ hoặc bạn không có quyền truy cập.",
-			"projectLabel": "Project",
-			"projectPlaceholder": "Choose a project",
-			"dailyLimit": "You have reached today’s limit for new {{term_request_other}}. Try again tomorrow."
+			"projectLabel": "Dự án",
+			"projectPlaceholder": "Chọn dự án",
+			"dailyLimit": "Bạn đã đạt giới hạn hôm nay cho {{term_request_other}} mới. Hãy thử lại vào ngày mai."
 		},
 		"orientation": {
 			"body": "Raise a new {{term_request_one}} from the {{term_request_one}} catalogue. You can follow its progress, reply to our team and see what is due under My {{term_request_other}}.",

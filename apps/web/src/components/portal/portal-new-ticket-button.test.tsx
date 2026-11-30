@@ -114,6 +114,24 @@ describe("PortalNewTicketButton", () => {
     });
   });
 
+  it("prefers a general type whose workspace the customer can reach when no project is in scope", async () => {
+    mocks.getCatalogue.mockResolvedValue({
+      defaultCustomerVisibility: "organisation",
+      requestTypes: [entry("general-empty"), entry("general-reach", ["PRJ"])],
+    });
+    renderButton();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "requests.newRequestOptions" }),
+    );
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "requests.somethingElse" }),
+    );
+    expect(mocks.navigate).toHaveBeenCalledWith({
+      to: "/catalogue",
+      search: { key: "general-reach" },
+    });
+  });
+
   it("opens the catalogue from the request-type path and keeps the project scope", async () => {
     mocks.getCatalogue.mockResolvedValue(catalogue("general-support"));
     renderButton("PRJ");

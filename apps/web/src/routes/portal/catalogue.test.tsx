@@ -169,6 +169,7 @@ describe("portal catalogue route", () => {
   describe("free-form project", () => {
     const freeForm = {
       ...form,
+      key: "general-acme",
       projectBound: false,
       projects: projects("alpha"),
     };
@@ -191,7 +192,7 @@ describe("portal catalogue route", () => {
       fireEvent.submit(requestForm);
       await waitFor(() =>
         expect(mocks.submit).toHaveBeenCalledWith(
-          expect.objectContaining({ key: "access", projectKey: "ALPHA" }),
+          expect.objectContaining({ key: "general-acme", projectKey: "ALPHA" }),
         ),
       );
     });
@@ -226,6 +227,25 @@ describe("portal catalogue route", () => {
       );
     });
 
+    it("focuses the first missing field, not the project picker below it", async () => {
+      mocks.getRequestType.mockResolvedValue({
+        ...freeForm,
+        projects: projects("alpha", "beta"),
+      });
+      renderCatalogue();
+      const textbox = await screen.findByRole("textbox", { name: "Summary" });
+      const requestForm = textbox.closest("form");
+      if (!requestForm) throw new Error("The request form is missing");
+      fireEvent.submit(requestForm);
+      expect(mocks.submit).not.toHaveBeenCalled();
+      expect(textbox).toHaveFocus();
+      expect(
+        await screen.findByRole("combobox", {
+          name: "portal:intake.projectLabel",
+        }),
+      ).toHaveAttribute("aria-invalid", "true");
+    });
+
     it("starts on the project the screen is scoped to", async () => {
       mocks.search = { q: "access", key: "access", project: "BETA" };
       mocks.getRequestType.mockResolvedValue({
@@ -258,6 +278,45 @@ describe("portal catalogue route", () => {
       fireEvent.submit(requestForm);
       await waitFor(() => expect(mocks.submit).toHaveBeenCalled());
       expect(mocks.submit.mock.calls[0]?.[0]).not.toHaveProperty("projectKey");
+    });
+
+    it("keeps an organisation-level request type organisation-wide even when projects are reachable", async () => {
+      mocks.getRequestType.mockResolvedValue({
+        ...form,
+        key: "hardware",
+        projectBound: false,
+        projects: projects("alpha", "beta"),
+      });
+      mocks.submit.mockResolvedValue({ ref: "SUB-1", state: "new" });
+      renderCatalogue();
+      const requestForm = await submitForm();
+      expect(
+        screen.queryByRole("combobox", { name: "portal:intake.projectLabel" }),
+      ).toBeNull();
+      fireEvent.submit(requestForm);
+      await waitFor(() => expect(mocks.submit).toHaveBeenCalled());
+      expect(mocks.submit.mock.calls[0]?.[0]).not.toHaveProperty("projectKey");
+    });
+
+    it("shows the project error together with the other field errors", async () => {
+      mocks.getRequestType.mockResolvedValue({
+        ...freeForm,
+        projects: projects("alpha", "beta"),
+      });
+      renderCatalogue();
+      const requestForm = await submitForm();
+      fireEvent.change(screen.getByRole("textbox", { name: "Summary" }), {
+        target: { value: "" },
+      });
+      fireEvent.submit(requestForm);
+      const picker = await screen.findByRole("combobox", {
+        name: "portal:intake.projectLabel",
+      });
+      expect(picker).toHaveAttribute("aria-invalid", "true");
+      expect(
+        await screen.findAllByText("This field is required."),
+      ).toHaveLength(2);
+      expect(mocks.submit).not.toHaveBeenCalled();
     });
 
     it("shows no picker and sends no project when the customer reaches none here", async () => {

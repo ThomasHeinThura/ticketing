@@ -4171,9 +4171,9 @@
 			"backlogPagination": "Backlog pagination",
 			"reorder": "Reorder",
 			"viewLabel": "दृश्य",
-			"newRequestOptions": "More ways to raise a {{term_request_one}}",
-			"fromRequestType": "From a {{term_request_one}} type",
-			"somethingElse": "Something else"
+			"newRequestOptions": "{{term_request_one}} बनाने के और तरीके",
+			"fromRequestType": "{{term_request_one}} प्रकार से",
+			"somethingElse": "कुछ और"
 		},
 		"approvals": {
 			"title": "Approvals",
@@ -4262,9 +4262,9 @@
 			},
 			"typeNotFoundTitle": "यह फ़ॉर्म उपलब्ध नहीं है।",
 			"typeNotFoundDescription": "हो सकता है कि लिंक पुराना हो गया हो, या आपके पास इसकी पहुँच न हो।",
-			"projectLabel": "Project",
-			"projectPlaceholder": "Choose a project",
-			"dailyLimit": "You have reached today’s limit for new {{term_request_other}}. Try again tomorrow."
+			"projectLabel": "प्रोजेक्ट",
+			"projectPlaceholder": "प्रोजेक्ट चुनें",
+			"dailyLimit": "आप नए {{term_request_other}} की आज की सीमा तक पहुँच चुके हैं। कल फिर कोशिश करें।"
 		},
 		"orientation": {
 			"body": "Raise a new {{term_request_one}} from the {{term_request_one}} catalogue. You can follow its progress, reply to our team and see what is due under My {{term_request_other}}.",

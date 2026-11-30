@@ -3066,6 +3066,11 @@ export async function runMigrationStep(): Promise<void> {
   await closeMigrationPool();
 }
 
+/** Seeds the General request types; a failure is logged and never keeps the API from starting. */
+export async function runGeneralRequestTypeSeedBootTask(): Promise<void> {
+  await seedGeneralRequestTypes().catch(() => logDatabaseFailure());
+}
+
 /** Bounded best-effort recovery; failures never masquerade as a completed scan. */
 export async function runPositionRecoveryBootTask(): Promise<void> {
   try {
@@ -3143,14 +3148,7 @@ export async function runApiBootTasks(
   // doc comment for the mechanism and why it is a boot step, not a migration.
   await backfillWorkspaceAndProjectDefaults();
   // A free-form request type per workspace; its failure must not keep the API from starting.
-  await seedGeneralRequestTypes().catch(() =>
-    logTaskDesk({
-      module: "database",
-      message: "database.failure",
-      level: "error",
-      result: "failed",
-    }),
-  );
+  await runGeneralRequestTypeSeedBootTask();
   if (roleOwnsGeneralJobs(role)) await runPositionRecoveryBootTask();
 
   // #18: print a fresh setup token (and invalidate the previous one) on

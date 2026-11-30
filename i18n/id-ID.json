@@ -4155,9 +4155,9 @@
 			"backlogPagination": "Backlog pagination",
 			"reorder": "Reorder",
 			"viewLabel": "Tampilan",
-			"newRequestOptions": "More ways to raise a {{term_request_one}}",
-			"fromRequestType": "From a {{term_request_one}} type",
-			"somethingElse": "Something else"
+			"newRequestOptions": "Cara lain untuk membuat {{term_request_one}}",
+			"fromRequestType": "Dari jenis {{term_request_one}}",
+			"somethingElse": "Hal lain"
 		},
 		"approvals": {
 			"title": "Approvals",
@@ -4246,9 +4246,9 @@
 			},
 			"typeNotFoundTitle": "Formulir ini tidak tersedia.",
 			"typeNotFoundDescription": "Tautan mungkin sudah usang, atau Anda tidak memiliki akses ke formulir ini.",
-			"projectLabel": "Project",
-			"projectPlaceholder": "Choose a project",
-			"dailyLimit": "You have reached today’s limit for new {{term_request_other}}. Try again tomorrow."
+			"projectLabel": "Proyek",
+			"projectPlaceholder": "Pilih proyek",
+			"dailyLimit": "Anda telah mencapai batas hari ini untuk {{term_request_other}} baru. Coba lagi besok."
 		},
 		"orientation": {
 			"body": "Raise a new {{term_request_one}} from the {{term_request_one}} catalogue. You can follow its progress, reply to our team and see what is due under My {{term_request_other}}.",

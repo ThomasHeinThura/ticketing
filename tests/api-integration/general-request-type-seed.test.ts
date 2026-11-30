@@ -9,6 +9,7 @@ import { invalidateFeatureFlagCache } from "../../apps/api/src/feature-flag/enfo
 import { ensureGeneralRequestTypes } from "../../apps/api/src/intake/general-request-type.repository";
 import { portalRequest } from "./helpers/approval-fixtures";
 import { resetTestDatabase } from "./helpers/database";
+import { createProjectFixture } from "./helpers/fixtures";
 import { addServiceRequestType, generalTypeOf } from "./helpers/free-form";
 import { seedIntake } from "./helpers/intake-http";
 
@@ -181,6 +182,153 @@ describe("ensureGeneralRequestTypes", () => {
       .from(schema.organisationRequestTypeTable)
       .where(eq(schema.organisationRequestTypeTable.requestTypeId, ours.id));
     expect(assigned).toEqual([]);
+  });
+
+  it("offers the type to an organisation onboarded later, and an unassignment still sticks", async () => {
+    const a = await seedIntake("later-org");
+    await addServiceRequestType(a);
+    await run();
+    const ours = await generalTypeOf(a.t.workspaceId);
+    // The first organisation unassigns; a second one gets a portal project afterwards.
+    await db
+      .delete(schema.organisationRequestTypeTable)
+      .where(eq(schema.organisationRequestTypeTable.requestTypeId, ours.id));
+    await db.insert(schema.organisationTable).values({
+      id: "later-org-2",
+      key: "later-org-2",
+      name: "Later org",
+      isInternal: false,
+      portalAccess: true,
+    });
+    await createProjectFixture({ workspaceId: a.t.workspaceId }).then((p) =>
+      db
+        .update(schema.projectTable)
+        .set({ organisationId: "later-org-2" })
+        .where(eq(schema.projectTable.id, p.project.id)),
+    );
+    invalidateFeatureFlagCache();
+    const again = await run();
+    expect(again.created).toEqual([]);
+    const assigned = await db
+      .select()
+      .from(schema.organisationRequestTypeTable)
+      .where(eq(schema.organisationRequestTypeTable.requestTypeId, ours.id));
+    expect(assigned.map((row) => row.organisationId)).toEqual(["later-org-2"]);
+    await run();
+    expect(
+      await db
+        .select()
+        .from(schema.organisationRequestTypeTable)
+        .where(eq(schema.organisationRequestTypeTable.requestTypeId, ours.id)),
+    ).toHaveLength(1);
+  });
+
+  async function onboardLaterOrg(
+    a: Awaited<ReturnType<typeof seedIntake>>,
+    id: string,
+  ) {
+    await db.insert(schema.organisationTable).values({
+      id,
+      key: id,
+      name: id,
+      isInternal: false,
+      portalAccess: true,
+    });
+    const p = await createProjectFixture({ workspaceId: a.t.workspaceId });
+    await db
+      .update(schema.projectTable)
+      .set({ organisationId: id })
+      .where(eq(schema.projectTable.id, p.project.id));
+    invalidateFeatureFlagCache();
+  }
+
+  const assignedTo = async (typeId: string) =>
+    (
+      await db
+        .select()
+        .from(schema.organisationRequestTypeTable)
+        .where(eq(schema.organisationRequestTypeTable.requestTypeId, typeId))
+    ).map((row) => row.organisationId);
+
+  it("writes an instance.settings_changed audit row for an organisation it assigns later", async () => {
+    const a = await seedIntake("audit-later");
+    await addServiceRequestType(a);
+    await run();
+    const ours = await generalTypeOf(a.t.workspaceId);
+    await onboardLaterOrg(a, "audit-later-2");
+    await run();
+    expect(await assignedTo(ours.id)).toContain("audit-later-2");
+    const rows = (await db.select().from(schema.auditLogTable)).filter(
+      (row) =>
+        row.action === "instance.settings_changed" &&
+        row.entityId === "audit-later-2",
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      actorType: "system",
+      organisationId: "audit-later-2",
+      entityType: "organisation",
+    });
+    expect(rows[0]?.after).toMatchObject({
+      changedKeys: ["requestCatalogue"],
+      requestTypeIds: [ours.id],
+    });
+  });
+
+  it.each([
+    ["unpublished", { published: false }],
+    ["not customer-visible", { customerVisible: false }],
+  ])(
+    "records but does not assign a General type that is %s",
+    async (_n, patch) => {
+      const a = await seedIntake(`skip-${_n.replace(/\W/gu, "")}`);
+      await addServiceRequestType(a);
+      await run();
+      const ours = await generalTypeOf(a.t.workspaceId);
+      await db
+        .update(schema.requestTypeTable)
+        .set(patch)
+        .where(eq(schema.requestTypeTable.id, ours.id));
+      await db
+        .delete(schema.organisationRequestTypeTable)
+        .where(eq(schema.organisationRequestTypeTable.requestTypeId, ours.id));
+      await onboardLaterOrg(a, "skip-later");
+      await run();
+      expect(await assignedTo(ours.id)).toEqual([]);
+      const offers = await db
+        .select()
+        .from(schema.generalRequestTypeOfferTable)
+        .where(eq(schema.generalRequestTypeOfferTable.requestTypeId, ours.id));
+      expect(offers.map((row) => row.organisationId)).toContain("skip-later");
+      const audit = (await db.select().from(schema.auditLogTable)).filter(
+        (row) =>
+          row.action === "instance.settings_changed" &&
+          row.entityId === "skip-later",
+      );
+      expect(audit).toEqual([]);
+    },
+  );
+
+  it("records but does not assign a General type whose latest version is auto-accept", async () => {
+    const a = await seedIntake("skip-auto");
+    await addServiceRequestType(a);
+    await run();
+    const ours = await generalTypeOf(a.t.workspaceId);
+    await db
+      .update(schema.requestTypeVersionTable)
+      .set({ autoAccept: true })
+      .where(eq(schema.requestTypeVersionTable.requestTypeId, ours.id));
+    await db
+      .delete(schema.organisationRequestTypeTable)
+      .where(eq(schema.organisationRequestTypeTable.requestTypeId, ours.id));
+    await onboardLaterOrg(a, "skip-auto-2");
+    await run();
+    expect(await assignedTo(ours.id)).toEqual([]);
+    const offers = await db
+      .select()
+      .from(schema.generalRequestTypeOfferTable)
+      .where(eq(schema.generalRequestTypeOfferTable.requestTypeId, ours.id));
+    expect(offers.map((row) => row.organisationId)).toContain("skip-auto-2");
   });
 
   it("picks the next free key when another workspace holds it, and stays stable", async () => {

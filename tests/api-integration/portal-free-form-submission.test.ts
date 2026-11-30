@@ -7,6 +7,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import { invalidateFeatureFlagCache } from "../../apps/api/src/feature-flag/enforce";
+import { purgeSoftDeletedRows } from "../../apps/api/src/scheduler/soft-delete-purge";
 import { portalRequest } from "./helpers/approval-fixtures";
 import { resetTestDatabase } from "./helpers/database";
 import {
@@ -224,5 +225,35 @@ describe("portal free-form submission project", () => {
     );
     const hidden = (await after.json()) as { cases: Array<{ ref: string }> };
     expect(hidden.cases.map((row) => row.ref)).not.toContain(ref);
+  });
+
+  it("keeps a soft-deleted project past its window while a submission names it", async () => {
+    const s = await seedFreeForm("purge-guard");
+    const project = await extraProject(s.t.workspaceId, s.customer.orgId, [
+      s.customer,
+    ]);
+    const response = await submitFree(
+      s,
+      s.customer,
+      freeBody(s.general.key, { projectKey: project.slug }),
+    );
+    expect(response.status, await response.clone().text()).toBe(200);
+    const day = 24 * 60 * 60 * 1000;
+    await db
+      .update(schema.projectTable)
+      .set({
+        deletedAt: new Date(Date.now() - 31 * day),
+        purgeAfter: new Date(Date.now() - day),
+      })
+      .where(eq(schema.projectTable.id, project.id));
+    const outcome = await purgeSoftDeletedRows();
+    // Not even attempted: the FK would also keep the row, but then `failed` would be 1.
+    expect(outcome.failed).toBe(0);
+    expect(outcome.projectsPurged).toBe(0);
+    const rows = await db
+      .select({ id: schema.projectTable.id })
+      .from(schema.projectTable)
+      .where(eq(schema.projectTable.id, project.id));
+    expect(rows).toHaveLength(1);
   });
 });

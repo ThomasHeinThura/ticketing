@@ -1,6 +1,7 @@
 import {
   and,
   asc,
+  desc,
   eq,
   inArray,
   isNotNull,
@@ -57,7 +58,9 @@ const GENERAL_FORM = {
  * - an existing one is left as it is: no edit, no re-assignment, so an administrator's changes and
  *   an organisation's unassignment survive every boot;
  * - the key is globally unique, so a taken key (another workspace's) picks the next free suffix.
- * Only a new type is assigned, to the organisations with a portal-enabled project in the workspace.
+ * The type is assigned to every organisation with a portal-enabled project in the workspace that
+ * was never offered it (`general_request_type_offer` marks each pair once), so an organisation
+ * onboarded later gets it on the next boot while an unassignment, which keeps its marker, sticks.
  * It is published, customer-visible and never `auto_accept`, so every request lands in triage.
  */
 export async function ensureGeneralRequestTypes(
@@ -85,6 +88,8 @@ export async function ensureGeneralRequestTypes(
         isNull(schema.projectTable.deletedAt),
         isNull(schema.projectTable.archivedAt),
         isNull(schema.organisationTable.deletedAt),
+        eq(schema.organisationTable.isInternal, false),
+        eq(schema.organisationTable.active, true),
       ),
     )
     .orderBy(asc(schema.projectTable.id));
@@ -123,15 +128,16 @@ export async function ensureGeneralRequestTypes(
       .set({ generalRequestTypeSeededAt: new Date() })
       .where(eq(schema.workspaceTable.id, workspaceId));
   for (const workspace of workspaces) {
-    // Seeded once per workspace: an admin who deletes the General type keeps it deleted.
-    if (workspace.seededAt) {
-      result.skipped.push(workspace.id);
-      continue;
-    }
     const base = `general-${workspace.slug}`;
     const own = new RegExp(`^${escapeRegExp(base)}(-[0-9]+)?$`, "u");
+    const organisationIds = [
+      ...(organisationsByWorkspace.get(workspace.id) ?? []),
+    ];
     const existing = await tx
-      .select({ key: schema.requestTypeTable.key })
+      .select({
+        id: schema.requestTypeTable.id,
+        key: schema.requestTypeTable.key,
+      })
       .from(schema.requestTypeTable)
       .where(
         and(
@@ -139,8 +145,26 @@ export async function ensureGeneralRequestTypes(
           like(schema.requestTypeTable.key, `${base}%`),
         ),
       );
-    if (existing.some((row) => own.test(row.key))) {
-      await markSeeded(workspace.id);
+    const ours = existing
+      .filter((row) => own.test(row.key))
+      .sort(
+        (a, b) => a.key.length - b.key.length || a.key.localeCompare(b.key),
+      )[0];
+    if (ours) {
+      // Ours from a past boot: offer it to organisations that never had the chance. A type found
+      // before any seeding (made by hand) only records today's organisations as already decided.
+      await recordOffers(
+        tx,
+        ours.id,
+        organisationIds,
+        workspace.seededAt !== null,
+      );
+      if (!workspace.seededAt) await markSeeded(workspace.id);
+      result.skipped.push(workspace.id);
+      continue;
+    }
+    // Seeded once per workspace: an admin who deletes the General type keeps it deleted.
+    if (workspace.seededAt) {
       result.skipped.push(workspace.id);
       continue;
     }
@@ -207,15 +231,7 @@ export async function ensureGeneralRequestTypes(
       defaultProjectId: null,
       autoAccept: false,
     });
-    const organisationIds = [
-      ...(organisationsByWorkspace.get(workspace.id) ?? []),
-    ];
-    await tx.insert(schema.organisationRequestTypeTable).values(
-      organisationIds.map((organisationId) => ({
-        organisationId,
-        requestTypeId: created.id,
-      })),
-    );
+    await recordOffers(tx, created.id, organisationIds, true);
     await synchronizeRequestTypeGroupOrder(tx, workspace.id);
     await appendIntakeAudit(tx, {
       actorId: null,
@@ -235,6 +251,92 @@ export async function ensureGeneralRequestTypes(
     result.created.push(workspace.id);
   }
   return result;
+}
+
+/** Marks each organisation offered once; with `assign` also gives the not yet offered ones the type. */
+async function recordOffers(
+  tx: DbTransaction,
+  requestTypeId: string,
+  organisationIds: string[],
+  assign: boolean,
+) {
+  if (organisationIds.length === 0) return;
+  const offered = new Set(
+    (
+      await tx
+        .select({ id: schema.generalRequestTypeOfferTable.organisationId })
+        .from(schema.generalRequestTypeOfferTable)
+        .where(
+          eq(schema.generalRequestTypeOfferTable.requestTypeId, requestTypeId),
+        )
+    ).map((row) => row.id),
+  );
+  const fresh = organisationIds.filter((id) => !offered.has(id));
+  if (fresh.length === 0) return;
+  // The admin catalogue rules: published, customer-visible and not auto-accept (whose default
+  // project would have to belong to the organisation). Otherwise the offer is only recorded.
+  const [type] = await tx
+    .select({
+      published: schema.requestTypeTable.published,
+      customerVisible: schema.requestTypeTable.customerVisible,
+    })
+    .from(schema.requestTypeTable)
+    .where(eq(schema.requestTypeTable.id, requestTypeId));
+  const [latest] = await tx
+    .select({ autoAccept: schema.requestTypeVersionTable.autoAccept })
+    .from(schema.requestTypeVersionTable)
+    .where(eq(schema.requestTypeVersionTable.requestTypeId, requestTypeId))
+    .orderBy(desc(schema.requestTypeVersionTable.number))
+    .limit(1);
+  if (
+    assign &&
+    type?.published &&
+    type.customerVisible &&
+    latest?.autoAccept === false
+  ) {
+    const before = await tx
+      .select({
+        organisationId: schema.organisationRequestTypeTable.organisationId,
+        requestTypeId: schema.organisationRequestTypeTable.requestTypeId,
+      })
+      .from(schema.organisationRequestTypeTable)
+      .where(
+        inArray(schema.organisationRequestTypeTable.organisationId, fresh),
+      );
+    const inserted = await tx
+      .insert(schema.organisationRequestTypeTable)
+      .values(
+        fresh.map((organisationId) => ({ organisationId, requestTypeId })),
+      )
+      .onConflictDoNothing()
+      .returning({
+        organisationId: schema.organisationRequestTypeTable.organisationId,
+      });
+    for (const { organisationId } of inserted) {
+      const previous = before
+        .filter((row) => row.organisationId === organisationId)
+        .map((row) => row.requestTypeId)
+        .sort();
+      await appendIntakeAudit(tx, {
+        action: "instance.settings_changed",
+        actorId: null,
+        actorType: "system",
+        workspaceId: null,
+        organisationId,
+        entityType: "organisation",
+        entityId: organisationId,
+        before: { requestTypeIds: previous },
+        after: {
+          changedKeys: ["requestCatalogue"],
+          requestTypeIds: [...previous, requestTypeId].sort(),
+        },
+      });
+    }
+  }
+  await tx
+    .insert(schema.generalRequestTypeOfferTable)
+    .values(fresh.map((organisationId) => ({ organisationId, requestTypeId })))
+    .onConflictDoNothing();
 }
 
 async function nextFreeKey(tx: DbTransaction, base: string) {
