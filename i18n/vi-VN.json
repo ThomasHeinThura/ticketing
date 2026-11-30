@@ -10079,7 +10079,8 @@
 		"purgeConflict": "This organisation is not currently eligible for purge. Review its legal hold and dependencies, then reload.",
 		"unknownDate": "unknown",
 		"restoreOperationUnavailable": "The deletion record is unavailable. Reload the directory.",
-		"selectedCount_one": "{{count}} request type selected"
+		"selectedCount_one": "{{count}} request type selected",
+		"createdByWorkspace": "Created by workspace: {{name}}"
 	},
 	"godModePlugins": {
 		"checkedAt": "Updated {{when}}",

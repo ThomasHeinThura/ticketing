@@ -10419,6 +10419,7 @@
 		"empty": "No customer organisations",
 		"organisations": "Customer organisation",
 		"selectOrganisation": "Choose an organisation",
+		"createdByWorkspace": "Created by workspace: {{name}}",
 		"catalogueDescription": "Choose the request types this organisation can see and submit.",
 		"identity": "Organisation",
 		"conflictTitle": "Catalogue changed",

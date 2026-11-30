@@ -37,20 +37,6 @@ export function actorOf(c: Context): GovernanceActor {
   };
 }
 
-export function isUniqueViolation(
-  error: unknown,
-  constraint?: string,
-): boolean {
-  const e = error as {
-    code?: string;
-    constraint?: string;
-    cause?: { code?: string; constraint?: string };
-  } | null;
-  const code = e?.code ?? e?.cause?.code;
-  const name = e?.constraint ?? e?.cause?.constraint;
-  return code === "23505" && (constraint === undefined || name === constraint);
-}
-
 export class VersionConflictError extends Error {
   constructor(readonly currentVersion: number) {
     super("version_conflict");
