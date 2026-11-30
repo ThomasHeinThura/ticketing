@@ -46,7 +46,7 @@
     "@taskdesk/permissions": "workspace:*",
     "bcryptjs": "^3.0.2",
     "better-auth": "1.7.10",
-    "croner": "^10.0.1",
+    "croner": "^11.0.1",
     "drizzle-kit": "^0.31.10",
     "drizzle-orm": "^0.45.2",
     "hono": "4.13.16",

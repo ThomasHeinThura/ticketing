@@ -54428,6 +54428,24 @@
                               "null"
                             ]
                           },
+                          "createdByWorkspace": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ]
+                          },
                           "catalogue": {
                             "type": "object",
                             "properties": {
@@ -54514,6 +54532,7 @@
                           "purgeAfter",
                           "deletionGeneration",
                           "deletionOperationId",
+                          "createdByWorkspace",
                           "catalogue",
                           "assignedRequestTypes"
                         ],
