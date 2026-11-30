@@ -124,55 +124,63 @@ for (const [name, path] of [
   ["gantt", `${PROJECT_VIEW}/gantt`],
   ["project settings general", `${PROJECT_SETTINGS}/general`],
   ["project settings workflow", `${PROJECT_SETTINGS}/workflow`],
-] as const) {
-  test(`${name} has no serious or critical axe violations @a11y`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 1280, height: 720 });
-    await mountProjectAdminApp(page);
-    await page.goto(path);
-    if (path.includes("/settings/")) {
-      await expect(
-        page.locator('[data-slot="select-trigger"]').first(),
-      ).toBeVisible();
-    } else {
-      // The sortable project list is only mounted for project editors.
-      await expect(
-        page.locator("li[data-taskdesk-sortable]", {
-          hasText: "Performance fixture",
-        }),
-      ).toBeVisible();
-    }
-    if (name === "board") {
-      await expect(page.getByTestId("work-item-board")).toBeVisible();
-      await expect(
-        page.getByText("Seeded work item 1", { exact: true }),
-      ).toBeVisible();
-      await expect(page.getByTestId("work-item-board-error")).toHaveCount(0);
-    }
-    // WCAG 2.5.3: the Select trigger name contains its visible text.
-    if (name === "project settings general")
-      await expect(
-        page.getByRole("combobox", { name: /Project.*Performance fixture/ }),
-      ).toBeVisible();
-    if (name.endsWith("workflow"))
-      await expect(
-        page.locator("ul > li[data-state-id]").first(),
-      ).toBeVisible();
-    if (name === "calendar") {
-      const viewport = page
-        .getByRole("region")
-        .locator('[data-slot="scroll-area-viewport"]');
-      await viewport.focus();
-      await expect(viewport).toBeFocused();
-      await viewport.press("ArrowDown");
-      await expect
-        .poll(() => viewport.evaluate((element) => element.scrollTop))
-        .toBeGreaterThan(0);
-    }
-    expect(await seriousOrCriticalViolations(page)).toEqual([]);
-  });
-}
+] as const)
+  for (const [width, height, colorScheme] of [
+    [1280, 720, "light"],
+    [390, 844, "dark"],
+  ] as const) {
+    // Project settings also run on a phone in dark mode (the 29 Nov audit link-name finding).
+    if (width === 390 && !name.startsWith("project settings")) continue;
+    test(`${name} (${width}px, ${colorScheme}) has no serious or critical axe violations @a11y`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await page.emulateMedia({ colorScheme });
+      await mountProjectAdminApp(page);
+      await page.goto(path);
+      if (path.includes("/settings/")) {
+        await expect(
+          page.locator('[data-slot="select-trigger"]:visible').first(),
+        ).toBeVisible();
+      } else {
+        // The sortable project list is only mounted for project editors.
+        await expect(
+          page.locator("li[data-taskdesk-sortable]", {
+            hasText: "Performance fixture",
+          }),
+        ).toBeVisible();
+      }
+      if (name === "board") {
+        await expect(page.getByTestId("work-item-board")).toBeVisible();
+        await expect(
+          page.getByText("Seeded work item 1", { exact: true }),
+        ).toBeVisible();
+        await expect(page.getByTestId("work-item-board-error")).toHaveCount(0);
+      }
+      // WCAG 2.5.3: the Select trigger name contains its visible text. The project picker sits
+      // in the settings menu, which is closed on a phone.
+      if (name === "project settings general" && width > 390)
+        await expect(
+          page.getByRole("combobox", { name: /Project.*Performance fixture/ }),
+        ).toBeVisible();
+      if (name.endsWith("workflow"))
+        await expect(
+          page.locator("ul > li[data-state-id]").first(),
+        ).toBeVisible();
+      if (name === "calendar") {
+        const viewport = page
+          .getByRole("region")
+          .locator('[data-slot="scroll-area-viewport"]');
+        await viewport.focus();
+        await expect(viewport).toBeFocused();
+        await viewport.press("ArrowDown");
+        await expect
+          .poll(() => viewport.evaluate((element) => element.scrollTop))
+          .toBeGreaterThan(0);
+      }
+      expect(await seriousOrCriticalViolations(page)).toEqual([]);
+    });
+  }
 
 // S3/S3b: the project Overview (both kinds) and its Prerequisites, Team and Documents tabs,
 // on desktop and phone widths, light and dark. The scan waits for real content so it never
