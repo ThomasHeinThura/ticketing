@@ -21,7 +21,10 @@ import {
   type PreparedCustomerInvitation,
   prepareCustomerInvitation,
 } from "../customer-invitation/service";
-import { workspaceWriteAccess } from "../customer-organisation/reach.repository";
+import {
+  workspaceNamesByIds,
+  workspaceWriteAccess,
+} from "../customer-organisation/reach.repository";
 import db, { schema } from "../database";
 import { retireOrganisationExternalGrants } from "../identity/repository";
 import { apiRouter, createRoute, jsonResponse, z } from "../openapi";
@@ -909,6 +912,7 @@ export type OrganisationDirectoryEntry = OrganisationProfile & {
   purgeAfter: string | null;
   deletionGeneration: number;
   deletionOperationId: string | null;
+  createdByWorkspace: { id: string; name: string } | null;
 };
 
 export async function readOrganisationDirectory(
@@ -926,6 +930,7 @@ export async function readOrganisationDirectory(
       purgeAfter: O.purgeAfter,
       deletionGeneration: O.deletionGeneration,
       deletionOperationId: OrganisationDeletion.operationId,
+      createdByWorkspaceId: O.createdByWorkspaceId,
       defaultCustomerVisibility: O.defaultCustomerVisibility,
       maxProjects: Q.maxProjects,
       maxWorkItems: Q.maxWorkItems,
@@ -983,9 +988,27 @@ export async function readOrganisationDirectory(
       purgeAfter: row.purgeAfter?.toISOString() ?? null,
       deletionGeneration: row.deletionGeneration,
       deletionOperationId: row.deletionOperationId,
+      createdByWorkspace: row.createdByWorkspaceId
+        ? { id: row.createdByWorkspaceId, name: "" }
+        : null,
     });
   }
+  const creatorNames = await workspaceNamesByIds(
+    [...grouped.values()].flatMap((organisation) =>
+      organisation.createdByWorkspace
+        ? [organisation.createdByWorkspace.id]
+        : [],
+    ),
+    executor,
+  );
   return [...grouped.values()].map((organisation) => {
+    // A creator workspace that no longer exists shows as no creator.
+    const creator = organisation.createdByWorkspace;
+    const creatorName = creator ? creatorNames.get(creator.id) : undefined;
+    organisation.createdByWorkspace =
+      creator && creatorName !== undefined
+        ? { id: creator.id, name: creatorName }
+        : null;
     organisation.projectDefaults = canonicalDefaults(
       organisation.projectDefaults,
     );

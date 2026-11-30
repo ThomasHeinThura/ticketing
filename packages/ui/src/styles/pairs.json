@@ -2151,7 +2151,7 @@
 					"packages/ui/src/components/select.tsx:SelectItem",
 					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
 					"apps/web/src/components/god-mode/organisation-profile-editor.tsx:OrganisationProfileEditor",
-					"jsx:Card[0]/CardContent[0]/div[0]/div[0]/div[3]/Select[0]/SelectContent[0]/SelectItem[0]",
+					"jsx:Card[0]/CardContent[0]/div[0]/div[0]/div[2]/Select[0]/SelectContent[0]/SelectItem[0]",
 					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
 					"opaque-backdrop:bg-popover"
 				],
@@ -2166,7 +2166,37 @@
 					"packages/ui/src/components/select.tsx:SelectItem",
 					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
 					"apps/web/src/components/god-mode/organisation-profile-editor.tsx:OrganisationProfileEditor",
-					"jsx:Card[0]/CardContent[0]/div[0]/div[0]/div[3]/Select[0]/SelectContent[0]/SelectItem[1]",
+					"jsx:Card[0]/CardContent[0]/div[0]/div[0]/div[2]/Select[0]/SelectContent[0]/SelectItem[1]",
+					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
+					"opaque-backdrop:bg-popover"
+				],
+				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/select.tsx"
+			},
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"packages/ui/src/components/select.tsx:SelectItem",
+					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
+					"apps/web/src/components/god-mode/organisation-profile-editor.tsx:OrganisationProfileEditor",
+					"jsx:Card[0]/CardContent[0]/div[0]/section[0]/div[0]/fieldset[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[0]",
+					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
+					"opaque-backdrop:bg-popover"
+				],
+				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/select.tsx"
+			},
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"packages/ui/src/components/select.tsx:SelectItem",
+					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
+					"apps/web/src/components/god-mode/organisation-profile-editor.tsx:OrganisationProfileEditor",
+					"jsx:Card[0]/CardContent[0]/div[0]/section[0]/div[0]/fieldset[0]/div[1]/Select[0]/SelectContent[0]/SelectItem[0]",
 					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
 					"opaque-backdrop:bg-popover"
 				],
@@ -2182,36 +2212,6 @@
 					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
 					"apps/web/src/components/god-mode/organisation-profile-editor.tsx:OrganisationProfileEditor",
 					"jsx:Card[0]/CardContent[0]/div[0]/section[0]/div[3]/Select[0]/SelectContent[0]/SelectItem[0]",
-					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
-					"opaque-backdrop:bg-popover"
-				],
-				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/select.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
-					"packages/ui/src/components/select.tsx:SelectItem",
-					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/components/god-mode/organisation-profile-editor.tsx:OrganisationProfileEditor",
-					"jsx:Card[0]/CardContent[0]/div[0]/section[1]/div[0]/fieldset[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[0]",
-					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
-					"opaque-backdrop:bg-popover"
-				],
-				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/select.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
-					"packages/ui/src/components/select.tsx:SelectItem",
-					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/components/god-mode/organisation-profile-editor.tsx:OrganisationProfileEditor",
-					"jsx:Card[0]/CardContent[0]/div[0]/section[1]/div[0]/fieldset[0]/div[1]/Select[0]/SelectContent[0]/SelectItem[0]",
 					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
 					"opaque-backdrop:bg-popover"
 				],
@@ -5235,7 +5235,7 @@
 					"packages/ui/src/components/select.tsx:SelectItem",
 					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
 					"apps/web/src/components/god-mode/organisation-profile-editor.tsx:OrganisationProfileEditor",
-					"jsx:Card[0]/CardContent[0]/div[0]/div[0]/div[3]/Select[0]/SelectContent[0]/SelectItem[0]",
+					"jsx:Card[0]/CardContent[0]/div[0]/div[0]/div[2]/Select[0]/SelectContent[0]/SelectItem[0]",
 					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
 					"opaque-backdrop:bg-popover"
 				],
@@ -5250,7 +5250,37 @@
 					"packages/ui/src/components/select.tsx:SelectItem",
 					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
 					"apps/web/src/components/god-mode/organisation-profile-editor.tsx:OrganisationProfileEditor",
-					"jsx:Card[0]/CardContent[0]/div[0]/div[0]/div[3]/Select[0]/SelectContent[0]/SelectItem[1]",
+					"jsx:Card[0]/CardContent[0]/div[0]/div[0]/div[2]/Select[0]/SelectContent[0]/SelectItem[1]",
+					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
+					"opaque-backdrop:bg-popover"
+				],
+				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/select.tsx"
+			},
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"packages/ui/src/components/select.tsx:SelectItem",
+					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
+					"apps/web/src/components/god-mode/organisation-profile-editor.tsx:OrganisationProfileEditor",
+					"jsx:Card[0]/CardContent[0]/div[0]/section[0]/div[0]/fieldset[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[0]",
+					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
+					"opaque-backdrop:bg-popover"
+				],
+				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/select.tsx"
+			},
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"packages/ui/src/components/select.tsx:SelectItem",
+					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
+					"apps/web/src/components/god-mode/organisation-profile-editor.tsx:OrganisationProfileEditor",
+					"jsx:Card[0]/CardContent[0]/div[0]/section[0]/div[0]/fieldset[0]/div[1]/Select[0]/SelectContent[0]/SelectItem[0]",
 					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
 					"opaque-backdrop:bg-popover"
 				],
@@ -5266,36 +5296,6 @@
 					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
 					"apps/web/src/components/god-mode/organisation-profile-editor.tsx:OrganisationProfileEditor",
 					"jsx:Card[0]/CardContent[0]/div[0]/section[0]/div[3]/Select[0]/SelectContent[0]/SelectItem[0]",
-					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
-					"opaque-backdrop:bg-popover"
-				],
-				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/select.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
-					"packages/ui/src/components/select.tsx:SelectItem",
-					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/components/god-mode/organisation-profile-editor.tsx:OrganisationProfileEditor",
-					"jsx:Card[0]/CardContent[0]/div[0]/section[1]/div[0]/fieldset[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[0]",
-					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
-					"opaque-backdrop:bg-popover"
-				],
-				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/select.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
-					"packages/ui/src/components/select.tsx:SelectItem",
-					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/components/god-mode/organisation-profile-editor.tsx:OrganisationProfileEditor",
-					"jsx:Card[0]/CardContent[0]/div[0]/section[1]/div[0]/fieldset[0]/div[1]/Select[0]/SelectContent[0]/SelectItem[0]",
 					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
 					"opaque-backdrop:bg-popover"
 				],
@@ -66371,15 +66371,15 @@
 			"apps/web/src/components/god-mode/notification-provider-editor.tsx::ProviderForm::Card[0]/CardContent[0]/form[0]/p[0]::text-muted-foreground#1",
 			"apps/web/src/components/god-mode/notification-provider-test-result.tsx::TestStatusLine::p[0]/span[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/organisation-customer-visibility-card.tsx::VisibilityForm::Card[0]/CardContent[0]/div[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/components/god-mode/organisation-profile-editor.tsx::OrganisationProfileEditor::Card[0]/CardContent[0]/div[0]/div[0]/div[2]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/god-mode/organisation-profile-editor.tsx::OrganisationProfileEditor::Card[0]/CardContent[0]/div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/god-mode/organisation-profile-editor.tsx::OrganisationProfileEditor::Card[0]/CardContent[0]/div[0]/section[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/god-mode/organisation-profile-editor.tsx::OrganisationProfileEditor::Card[0]/CardContent[0]/div[0]/section[0]/div[0]/p[0]::text-muted-foreground#3",
 			"apps/web/src/components/god-mode/organisation-profile-editor.tsx::OrganisationProfileEditor::Card[0]/CardContent[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/organisation-profile-editor.tsx::OrganisationProfileEditor::Card[0]/CardContent[0]/div[0]/section[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/organisation-profile-editor.tsx::OrganisationProfileEditor::Card[0]/CardContent[0]/div[0]/section[0]/div[0]/p[0]::text-muted-foreground#1",
 			"apps/web/src/components/god-mode/organisation-profile-editor.tsx::OrganisationProfileEditor::Card[0]/CardContent[0]/div[0]/section[0]/div[0]/p[0]::text-muted-foreground#2",
 			"apps/web/src/components/god-mode/organisation-profile-editor.tsx::OrganisationProfileEditor::Card[0]/CardContent[0]/div[0]/section[0]/Label[0]/span[0]/span[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/organisation-profile-editor.tsx::OrganisationProfileEditor::Card[0]/CardContent[0]/div[0]/section[0]/Label[0]/span[0]/span[0]::text-muted-foreground#1",
-			"apps/web/src/components/god-mode/organisation-profile-editor.tsx::OrganisationProfileEditor::Card[0]/CardContent[0]/div[0]/section[1]/div[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/components/god-mode/organisation-profile-editor.tsx::OrganisationProfileEditor::Card[0]/CardContent[0]/div[0]/section[1]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/plugins/plugins-catalog.tsx::PluginsCatalog::div[0]/Card[0]/CardContent[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/plugins/plugins-catalog.tsx::PluginsCatalog::div[0]/Card[0]/CardContent[0]/div[0]/p[0]::text-muted-foreground#1",
 			"apps/web/src/components/god-mode/plugins/plugins-catalog.tsx::PluginsCatalog::div[0]/Card[0]/CardContent[0]/div[0]/p[0]::text-muted-foreground#2",
@@ -66624,6 +66624,7 @@
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/index.tsx::CatalogueEditor::Card[0]/CardContent[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/index.tsx::CatalogueEditor::Card[0]/CardContent[0]/section[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/index.tsx::GodModeOrganisationsRoute::div[0]/Card[0]/CardContent[0]::text-muted-foreground#0",
+			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/index.tsx::GodModeOrganisationsRoute::div[0]/div[0]/Card[0]/CardContent[0]/Button[0]/span[0]/span[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/index.tsx::GodModeOrganisationsRoute::div[0]/div[0]/Card[0]/CardContent[0]/Button[0]/span[0]/span[1]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/users.tsx::InstanceUsersPage::div[0]/Card[0]/CardContent[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/users.tsx::InstanceUsersPage::div[0]/div[0]/Card[0]/CardContent[0]/div[0]/span[0]::text-muted-foreground#0",
@@ -67745,10 +67746,34 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/components/god-mode/organisation-profile-editor.tsx:OrganisationProfileEditor",
-					"jsx:Card[0]/CardContent[0]/div[0]/div[0]/div[2]/p[0]",
+					"jsx:Card[0]/CardContent[0]/div[0]/div[0]/div[0]/p[0]",
 					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
 				],
-				"id": "apps/web/src/components/god-mode/organisation-profile-editor.tsx::OrganisationProfileEditor::Card[0]/CardContent[0]/div[0]/div[0]/div[2]/p[0]::text-muted-foreground#0",
+				"id": "apps/web/src/components/god-mode/organisation-profile-editor.tsx::OrganisationProfileEditor::Card[0]/CardContent[0]/div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/god-mode/organisation-profile-editor.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/organisation-profile-editor.tsx:OrganisationProfileEditor",
+					"jsx:Card[0]/CardContent[0]/div[0]/section[0]/p[0]",
+					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
+				],
+				"id": "apps/web/src/components/god-mode/organisation-profile-editor.tsx::OrganisationProfileEditor::Card[0]/CardContent[0]/div[0]/section[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/god-mode/organisation-profile-editor.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/organisation-profile-editor.tsx:OrganisationProfileEditor",
+					"jsx:Card[0]/CardContent[0]/div[0]/section[0]/div[0]/p[0]",
+					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
+				],
+				"id": "apps/web/src/components/god-mode/organisation-profile-editor.tsx::OrganisationProfileEditor::Card[0]/CardContent[0]/div[0]/section[0]/div[0]/p[0]::text-muted-foreground#3",
 				"surfaceContext": "imported-opaque-wrapper",
 				"usage": "apps/web/src/components/god-mode/organisation-profile-editor.tsx"
 			},
@@ -67821,30 +67846,6 @@
 					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
 				],
 				"id": "apps/web/src/components/god-mode/organisation-profile-editor.tsx::OrganisationProfileEditor::Card[0]/CardContent[0]/div[0]/section[0]/Label[0]/span[0]/span[0]::text-muted-foreground#1",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/god-mode/organisation-profile-editor.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/god-mode/organisation-profile-editor.tsx:OrganisationProfileEditor",
-					"jsx:Card[0]/CardContent[0]/div[0]/section[1]/div[0]/p[0]",
-					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
-				],
-				"id": "apps/web/src/components/god-mode/organisation-profile-editor.tsx::OrganisationProfileEditor::Card[0]/CardContent[0]/div[0]/section[1]/div[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/god-mode/organisation-profile-editor.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/god-mode/organisation-profile-editor.tsx:OrganisationProfileEditor",
-					"jsx:Card[0]/CardContent[0]/div[0]/section[1]/p[0]",
-					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
-				],
-				"id": "apps/web/src/components/god-mode/organisation-profile-editor.tsx::OrganisationProfileEditor::Card[0]/CardContent[0]/div[0]/section[1]/p[0]::text-muted-foreground#0",
 				"surfaceContext": "imported-opaque-wrapper",
 				"usage": "apps/web/src/components/god-mode/organisation-profile-editor.tsx"
 			},
@@ -71047,6 +71048,18 @@
 					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
 				],
 				"id": "apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/index.tsx::GodModeOrganisationsRoute::div[0]/Card[0]/CardContent[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/index.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/index.tsx:GodModeOrganisationsRoute",
+					"jsx:div[0]/div[0]/Card[0]/CardContent[0]/Button[0]/span[0]/span[0]",
+					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
+				],
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/index.tsx::GodModeOrganisationsRoute::div[0]/div[0]/Card[0]/CardContent[0]/Button[0]/span[0]/span[0]::text-muted-foreground#0",
 				"surfaceContext": "imported-opaque-wrapper",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/index.tsx"
 			},
@@ -72519,15 +72532,15 @@
 			"apps/web/src/components/god-mode/notification-provider-editor.tsx::ProviderForm::Card[0]/CardContent[0]/form[0]/p[0]::text-muted-foreground#1",
 			"apps/web/src/components/god-mode/notification-provider-test-result.tsx::TestStatusLine::p[0]/span[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/organisation-customer-visibility-card.tsx::VisibilityForm::Card[0]/CardContent[0]/div[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/components/god-mode/organisation-profile-editor.tsx::OrganisationProfileEditor::Card[0]/CardContent[0]/div[0]/div[0]/div[2]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/god-mode/organisation-profile-editor.tsx::OrganisationProfileEditor::Card[0]/CardContent[0]/div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/god-mode/organisation-profile-editor.tsx::OrganisationProfileEditor::Card[0]/CardContent[0]/div[0]/section[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/god-mode/organisation-profile-editor.tsx::OrganisationProfileEditor::Card[0]/CardContent[0]/div[0]/section[0]/div[0]/p[0]::text-muted-foreground#3",
 			"apps/web/src/components/god-mode/organisation-profile-editor.tsx::OrganisationProfileEditor::Card[0]/CardContent[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/organisation-profile-editor.tsx::OrganisationProfileEditor::Card[0]/CardContent[0]/div[0]/section[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/organisation-profile-editor.tsx::OrganisationProfileEditor::Card[0]/CardContent[0]/div[0]/section[0]/div[0]/p[0]::text-muted-foreground#1",
 			"apps/web/src/components/god-mode/organisation-profile-editor.tsx::OrganisationProfileEditor::Card[0]/CardContent[0]/div[0]/section[0]/div[0]/p[0]::text-muted-foreground#2",
 			"apps/web/src/components/god-mode/organisation-profile-editor.tsx::OrganisationProfileEditor::Card[0]/CardContent[0]/div[0]/section[0]/Label[0]/span[0]/span[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/organisation-profile-editor.tsx::OrganisationProfileEditor::Card[0]/CardContent[0]/div[0]/section[0]/Label[0]/span[0]/span[0]::text-muted-foreground#1",
-			"apps/web/src/components/god-mode/organisation-profile-editor.tsx::OrganisationProfileEditor::Card[0]/CardContent[0]/div[0]/section[1]/div[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/components/god-mode/organisation-profile-editor.tsx::OrganisationProfileEditor::Card[0]/CardContent[0]/div[0]/section[1]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/plugins/plugins-catalog.tsx::PluginsCatalog::div[0]/Card[0]/CardContent[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/plugins/plugins-catalog.tsx::PluginsCatalog::div[0]/Card[0]/CardContent[0]/div[0]/p[0]::text-muted-foreground#1",
 			"apps/web/src/components/god-mode/plugins/plugins-catalog.tsx::PluginsCatalog::div[0]/Card[0]/CardContent[0]/div[0]/p[0]::text-muted-foreground#2",
@@ -72772,6 +72785,7 @@
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/index.tsx::CatalogueEditor::Card[0]/CardContent[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/index.tsx::CatalogueEditor::Card[0]/CardContent[0]/section[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/index.tsx::GodModeOrganisationsRoute::div[0]/Card[0]/CardContent[0]::text-muted-foreground#0",
+			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/index.tsx::GodModeOrganisationsRoute::div[0]/div[0]/Card[0]/CardContent[0]/Button[0]/span[0]/span[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/index.tsx::GodModeOrganisationsRoute::div[0]/div[0]/Card[0]/CardContent[0]/Button[0]/span[0]/span[1]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/users.tsx::InstanceUsersPage::div[0]/Card[0]/CardContent[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/users.tsx::InstanceUsersPage::div[0]/div[0]/Card[0]/CardContent[0]/div[0]/span[0]::text-muted-foreground#0",
@@ -73893,10 +73907,34 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/components/god-mode/organisation-profile-editor.tsx:OrganisationProfileEditor",
-					"jsx:Card[0]/CardContent[0]/div[0]/div[0]/div[2]/p[0]",
+					"jsx:Card[0]/CardContent[0]/div[0]/div[0]/div[0]/p[0]",
 					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
 				],
-				"id": "apps/web/src/components/god-mode/organisation-profile-editor.tsx::OrganisationProfileEditor::Card[0]/CardContent[0]/div[0]/div[0]/div[2]/p[0]::text-muted-foreground#0",
+				"id": "apps/web/src/components/god-mode/organisation-profile-editor.tsx::OrganisationProfileEditor::Card[0]/CardContent[0]/div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/god-mode/organisation-profile-editor.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/organisation-profile-editor.tsx:OrganisationProfileEditor",
+					"jsx:Card[0]/CardContent[0]/div[0]/section[0]/p[0]",
+					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
+				],
+				"id": "apps/web/src/components/god-mode/organisation-profile-editor.tsx::OrganisationProfileEditor::Card[0]/CardContent[0]/div[0]/section[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/god-mode/organisation-profile-editor.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/organisation-profile-editor.tsx:OrganisationProfileEditor",
+					"jsx:Card[0]/CardContent[0]/div[0]/section[0]/div[0]/p[0]",
+					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
+				],
+				"id": "apps/web/src/components/god-mode/organisation-profile-editor.tsx::OrganisationProfileEditor::Card[0]/CardContent[0]/div[0]/section[0]/div[0]/p[0]::text-muted-foreground#3",
 				"surfaceContext": "imported-opaque-wrapper",
 				"usage": "apps/web/src/components/god-mode/organisation-profile-editor.tsx"
 			},
@@ -73969,30 +74007,6 @@
 					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
 				],
 				"id": "apps/web/src/components/god-mode/organisation-profile-editor.tsx::OrganisationProfileEditor::Card[0]/CardContent[0]/div[0]/section[0]/Label[0]/span[0]/span[0]::text-muted-foreground#1",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/god-mode/organisation-profile-editor.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/god-mode/organisation-profile-editor.tsx:OrganisationProfileEditor",
-					"jsx:Card[0]/CardContent[0]/div[0]/section[1]/div[0]/p[0]",
-					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
-				],
-				"id": "apps/web/src/components/god-mode/organisation-profile-editor.tsx::OrganisationProfileEditor::Card[0]/CardContent[0]/div[0]/section[1]/div[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/god-mode/organisation-profile-editor.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/god-mode/organisation-profile-editor.tsx:OrganisationProfileEditor",
-					"jsx:Card[0]/CardContent[0]/div[0]/section[1]/p[0]",
-					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
-				],
-				"id": "apps/web/src/components/god-mode/organisation-profile-editor.tsx::OrganisationProfileEditor::Card[0]/CardContent[0]/div[0]/section[1]/p[0]::text-muted-foreground#0",
 				"surfaceContext": "imported-opaque-wrapper",
 				"usage": "apps/web/src/components/god-mode/organisation-profile-editor.tsx"
 			},
@@ -77195,6 +77209,18 @@
 					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
 				],
 				"id": "apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/index.tsx::GodModeOrganisationsRoute::div[0]/Card[0]/CardContent[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/index.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/index.tsx:GodModeOrganisationsRoute",
+					"jsx:div[0]/div[0]/Card[0]/CardContent[0]/Button[0]/span[0]/span[0]",
+					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
+				],
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/index.tsx::GodModeOrganisationsRoute::div[0]/div[0]/Card[0]/CardContent[0]/Button[0]/span[0]/span[0]::text-muted-foreground#0",
 				"surfaceContext": "imported-opaque-wrapper",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/index.tsx"
 			},

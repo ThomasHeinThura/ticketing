@@ -40,6 +40,7 @@ type CapabilityMap = Record<keyof typeof EMPTY_CAPABILITIES, boolean> & {
   manageRequestTypes?: boolean;
   manageRoles?: boolean;
   manageWebhooks?: boolean;
+  manageOrganisations?: boolean;
   manageApiKeys?: boolean;
   manageCustomFields?: boolean;
   manageLabels?: boolean;
@@ -223,6 +224,7 @@ export function useWorkspacePermission(
       canManageRequestTypes: () => can.manageRequestTypes === true,
       canManageRoles: () => can.manageRoles === true,
       canManageWebhooks: () => can.manageWebhooks === true,
+      canManageOrganisations: () => can.manageOrganisations === true,
       canManageApiKeys: () => can.manageApiKeys === true,
       canManageCustomFields: () => can.manageCustomFields === true,
       canManageRates: () => can.manageRates === true,

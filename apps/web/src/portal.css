@@ -55,6 +55,7 @@
 @source not "./components/settings/create-service-key-dialog.tsx";
 @source not "./components/settings/custom-fields";
 @source not "./components/settings/customer-invitations";
+@source not "./components/settings/customer-organisations";
 @source not "./components/settings/feature-flags-panel.tsx";
 @source not "./components/settings/instance-settings-frame.tsx";
 @source not "./components/settings/label-catalogue.tsx";
