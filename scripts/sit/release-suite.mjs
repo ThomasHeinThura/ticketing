@@ -45,10 +45,15 @@ const notRun = [];
 const journeys = readdirSync(journeyDir)
   .filter((name) => /^release-.+\.config\.ts$/.test(name))
   .filter((name) => {
-    // Import apply needs instance:admin; without that account it is reported, never passed.
-    if (name !== "release-import-apply.config.ts" || hasInstanceAdmin)
-      return true;
-    notRun.push("journey release-import-apply (no instance-admin account)");
+    // These journeys need instance:admin; without that account they are reported, never passed.
+    const needsAdmin = [
+      "release-import-apply.config.ts",
+      "release-customer-organisations.config.ts",
+    ];
+    if (!needsAdmin.includes(name) || hasInstanceAdmin) return true;
+    notRun.push(
+      `journey ${name.replace(/\.config\.ts$/, "")} (no instance-admin account)`,
+    );
     return false;
   })
   .sort();

@@ -37,6 +37,7 @@ import { authClient } from "@/lib/auth-client";
 import { cn } from "@/lib/cn";
 import generateProjectSlug from "@/lib/generate-project-id";
 import { useAgentTranslation } from "@/lib/i18n/agent-translation";
+import { routes } from "@/lib/routes";
 import { toast } from "@/lib/toast";
 import {
   DEFAULT_PROJECT_KIND_VALUES,
@@ -95,7 +96,8 @@ function CreateProjectModal({
   const { data: workspace } = useActiveWorkspace();
   // The list route and the binding need the strict project:create capability; callers
   // without it (e.g. members) create internal projects and never see the selector.
-  const { canBindProjectOrganisation } = useWorkspacePermission();
+  const { canBindProjectOrganisation, canManageOrganisations } =
+    useWorkspacePermission();
   const canBindOrganisation = canBindProjectOrganisation();
   const organisations = useCustomerOrganisations(
     { workspaceId: workspace?.id ?? "" },
@@ -404,7 +406,30 @@ function CreateProjectModal({
                   >
                     {session?.user?.role === "admin"
                       ? t("common:modals.createProject.organisationEmpty")
-                      : t("common:modals.createProject.organisationLinkHint")}
+                      : canManageOrganisations()
+                        ? t(
+                            "common:modals.createProject.organisationCreateHint",
+                          )
+                        : t("common:modals.createProject.organisationLinkHint")}
+                    {session?.user?.role !== "admin" &&
+                    canManageOrganisations() ? (
+                      <Button
+                        className="ms-1 h-auto p-0 text-xs"
+                        data-testid="project-organisation-manage"
+                        type="button"
+                        variant="link"
+                        onClick={() => {
+                          handleClose();
+                          void navigate({
+                            to: routes.customerOrganisations.path,
+                          });
+                        }}
+                      >
+                        {t(
+                          "common:modals.createProject.organisationManageLink",
+                        )}
+                      </Button>
+                    ) : null}
                   </p>
                 ) : (
                   <>

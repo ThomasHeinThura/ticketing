@@ -18,6 +18,7 @@ import { normaliseTraceId } from "../permissions/shadow-middleware";
 import { requireSessionOnly } from "../utils/require-session-only";
 import { requireWorkspaceCapability } from "../utils/require-workspace-capability";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
+import { readOrganisationManagerSettings } from "./settings.repository";
 import {
   readOrganisationManagementFacts,
   readReachedOrganisationProfiles,
@@ -119,6 +120,8 @@ const managedOrganisationSchema = z
   .strict();
 const managedListSchema = z.object({
   organisations: z.array(managedOrganisationSchema),
+  /** The instance switch, so the page offers Create only while the server would accept it. */
+  createEnabled: z.boolean(),
 });
 
 const tag = "Customer organisations";
@@ -250,8 +253,10 @@ const customerOrganisation = apiRouter<Vars>()
       workspaceId,
       profiles.map((profile) => profile.id),
     );
+    const settings = await readOrganisationManagerSettings(db);
     return c.json(
       {
+        createEnabled: settings.mayCreate,
         organisations: profiles.map((profile) => {
           const fact = facts.get(profile.id);
           const createdByWorkspace = fact?.createdByWorkspace ?? false;
