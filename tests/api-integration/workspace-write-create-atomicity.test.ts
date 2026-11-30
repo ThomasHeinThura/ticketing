@@ -78,6 +78,8 @@ async function snapshotAllTableCounts(): Promise<Record<string, number>> {
     FROM information_schema.tables
     WHERE table_schema = 'public'
       AND table_type = 'BASE TABLE'
+      -- Rate-limit counters (#1323) are charged outside the request transaction on purpose.
+      AND table_name <> 'request_rate_limit_counter'
     ORDER BY table_name
   `);
 
