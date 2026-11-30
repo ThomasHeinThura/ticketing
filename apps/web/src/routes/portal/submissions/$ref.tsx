@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, Link, useLocation } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   Alert,
   AlertDescription,
@@ -51,6 +51,10 @@ import {
   PortalReplyForm,
 } from "@/components/portal/requests/portal-reply-form";
 import { getPortalSubmissionDetail } from "@/components/portal/requests/portal-submission-fetch";
+import {
+  type RailFact,
+  RequestConversation,
+} from "@/components/portal/requests/request-conversation";
 import {
   completePortalSubmissionAttachment,
   downloadPortalSubmissionAttachment,
@@ -113,7 +117,6 @@ function PortalSubmissionContent() {
   const locale = i18n?.resolvedLanguage || i18n?.language || undefined;
   const { portalUserId } = Route.useRouteContext();
   const { ref } = Route.useParams();
-  const location = useLocation();
   const queryClient = useQueryClient();
   const [previewAttachment, setPreviewAttachment] =
     useState<PdfPreviewAttachment>();
@@ -291,17 +294,6 @@ function PortalSubmissionContent() {
       }
     | undefined;
   const state = record?.submission?.state;
-  useEffect(() => {
-    const rawHash = location.hash || window.location.hash;
-    const hash = rawHash.startsWith("#") ? rawHash : `#${rawHash}`;
-    const match = /^#comment-([A-Za-z0-9_-]{1,128})$/u.exec(hash);
-    if (!match || !record?.messages?.some((message) => message.id === match[1]))
-      return;
-    const target = document.getElementById(`comment-${match[1]}`);
-    if (!target) return;
-    target.scrollIntoView?.({ block: "center" });
-    target.focus({ preventScroll: true });
-  }, [location.hash, record?.messages]);
   // CP-16: a colleague who can view the request cannot act on it.
   const requester = record?.isRequester !== false;
   const canWithdraw = requester && record?.canWithdraw === true;
@@ -372,6 +364,81 @@ function PortalSubmissionContent() {
     const author = messageAuthor(message);
     return "name" in author ? author.name : t(`portal:${author.key}`);
   };
+  const submissionRail: RailFact[] = [
+    {
+      key: "requester",
+      label: t("portal:cases.columns.requester"),
+      value: record?.createdBy?.isYou
+        ? t("portal:request.author.you")
+        : (record?.createdBy?.name ?? t("portal:request.author.colleague")),
+    },
+    ...(record?.raisedBySupport
+      ? [
+          {
+            key: "raisedBy",
+            label: t("portal:cases.raisedBy"),
+            value: t("portal:cases.supportTeam"),
+          },
+        ]
+      : []),
+    {
+      key: "status",
+      label: t("portal:cases.columns.status"),
+      value: (
+        <span className="flex flex-col items-start gap-1.5">
+          {caseStatus ? (
+            <PortalCaseStatus status={caseStatus} />
+          ) : statusKey ? (
+            <Badge variant="outline">
+              {t(`portal:${statusKey}`, { defaultValue: state })}
+            </Badge>
+          ) : null}
+          {sla ? <PortalSlaStatus sla={sla} /> : null}
+        </span>
+      ),
+    },
+    // The team's severity exists once it accepts the request; before that the customer's own
+    // answer (if the form asks) is under "Your answers".
+    ...(record?.workItem
+      ? [
+          {
+            key: "severity",
+            label: t("portal:cases.columns.severity"),
+            value: <PortalCaseSeverity priority={severity} />,
+          },
+        ]
+      : []),
+    ...(record?.submission?.createdAt
+      ? [
+          {
+            key: "created",
+            label: t("portal:cases.columns.created"),
+            value: (
+              <time
+                className="tabular-nums"
+                dateTime={record.submission.createdAt}
+              >
+                {formatPortalDateTime(record.submission.createdAt, locale)}
+              </time>
+            ),
+          },
+        ]
+      : []),
+    ...(record?.customFields ?? []).map((field) => ({
+      key: `field-${field.key}`,
+      label: field.label,
+      value:
+        field.value === true
+          ? t("workItems:customFieldValue.yes", { defaultValue: "Yes" })
+          : field.value === false
+            ? t("workItems:customFieldValue.no", { defaultValue: "No" })
+            : Array.isArray(field.value)
+              ? field.value.join(", ")
+              : typeof field.value === "object" && field.value !== null
+                ? Object.values(field.value).join(" ")
+                : String(field.value ?? ""),
+    })),
+  ];
   const notFound = page.error instanceof HttpError && page.error.status === 404;
   const replyOpen =
     requester && (state === "clarifying" || state === "accepted");
@@ -389,7 +456,7 @@ function PortalSubmissionContent() {
     setSentReplyId(null);
   }, [sentReplyId, replyOpen, t]);
   return (
-    <PageContainer scroll={false} gutter="responsive" width="4xl">
+    <PageContainer scroll={false} gutter="responsive" width="5xl">
       <p role="status" className="sr-only">
         {pageAnnouncement}
       </p>
@@ -447,57 +514,6 @@ function PortalSubmissionContent() {
         </div>
       ) : (
         <>
-          <header className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-start sm:justify-between">
-            <div className="flex min-w-0 flex-col gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1
-                  ref={headingRef}
-                  tabIndex={-1}
-                  className="break-words rounded-md font-semibold text-2xl focus-visible:outline-2 focus-visible:outline-ring"
-                >
-                  {title}
-                </h1>
-                <Badge variant="outline" className="font-mono">
-                  {ref}
-                </Badge>
-              </div>
-              {record.requestType?.name && record.requestType.name !== title ? (
-                <p className="text-muted-foreground text-sm">
-                  {record.requestType.name}
-                </p>
-              ) : null}
-            </div>
-            {canRaisePriority || canReopen || canWithdraw ? (
-              <div className="flex flex-wrap items-center gap-2">
-                {canRaisePriority ? (
-                  <PortalRaisePriority
-                    current={record.workItem?.priority ?? null}
-                    escalate={actions.escalate}
-                  />
-                ) : null}
-                {canReopen ? (
-                  <PortalReopenButton reopen={actions.reopen} />
-                ) : null}
-                {canWithdraw ? (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      // The page instance is reused across requests: a withdrawal on an earlier
-                      // request must not send focus to the heading when this dialog is cancelled.
-                      withdrawnRef.current = false;
-                      setWithdrawConfirmOpen(true);
-                    }}
-                    disabled={withdraw.isPending}
-                  >
-                    {t("portal:intake.withdraw", {
-                      defaultValue: "Withdraw request",
-                    })}
-                  </Button>
-                ) : null}
-              </div>
-            ) : null}
-          </header>
           <AlertDialog
             open={withdrawConfirmOpen}
             onOpenChange={(open) => {
@@ -564,461 +580,374 @@ function PortalSubmissionContent() {
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
-          {withdraw.isError ? (
-            <Alert variant="error">
-              <AlertDescription>
-                {t("portal:intake.pageError", {
-                  defaultValue: "This request could not be loaded or updated.",
-                })}
-              </AlertDescription>
-            </Alert>
-          ) : null}
-          {requester ? null : (
-            <Alert variant="info">
-              <AlertDescription>
-                {t("portal:request.readOnly")}
-              </AlertDescription>
-            </Alert>
-          )}
-          <PortalActionAlert error={actions.escalate.error} />
-          <PortalActionAlert error={actions.reopen.error} />
-          <Card aria-label={t("portal:request.details")}>
-            <CardHeader>
-              <CardTitle render={(props) => <h2 {...props} />}>
-                {t("portal:request.details")}
-              </CardTitle>
-            </CardHeader>
-            <CardPanel>
-              <div className="flex flex-col gap-4">
-                <dl className="grid gap-4 sm:grid-cols-2">
-                  <div className="flex flex-col gap-1">
-                    <dt>
-                      <CardDescription>
-                        {t("portal:cases.columns.requester")}
-                      </CardDescription>
-                    </dt>
-                    <dd className="text-sm">
-                      {record.createdBy?.isYou
-                        ? t("portal:request.author.you")
-                        : (record.createdBy?.name ??
-                          t("portal:request.author.colleague"))}
-                    </dd>
-                  </div>
-                  {record.raisedBySupport ? (
-                    <div className="flex flex-col gap-1">
-                      <dt>
-                        <CardDescription>
-                          {t("portal:cases.raisedBy")}
-                        </CardDescription>
-                      </dt>
-                      <dd className="text-sm">
-                        {t("portal:cases.supportTeam")}
-                      </dd>
-                    </div>
-                  ) : null}
-                  <div className="flex flex-col gap-1">
-                    <dt>
-                      <CardDescription>
-                        {t("portal:cases.columns.status")}
-                      </CardDescription>
-                    </dt>
-                    <dd className="flex flex-col items-start gap-1.5">
-                      {caseStatus ? (
-                        <PortalCaseStatus status={caseStatus} />
-                      ) : statusKey ? (
-                        <Badge variant="outline">
-                          {t(`portal:${statusKey}`, { defaultValue: state })}
-                        </Badge>
-                      ) : null}
-                      {sla ? <PortalSlaStatus sla={sla} /> : null}
-                    </dd>
-                  </div>
-                  {/* The team's severity exists once it accepts the request; before that the
-                      customer's own answer (if the form asks) is under "Your answers". */}
-                  {record.workItem ? (
-                    <div className="flex flex-col gap-1">
-                      <dt>
-                        <CardDescription>
-                          {t("portal:cases.columns.severity")}
-                        </CardDescription>
-                      </dt>
-                      <dd>
-                        <PortalCaseSeverity priority={severity} />
-                      </dd>
-                    </div>
-                  ) : null}
-                  {record.submission?.createdAt ? (
-                    <div className="flex flex-col gap-1">
-                      <dt>
-                        <CardDescription>
-                          {t("portal:cases.columns.created")}
-                        </CardDescription>
-                      </dt>
-                      <dd className="text-sm tabular-nums">
-                        <time dateTime={record.submission.createdAt}>
-                          {formatPortalDateTime(
-                            record.submission.createdAt,
-                            locale,
-                          )}
-                        </time>
-                      </dd>
-                    </div>
-                  ) : null}
-                  {(record.customFields ?? []).map((field) => (
-                    <div className="flex flex-col gap-1" key={field.key}>
-                      <dt>
-                        <CardDescription>{field.label}</CardDescription>
-                      </dt>
-                      <dd className="break-words text-sm">
-                        {field.value === true
-                          ? t("workItems:customFieldValue.yes", {
-                              defaultValue: "Yes",
-                            })
-                          : field.value === false
-                            ? t("workItems:customFieldValue.no", {
-                                defaultValue: "No",
-                              })
-                            : Array.isArray(field.value)
-                              ? field.value.join(", ")
-                              : typeof field.value === "object" &&
-                                  field.value !== null
-                                ? Object.values(field.value).join(" ")
-                                : String(field.value ?? "")}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
+          <RequestConversation
+            header={{
+              title,
+              ref,
+              subtitle:
+                record.requestType?.name && record.requestType.name !== title
+                  ? record.requestType.name
+                  : null,
+              headingRef,
+            }}
+            actions={
+              <>
+                {canRaisePriority ? (
+                  <PortalRaisePriority
+                    current={record.workItem?.priority ?? null}
+                    escalate={actions.escalate}
+                  />
+                ) : null}
+                {canReopen ? (
+                  <PortalReopenButton reopen={actions.reopen} />
+                ) : null}
+                {canWithdraw ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      // The page instance is reused across requests: a withdrawal on an earlier
+                      // request must not send focus to the heading when this dialog is cancelled.
+                      withdrawnRef.current = false;
+                      setWithdrawConfirmOpen(true);
+                    }}
+                    disabled={withdraw.isPending}
+                  >
+                    {t("portal:intake.withdraw", {
+                      defaultValue: "Withdraw request",
+                    })}
+                  </Button>
+                ) : null}
+              </>
+            }
+            notices={
+              <>
+                {withdraw.isError ? (
+                  <Alert variant="error">
+                    <AlertDescription>
+                      {t("portal:intake.pageError", {
+                        defaultValue:
+                          "This request could not be loaded or updated.",
+                      })}
+                    </AlertDescription>
+                  </Alert>
+                ) : null}
+                {requester ? null : (
+                  <Alert variant="info">
+                    <AlertDescription>
+                      {t("portal:request.readOnly")}
+                    </AlertDescription>
+                  </Alert>
+                )}
+                <PortalActionAlert error={actions.escalate.error} />
+                <PortalActionAlert error={actions.reopen.error} />
+              </>
+            }
+            description={
+              <>
                 {record.workItem?.description ? (
                   <p className="whitespace-pre-wrap break-words text-sm">
                     {record.workItem.description}
                   </p>
                 ) : null}
-              </div>
-            </CardPanel>
-          </Card>
-          {state === "accepted" && record.workItem ? null : (
-            <Card>
-              <CardHeader>
-                <CardTitle render={(props) => <h2 {...props} />}>
-                  {t("portal:intake.answers", { defaultValue: "Your answers" })}
-                </CardTitle>
-              </CardHeader>
-              <CardPanel>
-                <dl className="grid gap-4 sm:grid-cols-2">
-                  {answers.map((answer) => (
-                    <div className="flex flex-col gap-1" key={answer.key}>
-                      <dt>
-                        <CardDescription>{answer.label}</CardDescription>
-                      </dt>
-                      <dd className="whitespace-pre-wrap break-words text-sm">
-                        {answer.value}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              </CardPanel>
-            </Card>
-          )}
-          {state === "declined" && (
-            <Alert variant="warning">
-              <AlertDescription>
-                {
-                  record.messages
-                    ?.filter((message) => message.actorType === "triager")
-                    .at(-1)?.body
-                }
-              </AlertDescription>
-            </Alert>
-          )}
-          {requester && record.canRate === true ? (
-            <PortalSatisfaction
-              key={record.satisfaction?.rating ?? "new"}
-              rate={actions.rate}
-              existing={record.satisfaction ?? null}
-            />
-          ) : null}
-          <section
-            className="flex flex-col gap-3"
-            aria-labelledby="submission-thread"
-          >
-            <h2 id="submission-thread" className="font-medium">
-              {t("portal:intake.conversation", {
-                defaultValue: "Conversation",
-              })}
-            </h2>
-            {record.messages?.length ? (
-              <ol className="flex flex-col gap-3">
-                {record.messages.map((message) => (
-                  <li
-                    key={message.id}
-                    id={`comment-${message.id}`}
-                    tabIndex={-1}
-                    className="scroll-m-4 rounded-md focus-visible:outline-2 focus-visible:outline-ring"
-                  >
-                    <Card>
-                      <CardHeader>
-                        <CardDescription>
-                          {authorLabel(message)} ·{" "}
-                          <time dateTime={message.createdAt}>
-                            {formatPortalDateTime(message.createdAt, locale)}
-                          </time>
-                        </CardDescription>
-                      </CardHeader>
-                      <CardPanel>
-                        <p className="whitespace-pre-wrap break-words">
-                          {message.reasonCode
-                            ? t(
-                                `portal:intake.systemReasons.${message.reasonCode}`,
-                                {
-                                  ...message.reasonParams,
-                                  defaultValue: message.body,
-                                },
-                              )
-                            : message.body}
-                        </p>
-                      </CardPanel>
-                    </Card>
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <Empty>
-                <EmptyHeader>
-                  <EmptyDescription>
-                    {t("portal:request.conversationEmpty", {
-                      defaultValue: "No messages yet",
-                    })}
-                  </EmptyDescription>
-                </EmptyHeader>
-              </Empty>
-            )}
-          </section>
-          {canViewAttachments || canUpload ? (
-            <section
-              className="flex flex-col gap-3"
-              aria-labelledby="submission-files"
-            >
-              <h2 id="submission-files" className="font-medium">
-                {t("portal:intake.attachments", {
-                  defaultValue: "Attachments",
-                })}
-              </h2>
-              {attachments.isLoading && (
-                <p role="status" className="text-muted-foreground text-sm">
-                  {t("common:empty.loading", { defaultValue: "Loading…" })}
-                </p>
-              )}
-              {attachments.isError && (
-                <Alert variant="error">
-                  <AlertDescription>
-                    {t("portal:intake.attachmentListError", {
-                      defaultValue: "Could not load attachments.",
-                    })}
-                  </AlertDescription>
-                  <Button
-                    variant="outline"
-                    onClick={() => void attachments.refetch()}
-                  >
-                    {t("common:actions.retry", { defaultValue: "Retry" })}
-                  </Button>
-                </Alert>
-              )}
-              {download.isError && (
-                <Alert variant="error">
-                  <AlertDescription>
-                    {t("portal:intake.downloadError", {
-                      defaultValue:
-                        "The file could not be downloaded. Try again.",
-                    })}
-                  </AlertDescription>
-                </Alert>
-              )}
-              {finishUpload.isError && (
-                <Alert variant="error">
-                  <AlertDescription>
-                    {t("portal:intake.completeUploadError", {
-                      defaultValue: "Could not finish this upload.",
-                    })}
-                  </AlertDescription>
-                  {finishUpload.variables && (
-                    <Button
-                      variant="outline"
-                      onClick={() =>
-                        finishUpload.mutate(finishUpload.variables)
+                {state === "accepted" && record.workItem ? null : (
+                  <Card>
+                    <CardHeader>
+                      <CardTitle render={(props) => <h2 {...props} />}>
+                        {t("portal:intake.answers", {
+                          defaultValue: "Your answers",
+                        })}
+                      </CardTitle>
+                    </CardHeader>
+                    <CardPanel>
+                      <dl className="grid gap-4 sm:grid-cols-2">
+                        {answers.map((answer) => (
+                          <div className="flex flex-col gap-1" key={answer.key}>
+                            <dt>
+                              <CardDescription>{answer.label}</CardDescription>
+                            </dt>
+                            <dd className="whitespace-pre-wrap break-words text-sm">
+                              {answer.value}
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </CardPanel>
+                  </Card>
+                )}
+                {state === "declined" && (
+                  <Alert variant="warning">
+                    <AlertDescription>
+                      {
+                        record.messages
+                          ?.filter((message) => message.actorType === "triager")
+                          .at(-1)?.body
                       }
-                      disabled={finishUpload.isPending}
-                    >
-                      {t("common:actions.retry", { defaultValue: "Retry" })}
-                    </Button>
-                  )}
-                </Alert>
-              )}
-              {canViewAttachments &&
-              attachments.isSuccess &&
-              attachments.data.length === 0 ? (
-                <Empty>
-                  <EmptyHeader>
-                    <EmptyDescription>
-                      {t("portal:request.attachmentsEmpty", {
-                        defaultValue: "No attachments",
+                    </AlertDescription>
+                  </Alert>
+                )}
+                {requester && record.canRate === true ? (
+                  <PortalSatisfaction
+                    key={record.satisfaction?.rating ?? "new"}
+                    rate={actions.rate}
+                    existing={record.satisfaction ?? null}
+                  />
+                ) : null}
+              </>
+            }
+            thread={(record.messages ?? []).map((message) => ({
+              id: message.id,
+              author: authorLabel(message),
+              createdAt: message.createdAt,
+              body: message.reasonCode
+                ? t(`portal:intake.systemReasons.${message.reasonCode}`, {
+                    ...message.reasonParams,
+                    defaultValue: message.body,
+                  })
+                : message.body,
+            }))}
+            files={
+              <>
+                {canViewAttachments || canUpload ? (
+                  <section
+                    className="flex flex-col gap-3"
+                    aria-labelledby="submission-files"
+                  >
+                    <h2 id="submission-files" className="font-medium">
+                      {t("portal:intake.attachments", {
+                        defaultValue: "Attachments",
                       })}
-                    </EmptyDescription>
-                  </EmptyHeader>
-                </Empty>
-              ) : null}
-              {canViewAttachments && attachments.data?.length ? (
-                <ul className="flex flex-col gap-2">
-                  {attachments.data.map((file) => (
-                    <li
-                      className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3"
-                      key={file.id}
-                    >
-                      <span className="flex min-w-0 flex-col gap-0.5">
-                        <span className="truncate font-medium text-sm">
-                          {file.filename}
-                        </span>
-                        <span className="text-muted-foreground text-xs">
-                          {[
-                            formatPortalFileSize(file.size),
-                            // Only a file that is not ready says so; "ready" is never shown.
-                            file.state === "pending"
-                              ? t("portal:requestPage.fileUploadPending")
-                              : null,
-                          ]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        </span>
-                        {/* Say why a ready file has no Download (the API cannot serve its key), never leave it unexplained. */}
-                        {file.state === "ready" && !file.downloadable ? (
-                          <span className="text-muted-foreground text-xs">
-                            {t("portal:requestPage.fileNotDownloadable")}
-                          </span>
-                        ) : null}
-                      </span>
-                      {file.state === "pending" ? (
+                    </h2>
+                    {attachments.isLoading && (
+                      <p
+                        role="status"
+                        className="text-muted-foreground text-sm"
+                      >
+                        {t("common:empty.loading", {
+                          defaultValue: "Loading…",
+                        })}
+                      </p>
+                    )}
+                    {attachments.isError && (
+                      <Alert variant="error">
+                        <AlertDescription>
+                          {t("portal:intake.attachmentListError", {
+                            defaultValue: "Could not load attachments.",
+                          })}
+                        </AlertDescription>
                         <Button
                           variant="outline"
-                          size="sm"
-                          onClick={() => finishUpload.mutate(file.id)}
-                          disabled={finishUpload.isPending}
+                          onClick={() => void attachments.refetch()}
                         >
-                          {t("portal:intake.completeUpload", {
-                            defaultValue: "Finish upload",
-                          })}
+                          {t("common:actions.retry", { defaultValue: "Retry" })}
                         </Button>
-                      ) : (
-                        <div className="flex flex-wrap items-center gap-2">
-                          {file.state === "ready" &&
-                          file.mimeType?.trim().toLowerCase() ===
-                            "application/pdf" ? (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              aria-label={t(
-                                "workItemExtras:detail.attachments.pdfPreviewOpen",
-                                { name: file.filename },
-                              )}
-                              onClick={() =>
-                                setPreviewAttachment({
-                                  id: file.id,
-                                  filename: file.filename,
-                                  previewPath:
-                                    portalSubmissionAttachmentPreviewPath(
-                                      ref,
-                                      file.id,
-                                    ),
-                                  ...(file.downloadable
-                                    ? {
-                                        downloadPath:
-                                          portalSubmissionAttachmentDownloadPath(
+                      </Alert>
+                    )}
+                    {download.isError && (
+                      <Alert variant="error">
+                        <AlertDescription>
+                          {t("portal:intake.downloadError", {
+                            defaultValue:
+                              "The file could not be downloaded. Try again.",
+                          })}
+                        </AlertDescription>
+                      </Alert>
+                    )}
+                    {finishUpload.isError && (
+                      <Alert variant="error">
+                        <AlertDescription>
+                          {t("portal:intake.completeUploadError", {
+                            defaultValue: "Could not finish this upload.",
+                          })}
+                        </AlertDescription>
+                        {finishUpload.variables && (
+                          <Button
+                            variant="outline"
+                            onClick={() =>
+                              finishUpload.mutate(finishUpload.variables)
+                            }
+                            disabled={finishUpload.isPending}
+                          >
+                            {t("common:actions.retry", {
+                              defaultValue: "Retry",
+                            })}
+                          </Button>
+                        )}
+                      </Alert>
+                    )}
+                    {canViewAttachments &&
+                    attachments.isSuccess &&
+                    attachments.data.length === 0 ? (
+                      <Empty>
+                        <EmptyHeader>
+                          <EmptyDescription>
+                            {t("portal:request.attachmentsEmpty", {
+                              defaultValue: "No attachments",
+                            })}
+                          </EmptyDescription>
+                        </EmptyHeader>
+                      </Empty>
+                    ) : null}
+                    {canViewAttachments && attachments.data?.length ? (
+                      <ul className="flex flex-col gap-2">
+                        {attachments.data.map((file) => (
+                          <li
+                            className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3"
+                            key={file.id}
+                          >
+                            <span className="flex min-w-0 flex-col gap-0.5">
+                              <span className="truncate font-medium text-sm">
+                                {file.filename}
+                              </span>
+                              <span className="text-muted-foreground text-xs">
+                                {[
+                                  formatPortalFileSize(file.size),
+                                  // Only a file that is not ready says so; "ready" is never shown.
+                                  file.state === "pending"
+                                    ? t("portal:requestPage.fileUploadPending")
+                                    : null,
+                                ]
+                                  .filter(Boolean)
+                                  .join(" · ")}
+                              </span>
+                              {/* Say why a ready file has no Download (the API cannot serve its key), never leave it unexplained. */}
+                              {file.state === "ready" && !file.downloadable ? (
+                                <span className="text-muted-foreground text-xs">
+                                  {t("portal:requestPage.fileNotDownloadable")}
+                                </span>
+                              ) : null}
+                            </span>
+                            {file.state === "pending" ? (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => finishUpload.mutate(file.id)}
+                                disabled={finishUpload.isPending}
+                              >
+                                {t("portal:intake.completeUpload", {
+                                  defaultValue: "Finish upload",
+                                })}
+                              </Button>
+                            ) : (
+                              <div className="flex flex-wrap items-center gap-2">
+                                {file.state === "ready" &&
+                                file.mimeType?.trim().toLowerCase() ===
+                                  "application/pdf" ? (
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    aria-label={t(
+                                      "workItemExtras:detail.attachments.pdfPreviewOpen",
+                                      { name: file.filename },
+                                    )}
+                                    onClick={() =>
+                                      setPreviewAttachment({
+                                        id: file.id,
+                                        filename: file.filename,
+                                        previewPath:
+                                          portalSubmissionAttachmentPreviewPath(
                                             ref,
                                             file.id,
                                           ),
-                                      }
-                                    : {}),
-                                })
-                              }
-                            >
-                              {t(
-                                "workItemExtras:detail.attachments.pdfPreviewOpen",
-                                {
-                                  name: file.filename,
-                                },
-                              )}
-                            </Button>
-                          ) : null}
-                          {/* A file the API marks not downloadable is listed without a download. */}
-                          {file.downloadable ? (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              disabled={download.isPending}
-                              onClick={() =>
-                                download.mutate({
-                                  id: file.id,
-                                  filename: file.filename,
-                                })
-                              }
-                            >
-                              <Download aria-hidden="true" />
-                              {t("portal:intake.download", {
-                                defaultValue: "Download",
-                              })}
-                            </Button>
-                          ) : null}
-                        </div>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              {generalUpload ? (
-                <SubmissionFileField
-                  fieldKey="request"
-                  label={t("portal:requestPage.attach")}
-                  multiple
-                  uploading={upload.isPending}
-                  onFiles={(files) => {
-                    for (const file of files) upload.mutate({ file });
-                  }}
-                />
-              ) : null}
-              {formFileFields
-                .filter(() => canUpload && openForFiles)
-                .map((field) => (
-                  <SubmissionFileField
-                    key={field.key}
-                    fieldKey={field.key}
-                    label={`${field.label}${field.multiple ? "" : " (one file)"}`}
-                    multiple={Boolean(field.multiple)}
-                    uploading={upload.isPending}
-                    onFiles={(files) => {
-                      for (const file of files)
-                        upload.mutate({ fieldKey: field.key, file });
-                    }}
-                  />
-                ))}
-              {upload.isError && (
-                <Alert variant="error">
-                  <AlertDescription>
-                    {t("portal:intake.uploadError", {
-                      defaultValue:
-                        "The attachment could not be uploaded. Try again.",
-                    })}
-                  </AlertDescription>
-                </Alert>
-              )}
-            </section>
-          ) : null}
-          {replyOpen ? (
-            <PortalReplyForm
-              canUpload={replyUpload}
-              send={sendReply}
-              onSent={refreshAfterReply}
-            />
-          ) : requester && state === "new" ? (
-            <p>{t("portal:request.replyAfterReview")}</p>
-          ) : null}
+                                        ...(file.downloadable
+                                          ? {
+                                              downloadPath:
+                                                portalSubmissionAttachmentDownloadPath(
+                                                  ref,
+                                                  file.id,
+                                                ),
+                                            }
+                                          : {}),
+                                      })
+                                    }
+                                  >
+                                    {t(
+                                      "workItemExtras:detail.attachments.pdfPreviewOpen",
+                                      {
+                                        name: file.filename,
+                                      },
+                                    )}
+                                  </Button>
+                                ) : null}
+                                {/* A file the API marks not downloadable is listed without a download. */}
+                                {file.downloadable ? (
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    disabled={download.isPending}
+                                    onClick={() =>
+                                      download.mutate({
+                                        id: file.id,
+                                        filename: file.filename,
+                                      })
+                                    }
+                                  >
+                                    <Download aria-hidden="true" />
+                                    {t("portal:intake.download", {
+                                      defaultValue: "Download",
+                                    })}
+                                  </Button>
+                                ) : null}
+                              </div>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                    {generalUpload ? (
+                      <SubmissionFileField
+                        fieldKey="request"
+                        label={t("portal:requestPage.attach")}
+                        multiple
+                        uploading={upload.isPending}
+                        onFiles={(files) => {
+                          for (const file of files) upload.mutate({ file });
+                        }}
+                      />
+                    ) : null}
+                    {formFileFields
+                      .filter(() => canUpload && openForFiles)
+                      .map((field) => (
+                        <SubmissionFileField
+                          key={field.key}
+                          fieldKey={field.key}
+                          label={`${field.label}${field.multiple ? "" : " (one file)"}`}
+                          multiple={Boolean(field.multiple)}
+                          uploading={upload.isPending}
+                          onFiles={(files) => {
+                            for (const file of files)
+                              upload.mutate({ fieldKey: field.key, file });
+                          }}
+                        />
+                      ))}
+                    {upload.isError && (
+                      <Alert variant="error">
+                        <AlertDescription>
+                          {t("portal:intake.uploadError", {
+                            defaultValue:
+                              "The attachment could not be uploaded. Try again.",
+                          })}
+                        </AlertDescription>
+                      </Alert>
+                    )}
+                  </section>
+                ) : null}
+                {requester && state === "new" ? (
+                  <p>{t("portal:request.replyAfterReview")}</p>
+                ) : null}
+              </>
+            }
+            canReply={replyOpen}
+            composer={
+              <PortalReplyForm
+                canUpload={replyUpload}
+                send={sendReply}
+                onSent={refreshAfterReply}
+              />
+            }
+            rail={submissionRail}
+            locale={locale}
+          />
         </>
       )}
       <PdfPreviewDialog
