@@ -42,6 +42,7 @@ import {
 } from "./auth/local-factor-service";
 import { isIncompleteBootstrapSession } from "./auth/repository";
 import { enforceStaffSessionCap } from "./auth/session-lifetime";
+import { enforceSessionWriteLimit } from "./auth/session-write-limit";
 import stepUp from "./auth/step-up-api";
 import automation from "./automation";
 import cannedResponse from "./canned-response";
@@ -2238,6 +2239,7 @@ export function createApp(
       await enforceLocalFactorEnrollment(c);
       const csrfResponse = await csrfProtectionMiddleware()(c, async () => {});
       if (csrfResponse instanceof Response) return csrfResponse;
+      await enforceSessionWriteLimit(c);
       // P4R2-M2: the customer's own organisation must have the portal on, not just "somewhere".
       if (portalForHost(c.req.header("host")) === "customer") {
         const portalOff = await enforceCustomerPortalFeature(c);
