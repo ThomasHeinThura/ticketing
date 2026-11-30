@@ -38,6 +38,7 @@ import {
   timeActivityTable,
   timeEntryTable,
 } from "../database/schema-p5-time";
+import { isUniqueViolation } from "../utils/is-unique-violation";
 import { openHoldOver } from "../utils/legal-hold-scope";
 import { lockLegalHolds } from "../utils/workspace-legal-hold";
 import { runWithParentWriteDeadlockRetry } from "../work-item/parent-write-deadlock-retry";
@@ -74,17 +75,6 @@ export function one<T>(row: T | undefined): T {
 }
 
 const DEFAULT_ACTIVITIES = ["Development", "Support", "Meeting", "Travel"];
-
-export function isUniqueViolation(error: unknown, constraint?: string) {
-  const e = error as {
-    code?: string;
-    constraint?: string;
-    cause?: { code?: string; constraint?: string };
-  } | null;
-  const code = e?.code ?? e?.cause?.code;
-  const name = e?.constraint ?? e?.cause?.constraint;
-  return code === "23505" && (constraint === undefined || name === constraint);
-}
 
 export function projectReach(identity: ResolvedIdentity, executor: Executor) {
   return and(

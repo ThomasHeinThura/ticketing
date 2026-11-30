@@ -96,6 +96,7 @@ export const generatedRouteMetadata = {
     "/dashboard/settings/workspace/custom-fields",
     "/dashboard/settings/workspace/custom-fields/$id",
     "/dashboard/settings/workspace/customer-invitations",
+    "/dashboard/settings/workspace/customer-organisations",
     "/dashboard/settings/workspace/danger",
     "/dashboard/settings/workspace/features",
     "/dashboard/settings/workspace/general",

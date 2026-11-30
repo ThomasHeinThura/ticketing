@@ -1055,6 +1055,39 @@ describe("God Mode organisation lifecycle", () => {
     expect(audit).toHaveLength(1);
   });
 
+  it("directory entry carries createdByWorkspace for a workspace-created organisation and null for an instance-created one", async () => {
+    const admin = await seedAdmin();
+    const { app } = createApp();
+    const instanceCreated = await createOrganisation(app);
+    const workspaceCreated = requireRow(
+      await db
+        .insert(schema.organisationTable)
+        .values({
+          id: "workspace-created-organisation",
+          key: "workspace-created",
+          name: "Workspace Created",
+          createdByWorkspaceId: admin.workspace.id,
+        })
+        .returning(),
+      "workspace-created organisation",
+    );
+
+    const response = await request(app, "/api/instance/organisations");
+    expect(response.status).toBe(200);
+    const { data } = (await response.json()) as {
+      data: Array<{
+        id: string;
+        createdByWorkspace: { id: string; name: string } | null;
+      }>;
+    };
+    const byId = new Map(data.map((entry) => [entry.id, entry]));
+    expect(byId.get(workspaceCreated.id)?.createdByWorkspace).toEqual({
+      id: admin.workspace.id,
+      name: admin.workspace.name,
+    });
+    expect(byId.get(instanceCreated.id)?.createdByWorkspace).toBeNull();
+  });
+
   it("suspends and restores with profile CAS, revoking sessions on suspension", async () => {
     await seedAdmin();
     const { app } = createApp();

@@ -15,6 +15,7 @@ import {
   lockAndVerifyScimMutation,
   resolveScimBearer,
 } from "../../apps/api/src/identity/scim-authentication";
+import * as scimGroupSync from "../../apps/api/src/identity/scim-group-sync";
 import {
   enqueueScimIdentityProvisioned,
   setScimIdentityActive,
@@ -1424,6 +1425,34 @@ describe("SCIM administration API", () => {
     });
     expect(duplicate.status).toBe(409);
     expect(await duplicate.json()).not.toHaveProperty("id");
+  });
+
+  it("maps a Drizzle-wrapped unique violation on group create to the SCIM 409", async () => {
+    const { app, token } = await createScimProtocolFixture();
+    // Drizzle hangs the driver error (code + constraint) off `cause`.
+    vi.spyOn(scimGroupSync, "writeScimGroup").mockRejectedValueOnce(
+      Object.assign(new Error("Failed query: insert into scim_group"), {
+        cause: Object.assign(new Error("duplicate key"), {
+          code: "23505",
+          constraint: "scim_group_connection_external_id_unique",
+        }),
+      }),
+    );
+    const response = await app.request("/scim/v2/Groups", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/scim+json",
+      },
+      body: JSON.stringify({
+        schemas: ["urn:ietf:params:scim:schemas:core:2.0:Group"],
+        externalId: "wrapped-race-group",
+        displayName: "Wrapped race group",
+        members: [],
+      }),
+    });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ scimType: "uniqueness" });
   });
 
   it("returns SCIM username-filter and group collection protocol responses", async () => {

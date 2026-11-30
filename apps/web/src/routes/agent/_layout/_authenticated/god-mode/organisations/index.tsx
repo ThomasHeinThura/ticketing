@@ -184,6 +184,13 @@ function GodModeOrganisationsRoute() {
                       <span className="block truncate text-xs text-muted-foreground">
                         {organisation.key}
                       </span>
+                      {organisation.createdByWorkspace ? (
+                        <span className="block truncate text-xs text-muted-foreground">
+                          {t("createdByWorkspace", {
+                            name: organisation.createdByWorkspace.name,
+                          })}
+                        </span>
+                      ) : null}
                     </span>
                     <Badge
                       variant={
