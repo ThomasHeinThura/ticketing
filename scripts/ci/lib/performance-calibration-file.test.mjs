@@ -1,18 +1,27 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import {
   CALIBRATION_BATCHES,
   CALIBRATION_MAX_SPREAD,
+  PERFORMANCE_REFERENCE,
 } from "./performance-calibration.mjs";
 import {
   calibrateJobOnce,
   loadJobCalibrations,
 } from "./performance-calibration-file.mjs";
 
-const dirIn = () => mkdtempSync(path.join(os.tmpdir(), "g11-cal-"));
+const made = [];
+const dirIn = () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "g11-cal-"));
+  made.push(dir);
+  return dir;
+};
+test.after(() => {
+  for (const dir of made) rmSync(dir, { recursive: true, force: true });
+});
 // Runs near the pinned R0 (51.65 unthrottled, 230.7 throttled), so the real factor is ~1.
 const steady = (state) =>
   state === "throttled" ? [230, 231, 232, 231, 230] : [50, 51, 52, 51, 50];
@@ -22,10 +31,14 @@ const stored = (state, patch = {}) => ({
   mode: "calibrated",
   state,
   factor: 1.1,
-  referenceMs: 50,
+  referenceMs: PERFORMANCE_REFERENCE[`${state}Ms`],
   medianMs: 55,
   spread: 0.2,
-  batches: Array.from({ length: CALIBRATION_BATCHES }, () => ({})),
+  batches: Array.from({ length: CALIBRATION_BATCHES }, () => ({
+    runs: [54, 55, 56],
+    medianMs: 55,
+    spread: 0.1,
+  })),
   ...patch,
 });
 const good = () => ({
@@ -144,7 +157,54 @@ test("calibration-only verdicts survive the JSON round trip", () => {
     unthrottled: only("unthrottled"),
     throttled: only("throttled"),
   });
-  const loaded = loadJobCalibrations(file);
+  const unpinned = { unthrottledMs: null, throttledMs: null };
+  assert.throws(() => loadJobCalibrations(file), /R0 pin/);
+  const loaded = loadJobCalibrations(file, unpinned);
   assert.ok(Number.isNaN(loaded.throttled.spread));
   assert.equal(loaded.throttled.factor, 1);
+});
+
+test("workers reject a verdict that disagrees with the pinned R0 or has bad numbers", () => {
+  const file = path.join(dirIn(), "pin.json");
+  const bad = (patch) => {
+    writeJson(file, { ...good(), throttled: stored("throttled", patch) });
+    assert.throws(() => loadJobCalibrations(file), /failing closed/);
+  };
+  bad({ referenceMs: 1 });
+  bad({ mode: "calibration-only", referenceMs: null });
+  bad({ medianMs: 0 });
+  bad({ spread: -0.1 });
+  bad({ batches: Array.from({ length: CALIBRATION_BATCHES }, () => ({})) });
+});
+
+test("calibration-only numbers must be null or finite", () => {
+  const file = path.join(dirIn(), "only-bad.json");
+  const only = (state, medianMs) => ({
+    mode: "calibration-only",
+    state,
+    factor: 1,
+    referenceMs: null,
+    batches: [],
+    medianMs,
+    spread: null,
+  });
+  writeJson(file, {
+    unthrottled: only("unthrottled", null),
+    throttled: only("throttled", "x"),
+  });
+  assert.throws(
+    () => loadJobCalibrations(file, { unthrottledMs: null, throttledMs: null }),
+    /malformed/,
+  );
+});
+
+test("calibrateJobOnce logs the resolved state summaries", async () => {
+  const lines = [];
+  await calibrateJobOnce({
+    file: path.join(dirIn(), "log.json"),
+    measureBatch: async (s) => steady(s),
+    log: (l) => lines.push(l),
+  });
+  assert.ok(lines.some((l) => l.includes("G11 calibration job [unthrottled]")));
+  assert.ok(lines.some((l) => l.includes("G11 calibration job [throttled]")));
 });

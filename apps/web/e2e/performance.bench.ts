@@ -1,6 +1,4 @@
-import { readFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
-import os from "node:os";
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import {
   median,
@@ -11,8 +9,6 @@ import {
   type CalibratedMetricId,
   type CalibrationSample,
   calibratedMedianOfThreeWithRetry,
-  describeHost,
-  PERFORMANCE_REFERENCE,
 } from "../../../scripts/ci/lib/performance-calibration.mjs";
 import { loadJobCalibrations } from "../../../scripts/ci/lib/performance-calibration-file.mjs";
 import { fillSensitive } from "../../../tests/e2e/helpers/fill-sensitive";
@@ -61,14 +57,6 @@ async function captureScreen(page: Page, name: string) {
   await page.screenshot({ path: `${SCREENSHOT_DIR}/${name}.png` });
 }
 
-function readCpuinfo() {
-  try {
-    return readFileSync("/proc/cpuinfo", "utf8");
-  } catch {
-    return undefined;
-  }
-}
-
 /** The job calibration, resolved once by global setup and read here; never taken per worker. */
 let jobCalibrations: ReturnType<typeof loadJobCalibrations>;
 
@@ -78,44 +66,7 @@ test.afterEach(({ browser: _browser }, testInfo) => {
 });
 
 test.beforeAll(() => {
-  const host = describeHost({
-    cpuinfoText: readCpuinfo(),
-    osCpuModel: os.cpus()[0]?.model,
-    parallelism: os.availableParallelism(),
-  });
-  console.log(
-    `G11 host: cpu model ${host.cpuModel}; nproc ${String(host.nproc)}`,
-  );
-  const pinned =
-    PERFORMANCE_REFERENCE.unthrottledMs !== null ||
-    PERFORMANCE_REFERENCE.throttledMs !== null;
-  console.log(
-    `G11 calibration reference R0: ${
-      pinned
-        ? JSON.stringify(PERFORMANCE_REFERENCE)
-        : "UNPINNED; calibration-only, metrics are judged raw"
-    }`,
-  );
   jobCalibrations = loadJobCalibrations(G11_CALIBRATION_FILE);
-  for (const state of ["unthrottled", "throttled"] as const) {
-    const calibration = jobCalibrations[state];
-    calibration.batches.forEach((batch, index) => {
-      console.log(
-        `G11 calibration job batch ${index + 1} [${state}]: runs (${batch.runs
-          .map((value) => value.toFixed(2))
-          .join(
-            ", ",
-          )}); median ${batch.medianMs.toFixed(2)}; spread ${batch.spread.toFixed(3)}`,
-      );
-    });
-    console.log(
-      `G11 calibration job [${state}]: mode ${calibration.mode}; median of batch medians ${calibration.medianMs.toFixed(2)}; max spread ${calibration.spread.toFixed(3)}; R0 ${calibration.referenceMs ?? "unpinned"}; factor ${
-        calibration.mode === "calibrated"
-          ? calibration.factor.toFixed(3)
-          : "1 (not applied)"
-      }${calibration.note ? `; note ${calibration.note}` : ""}`,
-    );
-  }
 });
 
 async function withPerformancePage(
