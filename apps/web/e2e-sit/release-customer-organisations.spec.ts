@@ -84,10 +84,11 @@ const rowOf = (page: Page, name: string) =>
   page.getByRole("row").filter({ hasText: name });
 
 test.beforeAll(async ({ browser }) => {
-  test.skip(
-    !hasAccount("instance-admin"),
-    "No instance-admin account in SIT_ACCOUNTS_FILE.",
-  );
+  // The release suite only runs this journey when an instance-admin account exists.
+  if (!hasAccount("instance-admin"))
+    throw new Error(
+      "release-customer-organisations needs an instance-admin account",
+    );
   admin = await signIn(browser, "instance-admin");
   manager = await signIn(browser, "manager");
   workspaceId = (await discoverTarget(manager)).workspaceId;
