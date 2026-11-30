@@ -2,15 +2,19 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RequestConversation } from "./request-conversation";
 
+let mockHash = "";
 vi.mock("@tanstack/react-router", () => ({
-  useLocation: () => ({ hash: "" }),
+  useLocation: () => ({ hash: mockHash }),
 }));
 
 vi.mock("@/lib/i18n/portal-translation", () => ({
   usePortalTranslation: () => ({ t: (key: string) => key }),
 }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  mockHash = "";
+});
 
 function shell(overrides: Partial<Parameters<typeof RequestConversation>[0]>) {
   return (
@@ -76,5 +80,29 @@ describe("RequestConversation", () => {
     render(shell({ actions: <p>withdraw</p> }));
     const header = screen.getByRole("banner");
     expect(within(header).getByText("withdraw")).toBeVisible();
+  });
+
+  it("scrolls to a #comment hash once, not on every re-render with an equal thread", () => {
+    mockHash = "#comment-c1";
+    const scroll = vi.fn();
+    const original = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = scroll;
+    try {
+      const entry = () => [
+        {
+          id: "c1",
+          author: "Our team",
+          createdAt: "2026-11-02T09:00:00.000Z",
+          body: "Hi",
+        },
+      ];
+      const { rerender } = render(shell({ thread: entry() }));
+      expect(scroll).toHaveBeenCalledTimes(1);
+      rerender(shell({ thread: entry() }));
+      rerender(shell({ thread: entry() }));
+      expect(scroll).toHaveBeenCalledTimes(1);
+    } finally {
+      HTMLElement.prototype.scrollIntoView = original;
+    }
   });
 });

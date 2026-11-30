@@ -10,7 +10,7 @@ import {
   EmptyDescription,
   EmptyHeader,
 } from "@taskdesk/ui";
-import { type ReactNode, type Ref, useEffect } from "react";
+import { type ReactNode, type Ref, useEffect, useRef } from "react";
 import { formatPortalDateTime } from "@/components/portal/portal-format";
 import { usePortalTranslation } from "@/lib/i18n/portal-translation";
 
@@ -63,16 +63,25 @@ export function RequestConversation({
 }) {
   const { t } = usePortalTranslation("portal");
   const location = useLocation();
+  const handledHash = useRef<string | null>(null);
 
-  // A notification link can carry `#comment-<id>`: bring that message into view.
+  // A notification link can carry `#comment-<id>`: bring that message into view once per hash, so a
+  // re-render with a rebuilt thread array never pulls focus back from a later reply.
   useEffect(() => {
     const raw = location.hash || window.location.hash;
     const hash = raw.startsWith("#") ? raw : `#${raw}`;
     const match = /^#comment-([A-Za-z0-9_-]{1,128})$/u.exec(hash);
-    if (!match || !thread.some((entry) => entry.id === match[1])) return;
+    if (!match) {
+      handledHash.current = null;
+      return;
+    }
+    if (handledHash.current === hash) return;
+    if (!thread.some((entry) => entry.id === match[1])) return;
     const target = document.getElementById(`comment-${match[1]}`);
-    target?.scrollIntoView?.({ block: "center" });
-    target?.focus({ preventScroll: true });
+    if (!target) return;
+    handledHash.current = hash;
+    target.scrollIntoView?.({ block: "center" });
+    target.focus({ preventScroll: true });
   }, [location.hash, thread]);
 
   return (
