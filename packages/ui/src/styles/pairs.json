@@ -66624,6 +66624,7 @@
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/index.tsx::CatalogueEditor::Card[0]/CardContent[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/index.tsx::CatalogueEditor::Card[0]/CardContent[0]/section[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/index.tsx::GodModeOrganisationsRoute::div[0]/Card[0]/CardContent[0]::text-muted-foreground#0",
+			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/index.tsx::GodModeOrganisationsRoute::div[0]/div[0]/Card[0]/CardContent[0]/Button[0]/span[0]/span[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/index.tsx::GodModeOrganisationsRoute::div[0]/div[0]/Card[0]/CardContent[0]/Button[0]/span[0]/span[1]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/users.tsx::InstanceUsersPage::div[0]/Card[0]/CardContent[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/users.tsx::InstanceUsersPage::div[0]/div[0]/Card[0]/CardContent[0]/div[0]/span[0]::text-muted-foreground#0",
@@ -71047,6 +71048,18 @@
 					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
 				],
 				"id": "apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/index.tsx::GodModeOrganisationsRoute::div[0]/Card[0]/CardContent[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/index.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/index.tsx:GodModeOrganisationsRoute",
+					"jsx:div[0]/div[0]/Card[0]/CardContent[0]/Button[0]/span[0]/span[0]",
+					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
+				],
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/index.tsx::GodModeOrganisationsRoute::div[0]/div[0]/Card[0]/CardContent[0]/Button[0]/span[0]/span[0]::text-muted-foreground#0",
 				"surfaceContext": "imported-opaque-wrapper",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/index.tsx"
 			},
@@ -72772,6 +72785,7 @@
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/index.tsx::CatalogueEditor::Card[0]/CardContent[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/index.tsx::CatalogueEditor::Card[0]/CardContent[0]/section[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/index.tsx::GodModeOrganisationsRoute::div[0]/Card[0]/CardContent[0]::text-muted-foreground#0",
+			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/index.tsx::GodModeOrganisationsRoute::div[0]/div[0]/Card[0]/CardContent[0]/Button[0]/span[0]/span[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/index.tsx::GodModeOrganisationsRoute::div[0]/div[0]/Card[0]/CardContent[0]/Button[0]/span[0]/span[1]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/users.tsx::InstanceUsersPage::div[0]/Card[0]/CardContent[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/users.tsx::InstanceUsersPage::div[0]/div[0]/Card[0]/CardContent[0]/div[0]/span[0]::text-muted-foreground#0",
@@ -77195,6 +77209,18 @@
 					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
 				],
 				"id": "apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/index.tsx::GodModeOrganisationsRoute::div[0]/Card[0]/CardContent[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/index.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/index.tsx:GodModeOrganisationsRoute",
+					"jsx:div[0]/div[0]/Card[0]/CardContent[0]/Button[0]/span[0]/span[0]",
+					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
+				],
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/index.tsx::GodModeOrganisationsRoute::div[0]/div[0]/Card[0]/CardContent[0]/Button[0]/span[0]/span[0]::text-muted-foreground#0",
 				"surfaceContext": "imported-opaque-wrapper",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/index.tsx"
 			},

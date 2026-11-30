@@ -38,12 +38,13 @@ import {
 import { staffScope } from "../kb/repository";
 import { kbEnabledWorkspaceIds } from "../kb/visibility";
 import { auditIfRegistered, type GovernanceActor } from "../team/audit";
+import { isUniqueViolation } from "../utils/is-unique-violation";
 import {
   assertCallerHasCapability,
   type CapabilityCredential,
 } from "../utils/require-workspace-capability";
 import { assertRowNotUnderLegalHold } from "../utils/workspace-legal-hold";
-import { isUniqueViolation, VersionConflictError } from "./common";
+import { VersionConflictError } from "./common";
 import type { ServiceLinkInput } from "./schema";
 
 export type ServiceRow = typeof serviceTable.$inferSelect;
