@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import type { Browser, Page } from "@playwright/test";
 import {
   assertCalibrationSourcePinned,
@@ -7,7 +8,16 @@ import {
 import { PERFORMANCE_BASE_URL } from "./g11-performance-fixture";
 
 /** Set by global setup; names the file every worker reads its job calibration from. */
-export const G11_CALIBRATION_ENV = "G11_CALIBRATION_FILE";
+/**
+ * Where global setup writes the job's calibration and every worker reads it: outside
+ * Playwright's outputDir (which the runner may clear), overwritten at the start of each run.
+ */
+export const G11_CALIBRATION_FILE = fileURLToPath(
+  new URL(
+    "../../node_modules/.cache/g11/job-calibration.json",
+    import.meta.url,
+  ),
+);
 
 export async function installFast4gAndCpuThrottle(page: Page) {
   // Leave the current application document before changing the network profile.

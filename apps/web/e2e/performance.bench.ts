@@ -17,7 +17,7 @@ import {
 import { loadJobCalibrations } from "../../../scripts/ci/lib/performance-calibration-file.mjs";
 import { fillSensitive } from "../../../tests/e2e/helpers/fill-sensitive";
 import {
-  G11_CALIBRATION_ENV,
+  G11_CALIBRATION_FILE,
   installFast4gAndCpuThrottle,
 } from "./helpers/g11-calibration-runner";
 import {
@@ -96,7 +96,7 @@ test.beforeAll(() => {
         : "UNPINNED; calibration-only, metrics are judged raw"
     }`,
   );
-  jobCalibrations = loadJobCalibrations(process.env[G11_CALIBRATION_ENV]);
+  jobCalibrations = loadJobCalibrations(G11_CALIBRATION_FILE);
   for (const state of ["unthrottled", "throttled"] as const) {
     const calibration = jobCalibrations[state];
     calibration.batches.forEach((batch, index) => {
