@@ -878,5 +878,13 @@
 		"pr": 1275,
 		"reason": "Additive: adds the validate_import_bundle MCP tool name to the usage response enum. Existing clients tolerate unknown enum values in these responses.",
 		"decision": "Owner-approved 27 Nov 2026 in the coordinator session (Thomas: \"continue all and approved all\") for PR #1275, import bundle slice 1"
+	},
+	{
+		"operation": "GET /instance/mcp/usage",
+		"rule": "response-property-enum-value-added",
+		"fingerprint": "b8e574908cb9",
+		"pr": 0,
+		"reason": "Additive: adds the list_workspaces MCP tool name to the usage response enum. Existing clients tolerate unknown enum values in these responses. The response also gains serverObservedTools, so server-observed calls are never labelled client-reported.",
+		"decision": "Owner decision 30 Nov 2026 (Thomas, remote MCP slice 2 signed off: telemetry source column and list_workspaces name). PR number to be set when the slice 2 pull request is opened."
 	}
 ]

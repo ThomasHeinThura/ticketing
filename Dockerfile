@@ -93,10 +93,12 @@ COPY --from=build /repo/apps/api/package.json apps/api/
 COPY --from=build /repo/packages/domain/package.json packages/domain/
 COPY --from=build /repo/packages/email/package.json packages/email/
 COPY --from=build /repo/packages/libs/package.json packages/libs/
+COPY --from=build /repo/packages/mcp/package.json packages/mcp/
 COPY --from=build /repo/packages/permissions/package.json packages/permissions/
 COPY --from=build /repo/packages/typescript-config/package.json packages/typescript-config/
-# apps/web and packages/mcp are deliberately absent: neither ships in the runtime
-# image, and their dependency trees are the bulk of the workspace.
+# apps/web is deliberately absent: it does not ship in the runtime image, and its dependency
+# tree is the bulk of the workspace. packages/mcp is present because the API serves remote MCP
+# through its registrar (`@taskdesk/mcp/registrar`).
 # --ignore-scripts also skips the root `prepare: husky`, which cannot run without
 # the husky devDependency.
 RUN NODE_ENV=production pnpm install --prod --frozen-lockfile --no-optional --ignore-scripts
@@ -142,6 +144,7 @@ COPY --from=proddeps --chown=taskdesk:taskdesk /repo/packages ./packages
 COPY --from=build --chown=taskdesk:taskdesk /repo/packages/email/dist ./packages/email/dist
 COPY --from=build --chown=taskdesk:taskdesk /repo/packages/domain/dist ./packages/domain/dist
 COPY --from=build --chown=taskdesk:taskdesk /repo/packages/permissions/dist ./packages/permissions/dist
+COPY --from=build --chown=taskdesk:taskdesk /repo/packages/mcp/dist ./packages/mcp/dist
 
 # The API bundle and its migrations. The migrator resolves
 # `${dirname(index.js)}/../drizzle`, so these two paths are a pair.

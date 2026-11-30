@@ -44,6 +44,7 @@ beforeEach(() => {
         lastRecordedAt: "2026-10-24T12:00:00.000Z",
         autoDisabledAt: null,
         clientReportedTools: [],
+        serverObservedTools: [],
       },
     ],
   });
@@ -89,6 +90,30 @@ describe("McpUsagePanel", () => {
     expect(screen.getByText("32.5")).toBeInTheDocument();
     expect(screen.getByText("toolColumns.errors")).toBeInTheDocument();
     expect(screen.getByText("4")).toBeInTheDocument();
+  });
+
+  it("shows server-observed tools in their own labeled section, never as client reports", async () => {
+    const data = await mocks.get();
+    data.keys[0].serverObservedTools = [
+      {
+        toolName: "list_workspaces",
+        callCount: 3,
+        errorCount: 0,
+        errorRate: 0,
+        meanDurationMs: 12,
+        maxDurationMs: 20,
+        lastReportedAt: "2026-10-25T10:00:00.000Z",
+      },
+    ];
+    mocks.get.mockResolvedValue(data);
+    renderPanel();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Build assistant" }),
+    );
+    expect(await screen.findByText("serverToolsTitle")).toBeInTheDocument();
+    expect(screen.getByText("list_workspaces")).toBeInTheDocument();
+    // The client-reported table stays empty: the server row is not counted as a client report.
+    expect(screen.getByText("toolsEmpty")).toBeInTheDocument();
   });
 
   it("does not present absent reports as zero errors", async () => {

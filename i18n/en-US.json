@@ -10260,6 +10260,7 @@
 		"metricsLimitDescription": "API request attempts are recorded by the server. Tool counts, errors and durations are reported by clients and may be incomplete or inaccurate. They never control permissions, billing or automatic key disabling.",
 		"toolsTitle": "Client-reported tool statistics",
 		"toolsEmpty": "No tool reports in this period.",
+		"serverToolsTitle": "Observed by the server (remote connections)",
 		"empty": "No MCP keys are currently registered.",
 		"unnamedKey": "Unnamed MCP key",
 		"enabled": "Enabled",

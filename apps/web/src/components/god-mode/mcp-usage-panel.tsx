@@ -20,9 +20,62 @@ import {
   useDelayedPending,
 } from "@taskdesk/ui";
 import { useTranslation } from "react-i18next";
-import { getMcpUsage } from "@/fetchers/god-mode/mcp-usage";
+import { getMcpUsage, type McpUsageKey } from "@/fetchers/god-mode/mcp-usage";
 import { formatDateTime } from "@/lib/format";
 import { HttpError } from "@/lib/http-error";
+
+type ToolUsage = McpUsageKey["clientReportedTools"][number];
+
+function ToolUsageTable({
+  tools,
+  percent,
+  duration,
+}: {
+  tools: ToolUsage[];
+  percent: Intl.NumberFormat;
+  duration: Intl.NumberFormat;
+}) {
+  const { t } = useTranslation("godModeMcpUsage");
+  if (tools.length === 0) return <p>{t("toolsEmpty")}</p>;
+  return (
+    <Frame className="min-w-0 overflow-x-auto">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            {(
+              [
+                "tool",
+                "calls",
+                "errors",
+                "errorRate",
+                "meanDuration",
+                "maxDuration",
+                "lastReported",
+              ] as const
+            ).map((column) => (
+              <TableHead key={column}>{t(`toolColumns.${column}`)}</TableHead>
+            ))}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {tools.map((tool) => (
+            <TableRow key={tool.toolName}>
+              <TableCell>
+                <code>{tool.toolName}</code>
+              </TableCell>
+              <TableCell>{tool.callCount}</TableCell>
+              <TableCell>{tool.errorCount}</TableCell>
+              <TableCell>{percent.format(tool.errorRate)}</TableCell>
+              <TableCell>{duration.format(tool.meanDurationMs)}</TableCell>
+              <TableCell>{duration.format(tool.maxDurationMs)}</TableCell>
+              <TableCell>{formatDateTime(tool.lastReportedAt)}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </Frame>
+  );
+}
 
 export function McpUsagePanel() {
   const { t, i18n } = useTranslation("godModeMcpUsage");
@@ -156,56 +209,23 @@ export function McpUsagePanel() {
                   </span>
                 </AccordionTrigger>
                 <AccordionPanel>
-                  {key.clientReportedTools.length === 0 ? (
-                    <p>{t("toolsEmpty")}</p>
-                  ) : (
-                    <Frame className="min-w-0 overflow-x-auto">
-                      <Table>
-                        <TableHeader>
-                          <TableRow>
-                            {(
-                              [
-                                "tool",
-                                "calls",
-                                "errors",
-                                "errorRate",
-                                "meanDuration",
-                                "maxDuration",
-                                "lastReported",
-                              ] as const
-                            ).map((column) => (
-                              <TableHead key={column}>
-                                {t(`toolColumns.${column}`)}
-                              </TableHead>
-                            ))}
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {key.clientReportedTools.map((tool) => (
-                            <TableRow key={tool.toolName}>
-                              <TableCell>
-                                <code>{tool.toolName}</code>
-                              </TableCell>
-                              <TableCell>{tool.callCount}</TableCell>
-                              <TableCell>{tool.errorCount}</TableCell>
-                              <TableCell>
-                                {percent.format(tool.errorRate)}
-                              </TableCell>
-                              <TableCell>
-                                {duration.format(tool.meanDurationMs)}
-                              </TableCell>
-                              <TableCell>
-                                {duration.format(tool.maxDurationMs)}
-                              </TableCell>
-                              <TableCell>
-                                {formatDateTime(tool.lastReportedAt)}
-                              </TableCell>
-                            </TableRow>
-                          ))}
-                        </TableBody>
-                      </Table>
-                    </Frame>
-                  )}
+                  <ToolUsageTable
+                    tools={key.clientReportedTools}
+                    percent={percent}
+                    duration={duration}
+                  />
+                  {key.serverObservedTools.length > 0 ? (
+                    <div className="mt-4 space-y-2">
+                      <h3 className="font-medium text-sm">
+                        {t("serverToolsTitle")}
+                      </h3>
+                      <ToolUsageTable
+                        tools={key.serverObservedTools}
+                        percent={percent}
+                        duration={duration}
+                      />
+                    </div>
+                  ) : null}
                 </AccordionPanel>
               </AccordionItem>
             ))}

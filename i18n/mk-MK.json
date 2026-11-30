@@ -9942,7 +9942,8 @@
 		},
 		"toolsEmpty": "No tool reports in this period.",
 		"toolsTitle": "Client-reported tool statistics",
-		"unnamedKey": "Unnamed MCP key"
+		"unnamedKey": "Unnamed MCP key",
+		"serverToolsTitle": "Observed by the server (remote connections)"
 	},
 	"godModeOrganisations": {
 		"autoAccept": "Accepts requests automatically",

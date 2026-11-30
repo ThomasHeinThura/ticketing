@@ -1,6 +1,7 @@
 import { getConnInfo } from "@hono/node-server/conninfo";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
+import { mcpTransportPrincipalOf } from "../mcp-oauth/transport-principal";
 import { trustProxyDepth } from "../utils/auth-request";
 import { resolveClientIp } from "../utils/resolve-client-ip";
 import type { ApiKeyKind } from "./credential";
@@ -49,6 +50,9 @@ export function evaluateKeyRequest(facts: KeyRequestFacts): KeyRequestDecision {
 }
 
 export function clientIpForContext(c: Context): string | null {
+  // An in-process MCP tool call has no socket; the outer request's trusted address stands in.
+  const transport = mcpTransportPrincipalOf(c);
+  if (transport) return transport.clientIp;
   let socketAddress: string | null = null;
   try {
     socketAddress = getConnInfo(c).remote.address ?? null;

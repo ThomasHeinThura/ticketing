@@ -25,6 +25,9 @@ export const API_DEFAULT_BODY_LIMIT_BYTES = 10 * MIB;
 /** Better Auth endpoints (`/api/auth/*`): small JSON or form bodies, mostly anonymous. */
 export const AUTH_BODY_LIMIT_BYTES = 64 * KIB;
 
+/** `POST /api/mcp`: a JSON-RPC message, not an upload. */
+export const MCP_BODY_LIMIT_BYTES = 1 * MIB;
+
 /** Plain-text `413`, the same shape as every other API error (feature-contracts-p4.md `ST-16`). */
 const PAYLOAD_TOO_LARGE_MESSAGE = "Payload too large";
 
@@ -72,6 +75,12 @@ const BODY_LIMIT_RULES: readonly BodyLimitRule[] = [
   {
     matches: (path) => path === "/api/auth" || path.startsWith("/api/auth/"),
     maxBytes: AUTH_BODY_LIMIT_BYTES,
+  },
+  {
+    // Remote MCP: one JSON-RPC message per request.
+    method: "POST",
+    matches: exactPath("/api/mcp"),
+    maxBytes: MCP_BODY_LIMIT_BYTES,
   },
   {
     // Remote MCP OAuth: small form bodies on public endpoints.

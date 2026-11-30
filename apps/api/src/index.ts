@@ -146,6 +146,9 @@ import kb from "./kb";
 import label from "./label";
 import { mcpOAuthPublicApi, mcpOAuthWellKnownApi } from "./mcp-oauth";
 import { mcpOAuthAdminApi } from "./mcp-oauth/admin";
+import { createMcpTransportApi } from "./mcp-oauth/mcp-handler";
+import { isMcpCorsPath, mcpCors } from "./mcp-oauth/origin";
+import mcpWorkspaces from "./mcp-oauth/workspaces";
 import mcpTelemetry from "./mcp-telemetry";
 import meIdentity from "./me-identity";
 import {
@@ -1336,7 +1339,7 @@ export function createApp(
     );
   }
 
-  const corsMiddleware = cors({
+  const defaultCors = cors({
     credentials: true,
     origin: (origin) => {
       // Reflecting an arbitrary origin alongside credentials lets any site
@@ -1352,6 +1355,11 @@ export function createApp(
       return corsOrigins.includes(origin) ? origin : null;
     },
   });
+  // Remote MCP discovery, token and `/api/mcp` take a narrow, credential-less allow-list from
+  // the instance setting; every other path keeps the closed, credentialed default above. One
+  // registration, so the catch-all count at this key does not change.
+  const corsMiddleware = (c: Context, next: Next) =>
+    isMcpCorsPath(c.req.path) ? mcpCors(c, next) : defaultCors(c, next);
   // Declared to shadow-middleware.ts's classification guard (Opus delta F5) as reviewed
   // catch-all infrastructure -- see that module's own doc comment for why identity, not
   // this registration's `"ALL /*"` key, is what tells it apart from an unclassified route
@@ -2208,6 +2216,9 @@ export function createApp(
   // (like the CSP report route). A distinct router from `oauth` below, which is the SSO id-token
   // route behind the guard. Every route here answers 404 unless remote MCP is on.
   api.route("/oauth", mcpOAuthPublicApi);
+  // Remote MCP transport (`/api/mcp`, exact path): above the guard because it verifies its own
+  // `tdo_` bearer; each tool call it makes re-enters `app` and goes through the guard below.
+  api.route("/", createMcpTransportApi(app));
 
   const deleteIdempotency = idempotencyKeyMiddleware({
     store: createPostgresIdempotencyStore(),
@@ -2534,6 +2545,7 @@ export function createApp(
   );
   const instanceStorageApi = api.route("/instance", instanceStorage);
   const mcpTelemetryApi = api.route("/", mcpTelemetry);
+  const mcpWorkspacesApi = api.route("/", mcpWorkspaces);
   const meIdentityApi = api.route("/me", meIdentity);
   const accountLinkApi = api.route("/me", accountLinkRouter);
   const instancePluginsApi = api.route("/instance", instancePlugins);
@@ -2906,6 +2918,7 @@ export function createApp(
     importsApi,
     instanceStorageApi,
     mcpTelemetryApi,
+    mcpWorkspacesApi,
     meIdentityApi,
     accountLinkApi,
     publicCspReportApi,
@@ -3464,6 +3477,7 @@ const {
   importsApi,
   instanceStorageApi,
   mcpTelemetryApi,
+  mcpWorkspacesApi,
   meIdentityApi,
   accountLinkApi,
   publicCspReportApi,
@@ -3636,6 +3650,7 @@ export type AppType =
   | typeof importsApi
   | typeof instanceStorageApi
   | typeof mcpTelemetryApi
+  | typeof mcpWorkspacesApi
   | typeof meIdentityApi
   | typeof accountLinkApi
   | typeof publicCspReportApi

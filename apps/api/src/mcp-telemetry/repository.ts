@@ -58,6 +58,23 @@ export async function recordMcpToolReport(
   throw new HTTPException(409, { message: "Invocation report conflict" });
 }
 
+/**
+ * A call the remote endpoint observed itself (`source = server`). Callers treat a failed write
+ * as non-fatal: it never affects the tool result.
+ */
+export async function recordServerToolInvocation(input: {
+  apiKeyId: string;
+  invocationId: string;
+  toolName: McpToolName;
+  outcome: "success" | "error";
+  durationMs: number;
+}): Promise<void> {
+  await db
+    .insert(mcpToolInvocationTable)
+    .values({ ...input, source: "server" })
+    .onConflictDoNothing();
+}
+
 /** Delete at most one bounded batch of expired rows using the database clock. */
 export async function purgeExpiredToolReports(): Promise<number> {
   const result = await db.execute<{ deleted: number }>(sql`

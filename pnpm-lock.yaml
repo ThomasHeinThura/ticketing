@@ -133,6 +133,9 @@ importers:
       '@taskdesk/email':
         specifier: workspace:*
         version: link:../../packages/email
+      '@taskdesk/mcp':
+        specifier: workspace:*
+        version: link:../../packages/mcp
       '@taskdesk/permissions':
         specifier: workspace:*
         version: link:../../packages/permissions

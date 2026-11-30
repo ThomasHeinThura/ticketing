@@ -5,6 +5,8 @@ import { apiKeyRateLimitCounterTable } from "../database/schema";
 import { appendAuditSavepoint } from "../events/audit-savepoint";
 import { eventScope } from "../events/outbox";
 import { notifyCurrentInstanceAdminsOfAuditFailure } from "../instance/observability/audit-failure-notifier";
+import { findGrantIdByApiKey } from "../mcp-oauth/grant.repository";
+import { revokeGrantIn } from "../mcp-oauth/revoke";
 import { enqueueNotificationEvent } from "../notification/fanout";
 import { resolveApiKeyAutoDisabledRecipient } from "../notification/recipient-resolvers";
 import { invalidatePendingActionsForCredential } from "../pending-action/credential-invalidation";
@@ -208,7 +210,7 @@ async function invalidateForAutoDisable(tx: Tx, apiKeyId: string) {
     },
     { resolveRecipients: resolveApiKeyAutoDisabledRecipient },
   );
-  const auditFailed = await appendAuditSavepoint(tx, {
+  let auditFailed = await appendAuditSavepoint(tx, {
     actorId: null,
     actorType: "system",
     apiKeyId,
@@ -217,6 +219,14 @@ async function invalidateForAutoDisable(tx: Tx, apiKeyId: string) {
     entityId: apiKeyId,
     after: { reason: AUTO_DISABLE_REASON },
   });
+
+  // A remote MCP grant key that bursts also ends its grant, so the refresh token cannot
+  // keep minting access to a key that was just switched off.
+  const grantId = await findGrantIdByApiKey(tx, apiKeyId);
+  if (grantId) {
+    const revoked = await revokeGrantIn(tx, grantId, "security");
+    auditFailed = auditFailed || revoked.auditFailed;
+  }
 
   return { pendingActionAuditFailures, auditFailed };
 }
