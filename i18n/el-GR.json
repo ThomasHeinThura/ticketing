@@ -4671,7 +4671,8 @@
 					"none": "No milestones yet.",
 					"planned": "Planned",
 					"reached": "Reached",
-					"title": "Milestones"
+					"title": "Milestones",
+					"timeline": "Χρονοδιάγραμμα"
 				},
 				"notFound": {
 					"description": "This project does not exist or is not shared with your organisation.",
@@ -4722,6 +4723,23 @@
 					"overview": "Επισκόπηση",
 					"requests": "Αιτήματα",
 					"work": "Εργασία"
+				},
+				"work": {
+					"title": "Εργασία",
+					"description": "Σε τι εργάζεται η ομάδα σε αυτό το έργο.",
+					"emptyTitle": "Δεν υπάρχει ακόμη εργασία",
+					"emptyDescription": "Εδώ εμφανίζονται τα στοιχεία που μοιράζεται μαζί σας η ομάδα σας και τα δικά σας αιτήματα.",
+					"loadFailed": "Δεν ήταν δυνατή η φόρτωση της εργασίας. Δοκιμάστε ξανά.",
+					"showMore": "Εμφάνιση περισσότερων",
+					"view": {
+						"label": "Προβολή εργασίας",
+						"list": "Λίστα",
+						"board": "Πίνακας"
+					},
+					"board": {
+						"due": "Προθεσμία {{date}}",
+						"empty": "Τίποτα εδώ"
+					}
 				}
 			},
 			"empty": {
@@ -10879,7 +10897,10 @@
 				"reached": "Reached",
 				"upcoming": "Upcoming"
 			},
-			"title": "Milestones"
+			"title": "Milestones",
+			"customerVisible": "Εμφάνιση στον πελάτη",
+			"customerVisibleHint": "Οι πελάτες βλέπουν αυτό το ορόσημο στην πύλη και μετράει για την ημερομηνία παραγωγικής λειτουργίας.",
+			"hiddenFromCustomer": "Κρυφό από τον πελάτη"
 		},
 		"notFound": "This {{term_project_one}} does not exist or is out of reach.",
 		"pageTitle": "{{name}} · Overview",

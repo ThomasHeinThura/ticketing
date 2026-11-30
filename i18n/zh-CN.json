@@ -4655,7 +4655,8 @@
 					"none": "No milestones yet.",
 					"planned": "Planned",
 					"reached": "Reached",
-					"title": "Milestones"
+					"title": "Milestones",
+					"timeline": "时间线"
 				},
 				"notFound": {
 					"description": "This project does not exist or is not shared with your organisation.",
@@ -4705,6 +4706,23 @@
 					"overview": "概览",
 					"requests": "请求",
 					"work": "工作"
+				},
+				"work": {
+					"title": "工作",
+					"description": "团队在此项目中正在处理的工作。",
+					"emptyTitle": "暂无可显示的工作",
+					"emptyDescription": "团队与您共享的事项以及您自己的请求会显示在这里。",
+					"loadFailed": "无法加载工作。请重试。",
+					"showMore": "显示更多",
+					"view": {
+						"label": "工作视图",
+						"list": "列表",
+						"board": "看板"
+					},
+					"board": {
+						"due": "截止 {{date}}",
+						"empty": "这里没有内容"
+					}
 				}
 			},
 			"empty": {
@@ -10787,7 +10805,10 @@
 				"reached": "Reached",
 				"upcoming": "Upcoming"
 			},
-			"title": "Milestones"
+			"title": "Milestones",
+			"customerVisible": "向客户显示",
+			"customerVisibleHint": "客户可在门户中看到此里程碑，它也计入上线日期。",
+			"hiddenFromCustomer": "对客户隐藏"
 		},
 		"notFound": "This {{term_project_one}} does not exist or is out of reach.",
 		"pageTitle": "{{name}} · Overview",

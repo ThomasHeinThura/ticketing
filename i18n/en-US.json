@@ -4719,7 +4719,8 @@
 					"title": "Milestones",
 					"none": "No milestones yet.",
 					"reached": "Reached",
-					"planned": "Planned"
+					"planned": "Planned",
+					"timeline": "Timeline"
 				},
 				"prerequisites": {
 					"title": "What we need from you",
@@ -4759,6 +4760,23 @@
 				"requests": {
 					"description": "Every request raised on this project.",
 					"outstanding": "Outstanding"
+				},
+				"work": {
+					"title": "Work",
+					"description": "What the team is working on in this project.",
+					"emptyTitle": "No work to show yet",
+					"emptyDescription": "Items your team shares with you, and your own requests, appear here.",
+					"loadFailed": "Could not load the work. Try again.",
+					"showMore": "Show more",
+					"view": {
+						"label": "Work view",
+						"list": "List",
+						"board": "Board"
+					},
+					"board": {
+						"due": "Due {{date}}",
+						"empty": "Nothing here"
+					}
 				}
 			},
 			"dashboard": {
@@ -9124,7 +9142,10 @@
 				"current": "Current",
 				"overdue": "Overdue",
 				"upcoming": "Upcoming"
-			}
+			},
+			"customerVisible": "Show to customer",
+			"customerVisibleHint": "Customers see this milestone in the portal, and it counts for the go-live date.",
+			"hiddenFromCustomer": "Hidden from customer"
 		},
 		"facts": {
 			"title": "Facts",

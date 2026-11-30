@@ -234,6 +234,7 @@ async function intakeWorkspaceIds(organisationId: string): Promise<string[]> {
 async function caseSource(
   viewer: PortalViewer,
   hiddenMapped?: HiddenMapped,
+  workOnly?: boolean,
 ): Promise<SQL> {
   const [workspaceIds, portalScope] = await Promise.all([
     intakeWorkspaceIds(viewer.organisationId),
@@ -244,6 +245,7 @@ async function caseSource(
     intakeWorkspaceIds: workspaceIds,
     portalScope,
     ...(hiddenMapped ? { hiddenMapped } : {}),
+    ...(workOnly ? { workOnly } : {}),
   });
 }
 
@@ -371,6 +373,8 @@ type CaseRow = {
   requester_id: string | null;
   customer_visibility: string;
   work_item_id: string | null;
+  start_date: Date | string | null;
+  due_date: Date | string | null;
   created_by_name: string | null;
   raised_by_support: boolean;
 };
@@ -387,6 +391,7 @@ async function selectCases(
     after?: CaseCursor;
     where?: SQL[];
     hiddenMapped?: HiddenMapped | undefined;
+    workOnly?: boolean;
   },
 ): Promise<CaseRow[]> {
   const sort = filters.sort ?? "updated_desc";
@@ -408,7 +413,11 @@ async function selectCases(
     );
   }
   const direction = descending ? sql`DESC` : sql`ASC`;
-  const source = await caseSource(viewer, options.hiddenMapped);
+  const source = await caseSource(
+    viewer,
+    options.hiddenMapped,
+    options.workOnly,
+  );
   const result = await db.execute<CaseRow>(sql`
     WITH cases AS (${source})
     SELECT
@@ -416,6 +425,7 @@ async function selectCases(
       c.title_from_form, c.priority_from_form, c.customer_status,
       c.created_at, c.updated_at, ${sortAt} AS sort_at, c.source || ':' || c.id AS case_key,
       c.project_key, c.project_name, c.requester_id, c.customer_visibility, c.work_item_id,
+      c.start_date, c.due_date,
       -- An item with no requester is the team's own, whoever created it (agent, API key, MCP).
       CASE WHEN c.source = 'direct' THEN c.requester_id IS NULL OR COALESCE((
         -- Agent creation records a user ID; portal conversion records a person ID.
@@ -560,18 +570,35 @@ async function hiddenMappedValues(
   return { title, priority };
 }
 
+/** How many readable cases match, by customer status; `where` narrows beyond the filters. */
+async function countCasesByStatus(
+  viewer: PortalViewer,
+  filters: PortalCaseFilters,
+  hiddenMapped?: HiddenMapped,
+  workOnly = false,
+): Promise<Map<PortalCustomerStatus, number>> {
+  const source = await caseSource(viewer, hiddenMapped, workOnly);
+  const result = await db.execute<{
+    status: string;
+    total: number | string;
+  }>(sql`
+    WITH cases AS (${source})
+    SELECT c.customer_status AS status, count(*)::int AS total FROM cases c
+    ${whereOf(filterConditions(viewer, filters))}
+    GROUP BY c.customer_status
+  `);
+  return new Map(
+    result.rows.map((row) => [narrowStatus(row.status), Number(row.total)]),
+  );
+}
+
 async function countCases(
   viewer: PortalViewer,
   filters: PortalCaseFilters,
   hiddenMapped?: HiddenMapped,
 ): Promise<number> {
-  const source = await caseSource(viewer, hiddenMapped);
-  const result = await db.execute<{ total: number | string }>(sql`
-    WITH cases AS (${source})
-    SELECT count(*)::int AS total FROM cases c
-    ${whereOf(filterConditions(viewer, filters))}
-  `);
-  return Number(result.rows[0]?.total ?? 0);
+  const counts = await countCasesByStatus(viewer, filters, hiddenMapped);
+  return [...counts.values()].reduce((sum, total) => sum + total, 0);
 }
 
 function narrowPriority(value: string | null): PortalCase["priority"] {
@@ -672,6 +699,108 @@ export async function listPortalCases(
     },
     meta: { total },
   };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Work tab (portal redesign, decision 29 Nov 2026)
+// ---------------------------------------------------------------------------------------------
+
+/** One work item the viewer may read, as the Work tab shows it. No assignee, no internal field. */
+export type PortalWorkRow = {
+  ref: string;
+  source: "submission" | "direct";
+  title: string;
+  typeName: string;
+  status: PortalCustomerStatus;
+  priority: PortalCase["priority"];
+  startDate: string | null;
+  dueDate: string | null;
+  updatedAt: string;
+  createdByName: string | null;
+  isYou: boolean;
+  raisedBySupport: boolean;
+};
+
+type PortalWorkQuery = {
+  /** A project key the caller already resolved through the project reach rules. */
+  project: string;
+  status?: PortalCustomerStatus;
+  q?: string;
+};
+
+function workFilters(query: PortalWorkQuery): PortalCaseFilters {
+  return {
+    project: query.project,
+    ...(query.status ? { status: [query.status] } : {}),
+    ...(query.q ? { q: query.q } : {}),
+  };
+}
+
+/**
+ * The project's work through the case list's own reach (`CP-16`): one row per item, a
+ * submission-backed item once with its submission source, newest update first, keyset paged.
+ */
+export async function listPortalWork(
+  viewer: PortalViewer,
+  query: PortalWorkQuery & { limit: number; cursor?: string | undefined },
+): Promise<{ items: PortalWorkRow[]; nextCursor: string | null }> {
+  const filters = workFilters(query);
+  const scope = cursorScope(viewer, filters, query.limit).replace(
+    "portal-cases:",
+    "portal-work:",
+  );
+  const after = decodeCursor(query.cursor, scope);
+  const hiddenMapped = await hiddenMappedValues(viewer, filters);
+  const rows = await selectCases(viewer, filters, {
+    limit: query.limit + 1,
+    ...(after ? { after } : {}),
+    workOnly: true,
+    hiddenMapped,
+  });
+  const page = rows.slice(0, query.limit);
+  const last = page.at(-1);
+  return {
+    items: page.map((row) => {
+      const isYou = row.requester_id === viewer.personId;
+      return {
+        ref: row.ref,
+        source: row.source,
+        title: row.title ?? "",
+        typeName: row.request_type_name,
+        status: narrowStatus(row.customer_status),
+        priority: narrowPriority(row.priority),
+        startDate: row.start_date ? toDate(row.start_date).toISOString() : null,
+        dueDate: row.due_date ? toDate(row.due_date).toISOString() : null,
+        updatedAt: toDate(row.updated_at).toISOString(),
+        createdByName: isYou ? null : row.created_by_name,
+        isYou,
+        raisedBySupport: row.raised_by_support,
+      };
+    }),
+    nextCursor:
+      rows.length > query.limit && last
+        ? encodeCursor({
+            v: 1,
+            scope,
+            at: toDate(last.sort_at).toISOString(),
+            key: last.case_key,
+          })
+        : null,
+  };
+}
+
+/** How many work items the project has in each customer status (for the board's columns). */
+export async function countPortalWorkByStatus(
+  viewer: PortalViewer,
+  query: Pick<PortalWorkQuery, "project" | "q">,
+): Promise<Map<PortalCustomerStatus, number>> {
+  const filters = workFilters(query);
+  return countCasesByStatus(
+    viewer,
+    filters,
+    await hiddenMappedValues(viewer, filters),
+    true,
+  );
 }
 
 /**

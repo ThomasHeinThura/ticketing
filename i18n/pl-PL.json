@@ -4705,7 +4705,8 @@
 					"none": "No milestones yet.",
 					"planned": "Planned",
 					"reached": "Reached",
-					"title": "Milestones"
+					"title": "Milestones",
+					"timeline": "Oś czasu"
 				},
 				"notFound": {
 					"description": "This project does not exist or is not shared with your organisation.",
@@ -4758,6 +4759,23 @@
 					"overview": "Przegląd",
 					"requests": "Zgłoszenia",
 					"work": "Praca"
+				},
+				"work": {
+					"title": "Praca",
+					"description": "Nad czym zespół pracuje w tym projekcie.",
+					"emptyTitle": "Brak pracy do wyświetlenia",
+					"emptyDescription": "Tutaj pojawiają się elementy udostępnione przez zespół oraz Twoje własne zgłoszenia.",
+					"loadFailed": "Nie udało się wczytać pracy. Spróbuj ponownie.",
+					"showMore": "Pokaż więcej",
+					"view": {
+						"label": "Widok pracy",
+						"list": "Lista",
+						"board": "Tablica"
+					},
+					"board": {
+						"due": "Termin {{date}}",
+						"empty": "Nic tu nie ma"
+					}
 				}
 			},
 			"empty": {
@@ -11081,7 +11099,10 @@
 				"reached": "Reached",
 				"upcoming": "Upcoming"
 			},
-			"title": "Milestones"
+			"title": "Milestones",
+			"customerVisible": "Pokaż klientowi",
+			"customerVisibleHint": "Klienci widzą ten kamień milowy w portalu, a jego data wlicza się do daty uruchomienia.",
+			"hiddenFromCustomer": "Ukryte przed klientem"
 		},
 		"notFound": "This {{term_project_one}} does not exist or is out of reach.",
 		"pageTitle": "{{name}} · Overview",

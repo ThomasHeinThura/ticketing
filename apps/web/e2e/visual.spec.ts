@@ -6056,6 +6056,9 @@ async function installAuthenticatedFixture(page: Page) {
       body = vPorProjects;
     } else if (path === "/api/portal/projects/VIS") {
       body = vPorProjectDetail;
+    } else if (path === "/api/portal/projects/VIS/work") {
+      // No work to show, so the Work tab stays hidden and the baseline does not move.
+      body = { view: "list", items: [], nextCursor: null };
     } else if (path === "/api/announcements") {
       body = vExAnnouncements;
     } else if (path === "/api/portal/announcements") {

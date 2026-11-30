@@ -4671,7 +4671,8 @@
 					"none": "No milestones yet.",
 					"planned": "Planned",
 					"reached": "Reached",
-					"title": "Milestones"
+					"title": "Milestones",
+					"timeline": "समयरेखा"
 				},
 				"notFound": {
 					"description": "This project does not exist or is not shared with your organisation.",
@@ -4722,6 +4723,23 @@
 					"overview": "अवलोकन",
 					"requests": "अनुरोध",
 					"work": "कार्य"
+				},
+				"work": {
+					"title": "कार्य",
+					"description": "इस प्रोजेक्ट में टीम किस पर काम कर रही है।",
+					"emptyTitle": "अभी दिखाने के लिए कोई कार्य नहीं है",
+					"emptyDescription": "आपकी टीम द्वारा आपके साथ साझा किए गए आइटम और आपके अपने अनुरोध यहाँ दिखाई देते हैं।",
+					"loadFailed": "कार्य लोड नहीं हो सका। फिर से प्रयास करें।",
+					"showMore": "और दिखाएँ",
+					"view": {
+						"label": "कार्य दृश्य",
+						"list": "सूची",
+						"board": "बोर्ड"
+					},
+					"board": {
+						"due": "नियत तिथि {{date}}",
+						"empty": "यहाँ कुछ नहीं है"
+					}
 				}
 			},
 			"empty": {
@@ -10879,7 +10897,10 @@
 				"reached": "Reached",
 				"upcoming": "Upcoming"
 			},
-			"title": "Milestones"
+			"title": "Milestones",
+			"customerVisible": "ग्राहक को दिखाएँ",
+			"customerVisibleHint": "ग्राहक इस माइलस्टोन को पोर्टल में देखते हैं और यह गो-लाइव तिथि के लिए गिना जाता है।",
+			"hiddenFromCustomer": "ग्राहक से छिपा हुआ"
 		},
 		"notFound": "This {{term_project_one}} does not exist or is out of reach.",
 		"pageTitle": "{{name}} · Overview",

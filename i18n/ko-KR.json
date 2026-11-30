@@ -4655,7 +4655,8 @@
 					"none": "No milestones yet.",
 					"planned": "Planned",
 					"reached": "Reached",
-					"title": "Milestones"
+					"title": "Milestones",
+					"timeline": "타임라인"
 				},
 				"notFound": {
 					"description": "This project does not exist or is not shared with your organisation.",
@@ -4705,6 +4706,23 @@
 					"overview": "개요",
 					"requests": "요청",
 					"work": "작업"
+				},
+				"work": {
+					"title": "작업",
+					"description": "이 프로젝트에서 팀이 진행 중인 작업입니다.",
+					"emptyTitle": "아직 표시할 작업이 없습니다",
+					"emptyDescription": "팀이 공유한 항목과 내가 만든 요청이 여기에 표시됩니다.",
+					"loadFailed": "작업을 불러오지 못했습니다. 다시 시도하세요.",
+					"showMore": "더 보기",
+					"view": {
+						"label": "작업 보기",
+						"list": "목록",
+						"board": "보드"
+					},
+					"board": {
+						"due": "마감 {{date}}",
+						"empty": "여기에는 아무것도 없습니다"
+					}
 				}
 			},
 			"empty": {
@@ -10787,7 +10805,10 @@
 				"reached": "Reached",
 				"upcoming": "Upcoming"
 			},
-			"title": "Milestones"
+			"title": "Milestones",
+			"customerVisible": "고객에게 표시",
+			"customerVisibleHint": "고객은 포털에서 이 마일스톤을 볼 수 있으며 가동 시작일 계산에 포함됩니다.",
+			"hiddenFromCustomer": "고객에게 숨김"
 		},
 		"notFound": "This {{term_project_one}} does not exist or is out of reach.",
 		"pageTitle": "{{name}} · Overview",

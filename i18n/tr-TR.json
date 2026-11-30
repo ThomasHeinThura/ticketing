@@ -4671,7 +4671,8 @@
 					"none": "No milestones yet.",
 					"planned": "Planned",
 					"reached": "Reached",
-					"title": "Milestones"
+					"title": "Milestones",
+					"timeline": "Zaman çizelgesi"
 				},
 				"notFound": {
 					"description": "This project does not exist or is not shared with your organisation.",
@@ -4722,6 +4723,23 @@
 					"overview": "Genel bakış",
 					"requests": "Talepler",
 					"work": "İş"
+				},
+				"work": {
+					"title": "İş",
+					"description": "Ekibin bu projede üzerinde çalıştığı işler.",
+					"emptyTitle": "Gösterilecek iş henüz yok",
+					"emptyDescription": "Ekibinizin sizinle paylaştığı öğeler ve kendi talepleriniz burada görünür.",
+					"loadFailed": "İş yüklenemedi. Tekrar deneyin.",
+					"showMore": "Daha fazla göster",
+					"view": {
+						"label": "İş görünümü",
+						"list": "Liste",
+						"board": "Pano"
+					},
+					"board": {
+						"due": "Son tarih {{date}}",
+						"empty": "Burada hiçbir şey yok"
+					}
 				}
 			},
 			"empty": {
@@ -10879,7 +10897,10 @@
 				"reached": "Reached",
 				"upcoming": "Upcoming"
 			},
-			"title": "Milestones"
+			"title": "Milestones",
+			"customerVisible": "Müşteriye göster",
+			"customerVisibleHint": "Müşteriler bu kilometre taşını portalda görür ve canlıya geçiş tarihi için sayılır.",
+			"hiddenFromCustomer": "Müşteriden gizli"
 		},
 		"notFound": "This {{term_project_one}} does not exist or is out of reach.",
 		"pageTitle": "{{name}} · Overview",

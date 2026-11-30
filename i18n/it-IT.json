@@ -4688,7 +4688,8 @@
 					"none": "No milestones yet.",
 					"planned": "Planned",
 					"reached": "Reached",
-					"title": "Milestones"
+					"title": "Milestones",
+					"timeline": "Cronologia"
 				},
 				"notFound": {
 					"description": "This project does not exist or is not shared with your organisation.",
@@ -4740,6 +4741,23 @@
 					"overview": "Panoramica",
 					"requests": "Richieste",
 					"work": "Lavoro"
+				},
+				"work": {
+					"title": "Lavoro",
+					"description": "Su cosa sta lavorando il team in questo progetto.",
+					"emptyTitle": "Nessun lavoro da mostrare",
+					"emptyDescription": "Qui compaiono gli elementi che il tuo team condivide con te e le tue richieste.",
+					"loadFailed": "Impossibile caricare il lavoro. Riprova.",
+					"showMore": "Mostra altro",
+					"view": {
+						"label": "Vista del lavoro",
+						"list": "Elenco",
+						"board": "Bacheca"
+					},
+					"board": {
+						"due": "Scadenza {{date}}",
+						"empty": "Niente qui"
+					}
 				}
 			},
 			"empty": {
@@ -10980,7 +10998,10 @@
 				"reached": "Reached",
 				"upcoming": "Upcoming"
 			},
-			"title": "Milestones"
+			"title": "Milestones",
+			"customerVisible": "Mostra al cliente",
+			"customerVisibleHint": "I clienti vedono questa milestone nel portale e conta per la data di go-live.",
+			"hiddenFromCustomer": "Nascosto al cliente"
 		},
 		"notFound": "This {{term_project_one}} does not exist or is out of reach.",
 		"pageTitle": "{{name}} · Overview",

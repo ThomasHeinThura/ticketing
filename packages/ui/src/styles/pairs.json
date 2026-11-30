@@ -66425,6 +66425,8 @@
 			"apps/web/src/components/portal/announcements/portal-announcement-detail.tsx::PortalAnnouncementDetail::PageContainer[0]/Card[0]/CardContent[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/cases/portal-case-table.tsx::PortalCaseSeverity::span[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/portal-notification-inbox.tsx::PortalNotificationRow::li[0]/div[0]/span[1]::text-muted-foreground#0",
+			"apps/web/src/components/portal/projects/portal-milestone-strip.tsx::PortalMilestoneStrip::ol[0]/li[0]/div[0]/Icon[0]::text-muted-foreground#0",
+			"apps/web/src/components/portal/projects/portal-milestone-strip.tsx::PortalMilestoneStrip::ol[0]/li[0]/div[1]/span[1]::text-muted-foreground#0",
 			"apps/web/src/components/portal/projects/portal-project-details.tsx::DocumentsCard::Section[0]/ul[0]/li[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/projects/portal-project-details.tsx::PrerequisitesCard::Section[0]/ul[0]/li[0]/span[0]/span[1]::text-muted-foreground#0",
 			"apps/web/src/components/portal/projects/portal-project-overview.tsx::ContactsCard::Section[0]/ul[0]/li[0]/span[0]::text-muted-foreground#0",
@@ -66442,6 +66444,8 @@
 			"apps/web/src/components/portal/projects/portal-projects-cards.tsx::ProjectCard::Card[0]/CardPanel[0]/dl[0]/div[0]/dd[0]/span[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/projects/portal-projects-cards.tsx::ProjectCard::Card[0]/CardPanel[0]/dl[0]/div[0]/dt[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/projects/portal-projects-cards.tsx::ProjectCard::Card[0]/CardPanel[0]/dl[0]/div[1]/dt[0]::text-muted-foreground#0",
+			"apps/web/src/components/portal/projects/portal-work-board.tsx::WorkCard::Card[0]/div[0]/div[0]/time[0]::text-muted-foreground#0",
+			"apps/web/src/components/portal/projects/portal-work-board.tsx::WorkCard::Card[0]/div[0]/span[0]::text-muted-foreground#0",
 			"apps/web/src/components/project/overview/contract-panel.tsx::ContractPanel::Panel[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/project/overview/contract-panel.tsx::ContractPanel::Panel[0]/div[0]/span[0]::text-muted-foreground#0",
 			"apps/web/src/components/project/overview/contract-panel.tsx::ContractPanel::Panel[0]/div[0]/ul[0]/li[0]/span[0]::text-muted-foreground#0",
@@ -68455,6 +68459,28 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
+					"apps/web/src/components/portal/projects/portal-milestones-tab.tsx:PortalMilestonesTab",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-milestone-strip.tsx::PortalMilestoneStrip::ol[0]/li[0]/div[0]/Icon[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/portal/projects/portal-milestone-strip.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-milestones-tab.tsx:PortalMilestonesTab",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-milestone-strip.tsx::PortalMilestoneStrip::ol[0]/li[0]/div[1]/span[1]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/portal/projects/portal-milestone-strip.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
 					"apps/web/src/components/portal/projects/portal-project-details.tsx:DocumentsCard",
 					"jsx:Section[0]/ul[0]/li[0]/p[0]",
 					"Section->apps/web/src/components/portal/projects/portal-project-overview.tsx:Section>bg-card"
@@ -68718,6 +68744,30 @@
 				"id": "apps/web/src/components/portal/projects/portal-projects-cards.tsx::ProjectCard::Card[0]/CardPanel[0]/dl[0]/div[1]/dt[0]::text-muted-foreground#0",
 				"surfaceContext": "imported-opaque-wrapper",
 				"usage": "apps/web/src/components/portal/projects/portal-projects-cards.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-work-board.tsx:WorkCard",
+					"jsx:Card[0]/div[0]/div[0]/time[0]",
+					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-work-board.tsx::WorkCard::Card[0]/div[0]/div[0]/time[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/portal/projects/portal-work-board.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-work-board.tsx:WorkCard",
+					"jsx:Card[0]/div[0]/span[0]",
+					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-work-board.tsx::WorkCard::Card[0]/div[0]/span[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/portal/projects/portal-work-board.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -72573,6 +72623,8 @@
 			"apps/web/src/components/portal/announcements/portal-announcement-detail.tsx::PortalAnnouncementDetail::PageContainer[0]/Card[0]/CardContent[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/cases/portal-case-table.tsx::PortalCaseSeverity::span[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/portal-notification-inbox.tsx::PortalNotificationRow::li[0]/div[0]/span[1]::text-muted-foreground#0",
+			"apps/web/src/components/portal/projects/portal-milestone-strip.tsx::PortalMilestoneStrip::ol[0]/li[0]/div[0]/Icon[0]::text-muted-foreground#0",
+			"apps/web/src/components/portal/projects/portal-milestone-strip.tsx::PortalMilestoneStrip::ol[0]/li[0]/div[1]/span[1]::text-muted-foreground#0",
 			"apps/web/src/components/portal/projects/portal-project-details.tsx::DocumentsCard::Section[0]/ul[0]/li[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/projects/portal-project-details.tsx::PrerequisitesCard::Section[0]/ul[0]/li[0]/span[0]/span[1]::text-muted-foreground#0",
 			"apps/web/src/components/portal/projects/portal-project-overview.tsx::ContactsCard::Section[0]/ul[0]/li[0]/span[0]::text-muted-foreground#0",
@@ -72590,6 +72642,8 @@
 			"apps/web/src/components/portal/projects/portal-projects-cards.tsx::ProjectCard::Card[0]/CardPanel[0]/dl[0]/div[0]/dd[0]/span[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/projects/portal-projects-cards.tsx::ProjectCard::Card[0]/CardPanel[0]/dl[0]/div[0]/dt[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/projects/portal-projects-cards.tsx::ProjectCard::Card[0]/CardPanel[0]/dl[0]/div[1]/dt[0]::text-muted-foreground#0",
+			"apps/web/src/components/portal/projects/portal-work-board.tsx::WorkCard::Card[0]/div[0]/div[0]/time[0]::text-muted-foreground#0",
+			"apps/web/src/components/portal/projects/portal-work-board.tsx::WorkCard::Card[0]/div[0]/span[0]::text-muted-foreground#0",
 			"apps/web/src/components/project/overview/contract-panel.tsx::ContractPanel::Panel[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/project/overview/contract-panel.tsx::ContractPanel::Panel[0]/div[0]/span[0]::text-muted-foreground#0",
 			"apps/web/src/components/project/overview/contract-panel.tsx::ContractPanel::Panel[0]/div[0]/ul[0]/li[0]/span[0]::text-muted-foreground#0",
@@ -74603,6 +74657,28 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
+					"apps/web/src/components/portal/projects/portal-milestones-tab.tsx:PortalMilestonesTab",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-milestone-strip.tsx::PortalMilestoneStrip::ol[0]/li[0]/div[0]/Icon[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/portal/projects/portal-milestone-strip.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-milestones-tab.tsx:PortalMilestonesTab",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-milestone-strip.tsx::PortalMilestoneStrip::ol[0]/li[0]/div[1]/span[1]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/portal/projects/portal-milestone-strip.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
 					"apps/web/src/components/portal/projects/portal-project-details.tsx:DocumentsCard",
 					"jsx:Section[0]/ul[0]/li[0]/p[0]",
 					"Section->apps/web/src/components/portal/projects/portal-project-overview.tsx:Section>bg-card"
@@ -74866,6 +74942,30 @@
 				"id": "apps/web/src/components/portal/projects/portal-projects-cards.tsx::ProjectCard::Card[0]/CardPanel[0]/dl[0]/div[1]/dt[0]::text-muted-foreground#0",
 				"surfaceContext": "imported-opaque-wrapper",
 				"usage": "apps/web/src/components/portal/projects/portal-projects-cards.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-work-board.tsx:WorkCard",
+					"jsx:Card[0]/div[0]/div[0]/time[0]",
+					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-work-board.tsx::WorkCard::Card[0]/div[0]/div[0]/time[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/portal/projects/portal-work-board.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-work-board.tsx:WorkCard",
+					"jsx:Card[0]/div[0]/span[0]",
+					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-work-board.tsx::WorkCard::Card[0]/div[0]/span[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/portal/projects/portal-work-board.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -99159,6 +99259,7 @@
 			"apps/web/src/components/project/overview/contract-panel.tsx::ContractDialog::Dialog[0]/DialogContent[0]/DialogPanel[0]/div[1]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/project/overview/documents-page.tsx::DocumentLinkDialog::Dialog[0]/DialogContent[0]/DialogPanel[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/project/overview/documents-page.tsx::DocumentLinkDialog::Dialog[0]/DialogContent[0]/DialogPanel[0]/div[1]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/project/overview/milestones-panel.tsx::MilestoneDialog::Dialog[0]/DialogContent[0]/DialogPanel[0]/div[2]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/project/project-planning-settings.tsx::DateField::Popover[0]/PopoverContent[0]/div[0]/Button[0]::text-muted-foreground#0",
 			"apps/web/src/components/reports/dashboard-editor.tsx::DraggableWidget::div[0]/div[0]/Popover[0]/PopoverContent[0]/div[0]/ArrowLeftRight[0]::text-muted-foreground#0",
 			"apps/web/src/components/reports/dashboard-editor.tsx::DraggableWidget::div[0]/div[0]/Popover[0]/PopoverContent[0]/div[0]/ArrowUpDown[0]::text-muted-foreground#0",
@@ -101137,6 +101238,18 @@
 				"id": "apps/web/src/components/project/overview/documents-page.tsx::DocumentLinkDialog::Dialog[0]/DialogContent[0]/DialogPanel[0]/div[1]/p[0]::text-muted-foreground#0",
 				"surfaceContext": "imported-opaque-wrapper",
 				"usage": "apps/web/src/components/project/overview/documents-page.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project/overview/milestones-panel.tsx:MilestoneDialog",
+					"jsx:Dialog[0]/DialogContent[0]/DialogPanel[0]/div[2]/div[0]/p[0]",
+					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup>bg-popover"
+				],
+				"id": "apps/web/src/components/project/overview/milestones-panel.tsx::MilestoneDialog::Dialog[0]/DialogContent[0]/DialogPanel[0]/div[2]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/project/overview/milestones-panel.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -105221,6 +105334,7 @@
 			"apps/web/src/components/project/overview/contract-panel.tsx::ContractDialog::Dialog[0]/DialogContent[0]/DialogPanel[0]/div[1]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/project/overview/documents-page.tsx::DocumentLinkDialog::Dialog[0]/DialogContent[0]/DialogPanel[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/project/overview/documents-page.tsx::DocumentLinkDialog::Dialog[0]/DialogContent[0]/DialogPanel[0]/div[1]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/project/overview/milestones-panel.tsx::MilestoneDialog::Dialog[0]/DialogContent[0]/DialogPanel[0]/div[2]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/project/project-planning-settings.tsx::DateField::Popover[0]/PopoverContent[0]/div[0]/Button[0]::text-muted-foreground#0",
 			"apps/web/src/components/reports/dashboard-editor.tsx::DraggableWidget::div[0]/div[0]/Popover[0]/PopoverContent[0]/div[0]/ArrowLeftRight[0]::text-muted-foreground#0",
 			"apps/web/src/components/reports/dashboard-editor.tsx::DraggableWidget::div[0]/div[0]/Popover[0]/PopoverContent[0]/div[0]/ArrowUpDown[0]::text-muted-foreground#0",
@@ -107199,6 +107313,18 @@
 				"id": "apps/web/src/components/project/overview/documents-page.tsx::DocumentLinkDialog::Dialog[0]/DialogContent[0]/DialogPanel[0]/div[1]/p[0]::text-muted-foreground#0",
 				"surfaceContext": "imported-opaque-wrapper",
 				"usage": "apps/web/src/components/project/overview/documents-page.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project/overview/milestones-panel.tsx:MilestoneDialog",
+					"jsx:Dialog[0]/DialogContent[0]/DialogPanel[0]/div[2]/div[0]/p[0]",
+					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup>bg-popover"
+				],
+				"id": "apps/web/src/components/project/overview/milestones-panel.tsx::MilestoneDialog::Dialog[0]/DialogContent[0]/DialogPanel[0]/div[2]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/project/overview/milestones-panel.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -122313,18 +122439,30 @@
 		"category": "body",
 		"minRatio": 4.5,
 		"themes": ["dark"],
-		"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx",
+		"usage": "apps/web/src/components/portal/projects/portal-milestone-strip.tsx",
 		"backdrop": "--color-card",
 		"foregroundClass": "text-success-foreground",
 		"backgroundClass": {
 			"dark": "bg-card"
 		},
-		"surfaceContext": "imported-opaque-wrapper",
+		"surfaceContext": "caller-chain",
 		"occurrenceIds": [
+			"apps/web/src/components/portal/projects/portal-milestone-strip.tsx::PortalMilestoneStrip::ol[0]/li[0]/div[0]/Icon[0]::text-success-foreground#0",
 			"apps/web/src/components/portal/projects/portal-project-details.tsx::PrerequisitesCard::Section[0]/ul[0]/li[0]/CircleCheck[0]::text-success-foreground#0",
 			"apps/web/src/components/portal/projects/portal-project-overview.tsx::MilestonesCard::Section[0]/ol[0]/li[0]/Icon[0]::text-success-foreground#0"
 		],
 		"occurrences": [
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-milestones-tab.tsx:PortalMilestonesTab",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-milestone-strip.tsx::PortalMilestoneStrip::ol[0]/li[0]/div[0]/Icon[0]::text-success-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/portal/projects/portal-milestone-strip.tsx"
+			},
 			{
 				"backdropLayers": [],
 				"category": "non-text",
@@ -122357,18 +122495,30 @@
 		"category": "body",
 		"minRatio": 4.5,
 		"themes": ["light"],
-		"usage": "apps/web/src/components/portal/projects/portal-project-details.tsx",
+		"usage": "apps/web/src/components/portal/projects/portal-milestone-strip.tsx",
 		"backdrop": "--color-card",
 		"foregroundClass": "text-success-foreground",
 		"backgroundClass": {
 			"light": "bg-card"
 		},
-		"surfaceContext": "imported-opaque-wrapper",
+		"surfaceContext": "caller-chain",
 		"occurrenceIds": [
+			"apps/web/src/components/portal/projects/portal-milestone-strip.tsx::PortalMilestoneStrip::ol[0]/li[0]/div[0]/Icon[0]::text-success-foreground#0",
 			"apps/web/src/components/portal/projects/portal-project-details.tsx::PrerequisitesCard::Section[0]/ul[0]/li[0]/CircleCheck[0]::text-success-foreground#0",
 			"apps/web/src/components/portal/projects/portal-project-overview.tsx::MilestonesCard::Section[0]/ol[0]/li[0]/Icon[0]::text-success-foreground#0"
 		],
 		"occurrences": [
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-milestones-tab.tsx:PortalMilestonesTab",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "apps/web/src/components/portal/projects/portal-milestone-strip.tsx::PortalMilestoneStrip::ol[0]/li[0]/div[0]/Icon[0]::text-success-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/portal/projects/portal-milestone-strip.tsx"
+			},
 			{
 				"backdropLayers": [],
 				"category": "non-text",

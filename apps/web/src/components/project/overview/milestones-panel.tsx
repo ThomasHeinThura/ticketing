@@ -19,6 +19,7 @@ import {
   MenuTrigger,
   SaveButton,
   Skeleton,
+  Switch,
   useDelayedPending,
 } from "@taskdesk/ui";
 import {
@@ -184,6 +185,11 @@ export function MilestonesPanel({
                       {formatDate(String(milestone.date), i18n.language)}
                     </span>
                   </div>
+                  {milestone.customerVisible ? null : (
+                    <Badge variant="outline">
+                      {t("milestones.hiddenFromCustomer")}
+                    </Badge>
+                  )}
                   <Badge variant={STATE_VARIANT[state]}>
                     {t(`milestones.state.${state}`)}
                   </Badge>
@@ -260,10 +266,17 @@ function MilestoneDialog({
   const [date, setDate] = useState(
     milestone ? String(milestone.date).slice(0, 10) : "",
   );
+  const [customerVisible, setCustomerVisible] = useState(
+    milestone?.customerVisible ?? true,
+  );
   const [problem, setProblem] = useState<string | null>(null);
   const save = useMutation({
     mutationFn: () => {
-      const body = { name: name.trim(), date: `${date}T00:00:00.000Z` };
+      const body = {
+        name: name.trim(),
+        date: `${date}T00:00:00.000Z`,
+        customerVisible,
+      };
       return milestone
         ? updateMilestone(projectId, milestone.id, body)
         : createMilestone(projectId, body);
@@ -309,6 +322,26 @@ function MilestoneDialog({
                 invalidLabel: t("common:invalidDate"),
                 saveLabel: t("common.save"),
               }}
+            />
+          </div>
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex flex-col gap-0.5">
+              <Label htmlFor="milestone-customer-visible">
+                {t("milestones.customerVisible")}
+              </Label>
+              <p
+                id="milestone-customer-visible-hint"
+                className="text-muted-foreground text-xs"
+              >
+                {t("milestones.customerVisibleHint")}
+              </p>
+            </div>
+            <Switch
+              id="milestone-customer-visible"
+              aria-describedby="milestone-customer-visible-hint"
+              checked={customerVisible}
+              onCheckedChange={setCustomerVisible}
+              disabled={save.isPending}
             />
           </div>
           {problem ? (

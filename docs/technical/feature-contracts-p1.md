@@ -934,7 +934,7 @@ PATCH  /api/projects/{projectId}/stakeholders/{id}            project:update
 POST   /api/projects/{projectId}/stakeholders/{id}/stand-down project:update           — PR-12: stood down, never deleted
 GET    /api/projects/{projectId}/milestones                   project:read
 POST   /api/projects/{projectId}/milestones                   project:update
-PATCH  /api/projects/{projectId}/milestones/{id}              project:update
+PATCH  /api/projects/{projectId}/milestones/{id}              project:update  — name, date, reached or `customerVisible` (shown in the customer portal, default true; a change is audited `milestone.visibility_changed`, 29 Nov 2026)
 DELETE /api/projects/{projectId}/milestones/{id}              project:update
 GET    /api/projects/{projectId}/prerequisites                project:read
 POST   /api/projects/{projectId}/prerequisites                project:update

@@ -17,6 +17,8 @@ const getPortalProjects = vi.hoisted(() => vi.fn());
 const getPortalProject = vi.hoisted(() => vi.fn());
 const getPortalHome = vi.hoisted(() => vi.fn());
 const getPortalCases = vi.hoisted(() => vi.fn());
+const getPortalWorkList = vi.hoisted(() => vi.fn());
+const getPortalWorkBoard = vi.hoisted(() => vi.fn());
 
 vi.mock("@tanstack/react-router", async () => {
   const React = await vi.importActual<typeof import("react")>("react");
@@ -72,6 +74,22 @@ vi.mock("@/fetchers/portal/projects", () => ({
       "projects",
       "detail",
       key,
+    ],
+  },
+}));
+
+vi.mock("@/fetchers/portal/work", () => ({
+  getPortalWorkList,
+  getPortalWorkBoard,
+  portalWorkKeys: {
+    work: (id: string, key: string, view: string) => [
+      "portal",
+      id,
+      "projects",
+      "detail",
+      key,
+      "work",
+      view,
     ],
   },
 }));
@@ -231,6 +249,14 @@ beforeEach(() => {
   getPortalProject.mockReset();
   getPortalHome.mockReset();
   getPortalCases.mockReset();
+  getPortalWorkList.mockReset();
+  getPortalWorkBoard.mockReset();
+  // No work shared by default, so the Work tab stays hidden unless a test adds some.
+  getPortalWorkList.mockResolvedValue({
+    view: "list",
+    items: [],
+    nextCursor: null,
+  });
   getPortalHome.mockResolvedValue(scopedHome);
   getPortalCases.mockResolvedValue({
     cases: [scopedCase],
@@ -548,8 +574,9 @@ describe("PortalProjectDetails", () => {
         name: "projects.detail.milestones.title",
       }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Kick-off")).toBeInTheDocument();
-    expect(screen.getByText("Launch")).toBeInTheDocument();
+    // The timeline strip and the dated list each name every milestone the API returned.
+    expect(screen.getAllByText("Kick-off")).toHaveLength(2);
+    expect(screen.getAllByText("Launch")).toHaveLength(2);
   });
 
   it("renders the prerequisites under Documents", async () => {
@@ -623,6 +650,86 @@ describe("PortalProjectDetails", () => {
       screen.getByRole("tab", { name: "projects.detail.tabs.requests" }),
     );
     expect(onTabChange).toHaveBeenCalledWith("requests");
+  });
+
+  it("shows the Work tab only when the project has work the customer can read", async () => {
+    getPortalProject.mockResolvedValue(detail());
+    const { unmount } = wrap(<Details projectKey="CON" />);
+    await screen.findByRole("heading", { level: 1, name: "Contoso rollout" });
+    expect(
+      screen.queryByRole("tab", { name: "projects.detail.tabs.work" }),
+    ).toBeNull();
+    expect(getPortalWorkList).toHaveBeenCalledWith("CON", undefined);
+    unmount();
+
+    getPortalWorkList.mockResolvedValue({
+      view: "list",
+      items: [
+        {
+          ref: "CON-7",
+          source: "direct",
+          title: "Rotate the VPN certificate",
+          status: "in_progress",
+          priority: null,
+          typeName: "Task",
+          startDate: null,
+          dueDate: null,
+          updatedAt: "2026-11-30T09:00:00.000Z",
+          createdBy: { name: null, isYou: false },
+          raisedBySupport: true,
+        },
+      ],
+      nextCursor: null,
+    });
+    const onTabChange = vi.fn();
+    wrap(<Details projectKey="CON" onTabChange={onTabChange} />);
+    fireEvent.click(
+      await screen.findByRole("tab", { name: "projects.detail.tabs.work" }),
+    );
+    expect(onTabChange).toHaveBeenCalledWith("work");
+  });
+
+  it("opens the Work tab from the URL and lists the work", async () => {
+    getPortalProject.mockResolvedValue(detail());
+    getPortalWorkList.mockResolvedValue({
+      view: "list",
+      items: [
+        {
+          ref: "CON-7",
+          source: "direct",
+          title: "Rotate the VPN certificate",
+          status: "in_progress",
+          priority: null,
+          typeName: "Task",
+          startDate: null,
+          dueDate: null,
+          updatedAt: "2026-11-30T09:00:00.000Z",
+          createdBy: { name: null, isYou: false },
+          raisedBySupport: true,
+        },
+      ],
+      nextCursor: null,
+    });
+    wrap(<Details projectKey="CON" tab="work" />);
+    expect(
+      await screen.findByText("Rotate the VPN certificate"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("tab", {
+        name: "projects.detail.tabs.work",
+        selected: true,
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the timeline strip on the Milestones tab", async () => {
+    getPortalProject.mockResolvedValue(detail());
+    wrap(<Details projectKey="CON" tab="milestones" />);
+    expect(
+      await screen.findByRole("list", {
+        name: "projects.detail.milestones.timeline",
+      }),
+    ).toBeInTheDocument();
   });
 
   it.each(["milestones", "documents", "work"] as const)(

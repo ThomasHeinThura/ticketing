@@ -4671,7 +4671,8 @@
 					"none": "No milestones yet.",
 					"planned": "Planned",
 					"reached": "Reached",
-					"title": "Milestones"
+					"title": "Milestones",
+					"timeline": "Tijdlijn"
 				},
 				"notFound": {
 					"description": "This project does not exist or is not shared with your organisation.",
@@ -4722,6 +4723,23 @@
 					"overview": "Overzicht",
 					"requests": "Verzoeken",
 					"work": "Werk"
+				},
+				"work": {
+					"title": "Werk",
+					"description": "Waar het team in dit project aan werkt.",
+					"emptyTitle": "Nog geen werk om te tonen",
+					"emptyDescription": "Items die uw team met u deelt en uw eigen verzoeken verschijnen hier.",
+					"loadFailed": "Het werk kon niet worden geladen. Probeer het opnieuw.",
+					"showMore": "Meer tonen",
+					"view": {
+						"label": "Weergave van werk",
+						"list": "Lijst",
+						"board": "Bord"
+					},
+					"board": {
+						"due": "Vervalt op {{date}}",
+						"empty": "Hier is niets"
+					}
 				}
 			},
 			"empty": {
@@ -10879,7 +10897,10 @@
 				"reached": "Reached",
 				"upcoming": "Upcoming"
 			},
-			"title": "Milestones"
+			"title": "Milestones",
+			"customerVisible": "Tonen aan klant",
+			"customerVisibleHint": "Klanten zien deze mijlpaal in het portaal en hij telt mee voor de go-livedatum.",
+			"hiddenFromCustomer": "Verborgen voor klant"
 		},
 		"notFound": "This {{term_project_one}} does not exist or is out of reach.",
 		"pageTitle": "{{name}} · Overview",

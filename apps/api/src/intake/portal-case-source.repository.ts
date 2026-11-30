@@ -94,15 +94,18 @@ export type CaseSourceContext = {
   portalScope: Awaited<ReturnType<typeof customerPortalScope>>;
   /** Visible mapped answer snapshots; see {@link hiddenMappedValues}. */
   hiddenMapped?: HiddenMapped;
+  /** Only rows that carry a work item: a submission nobody has accepted yet is not work. */
+  workOnly?: boolean;
 };
 
 /**
  * Every case the viewer may read, as one row shape. Columns: source, id, ref, title,
  * request_type_name, priority, title_from_form, priority_from_form, customer_status, created_at, updated_at, closed_at, project_*,
- * requester_id, customer_visibility, work_item_id.
+ * requester_id, customer_visibility, work_item_id, start_date, due_date.
  */
 export function caseSourceSql(context: CaseSourceContext): SQL {
-  const { viewer, intakeWorkspaceIds, portalScope, hiddenMapped } = context;
+  const { viewer, intakeWorkspaceIds, portalScope, hiddenMapped, workOnly } =
+    context;
   const submissionOwnOrParticipant = sql`(
     s.requester_id = ${viewer.personId}
     OR ${participantOf(sql`rp.submission_id = s.id`, viewer)}
@@ -152,7 +155,9 @@ export function caseSourceSql(context: CaseSourceContext): SQL {
       p.name AS project_name,
       s.requester_id AS requester_id,
       s.customer_visibility AS customer_visibility,
-      wi.id AS work_item_id
+      wi.id AS work_item_id,
+      wi.start_date AT TIME ZONE 'UTC' AS start_date,
+      wi.due_date AT TIME ZONE 'UTC' AS due_date
     FROM submission s
     JOIN request_type rt ON rt.id = s.request_type_id
     JOIN request_type_version rtv ON rtv.id = s.request_type_version_id
@@ -247,7 +252,9 @@ export function caseSourceSql(context: CaseSourceContext): SQL {
       p.name AS project_name,
       wi.requester_id AS requester_id,
       wi.customer_visibility AS customer_visibility,
-      wi.id AS work_item_id
+      wi.id AS work_item_id,
+      wi.start_date AT TIME ZONE 'UTC' AS start_date,
+      wi.due_date AT TIME ZONE 'UTC' AS due_date
     FROM work_item wi
     JOIN project p
       ON p.id = wi.project_id
@@ -259,5 +266,8 @@ export function caseSourceSql(context: CaseSourceContext): SQL {
     JOIN state_template stt ON stt.id = st.state_template_id
     WHERE ${portalReachableItemSql(viewer, workItemPortalOn)}
 ${submissionShownFor}`;
-  return submissions ? sql`${submissions} UNION ALL ${direct}` : direct;
+  const all = submissions ? sql`${submissions} UNION ALL ${direct}` : direct;
+  return workOnly
+    ? sql`SELECT * FROM (${all}) w WHERE w.work_item_id IS NOT NULL`
+    : all;
 }

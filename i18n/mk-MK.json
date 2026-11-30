@@ -4671,7 +4671,8 @@
 					"none": "No milestones yet.",
 					"planned": "Planned",
 					"reached": "Reached",
-					"title": "Milestones"
+					"title": "Milestones",
+					"timeline": "Временска линија"
 				},
 				"notFound": {
 					"description": "This project does not exist or is not shared with your organisation.",
@@ -4722,6 +4723,23 @@
 					"overview": "Преглед",
 					"requests": "Барања",
 					"work": "Работа"
+				},
+				"work": {
+					"title": "Работа",
+					"description": "На што работи тимот во овој проект.",
+					"emptyTitle": "Сè уште нема работа за прикажување",
+					"emptyDescription": "Овде се прикажуваат ставките што тимот ги споделува со вас и вашите барања.",
+					"loadFailed": "Работата не можеше да се вчита. Обидете се повторно.",
+					"showMore": "Прикажи повеќе",
+					"view": {
+						"label": "Приказ на работата",
+						"list": "Список",
+						"board": "Табла"
+					},
+					"board": {
+						"due": "Рок {{date}}",
+						"empty": "Тука нема ништо"
+					}
 				}
 			},
 			"empty": {
@@ -10879,7 +10897,10 @@
 				"reached": "Reached",
 				"upcoming": "Upcoming"
 			},
-			"title": "Milestones"
+			"title": "Milestones",
+			"customerVisible": "Прикажи на клиентот",
+			"customerVisibleHint": "Клиентите го гледаат овој пресвртник во порталот и тој се брои за датумот на пуштање во работа.",
+			"hiddenFromCustomer": "Скриено од клиентот"
 		},
 		"notFound": "This {{term_project_one}} does not exist or is out of reach.",
 		"pageTitle": "{{name}} · Overview",

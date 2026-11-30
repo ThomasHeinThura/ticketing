@@ -2417,7 +2417,11 @@ reference R0 is the fast-class reference.
 #### G12 · Portal bundle purity
 
 **Fails on:** any module under `routes/agent/` or `components/god-mode/` appearing in the
-portal bundle's module graph (walked from the bundler's own metadata).
+portal bundle's module graph (walked from the bundler's own metadata). Since 30 Nov 2026 it
+also fails on `components/work-item/` and the agent data fetchers (`fetchers/work-item`,
+`project`, `workspace`, `comment`, `activity`, `label`, `column`, `agile`), in the graph and,
+before a build, in any import under `routes/portal` or `components/portal`, so no staff
+component can put an assignee or an internal comment on a customer screen.
 
 Achievable only with **two router trees**: two `tanstackRouter()` plugin instances
 (`routes/agent`, `routes/portal`) generating two route trees, two Rollup inputs
