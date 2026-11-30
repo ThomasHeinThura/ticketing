@@ -20,6 +20,7 @@ import {
 } from "@taskdesk/ui";
 import { useTranslation } from "react-i18next";
 import type { WorkflowValidation } from "@/fetchers/workflow";
+import type { Translate } from "@/lib/i18n/translate";
 import { routes } from "@/lib/routes";
 import type { NamedOption } from "./workflow-add-transition-dialog";
 
@@ -43,7 +44,7 @@ const NO_OUTBOUND = /^state (\S+) has no outbound transition in this workflow$/;
 export function projectProblemMessages(
   errors: string[],
   states: NamedOption[],
-  t: (key: string, options?: Record<string, unknown>) => string,
+  t: Translate,
 ): string[] {
   const nameOf = (id: string) =>
     states.find((state) => state.id === id)?.name ??

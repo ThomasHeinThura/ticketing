@@ -1,11 +1,10 @@
 import { formatDate, formatDateTime } from "@/lib/format";
+import type { Translate } from "@/lib/i18n/translate";
 
 /**
  * AU-8/AU-9 display helpers: readable labels for the audit disclosure. The audit routes carry
  * raw action keys, field keys and ids; none of those is shown to a person as-is.
  */
-
-type Translate = (key: string, options?: Record<string, unknown>) => string;
 
 const MAX_VALUE_LENGTH = 120;
 

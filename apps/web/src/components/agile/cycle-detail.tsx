@@ -41,6 +41,7 @@ import {
 import useProjectByKey from "@/hooks/queries/agile/use-project-by-key";
 import { useOpenPendingAction } from "@/hooks/use-open-pending-action";
 import { HttpError } from "@/lib/http-error";
+import type { Translate } from "@/lib/i18n/translate";
 import { type AgileDetailSearch, routes } from "@/lib/routes";
 import { toast } from "@/lib/toast";
 import {
@@ -191,10 +192,7 @@ function DropSurface({
   );
 }
 
-function reportResult(
-  result: CycleItemsResult,
-  t: (key: string, options?: Record<string, unknown>) => string,
-) {
+function reportResult(result: CycleItemsResult, t: Translate) {
   if (result.refused.length > 0)
     toast.error(
       t("backlog.refused", {
