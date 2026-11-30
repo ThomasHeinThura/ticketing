@@ -12,21 +12,7 @@ export function scheduleOccurrence(pattern: string, now: Date): Date | null {
       )[0] ?? null
     );
   } catch {
-    // Croner's backwards walker fails for leap-day schedules. Walk forwards
-    // across the five-year validation horizon, with a hard occurrence cap.
-    try {
-      const start = new Date(now);
-      start.setUTCFullYear(start.getUTCFullYear() - 5);
-      let at = cron?.nextRun(start) ?? null;
-      let latest: Date | null = null;
-      for (let i = 0; at && at <= now && i < 10; i++) {
-        latest = at;
-        at = cron?.nextRun(at) ?? null;
-      }
-      return at && at <= now ? null : latest;
-    } catch {
-      return null;
-    }
+    return null;
   } finally {
     cron?.stop();
   }
