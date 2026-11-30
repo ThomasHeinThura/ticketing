@@ -38,6 +38,9 @@ const mocks = vi.hoisted(() => ({
   getProject: vi.fn(),
   getTasks: vi.fn(),
   updateProject: vi.fn(),
+  canDelete: false,
+  deleteProject: vi.fn(),
+  openPendingAction: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -98,16 +101,16 @@ vi.mock("@/hooks/mutations/project/use-update-project", () => ({
   default: () => ({ mutateAsync: mocks.updateProject }),
 }));
 vi.mock("@/hooks/mutations/project/use-delete-project", () => ({
-  default: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  default: () => ({ mutateAsync: mocks.deleteProject, isPending: false }),
 }));
 vi.mock("@/hooks/use-open-pending-action", () => ({
-  useOpenPendingAction: () => vi.fn(),
+  useOpenPendingAction: () => mocks.openPendingAction,
 }));
 vi.mock("@/hooks/use-workspace-permission", () => ({
   useWorkspacePermission: () => ({
     canUpdateProjects: () => mocks.canUpdate,
     isCheckingPermissions: mocks.checking,
-    canDeleteProjects: () => false,
+    canDeleteProjects: () => mocks.canDelete,
     canExportTasks: () => true,
   }),
 }));
@@ -158,6 +161,7 @@ function renderPage() {
 }
 
 beforeEach(() => {
+  mocks.canDelete = false;
   mocks.capabilityFailed = false;
   mocks.canUpdate = true;
   mocks.projectId = "p-1";
@@ -764,6 +768,42 @@ describe("project General settings load the project itself", () => {
         expect.objectContaining({ id: "p-1", slug: "ABCDEFGHIJKLMNO" }),
       ),
     );
+  });
+
+  it("ST-8: the delete action lives in a separate Danger zone and only requests a pending-action approval", async () => {
+    mocks.canDelete = true;
+    mocks.deleteProject.mockResolvedValue({ pendingActionId: "pa-delete" });
+    renderPage();
+    const zone = screen
+      .getByRole("heading", { name: "settings:projectGeneral.dangerZone" })
+      .closest("div.space-y-6");
+    if (!(zone instanceof HTMLElement)) throw new Error("no Danger zone");
+    // The destructive control is inside the zone and nowhere else on the screen.
+    const deleteButtons = screen.getAllByRole("button", {
+      name: "settings:projectGeneral.deleteProject",
+    });
+    expect(deleteButtons).toHaveLength(1);
+    expect(zone).toContainElement(deleteButtons[0] as HTMLElement);
+    expect(zone.querySelector(".border")).not.toBeNull();
+
+    fireEvent.click(deleteButtons[0] as HTMLElement);
+    // Typing the name happens in the approval dialog the request opens; the click alone deletes nothing.
+    await waitFor(() =>
+      expect(mocks.openPendingAction).toHaveBeenCalledWith(
+        expect.objectContaining({ pendingActionId: "pa-delete" }),
+      ),
+    );
+    expect(mocks.deleteProject).toHaveBeenCalledExactlyOnceWith({ id: "p-1" });
+  });
+
+  it("hides the Danger zone without the delete capability", () => {
+    mocks.canDelete = false;
+    renderPage();
+    expect(
+      screen.queryByRole("heading", {
+        name: "settings:projectGeneral.dangerZone",
+      }),
+    ).toBeNull();
   });
 
   it("autosaves a renamed project with its stored key", async () => {

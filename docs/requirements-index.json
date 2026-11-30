@@ -6066,8 +6066,15 @@
 			"line": 987,
 			"summary": "Every change writes an audit row: actor, section, what changed. Secret **values**",
 			"text": "Every change writes an audit row: actor, section, what changed. Secret **values**\nare never recorded, only the fact that a secret changed.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "persisted-api-tests",
+					"path": "tests/api-integration/notification-provider.test.ts::GM-1: every God Mode change writes an audit row with actor, section and what changed, and never a secret value",
+					"result": "Passed: the SMTP save and an instance-settings save each wrote an audit row naming the acting administrator, the entity and the changed keys (password listed as a changed key); the secret value appears in no audit row.",
+					"limit": "Covers the email plugin and instance settings routes only; the other God Mode sections (users, webhooks, identity, storage) are not asserted here. No browser journey."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/god-mode.md",
 			"originalLine": 383,
 			"anchor": "god-mode"
@@ -6105,8 +6112,21 @@
 			"line": 994,
 			"summary": "Every plugin with a meaningful test implements one, and the UI surfaces the real",
 			"text": "Every plugin with a meaningful test implements one, and the UI surfaces the real\nerror rather than a generic failure. An administrator must be able to distinguish\n\"wrong password\" from \"cannot reach host\".",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-unit-test",
+					"path": "tests/api/instance/god-mode-behaviour-rules.test.ts::GM-4: a wrong password and an unreachable host are different categories, so the administrator can tell them apart",
+					"result": "Passed: authentication (535) and connection failures map to different bounded categories.",
+					"limit": "Email plugin only; the persisted-route cases (real 535, connection refusal, TLS) are in notification-provider.test.ts without the rule ID in their titles."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/god-mode/notification-provider-test-result.test.tsx::GM-4: shows the real error, so a wrong password reads differently from an unreachable host",
+					"result": "Passed against the real en-US catalog: the alert reads 'user name or password' with the SMTP code for a wrong password and 'could not be reached' for an unreachable host.",
+					"limit": "No test of S3 or identity-provider failure wording here. No browser journey."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/god-mode.md",
 			"originalLine": 390,
 			"anchor": "god-mode"
@@ -6118,8 +6138,15 @@
 			"line": 997,
 			"summary": "The supported plugin catalog is fixed; nothing registers plugins at runtime. The SMTP form is generated from its Zod schema; storage, identity and observability keep their own screens. Every catalog entry has a valid config path (owner decision 24 Nov 2026, #913).",
 			"text": "The supported plugin catalog is fixed; nothing registers plugins at runtime. The SMTP form is generated from its Zod schema; storage, identity and observability keep their own screens. Every catalog entry has a valid config path (owner decision 24 Nov 2026, #913).",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-unit-test",
+					"path": "tests/api/instance/god-mode-behaviour-rules.test.ts::GM-5: the plugin catalog is fixed, nothing registers a plugin at runtime, and the SMTP form is generated from its Zod schema",
+					"result": "Passed: four fixed catalog ids, only SMTP is form-generated with config keys equal to its Zod schema keys, and the only write on /instance/plugins is rotate-secrets.",
+					"limit": "The config-path half is in tests/api/plugin-catalog-config-paths.test.ts. No browser journey."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/god-mode.md",
 			"originalLine": 393,
 			"anchor": "god-mode"
@@ -6131,8 +6158,27 @@
 			"line": 999,
 			"summary": "Destructive actions are **pending actions**",
 			"text": "Destructive actions are **pending actions**\n([pending-actions.md](../01-architecture/pending-actions.md)): the request returns `202`,\nthe server chooses the confirmation level, and for God Mode targets — organisations,\nidentity connections, auth plugins, hard purge — that level is **typed exact name +\nstep-up**. The client cannot lower it.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-unit-test",
+					"path": "tests/api/instance/god-mode-behaviour-rules.test.ts::GM-6: the server picks typed exact name plus step-up for every God Mode destructive target, whatever the client sends",
+					"result": "Passed: organisation, identity connection and every hard-purge target resolve to typed_name_step_up in the confirmation ladder, deletion registry and approval contracts.",
+					"limit": "No auth.* target type is registered; identity connection deletion is the covered auth-plugin equivalent."
+				},
+				{
+					"kind": "persisted-api-tests",
+					"path": "tests/api-integration/instance-organisation-lifecycle.test.ts::GM-6: the client cannot lower organisation deletion below typed exact name plus step-up",
+					"result": "Passed: client-chosen confirmation bodies are refused with 400 and create nothing; approval without a proof, or with a wrong, re-cased or padded name, is refused and leaves the organisation and pending action unchanged; exact name plus step-up executes.",
+					"limit": "Organisation deletion only on the HTTP path; identity connection deletion is covered in identity-connection-deletion.test.ts without the rule ID."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/pending-action/pending-action-approval-dialog.test.tsx::GM-6: organisation deletion needs the exact typed name and a step-up before it can be approved",
+					"result": "Passed for organisation and identity_connection: approve stays disabled until the exact name and a password are entered.",
+					"limit": "jsdom only. No browser journey."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/god-mode.md",
 			"originalLine": 395,
 			"anchor": "god-mode"
@@ -6274,8 +6320,15 @@
 			"line": 1311,
 			"summary": "Feature-specific disable behaviour is owned by each feature specification. A flag",
 			"text": "Feature-specific disable behaviour is owned by each feature specification. A flag\nchange does not itself delete persisted domain records or grant permission; each feature\nstates which existing records remain readable or actionable when new use is disabled.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "persisted-api-tests",
+					"path": "tests/api-integration/project-settings-inheritance.test.ts::ST-11: switching a feature off deletes no domain record and grants no permission",
+					"result": "Passed: switching feature.sla off at the instance made new use 404 while SLA policy, version, goal, calendar, role and membership rows and the workspace default were unchanged.",
+					"limit": "feature.sla only; each feature's own disable behaviour is owned by its specification. p4-r1-feature-flag-enforcement.test.ts covers more flags without the rule ID."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/settings-hierarchy.md",
 			"originalLine": 110,
 			"anchor": "settings-hierarchy"
@@ -6300,8 +6353,21 @@
 			"line": 1316,
 			"summary": "**Exactly these project settings inherit from the workspace, and nothing else",
 			"text": "**Exactly these project settings inherit from the workspace, and nothing else\ndoes:** SLA policy (`workspace.default_sla_policy_id`), service calendar, and the\nenabled state set. An organisation's \"project defaults\" in God Mode are **copied onto a\nnew project at creation**, never consulted afterwards — they are a template, not a level.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "persisted-api-tests",
+					"path": "tests/api-integration/project-settings-inheritance.test.ts::ST-3: only SLA policy, service calendar and the state set inherit from the workspace, and a project override stops inheriting",
+					"result": "Passed: the inheritance resource exposes only SLA policy, service calendar and states; workspace changes reach inheriting projects and an override pins the project.",
+					"limit": "The organisation project-defaults copy-at-creation half is in project-organisation-binding.test.ts (copies workspace-local organisation defaults once) without the rule ID."
+				},
+				{
+					"kind": "persisted-api-tests",
+					"path": "tests/api-integration/project-settings-inheritance.test.ts::ST-3: disabling a workspace state that inheriting projects still use is refused and lists the affected work items",
+					"result": "Passed: 409 state_in_use lists the affected work item and leaves the state enabled; the same disable succeeds once no item uses it.",
+					"limit": "No browser journey."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/settings-hierarchy.md",
 			"originalLine": 115,
 			"anchor": "settings-hierarchy"
@@ -6365,8 +6431,21 @@
 			"line": 1334,
 			"summary": "Destructive settings live in a visually distinct \"Danger zone\" and require typing",
 			"text": "Destructive settings live in a visually distinct \"Danger zone\" and require typing\nthe name of the thing.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.test.tsx::ST-8: the delete action lives in a separate Danger zone and only requests a pending-action approval",
+					"result": "Passed: the project delete control is inside a bordered Danger zone, hidden without the capability, and a click only requests a pending action.",
+					"limit": "Project General only; the workspace General Danger zone has no test of its own."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/pending-action/pending-action-approval-dialog.test.tsx::ST-8: project deletion needs the exact typed name and a step-up before it can be approved",
+					"result": "Passed for project and workspace: approve stays disabled until the exact name and a password are entered.",
+					"limit": "jsdom only. No browser journey."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/settings-hierarchy.md",
 			"originalLine": 132,
 			"anchor": "settings-hierarchy"
@@ -6378,8 +6457,15 @@
 			"line": 1336,
 			"summary": "Settings screens are ordinary routes with ordinary URLs, deep-linkable, so",
 			"text": "Settings screens are ordinary routes with ordinary URLs, deep-linkable, so\ndocumentation and support conversations can point at them.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/lib/routes.test.ts::ST-9: every settings screen is an ordinary generated route with a plain, deep-linkable URL",
+					"result": "Passed: every registered settings, God Mode and project-settings route is a generated route that builds and parses a plain path with no hash or query state.",
+					"limit": "Checks route registration, not that each screen renders from a cold deep link. No browser journey."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/settings-hierarchy.md",
 			"originalLine": 134,
 			"anchor": "settings-hierarchy"
@@ -6716,8 +6802,21 @@
 			"line": 1816,
 			"summary": "Customers are notified about their own requests only.",
 			"text": "Customers are notified about their own requests only.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-unit-test",
+					"path": "tests/api/notification-customer-matrix.test.ts::NO-18: a customer is notified only about customer-visible events on their own requests, and never about staff-only activity",
+					"result": "Passed: the audience gate allows only customer-visible comment, mention, transition, submission and approval events and refuses staff-only events.",
+					"limit": "Event-kind gate only. The own-requests-only recipient check is in notification-immediate-customer-comment.test.ts (another customer who watches the item gets nothing) and notification-current-eligibility.test.ts, neither with the rule ID in its title."
+				},
+				{
+					"kind": "api-unit-test",
+					"path": "tests/api/notification-customer-matrix.test.ts::NO-18: a customer approver is told only the approval kinds the portal inbox shows",
+					"result": "Passed: requested, expiring and withdrawn only.",
+					"limit": "Same limit. No browser journey."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/notifications.md",
 			"originalLine": 334,
 			"anchor": "notifications"
