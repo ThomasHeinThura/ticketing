@@ -45,6 +45,24 @@ vi.mock("@/components/god-mode/step-up-fields", () => ({
 }));
 vi.mock("@/components/settings/roles/capability-model", () => ({
   translatedCapabilityDescription: (id: string) => id,
+  translatedCapabilityLabel: (id: string) => `label ${id}`,
+}));
+vi.mock("@/components/auth/layout", () => ({
+  AuthLayout: ({
+    title,
+    subtitle,
+    children,
+  }: {
+    title: string;
+    subtitle?: string;
+    children: React.ReactNode;
+  }) => (
+    <div>
+      <h1>{title}</h1>
+      <p>{subtitle}</p>
+      {children}
+    </div>
+  ),
 }));
 
 const consent = {
@@ -100,9 +118,11 @@ describe("McpConsentScreen", () => {
     expect(
       screen.getByText(/settings:mcpConsent.signedInAs.*ada@example.test/u),
     ).toBeInTheDocument();
-    expect(screen.getByText("work_item:read")).toBeInTheDocument();
+    expect(screen.getByText("label work_item:read")).toBeInTheDocument();
     // Write capabilities stay hidden until the switch is on.
-    expect(screen.queryByText("work_item:create")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("label work_item:create"),
+    ).not.toBeInTheDocument();
   });
 
   it("approves the read default without a step-up", async () => {

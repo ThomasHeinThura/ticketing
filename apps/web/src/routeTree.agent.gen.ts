@@ -60,7 +60,6 @@ import { Route as LayoutAuthenticatedGodModeUsersRouteImport } from './routes/ag
 import { Route as LayoutAuthenticatedGodModeWebhooksRouteImport } from './routes/agent/_layout/_authenticated/god-mode/webhooks'
 import { Route as LayoutAuthenticatedAgentDashboardEditRouteImport } from './routes/agent/_layout/_authenticated/agent/dashboard_.edit'
 import { Route as LayoutAuthenticatedAgentKbIdRouteImport } from './routes/agent/_layout/_authenticated/agent/kb_.$id'
-import { Route as LayoutAuthenticatedAgentOauthConsentRouteImport } from './routes/agent/_layout/_authenticated/agent/oauth/consent'
 import { Route as LayoutAuthenticatedAgentProjectsIndexRouteImport } from './routes/agent/_layout/_authenticated/agent/projects/index'
 import { Route as LayoutAuthenticatedAgentProjectsProjectKeyRouteImport } from './routes/agent/_layout/_authenticated/agent/projects/$projectKey'
 import { Route as LayoutAuthenticatedAgentReportsKeyRouteImport } from './routes/agent/_layout/_authenticated/agent/reports_.$key'
@@ -73,6 +72,7 @@ import { Route as LayoutAuthenticatedAgentSettingsIndexRouteImport } from './rou
 import { Route as LayoutAuthenticatedAgentSettingsSplatRouteImport } from './routes/agent/_layout/_authenticated/agent/settings/$'
 import { Route as LayoutAuthenticatedAgentViewsIdRouteImport } from './routes/agent/_layout/_authenticated/agent/views/$id'
 import { Route as LayoutAuthenticatedAgentWorkItemsKeyRouteImport } from './routes/agent/_layout/_authenticated/agent/work-items/$key'
+import { Route as LayoutAuthenticatedAgentOauthConsentRouteImport } from './routes/agent/_layout/_authenticated/agent_.oauth.consent'
 import { Route as LayoutAuthenticatedDashboardSettingsIndexRouteImport } from './routes/agent/_layout/_authenticated/dashboard/settings/index'
 import { Route as LayoutAuthenticatedDashboardSettingsAccountRouteImport } from './routes/agent/_layout/_authenticated/dashboard/settings/account'
 import { Route as LayoutAuthenticatedDashboardSettingsProjectsRouteImport } from './routes/agent/_layout/_authenticated/dashboard/settings/projects'
@@ -454,12 +454,6 @@ const LayoutAuthenticatedAgentKbIdRoute =
     path: '/kb/$id',
     getParentRoute: () => LayoutAuthenticatedAgentRoute,
   } as any)
-const LayoutAuthenticatedAgentOauthConsentRoute =
-  LayoutAuthenticatedAgentOauthConsentRouteImport.update({
-    id: '/oauth/consent',
-    path: '/oauth/consent',
-    getParentRoute: () => LayoutAuthenticatedAgentRoute,
-  } as any)
 const LayoutAuthenticatedAgentProjectsIndexRoute =
   LayoutAuthenticatedAgentProjectsIndexRouteImport.update({
     id: '/projects/',
@@ -531,6 +525,12 @@ const LayoutAuthenticatedAgentWorkItemsKeyRoute =
     id: '/work-items/$key',
     path: '/work-items/$key',
     getParentRoute: () => LayoutAuthenticatedAgentRoute,
+  } as any)
+const LayoutAuthenticatedAgentOauthConsentRoute =
+  LayoutAuthenticatedAgentOauthConsentRouteImport.update({
+    id: '/agent_/oauth/consent',
+    path: '/agent/oauth/consent',
+    getParentRoute: () => LayoutAuthenticatedRoute,
   } as any)
 const LayoutAuthenticatedDashboardSettingsIndexRoute =
   LayoutAuthenticatedDashboardSettingsIndexRouteImport.update({
@@ -1193,7 +1193,6 @@ export interface FileRoutesByFullPath {
   '/god-mode/': typeof LayoutAuthenticatedGodModeIndexRoute
   '/agent/dashboard/edit': typeof LayoutAuthenticatedAgentDashboardEditRoute
   '/agent/kb/$id': typeof LayoutAuthenticatedAgentKbIdRoute
-  '/agent/oauth/consent': typeof LayoutAuthenticatedAgentOauthConsentRoute
   '/agent/projects/$projectKey': typeof LayoutAuthenticatedAgentProjectsProjectKeyRouteWithChildren
   '/agent/reports/$key': typeof LayoutAuthenticatedAgentReportsKeyRoute
   '/agent/reports/new': typeof LayoutAuthenticatedAgentReportsNewRoute
@@ -1204,6 +1203,7 @@ export interface FileRoutesByFullPath {
   '/agent/settings/$': typeof LayoutAuthenticatedAgentSettingsSplatRoute
   '/agent/views/$id': typeof LayoutAuthenticatedAgentViewsIdRoute
   '/agent/work-items/$key': typeof LayoutAuthenticatedAgentWorkItemsKeyRoute
+  '/agent/oauth/consent': typeof LayoutAuthenticatedAgentOauthConsentRoute
   '/dashboard/settings/account': typeof LayoutAuthenticatedDashboardSettingsAccountRouteWithChildren
   '/dashboard/settings/projects': typeof LayoutAuthenticatedDashboardSettingsProjectsRouteWithChildren
   '/dashboard/settings/workspace': typeof LayoutAuthenticatedDashboardSettingsWorkspaceRouteWithChildren
@@ -1344,7 +1344,6 @@ export interface FileRoutesByTo {
   '/god-mode': typeof LayoutAuthenticatedGodModeIndexRoute
   '/agent/dashboard/edit': typeof LayoutAuthenticatedAgentDashboardEditRoute
   '/agent/kb/$id': typeof LayoutAuthenticatedAgentKbIdRoute
-  '/agent/oauth/consent': typeof LayoutAuthenticatedAgentOauthConsentRoute
   '/agent/projects/$projectKey': typeof LayoutAuthenticatedAgentProjectsProjectKeyRouteWithChildren
   '/agent/reports/$key': typeof LayoutAuthenticatedAgentReportsKeyRoute
   '/agent/reports/new': typeof LayoutAuthenticatedAgentReportsNewRoute
@@ -1355,6 +1354,7 @@ export interface FileRoutesByTo {
   '/agent/settings/$': typeof LayoutAuthenticatedAgentSettingsSplatRoute
   '/agent/views/$id': typeof LayoutAuthenticatedAgentViewsIdRoute
   '/agent/work-items/$key': typeof LayoutAuthenticatedAgentWorkItemsKeyRoute
+  '/agent/oauth/consent': typeof LayoutAuthenticatedAgentOauthConsentRoute
   '/dashboard/settings/projects': typeof LayoutAuthenticatedDashboardSettingsProjectsRouteWithChildren
   '/dashboard/workspace/create': typeof LayoutAuthenticatedDashboardWorkspaceCreateRoute
   '/god-mode/authentication/$id': typeof LayoutAuthenticatedGodModeAuthenticationIdRoute
@@ -1498,7 +1498,6 @@ export interface FileRoutesById {
   '/_layout/_authenticated/god-mode/': typeof LayoutAuthenticatedGodModeIndexRoute
   '/_layout/_authenticated/agent/dashboard_/edit': typeof LayoutAuthenticatedAgentDashboardEditRoute
   '/_layout/_authenticated/agent/kb_/$id': typeof LayoutAuthenticatedAgentKbIdRoute
-  '/_layout/_authenticated/agent/oauth/consent': typeof LayoutAuthenticatedAgentOauthConsentRoute
   '/_layout/_authenticated/agent/projects/$projectKey': typeof LayoutAuthenticatedAgentProjectsProjectKeyRouteWithChildren
   '/_layout/_authenticated/agent/reports_/$key': typeof LayoutAuthenticatedAgentReportsKeyRoute
   '/_layout/_authenticated/agent/reports_/new': typeof LayoutAuthenticatedAgentReportsNewRoute
@@ -1509,6 +1508,7 @@ export interface FileRoutesById {
   '/_layout/_authenticated/agent/settings/$': typeof LayoutAuthenticatedAgentSettingsSplatRoute
   '/_layout/_authenticated/agent/views/$id': typeof LayoutAuthenticatedAgentViewsIdRoute
   '/_layout/_authenticated/agent/work-items/$key': typeof LayoutAuthenticatedAgentWorkItemsKeyRoute
+  '/_layout/_authenticated/agent_/oauth/consent': typeof LayoutAuthenticatedAgentOauthConsentRoute
   '/_layout/_authenticated/dashboard/settings/account': typeof LayoutAuthenticatedDashboardSettingsAccountRouteWithChildren
   '/_layout/_authenticated/dashboard/settings/projects': typeof LayoutAuthenticatedDashboardSettingsProjectsRouteWithChildren
   '/_layout/_authenticated/dashboard/settings/workspace': typeof LayoutAuthenticatedDashboardSettingsWorkspaceRouteWithChildren
@@ -1654,7 +1654,6 @@ export interface FileRouteTypes {
     | '/god-mode/'
     | '/agent/dashboard/edit'
     | '/agent/kb/$id'
-    | '/agent/oauth/consent'
     | '/agent/projects/$projectKey'
     | '/agent/reports/$key'
     | '/agent/reports/new'
@@ -1665,6 +1664,7 @@ export interface FileRouteTypes {
     | '/agent/settings/$'
     | '/agent/views/$id'
     | '/agent/work-items/$key'
+    | '/agent/oauth/consent'
     | '/dashboard/settings/account'
     | '/dashboard/settings/projects'
     | '/dashboard/settings/workspace'
@@ -1805,7 +1805,6 @@ export interface FileRouteTypes {
     | '/god-mode'
     | '/agent/dashboard/edit'
     | '/agent/kb/$id'
-    | '/agent/oauth/consent'
     | '/agent/projects/$projectKey'
     | '/agent/reports/$key'
     | '/agent/reports/new'
@@ -1816,6 +1815,7 @@ export interface FileRouteTypes {
     | '/agent/settings/$'
     | '/agent/views/$id'
     | '/agent/work-items/$key'
+    | '/agent/oauth/consent'
     | '/dashboard/settings/projects'
     | '/dashboard/workspace/create'
     | '/god-mode/authentication/$id'
@@ -1958,7 +1958,6 @@ export interface FileRouteTypes {
     | '/_layout/_authenticated/god-mode/'
     | '/_layout/_authenticated/agent/dashboard_/edit'
     | '/_layout/_authenticated/agent/kb_/$id'
-    | '/_layout/_authenticated/agent/oauth/consent'
     | '/_layout/_authenticated/agent/projects/$projectKey'
     | '/_layout/_authenticated/agent/reports_/$key'
     | '/_layout/_authenticated/agent/reports_/new'
@@ -1969,6 +1968,7 @@ export interface FileRouteTypes {
     | '/_layout/_authenticated/agent/settings/$'
     | '/_layout/_authenticated/agent/views/$id'
     | '/_layout/_authenticated/agent/work-items/$key'
+    | '/_layout/_authenticated/agent_/oauth/consent'
     | '/_layout/_authenticated/dashboard/settings/account'
     | '/_layout/_authenticated/dashboard/settings/projects'
     | '/_layout/_authenticated/dashboard/settings/workspace'
@@ -2432,13 +2432,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutAuthenticatedAgentKbIdRouteImport
       parentRoute: typeof LayoutAuthenticatedAgentRoute
     }
-    '/_layout/_authenticated/agent/oauth/consent': {
-      id: '/_layout/_authenticated/agent/oauth/consent'
-      path: '/oauth/consent'
-      fullPath: '/agent/oauth/consent'
-      preLoaderRoute: typeof LayoutAuthenticatedAgentOauthConsentRouteImport
-      parentRoute: typeof LayoutAuthenticatedAgentRoute
-    }
     '/_layout/_authenticated/agent/projects/': {
       id: '/_layout/_authenticated/agent/projects/'
       path: '/projects'
@@ -2522,6 +2515,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/agent/work-items/$key'
       preLoaderRoute: typeof LayoutAuthenticatedAgentWorkItemsKeyRouteImport
       parentRoute: typeof LayoutAuthenticatedAgentRoute
+    }
+    '/_layout/_authenticated/agent_/oauth/consent': {
+      id: '/_layout/_authenticated/agent_/oauth/consent'
+      path: '/agent/oauth/consent'
+      fullPath: '/agent/oauth/consent'
+      preLoaderRoute: typeof LayoutAuthenticatedAgentOauthConsentRouteImport
+      parentRoute: typeof LayoutAuthenticatedRoute
     }
     '/_layout/_authenticated/dashboard/settings/': {
       id: '/_layout/_authenticated/dashboard/settings/'
@@ -3302,7 +3302,6 @@ interface LayoutAuthenticatedAgentRouteChildren {
   LayoutAuthenticatedAgentViewsRoute: typeof LayoutAuthenticatedAgentViewsRouteWithChildren
   LayoutAuthenticatedAgentDashboardEditRoute: typeof LayoutAuthenticatedAgentDashboardEditRoute
   LayoutAuthenticatedAgentKbIdRoute: typeof LayoutAuthenticatedAgentKbIdRoute
-  LayoutAuthenticatedAgentOauthConsentRoute: typeof LayoutAuthenticatedAgentOauthConsentRoute
   LayoutAuthenticatedAgentProjectsProjectKeyRoute: typeof LayoutAuthenticatedAgentProjectsProjectKeyRouteWithChildren
   LayoutAuthenticatedAgentReportsKeyRoute: typeof LayoutAuthenticatedAgentReportsKeyRoute
   LayoutAuthenticatedAgentReportsNewRoute: typeof LayoutAuthenticatedAgentReportsNewRoute
@@ -3335,8 +3334,6 @@ const LayoutAuthenticatedAgentRouteChildren: LayoutAuthenticatedAgentRouteChildr
     LayoutAuthenticatedAgentDashboardEditRoute:
       LayoutAuthenticatedAgentDashboardEditRoute,
     LayoutAuthenticatedAgentKbIdRoute: LayoutAuthenticatedAgentKbIdRoute,
-    LayoutAuthenticatedAgentOauthConsentRoute:
-      LayoutAuthenticatedAgentOauthConsentRoute,
     LayoutAuthenticatedAgentProjectsProjectKeyRoute:
       LayoutAuthenticatedAgentProjectsProjectKeyRouteWithChildren,
     LayoutAuthenticatedAgentReportsKeyRoute:
@@ -3825,6 +3822,7 @@ interface LayoutAuthenticatedRouteChildren {
   LayoutAuthenticatedInvitationsRoute: typeof LayoutAuthenticatedInvitationsRoute
   LayoutAuthenticatedOnboardingRoute: typeof LayoutAuthenticatedOnboardingRoute
   LayoutAuthenticatedProfileSetupRoute: typeof LayoutAuthenticatedProfileSetupRoute
+  LayoutAuthenticatedAgentOauthConsentRoute: typeof LayoutAuthenticatedAgentOauthConsentRoute
 }
 
 const LayoutAuthenticatedRouteChildren: LayoutAuthenticatedRouteChildren = {
@@ -3835,6 +3833,8 @@ const LayoutAuthenticatedRouteChildren: LayoutAuthenticatedRouteChildren = {
   LayoutAuthenticatedInvitationsRoute: LayoutAuthenticatedInvitationsRoute,
   LayoutAuthenticatedOnboardingRoute: LayoutAuthenticatedOnboardingRoute,
   LayoutAuthenticatedProfileSetupRoute: LayoutAuthenticatedProfileSetupRoute,
+  LayoutAuthenticatedAgentOauthConsentRoute:
+    LayoutAuthenticatedAgentOauthConsentRoute,
 }
 
 const LayoutAuthenticatedRouteWithChildren =

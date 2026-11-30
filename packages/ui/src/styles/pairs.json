@@ -38571,6 +38571,9 @@
 			"apps/web/src/components/kb/agent/kb-list.tsx::KbList::div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/kb/kb-article-content.tsx::KbTableOfContents::nav[0]/ul[0]/li[0]/a[0]::text-muted-foreground#0",
 			"apps/web/src/components/kb/portal/portal-kb-browse.tsx::PortalKbBrowse::PageContainer[0]/header[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/mcp-oauth/consent-screen.tsx::McpConsentScreen::ConsentFrame[0]/div[0]/div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/mcp-oauth/consent-screen.tsx::McpConsentScreen::ConsentFrame[0]/div[0]/div[0]/p[1]::text-muted-foreground#0",
+			"apps/web/src/components/mcp-oauth/consent-screen.tsx::McpConsentScreen::ConsentFrame[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/notification/notification-inbox.tsx::NotificationInbox::div[0]/div[0]/Bell[0]::text-muted-foreground#0",
 			"apps/web/src/components/notification/notification-inbox.tsx::NotificationInbox::div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/notification/notification-inbox.tsx::NotificationInbox::div[0]/div[0]/p[1]::text-muted-foreground#0",
@@ -38869,7 +38872,7 @@
 			"apps/web/src/lib/priority.tsx::getPriorityIcon::Minus[0]::text-muted-foreground#1",
 			"apps/web/src/main.tsx::bootstrapApplication::div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated.tsx::SessionRouteError::div[0]/div[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/routes/agent/_layout/_authenticated/agent/oauth/consent.tsx::ConsentRoute::p[0]::text-muted-foreground#0",
+			"apps/web/src/routes/agent/_layout/_authenticated/agent_.oauth.consent.tsx::ConsentRoute::AuthLayout[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/agent/projects/$projectKey/work.tsx::ProjectWorkItemsRoute::div[0]/div[0]/div[0]/div[0]/div[0]/span[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/agent/views.tsx::SavedViewsIndexRoute::div[0]/header[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/agent/views.tsx::SavedViewsIndexRoute::div[0]/header[0]/p[0]::text-muted-foreground#1",
@@ -41384,6 +41387,42 @@
 				"id": "apps/web/src/components/kb/portal/portal-kb-browse.tsx::PortalKbBrowse::PageContainer[0]/header[0]/p[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "apps/web/src/components/kb/portal/portal-kb-browse.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/mcp-oauth/consent-screen.tsx:McpConsentScreen",
+					"jsx:ConsentFrame[0]/div[0]/div[0]/div[0]/div[0]/p[0]",
+					"ConsentFrame->apps/web/src/components/mcp-oauth/consent-screen.tsx:ConsentFrame>bg-background"
+				],
+				"id": "apps/web/src/components/mcp-oauth/consent-screen.tsx::McpConsentScreen::ConsentFrame[0]/div[0]/div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/mcp-oauth/consent-screen.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/mcp-oauth/consent-screen.tsx:McpConsentScreen",
+					"jsx:ConsentFrame[0]/div[0]/div[0]/p[1]",
+					"ConsentFrame->apps/web/src/components/mcp-oauth/consent-screen.tsx:ConsentFrame>bg-background"
+				],
+				"id": "apps/web/src/components/mcp-oauth/consent-screen.tsx::McpConsentScreen::ConsentFrame[0]/div[0]/div[0]/p[1]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/mcp-oauth/consent-screen.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/mcp-oauth/consent-screen.tsx:McpConsentScreen",
+					"jsx:ConsentFrame[0]/div[0]/p[0]",
+					"ConsentFrame->apps/web/src/components/mcp-oauth/consent-screen.tsx:ConsentFrame>bg-background"
+				],
+				"id": "apps/web/src/components/mcp-oauth/consent-screen.tsx::McpConsentScreen::ConsentFrame[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/mcp-oauth/consent-screen.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -48244,15 +48283,13 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/routes/agent/_layout/_authenticated/agent/oauth/consent.tsx:/_layout/_authenticated/agent/oauth/consent",
-					"apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
-					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
-					"apps/web/src/routes/agent/_layout.tsx:/_layout",
-					"apps/web/src/index.css:body>@apply bg-background"
+					"apps/web/src/routes/agent/_layout/_authenticated/agent_.oauth.consent.tsx:ConsentRoute",
+					"jsx:AuthLayout[0]/p[0]",
+					"AuthLayout->apps/web/src/components/auth/layout.tsx:AuthLayout>bg-background"
 				],
-				"id": "apps/web/src/routes/agent/_layout/_authenticated/agent/oauth/consent.tsx::ConsentRoute::p[0]::text-muted-foreground#0",
-				"surfaceContext": "route-layout-body",
-				"usage": "apps/web/src/routes/agent/_layout/_authenticated/agent/oauth/consent.tsx"
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/agent_.oauth.consent.tsx::ConsentRoute::AuthLayout[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/routes/agent/_layout/_authenticated/agent_.oauth.consent.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -52150,6 +52187,9 @@
 			"apps/web/src/components/kb/agent/kb-list.tsx::KbList::div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/kb/kb-article-content.tsx::KbTableOfContents::nav[0]/ul[0]/li[0]/a[0]::text-muted-foreground#0",
 			"apps/web/src/components/kb/portal/portal-kb-browse.tsx::PortalKbBrowse::PageContainer[0]/header[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/mcp-oauth/consent-screen.tsx::McpConsentScreen::ConsentFrame[0]/div[0]/div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/mcp-oauth/consent-screen.tsx::McpConsentScreen::ConsentFrame[0]/div[0]/div[0]/p[1]::text-muted-foreground#0",
+			"apps/web/src/components/mcp-oauth/consent-screen.tsx::McpConsentScreen::ConsentFrame[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/notification/notification-inbox.tsx::NotificationInbox::div[0]/div[0]/Bell[0]::text-muted-foreground#0",
 			"apps/web/src/components/notification/notification-inbox.tsx::NotificationInbox::div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/notification/notification-inbox.tsx::NotificationInbox::div[0]/div[0]/p[1]::text-muted-foreground#0",
@@ -52448,7 +52488,7 @@
 			"apps/web/src/lib/priority.tsx::getPriorityIcon::Minus[0]::text-muted-foreground#1",
 			"apps/web/src/main.tsx::bootstrapApplication::div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated.tsx::SessionRouteError::div[0]/div[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/routes/agent/_layout/_authenticated/agent/oauth/consent.tsx::ConsentRoute::p[0]::text-muted-foreground#0",
+			"apps/web/src/routes/agent/_layout/_authenticated/agent_.oauth.consent.tsx::ConsentRoute::AuthLayout[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/agent/projects/$projectKey/work.tsx::ProjectWorkItemsRoute::div[0]/div[0]/div[0]/div[0]/div[0]/span[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/agent/views.tsx::SavedViewsIndexRoute::div[0]/header[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/agent/views.tsx::SavedViewsIndexRoute::div[0]/header[0]/p[0]::text-muted-foreground#1",
@@ -54964,6 +55004,42 @@
 				"id": "apps/web/src/components/kb/portal/portal-kb-browse.tsx::PortalKbBrowse::PageContainer[0]/header[0]/p[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "apps/web/src/components/kb/portal/portal-kb-browse.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/mcp-oauth/consent-screen.tsx:McpConsentScreen",
+					"jsx:ConsentFrame[0]/div[0]/div[0]/div[0]/div[0]/p[0]",
+					"ConsentFrame->apps/web/src/components/mcp-oauth/consent-screen.tsx:ConsentFrame>bg-background"
+				],
+				"id": "apps/web/src/components/mcp-oauth/consent-screen.tsx::McpConsentScreen::ConsentFrame[0]/div[0]/div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/mcp-oauth/consent-screen.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/mcp-oauth/consent-screen.tsx:McpConsentScreen",
+					"jsx:ConsentFrame[0]/div[0]/div[0]/p[1]",
+					"ConsentFrame->apps/web/src/components/mcp-oauth/consent-screen.tsx:ConsentFrame>bg-background"
+				],
+				"id": "apps/web/src/components/mcp-oauth/consent-screen.tsx::McpConsentScreen::ConsentFrame[0]/div[0]/div[0]/p[1]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/mcp-oauth/consent-screen.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/mcp-oauth/consent-screen.tsx:McpConsentScreen",
+					"jsx:ConsentFrame[0]/div[0]/p[0]",
+					"ConsentFrame->apps/web/src/components/mcp-oauth/consent-screen.tsx:ConsentFrame>bg-background"
+				],
+				"id": "apps/web/src/components/mcp-oauth/consent-screen.tsx::McpConsentScreen::ConsentFrame[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/mcp-oauth/consent-screen.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -61824,15 +61900,13 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/routes/agent/_layout/_authenticated/agent/oauth/consent.tsx:/_layout/_authenticated/agent/oauth/consent",
-					"apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
-					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
-					"apps/web/src/routes/agent/_layout.tsx:/_layout",
-					"apps/web/src/index.css:body>@apply bg-background"
+					"apps/web/src/routes/agent/_layout/_authenticated/agent_.oauth.consent.tsx:ConsentRoute",
+					"jsx:AuthLayout[0]/p[0]",
+					"AuthLayout->apps/web/src/components/auth/layout.tsx:AuthLayout>bg-background"
 				],
-				"id": "apps/web/src/routes/agent/_layout/_authenticated/agent/oauth/consent.tsx::ConsentRoute::p[0]::text-muted-foreground#0",
-				"surfaceContext": "route-layout-body",
-				"usage": "apps/web/src/routes/agent/_layout/_authenticated/agent/oauth/consent.tsx"
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/agent_.oauth.consent.tsx::ConsentRoute::AuthLayout[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/routes/agent/_layout/_authenticated/agent_.oauth.consent.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -66538,9 +66612,6 @@
 			"apps/web/src/components/list-view/task-drag-preview.tsx::TaskDragPreview::div[0]/div[0]/div[1]/div[0]/span[0]::text-muted-foreground#0",
 			"apps/web/src/components/list-view/task-row.tsx::TaskRow::div[0]/Fieldset[0]/div[0]::text-muted-foreground#0",
 			"apps/web/src/components/list-view/task-row.tsx::TaskRow::div[0]/Fieldset[0]/div[0]/div[0]/span[0]::text-muted-foreground#0",
-			"apps/web/src/components/mcp-oauth/consent-screen.tsx::McpConsentScreen::ConsentFrame[0]/Card[0]/CardPanel[0]/div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/components/mcp-oauth/consent-screen.tsx::McpConsentScreen::ConsentFrame[0]/Card[0]/CardPanel[0]/div[0]/p[1]::text-muted-foreground#0",
-			"apps/web/src/components/mcp-oauth/consent-screen.tsx::McpConsentScreen::ConsentFrame[0]/Card[0]/CardPanel[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/onboarding/onboarding-flow.tsx::OnboardingFlow::motion.div[0]/div[0]/div[0]/div[1]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/onboarding/onboarding-flow.tsx::OnboardingFlow::motion.div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/onboarding/onboarding-flow.tsx::OnboardingFlow::motion.div[0]/div[0]/Form[0]/form[0]/div[0]/div[0]/p[1]::text-muted-foreground#0",
@@ -68442,42 +68513,6 @@
 				"id": "apps/web/src/components/list-view/task-row.tsx::TaskRow::div[0]/Fieldset[0]/div[0]/div[0]/span[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "apps/web/src/components/list-view/task-row.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/mcp-oauth/consent-screen.tsx:McpConsentScreen",
-					"jsx:ConsentFrame[0]/Card[0]/CardPanel[0]/div[0]/div[0]/div[0]/p[0]",
-					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
-				],
-				"id": "apps/web/src/components/mcp-oauth/consent-screen.tsx::McpConsentScreen::ConsentFrame[0]/Card[0]/CardPanel[0]/div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/mcp-oauth/consent-screen.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/mcp-oauth/consent-screen.tsx:McpConsentScreen",
-					"jsx:ConsentFrame[0]/Card[0]/CardPanel[0]/div[0]/p[1]",
-					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
-				],
-				"id": "apps/web/src/components/mcp-oauth/consent-screen.tsx::McpConsentScreen::ConsentFrame[0]/Card[0]/CardPanel[0]/div[0]/p[1]::text-muted-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/mcp-oauth/consent-screen.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/mcp-oauth/consent-screen.tsx:McpConsentScreen",
-					"jsx:ConsentFrame[0]/Card[0]/CardPanel[0]/p[0]",
-					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
-				],
-				"id": "apps/web/src/components/mcp-oauth/consent-screen.tsx::McpConsentScreen::ConsentFrame[0]/Card[0]/CardPanel[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/mcp-oauth/consent-screen.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -72771,9 +72806,6 @@
 			"apps/web/src/components/list-view/task-drag-preview.tsx::TaskDragPreview::div[0]/div[0]/div[1]/div[0]/span[0]::text-muted-foreground#0",
 			"apps/web/src/components/list-view/task-row.tsx::TaskRow::div[0]/Fieldset[0]/div[0]::text-muted-foreground#0",
 			"apps/web/src/components/list-view/task-row.tsx::TaskRow::div[0]/Fieldset[0]/div[0]/div[0]/span[0]::text-muted-foreground#0",
-			"apps/web/src/components/mcp-oauth/consent-screen.tsx::McpConsentScreen::ConsentFrame[0]/Card[0]/CardPanel[0]/div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/components/mcp-oauth/consent-screen.tsx::McpConsentScreen::ConsentFrame[0]/Card[0]/CardPanel[0]/div[0]/p[1]::text-muted-foreground#0",
-			"apps/web/src/components/mcp-oauth/consent-screen.tsx::McpConsentScreen::ConsentFrame[0]/Card[0]/CardPanel[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/onboarding/onboarding-flow.tsx::OnboardingFlow::motion.div[0]/div[0]/div[0]/div[1]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/onboarding/onboarding-flow.tsx::OnboardingFlow::motion.div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/onboarding/onboarding-flow.tsx::OnboardingFlow::motion.div[0]/div[0]/Form[0]/form[0]/div[0]/div[0]/p[1]::text-muted-foreground#0",
@@ -74675,42 +74707,6 @@
 				"id": "apps/web/src/components/list-view/task-row.tsx::TaskRow::div[0]/Fieldset[0]/div[0]/div[0]/span[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "apps/web/src/components/list-view/task-row.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/mcp-oauth/consent-screen.tsx:McpConsentScreen",
-					"jsx:ConsentFrame[0]/Card[0]/CardPanel[0]/div[0]/div[0]/div[0]/p[0]",
-					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
-				],
-				"id": "apps/web/src/components/mcp-oauth/consent-screen.tsx::McpConsentScreen::ConsentFrame[0]/Card[0]/CardPanel[0]/div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/mcp-oauth/consent-screen.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/mcp-oauth/consent-screen.tsx:McpConsentScreen",
-					"jsx:ConsentFrame[0]/Card[0]/CardPanel[0]/div[0]/p[1]",
-					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
-				],
-				"id": "apps/web/src/components/mcp-oauth/consent-screen.tsx::McpConsentScreen::ConsentFrame[0]/Card[0]/CardPanel[0]/div[0]/p[1]::text-muted-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/mcp-oauth/consent-screen.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/mcp-oauth/consent-screen.tsx:McpConsentScreen",
-					"jsx:ConsentFrame[0]/Card[0]/CardPanel[0]/p[0]",
-					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
-				],
-				"id": "apps/web/src/components/mcp-oauth/consent-screen.tsx::McpConsentScreen::ConsentFrame[0]/Card[0]/CardPanel[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/mcp-oauth/consent-screen.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -80726,22 +80722,6 @@
 				"backdropLayers": ["bg-background"],
 				"category": "body",
 				"chain": [
-					"apps/web/src/components/mcp-oauth/consent-screen.tsx:McpConsentScreen",
-					"Alert->packages/ui/src/components/alert.tsx:Alert",
-					"apps/web/src/routes/agent/_layout/_authenticated/agent/oauth/consent.tsx:/_layout/_authenticated/agent/oauth/consent",
-					"apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
-					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
-					"apps/web/src/routes/agent/_layout.tsx:/_layout",
-					"apps/web/src/index.css:body>@apply bg-background"
-				],
-				"id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/alert.tsx"
-			},
-			{
-				"backdropLayers": ["bg-background"],
-				"category": "body",
-				"chain": [
 					"apps/web/src/components/pages/page-detail.tsx:PageDetail",
 					"Alert->packages/ui/src/components/alert.tsx:Alert",
 					"apps/web/src/routes/agent/_layout/_authenticated/agent/projects/$projectKey/pages_.$pageId.tsx:/_layout/_authenticated/agent/projects/$projectKey/pages_/$pageId",
@@ -86563,22 +86543,6 @@
 					"apps/web/src/components/kb/portal/portal-kb-browse.tsx:PortalKbBrowse",
 					"Alert->packages/ui/src/components/alert.tsx:Alert",
 					"apps/web/src/routes/portal/kb.tsx:/kb",
-					"apps/web/src/index.css:body>@apply bg-background"
-				],
-				"id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/alert.tsx"
-			},
-			{
-				"backdropLayers": ["bg-background"],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/mcp-oauth/consent-screen.tsx:McpConsentScreen",
-					"Alert->packages/ui/src/components/alert.tsx:Alert",
-					"apps/web/src/routes/agent/_layout/_authenticated/agent/oauth/consent.tsx:/_layout/_authenticated/agent/oauth/consent",
-					"apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
-					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
-					"apps/web/src/routes/agent/_layout.tsx:/_layout",
 					"apps/web/src/index.css:body>@apply bg-background"
 				],
 				"id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
