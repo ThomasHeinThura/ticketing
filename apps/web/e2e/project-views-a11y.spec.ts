@@ -135,9 +135,18 @@ for (const [name, path] of [
       page,
     }) => {
       await page.setViewportSize({ width, height });
-      await page.emulateMedia({ colorScheme });
+      // The agent app reads the persisted preference (default dark), not the OS setting.
+      await page.addInitScript((value) => {
+        localStorage.setItem(
+          "user-preferences",
+          JSON.stringify({ state: { theme: value }, version: 0 }),
+        );
+      }, colorScheme);
       await mountProjectAdminApp(page);
       await page.goto(path);
+      await expect(page.locator("html")).toHaveClass(
+        new RegExp(`\\b${colorScheme}\\b`),
+      );
       if (path.includes("/settings/")) {
         await expect(
           page.locator('[data-slot="select-trigger"]:visible').first(),
@@ -179,6 +188,14 @@ for (const [name, path] of [
           .toBeGreaterThan(0);
       }
       expect(await seriousOrCriticalViolations(page)).toEqual([]);
+      // On a phone the settings nav links live in a sheet: scan it open too.
+      if (width === 390 && path.includes("/settings/")) {
+        await page.getByRole("button", { name: "Open settings menu" }).click();
+        await expect(
+          page.getByRole("dialog").getByRole("link").first(),
+        ).toBeVisible();
+        expect(await seriousOrCriticalViolations(page)).toEqual([]);
+      }
     });
   }
 
