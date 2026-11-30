@@ -17,6 +17,8 @@ GitHub CI is a required gate. All required checks must pass; a failing gate is f
 
 Locally before opening the PR: run the affected targeted tests first, then the gates above that the change touches, then open every affected screen on local SIT (below). Integration tests use a fresh dedicated `_test` database — never the live `taskdesk_browser_journey_1022_test` (62870).
 
+G11 calibration is resolved once per job in Playwright global setup and read by every worker; it is not re-drawn when a worker restarts.
+
 If calibration stops the performance job before G13 runs, G13 remains unmeasured. Qualify it with the unchanged test cases and budgets; report-only G11 status does not establish a G13 pass.
 
 ## Level 2 — every release (merge to `main`), before deploying

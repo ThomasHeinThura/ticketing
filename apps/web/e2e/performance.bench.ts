@@ -7,20 +7,19 @@ import {
   medianOfThreeWithRetry,
 } from "../../../scripts/ci/lib/performance-budget.mjs";
 import {
-  assertCalibrationSourcePinned,
   CALIBRATED_METRICS,
-  CALIBRATION_BATCHES,
-  CALIBRATION_OPTIONS,
-  CALIBRATION_SOURCE,
   type CalibratedMetricId,
-  type Calibration,
   type CalibrationSample,
   calibratedMedianOfThreeWithRetry,
   describeHost,
   PERFORMANCE_REFERENCE,
-  resolveJobCalibrationLogged,
 } from "../../../scripts/ci/lib/performance-calibration.mjs";
+import { loadJobCalibrations } from "../../../scripts/ci/lib/performance-calibration-file.mjs";
 import { fillSensitive } from "../../../tests/e2e/helpers/fill-sensitive";
+import {
+  G11_CALIBRATION_ENV,
+  installFast4gAndCpuThrottle,
+} from "./helpers/g11-calibration-runner";
 import {
   BOARD_ITEM_COUNT,
   BOARD_PROJECT_KEY,
@@ -62,51 +61,6 @@ async function captureScreen(page: Page, name: string) {
   await page.screenshot({ path: `${SCREENSHOT_DIR}/${name}.png` });
 }
 
-async function installFast4gAndCpuThrottle(page: Page) {
-  // Leave the current application document before changing the network profile.
-  // Chromium reports ERR_NETWORK_CHANGED for asset requests that were in flight
-  // on the existing Vite page when emulateNetworkConditions is applied.
-  await page.goto("about:blank");
-  const session = await page.context().newCDPSession(page);
-  await session.send("Network.enable");
-  await session.send("Network.emulateNetworkConditions", {
-    offline: false,
-    latency: 150,
-    downloadThroughput: 200_000,
-    uploadThroughput: 93_750,
-    connectionType: "cellular4g",
-  });
-  await session.send("Emulation.setCPUThrottlingRate", { rate: 4 });
-  return session;
-}
-
-/**
- * Runs the pinned calibration workload in a fresh context of the same browser, in the same
- * CPU-throttle state (4x, or none) as the metric it normalises, and returns the per-run
- * durations with warm-up runs already discarded.
- */
-async function measureCalibrationRuns(browser: Browser, throttled: boolean) {
-  assertCalibrationSourcePinned();
-  const context = await browser.newContext({
-    baseURL: PERFORMANCE_BASE_URL,
-    viewport: { width: 1280, height: 720 },
-  });
-  let session:
-    | Awaited<ReturnType<typeof installFast4gAndCpuThrottle>>
-    | undefined;
-  try {
-    const page = await context.newPage();
-    if (throttled) session = await installFast4gAndCpuThrottle(page);
-    else await page.goto("about:blank");
-    return await page.evaluate<number[]>(
-      `(${CALIBRATION_SOURCE})(${JSON.stringify(CALIBRATION_OPTIONS)})`,
-    );
-  } finally {
-    await session?.detach().catch(() => undefined);
-    await context.close();
-  }
-}
-
 function readCpuinfo() {
   try {
     return readFileSync("/proc/cpuinfo", "utf8");
@@ -115,17 +69,15 @@ function readCpuinfo() {
   }
 }
 
-/** One calibration per throttle state per job, taken at job start and used by every set. */
-const jobCalibrations: Partial<
-  Record<"throttled" | "unthrottled", Calibration>
-> = {};
+/** The job calibration, resolved once by global setup and read here; never taken per worker. */
+let jobCalibrations: ReturnType<typeof loadJobCalibrations>;
 
 // Uses the worker-scoped browser so no extra context is created per test.
 test.afterEach(({ browser: _browser }, testInfo) => {
   redactSecretErrorContext(testInfo);
 });
 
-test.beforeAll(async ({ browser }) => {
+test.beforeAll(() => {
   const host = describeHost({
     cpuinfoText: readCpuinfo(),
     osCpuModel: os.cpus()[0]?.model,
@@ -144,14 +96,9 @@ test.beforeAll(async ({ browser }) => {
         : "UNPINNED; calibration-only, metrics are judged raw"
     }`,
   );
+  jobCalibrations = loadJobCalibrations(process.env[G11_CALIBRATION_ENV]);
   for (const state of ["unthrottled", "throttled"] as const) {
-    const batches: number[][] = [];
-    for (let index = 0; index < CALIBRATION_BATCHES; index += 1)
-      batches.push(
-        await measureCalibrationRuns(browser, state === "throttled"),
-      );
-    const calibration = resolveJobCalibrationLogged({ batches, state });
-    jobCalibrations[state] = calibration;
+    const calibration = jobCalibrations[state];
     calibration.batches.forEach((batch, index) => {
       console.log(
         `G11 calibration job batch ${index + 1} [${state}]: runs (${batch.runs
