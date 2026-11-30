@@ -337,7 +337,7 @@ describe("persisted SMTP provider backend", () => {
   });
   it("GM-1: every God Mode change writes an audit row with actor, section and what changed, and never a secret value", async () => {
     const f = await administrator();
-    const password = `gm1-secret-${randomUUID()}`;
+    const password = `synthetic-gm1-${randomUUID()}`;
     const saved = await patch(f, {
       version: 0,
       enabled: true,
