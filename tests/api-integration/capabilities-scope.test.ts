@@ -585,6 +585,12 @@ describe("GET /api/capabilities", () => {
       viewer.manageApiKeys,
       viewer.manageCustomFields,
     ]).toEqual([false, false, false, false]);
+    // organisation:manage gates the Customer organisations settings entry: managers hold it.
+    expect([
+      owner.manageOrganisations,
+      manager.manageOrganisations,
+      viewer.manageOrganisations,
+    ]).toEqual([true, true, false]);
     // P5 entries follow their own API capability: manage_rates (finance/admin), workflow:manage
     // and budget:read (a viewer reads budgets, but never manages rates or workflows).
     expect([

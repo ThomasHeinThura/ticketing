@@ -17,6 +17,7 @@ import {
 import { lockOrganisationIdentityDomainBindings } from "../instance/organisation-lifecycle";
 import { resolveIdentity } from "../permissions/resolve-identity";
 import { loadProjectAncestorIds } from "../project/hierarchy.repository";
+import { isUniqueViolation } from "../utils/is-unique-violation";
 import { assertCallerHasCapability } from "../utils/require-workspace-capability";
 import {
   type CustomerInvitationDeliveryKeyring,
@@ -124,11 +125,6 @@ async function auditSent(
     before: null,
     after: { scope: "customer", resend },
   });
-}
-
-function isUniqueViolation(error: unknown): boolean {
-  const code = error as { code?: string; cause?: { code?: string } } | null;
-  return code?.code === "23505" || code?.cause?.code === "23505";
 }
 
 function refuse(status: 404 | 409 | 422 | 429, message: string): never {
