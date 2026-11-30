@@ -1660,7 +1660,12 @@ additive, so the earlier image runs on it and no schema rollback is needed.
 **Applicability:** migration-specific procedures below apply only when crossing their named frontier with the described pre-migration schema. Reconcile actual journal/schema/provenance first; neither old observation nor rank alone authorizes data correction. Operator approval for a concrete destructive repair is a data-safety control, not an implementation review round.
 
 **Migrations do not roll back.** If the release included a destructive migration, a code
-rollback alone will not work — restore the pre-upgrade backup. This is why destructive
+rollback alone will not work — restore the pre-upgrade backup. `deploy.sh rollback` enforces
+this: it compares the rows in `drizzle.__drizzle_migrations` with the journal entries of the
+target image and refuses (before touching `.env` or the stack) when the database is ahead or a
+count is unreadable, unless `--restore-from <backup>` (with `--target`) is given. That restores
+through `scripts/restore.sh`, re-checks the counts, and only then starts the image. `upgrade`
+prints a warning listing destructive statements in migrations newer than the running image. This is why destructive
 migrations are two-phase, and why the pre-upgrade backup is mandatory.
 
 ---

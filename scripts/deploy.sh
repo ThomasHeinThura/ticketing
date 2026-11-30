@@ -7,7 +7,8 @@
 #   scripts/deploy.sh uat                       bring the stack up for UAT
 #   scripts/deploy.sh production                bring the stack up behind Traefik
 #   scripts/deploy.sh upgrade [tag-or-digest]   verify signature -> pull -> up -d --wait
-#   scripts/deploy.sh rollback <digest> <tag>   go back to a known-good release
+#   scripts/deploy.sh rollback <digest> <tag>   go back to a known-good release (refused if the
+#                       database has newer migrations than that image; see --restore-from)
 #
 # Flags:
 #   --target production|sit|uat  select release overlay (upgrade/rollback; default production)
@@ -15,6 +16,8 @@
 #   --profile s3        also run the opt-in SeaweedFS object store
 #   --i-have-a-backup   upgrade only: confirm a backup exists (otherwise scripts/backup.sh
 #                       output under backups/ newer than 24 h is required)
+#   --restore-from <backup>  rollback only: restore this scripts/backup-maintenance.sh backup
+#                       (id under backups/ or a directory) before starting the older image
 #   --no-verify         skip the cosign signature check (loud, deliberate)
 #   --no-probe          skip the post-deploy API probe (CI only; never routine)
 #   --seed              run the clean-install demo seed (sit, uat only). Requires verified setup;
@@ -86,12 +89,13 @@ SEED=0
 UPGRADE_REF=""
 ROLLBACK_DIGEST=""
 ROLLBACK_TAG=""
+RESTORE_FROM=""
 TARGET="production"
 TARGET_SET=0
 OVERLAY=""
 OVERLAY_SET=0
 
-usage() { sed -n '3,21p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-1}"; }
+usage() { sed -n '3,24p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-1}"; }
 
 [ $# -ge 1 ] || usage
 MODE="$1"; shift
@@ -143,6 +147,8 @@ while [ $# -gt 0 ]; do
     --overlay=*) OVERLAY="${1#*=}"; [ -n "$OVERLAY" ] || die "--overlay needs a Compose overlay path"; OVERLAY_SET=1; shift ;;
     --profile) [ "${2:-}" = "s3" ] || die "--profile takes 's3'"; PROFILE_S3=1; shift 2 ;;
     --profile=s3) PROFILE_S3=1; shift ;;
+    --restore-from) [ $# -ge 2 ] && [ -n "$2" ] || die "--restore-from needs a backup id or directory"; RESTORE_FROM="$2"; shift 2 ;;
+    --restore-from=*) RESTORE_FROM="${1#*=}"; [ -n "$RESTORE_FROM" ] || die "--restore-from needs a backup id or directory"; shift ;;
     --no-verify) VERIFY=0; shift ;;
     --i-have-a-backup) HAVE_BACKUP=1; shift ;;
     --no-probe) PROBE=0; shift ;;
@@ -153,6 +159,13 @@ done
 
 if [ "$SEED" -eq 1 ] && [[ "$MODE" != "sit" && "$MODE" != "uat" ]]; then
   die "--seed is only valid for clean-install sit or uat deployments"
+fi
+
+if [ -n "$RESTORE_FROM" ]; then
+  [ "$MODE" = rollback ] || die "--restore-from is only valid for rollback"
+  [ "$OVERLAY_SET" -eq 0 ] || die "--restore-from needs --target (restore.sh selects its Compose files by mode)"
+  [ -d "$RESTORE_FROM" ] || [ -d "${TASKDESK_BACKUP_ROOT:-$REPO_ROOT/backups}/$RESTORE_FROM" ] \
+    || die "backup '$RESTORE_FROM' not found (an id under backups/ or a directory made by scripts/backup-maintenance.sh)"
 fi
 
 if [ "$TARGET_SET" -eq 1 ]; then
@@ -213,6 +226,22 @@ COMPOSE_FILES=(-f compose.yml -f "$SELECTED_OVERLAY")
 [ "$PROFILE_S3" -eq 1 ] && COMPOSE_FILES+=(--profile s3)
 
 dc() { docker compose "${COMPOSE_FILES[@]}" "$@"; }
+
+# Migration bookkeeping. Rows in drizzle.__drizzle_migrations match the image's
+# journal entries one to one, so counts compare an image with a database.
+applied_migrations() {
+  dc exec -T postgres psql -qtAX -U "${POSTGRES_USER:-taskdesk}" -d "${POSTGRES_DB:-taskdesk}" \
+    -c 'select count(*) from drizzle.__drizzle_migrations' 2>/dev/null | tr -d '[:space:]'
+}
+# image_sh <script> [arg]: run sh in the selected, already pulled image (no database, no entrypoint).
+image_sh() { dc run --rm --no-deps -T --entrypoint sh migrate -c "$@" 2>/dev/null; }
+image_migrations() {
+  image_sh 'grep -c "\"tag\"" apps/api/drizzle/meta/_journal.json' | tr -d '[:space:]'
+}
+# SQL of the image's migrations after the first $1, each under a "### <tag>" line.
+image_migrations_after() {
+  image_sh 'i=0; for t in $(sed -n "s/.*\"tag\": *\"\([^\"]*\)\".*/\1/p" apps/api/drizzle/meta/_journal.json); do i=$((i+1)); [ "$i" -gt "$1" ] || continue; echo "### $t"; cat "apps/api/drizzle/$t.sql"; done' sh "$1"
+}
 
 # Engine-level port check and byte-derived digest resolver (see the file header
 # for why neither parses `compose port` or buildx human text).
@@ -676,6 +705,17 @@ case "$MODE" in
     else
       warn "previous digest or signed tag unavailable; identify both before rollback"
     fi
+    applied="$(applied_migrations || true)"
+    if [[ "$applied" =~ ^[0-9]+$ ]]; then
+      destructive="$(image_migrations_after "$applied" | report_destructive_sql || true)"
+      if [ -n "$destructive" ]; then
+        warn "the new image has migrations that look destructive; a rollback cannot undo them:"
+        printf '%s\n' "$destructive" >&2
+        warn "make sure the backup above is good; rollback will then need --restore-from <backup>"
+      fi
+    else
+      warn "could not read the applied migration count; destructive-migration check skipped"
+    fi
     say "running migrations for the new image"
     # issue #296, D1 (independent Opus 5.5 delta review of PR #308, BLOCKING):
     # `dc up -d --wait migrate` aimed at a one-shot service returned exit 1 even
@@ -718,8 +758,23 @@ case "$MODE" in
     TASKDESK_IMAGE_DIGEST="$ROLLBACK_DIGEST"
     export TASKDESK_IMAGE_DIGEST
     resolve_and_verify_image
-    persist_image_selection "$ROLLBACK_TAG" "$ROLLBACK_DIGEST"
     dc pull migrate taskdesk
+    # An older image on a newer schema can run wrongly, or silently corrupt data.
+    # Refuse unless the operator names a backup, which is restored before the
+    # older image starts. Unreadable counts are treated as "newer": fail closed.
+    applied="$(applied_migrations || true)"
+    available="$(image_migrations || true)"
+    schema_is_newer() { ! [[ "$applied" =~ ^[0-9]+$ && "$available" =~ ^[0-9]+$ ]] || [ "$applied" -gt "$available" ]; }
+    if schema_is_newer; then
+      [ -n "$RESTORE_FROM" ] || die "refusing rollback: the database has ${applied:-unknown} applied migrations but $ROLLBACK_TAG ships ${available:-unknown}. An older image on a newer schema is unsafe. Restore a pre-upgrade backup with: scripts/deploy.sh rollback $ROLLBACK_DIGEST $ROLLBACK_TAG --target $TARGET --restore-from <backup>"
+      warn "database schema is newer than $ROLLBACK_TAG; restoring $RESTORE_FROM first (this replaces the database and attachments)"
+    fi
+    persist_image_selection "$ROLLBACK_TAG" "$ROLLBACK_DIGEST"
+    if schema_is_newer; then
+      "$REPO_ROOT/scripts/restore.sh" --backup "$RESTORE_FROM" --confirm --mode "$TARGET"
+      applied="$(applied_migrations || true)"
+      ! schema_is_newer || die "the restored database still has ${applied:-unknown} migrations against ${available:-unknown} in $ROLLBACK_TAG; the backup does not match this release. Stopped before starting the image."
+    fi
     # issue #296: re-running `migrate` against the rollback image is a no-op for
     # already-applied migrations and the idempotent role/grant step — safe, and
     # keeps `taskdesk`'s dependency condition genuinely satisfied for this image
@@ -734,8 +789,8 @@ case "$MODE" in
     assert_port_unpublished
     probe_api
     ok "rolled back to $ROLLBACK_DIGEST"
-    warn "a rollback does NOT undo a migration. If the upgrade you are undoing"
-    warn "applied a destructive change, restore from backup instead —"
+    warn "a rollback does NOT undo a migration; use --restore-from <backup> when"
+    warn "the upgrade you are undoing changed the schema —"
     warn "docs/technical/operations-and-distribution.md, docs/guide/install-and-deploy.md"
     ;;
 esac

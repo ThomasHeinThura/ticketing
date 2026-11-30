@@ -197,8 +197,20 @@ if [[ "\${FAKE_DOCKER_FULL:-0}" == 1 ]]; then
 }"
         exit 0
         ;;
-      run) [[ "\${FAKE_MIGRATE_FAIL:-0}" != 1 ]] || exit 1; exit 0 ;;
-      exec) [[ "\${FAKE_PROBE_FAIL:-0}" != 1 ]] || exit 1; exit 0 ;;
+      run)
+        # Migration bookkeeping: image journal count / newer SQL (run --entrypoint sh).
+        if [[ "\${args[*]}" == *"--entrypoint sh"* ]]; then
+          if [[ "\${args[*]}" == *"grep -c"* ]]; then printf '%s\\n' "\${FAKE_IMAGE_MIGRATIONS:-5}"; else printf '%s' "\${FAKE_IMAGE_SQL:-}"; fi
+          exit 0
+        fi
+        [[ "\${FAKE_MIGRATE_FAIL:-0}" != 1 ]] || exit 1; exit 0 ;;
+      exec)
+        if [[ "\${args[*]}" == *psql* ]]; then
+          n="\${FAKE_APPLIED_MIGRATIONS-5}"
+          [[ ! -f "$FAKE_DOCKER_LOG.restored" ]] || n="\${FAKE_APPLIED_AFTER_RESTORE:-$n}"
+          printf '%s\\n' "$n"; exit 0
+        fi
+        [[ "\${FAKE_PROBE_FAIL:-0}" != 1 ]] || exit 1; exit 0 ;;
       up)
         if [[ "\${args[*]}" == "up -d --wait" || "\${args[*]}" == "up -d --wait taskdesk" ]]; then : > "$FAKE_DOCKER_LOG.started"; fi
         exit 0
@@ -1469,6 +1481,208 @@ test("upgrade clears TASKDESK_IMAGE_DIGEST pinned by a prior rollback (DO-4)", a
     new RegExp(`^TASKDESK_IMAGE_DIGEST=${RAW_DIGEST}$`, "m"),
   );
   assert.doesNotMatch(updatedEnv, new RegExp(rolledBackDigest));
+});
+
+// Rollback guard (#1320): an older image must not start on a newer schema.
+async function rollbackGuardRun(
+  t,
+  extraEnv,
+  extraArgs = [],
+  { stub = false } = {},
+) {
+  const { f } = await productionRun(t);
+  const envBefore = await readFile(path.join(f.path, ".env"), "utf8");
+  await rm(path.join(f.temp, "docker.log"), { force: true });
+  const restoreLog = path.join(f.temp, "restore.log");
+  if (stub)
+    await writeFile(
+      path.join(f.path, "scripts/restore.sh"),
+      `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${restoreLog}"\n: > "$FAKE_DOCKER_LOG.restored"\n`,
+    );
+  if (stub) await chmod(path.join(f.path, "scripts/restore.sh"), 0o755);
+  const result = spawnSync(
+    "bash",
+    [
+      path.join(f.path, "scripts/deploy.sh"),
+      "rollback",
+      `sha256:${"d".repeat(64)}`,
+      "v1.2.2",
+      ...extraArgs,
+    ],
+    {
+      cwd: f.path,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        PATH: `${f.bin}:${process.env.PATH}`,
+        HOME: f.temp,
+        COSIGN_LOG: path.join(f.temp, "cosign.log"),
+        FAKE_DOCKER_FULL: "1",
+        FAKE_RAW: RAW_MANIFEST,
+        FAKE_DOCKER_LOG: path.join(f.temp, "docker.log"),
+        ...extraEnv,
+      },
+    },
+  );
+  return {
+    f,
+    result,
+    output: `${result.stdout}${result.stderr}`,
+    envBefore,
+    restoreLog: await readFile(restoreLog, "utf8").catch(() => ""),
+    dockerLog: await readFile(path.join(f.temp, "docker.log"), "utf8").catch(
+      () => "",
+    ),
+  };
+}
+
+test("rollback refuses an image older than the applied migrations and changes nothing", async (t) => {
+  const r = await rollbackGuardRun(t, {
+    FAKE_APPLIED_MIGRATIONS: "7",
+    FAKE_IMAGE_MIGRATIONS: "5",
+  });
+  assert.notEqual(r.result.status, 0, r.output);
+  assert.match(
+    r.output,
+    /refusing rollback: .*7 applied migrations .* ships 5/,
+  );
+  assert.match(r.output, /--restore-from <backup>/);
+  assert.equal(
+    await readFile(path.join(r.f.path, ".env"), "utf8"),
+    r.envBefore,
+  );
+  assert.doesNotMatch(r.dockerLog, / up -d /);
+});
+
+test("rollback refuses when the migration counts cannot be read", async (t) => {
+  const r = await rollbackGuardRun(t, { FAKE_APPLIED_MIGRATIONS: "" });
+  assert.notEqual(r.result.status, 0, r.output);
+  assert.match(r.output, /refusing rollback: .*unknown/);
+});
+
+test("rollback proceeds when the image carries every applied migration", async (t) => {
+  const r = await rollbackGuardRun(t, {
+    FAKE_APPLIED_MIGRATIONS: "5",
+    FAKE_IMAGE_MIGRATIONS: "5",
+  });
+  assert.equal(r.result.status, 0, r.output);
+});
+
+test("rollback --restore-from restores the backup before starting the older image", async (t) => {
+  const r = await rollbackGuardRun(
+    t,
+    {
+      FAKE_APPLIED_MIGRATIONS: "7",
+      FAKE_IMAGE_MIGRATIONS: "5",
+      FAKE_APPLIED_AFTER_RESTORE: "5",
+    },
+    ["--restore-from", os.tmpdir(), "--target", "production"],
+    { stub: true },
+  );
+  assert.equal(r.result.status, 0, r.output);
+  assert.match(
+    r.restoreLog,
+    new RegExp(`--backup ${os.tmpdir()} --confirm --mode production`),
+  );
+  assert.match(
+    await readFile(path.join(r.f.path, ".env"), "utf8"),
+    /^TASKDESK_IMAGE_TAG=v1\.2\.2$/m,
+  );
+});
+
+test("rollback --restore-from stops when the restored schema is still newer", async (t) => {
+  const r = await rollbackGuardRun(
+    t,
+    { FAKE_APPLIED_MIGRATIONS: "7", FAKE_IMAGE_MIGRATIONS: "5" },
+    ["--restore-from", os.tmpdir()],
+    { stub: true },
+  );
+  assert.notEqual(r.result.status, 0, r.output);
+  assert.match(r.output, /backup does not match this release/);
+  assert.doesNotMatch(r.dockerLog, / up -d /);
+});
+
+test("--restore-from is rollback only and needs an existing backup", async (t) => {
+  const bad = await rollbackGuardRun(t, {}, [
+    "--restore-from",
+    "no-such-backup-id",
+  ]);
+  assert.notEqual(bad.result.status, 0);
+  assert.match(bad.output, /backup 'no-such-backup-id' not found/);
+  const up = spawnSync(
+    "bash",
+    [path.join(root, "scripts/deploy.sh"), "upgrade", "--restore-from", "x"],
+    { cwd: root, encoding: "utf8" },
+  );
+  assert.notEqual(up.status, 0);
+  assert.match(`${up.stdout}${up.stderr}`, /only valid for rollback/);
+});
+
+test("upgrade warns about destructive statements in migrations newer than the running image", async (t) => {
+  const { f } = await productionRun(t);
+  const result = spawnSync(
+    "bash",
+    [
+      path.join(f.path, "scripts/deploy.sh"),
+      "upgrade",
+      "v1.2.3",
+      "--i-have-a-backup",
+    ],
+    {
+      cwd: f.path,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        PATH: `${f.bin}:${process.env.PATH}`,
+        HOME: f.temp,
+        COSIGN_LOG: path.join(f.temp, "cosign.log"),
+        FAKE_DOCKER_FULL: "1",
+        FAKE_RAW: RAW_MANIFEST,
+        FAKE_DOCKER_LOG: path.join(f.temp, "docker2.log"),
+        FAKE_IMAGE_SQL:
+          '### 0006_drop_old\nALTER TABLE "a" DROP COLUMN "b";\n### 0007_safe\nALTER TABLE "a" ADD COLUMN "type" text;\n',
+      },
+    },
+  );
+  assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
+  assert.match(result.stderr, /look destructive/);
+  assert.match(result.stderr, /0006_drop_old: ALTER TABLE "a" DROP COLUMN "b"/);
+  assert.doesNotMatch(result.stderr, /0007_safe/);
+});
+
+test("report_destructive_sql flags drops, type changes, truncate and unfiltered deletes only", () => {
+  const sql = [
+    "### 0001_a",
+    'DROP TABLE "x";--> statement-breakpoint',
+    'ALTER TABLE "x" ALTER COLUMN "n" SET DATA TYPE integer;',
+    "-- DELETE FROM commented;",
+    "### 0002_b",
+    "TRUNCATE sessions;",
+    "DELETE FROM tmp",
+    ";",
+    "DELETE FROM tmp\nWHERE id = 1;",
+    'ALTER TABLE "x" ADD COLUMN "type" text;',
+    'ALTER TABLE "x" DROP CONSTRAINT "c";',
+    'CREATE INDEX "i" ON "x" ("n");',
+  ].join("\n");
+  const out = spawnSync(
+    "bash",
+    [
+      "-c",
+      `. "${path.join(root, "scripts/lib/deploy-checks.sh")}"; report_destructive_sql`,
+    ],
+    { input: sql, encoding: "utf8" },
+  );
+  assert.equal(out.status, 0, out.stderr);
+  const lines = out.stdout.trim().split("\n");
+  assert.deepEqual(
+    lines.map((l) => l.trim().split(":")[0]),
+    ["0001_a", "0001_a", "0002_b", "0002_b"],
+  );
+  assert.match(out.stdout, /DROP TABLE/);
+  assert.match(out.stdout, /SET DATA TYPE/);
+  assert.match(out.stdout, /TRUNCATE/);
+  assert.match(out.stdout, /DELETE FROM tmp/);
 });
 
 test("deploy.sh removes unreachable dead local mode branches after exec delegation (DO-10)", async () => {

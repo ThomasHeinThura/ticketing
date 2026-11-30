@@ -145,7 +145,13 @@ The script prints the exact rollback command when it finishes. To go back:
 scripts/deploy.sh rollback sha256:<digest> <release tag>
 ```
 
-A rollback changes the image only. It does not undo migrations. If the upgrade applied a destructive migration, restore the backup instead.
+A rollback changes the image only. It does not undo migrations. Before it changes anything, `rollback` compares the migrations applied to the database with the migrations in the older image and refuses if the database is ahead, or if either count cannot be read. To roll back across a schema change, name a backup made by `scripts/backup-maintenance.sh`. The script restores it (database and attachments, through `scripts/restore.sh`) and only then starts the older image:
+
+```sh
+scripts/deploy.sh rollback sha256:<digest> <release tag> --target production --restore-from <backup id or directory>
+```
+
+Changes made after that backup are lost. `--restore-from` needs `--target`, not `--overlay`. During `upgrade`, the script also prints a warning that lists any `DROP TABLE`, `DROP COLUMN`, `ALTER COLUMN ... TYPE`, `TRUNCATE` or `DELETE` without `WHERE` found in the migrations the new image will apply.
 
 ## Backup
 

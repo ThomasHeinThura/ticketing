@@ -65,4 +65,4 @@ Most features start off. Ask an instance administrator to turn on the flag in Go
 
 ## Rollback did not fix an upgrade problem
 
-A rollback swaps the image and does not undo migrations. Restore the backup you took before the upgrade with `scripts/restore.sh`.
+A rollback swaps the image and does not undo migrations. `scripts/deploy.sh rollback` refuses when the database has newer migrations than the older image. Run it again with `--restore-from <backup>` to restore the backup you took before the upgrade, then start the older image.
