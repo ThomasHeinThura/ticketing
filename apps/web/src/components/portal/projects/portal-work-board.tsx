@@ -184,7 +184,9 @@ export default function PortalWorkBoard({
   return (
     <ol
       aria-label={t("projects.detail.work.title")}
-      className="flex max-h-[70vh] items-stretch gap-3 overflow-x-auto pb-2"
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must take focus so the keyboard can scroll it (axe scrollable-region-focusable)
+      tabIndex={0}
+      className="flex max-h-[70vh] items-stretch gap-3 overflow-x-auto pb-2 focus-visible:outline-2 focus-visible:outline-ring"
     >
       {board.data.columns.map((column) => (
         <BoardColumn

@@ -183,6 +183,8 @@ export function caseSourceSql(context: CaseSourceContext): SQL {
           )
         )
       )
+      -- Work listings never show an archived item (direct items already exclude them).
+      ${workOnly ? sql`AND wi.archived_at IS NULL` : sql``}
       AND (${submissionOwnOrParticipant} OR s.customer_visibility = 'organisation')
       AND (
         ${submissionOwnOrParticipant}

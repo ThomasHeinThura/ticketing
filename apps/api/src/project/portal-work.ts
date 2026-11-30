@@ -1,3 +1,4 @@
+import { HTTPException } from "hono/http-exception";
 import {
   countPortalWorkByStatus,
   listPortalWork,
@@ -63,10 +64,8 @@ export async function getPortalWork(
     query.limit ?? PORTAL_WORK_BOARD_COLUMN_LIMIT,
     PORTAL_WORK_BOARD_COLUMN_LIMIT,
   );
-  const counts = await countPortalWorkByStatus(viewer, {
-    ...base,
-    ...(query.status ? { status: query.status } : {}),
-  });
+  if (query.cursor && !query.status)
+    throw new HTTPException(400, { message: "Invalid case cursor" });
   // Columns load in small batches so one board view cannot take most of the API pool (max 10).
   const pages: Awaited<ReturnType<typeof listPortalWork>>[] = [];
   for (let index = 0; index < statuses.length; index += 3)
@@ -82,6 +81,11 @@ export async function getPortalWork(
         ),
       )),
     );
+  // Counted after the pages so a bad cursor fails before the count queries run.
+  const counts = await countPortalWorkByStatus(viewer, {
+    ...base,
+    ...(query.status ? { status: query.status } : {}),
+  });
   return portalWorkResponseSchema.parse({
     view: "board",
     columns: statuses.map((status, index) => ({

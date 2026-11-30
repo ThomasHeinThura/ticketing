@@ -359,6 +359,28 @@ describe("GET /api/portal/projects/{key}/work", () => {
     expect(column?.count).toBe(column?.items.length);
   });
 
+  it("never lists an archived item, direct or submission-backed, on the list or the board", async () => {
+    const s = await seed();
+    const direct = await workItem(s.contoso, "Archived direct", {
+      requesterId: null,
+      customerVisibility: "organisation",
+      archivedAt: new Date(),
+    });
+    const backed = await workItem(s.contoso, "Archived submission", {
+      requesterId: s.alice.person.id,
+      customerVisibility: "organisation",
+      archivedAt: new Date(),
+    });
+    const submission = await submissionFor(s.contoso, s.alice, backed.id);
+    const refs = [direct.key, backed.key, `SUB-${submission.number}`];
+    const listed = (await list(s.contoso, s.alice)).items;
+    expect(listed.filter((card) => refs.includes(card.ref))).toEqual([]);
+    const boardCards = (await board(s.contoso, s.alice)).columns.flatMap(
+      (column) => column.items.filter((card) => refs.includes(card.ref)),
+    );
+    expect(boardCards).toEqual([]);
+  });
+
   it("leaves out a submission that has no work item yet", async () => {
     const s = await seed();
     const unaccepted = await workItem(s.contoso, "Never accepted", {
@@ -479,6 +501,7 @@ describe("GET /api/portal/projects/{key}/work", () => {
     ["an unknown view", "?view=gantt"],
     ["a NUL byte in the search text", "?q=a%00b"],
     ["a malformed cursor", "?cursor=not-a-cursor"],
+    ["a board cursor without a status", "?view=board&cursor=abc"],
     [
       "a cursor for another query",
       `?cursor=${Buffer.from(JSON.stringify({ v: 1, scope: "portal-cases:x", at: new Date().toISOString(), key: "direct:x" })).toString("base64url")}`,

@@ -117,6 +117,13 @@ function WorkList({
         columns={["people"]}
         caption={t("projects.detail.work.title")}
       />
+      {work.isFetchNextPageError ? (
+        <Alert variant="error">
+          <AlertDescription>
+            {t("projects.detail.work.loadFailed")}
+          </AlertDescription>
+        </Alert>
+      ) : null}
       {work.hasNextPage ? (
         <div>
           <Button

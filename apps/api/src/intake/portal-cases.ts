@@ -322,7 +322,13 @@ function cursorScope(
   return `portal-cases:${viewer.personId}:${digest}`;
 }
 
-function decodeCursor(
+// Strict shapes, because `at` is cast to timestamptz and `key` is compared in SQL: a value V8
+// parses but PostgreSQL rejects (or a NUL byte) must be a 400, not a 500. Keys are
+// `submission:<id>` / `direct:<id>`; `encodeCursor` writes ISO-8601 UTC.
+const CURSOR_AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$/u;
+const CURSOR_KEY = /^(submission|direct):[A-Za-z0-9_-]{1,160}$/u;
+
+export function decodeCursor(
   cursor: string | undefined,
   scope: string,
 ): CaseCursor | undefined {
@@ -335,9 +341,10 @@ function decodeCursor(
       decoded.v !== 1 ||
       decoded.scope !== scope ||
       typeof decoded.at !== "string" ||
+      !CURSOR_AT.test(decoded.at) ||
       Number.isNaN(Date.parse(decoded.at)) ||
       typeof decoded.key !== "string" ||
-      decoded.key.length > 200
+      !CURSOR_KEY.test(decoded.key)
     )
       throw new Error("invalid cursor");
     return decoded;
@@ -346,7 +353,7 @@ function decodeCursor(
   }
 }
 
-function encodeCursor(cursor: CaseCursor) {
+export function encodeCursor(cursor: CaseCursor) {
   return Buffer.from(JSON.stringify(cursor)).toString("base64url");
 }
 

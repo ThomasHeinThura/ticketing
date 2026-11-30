@@ -20,7 +20,9 @@ export function PortalMilestoneStrip({
   return (
     <ol
       aria-label={t("projects.detail.milestones.timeline")}
-      className="flex overflow-x-auto pb-2"
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must take focus so the keyboard can scroll it (axe scrollable-region-focusable)
+      tabIndex={0}
+      className="flex overflow-x-auto pb-2 focus-visible:outline-2 focus-visible:outline-ring"
     >
       {ordered.map((milestone, index) => {
         const reached = milestone.reachedAt !== null;

@@ -237,9 +237,10 @@ export function PortalProjectDetails({
   const visible = {
     overview: true,
     requests: true,
-    work: work.isPending
-      ? tab === "work"
-      : (work.data?.pages[0]?.items.length ?? 0) > 0,
+    work:
+      work.isPending || (work.isError && !work.data)
+        ? tab === "work"
+        : (work.data?.pages[0]?.items.length ?? 0) > 0,
     milestones: (project?.milestones.length ?? 0) > 0,
     documents:
       (project?.documents.length ?? 0) + (project?.prerequisites.length ?? 0) >

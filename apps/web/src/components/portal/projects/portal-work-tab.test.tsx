@@ -171,6 +171,20 @@ describe("PortalWorkTab list", () => {
     ).toBeNull();
   });
 
+  it("says so when the next page fails to load, keeping the rows", async () => {
+    getPortalWorkList.mockResolvedValueOnce(list([card()], "cursor-2"));
+    getPortalWorkList.mockRejectedValueOnce(new Error("boom"));
+    renderTab();
+    await screen.findByRole("link", { name: "SUB-12" });
+    fireEvent.click(
+      screen.getByRole("button", { name: "projects.detail.work.showMore" }),
+    );
+    expect(
+      await screen.findByText("projects.detail.work.loadFailed"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "SUB-12" })).toBeVisible();
+  });
+
   it("says so when there is nothing to show, and offers a retry on failure", async () => {
     getPortalWorkList.mockResolvedValueOnce(list([]));
     const { unmount } = renderTab();

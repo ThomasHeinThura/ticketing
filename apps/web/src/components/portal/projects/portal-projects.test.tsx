@@ -722,6 +722,18 @@ describe("PortalProjectDetails", () => {
     ).toBeInTheDocument();
   });
 
+  it("keeps the Work tab and its retry when the first work fetch fails", async () => {
+    getPortalProject.mockResolvedValue(detail());
+    getPortalWorkList.mockRejectedValue(new Error("boom"));
+    wrap(<Details projectKey="CON" tab="work" />);
+    expect(
+      await screen.findByText("projects.detail.work.loadFailed"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "common:actions.retry" }),
+    ).toBeInTheDocument();
+  });
+
   it("shows the timeline strip on the Milestones tab", async () => {
     getPortalProject.mockResolvedValue(detail());
     wrap(<Details projectKey="CON" tab="milestones" />);
