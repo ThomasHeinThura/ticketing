@@ -318,13 +318,22 @@ export function McpConnectors() {
           </h2>
           <Button
             variant="destructive"
-            disabled={grants.length === 0 || revokeAll.isPending}
+            disabled={
+              grantsQuery.isError || grants.length === 0 || revokeAll.isPending
+            }
             onClick={() => setConfirm("revokeAll")}
           >
             {t("connectors.grants.revokeAll")}
           </Button>
         </div>
-        {grants.length === 0 ? (
+        {grantsQuery.isError ? (
+          <Alert variant="error">
+            <AlertTitle>{t("connectors.loadErrorTitle")}</AlertTitle>
+            <AlertDescription>
+              {t("connectors.loadErrorDescription")}
+            </AlertDescription>
+          </Alert>
+        ) : grants.length === 0 ? (
           <Frame>
             <p className="p-8 text-center text-muted-foreground text-sm">
               {t("connectors.grants.empty")}

@@ -173,4 +173,24 @@ describe("McpConnectors", () => {
     );
     expect(screen.getByText("connectors.featureOffTitle")).toBeInTheDocument();
   });
+
+  it("shows the load error when the settings read fails", async () => {
+    mocks.settings.mockRejectedValue(new Error("boom"));
+    renderPanel();
+    expect(
+      await screen.findByText("connectors.loadErrorTitle"),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the settings usable and shows an error when the grants read fails", async () => {
+    mocks.grants.mockRejectedValue(new Error("boom"));
+    renderPanel();
+    expect(
+      await screen.findByText("connectors.loadErrorTitle"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("switch")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "connectors.grants.revokeAll" }),
+    ).toBeDisabled();
+  });
 });

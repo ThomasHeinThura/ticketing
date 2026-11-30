@@ -49,8 +49,30 @@ async function request(path: string, init?: RequestInit): Promise<Response> {
   return response;
 }
 
+const isNumber = (value: unknown) => typeof value === "number";
+
+/** A body that is not the settings shape is a failed read, never a render-time crash. */
+function parseSettings(body: unknown): McpOAuthSettings {
+  const s = body as Partial<McpOAuthSettings> | null;
+  if (
+    !s ||
+    typeof s.enabled !== "boolean" ||
+    typeof s.featureMcpEnabled !== "boolean" ||
+    !Array.isArray(s.allowedOrigins) ||
+    !isNumber(s.accessTtlSec) ||
+    !isNumber(s.refreshIdleSec) ||
+    !isNumber(s.absoluteSec) ||
+    !s.maxima ||
+    !isNumber(s.maxima.accessTtlSec) ||
+    !isNumber(s.maxima.refreshIdleSec) ||
+    !isNumber(s.maxima.absoluteSec)
+  )
+    throw new HttpError(502, "MCP connectors response was malformed");
+  return s as McpOAuthSettings;
+}
+
 export async function getMcpOAuthSettings(): Promise<McpOAuthSettings> {
-  return (await (await request("oauth-settings")).json()) as McpOAuthSettings;
+  return parseSettings(await (await request("oauth-settings")).json());
 }
 
 export async function patchMcpOAuthSettings(
@@ -60,13 +82,15 @@ export async function patchMcpOAuthSettings(
     method: "PATCH",
     body: JSON.stringify(patch),
   });
-  return (await response.json()) as McpOAuthSettings;
+  return parseSettings(await response.json());
 }
 
 export async function listMcpOAuthGrants(): Promise<McpOAuthGrant[]> {
   const body = (await (await request("grants")).json()) as {
-    grants: McpOAuthGrant[];
-  };
+    grants?: McpOAuthGrant[];
+  } | null;
+  if (!Array.isArray(body?.grants))
+    throw new HttpError(502, "MCP connectors response was malformed");
   return body.grants;
 }
 
