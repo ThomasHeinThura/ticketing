@@ -119,6 +119,9 @@ async function renderMermaid(code: string, dark: boolean) {
       startOnLoad: false,
       securityLevel: "strict",
       theme,
+      // Pin the Mermaid 11 layout and look so a major upgrade cannot change existing diagrams.
+      layout: "dagre",
+      look: "classic",
       fontFamily: "inherit",
       htmlLabels: false,
       flowchart: { htmlLabels: false },
