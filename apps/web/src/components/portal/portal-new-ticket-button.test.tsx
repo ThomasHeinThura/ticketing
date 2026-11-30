@@ -98,9 +98,10 @@ describe("PortalNewTicketButton", () => {
   });
 
   it("opens the catalogue form for the general type from Something else", async () => {
-    mocks.getCatalogue.mockResolvedValue(
-      catalogue("access", "general-support"),
-    );
+    mocks.getCatalogue.mockResolvedValue({
+      defaultCustomerVisibility: "organisation",
+      requestTypes: [entry("access"), entry("general-support", ["PRJ"])],
+    });
     renderButton("PRJ");
     fireEvent.click(
       await screen.findByRole("button", { name: "requests.newRequestOptions" }),
@@ -133,7 +134,10 @@ describe("PortalNewTicketButton", () => {
   });
 
   it("opens the catalogue from the request-type path and keeps the project scope", async () => {
-    mocks.getCatalogue.mockResolvedValue(catalogue("general-support"));
+    mocks.getCatalogue.mockResolvedValue({
+      defaultCustomerVisibility: "organisation",
+      requestTypes: [entry("general-support", ["PRJ"])],
+    });
     renderButton("PRJ");
     expect(
       screen.getByRole("link", { name: "requests.newRequest" }),
@@ -171,6 +175,18 @@ describe("PortalNewTicketButton", () => {
       to: "/catalogue",
       search: { project: "BETA", key: "general-beta" },
     });
+  });
+
+  it("never offers another workspace's general type for a scoped project", async () => {
+    mocks.getCatalogue.mockResolvedValue({
+      defaultCustomerVisibility: "organisation",
+      requestTypes: [entry("general-other", ["OTHER"])],
+    });
+    renderButton("PRJ");
+    await waitFor(() => expect(mocks.getCatalogue).toHaveBeenCalled());
+    expect(
+      screen.queryByRole("button", { name: "requests.newRequestOptions" }),
+    ).toBeNull();
   });
 
   it("hides Something else when the organisation has no general type", async () => {

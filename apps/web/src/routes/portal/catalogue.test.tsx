@@ -268,6 +268,33 @@ describe("portal catalogue route", () => {
       );
     });
 
+    it("does not file into another project when the screen scope is not reachable here", async () => {
+      mocks.search = { q: "access", key: "access", project: "BETA" };
+      mocks.getRequestType.mockResolvedValue(freeForm);
+      mocks.submit.mockResolvedValue({ ref: "SUB-1", state: "new" });
+      renderCatalogue();
+      const requestForm = await submitForm();
+      const picker = await screen.findByRole("combobox", {
+        name: "portal:intake.projectLabel",
+      });
+      fireEvent.submit(requestForm);
+      expect(mocks.submit).not.toHaveBeenCalled();
+      expect(picker).toHaveAttribute("aria-invalid", "true");
+    });
+
+    it("shows no empty required picker when the screen scope has no reachable project to pick", async () => {
+      mocks.search = { q: "access", key: "access", project: "BETA" };
+      mocks.getRequestType.mockResolvedValue({ ...freeForm, projects: [] });
+      mocks.submit.mockResolvedValue({ ref: "SUB-1", state: "new" });
+      renderCatalogue();
+      const requestForm = await submitForm();
+      expect(
+        screen.queryByRole("combobox", { name: "portal:intake.projectLabel" }),
+      ).toBeNull();
+      fireEvent.submit(requestForm);
+      await waitFor(() => expect(mocks.submit).toHaveBeenCalled());
+    });
+
     it("sends no project and shows no picker for a request type with its own project", async () => {
       mocks.submit.mockResolvedValue({ ref: "SUB-1", state: "new" });
       renderCatalogue();

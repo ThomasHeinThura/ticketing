@@ -279,11 +279,15 @@ async function recordOffers(
     .select({
       published: schema.requestTypeTable.published,
       customerVisible: schema.requestTypeTable.customerVisible,
+      defaultProjectId: schema.requestTypeTable.defaultProjectId,
     })
     .from(schema.requestTypeTable)
     .where(eq(schema.requestTypeTable.id, requestTypeId));
   const [latest] = await tx
-    .select({ autoAccept: schema.requestTypeVersionTable.autoAccept })
+    .select({
+      autoAccept: schema.requestTypeVersionTable.autoAccept,
+      defaultProjectId: schema.requestTypeVersionTable.defaultProjectId,
+    })
     .from(schema.requestTypeVersionTable)
     .where(eq(schema.requestTypeVersionTable.requestTypeId, requestTypeId))
     .orderBy(desc(schema.requestTypeVersionTable.number))
@@ -292,7 +296,10 @@ async function recordOffers(
     assign &&
     type?.published &&
     type.customerVisible &&
-    latest?.autoAccept === false
+    latest?.autoAccept === false &&
+    // An admin-bound General type belongs to that project's organisation, never to new ones.
+    type.defaultProjectId === null &&
+    latest.defaultProjectId === null
   ) {
     const before = await tx
       .select({

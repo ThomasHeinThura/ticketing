@@ -233,14 +233,23 @@ function PortalCatalogueContent() {
     value: string;
   } | null>(null);
   const [projectError, setProjectError] = useState(false);
+  const scopedReachable = reachableProjects.find(
+    (project) => project.key === scopedProject,
+  );
+  // A screen scope this type cannot file into is never replaced by another project silently.
+  // With no reachable project there is nothing to pick, so the scope is ignored.
+  const scopeMismatch =
+    Boolean(scopedProject) && reachableProjects.length > 0 && !scopedReachable;
   const chosenProject =
     projectChoice && projectChoice.key === selected?.key
       ? projectChoice.value
-      : (reachableProjects.find((project) => project.key === scopedProject)
-          ?.key ??
-        (reachableProjects.length === 1 ? reachableProjects[0]?.key : "") ??
+      : (scopedReachable?.key ??
+        (reachableProjects.length === 1 && !scopeMismatch
+          ? reachableProjects[0]?.key
+          : "") ??
         "");
-  const askProject = isGeneral && reachableProjects.length > 1;
+  const askProject =
+    isGeneral && (reachableProjects.length > 1 || scopeMismatch);
   const visibilityPrivateLabel = t("portal:intake.visibilityPrivate", {
     defaultValue: "Only me and invited participants",
   });
@@ -383,6 +392,7 @@ function PortalCatalogueContent() {
   });
   useEffect(() => {
     setFieldErrors({});
+    setProjectError(false);
     setUploadFailures(null);
     setAnswersKey(storageKey);
     if (!storageKey) {

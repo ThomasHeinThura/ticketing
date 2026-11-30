@@ -438,11 +438,21 @@ export async function customerPortalStateForSubmission(
         workspaceId: schema.requestTypeTable.workspaceId,
         itemProjectId: schema.workItemTable.projectId,
         submissionProjectId: schema.submissionTable.projectId,
+        versionDefaultProjectId:
+          schema.requestTypeVersionTable.defaultProjectId,
+        typeDefaultProjectId: schema.requestTypeTable.defaultProjectId,
       })
       .from(schema.submissionTable)
       .innerJoin(
         schema.requestTypeTable,
         eq(schema.requestTypeTable.id, schema.submissionTable.requestTypeId),
+      )
+      .innerJoin(
+        schema.requestTypeVersionTable,
+        eq(
+          schema.requestTypeVersionTable.id,
+          schema.submissionTable.requestTypeVersionId,
+        ),
       )
       .leftJoin(
         schema.workItemTable,
@@ -451,8 +461,13 @@ export async function customerPortalStateForSubmission(
       .where(eq(schema.submissionTable.number, submissionNumber))
       .limit(1);
     if (!row) return "on";
-    // The converted item's project, else the one the customer raised the request in.
-    const projectId = row.itemProjectId ?? row.submissionProjectId;
+    // The converted item's project, else the one the customer raised the request in, else the
+    // request type's default project (matches the portal case list).
+    const projectId =
+      row.itemProjectId ??
+      row.submissionProjectId ??
+      row.versionDefaultProjectId ??
+      row.typeDefaultProjectId;
     const enabled = projectId
       ? (await resolveProjects(feature, [projectId], db)).has(projectId)
       : await resolveWorkspace(feature, row.workspaceId, db);

@@ -331,6 +331,29 @@ describe("ensureGeneralRequestTypes", () => {
     expect(offers.map((row) => row.organisationId)).toContain("skip-auto-2");
   });
 
+  it("records but does not assign a General type an admin bound to a project", async () => {
+    const a = await seedIntake("skip-bound");
+    await addServiceRequestType(a);
+    await run();
+    const ours = await generalTypeOf(a.t.workspaceId);
+    const bound = await createProjectFixture({ workspaceId: a.t.workspaceId });
+    await db
+      .update(schema.requestTypeTable)
+      .set({ defaultProjectId: bound.project.id })
+      .where(eq(schema.requestTypeTable.id, ours.id));
+    await db
+      .delete(schema.organisationRequestTypeTable)
+      .where(eq(schema.organisationRequestTypeTable.requestTypeId, ours.id));
+    await onboardLaterOrg(a, "skip-bound-2");
+    await run();
+    expect(await assignedTo(ours.id)).toEqual([]);
+    const offers = await db
+      .select()
+      .from(schema.generalRequestTypeOfferTable)
+      .where(eq(schema.generalRequestTypeOfferTable.requestTypeId, ours.id));
+    expect(offers.map((row) => row.organisationId)).toContain("skip-bound-2");
+  });
+
   it("picks the next free key when another workspace holds it, and stays stable", async () => {
     const a = await seedIntake("collide-a");
     const b = await seedIntake("collide-b");

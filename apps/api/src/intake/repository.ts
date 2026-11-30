@@ -2659,7 +2659,12 @@ export async function listOwnSubmissions(
   // type's workspace; rows of a project or workspace with the customer portal off are hidden.
   const portalOn = await customerPortalCondition(
     schema.requestTypeTable.workspaceId,
-    sql`(SELECT ${schema.workItemTable.projectId} FROM ${schema.workItemTable} WHERE ${schema.workItemTable.id} = ${schema.submissionTable.workItemId})`,
+    sql`COALESCE(
+      (SELECT ${schema.workItemTable.projectId} FROM ${schema.workItemTable} WHERE ${schema.workItemTable.id} = ${schema.submissionTable.workItemId}),
+      ${schema.submissionTable.projectId},
+      (SELECT ${schema.requestTypeVersionTable.defaultProjectId} FROM ${schema.requestTypeVersionTable} WHERE ${schema.requestTypeVersionTable.id} = ${schema.submissionTable.requestTypeVersionId}),
+      ${schema.requestTypeTable.defaultProjectId}
+    )`,
   );
   // `created_at` has microseconds; the cursor round-trips through a JS Date (milliseconds).
   const ownCreatedAtMs = sql`date_trunc('milliseconds', ${schema.submissionTable.createdAt})`;

@@ -278,6 +278,9 @@ async function portalNotificationScopes(
             workspaceId: schema.requestTypeTable.workspaceId,
             itemProjectId: schema.workItemTable.projectId,
             submissionProjectId: schema.submissionTable.projectId,
+            versionDefaultProjectId:
+              schema.requestTypeVersionTable.defaultProjectId,
+            typeDefaultProjectId: schema.requestTypeTable.defaultProjectId,
           })
           .from(schema.submissionTable)
           .innerJoin(
@@ -285,6 +288,13 @@ async function portalNotificationScopes(
             eq(
               schema.requestTypeTable.id,
               schema.submissionTable.requestTypeId,
+            ),
+          )
+          .innerJoin(
+            schema.requestTypeVersionTable,
+            eq(
+              schema.requestTypeVersionTable.id,
+              schema.submissionTable.requestTypeVersionId,
             ),
           )
           .leftJoin(
@@ -331,7 +341,11 @@ async function portalNotificationScopes(
           {
             workspaceId: row.workspaceId,
             // The converted item's project, else the one the customer raised the request in.
-            projectId: row.itemProjectId ?? row.submissionProjectId,
+            projectId:
+              row.itemProjectId ??
+              row.submissionProjectId ??
+              row.versionDefaultProjectId ??
+              row.typeDefaultProjectId,
           },
         ]),
       ),

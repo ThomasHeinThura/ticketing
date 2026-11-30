@@ -41,12 +41,13 @@ export function PortalNewTicketButton({
   const generals = (catalogue.data?.requestTypes ?? []).filter((entry) =>
     entry.key.startsWith(GENERAL_REQUEST_TYPE_PREFIX),
   );
-  const general =
-    generals.find((entry) =>
-      entry.projects.some((project) => project.key === projectKey),
-    ) ??
-    generals.find((entry) => entry.projects.length > 0) ??
-    generals[0];
+  // A scoped screen only offers the General type of the workspace that holds its project: another
+  // workspace's type would file the ticket into a project the customer never chose.
+  const general = projectKey
+    ? generals.find((entry) =>
+        entry.projects.some((project) => project.key === projectKey),
+      )
+    : (generals.find((entry) => entry.projects.length > 0) ?? generals[0]);
   const label = t("requests.newRequest");
   const search = projectKey ? { project: projectKey } : {};
   const primary = (

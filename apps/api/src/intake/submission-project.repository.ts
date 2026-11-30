@@ -44,7 +44,9 @@ export async function resolveSubmissionProject(
         eq(schema.customerProjectAccessTable.personId, viewer.personId),
       ),
     )
-    .for("share", { of: schema.customerProjectAccessTable })
+    .for("share", {
+      of: [schema.projectTable, schema.customerProjectAccessTable],
+    })
     .limit(1);
   if (
     !project ||

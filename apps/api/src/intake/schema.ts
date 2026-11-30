@@ -101,7 +101,13 @@ export const submissionBody = z
     formData: z.record(z.string(), z.unknown()),
     customerVisibility: z.enum(["private", "organisation"]).optional(),
     /** The project slug, for a request type with no default project (free-form ticket). */
-    projectKey: z.string().trim().min(1).max(120).optional(),
+    projectKey: z
+      .string()
+      .trim()
+      .min(1)
+      .max(120)
+      .refine((value) => !value.includes("\u0000"))
+      .optional(),
   })
   .strict();
 export const messageBody = z

@@ -145,6 +145,79 @@ describe("free-form submission reach", () => {
     expect(await detailStatus(s, s.customer, ref)).toBe(404);
   });
 
+  it("hides a pending request from every portal list and detail when its project has the portal off", async () => {
+    const s = await seedFreeForm("portal-off-submissions");
+    const project = await extraProject(s.t.workspaceId, s.customer.orgId, [
+      s.customer,
+    ]);
+    const ref = await submitGeneral(s, s.customer, project.slug);
+    const ownRefs = async () => {
+      const response = await portalRequest(
+        s.t,
+        s.customer,
+        "/api/portal/submissions?limit=100",
+      );
+      expect(response.status).toBe(200);
+      return (
+        (await response.json()) as { submissions: Array<{ ref: string }> }
+      ).submissions.map((row) => row.ref);
+    };
+    expect(await ownRefs()).toContain(ref);
+    await db.insert(schema.projectFeatureFlagTable).values({
+      projectId: project.id,
+      featureKey: "feature.customer_portal",
+      enabled: false,
+    });
+    invalidateFeatureFlagCache();
+    expect(await ownRefs()).not.toContain(ref);
+    expect(await detailStatus(s, s.customer, ref)).toBe(404);
+  });
+
+  it("falls back to the request type's default project when the portal is off there", async () => {
+    const s = await seedFreeForm("portal-off-default");
+    const project = await extraProject(s.t.workspaceId, s.customer.orgId, [
+      s.customer,
+    ]);
+    const ref = await submitGeneral(s, s.customer, project.slug);
+    const row = await submissionRow(ref);
+    // A pre-0238 pending submission: no stored project, a project-bound request type.
+    await db
+      .update(schema.submissionTable)
+      .set({ projectId: null })
+      .where(eq(schema.submissionTable.id, row.id));
+    await db
+      .update(schema.requestTypeTable)
+      .set({ defaultProjectId: project.id })
+      .where(eq(schema.requestTypeTable.id, s.general.id));
+    await db.insert(schema.projectFeatureFlagTable).values({
+      projectId: project.id,
+      featureKey: "feature.customer_portal",
+      enabled: false,
+    });
+    invalidateFeatureFlagCache();
+    expect(await detailStatus(s, s.customer, ref)).toBe(404);
+    const list = await portalRequest(
+      s.t,
+      s.customer,
+      "/api/portal/submissions?limit=100",
+    );
+    expect(
+      (
+        (await list.json()) as { submissions: Array<{ ref: string }> }
+      ).submissions.map((r) => r.ref),
+    ).not.toContain(ref);
+  });
+
+  it("rejects a project key with a NUL byte as a 400", async () => {
+    const s = await seedFreeForm("nul-project");
+    const response = await submitFree(
+      s,
+      s.customer,
+      freeBody(s.general.key, { projectKey: "a\u0000b" }),
+    );
+    expect(response.status).toBe(400);
+  });
+
   it("offers the catalogue only the projects the server will accept", async () => {
     const s = await seedFreeForm("catalogue-projects");
     const reachable = await extraProject(s.t.workspaceId, s.customer.orgId, [

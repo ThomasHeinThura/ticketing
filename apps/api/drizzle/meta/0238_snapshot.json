@@ -4265,7 +4265,7 @@
 				},
 				"offered_at": {
 					"name": "offered_at",
-					"type": "timestamp",
+					"type": "timestamp with time zone",
 					"primaryKey": false,
 					"notNull": true,
 					"default": "now()"
@@ -19470,7 +19470,7 @@
 				},
 				"general_request_type_seeded_at": {
 					"name": "general_request_type_seeded_at",
-					"type": "timestamp",
+					"type": "timestamp with time zone",
 					"primaryKey": false,
 					"notNull": false
 				}

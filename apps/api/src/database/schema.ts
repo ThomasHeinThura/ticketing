@@ -272,6 +272,7 @@ export const workspaceTable = pgTable(
     // Set once the free-form "General" request type was seeded here, so an admin's deletion sticks.
     generalRequestTypeSeededAt: timestamp("general_request_type_seeded_at", {
       mode: "date",
+      withTimezone: true,
     }),
   },
   (table) => [
@@ -5876,7 +5877,9 @@ export const generalRequestTypeOfferTable = pgTable(
         onDelete: "cascade",
         onUpdate: "cascade",
       }),
-    offeredAt: timestamp("offered_at", { mode: "date" }).notNull().defaultNow(),
+    offeredAt: timestamp("offered_at", { mode: "date", withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (table) => [
     primaryKey({ columns: [table.organisationId, table.requestTypeId] }),
