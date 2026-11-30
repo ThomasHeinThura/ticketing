@@ -59,22 +59,29 @@ export async function getPortalWork(
   }
   // A board column is one status; asking for one status (with its cursor) pages that column.
   const statuses = query.status ? [query.status] : PORTAL_CUSTOMER_STATUSES;
-  const [counts, pages] = await Promise.all([
-    countPortalWorkByStatus(viewer, base),
-    Promise.all(
-      statuses.map((status) =>
-        listPortalWork(viewer, {
-          ...base,
-          status,
-          ...(query.cursor ? { cursor: query.cursor } : {}),
-          limit: Math.min(
-            query.limit ?? PORTAL_WORK_BOARD_COLUMN_LIMIT,
-            PORTAL_WORK_BOARD_COLUMN_LIMIT,
-          ),
-        }),
-      ),
-    ),
-  ]);
+  const limit = Math.min(
+    query.limit ?? PORTAL_WORK_BOARD_COLUMN_LIMIT,
+    PORTAL_WORK_BOARD_COLUMN_LIMIT,
+  );
+  const counts = await countPortalWorkByStatus(viewer, {
+    ...base,
+    ...(query.status ? { status: query.status } : {}),
+  });
+  // Columns load in small batches so one board view cannot take most of the API pool (max 10).
+  const pages: Awaited<ReturnType<typeof listPortalWork>>[] = [];
+  for (let index = 0; index < statuses.length; index += 3)
+    pages.push(
+      ...(await Promise.all(
+        statuses.slice(index, index + 3).map((status) =>
+          listPortalWork(viewer, {
+            ...base,
+            status,
+            ...(query.cursor ? { cursor: query.cursor } : {}),
+            limit,
+          }),
+        ),
+      )),
+    );
   return portalWorkResponseSchema.parse({
     view: "board",
     columns: statuses.map((status, index) => ({

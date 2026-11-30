@@ -268,6 +268,10 @@ export function caseSourceSql(context: CaseSourceContext): SQL {
 ${submissionShownFor}`;
   const all = submissions ? sql`${submissions} UNION ALL ${direct}` : direct;
   return workOnly
-    ? sql`SELECT * FROM (${all}) w WHERE w.work_item_id IS NOT NULL`
+    ? // One card per item: a duplicate submission shares its item's work_item_id, so keep the
+      // oldest submission row (a submission beats a direct row) for each item.
+      sql`SELECT DISTINCT ON (w.work_item_id) * FROM (${all}) w
+        WHERE w.work_item_id IS NOT NULL
+        ORDER BY w.work_item_id, (w.source = 'submission') DESC, w.created_at ASC, w.id ASC`
     : all;
 }

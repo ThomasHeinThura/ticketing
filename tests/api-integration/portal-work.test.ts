@@ -331,6 +331,34 @@ describe("GET /api/portal/projects/{key}/work", () => {
     expect(own?.createdBy).toEqual({ name: null, isYou: true });
   });
 
+  it("shows an item once, and counts it once, when a duplicate submission points at it", async () => {
+    const s = await seed();
+    const item = await workItem(s.contoso, "Raised twice", {
+      requesterId: s.alice.person.id,
+      customerVisibility: "organisation",
+    });
+    const first = await submissionFor(s.contoso, s.alice, item.id);
+    const second = await submissionFor(s.contoso, s.alice, item.id);
+    await db
+      .update(schema.submissionTable)
+      .set({ state: "duplicate" })
+      .where(eq(schema.submissionTable.id, second.id));
+    const refs = [`SUB-${first.number}`, `SUB-${second.number}`, item.key];
+    const cards = (await list(s.contoso, s.alice)).items.filter((card) =>
+      refs.includes(card.ref),
+    );
+    expect(cards.map((card) => card.ref)).toEqual([`SUB-${first.number}`]);
+    const columns = (await board(s.contoso, s.alice)).columns;
+    const boardCards = columns.flatMap((column) =>
+      column.items.filter((card) => refs.includes(card.ref)),
+    );
+    expect(boardCards).toHaveLength(1);
+    const column = columns.find((c) =>
+      c.items.some((x) => refs.includes(x.ref)),
+    );
+    expect(column?.count).toBe(column?.items.length);
+  });
+
   it("leaves out a submission that has no work item yet", async () => {
     const s = await seed();
     const unaccepted = await workItem(s.contoso, "Never accepted", {

@@ -792,7 +792,7 @@ export async function listPortalWork(
 /** How many work items the project has in each customer status (for the board's columns). */
 export async function countPortalWorkByStatus(
   viewer: PortalViewer,
-  query: Pick<PortalWorkQuery, "project" | "q">,
+  query: Pick<PortalWorkQuery, "project" | "q" | "status">,
 ): Promise<Map<PortalCustomerStatus, number>> {
   const filters = workFilters(query);
   return countCasesByStatus(
