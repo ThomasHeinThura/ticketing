@@ -54,7 +54,7 @@ The server writes its log lines to stderr, each starting with `[taskdesk-mcp]`. 
 - You can sign in to the agent app in a browser as staff.
 - You have Node.js 24 or newer and pnpm 10.32.1 (the `packageManager` version in the repository's `package.json`) on the computer that runs the AI client, and a checkout of the TaskDesk repository. An older Node fails at install or build time.
 - You know your agent host URL, written as `https://agent.example.com` in this guide.
-- You know the id of a workspace you can reach. The `list_projects` tool needs it, and no MCP tool lists workspaces. The API example in [API and MCP](api-and-mcp.md) uses the same id.
+- You can reach at least one workspace. The `list_workspaces` tool returns the workspace ids, and `list_projects` needs one. The API example in [API and MCP](api-and-mcp.md) uses the same id.
 - You have decided which capabilities the assistant really needs. Start with none beyond read.
 
 ## Check the build
@@ -290,17 +290,18 @@ Copilot Studio is registered as a confidential client. An administrator creates 
 
 ## What the assistant can do
 
-The server registers 40 tools. One of them, `list_work_item_activity`, is an older name kept for `get_work_item_activity`, so there are 39 different tools. Every tool is one documented API route, so each runs under that route's own permission check.
+The server registers 41 tools. One of them, `list_work_item_activity`, is an older name kept for `get_work_item_activity`, so there are 40 different tools. Every tool is one documented API route, so each runs under that route's own permission check.
 
 Every write tool needs an `idempotencyKey`. The assistant chooses it. If a call is retried with the same key, TaskDesk returns the first result instead of doing the change twice.
 
-### Read tools (18)
+### Read tools (19)
 
 These work with a read-only key.
 
 | Tool | Does |
 | --- | --- |
 | `whoami` | Shows who the key acts as and the credential type |
+| `list_workspaces` | Lists the workspaces you can reach |
 | `list_projects` | Lists the projects you can reach in a workspace |
 | `get_project` | Shows one project |
 | `search_work_items` | Searches work items |
@@ -386,7 +387,7 @@ Use a UAT workspace, not production data. Run these in order in your client.
 
 1. Connection. In Claude Code run `/mcp` and see `taskdesk` connected. In the other clients, check that the TaskDesk tools are listed.
 2. Identity. Ask the assistant to call `whoami`. It should return your own identity and the credential type for an API key.
-3. Read. Ask it to call `list_projects` for your workspace id, then `search_work_items` in one project, then `get_work_item` for one result. Confirm the data matches what you see in the app. Ticket text comes back inside `untrusted_content`.
+3. Read. Ask it to call `list_workspaces`, then `list_projects` for one workspace id, then `search_work_items` in one project, then `get_work_item` for one result. Confirm the data matches what you see in the app. Ticket text comes back inside `untrusted_content`.
 4. Refused call. With a read-only key, ask it to call `create_work_item`. It must be refused with a message that the key may be read-only. Nothing is created. This proves the default is safe.
 5. Create. Make a second key with "Allow changes" on and "Work item: create" ticked, and use it in the client. Ask the assistant to create a work item titled `MCP test` in a test project. Open the project in the app and see the new item.
 6. Retry. Ask the assistant to repeat the same create with the same `idempotencyKey`. Only one item should exist.

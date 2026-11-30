@@ -885,6 +885,6 @@
 		"fingerprint": "d0d9015c395e",
 		"pr": 1359,
 		"reason": "Stale device-authorization redirect. The deviceAuthorization plugin was removed in issue #6, the web app has no /device screen and nothing calls this route, so it only forwarded to a 404. Removed with its policy entry and matrix row.",
-		"decision": "Remote MCP plan Task 20 and design section 7 item 5, taken by the council on the owner's delegation, 29 Nov 2026. The pr number is a placeholder: set it to this PR's number when it is opened."
+		"decision": "Remote MCP plan Task 20 and design section 7 item 5, taken by the council on the owner's delegation, 29 Nov 2026."
 	}
 ]
