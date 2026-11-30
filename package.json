@@ -57,15 +57,15 @@
     "check:kaneo-parity": "node scripts/kaneo-parity/check.mjs"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.5.7",
-    "@commitlint/cli": "^21.2.1",
-    "@commitlint/config-conventional": "^21.2.0",
-    "@redocly/cli": "2.54.2",
-    "esbuild": "0.28.1",
+    "@biomejs/biome": "2.6.9",
+    "@commitlint/cli": "^21.2.4",
+    "@commitlint/config-conventional": "^21.2.4",
+    "@redocly/cli": "2.84.0",
+    "esbuild": "0.28.2",
     "husky": "^9.1.7",
-    "linkifyjs": ">=4.3.3",
-    "tar-fs": ">=3.1.3",
-    "turbo": "^2.10.8",
+    "linkifyjs": ">=4.4.0",
+    "tar-fs": ">=3.1.4",
+    "turbo": "^2.11.13",
     "typescript": "7.0.2"
   },
   "engines": {
