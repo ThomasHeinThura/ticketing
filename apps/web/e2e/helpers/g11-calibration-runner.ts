@@ -7,7 +7,6 @@ import {
 } from "../../../../scripts/ci/lib/performance-calibration.mjs";
 import { PERFORMANCE_BASE_URL } from "./g11-performance-fixture";
 
-/** Set by global setup; names the file every worker reads its job calibration from. */
 /**
  * Where global setup writes the job's calibration and every worker reads it: outside
  * Playwright's outputDir (which the runner may clear), overwritten at the start of each run.
