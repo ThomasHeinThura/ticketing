@@ -271,3 +271,16 @@ export async function lockAssignedOrganisationsShared(
     .orderBy(organisation.id)
     .for("share");
 }
+
+/** Names of the workspaces that created organisations, for the God Mode directory. */
+export async function workspaceNamesByIds(
+  ids: readonly string[],
+  executor: Executor = db,
+): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map();
+  const rows = await executor
+    .select({ id: schema.workspaceTable.id, name: schema.workspaceTable.name })
+    .from(schema.workspaceTable)
+    .where(inArray(schema.workspaceTable.id, [...ids]));
+  return new Map(rows.map((row) => [row.id, row.name]));
+}
