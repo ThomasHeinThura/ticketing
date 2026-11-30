@@ -22,6 +22,7 @@ import {
   lockPendingActionLifecycle,
   reportPendingActionAuditFailures,
 } from "../pending-action/lifecycle-invalidation";
+import { isUniqueViolation } from "../utils/is-unique-violation";
 import {
   IdentityGrantClosureChangedError,
   retryIdentityGrantClosure,
@@ -309,14 +310,16 @@ scim.onError(async (error, c) => {
   throw error;
 });
 
-function isUniqueViolation(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    error.code === "23505"
-  );
-}
+// Constraint names confirmed against apps/api/drizzle (0237 snapshot): the user create's
+// `external_identity` inserts, and the group create's `scim_group` insert.
+const SCIM_USER_UNIQUE_CONSTRAINTS = [
+  "external_identity_connection_subject_unique",
+  "external_identity_connection_scim_external_id_unique",
+] as const;
+const SCIM_GROUP_UNIQUE_CONSTRAINTS = [
+  "scim_group_connection_id_unique",
+  "scim_group_connection_external_id_unique",
+] as const;
 
 const SCIM_USER_SCHEMA = "urn:ietf:params:scim:schemas:core:2.0:User";
 const SCIM_LIST_SCHEMA = "urn:ietf:params:scim:api:messages:2.0:ListResponse";
@@ -1184,7 +1187,7 @@ export default scim
       );
       return scimResponse(c.json(toScimUser(row as ScimUserRow) as never, 201));
     } catch (error) {
-      if (!isUniqueViolation(error)) throw error;
+      if (!isUniqueViolation(error, SCIM_USER_UNIQUE_CONSTRAINTS)) throw error;
       return scimResponse(
         c.json(
           scimErrorBody(
@@ -1662,7 +1665,7 @@ export default scim
           c.json(scimErrorBody(503, "SCIM configuration unavailable"), 503),
         );
       }
-      if (isUniqueViolation(error))
+      if (isUniqueViolation(error, SCIM_GROUP_UNIQUE_CONSTRAINTS))
         return scimResponse(
           c.json(
             scimErrorBody(409, "Resource already exists", "uniqueness"),
