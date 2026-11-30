@@ -43,6 +43,9 @@ const responseSchema = z.object({
       purgeAfter: z.string().datetime().nullable(),
       deletionGeneration: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
       deletionOperationId: z.string().nullable(),
+      createdByWorkspace: z
+        .object({ id: z.string(), name: z.string() })
+        .nullable(),
       catalogue: catalogueStateSchema,
       assignedRequestTypes: z.array(catalogueItemSchema),
     }),

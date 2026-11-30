@@ -26,6 +26,7 @@ import {
   costEntryTable,
   costTypeTable,
 } from "../database/schema-p5-time";
+import { isUniqueViolation } from "../utils/is-unique-violation";
 import { openHoldOver } from "../utils/legal-hold-scope";
 import { lockLegalHolds } from "../utils/workspace-legal-hold";
 import { auditTime, type TimeActor } from "./audit";
@@ -40,7 +41,6 @@ import { checkEntryDate } from "./logic";
 import {
   backdateLimitDays,
   callerClock,
-  isUniqueViolation,
   itemVisible,
   loadReachableProject,
   loadTimePerson,
