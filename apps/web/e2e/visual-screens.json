@@ -567,6 +567,13 @@
 		"screenshot": "customer-invitations.png"
 	},
 	{
+		"name": "customer-organisations",
+		"inventoryRoute": "/dashboard/settings/workspace/customer-organisations",
+		"applicationRoute": "/dashboard/settings/workspace/customer-organisations",
+		"test": "customer organisations screen @visual",
+		"screenshot": "customer-organisations.png"
+	},
+	{
 		"name": "teams",
 		"inventoryRoute": "/dashboard/settings/workspace/teams",
 		"applicationRoute": "/dashboard/settings/workspace/teams",
