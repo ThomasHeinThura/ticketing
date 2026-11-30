@@ -1,7 +1,8 @@
 import { eq, sql } from "drizzle-orm";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import { createApp } from "../../apps/api/src/index";
+import * as grantRepository from "../../apps/api/src/mcp-oauth/grant.repository";
 import { withConfiguredAgentAuthority } from "./helpers/agent-authority";
 import { mockAuthenticatedSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
@@ -9,7 +10,10 @@ import { createWorkspaceMember } from "./helpers/fixtures";
 import {
   createStaffUser,
   enableRemoteMcp,
+  issueCodeFor,
+  pkcePair,
   postForm,
+  REDIRECT_URI,
   registerClient,
   runOAuthFlow,
 } from "./helpers/mcp-oauth";
@@ -52,6 +56,10 @@ async function asAdmin() {
 beforeEach(async () => {
   await resetTestDatabase();
   await enableRemoteMcp();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 describe("mcp oauth admin settings", () => {
@@ -301,6 +309,59 @@ describe("mcp oauth admin settings", () => {
       .select({ enabled: schema.apikeyTable.enabled })
       .from(schema.apikeyTable)
       .where(eq(schema.apikeyTable.id, grant?.apiKeyId ?? ""));
+    expect(key?.enabled).toBe(false);
+  });
+
+  it("the switch-off waits for a code exchange that is creating a grant, then revokes that grant", async () => {
+    const { client, secret } = await registerClient();
+    const staff = await createStaffUser();
+    const { app } = createApp();
+    await asAdmin();
+    const { verifier, challenge } = pkcePair();
+    const code = await issueCodeFor({
+      client,
+      userId: staff.user.id,
+      personId: staff.person.id,
+      challenge,
+    });
+    // Pause the exchange after it inserted the grant (uncommitted) while it holds the share lock.
+    const original = grantRepository.insertGrant;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let inserted!: () => void;
+    const insertedSignal = new Promise<void>((resolve) => {
+      inserted = resolve;
+    });
+    vi.spyOn(grantRepository, "insertGrant").mockImplementation(
+      async (...args) => {
+        await original(...args);
+        inserted();
+        await gate;
+      },
+    );
+    const exchange = postForm(app, "/api/oauth/token", {
+      grant_type: "authorization_code",
+      code,
+      code_verifier: verifier,
+      redirect_uri: REDIRECT_URI,
+      client_id: client.id,
+      client_secret: secret,
+    });
+    await insertedSignal;
+    const off = patch(app, { enabled: false });
+    expect(await settled(off)).toBe(false);
+    release();
+    expect((await exchange).status).toBe(200);
+    expect((await off).status).toBe(200);
+    const grants = await db.select().from(schema.oauthGrantTable);
+    expect(grants).toHaveLength(1);
+    expect(grants[0]?.revokedAt).not.toBeNull();
+    const [key] = await db
+      .select({ enabled: schema.apikeyTable.enabled })
+      .from(schema.apikeyTable)
+      .where(eq(schema.apikeyTable.id, grants[0]?.apiKeyId ?? ""));
     expect(key?.enabled).toBe(false);
   });
 

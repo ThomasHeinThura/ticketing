@@ -10181,7 +10181,7 @@
 			},
 			"confirmRevokeAll": {
 				"action": "Revoke all",
-				"description": "{{total}} connected apps lose access now. People can connect again and approve a new grant.",
+				"description": "Every connected app loses access now. People can connect again and approve a new grant.",
 				"title": "Revoke all connected apps?"
 			},
 			"description": "Let staff connect AI clients by signing in. Each connected app acts with that person's own permissions only.",

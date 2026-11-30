@@ -9,6 +9,7 @@ import {
 } from "../api-key/secret-hash";
 import { API_KEY_PREFIX } from "../api-key/service";
 import db from "../database";
+import { databaseErrorCode } from "../identity/grant-closure-retry";
 import { findApiKeyOwnerStatus } from "../utils/access-lookups.repository";
 import { auditMcpOAuth, notifyAuditFailure, personActor } from "./audit";
 import { lockClient, type OauthClient, touchClient } from "./client.repository";
@@ -16,9 +17,11 @@ import { assertGrantableCapabilities, OAuthFlowError } from "./code";
 import { MCP_OAUTH_SCOPE, mcpResourceUrl } from "./config";
 import {
   deleteAuthCode,
+  findAuthCodeUserId,
   insertAccessToken,
   insertGrant,
   insertRefreshToken,
+  lockOwnerShared,
 } from "./grant.repository";
 import { verifyS256 } from "./pkce";
 import { lockMcpOAuthSettings } from "./settings";
@@ -63,8 +66,8 @@ export async function exchangeAuthCode(input: {
 }): Promise<TokenResponse> {
   const now = input.now ?? new Date();
   let auditFailed = false;
-  const outcome = await db.transaction(
-    async (tx): Promise<TokenResponse | OAuthFlowError> => {
+  const exchange = async (): Promise<TokenResponse | OAuthFlowError> =>
+    db.transaction(async (tx): Promise<TokenResponse | OAuthFlowError> => {
       // Shared lock on the settings row: the kill switch (exclusive) either commits first, so
       // this refuses, or waits for this commit and then revokes the grant created here.
       const settings = await lockMcpOAuthSettings(tx, "share");
@@ -72,7 +75,17 @@ export async function exchangeAuthCode(input: {
       // Shared lock: client deletion (exclusive) cannot slip between this check and the commit.
       const liveClient = await lockClient(tx, input.client.id, "share");
       if (!liveClient?.enabled) return new OAuthFlowError("invalid_client");
-      const code = await deleteAuthCode(tx, hashToken(input.code));
+      // Owner locks come before the code row is deleted, the order password, MFA and session
+      // changes use (user row, then the user's codes), so those two sides cannot deadlock. Deactivation locks person first; see the retry below.
+      const codeHash = hashToken(input.code);
+      const codeOwnerId = await findAuthCodeUserId(tx, codeHash);
+      if (codeOwnerId) {
+        // Share-lock the owner's user and person rows (password, MFA and session changes lock the
+        // user row, deactivation updates the person row) so a revoker either commits before this
+        // read or waits for this commit and then revokes the grant created here.
+        await lockOwnerShared(tx, codeOwnerId);
+      }
+      const code = await deleteAuthCode(tx, codeHash);
       if (!code || code.expiresAt.getTime() <= now.getTime())
         return new OAuthFlowError("invalid_grant");
       if (
@@ -92,7 +105,7 @@ export async function exchangeAuthCode(input: {
       } catch {
         return new OAuthFlowError("invalid_grant");
       }
-      const owner = await findApiKeyOwnerStatus(code.userId);
+      const owner = await findApiKeyOwnerStatus(code.userId, tx);
       if (
         !owner ||
         owner.banned === true ||
@@ -181,8 +194,19 @@ export async function exchangeAuthCode(input: {
         ),
         refreshToken: refresh.token,
       });
-    },
-  );
+    });
+  // The owner locks are taken user then person; God Mode deactivation takes person then user, so
+  // Postgres can pick this side as the deadlock victim. The rollback restores the code: retry.
+  let outcome: TokenResponse | OAuthFlowError;
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      outcome = await exchange();
+      break;
+    } catch (error) {
+      if (databaseErrorCode(error) !== "40P01" || attempt >= 3) throw error;
+      auditFailed = false;
+    }
+  }
   await notifyAuditFailure(auditFailed);
   if (outcome instanceof OAuthFlowError) throw outcome;
   await touchClient(input.client.id);

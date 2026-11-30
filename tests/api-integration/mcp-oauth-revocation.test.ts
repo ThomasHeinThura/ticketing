@@ -1,13 +1,26 @@
+import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { READ_ONLY_KEY_CAPABILITIES } from "../../apps/api/src/api-key/capability-set";
 import {
+  auth,
   getConfiguredAgentOrigin,
   reloadAuthConfiguration,
 } from "../../apps/api/src/auth";
+import {
+  hashResetIdentifier,
+  signResetToken,
+} from "../../apps/api/src/auth/password-reset";
 import db, { schema } from "../../apps/api/src/database";
 import { transitionPersonLifecycleInTransaction } from "../../apps/api/src/identity/person-lifecycle";
 import { createApp } from "../../apps/api/src/index";
+import {
+  bindRequestToUser,
+  createAuthorizationRequest,
+} from "../../apps/api/src/mcp-oauth/authorize";
+import { issueAuthCode } from "../../apps/api/src/mcp-oauth/code";
+import { mcpResourceUrl } from "../../apps/api/src/mcp-oauth/config";
 import * as grantRepository from "../../apps/api/src/mcp-oauth/grant.repository";
 import { revokeAllGrantsForUserIn } from "../../apps/api/src/mcp-oauth/revoke-all";
 import { ensureStaffPersonForUser } from "../../apps/api/src/utils/seed-internal-organisation";
@@ -15,7 +28,10 @@ import { resetTestDatabase } from "./helpers/database";
 import {
   createStaffUser,
   enableRemoteMcp,
+  issueCodeFor,
+  pkcePair,
   postForm,
+  REDIRECT_URI,
   registerClient,
   runOAuthFlow,
 } from "./helpers/mcp-oauth";
@@ -167,6 +183,194 @@ describe("mcp oauth revocation: deactivation", () => {
   });
 });
 
+function exchangeCode(
+  app: App,
+  clientId: string,
+  secret: string | undefined,
+  code: string,
+  verifier: string,
+) {
+  return postForm(app, "/api/oauth/token", {
+    grant_type: "authorization_code",
+    code,
+    code_verifier: verifier,
+    redirect_uri: REDIRECT_URI,
+    client_id: clientId,
+    client_secret: secret,
+  });
+}
+
+describe("mcp oauth revocation: pending authorizations and owner races", () => {
+  it("a code minted before a person-level revoke cannot be exchanged after it", async () => {
+    const { app, client, secret, owner } = await connect();
+    const { verifier, challenge } = pkcePair();
+    const code = await issueCodeFor({
+      client,
+      userId: owner.user.id,
+      personId: owner.person.id,
+      challenge,
+    });
+    await db.transaction((tx) =>
+      revokeAllGrantsForUserIn(tx, owner.user.id, "sign_out_everywhere"),
+    );
+    expect(await db.select().from(schema.oauthAuthCodeTable)).toHaveLength(0);
+    expect(
+      (await exchangeCode(app, client.id, secret, code, verifier)).status,
+    ).toBe(400);
+    expect(await db.select().from(schema.oauthGrantTable)).toHaveLength(1);
+  });
+
+  it("a code being issued while the owner's grants are revoked is removed, not left to exchange", async () => {
+    const { app, client, secret, owner } = await connect();
+    const { verifier, challenge } = pkcePair();
+    const { id } = await createAuthorizationRequest({
+      clientId: client.id,
+      redirectUri: REDIRECT_URI,
+      codeChallenge: challenge,
+      resource: mcpResourceUrl(),
+      state: null,
+    });
+    await bindRequestToUser(id, owner.user.id);
+    // Hold the issuer after its code INSERT, uncommitted, while it still owns the request row.
+    const original = grantRepository.insertAuthCode;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let inserted!: () => void;
+    const insertedSignal = new Promise<void>((resolve) => {
+      inserted = resolve;
+    });
+    vi.spyOn(grantRepository, "insertAuthCode").mockImplementation(
+      async (...args) => {
+        await original(...args);
+        inserted();
+        await gate;
+      },
+    );
+    const issuing = issueAuthCode({
+      requestId: id,
+      userId: owner.user.id,
+      capabilities: [...READ_ONLY_KEY_CAPABILITIES],
+      stepUpId: null,
+    });
+    await insertedSignal;
+    const revoking = db.transaction((tx) =>
+      revokeAllGrantsForUserIn(tx, owner.user.id, "sign_out_everywhere"),
+    );
+    let revokeDone = false;
+    void revoking.then(() => {
+      revokeDone = true;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(revokeDone).toBe(false);
+    release();
+    const { code } = await issuing;
+    await revoking;
+    expect(await db.select().from(schema.oauthAuthCodeTable)).toHaveLength(0);
+    expect(
+      (await exchangeCode(app, client.id, secret, code, verifier)).status,
+    ).toBe(400);
+    expect(await db.select().from(schema.oauthGrantTable)).toHaveLength(1);
+  });
+
+  it("a code minted before a deactivation cannot be exchanged after reactivation", async () => {
+    const { app, client, secret, owner } = await connect();
+    const { verifier, challenge } = pkcePair();
+    const code = await issueCodeFor({
+      client,
+      userId: owner.user.id,
+      personId: owner.person.id,
+      challenge,
+    });
+    await deactivate(owner.person.id, false);
+    await deactivate(owner.person.id, true);
+    expect(
+      (await exchangeCode(app, client.id, secret, code, verifier)).status,
+    ).toBe(400);
+  });
+
+  it("an exchange waits for a concurrent deactivation of its owner and is then refused", async () => {
+    const { app, client, secret, owner } = await connect();
+    const { verifier, challenge } = pkcePair();
+    const code = await issueCodeFor({
+      client,
+      userId: owner.user.id,
+      personId: owner.person.id,
+      challenge,
+    });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let locked!: () => void;
+    const ready = new Promise<void>((resolve) => {
+      locked = resolve;
+    });
+    // The deactivation has updated the person row but has not committed yet.
+    const held = db.transaction(async (tx) => {
+      await tx
+        .update(schema.personTable)
+        .set({ active: false })
+        .where(eq(schema.personTable.id, owner.person.id));
+      locked();
+      await gate;
+    });
+    await ready;
+    const exchange = exchangeCode(app, client.id, secret, code, verifier);
+    const early = await Promise.race([
+      Promise.resolve(exchange).then(() => "done"),
+      new Promise((resolve) => setTimeout(() => resolve("waiting"), 400)),
+    ]);
+    expect(early).toBe("waiting");
+    release();
+    await held;
+    expect((await exchange).status).toBe(400);
+    expect(await db.select().from(schema.oauthGrantTable)).toHaveLength(1);
+  });
+
+  it("an exchange waits for a concurrent password change of its owner and is then refused", async () => {
+    const { app, client, secret, owner } = await connect();
+    const { verifier, challenge } = pkcePair();
+    const code = await issueCodeFor({
+      client,
+      userId: owner.user.id,
+      personId: owner.person.id,
+      challenge,
+    });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let locked!: () => void;
+    const ready = new Promise<void>((resolve) => {
+      locked = resolve;
+    });
+    // Password, MFA and session changes lock the user row and then revoke the user's grants.
+    const held = db.transaction(async (tx) => {
+      await tx.execute(
+        sql`select 1 from "user" where id = ${owner.user.id} for update`,
+      );
+      locked();
+      await gate;
+      await revokeAllGrantsForUserIn(tx, owner.user.id, "password_change");
+    });
+    await ready;
+    const exchange = exchangeCode(app, client.id, secret, code, verifier);
+    const early = await Promise.race([
+      Promise.resolve(exchange).then(() => "done"),
+      new Promise((resolve) => setTimeout(() => resolve("waiting"), 400)),
+    ]);
+    expect(early).toBe("waiting");
+    release();
+    await held;
+    // The revoke deleted the code first, so the exchange finds nothing to redeem.
+    expect((await exchange).status).toBe(400);
+    const grants = await db.select().from(schema.oauthGrantTable);
+    expect(grants.every((g) => g.revokedAt !== null)).toBe(true);
+  });
+});
+
 describe("mcp oauth revocation: credential events", () => {
   it("MFA reset revokes the user's grants before the key rows are deleted", async () => {
     const { owner, flow } = await connect();
@@ -273,6 +477,53 @@ describe("mcp oauth revocation: credential events", () => {
       );
       expect(response.status, await response.clone().text()).toBe(200);
       expect((await grantState(flow.grantId)).grant.revokedAt).not.toBeNull();
+    });
+
+    it("revoking the other sessions revokes all grants when there is no other session", async () => {
+      const staff = await passwordStaff();
+      const { app, flow } = await connect(staff);
+      const cookie = await signIn(app, staff.user.email);
+      const response = await authRequest(
+        app,
+        "/revoke-other-sessions",
+        {},
+        cookie,
+      );
+      expect(response.status, await response.clone().text()).toBe(200);
+      expect((await grantState(flow.grantId)).grant.revokedAt).not.toBeNull();
+    });
+
+    it("a password reset revokes all grants as a security event", async () => {
+      const staff = await passwordStaff();
+      const { flow } = await connect(staff);
+      const token = `reset-${randomUUID()}`;
+      await db.insert(schema.verificationTable).values({
+        id: `verification-${randomUUID()}`,
+        identifier: await hashResetIdentifier(`reset-password:${token}`),
+        value: staff.user.id,
+        expiresAt: new Date(Date.now() + 60 * 60_000),
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      const response = await auth.api.resetPassword({
+        body: {
+          token: signResetToken(
+            token,
+            "agent",
+            process.env.TASKDESK_AUTH_SECRET as string,
+          ),
+          newPassword: "ChangedValidPassword-42!",
+        },
+      });
+      expect(response.status).toBe(true);
+      const state = await grantState(flow.grantId);
+      expect(state.grant.revokedReason).toBe("security");
+      expect(state.keyEnabled).toBe(false);
+      const [audit] = await db
+        .select()
+        .from(schema.auditLogTable)
+        .where(eq(schema.auditLogTable.action, "mcp_oauth.grant_revoked"));
+      expect(audit?.after).toMatchObject({ detail: "password_change" });
     });
 
     it("ordinary logout keeps the grant", async () => {

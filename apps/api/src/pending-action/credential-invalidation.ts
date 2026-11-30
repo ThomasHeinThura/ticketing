@@ -58,6 +58,7 @@ type PasswordSessionSource = {
 type ExplicitCredentialMutationState = ExplicitCredentialMutation & {
   deleteFailure: unknown | null;
   passwordSessionSource?: PasswordSessionSource;
+  otherSessionGrantsRevoked?: boolean;
 };
 
 export function setPasswordSessionSource(source: PasswordSessionSource) {
@@ -1308,6 +1309,31 @@ function withCredentialRevocationWrites<
         return { result, auditFailures };
       });
     },
+    // Better Auth's /revoke-other-sessions deletes one row per other session, so a caller with
+    // no other session makes no delete call. It always lists the user's sessions first; that
+    // read is where "sign out everywhere" ends the connected apps, whatever rows follow.
+    findMany: async (input) => {
+      const state = explicitMutationStorage.getStore();
+      const userSelector = input.where?.find(
+        (w) => w.field === "userId" && w.operator === undefined,
+      );
+      if (
+        state?.route === "/revoke-other-sessions" &&
+        input.model === "session" &&
+        typeof userSelector?.value === "string" &&
+        !state.otherSessionGrantsRevoked
+      ) {
+        state.otherSessionGrantsRevoked = true;
+        const userId = userSelector.value;
+        await runCredentialAdapterTransaction(base, async (_txAdapter, tx) => ({
+          result: undefined,
+          auditFailures: (
+            await revokeAllGrantsForUserIn(tx, userId, "sign_out_everywhere")
+          ).auditFailures,
+        }));
+      }
+      return target.findMany(input);
+    },
     delete: async (input) => {
       const state = explicitMutationStorage.getStore();
       if (state?.kind === "api_key" && input.model === "apikey") {
@@ -1361,8 +1387,8 @@ function withCredentialRevocationWrites<
               now,
             );
           }
-          // Better Auth ends the other sessions one row at a time. Only that route is "sign out
-          // everywhere"; sign-out and single-session revocation keep the grants.
+          // The findMany hook ran before the sessions went; a consent bound by one of them in
+          // between needs a second sweep, now that the other sessions are gone.
           if (state?.route === "/revoke-other-sessions")
             for (const userId of new Set(revokedRows.map((r) => r.userId)))
               auditFailures += (
@@ -1405,10 +1431,7 @@ function withCredentialRevocationWrites<
           }
           // Sign out everywhere ends connected apps; ordinary sign-out and single-session
           // revocation never reach this branch with these routes.
-          if (
-            state?.route === "/revoke-sessions" ||
-            state?.route === "/revoke-other-sessions"
-          )
+          if (state?.route === "/revoke-sessions")
             for (const userId of new Set(
               userSelector
                 ? [userSelector.value as string]

@@ -29,7 +29,7 @@ import {
   TableRow,
   Textarea,
 } from "@taskdesk/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   getMcpOAuthSettings,
@@ -59,13 +59,18 @@ type Draft = {
   caps: Record<CapKey, string>;
 };
 
+/** The API stores whole seconds, so a cap need not be a whole unit; show two decimals. */
+function displayCap(seconds: number, key: CapKey): string {
+  return String(Math.round((seconds / UNITS[key]) * 100) / 100);
+}
+
 function toDraft(settings: McpOAuthSettings): Draft {
   return {
     origins: settings.allowedOrigins.join("\n"),
     caps: {
-      accessTtlSec: String(settings.accessTtlSec / UNITS.accessTtlSec),
-      refreshIdleSec: String(settings.refreshIdleSec / UNITS.refreshIdleSec),
-      absoluteSec: String(settings.absoluteSec / UNITS.absoluteSec),
+      accessTtlSec: displayCap(settings.accessTtlSec, "accessTtlSec"),
+      refreshIdleSec: displayCap(settings.refreshIdleSec, "refreshIdleSec"),
+      absoluteSec: displayCap(settings.absoluteSec, "absoluteSec"),
     },
   };
 }
@@ -77,12 +82,16 @@ function parseOrigins(text: string): string[] {
     .filter(Boolean);
 }
 
-/** `null` when the field is not a whole number between 1 and its maximum. */
+/**
+ * `null` when the field is not a whole number between 1 and its maximum. A field the admin
+ * has not touched keeps its stored seconds, even when that is not a whole unit.
+ */
 function parseCap(
   value: string,
   key: CapKey,
   settings: McpOAuthSettings,
 ): number | null {
+  if (value === displayCap(settings[key], key)) return settings[key];
   const number = Number(value);
   const seconds = number * UNITS[key];
   return Number.isInteger(number) &&
@@ -108,8 +117,17 @@ export function McpConnectors() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [confirm, setConfirm] = useState<"disable" | "revokeAll" | null>(null);
 
+  const baseline = useRef<string | null>(null);
   useEffect(() => {
-    if (settingsQuery.data) setDraft(toDraft(settingsQuery.data));
+    const data = settingsQuery.data;
+    if (!data) return;
+    const next = toDraft(data);
+    const previous = baseline.current;
+    baseline.current = JSON.stringify(next);
+    // A refetch (the switch, a revoke) must not discard edits the admin has not saved.
+    setDraft((current) =>
+      current === null || JSON.stringify(current) === previous ? next : current,
+    );
   }, [settingsQuery.data]);
 
   const refresh = async () => {
@@ -403,9 +421,7 @@ export function McpConnectors() {
             <AlertDialogDescription>
               {confirm === "disable"
                 ? t("connectors.confirmDisable.description")
-                : t("connectors.confirmRevokeAll.description", {
-                    total: grants.length,
-                  })}
+                : t("connectors.confirmRevokeAll.description")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

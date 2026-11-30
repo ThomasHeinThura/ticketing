@@ -50,6 +50,36 @@ export async function insertAuthCode(
   await executor.insert(oauthAuthCodeTable).values(row);
 }
 
+/** Reads the owner of a code without locking or consuming it. */
+export async function findAuthCodeUserId(
+  executor: Executor,
+  codeHash: string,
+): Promise<string | null> {
+  const [row] = await executor
+    .select({ userId: oauthAuthCodeTable.userId })
+    .from(oauthAuthCodeTable)
+    .where(eq(oauthAuthCodeTable.codeHash, codeHash))
+    .limit(1);
+  return row?.userId ?? null;
+}
+
+/** Share-locks the user and person rows; see the lock-order note in `exchangeAuthCode`. */
+export async function lockOwnerShared(
+  executor: Executor,
+  userId: string,
+): Promise<void> {
+  await executor
+    .select({ id: userTable.id })
+    .from(userTable)
+    .where(eq(userTable.id, userId))
+    .for("share");
+  await executor
+    .select({ id: personTable.id })
+    .from(personTable)
+    .where(eq(personTable.userId, userId))
+    .for("share");
+}
+
 /** Deleting is the redemption: a code can never be presented twice, right or wrong. */
 export async function deleteAuthCode(
   executor: Executor,
@@ -60,6 +90,24 @@ export async function deleteAuthCode(
     .where(eq(oauthAuthCodeTable.codeHash, codeHash))
     .returning();
   return row ?? null;
+}
+
+/**
+ * Drops a user's unredeemed codes and open authorization requests. A code minted before a
+ * password reset or sign-out-everywhere must not become a fresh grant after it.
+ */
+export async function deletePendingAuthorizationsForUser(
+  executor: Executor,
+  userId: string,
+): Promise<void> {
+  // Requests first: the DELETE waits on an in-flight issuer's row lock, so the code DELETE
+  // after it sees that issuer's committed code. A later issuer finds no request to consume.
+  await executor
+    .delete(oauthAuthorizationRequestTable)
+    .where(eq(oauthAuthorizationRequestTable.boundUserId, userId));
+  await executor
+    .delete(oauthAuthCodeTable)
+    .where(eq(oauthAuthCodeTable.userId, userId));
 }
 
 /* ---------------------------------- grants ---------------------------------- */
@@ -236,7 +284,8 @@ export async function listActiveGrantIdsForClient(
         eq(oauthGrantTable.clientId, clientId),
         isNull(oauthGrantTable.revokedAt),
       ),
-    );
+    )
+    .orderBy(oauthGrantTable.id);
   return rows.map((row) => row.id);
 }
 
@@ -252,8 +301,21 @@ export async function listActiveGrantIdsForPerson(
         eq(oauthGrantTable.personId, personId),
         isNull(oauthGrantTable.revokedAt),
       ),
-    );
+    )
+    .orderBy(oauthGrantTable.id);
   return rows.map((row) => row.id);
+}
+
+export async function findUserIdForPerson(
+  executor: Executor,
+  personId: string,
+): Promise<string | null> {
+  const [row] = await executor
+    .select({ userId: personTable.userId })
+    .from(personTable)
+    .where(eq(personTable.id, personId))
+    .limit(1);
+  return row?.userId ?? null;
 }
 
 export async function listPersonIdsForUser(
@@ -273,7 +335,8 @@ export async function listActiveGrantIds(
   const rows = await executor
     .select({ id: oauthGrantTable.id })
     .from(oauthGrantTable)
-    .where(isNull(oauthGrantTable.revokedAt));
+    .where(isNull(oauthGrantTable.revokedAt))
+    .orderBy(oauthGrantTable.id);
   return rows.map((row) => row.id);
 }
 

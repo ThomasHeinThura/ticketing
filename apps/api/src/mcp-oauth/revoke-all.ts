@@ -1,8 +1,8 @@
-import db from "../database";
 import type { Executor } from "../database/executor";
 import type { McpOAuthAuditActor } from "./audit";
-import { notifyAuditFailure } from "./audit";
 import {
+  deletePendingAuthorizationsForUser,
+  findUserIdForPerson,
   type GrantRevokeReason,
   listActiveGrantIds,
   listActiveGrantIdsForPerson,
@@ -63,6 +63,9 @@ export async function revokeAllGrantsForPersonIn(
   personId: string,
   reason: PersonRevokeReason,
 ) {
+  // A code or open request made before this event must not turn into a grant after it.
+  const userId = await findUserIdForPerson(tx, personId);
+  if (userId) await deletePendingAuthorizationsForUser(tx, userId);
   return revokeIds(tx, await listActiveGrantIdsForPerson(tx, personId), reason);
 }
 
@@ -82,19 +85,6 @@ export async function revokeAllGrantsForUserIn(
   return { count, auditFailures };
 }
 
-export async function revokeAllGrantsForPerson(
-  personId: string,
-  reason: PersonRevokeReason,
-  tx?: Executor,
-): Promise<number> {
-  if (tx) return (await revokeAllGrantsForPersonIn(tx, personId, reason)).count;
-  const result = await db.transaction((inner) =>
-    revokeAllGrantsForPersonIn(inner, personId, reason),
-  );
-  await notifyAuditFailure(result.auditFailures > 0);
-  return result.count;
-}
-
 /** Instance-wide, in one transaction: the kill switch never leaves a half-revoked set. */
 export async function revokeAllGrantsForInstanceIn(
   tx: Executor,
@@ -105,15 +95,4 @@ export async function revokeAllGrantsForInstanceIn(
   // read, and later ones see the setting after this transaction commits.
   await lockMcpOAuthSettings(tx, "update");
   return revokeIds(tx, await listActiveGrantIds(tx), reason, actor);
-}
-
-export async function revokeAllGrantsForInstance(
-  reason: InstanceRevokeReason,
-  actor?: McpOAuthAuditActor,
-): Promise<number> {
-  const result = await db.transaction((tx) =>
-    revokeAllGrantsForInstanceIn(tx, reason, actor),
-  );
-  await notifyAuditFailure(result.auditFailures > 0);
-  return result.count;
 }
