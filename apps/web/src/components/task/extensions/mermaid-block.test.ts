@@ -83,6 +83,21 @@ afterEach(() => {
 });
 
 describe("MermaidBlock shared render lifecycle", () => {
+  it("initialises Mermaid with strict security and the pinned dagre classic layout", async () => {
+    mountEditor([diagram("init options")]);
+    await vi.waitFor(() => expect(mocks.initialize).toHaveBeenCalled());
+
+    expect(mocks.initialize).toHaveBeenCalledWith(
+      expect.objectContaining({
+        securityLevel: "strict",
+        htmlLabels: false,
+        layout: "dagre",
+        look: "classic",
+        flowchart: { htmlLabels: false },
+      }),
+    );
+  });
+
   it("notifies a second editor that joins an in-flight render", async () => {
     const code = diagram("shared pending render");
     const result = deferred<{ svg: string }>();
