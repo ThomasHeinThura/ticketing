@@ -11,7 +11,10 @@ import {
   loadPortalViewer,
   portalSubmissionProjectPredicateForActor,
 } from "../intake/repository";
-import { listVisibleNotificationInbox } from "./inbox.repository";
+import {
+  findPortalSubmissionScopes,
+  listVisibleNotificationInbox,
+} from "./inbox.repository";
 
 type InboxRow = {
   notification: {
@@ -271,38 +274,7 @@ async function portalNotificationScopes(
           )
           .where(inArray(schema.commentTable.id, commentIds))
       : [],
-    submissionIds.length
-      ? db
-          .select({
-            id: schema.submissionTable.id,
-            workspaceId: schema.requestTypeTable.workspaceId,
-            itemProjectId: schema.workItemTable.projectId,
-            submissionProjectId: schema.submissionTable.projectId,
-            versionDefaultProjectId:
-              schema.requestTypeVersionTable.defaultProjectId,
-            typeDefaultProjectId: schema.requestTypeTable.defaultProjectId,
-          })
-          .from(schema.submissionTable)
-          .innerJoin(
-            schema.requestTypeTable,
-            eq(
-              schema.requestTypeTable.id,
-              schema.submissionTable.requestTypeId,
-            ),
-          )
-          .innerJoin(
-            schema.requestTypeVersionTable,
-            eq(
-              schema.requestTypeVersionTable.id,
-              schema.submissionTable.requestTypeVersionId,
-            ),
-          )
-          .leftJoin(
-            schema.workItemTable,
-            eq(schema.workItemTable.id, schema.submissionTable.workItemId),
-          )
-          .where(inArray(schema.submissionTable.id, submissionIds))
-      : [],
+    submissionIds.length ? findPortalSubmissionScopes(submissionIds) : [],
     approvalIds.length
       ? db
           .select({

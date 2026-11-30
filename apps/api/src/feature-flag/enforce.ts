@@ -14,6 +14,7 @@ import type { Context, MiddlewareHandler, Next } from "hono";
 import { HTTPException } from "hono/http-exception";
 import db, { schema } from "../database";
 import type { Executor } from "../database/executor";
+import { findSubmissionPortalScope } from "./repository";
 
 /**
  * Runtime enforcement of a feature flag (`ST-1`, `ST-11`; features.md "Disabled features are
@@ -433,33 +434,7 @@ export async function customerPortalStateForSubmission(
 ): Promise<FeatureLookupState> {
   const feature = "feature.customer_portal" as const;
   try {
-    const [row] = await db
-      .select({
-        workspaceId: schema.requestTypeTable.workspaceId,
-        itemProjectId: schema.workItemTable.projectId,
-        submissionProjectId: schema.submissionTable.projectId,
-        versionDefaultProjectId:
-          schema.requestTypeVersionTable.defaultProjectId,
-        typeDefaultProjectId: schema.requestTypeTable.defaultProjectId,
-      })
-      .from(schema.submissionTable)
-      .innerJoin(
-        schema.requestTypeTable,
-        eq(schema.requestTypeTable.id, schema.submissionTable.requestTypeId),
-      )
-      .innerJoin(
-        schema.requestTypeVersionTable,
-        eq(
-          schema.requestTypeVersionTable.id,
-          schema.submissionTable.requestTypeVersionId,
-        ),
-      )
-      .leftJoin(
-        schema.workItemTable,
-        eq(schema.workItemTable.id, schema.submissionTable.workItemId),
-      )
-      .where(eq(schema.submissionTable.number, submissionNumber))
-      .limit(1);
+    const row = await findSubmissionPortalScope(db, submissionNumber);
     if (!row) return "on";
     // The converted item's project, else the one the customer raised the request in, else the
     // request type's default project (matches the portal case list).
