@@ -5,12 +5,16 @@ import { hitFixedWindow } from "../mcp-oauth/rate-limit.repository";
 import { resolveAuthSecret } from "../utils/require-auth-secret";
 
 /**
- * Cookie-session write ceiling (audit B2, #1323): 300 state-changing requests per session per
- * minute. API keys get 100 total requests per minute (DEFAULT_KEY_RATE_LIMIT_PER_MINUTE); a
- * person using the UI never sustains 5 writes a second, so this is 3x that and only stops a
- * runaway script or a stolen cookie. Reads are never counted.
+ * Cookie-session write ceiling (audit B2, #1323), per session per minute, matching the retained
+ * contract in safety-and-runtime.md: portal writes 60, agent (staff) writes 300. Only stops a
+ * runaway script or a stolen cookie. Every POST/PUT/PATCH/DELETE is counted (POST searches
+ * included); GET/HEAD/OPTIONS are not.
  */
 export const SESSION_WRITE_LIMIT = { windowMs: 60_000, max: 300 } as const;
+export const PORTAL_SESSION_WRITE_LIMIT = {
+  windowMs: 60_000,
+  max: 60,
+} as const;
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
@@ -24,20 +28,28 @@ function digest(sessionId: string): string {
 }
 
 /** Charges one write against the caller's session; API-key requests are limited elsewhere. */
-export async function enforceSessionWriteLimit(c: Context): Promise<void> {
+export async function enforceSessionWriteLimit(
+  c: Context,
+  portal = false,
+): Promise<void> {
   const sessionId = (c.get("session") as { id?: string } | null)?.id;
   if (c.get("apiKey") || !sessionId || SAFE_METHODS.has(c.req.method)) return;
-  const decision = await hitFixedWindow(
-    "session_write",
-    digest(sessionId),
-    SESSION_WRITE_LIMIT.windowMs,
-    SESSION_WRITE_LIMIT.max,
-  ).catch(() => {
-    throw new HTTPException(503, { message: "rate_limit_unavailable" });
-  });
+  const limit = portal ? PORTAL_SESSION_WRITE_LIMIT : SESSION_WRITE_LIMIT;
+  const decision = await Promise.resolve()
+    .then(() =>
+      hitFixedWindow(
+        "session_write",
+        digest(sessionId),
+        limit.windowMs,
+        limit.max,
+      ),
+    )
+    .catch(() => {
+      throw new HTTPException(503, { message: "rate_limit_unavailable" });
+    });
   if (decision.allowed) return;
   c.header("Retry-After", String(decision.retryAfterSeconds));
   throw new HTTPException(429, {
-    message: `rate_limited: this session may make ${SESSION_WRITE_LIMIT.max} write requests per minute; retry in ${decision.retryAfterSeconds}s`,
+    message: `rate_limited: this session may make ${limit.max} write requests per minute; retry in ${decision.retryAfterSeconds}s`,
   });
 }

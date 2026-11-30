@@ -2239,9 +2239,10 @@ export function createApp(
       await enforceLocalFactorEnrollment(c);
       const csrfResponse = await csrfProtectionMiddleware()(c, async () => {});
       if (csrfResponse instanceof Response) return csrfResponse;
-      await enforceSessionWriteLimit(c);
+      const customerHost = portalForHost(c.req.header("host")) === "customer";
+      await enforceSessionWriteLimit(c, customerHost);
       // P4R2-M2: the customer's own organisation must have the portal on, not just "somewhere".
-      if (portalForHost(c.req.header("host")) === "customer") {
+      if (customerHost) {
         const portalOff = await enforceCustomerPortalFeature(c);
         if (portalOff) return portalOff;
       }

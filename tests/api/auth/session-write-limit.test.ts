@@ -8,6 +8,7 @@ vi.mock("../../../apps/api/src/mcp-oauth/rate-limit.repository", () => ({
 
 import {
   enforceSessionWriteLimit,
+  PORTAL_SESSION_WRITE_LIMIT,
   SESSION_WRITE_LIMIT,
 } from "../../../apps/api/src/auth/session-write-limit";
 
@@ -41,6 +42,33 @@ describe("enforceSessionWriteLimit", () => {
       SESSION_WRITE_LIMIT.windowMs,
       SESSION_WRITE_LIMIT.max,
     );
+  });
+
+  it("applies 300/min to staff sessions and 60/min to customer-portal sessions", async () => {
+    await enforceSessionWriteLimit(
+      context({ method: "POST", session: { id: "s1" } }).c,
+      false,
+    );
+    await enforceSessionWriteLimit(
+      context({ method: "POST", session: { id: "s1" } }).c,
+      true,
+    );
+    expect(hitFixedWindow.mock.calls.map((call) => call[3])).toEqual([300, 60]);
+    expect(PORTAL_SESSION_WRITE_LIMIT.max).toBe(60);
+  });
+
+  it("maps a digest failure (missing auth secret) to the same 503", async () => {
+    const saved = process.env.TASKDESK_AUTH_SECRET;
+    delete process.env.TASKDESK_AUTH_SECRET;
+    try {
+      await expect(
+        enforceSessionWriteLimit(
+          context({ method: "POST", session: { id: "s1" } }).c,
+        ),
+      ).rejects.toMatchObject({ status: 503 });
+    } finally {
+      if (saved !== undefined) process.env.TASKDESK_AUTH_SECRET = saved;
+    }
   });
 
   it.each(["GET", "HEAD", "OPTIONS"])("never charges %s", async (method) => {
