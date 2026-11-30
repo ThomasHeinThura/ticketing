@@ -252,13 +252,13 @@ image_migrations() {
 }
 # SQL of the image's migrations whose `when` is newer than $1, each under a "### <tag>" line.
 image_migrations_after() {
-  image_sh 'awk -v m="$1" '"'"'/"when"/ { w = $2 + 0 } /"tag"/ { t = $2; gsub(/[",]/, "", t); if (w > m + 0) print t }'"'"' apps/api/drizzle/meta/_journal.json | while read -r t; do echo "### $t"; cat "apps/api/drizzle/$t.sql"; done' sh "$1"
+  image_sh 'awk -v m="$1" '"'"'/"when"/ { w = $2 + 0 } /"tag"/ { t = $2; gsub(/[",]/, "", t); if (w > m + 0) print t }'"'"' apps/api/drizzle/meta/_journal.json | while read -r t; do echo "### $t"; cat "apps/api/drizzle/$t.sql"; echo; done' sh "$1"
 }
 # Newest migration timestamp in a backup's dump, read from its ledger rows without restoring it.
-# Prints nothing when the ledger rows cannot be read.
+# Prints nothing when the ledger rows cannot be read or the COPY block is cut short.
 backup_migrations() {
   dc exec -T postgres pg_restore --data-only -n drizzle -t __drizzle_migrations -f - < "$RESTORE_DIR/postgres.dump" 2>/dev/null \
-    | awk -F'\t' '/^COPY .*created_at\) FROM stdin;/ { on = 1; seen = 1; next } /^\\\.$/ { on = 0 } on && $NF + 0 > m { m = $NF + 0 } END { if (seen) printf "%.0f", m }'
+    | awk -F'\t' '/^COPY .*created_at\) FROM stdin;/ { on = 1; seen = 1; next } /^\\\.$/ { on = 0 } on && $NF + 0 > m { m = $NF + 0 } END { if (seen && !on) printf "%.0f", m }'
 }
 
 # Engine-level port check and byte-derived digest resolver (see the file header
@@ -780,16 +780,21 @@ case "$MODE" in
     # An older image on a newer schema can run wrongly, or silently corrupt data.
     # Refuse unless the operator names a backup, which is restored before the
     # older image starts. Unreadable timestamps are treated as "newer": fail closed.
-    applied="$(applied_migrations || true)"
-    available="$(image_migrations || true)"
+    # A failed command is "unknown", never a partial value.
+    if ! applied="$(applied_migrations)"; then applied=""; fi
+    if ! available="$(image_migrations)"; then available=""; fi
     schema_is_newer() { ! [[ "$applied" =~ ^[0-9]+$ && "$available" =~ ^[0-9]+$ ]] || [ "$applied" -gt "$available" ]; }
-    if schema_is_newer; then
-      [ -n "$RESTORE_FROM" ] || die "refusing rollback: the database's newest migration is ${applied:-unknown} but $ROLLBACK_TAG's newest is ${available:-unknown}. An older image on a newer schema is unsafe. Restore a pre-upgrade backup with: scripts/deploy.sh rollback $ROLLBACK_DIGEST $ROLLBACK_TAG --target $TARGET --restore-from <backup>"
+    if schema_is_newer && [ -z "$RESTORE_FROM" ]; then
+      die "refusing rollback: the database's newest migration is ${applied:-unknown} but $ROLLBACK_TAG's newest is ${available:-unknown}. An older image on a newer schema is unsafe. Restore a pre-upgrade backup with: scripts/deploy.sh rollback $ROLLBACK_DIGEST $ROLLBACK_TAG --target $TARGET --restore-from <backup>"
+    fi
+    # An explicit --restore-from always restores, even when the schema is not newer
+    # (a release that corrupted data without a migration).
+    if [ -n "$RESTORE_FROM" ]; then
       # Check the backup BEFORE restore.sh: restore.sh replaces the database, then migrates and starts an application.
-      backup_newest="$(backup_migrations || true)"
+      if ! backup_newest="$(backup_migrations)"; then backup_newest=""; fi
       [[ "$backup_newest" =~ ^[0-9]+$ && "$available" =~ ^[0-9]+$ ]] && [ "$backup_newest" -le "$available" ] \
         || die "backup $RESTORE_FROM has migrations up to ${backup_newest:-unknown} but $ROLLBACK_TAG ships up to ${available:-unknown}; the backup does not match this release. Nothing was changed."
-      warn "database schema is newer than $ROLLBACK_TAG; restoring $RESTORE_FROM first (this replaces the database and attachments)"
+      warn "restoring $RESTORE_FROM before starting $ROLLBACK_TAG (this replaces the database and attachments)"
       # restore.sh keeps the current image until the database is replaced, then starts this one.
       env -u TASKDESK_IMAGE_TAG -u TASKDESK_IMAGE_DIGEST "$REPO_ROOT/scripts/restore.sh" --backup "$RESTORE_DIR" --confirm --mode "$TARGET" \
         --image-tag "$ROLLBACK_TAG" --image-digest "$ROLLBACK_DIGEST"

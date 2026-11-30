@@ -201,6 +201,10 @@ if [[ "\${FAKE_DOCKER_FULL:-0}" == 1 ]]; then
       run)
         # Migration bookkeeping: image journal count / newer SQL (run --entrypoint sh).
         if [[ "\${args[*]}" == *"--entrypoint sh"* ]]; then
+          if [[ -n "\${FAKE_IMAGE_DIR:-}" ]]; then
+            # Run the real script from deploy.sh against a local migrations directory.
+            for i in "\${!args[@]}"; do [[ "\${args[$i]}" == -c ]] && { cd "$FAKE_IMAGE_DIR" && sh -c "\${args[$((i+1))]}" "\${args[@]:$((i+2))}"; exit $?; }; done
+          fi
           if [[ "\${args[*]}" == *"grep -o"* ]]; then printf '%s\\n' "\${FAKE_IMAGE_MIGRATIONS:-5}"; else printf '%s' "\${FAKE_IMAGE_SQL:-}"; fi
           exit 0
         fi
@@ -208,6 +212,7 @@ if [[ "\${FAKE_DOCKER_FULL:-0}" == 1 ]]; then
       exec)
         if [[ "\${args[*]}" == *pg_restore* ]]; then
           cat >/dev/null
+          if [[ -n "\${FAKE_BACKUP_TRUNCATED:-}" ]]; then printf 'COPY drizzle.__drizzle_migrations (id, hash, created_at) FROM stdin;\\n1\\tabc\\t3\\n'; exit 1; fi
           [[ -z "\${FAKE_BACKUP_MAX-5}" ]] || printf 'COPY drizzle.__drizzle_migrations (id, hash, created_at) FROM stdin;\\n1\\tabc\\t3\\n2\\tdef\\t%s\\n\\\\.\\n' "\${FAKE_BACKUP_MAX-5}"
           exit 0
         fi
@@ -1609,9 +1614,47 @@ test("rollback --restore-from checks the backup, restores it with the rollback i
   );
 });
 
-for (const [label, backupMax] of [
-  ["is still newer than the image", "7"],
-  ["has no readable migration ledger", ""],
+test("rollback --restore-from restores even when the schema is not newer", async (t) => {
+  const b = await backupDir(t);
+  const r = await rollbackGuardRun(
+    t,
+    {
+      FAKE_APPLIED_MIGRATIONS: "5",
+      FAKE_IMAGE_MIGRATIONS: "5",
+      FAKE_BACKUP_MAX: "5",
+    },
+    ["--restore-from", b.dir, "--target", "production"],
+    { stub: true },
+  );
+  assert.equal(r.result.status, 0, r.output);
+  assert.match(r.restoreLog, new RegExp(`--backup ${b.dir} --confirm`));
+});
+
+test("rollback --restore-from refuses a mismatched backup even when the schema is not newer", async (t) => {
+  const b = await backupDir(t);
+  const r = await rollbackGuardRun(
+    t,
+    {
+      FAKE_APPLIED_MIGRATIONS: "5",
+      FAKE_IMAGE_MIGRATIONS: "5",
+      FAKE_BACKUP_MAX: "7",
+    },
+    ["--restore-from", b.dir],
+    { stub: true },
+  );
+  assert.notEqual(r.result.status, 0, r.output);
+  assert.match(r.output, /backup does not match this release/);
+  assert.equal(r.restoreLog, "");
+});
+
+for (const [label, backupMax, extra] of [
+  ["is still newer than the image", "7", {}],
+  ["has no readable migration ledger", "", {}],
+  [
+    "is a truncated dump that fails mid-stream",
+    "5",
+    { FAKE_BACKUP_TRUNCATED: "1" },
+  ],
 ]) {
   test(`rollback --restore-from refuses before restoring when the backup ${label}`, async (t) => {
     const b = await backupDir(t);
@@ -1621,6 +1664,7 @@ for (const [label, backupMax] of [
         FAKE_APPLIED_MIGRATIONS: "7",
         FAKE_IMAGE_MIGRATIONS: "5",
         FAKE_BACKUP_MAX: backupMax,
+        ...extra,
       },
       ["--restore-from", b.dir],
       { stub: true },
@@ -1748,6 +1792,51 @@ test("upgrade warns about destructive statements in migrations newer than the ru
   assert.match(result.stderr, /look destructive/);
   assert.match(result.stderr, /0006_drop_old: ALTER TABLE "a" DROP COLUMN "b"/);
   assert.doesNotMatch(result.stderr, /0007_safe/);
+});
+
+test("upgrade attributes destructive SQL to the right migration when files lack a trailing newline", async (t) => {
+  const { f } = await productionRun(t);
+  const dir = path.join(f.temp, "image");
+  await mkdir(path.join(dir, "apps/api/drizzle/meta"), { recursive: true });
+  await writeFile(
+    path.join(dir, "apps/api/drizzle/meta/_journal.json"),
+    '{"entries":[\n{"when": 100,\n"tag": "0001_old",\n"b": 1},\n{"when": 200,\n"tag": "0002_a",\n"b": 1},\n{"when": 300,\n"tag": "0003_b",\n"b": 1}]}',
+  );
+  await writeFile(
+    path.join(dir, "apps/api/drizzle/0002_a.sql"),
+    'ALTER TABLE "a" ADD COLUMN "c" text;',
+  );
+  await writeFile(
+    path.join(dir, "apps/api/drizzle/0003_b.sql"),
+    'DROP TABLE "z";',
+  );
+  const result = spawnSync(
+    "bash",
+    [
+      path.join(f.path, "scripts/deploy.sh"),
+      "upgrade",
+      "v1.2.3",
+      "--i-have-a-backup",
+    ],
+    {
+      cwd: f.path,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        PATH: `${f.bin}:${process.env.PATH}`,
+        HOME: f.temp,
+        COSIGN_LOG: path.join(f.temp, "cosign.log"),
+        FAKE_DOCKER_FULL: "1",
+        FAKE_RAW: RAW_MANIFEST,
+        FAKE_DOCKER_LOG: path.join(f.temp, "docker3.log"),
+        FAKE_APPLIED_MIGRATIONS: "100",
+        FAKE_IMAGE_DIR: dir,
+      },
+    },
+  );
+  assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
+  assert.match(result.stderr, /0003_b: DROP TABLE "z"/);
+  assert.doesNotMatch(result.stderr, /###|0002_a:/);
 });
 
 test("report_destructive_sql flags drops, type changes, truncate and unfiltered deletes only", () => {
