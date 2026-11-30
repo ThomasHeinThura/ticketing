@@ -40,20 +40,43 @@ describe("scheduleOccurrence boundaries", () => {
     ).toBe("2026-11-11T00:00:00.000Z");
   });
 
-  it("walks backwards for regular calendars and forwards, capped, for irregular ones", () => {
-    const now = new Date("2030-01-01T00:00:00Z");
-    expect(scheduleOccurrence("0 0 1 */3 *", now)?.toISOString()).toBe(
-      "2030-01-01T00:00:00.000Z",
+  it("walks backwards for every calendar, including month-end and leap-day schedules", () => {
+    const at = (p: string, now: string) =>
+      scheduleOccurrence(p, new Date(now))?.toISOString();
+    const now = "2030-01-01T00:00:00Z";
+    expect(at("0 0 1 */3 *", now)).toBe("2030-01-01T00:00:00.000Z");
+    expect(at("0 0 1 6 *", now)).toBe("2029-06-01T00:00:00.000Z");
+    expect(at("0 0 29 2 *", now)).toBe("2028-02-29T00:00:00.000Z");
+    expect(at("0 * 29 2 *", now)).toBe("2028-02-29T23:00:00.000Z");
+    expect(at("0 0 31 */2 *", now)).toBe("2029-07-31T00:00:00.000Z");
+    // Impossible calendars have no occurrence.
+    expect(at("0 0 30 2 *", now)).toBeUndefined();
+    expect(at("0 0 31 2 *", now)).toBeUndefined();
+  });
+
+  it("keeps month-end schedules that fire several times a year (round-2 regressions)", () => {
+    const at = (p: string, now: string) =>
+      scheduleOccurrence(p, new Date(now))?.toISOString();
+    const now = "2026-11-30T10:00:00Z";
+    expect(at("0 0 30 3,6,9,12 *", now)).toBe("2026-09-30T00:00:00.000Z");
+    expect(at("0 0 30 */3 *", now)).toBeTruthy();
+    expect(at("0 0 30 4,6,9,11 *", now)).toBe("2026-11-30T00:00:00.000Z");
+    expect(at("0 0 31 1,3,5,7,8,10,12 *", now)).toBe(
+      "2026-10-31T00:00:00.000Z",
     );
-    expect(scheduleOccurrence("0 0 1 6 *", now)?.toISOString()).toBe(
-      "2029-06-01T00:00:00.000Z",
-    );
-    expect(scheduleOccurrence("0 0 29 2 *", now)?.toISOString()).toBe(
+    expect(at("0 0 30 1-11 *", now)).toBe("2026-11-30T00:00:00.000Z");
+    expect(at("0 0 30,31 1-11 *", now)).toBe("2026-11-30T00:00:00.000Z");
+  });
+
+  it("walks backwards when the day field is broad even if it reaches day 29-31", () => {
+    const at = (p: string, now: string) =>
+      scheduleOccurrence(p, new Date(now))?.toISOString();
+    const now = "2026-11-30T10:00:00Z";
+    expect(at("0 9 * 1-11 *", now)).toBe("2026-11-30T09:00:00.000Z");
+    expect(at("0 0 * 11 *", now)).toBe("2026-11-30T00:00:00.000Z");
+    expect(at("0 0 1,15,30 1-6 *", now)).toBe("2026-06-30T00:00:00.000Z");
+    expect(at("0 0 * 2 *", "2028-02-29T10:00:00Z")).toBe(
       "2028-02-29T00:00:00.000Z",
     );
-    // 20 occurrences in the five-year horizon exceed the 10-occurrence cap.
-    expect(scheduleOccurrence("0 0 31 */2 *", now)).toBeNull();
-    expect(scheduleOccurrence("0 * 29 2 *", now)).toBeNull();
-    expect(scheduleOccurrence("0 0 31 2 *", now)).toBeNull();
   });
 });
