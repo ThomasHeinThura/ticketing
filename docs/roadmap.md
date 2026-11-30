@@ -6,7 +6,7 @@
 
 **Direction (Thomas, 28 Oct 2026):** phases ended after P6. P0–P6 are implemented, independently AI-reviewed and accepted by Thomas (27 Oct, with open lows) and merged to `main` (28 Oct). All further work is one ordered backlog of fixes, bugs and features, worked top to bottom under [AGENTS.md](../AGENTS.md). Original Kaneo (`42bb8011`) stays the interface; real persisted data only; status counts come from the requirement index and evidence, never invented percentages. Progress is shown in the [report](archive/reports/report.html) and [status](status.md).
 
-The current requirement index has 667 unverified and six partial-local-evidence rows (29 Nov). These are evidence states, not a reversal of Thomas's P0–P6 acceptance; do not promote report states without per-ID evidence. Historical browser findings `#1059` (agent recovery), `#1060` (keyboard-clear focus), and `#1061` (mobile Calendar toolbar) are fixed and closed; bounded calendar checks do not close the full L-08 sweep.
+The requirement index has 197 unverified and 476 partial-local-evidence rows (30 Nov). 470 rows gained evidence by test-title mapping (issue #1329); titles cite the ID, assertions are not yet audited against the full rule text. These are evidence states, not a reversal of Thomas's P0–P6 acceptance; do not promote report states without per-ID evidence. Historical browser findings `#1059` (agent recovery), `#1060` (keyboard-clear focus), and `#1061` (mobile Calendar toolbar) are fixed and closed; bounded calendar checks do not close the full L-08 sweep.
 
 ---
 
