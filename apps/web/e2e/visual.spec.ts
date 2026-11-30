@@ -9612,7 +9612,7 @@ test("god mode mcp usage screen @visual", async ({ page }) => {
   ).toBeVisible();
   await expect(
     page.getByRole("heading", {
-      name: "Client-reported tool statistics",
+      name: "Tool statistics",
       exact: true,
     }),
   ).toBeVisible();
