@@ -10,7 +10,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { and, eq, inArray, like, ne, type SQL } from "drizzle-orm";
 import { appendAuditLog } from "../audit/audit-writer";
 import { RESET_IDENTIFIER_PREFIX } from "../auth/password-reset";
-import { lockAccountOwner, lockFirstUserPromotion } from "../auth/repository";
+import { lockFirstUserPromotion } from "../auth/repository";
 import db, { schema as importedSchema } from "../database";
 import {
   apikeyTable,
@@ -1063,30 +1063,6 @@ function withCredentialRevocationWrites<
       });
     },
     update: async <T>(input: AdapterUpdateInput) => {
-      if (input.model === "account" && input.update.password !== undefined) {
-        // Better Auth's change-password writes the hash with a single-row update by account id.
-        const selector = exactSelector(input.where, "id");
-        if (!selector || typeof selector.value !== "string")
-          throw new Error("Password update requires exact account selector");
-        return runCredentialAdapterTransaction(base, async (txAdapter, tx) => {
-          const accountUserId = await lockAccountOwner(
-            tx,
-            selector.value as string,
-          );
-          const result = await txAdapter.update<T>(input);
-          const auditFailures =
-            result && accountUserId
-              ? (
-                  await revokeAllGrantsForUserIn(
-                    tx,
-                    accountUserId,
-                    "password_change",
-                  )
-                ).auditFailures
-              : 0;
-          return { result, auditFailures };
-        });
-      }
       const profile = selfProfileMutationStorage.getStore();
       if (profile && input.model === "user") {
         const selector = exactSelector(input.where, "id");
@@ -1189,7 +1165,8 @@ function withCredentialRevocationWrites<
               .where(eq(userTable.id, account.userId))
               .for("update");
           const result = await txAdapter.update<T>(input);
-          if (account && result)
+          let auditFailures = 0;
+          if (account && result) {
             await tx
               .delete(verificationTable)
               .where(
@@ -1201,7 +1178,16 @@ function withCredentialRevocationWrites<
                   ),
                 ),
               );
-          return { result };
+            // Password change ends connected apps; a failed revoke rolls the change back.
+            auditFailures = (
+              await revokeAllGrantsForUserIn(
+                tx,
+                account.userId,
+                "password_change",
+              )
+            ).auditFailures;
+          }
+          return { result, auditFailures };
         });
       }
       if (input.model !== "apikey") {
