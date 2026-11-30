@@ -26,7 +26,7 @@ const STAFF_ONLY_EVENTS: Array<[string, string]> = [
 ];
 
 describe("customer notification matrix", () => {
-  it("NO-18: a customer is notified only about customer-visible events on their own requests, and never about staff-only activity", () => {
+  it("NO-18: only customer-visible event kinds on customer-visible resources can reach a customer, never staff-only activity", () => {
     for (const [resourceType, eventKind] of CUSTOMER_EVENTS) {
       expect(
         isCustomerEligibleNotificationEvent(resourceType, eventKind, true),

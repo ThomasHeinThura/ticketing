@@ -6325,7 +6325,7 @@
 				{
 					"kind": "persisted-api-tests",
 					"path": "tests/api-integration/project-settings-inheritance.test.ts::ST-11: switching a feature off deletes no domain record and grants no permission",
-					"result": "Passed: switching feature.sla off at the instance made new use 404 while SLA policy, version, goal, calendar, role and membership rows and the workspace default were unchanged.",
+					"result": "Passed: switching feature.sla off at the instance made new use 404 while SLA policy, version, goal and calendar counts, every workspace role and membership row (full content) and the workspace default were unchanged.",
 					"limit": "feature.sla only; each feature's own disable behaviour is owned by its specification. p4-r1-feature-flag-enforcement.test.ts covers more flags without the rule ID."
 				}
 			],
@@ -6436,8 +6436,14 @@
 				{
 					"kind": "component-test",
 					"path": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.test.tsx::ST-8: the delete action lives in a separate Danger zone and only requests a pending-action approval",
-					"result": "Passed: the project delete control is inside a bordered Danger zone, hidden without the capability, and a click only requests a pending action.",
+					"result": "Passed: the project delete control is inside a bordered Danger zone, and a click only requests a pending action.",
 					"limit": "Project General only; the workspace General Danger zone has no test of its own."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.test.tsx::ST-8: hides the Danger zone without the delete capability",
+					"result": "Passed: without the delete capability the Danger zone is not rendered.",
+					"limit": "Project General only."
 				},
 				{
 					"kind": "component-test",
@@ -6806,7 +6812,7 @@
 			"evidence": [
 				{
 					"kind": "api-unit-test",
-					"path": "tests/api/notification-customer-matrix.test.ts::NO-18: a customer is notified only about customer-visible events on their own requests, and never about staff-only activity",
+					"path": "tests/api/notification-customer-matrix.test.ts::NO-18: only customer-visible event kinds on customer-visible resources can reach a customer, never staff-only activity",
 					"result": "Passed: the audience gate allows only customer-visible comment, mention, transition, submission and approval events and refuses staff-only events.",
 					"limit": "Event-kind gate only. The own-requests-only recipient check is in notification-immediate-customer-comment.test.ts (another customer who watches the item gets nothing) and notification-current-eligibility.test.ts, neither with the rule ID in its title."
 				},

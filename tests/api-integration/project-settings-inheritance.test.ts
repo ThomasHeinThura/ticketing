@@ -333,12 +333,15 @@ describe("feature flag changes and persisted records", () => {
       calendars: (
         await db.select({ n: count() }).from(schema.serviceCalendarTable)
       )[0]?.n,
-      roles: (
-        await db.select({ n: count() }).from(schema.workspaceRoleTable)
-      )[0]?.n,
-      members: (
-        await db.select({ n: count() }).from(schema.workspaceUserTable)
-      )[0]?.n,
+      // Full rows, so a role or membership widened in place is caught, not only an added one.
+      roles: await db
+        .select()
+        .from(schema.workspaceRoleTable)
+        .orderBy(schema.workspaceRoleTable.id),
+      members: await db
+        .select()
+        .from(schema.workspaceUserTable)
+        .orderBy(schema.workspaceUserTable.id),
       workspaceDefault: (
         await db
           .select({ id: schema.workspaceTable.defaultSlaPolicyId })

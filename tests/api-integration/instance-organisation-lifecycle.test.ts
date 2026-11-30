@@ -310,7 +310,8 @@ describe("God Mode organisation lifecycle", () => {
         body: JSON.stringify({ typedName: profile.name }),
       },
     );
-    expect(noProof.status).toBeGreaterThanOrEqual(400);
+    expect(noProof.status).toBe(403);
+    expect(await noProof.text()).toContain("step_up_required");
     // Proof but a wrong, differently-cased or padded name: refused.
     for (const typedName of [
       profile.name.toLowerCase(),
@@ -320,7 +321,10 @@ describe("God Mode organisation lifecycle", () => {
       const wrong = await approvePendingDeletion(app, admin.user.id, pending, {
         typedName,
       });
-      expect(wrong.status, `typed "${typedName}"`).toBeGreaterThanOrEqual(400);
+      expect(wrong.status, `typed "${typedName}"`).toBe(400);
+      expect(await wrong.text(), `typed "${typedName}"`).toContain(
+        "confirmation_mismatch",
+      );
     }
     expect(await stillPending()).toBe("pending");
     expect(await organisationActive()).toBe(true);

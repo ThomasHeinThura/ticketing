@@ -796,7 +796,7 @@ describe("project General settings load the project itself", () => {
     expect(mocks.deleteProject).toHaveBeenCalledExactlyOnceWith({ id: "p-1" });
   });
 
-  it("hides the Danger zone without the delete capability", () => {
+  it("ST-8: hides the Danger zone without the delete capability", () => {
     mocks.canDelete = false;
     renderPage();
     expect(
