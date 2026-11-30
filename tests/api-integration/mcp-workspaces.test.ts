@@ -1,6 +1,9 @@
 import { and, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
-import { createPersonalApiKey } from "../../apps/api/src/api-key/service";
+import {
+  createPersonalApiKey,
+  createServiceApiKey,
+} from "../../apps/api/src/api-key/service";
 import db, { schema } from "../../apps/api/src/database";
 import { createApp } from "../../apps/api/src/index";
 import { seedWorkspaceBuiltInRoles } from "../../apps/api/src/workspace/built-in-roles.repository";
@@ -115,11 +118,22 @@ describe("GET /api/mcp/workspaces: the person's own RBAC, never more", () => {
     expect(await names(app, narrow.key)).toEqual([]);
   });
 
-  it("a non-mcp personal key is also allowed", async () => {
+  it("a plain non-mcp personal key is refused", async () => {
     const { member } = await world();
     const { app } = createApp();
     const key = await keyFor(member.user.id, undefined, false);
-    expect(await names(app, key.key)).toEqual(["Alpha"]);
+    expect((await listWorkspaces(app, key.key)).status).toBe(403);
+  });
+
+  it("a workspace service key is refused", async () => {
+    const { a } = await world();
+    const { app } = createApp();
+    const created = await createServiceApiKey(
+      { userId: a.user.id },
+      a.workspace.id,
+      { name: "ci-bot", capabilities: ["workspace:read"] },
+    );
+    expect((await listWorkspaces(app, created.key)).status).toBe(403);
   });
 
   it("a session may call it too, and sees only its own workspaces", async () => {

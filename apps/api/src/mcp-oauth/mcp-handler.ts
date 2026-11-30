@@ -1,10 +1,8 @@
-import { randomUUID } from "node:crypto";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { createRemoteMcpServer, TaskDeskClient } from "@taskdesk/mcp/registrar";
 import type { Context } from "hono";
 import { clientIpForContext } from "../api-key/enforce";
 import { isClientIpAllowed } from "../api-key/ip-allowlist";
-import { loadApiKeyKind } from "../api-key/repository";
 import { recordServerToolInvocation } from "../mcp-telemetry/repository";
 import { MCP_TOOL_NAMES, type McpToolName } from "../mcp-telemetry/tool-names";
 import { apiRouter, createRoute, jsonResponse, z } from "../openapi";
@@ -83,8 +81,7 @@ export function createMcpHandler(app: AppLike) {
     if (!grantKey) return unauthorized(true);
 
     const clientIp = clientIpForContext(c);
-    const kind = await loadApiKeyKind(verified.keyId);
-    if (!isClientIpAllowed(kind.ipAllowlist, clientIp))
+    if (!isClientIpAllowed(grantKey.kind.ipAllowlist, clientIp))
       return json(403, { message: "ip_not_allowed" });
     const decision = await hitFixedWindow(
       "mcp_transport",
@@ -116,7 +113,7 @@ export function createMcpHandler(app: AppLike) {
         if (!KNOWN_TOOLS.has(invocation.toolName)) return;
         void recordServerToolInvocation({
           apiKeyId: verified.keyId,
-          invocationId: randomUUID(),
+          invocationId: invocation.invocationId,
           toolName: invocation.toolName as McpToolName,
           outcome: invocation.outcome,
           durationMs: invocation.durationMs,

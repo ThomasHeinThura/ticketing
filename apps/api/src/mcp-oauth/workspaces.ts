@@ -44,8 +44,13 @@ export default apiRouter().openapi(route, async (c) => {
   const apiKey = c.get("apiKey");
   if (apiKey) {
     const kind = await loadApiKeyKind(apiKey.id);
-    // A workspace service key has no person behind it; the owner's own reach is the contract.
-    if (kind.kind !== "personal" || kind.disabledAt || !apiKey.enabled)
+    // A service key has no person behind it, and a plain API key is outside the contract: MCP keys only.
+    if (
+      kind.kind !== "personal" ||
+      !kind.isMcp ||
+      kind.disabledAt ||
+      !apiKey.enabled
+    )
       throw new HTTPException(403, {
         message: "A personal staff credential is required",
       });

@@ -885,6 +885,6 @@
 		"fingerprint": "b8e574908cb9",
 		"pr": 1352,
 		"reason": "Additive: adds the list_workspaces MCP tool name to the usage response enum. Existing clients tolerate unknown enum values in these responses. The response also gains serverObservedTools, so server-observed calls are never labelled client-reported.",
-		"decision": "Owner decision 30 Nov 2026 (Thomas, remote MCP slice 2 signed off: telemetry source column and list_workspaces name). PR number to be set when the slice 2 pull request is opened."
+		"decision": "Owner decision 30 Nov 2026 (Thomas, remote MCP slice 2 signed off: telemetry source column and list_workspaces name)."
 	}
 ]
