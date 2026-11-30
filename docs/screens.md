@@ -107,7 +107,7 @@ Maintained route inventory for automated coverage. 🟡 means built or in progre
 | Branding | `/god-mode/branding` | route | P4 | ⬜ |
 | **Authentication providers** | `/god-mode/authentication` | route | P3 | 🟡 |
 | **Provider editor** | `/god-mode/authentication/{id}` | route | P3 | 🟡 |
-| Organisations | `/god-mode/organisations` | route | P3 | ⬜ |
+| Organisations (directory shows the creating workspace per organisation) | `/god-mode/organisations` | route | P3 | 🟡 |
 | Organisation detail | `/god-mode/organisations/{id}` | route | P3 | ⬜ |
 | **Organisation — Identity** (customer OIDC + SCIM connection) | `/god-mode/organisations/{id}/identity` | route | P3 | 🟡 |
 | Storage | `/god-mode/storage` | route | P4 | 🟡 |

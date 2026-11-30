@@ -10061,7 +10061,8 @@
 		"purgeRequestFailed": "The hard-purge request could not be created. Reload and try again.",
 		"purgeConflict": "This organisation is not currently eligible for purge. Review its legal hold and dependencies, then reload.",
 		"unknownDate": "unknown",
-		"restoreOperationUnavailable": "The deletion record is unavailable. Reload the directory."
+		"restoreOperationUnavailable": "The deletion record is unavailable. Reload the directory.",
+		"createdByWorkspace": "Created by workspace: {{name}}"
 	},
 	"godModePlugins": {
 		"checkedAt": "Updated {{when}}",

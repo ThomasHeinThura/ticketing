@@ -909,6 +909,7 @@ export type OrganisationDirectoryEntry = OrganisationProfile & {
   purgeAfter: string | null;
   deletionGeneration: number;
   deletionOperationId: string | null;
+  createdByWorkspace: { id: string; name: string } | null;
 };
 
 export async function readOrganisationDirectory(
@@ -926,6 +927,8 @@ export async function readOrganisationDirectory(
       purgeAfter: O.purgeAfter,
       deletionGeneration: O.deletionGeneration,
       deletionOperationId: OrganisationDeletion.operationId,
+      createdByWorkspaceId: O.createdByWorkspaceId,
+      createdByWorkspaceName: W.name,
       defaultCustomerVisibility: O.defaultCustomerVisibility,
       maxProjects: Q.maxProjects,
       maxWorkItems: Q.maxWorkItems,
@@ -944,6 +947,7 @@ export async function readOrganisationDirectory(
       OrganisationDeletion,
       eq(OrganisationDeletion.organisationId, O.id),
     )
+    .leftJoin(W, eq(W.id, O.createdByWorkspaceId))
     .where(eq(O.isInternal, false))
     .orderBy(asc(O.name), asc(O.id), asc(D.workspaceId));
   const grouped = new Map<string, OrganisationDirectoryEntry>();
@@ -983,6 +987,10 @@ export async function readOrganisationDirectory(
       purgeAfter: row.purgeAfter?.toISOString() ?? null,
       deletionGeneration: row.deletionGeneration,
       deletionOperationId: row.deletionOperationId,
+      createdByWorkspace:
+        row.createdByWorkspaceId && row.createdByWorkspaceName !== null
+          ? { id: row.createdByWorkspaceId, name: row.createdByWorkspaceName }
+          : null,
     });
   }
   return [...grouped.values()].map((organisation) => {
