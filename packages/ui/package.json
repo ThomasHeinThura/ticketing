@@ -42,7 +42,7 @@
 		"@storybook/react-vite": "10.6.2",
 		"@tailwindcss/vite": "4.3.3",
 		"@taskdesk/typescript-config": "workspace:*",
-		"@testing-library/jest-dom": "^7.0.0",
+		"@testing-library/jest-dom": "^8.0.0",
 		"@testing-library/react": "^16.3.2",
 		"@types/react": "^19.2.18",
 		"@types/react-dom": "^19.2.4",
