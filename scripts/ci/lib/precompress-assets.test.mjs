@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -15,7 +16,7 @@ import {
   acceptsBrotli,
   brotliStaticMiddleware,
   precompressDirectory,
-} from "./precompress-assets.mjs";
+} from "../../../apps/web/vite/precompress-assets.mjs";
 
 const SCRIPT = `console.log(${JSON.stringify("x".repeat(400))});`;
 
@@ -35,6 +36,8 @@ describe("precompressDirectory", () => {
     writeFileSync(path.join(root, "assets", "logo.png"), SCRIPT);
     writeFileSync(path.join(root, "index.html"), SCRIPT);
     writeFileSync(path.join(root, "tiny.json"), "{}");
+    mkdirSync(path.join(root, ".vite"));
+    writeFileSync(path.join(root, ".vite", "manifest.json"), SCRIPT);
 
     const written = await precompressDirectory(root);
 
@@ -49,6 +52,7 @@ describe("precompressDirectory", () => {
       "assets/logo.png.br",
       "index.html.br",
       "tiny.json.br",
+      ".vite/manifest.json.br",
     ])
       assert.equal(existsSync(path.join(root, skipped)), false, skipped);
   });
@@ -77,12 +81,14 @@ describe("brotliStaticMiddleware", () => {
     await precompressDirectory(root);
     rmSync(path.join(root, "assets", "plain.js.br"), { force: true });
     const middleware = brotliStaticMiddleware(root);
-    server = createServer((req, res) =>
-      middleware(req, res, () => {
+    server = createServer((req, res) => {
+      // As Vite preview's cors middleware does before ours runs.
+      res.setHeader("Vary", "Origin");
+      return middleware(req, res, () => {
         res.statusCode = 299;
         res.end("next");
-      }),
-    );
+      });
+    });
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
     port = server.address().port;
   });
@@ -112,6 +118,7 @@ describe("brotliStaticMiddleware", () => {
     assert.equal(res.statusCode, 200);
     assert.equal(res.headers["content-encoding"], "br");
     assert.match(res.headers["content-type"], /javascript/u);
+    assert.match(res.headers.vary, /Origin/u);
     assert.match(res.headers.vary, /Accept-Encoding/u);
     assert.equal(Number(res.headers["content-length"]), body.length);
     assert.equal(brotliDecompressSync(body).toString(), SCRIPT);
@@ -142,8 +149,28 @@ describe("brotliStaticMiddleware", () => {
     }
   });
 
-  it("marks compressible assets Vary even when it falls through", async () => {
-    const { res } = await get("/assets/plain.js", { "accept-encoding": "br" });
+  it("adds Vary once a .br exists, even when it falls through, and keeps Vary: Origin", async () => {
+    const { res } = await get("/assets/app.js", { "accept-encoding": "gzip" });
+    assert.equal(res.statusCode, 299);
+    assert.match(res.headers.vary, /Origin/u);
     assert.match(res.headers.vary, /Accept-Encoding/u);
+    const plain = await get("/assets/plain.js", { "accept-encoding": "br" });
+    assert.equal(plain.res.headers.vary, "Origin");
+  });
+
+  it("serves the plain file when the .br cannot be opened after stat", async (t) => {
+    if (process.getuid?.() === 0) return t.skip("root ignores file modes");
+    const br = path.join(root, "assets", "app.js.br");
+    chmodSync(br, 0o000);
+    try {
+      const { res, body } = await get("/assets/app.js", {
+        "accept-encoding": "br",
+      });
+      assert.equal(res.statusCode, 299);
+      assert.equal(body.toString(), "next");
+      assert.equal(res.headers["content-encoding"], undefined);
+    } finally {
+      chmodSync(br, 0o644);
+    }
   });
 });

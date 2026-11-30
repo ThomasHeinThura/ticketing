@@ -94,6 +94,8 @@ describe("resolveStaticRoot", () => {
   });
 });
 
+const BIG_ASSET = "console.log('big-asset-marker');\n".repeat(100);
+
 describe("static file serving", () => {
   let staticRoot: string;
 
@@ -134,7 +136,13 @@ describe("static file serving", () => {
     );
     writeFileSync(join(staticRoot, "favicon-96x96.png"), "png-marker");
     writeFileSync(privateFile, "private-marker");
-    // A precompressed sibling, as the web build emits it (scripts/ci/lib/precompress-assets.mjs).
+    // Above Hono compress()'s 1 KiB threshold, so the gzip fallback is really exercised.
+    writeFileSync(join(staticRoot, "assets", "big-Aa1_Bb2c.js"), BIG_ASSET);
+    writeFileSync(
+      join(staticRoot, "assets", "big-Aa1_Bb2c.js.br"),
+      brotliCompressSync(BIG_ASSET),
+    );
+    // A precompressed sibling, as the web build emits it (apps/web/vite/precompress-assets.mjs).
     writeFileSync(
       join(staticRoot, "assets", "work-route-Bq3x_9Zk.js.br"),
       brotliCompressSync("console.log('hashed-asset-marker');"),
@@ -220,23 +228,23 @@ describe("static file serving", () => {
     ).toBe("console.log('hashed-asset-marker');");
   });
 
-  it("serves identity or gzip, never brotli, to a client that does not accept br", async () => {
+  it("serves gzip or identity, never brotli, to a client that does not accept br", async () => {
     const { app } = createApp({ staticRoot });
 
-    for (const acceptEncoding of ["gzip", "identity", "br;q=0, gzip"]) {
-      const response = await app.request("/assets/work-route-Bq3x_9Zk.js", {
+    for (const [acceptEncoding, expected] of [
+      ["gzip", "gzip"],
+      ["br;q=0, gzip", "gzip"],
+      ["identity", null],
+    ] as const) {
+      const response = await app.request("/assets/big-Aa1_Bb2c.js", {
         headers: { host: "localhost:5173", "accept-encoding": acceptEncoding },
       });
       expect(response.status).toBe(200);
-      expect(response.headers.get("content-encoding")).not.toBe("br");
+      expect(response.headers.get("content-encoding")).toBe(expected);
       expect(response.headers.get("content-type")).toContain("javascript");
-      // fetch-style decoding is not applied by `app.request`, so gzip is undone by hand.
+      // `app.request` does not decode, so gzip is undone by hand.
       const bytes = Buffer.from(await response.arrayBuffer());
-      const text =
-        response.headers.get("content-encoding") === "gzip"
-          ? gunzipSync(bytes).toString()
-          : bytes.toString();
-      expect(text).toBe("console.log('hashed-asset-marker');");
+      expect((expected ? gunzipSync(bytes) : bytes).toString()).toBe(BIG_ASSET);
     }
   });
 

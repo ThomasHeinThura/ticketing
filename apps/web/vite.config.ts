@@ -8,10 +8,6 @@ import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 import packageJson from "../../package.json";
 import {
-  brotliStaticMiddleware,
-  precompressDirectory,
-} from "../../scripts/ci/lib/precompress-assets.mjs";
-import {
   WORK_ROUTE_BOUNDARY_FREE_MODULES,
   WORK_ROUTE_GATED_SURFACES,
   WORK_ROUTE_NON_WORK_SCREENS,
@@ -23,6 +19,10 @@ import {
   i18nNamespaceGroups,
 } from "./vite/i18n-namespace-groups";
 import { findUngatedDeferredReads } from "./vite/namespace-render-graph";
+import {
+  brotliStaticMiddleware,
+  precompressDirectory,
+} from "./vite/precompress-assets.mjs";
 
 function preloadWorkRouteForDirectVisits(): Plugin {
   return {
@@ -467,29 +467,24 @@ function portalModuleGraphMetadata(): Plugin {
 }
 
 /**
- * Emits a `.br` beside every compressible built asset, which the API's static server (and the G11
- * preview server, below) answers with `Content-Encoding: br`. `directories` are the served trees
- * this build wrote into; the isolated PDF build copies into the agent and portal trees after
- * their own builds finished, so it lists those copies. Runs in `closeBundle`, after every
- * plugin's `writeBundle`, so no later copy can leave a file without its `.br`.
+ * Emits a `.br` beside every compressible asset in `outDir`, which the API's static server (and the
+ * G11 preview server, below) answers with `Content-Encoding: br`. Runs in `closeBundle`, after
+ * every plugin's `writeBundle`. The isolated PDF build compresses its own output once, before it
+ * copies into the agent and portal trees (`isolatedPdfPreviewArtifacts`).
  */
-function precompressBuiltAssets(
-  directories: string[],
-  previewRoot?: string,
-): Plugin {
+function precompressBuiltAssets(outDir: string): Plugin {
   return {
     name: "taskdesk:precompress-built-assets",
     enforce: "post",
     // Not the dev server: its shutdown also runs `closeBundle`.
     apply: (_config, env) => env.command === "build" || env.isPreview === true,
-    async closeBundle() {
-      for (const directory of directories)
-        if (existsSync(directory)) await precompressDirectory(directory);
+    async closeBundle(error?: Error) {
+      // A failed build leaves partial output; do not spend minutes compressing it.
+      if (!error && existsSync(outDir)) await precompressDirectory(outDir);
     },
     // G11 measures what ships: serve the same `.br` files the product serves.
     configurePreviewServer(server) {
-      if (previewRoot)
-        server.middlewares.use(brotliStaticMiddleware(previewRoot));
+      server.middlewares.use(brotliStaticMiddleware(outDir));
     },
   };
 }
@@ -559,6 +554,8 @@ function isolatedPdfPreviewArtifacts(outputRoot: string): Plugin {
         );
       const sourceHtml = path.join(outputRoot, "pdf-preview.html");
       const sourceAssets = path.join(outputRoot, "assets/pdf-preview");
+      // Once here, so the copies below carry the `.br` files into both served trees.
+      await precompressDirectory(sourceAssets);
       for (const surface of ["agent", "portal"] as const) {
         const destination = path.resolve(__dirname, "dist", surface);
         if (!existsSync(path.join(destination, "index.html")))
@@ -626,16 +623,9 @@ export default defineConfig(({ mode }) => {
     },
     base: "/",
     plugins: isPdfPreview
-      ? [
-          isolatedPdfPreviewArtifacts(outDir),
-          precompressBuiltAssets(
-            ["agent", "portal"].map((surface) =>
-              path.resolve(__dirname, "dist", surface, "assets/pdf-preview"),
-            ),
-          ),
-        ]
+      ? [isolatedPdfPreviewArtifacts(outDir)]
       : [
-          precompressBuiltAssets([outDir], outDir),
+          precompressBuiltAssets(outDir),
           tanstackRouter({
             routesDirectory,
             generatedRouteTree: routeTree,
