@@ -1,0 +1,2 @@
+ALTER TABLE "request_rate_limit_counter" DROP CONSTRAINT "request_rate_limit_counter_bucket_check";--> statement-breakpoint
+ALTER TABLE "request_rate_limit_counter" ADD CONSTRAINT "request_rate_limit_counter_bucket_check" CHECK ("request_rate_limit_counter"."bucket" IN ('anonymous_scim_failure', 'scim_connection', 'anonymous_invitation', 'anonymous_csp_report', 'step_up_challenge', 'step_up_proof_failure', 'mcp_oauth_ip', 'mcp_oauth_client', 'session_write'));
