@@ -13,9 +13,9 @@ Client steps for Claude Code and Codex come from the clients' own behaviour, not
 
 The TaskDesk MCP server is a small program that runs on your own computer. Your AI client starts it as a child process and talks to it over stdio (standard input and output). The program then calls the TaskDesk API on your agent host with your API key.
 
-- Stdio is the only transport. There is no HTTP endpoint for MCP, no remote URL and no OAuth sign-in.
+- This section describes the local stdio server. TaskDesk can also serve MCP over HTTPS with OAuth sign-in. See [Remote setup](#remote-setup). Everything else on this page applies to stdio.
 - The server holds no data and no extra permissions. Whatever the API refuses, the server refuses.
-- The only way to sign in is an API key in the `TASKDESK_API_KEY` environment variable.
+- The stdio server signs in with an API key in the `TASKDESK_API_KEY` environment variable.
 - The server is not part of the TaskDesk runtime image. You run it on the machine where the AI client runs.
 - The assistant can only reach the workspaces and projects the key owner can reach.
 
@@ -54,7 +54,7 @@ The server writes its log lines to stderr, each starting with `[taskdesk-mcp]`. 
 - You can sign in to the agent app in a browser as staff.
 - You have Node.js 24 or newer and pnpm 10.32.1 (the `packageManager` version in the repository's `package.json`) on the computer that runs the AI client, and a checkout of the TaskDesk repository. An older Node fails at install or build time.
 - You know your agent host URL, written as `https://agent.example.com` in this guide.
-- You know the id of a workspace you can reach. The `list_projects` tool needs it, and no MCP tool lists workspaces. The API example in [API and MCP](api-and-mcp.md) uses the same id.
+- You can reach at least one workspace. The `list_workspaces` tool returns the workspace ids, and `list_projects` needs one. The API example in [API and MCP](api-and-mcp.md) uses the same id.
 - You have decided which capabilities the assistant really needs. Start with none beyond read.
 
 ## Check the build
@@ -225,19 +225,83 @@ Any client that can start a local stdio MCP server works. Give it:
 
 Most clients use the `mcpServers` JSON shape shown for Claude Desktop. Cursor uses the same shape in `~/.cursor/mcp.json` or `.cursor/mcp.json` in a project. If your client wants a config file path, the installer's `custom` target writes the same entry into any absolute path that ends in `.json`.
 
+## Remote setup
+
+The agent host can serve MCP at `https://<agent-host>/api/mcp`. The client opens your browser, you sign in and approve, and no key is stored on your machine. Nothing needs to be built or installed.
+
+Status: every client below is pending acceptance. A client is called supported only after we have run it against the test environment and recorded the evidence. Until then the steps are what the client's own documentation says, not something verified here. Do not roll one out to a team before it has its evidence line.
+
+### Before you start
+
+1. An instance administrator turns on `feature.mcp` in God Mode, Features, then turns on "Allow remote MCP sign-in" under "Remote MCP connectors" in God Mode, MCP usage. If either is off, the endpoints answer 404.
+2. An instance administrator pre-registers each OAuth client with its exact redirect URIs (`https://` or loopback `http://`) via the session-authenticated admin API (`POST /api/instance/mcp/oauth-clients`, requiring a browser session because API keys cannot call `sessionOnly` admin routes). A God Mode UI form for registering clients is not built yet. Public clients (desktop apps or CLI tools) use PKCE and have no secret; confidential clients get a secret once in the creation response, so save it then.
+3. You need a staff account. Customers cannot connect.
+
+Sign-in, consent and limits are described in [API and MCP](api-and-mcp.md#remote-mcp). In short, consent starts read-only, write access needs fresh step-up verification, grants last at most 30 days, and deletes still wait for your approval in Pending actions.
+
+### Claude Code
+
+Status: pending acceptance.
+
+```sh
+claude mcp add --transport http taskdesk https://<agent-host>/api/mcp
+```
+
+Run `/mcp` in Claude Code, pick `taskdesk` and choose to authenticate. Your browser opens the TaskDesk consent screen. Approve, then call the `whoami` tool.
+
+### Claude Desktop
+
+Status: pending acceptance.
+
+Open Settings, Connectors, add a custom connector and enter `https://<agent-host>/api/mcp`. Claude Desktop starts the browser sign-in. The local stdio entry shown above still works.
+
+### claude.ai
+
+Status: pending acceptance.
+
+An owner of the claude.ai organization adds a custom connector with the URL `https://<agent-host>/api/mcp`. The agent host must be reachable from the internet, because claude.ai connects from its own servers. Each person then signs in with their own TaskDesk account.
+
+### Codex
+
+Status: pending acceptance.
+
+```sh
+codex mcp add taskdesk --url https://<agent-host>/api/mcp
+codex mcp login taskdesk
+```
+
+Check `codex mcp --help` on your installed version. Flag names change between releases.
+
+### Microsoft Copilot Studio
+
+Status: pending acceptance.
+
+Copilot Studio is registered as a confidential client (`isPublic: false`) with the redirect URI Copilot Studio provides, via `POST /api/instance/mcp/oauth-clients`, saving the returned client ID and secret. In Copilot Studio, add an MCP tool with the server URL `https://<agent-host>/api/mcp`, choose OAuth 2.0 with manual setup, and enter the client ID, the secret, the authorization URL `https://<agent-host>/api/oauth/authorize` and the token URL `https://<agent-host>/api/oauth/token`. TaskDesk enforces PKCE (`code_challenge_method=S256` on authorize; `code_verifier` and `redirect_uri` on token) even for confidential clients, requires `resource=https://<agent-host>/api/mcp` on the authorization request, and accepts only `scope=mcp` or an omitted scope; verify during acceptance that Copilot Studio's manual OAuth flow sends those parameters. Entra is only a sign-in option on the TaskDesk page; TaskDesk does not accept Entra tokens directly.
+
+### Remote troubleshooting
+
+| What you see | Cause | Fix |
+| --- | --- | --- |
+| 404 on `/api/mcp` or the metadata | Remote MCP or `feature.mcp` is off, or you used the portal host | Turn both on in God Mode and use the agent host |
+| The browser says the client is unknown or the redirect is wrong | The client is not pre-registered, or its redirect address differs | Ask an administrator to register it via `POST /api/instance/mcp/oauth-clients` with the exact redirect address |
+| The client asks you to sign in again | The grant ended: refresh unused for 7 days, 30 days passed, or a security event revoked it | Connect again. See Connected apps in Developer settings |
+| Write tools are missing | You approved read only, or your role has no write access | Connect again and opt in to write, or check your role |
+| The Origin is refused | A browser-based client runs from an address that is not allowed | An administrator adds its `https` origin (no path) to "Allowed browser origins" under "Remote MCP connectors" in God Mode, MCP usage |
+
 ## What the assistant can do
 
-The server registers 40 tools. One of them, `list_work_item_activity`, is an older name kept for `get_work_item_activity`, so there are 39 different tools. Every tool is one documented API route, so each runs under that route's own permission check.
+The server registers 41 tools. One of them, `list_work_item_activity`, is an older name kept for `get_work_item_activity`, so there are 40 different tools. Every tool is one documented API route, so each runs under that route's own permission check.
 
 Every write tool needs an `idempotencyKey`. The assistant chooses it. If a call is retried with the same key, TaskDesk returns the first result instead of doing the change twice.
 
-### Read tools (18)
+### Read tools (19)
 
-These work with a read-only key.
+These work with a read-only stdio key (`list_time_activities` needs `time_entry:create`, so it is treated as a write tool under remote OAuth consent; `get_import_link` needs `instance:admin` and is not offered remotely).
 
 | Tool | Does |
 | --- | --- |
 | `whoami` | Shows who the key acts as and the credential type |
+| `list_workspaces` | Lists the workspaces you can reach |
 | `list_projects` | Lists the projects you can reach in a workspace |
 | `get_project` | Shows one project |
 | `search_work_items` | Searches work items |
@@ -323,7 +387,7 @@ Use a UAT workspace, not production data. Run these in order in your client.
 
 1. Connection. In Claude Code run `/mcp` and see `taskdesk` connected. In the other clients, check that the TaskDesk tools are listed.
 2. Identity. Ask the assistant to call `whoami`. It should return your own identity and the credential type for an API key.
-3. Read. Ask it to call `list_projects` for your workspace id, then `search_work_items` in one project, then `get_work_item` for one result. Confirm the data matches what you see in the app. Ticket text comes back inside `untrusted_content`.
+3. Read. Ask it to call `list_workspaces`, then `list_projects` for one workspace id, then `search_work_items` in one project, then `get_work_item` for one result. Confirm the data matches what you see in the app. Ticket text comes back inside `untrusted_content`.
 4. Refused call. With a read-only key, ask it to call `create_work_item`. It must be refused with a message that the key may be read-only. Nothing is created. This proves the default is safe.
 5. Create. Make a second key with "Allow changes" on and "Work item: create" ticked, and use it in the client. Ask the assistant to create a work item titled `MCP test` in a test project. Open the project in the app and see the new item.
 6. Retry. Ask the assistant to repeat the same create with the same `idempotencyKey`. Only one item should exist.
@@ -359,8 +423,9 @@ If every step behaves as described, the MCP setup passes UAT.
 ## Not built
 
 - The npm package is not published, so there is no `npx` install yet.
-- There is no remote or HTTP MCP endpoint and no OAuth sign-in. Only stdio with an API key works.
-- No MCP tool lists workspaces, lists "my work" or creates submissions. Routes that would back them either do not exist or refuse API keys.
+- Remotely, the 6 local import-bundle tools (local file access) and the 3 `instance:admin` tools (`bulk_create_work_items`, `create_import_link`, `get_import_link`, since OAuth grants hold workspace capabilities only) are unavailable, and no client has passed acceptance yet.
+- Dynamic client registration, a God Mode UI form for registering OAuth clients, and direct Entra token sign-in are not built. Administrators register clients with `POST /api/instance/mcp/oauth-clients` using a browser session.
+- No MCP tool lists "my work" or creates submissions. Routes that would back them either do not exist or refuse API keys.
 - Workspace service keys cannot be used for MCP.
 - The installer has no Claude Code or Codex target.
 

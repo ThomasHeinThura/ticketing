@@ -14,7 +14,7 @@ export function createMcpServer(): McpServer {
   const baseUrl = normalizeBaseUrl(
     process.env.TASKDESK_API_URL || "http://localhost:1337",
   );
-  const clientId = process.env.KANEO_MCP_CLIENT_ID || "taskdesk-mcp";
+  const clientId = "taskdesk-mcp";
   const apiKey = process.env.TASKDESK_API_KEY || undefined;
   const auth = new AuthService({ baseUrl, clientId, apiKey });
   const client = new TaskDeskClient({ baseUrl, auth });

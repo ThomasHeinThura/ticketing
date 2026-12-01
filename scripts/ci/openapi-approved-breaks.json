@@ -880,6 +880,14 @@
 		"decision": "Owner-approved 27 Nov 2026 in the coordinator session (Thomas: \"continue all and approved all\") for PR #1275, import bundle slice 1"
 	},
 	{
+		"operation": "GET /auth/device",
+		"rule": "api-path-removed-without-deprecation",
+		"fingerprint": "d0d9015c395e",
+		"pr": 1359,
+		"reason": "Stale device-authorization redirect. The deviceAuthorization plugin was removed in issue #6, the web app has no /device screen and nothing calls this route, so it only forwarded to a 404. Removed with its policy entry and matrix row.",
+		"decision": "Remote MCP plan Task 20 and design section 7 item 5, taken by the council on the owner's delegation, 29 Nov 2026."
+	},
+	{
 		"operation": "GET /instance/mcp/usage",
 		"rule": "response-property-enum-value-added",
 		"fingerprint": "b8e574908cb9",

@@ -327,30 +327,16 @@ export const platformPolicies = {
       "link; rate-limited in the anonymous class",
   },
 
-  // `GET /api/auth/get-session` (index.ts ~line 378) and `GET /api/auth/device` (index.ts
-  // ~line 691) are both explicit, OpenAPI-documented carve-outs of the same `/auth/*` mount
-  // the two wildcard entries above already delegate — registered before the wildcard purely
-  // so they get their own schema/description in the OpenAPI document, not because they run
-  // different authorization logic. Both are genuinely unauthenticated-callable by design:
-  // get-session is exactly what a caller with no session yet uses to find that out, and the
-  // OAuth device-authorization flow this lane's `auth/device` participates in is defined to
-  // work before the caller has signed in. `get-session` forwards to `auth.handler` with no
-  // extra logic; `auth/device` redirects a top-level browser navigation to the web app's
-  // device screen (no data disclosed beyond the request's own `user_code`/`ui` query
-  // parameters echoed into the redirect URL) and otherwise forwards to `auth.handler` exactly
-  // like get-session. Same delegated kind and reason as the wildcard above.
+  // `GET /api/auth/get-session` is an explicit, OpenAPI-documented carve-out of the `/auth/*`
+  // mount the two wildcard entries above already delegate, registered before the wildcard only
+  // so it gets its own schema and description. It is unauthenticated-callable by design (a
+  // caller with no session uses it to find that out) and forwards to `auth.handler` with no
+  // extra logic. Same delegated kind and reason as the wildcard above.
   "GET /api/auth/get-session": {
     delegated: "better-auth",
     reason:
       "better-auth's own session-introspection endpoint, carved out of the /auth/* wildcard " +
       "only for its OpenAPI documentation; same delegation as the wildcard entries above",
-  },
-  "GET /api/auth/device": {
-    delegated: "better-auth",
-    reason:
-      "OAuth device-authorization flow, carved out of the /auth/* wildcard only for its " +
-      "OpenAPI documentation; unauthenticated by definition (the caller has not signed in " +
-      "yet) and otherwise forwards to auth.handler exactly like the wildcard entries above",
   },
 
   // `GET /api/user/avatar/{id}` (index.ts ~line 564) — download a user's avatar image by its
