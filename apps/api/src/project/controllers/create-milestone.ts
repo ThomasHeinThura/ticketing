@@ -1,25 +1,49 @@
+import { appendAuditLog } from "../../audit/audit-writer";
 import db from "../../database";
 import { milestoneTable } from "../../database/schema";
 import { requireActiveProject } from "../require-active-project";
+import type { DocumentLinkActor } from "./document-link-audit";
 
 export type CreateMilestoneInput = {
   name: string;
   date: Date;
+  customerVisible?: boolean;
 };
 
 async function createMilestone(
   projectId: string,
   workspaceId: string,
   input: CreateMilestoneInput,
+  actor: DocumentLinkActor,
 ) {
   await requireActiveProject(projectId, workspaceId);
 
-  const [created] = await db
-    .insert(milestoneTable)
-    .values({ projectId, name: input.name, date: input.date })
-    .returning();
-
-  return created;
+  return db.transaction(async (tx) => {
+    const [created] = await tx
+      .insert(milestoneTable)
+      .values({
+        projectId,
+        name: input.name,
+        date: input.date,
+        ...(input.customerVisible !== undefined
+          ? { customerVisible: input.customerVisible }
+          : {}),
+      })
+      .returning();
+    // Visible is the default, so only a milestone created hidden changes what customers see.
+    if (created && !created.customerVisible)
+      await appendAuditLog(tx, {
+        ...actor,
+        workspaceId,
+        projectId,
+        action: "milestone.visibility_changed",
+        entityType: "milestone",
+        entityId: created.id,
+        before: null,
+        after: { customerVisible: false },
+      });
+    return created;
+  });
 }
 
 export default createMilestone;

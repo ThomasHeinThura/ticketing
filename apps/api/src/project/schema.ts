@@ -171,6 +171,8 @@ export const documentLinkParam = z.object({
 export const createMilestoneBody = z.object({
   name: nulSafeText(),
   date: projectDateTime,
+  // Whether the customer portal shows it; omitted means shown.
+  customerVisible: z.boolean().optional(),
 });
 
 export const updateMilestoneBody = z
@@ -181,6 +183,7 @@ export const updateMilestoneBody = z
     // not-yet-reached. Projects-and-engagements.md: "The current milestone is derived
     // as the first not yet reached" -- this is the one field that moves that pointer.
     reached: z.boolean().optional(),
+    customerVisible: z.boolean().optional(),
   })
   .refine((body) => Object.keys(body).length > 0, {
     message: "at least one field must be supplied",

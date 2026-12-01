@@ -1008,6 +1008,9 @@ export const milestoneTable = pgTable(
     // reached" (projects-and-engagements.md) -- computed at read time from this column,
     // never stored redundantly.
     reachedAt: timestamp("reached_at", { mode: "date" }),
+    // The customer portal shows the milestone (and counts it for go-live) only while true.
+    // Defaults to true so upgrading changes nothing; staff may hide one afterwards.
+    customerVisible: boolean("customer_visible").notNull().default(true),
     createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { mode: "date" })
       .defaultNow()
@@ -1352,7 +1355,7 @@ export const instanceSettingTable = pgTable(
     apiKeyBurstThreshold: integer("api_key_burst_threshold")
       .notNull()
       .default(300),
-    // Free-form portal tickets: how many requests one customer may submit per UTC day (0238).
+    // Free-form portal tickets: how many requests one customer may submit per UTC day (0241).
     portalSubmissionDailyCap: integer("portal_submission_daily_cap")
       .notNull()
       .default(20),
@@ -5928,7 +5931,7 @@ export const submissionTable = pgTable(
       onDelete: "restrict",
       onUpdate: "cascade",
     }),
-    // Project the customer raised the request in (free-form tickets, 0238). Null on rows from
+    // Project the customer raised the request in (free-form tickets, 0241). Null on rows from
     // before it existed and on organisation-level types: reach then derives as it always did.
     // RESTRICT: nulling it on a project purge would widen a pending request to the organisation.
     projectId: text("project_id").references(() => projectTable.id, {
@@ -7516,7 +7519,7 @@ export const requestRateLimitCounterTable = pgTable(
     primaryKey({ columns: [table.bucket, table.keyHash] }),
     check(
       "request_rate_limit_counter_bucket_check",
-      sql`${table.bucket} IN ('anonymous_scim_failure', 'scim_connection', 'anonymous_invitation', 'anonymous_csp_report', 'step_up_challenge', 'step_up_proof_failure', 'mcp_oauth_ip', 'mcp_oauth_client')`,
+      sql`${table.bucket} IN ('anonymous_scim_failure', 'scim_connection', 'anonymous_invitation', 'anonymous_csp_report', 'step_up_challenge', 'step_up_proof_failure', 'mcp_oauth_ip', 'mcp_oauth_client', 'session_write', 'mcp_transport')`,
     ),
     check(
       "request_rate_limit_counter_hash_check",

@@ -14,4 +14,8 @@ export const portalProjectPolicies = {
     portal: "customer",
     predicate: "own_organisation",
   },
+  "GET /api/portal/projects/{key}/work": {
+    portal: "customer",
+    predicate: "own_organisation",
+  },
 } as const satisfies PolicyMap;

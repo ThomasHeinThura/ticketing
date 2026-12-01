@@ -98,8 +98,11 @@ describe("POST /api/mcp/tool-reports", () => {
       "invocationId",
       "outcome",
       "recordedAt",
+      "source",
       "toolName",
     ]);
+    // A stdio client's report is always stored as low-trust `client`.
+    expect(rows[0]?.source).toBe("client");
     expect(JSON.stringify(rows)).not.toContain("arguments");
     expect(JSON.stringify(rows)).not.toContain("private prompt");
   });

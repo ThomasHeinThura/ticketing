@@ -7,7 +7,7 @@ in that checker; this table grants no additional runtime edges.
 | Workspace | Permitted workspace edges |
 | --- | --- |
 | `@taskdesk/web` | `@taskdesk/ui`, `@taskdesk/libs`, `@taskdesk/permissions`, `@taskdesk/domain` |
-| `@taskdesk/api` | `@taskdesk/domain`, `@taskdesk/permissions`, `@taskdesk/plugins-contracts`, `@taskdesk/email`, `@taskdesk/libs`, `@taskdesk/importers` |
+| `@taskdesk/api` | `@taskdesk/domain`, `@taskdesk/permissions`, `@taskdesk/plugins-contracts`, `@taskdesk/email`, `@taskdesk/libs`, `@taskdesk/importers`, `@taskdesk/mcp` |
 | `@taskdesk/domain` | (none) |
 | `@taskdesk/permissions` | (none) |
 | `@taskdesk/plugins-contracts` | (none) |

@@ -58,6 +58,8 @@ export const AUDIT_ONLY_ACTIONS = new Set<string>([
   // Documents register (0216, U-15): an entry is added or edited. Deletion is a pending action.
   "document_link.created",
   "document_link.updated",
+  // A milestone is shown to or hidden from the customer portal (decision 29 Nov 2026).
+  "milestone.visibility_changed",
   "sla_policy.created",
   "sla_policy.updated",
   "sla_policy.published",

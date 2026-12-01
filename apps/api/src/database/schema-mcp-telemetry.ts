@@ -11,7 +11,11 @@ import {
 } from "drizzle-orm/pg-core";
 import { apikeyTable } from "./schema";
 
-/** Low-trust client diagnostics, never business authority or execution evidence. */
+/**
+ * Tool-call diagnostics, never business authority or execution evidence. `source = client`
+ * rows are low-trust reports from a stdio client; `source = server` rows are observed by the
+ * remote endpoint itself and are never presented as client-reported.
+ */
 export const mcpToolInvocationTable = pgTable(
   "mcp_tool_invocation",
   {
@@ -22,6 +26,10 @@ export const mcpToolInvocationTable = pgTable(
     toolName: text("tool_name").notNull(),
     durationMs: integer("duration_ms").notNull(),
     outcome: text("outcome").notNull(),
+    // Written only by `recordMcpToolReport` (client) and `recordServerToolInvocation` (server).
+    source: text("source", { enum: ["client", "server"] })
+      .notNull()
+      .default("client"),
     recordedAt: timestamp("recorded_at", { mode: "date", withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -30,7 +38,7 @@ export const mcpToolInvocationTable = pgTable(
     primaryKey({ columns: [table.apiKeyId, table.invocationId] }),
     check(
       "mcp_tool_invocation_tool_allowed",
-      sql`${table.toolName} IN ('whoami', 'list_projects', 'get_project', 'search_work_items', 'get_work_item', 'get_work_item_activity', 'list_work_item_activity', 'list_states', 'list_time_activities', 'list_work_item_transitions', 'list_work_item_types', 'list_request_types', 'list_people', 'get_sla_status', 'list_approvals', 'list_saved_views', 'list_work_item_relations', 'get_pending_action', 'create_work_item', 'update_work_item', 'set_custom_field', 'add_label', 'transition_work_item', 'assign_work_item', 'add_comment', 'log_time', 'create_relation', 'delete_work_item', 'decide_approval', 'delete_comment', 'delete_relation')`,
+      sql`${table.toolName} IN ('whoami', 'list_workspaces', 'list_projects', 'get_project', 'search_work_items', 'get_work_item', 'get_work_item_activity', 'list_work_item_activity', 'list_states', 'list_time_activities', 'list_work_item_transitions', 'list_work_item_types', 'list_request_types', 'list_people', 'get_sla_status', 'list_approvals', 'list_saved_views', 'list_work_item_relations', 'get_pending_action', 'get_import_link', 'create_work_item', 'bulk_create_work_items', 'create_import_link', 'validate_import_bundle', 'import_bundle_start', 'import_bundle_mapping', 'import_bundle_dry_run', 'import_bundle_apply', 'import_bundle_status', 'update_work_item', 'set_custom_field', 'add_label', 'transition_work_item', 'assign_work_item', 'add_comment', 'log_time', 'create_relation', 'delete_work_item', 'decide_approval', 'delete_comment', 'delete_relation')`,
     ),
     check(
       "mcp_tool_invocation_duration_bounded",

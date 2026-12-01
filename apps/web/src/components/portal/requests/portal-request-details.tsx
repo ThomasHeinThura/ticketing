@@ -1,15 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useLocation } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import {
   Alert,
   AlertDescription,
-  Badge,
   Button,
-  Card,
-  CardDescription,
-  CardHeader,
-  CardPanel,
-  CardTitle,
   Empty,
   EmptyDescription,
   EmptyHeader,
@@ -18,7 +12,6 @@ import {
   useDelayedPending,
 } from "@taskdesk/ui";
 import { ArrowLeft, Download } from "lucide-react";
-import { useEffect } from "react";
 import {
   PortalCaseSeverity,
   PortalCaseStatus,
@@ -33,6 +26,10 @@ import {
   type PortalReplyFileFailure,
   PortalReplyForm,
 } from "@/components/portal/requests/portal-reply-form";
+import {
+  type RailFact,
+  RequestConversation,
+} from "@/components/portal/requests/request-conversation";
 import {
   getPortalRequest,
   getPortalRequestFiles,
@@ -77,7 +74,6 @@ export function PortalRequestDetails({
   const { t, i18n } = usePortalTranslation("portal");
   const locale = i18n?.resolvedLanguage || i18n?.language || undefined;
   const queryClient = useQueryClient();
-  const location = useLocation();
   const queryKey = ["portal", portalUserId, "request", requestRef] as const;
   const page = useQuery({
     queryKey,
@@ -101,18 +97,6 @@ export function PortalRequestDetails({
   });
   const notFound = page.error instanceof HttpError && page.error.status === 404;
 
-  // A notification link can carry `#comment-<id>`: bring that message into view.
-  useEffect(() => {
-    const raw = location.hash || window.location.hash;
-    const hash = raw.startsWith("#") ? raw : `#${raw}`;
-    const match = /^#comment-([A-Za-z0-9_-]{1,128})$/u.exec(hash);
-    if (!match || !request?.messages.some((message) => message.id === match[1]))
-      return;
-    const target = document.getElementById(`comment-${match[1]}`);
-    target?.scrollIntoView?.({ block: "center" });
-    target?.focus({ preventScroll: true });
-  }, [location.hash, request?.messages]);
-
   const refresh = () =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey }),
@@ -122,7 +106,7 @@ export function PortalRequestDetails({
     ]);
 
   return (
-    <PageContainer scroll={false} gutter="responsive" width="4xl">
+    <PageContainer scroll={false} gutter="responsive" width="5xl">
       <PortalPageTitle
         title={
           notFound
@@ -176,204 +160,127 @@ export function PortalRequestDetails({
           <Skeleton className="h-24 w-full" />
         </div>
       ) : (
-        <>
-          <header className="flex flex-col gap-2 border-b border-border pb-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="break-words font-semibold text-2xl">
-                {request.title || request.requestTypeName}
-              </h1>
-              <Badge variant="outline" className="font-mono">
-                {request.ref}
-              </Badge>
-            </div>
-            <p className="text-muted-foreground text-sm">
-              {request.requestTypeName}
-            </p>
-          </header>
-          {request.canReply ? null : (
-            <Alert variant="info">
-              <AlertDescription>{t("request.readOnly")}</AlertDescription>
-            </Alert>
-          )}
-          <RequestFacts request={request} locale={locale} />
-          <Conversation request={request} locale={locale} />
-          {request.canViewAttachments ? (
-            <Files
-              requestRef={request.ref}
-              files={files.data}
-              loading={files.isLoading}
-              failed={files.isError}
-              onRetry={() => void files.refetch()}
-              locale={locale}
-            />
-          ) : null}
-          {request.canReply ? (
+        <RequestConversation
+          header={{
+            title: request.title || request.requestTypeName,
+            ref: request.ref,
+            subtitle: request.requestTypeName,
+          }}
+          notices={
+            request.canReply ? null : (
+              <Alert variant="info">
+                <AlertDescription>{t("request.readOnly")}</AlertDescription>
+              </Alert>
+            )
+          }
+          description={
+            request.description ? (
+              <p className="whitespace-pre-wrap break-words text-sm">
+                {request.description}
+              </p>
+            ) : null
+          }
+          thread={request.messages.map((message) => {
+            const author = messageAuthor(message);
+            return {
+              id: message.id,
+              author: "name" in author ? author.name : t(author.key),
+              createdAt: message.createdAt,
+              body: message.body,
+            };
+          })}
+          files={
+            request.canViewAttachments ? (
+              <Files
+                requestRef={request.ref}
+                files={files.data}
+                loading={files.isLoading}
+                failed={files.isError}
+                onRetry={() => void files.refetch()}
+                locale={locale}
+              />
+            ) : null
+          }
+          canReply={request.canReply}
+          composer={
             <PortalReplyForm
               canUpload={request.canUpload}
               send={(input) => sendRequestReply(request.ref, input)}
               onSent={refresh}
             />
-          ) : null}
-        </>
+          }
+          rail={requestRail(request, locale, t)}
+          locale={locale}
+        />
       )}
     </PageContainer>
   );
 }
 
-function RequestFacts({
-  request,
-  locale,
-}: {
-  request: PortalRequestDetail;
-  locale: string | undefined;
-}) {
-  const { t } = usePortalTranslation("portal");
-  return (
-    <Card aria-label={t("request.details")}>
-      <CardHeader>
-        <CardTitle render={(props) => <h2 {...props} />}>
-          {t("request.details")}
-        </CardTitle>
-      </CardHeader>
-      <CardPanel>
-        <div className="flex flex-col gap-4">
-          <dl className="grid gap-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-1">
-              <dt>
-                <CardDescription>
-                  {t("cases.columns.requester")}
-                </CardDescription>
-              </dt>
-              <dd className="text-sm">
-                {request.createdBy.isYou
-                  ? t("request.author.you")
-                  : (request.createdBy.name ??
-                    (request.raisedBySupport
-                      ? t("cases.supportTeam")
-                      : t("request.author.colleague")))}
-              </dd>
-            </div>
-            {request.raisedBySupport ? (
-              <div className="flex flex-col gap-1">
-                <dt>
-                  <CardDescription>{t("cases.raisedBy")}</CardDescription>
-                </dt>
-                <dd className="text-sm">{t("cases.supportTeam")}</dd>
-              </div>
-            ) : null}
-            <div className="flex flex-col gap-1">
-              <dt>
-                <CardDescription>{t("cases.columns.status")}</CardDescription>
-              </dt>
-              <dd className="flex flex-col items-start gap-1.5">
-                <PortalCaseStatus status={request.customerStatus} />
-                <PortalSlaStatus sla={request.sla} />
-              </dd>
-            </div>
-            <div className="flex flex-col gap-1">
-              <dt>
-                <CardDescription>{t("cases.columns.severity")}</CardDescription>
-              </dt>
-              <dd>
-                <PortalCaseSeverity priority={request.priority} />
-              </dd>
-            </div>
-            {request.project ? (
-              <div className="flex flex-col gap-1">
-                <dt>
-                  <CardDescription>
-                    {t("cases.columns.project")}
-                  </CardDescription>
-                </dt>
-                <dd className="break-words text-sm">{request.project.name}</dd>
-              </div>
-            ) : null}
-            <div className="flex flex-col gap-1">
-              <dt>
-                <CardDescription>{t("cases.columns.updated")}</CardDescription>
-              </dt>
-              <dd className="text-sm tabular-nums">
-                <time dateTime={request.updatedAt}>
-                  {formatPortalDateTime(request.updatedAt, locale)}
-                </time>
-              </dd>
-            </div>
-            {request.customFields.map((field) => (
-              <div className="flex flex-col gap-1" key={field.key}>
-                <dt>
-                  <CardDescription>{field.label}</CardDescription>
-                </dt>
-                <dd className="break-words text-sm">
-                  {fieldValue(field.value, t)}
-                </dd>
-              </div>
-            ))}
-          </dl>
-          {request.description ? (
-            <p className="whitespace-pre-wrap break-words text-sm">
-              {request.description}
-            </p>
-          ) : null}
-        </div>
-      </CardPanel>
-    </Card>
-  );
-}
-
-function Conversation({
-  request,
-  locale,
-}: {
-  request: PortalRequestDetail;
-  locale: string | undefined;
-}) {
-  const { t } = usePortalTranslation("portal");
-  return (
-    <section className="flex flex-col gap-3" aria-labelledby="request-thread">
-      <h2 id="request-thread" className="font-medium">
-        {t("intake.conversation")}
-      </h2>
-      {request.messages.length === 0 ? (
-        <Empty>
-          <EmptyHeader>
-            <EmptyDescription>
-              {t("request.conversationEmpty")}
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      ) : (
-        <ol className="flex flex-col gap-3">
-          {request.messages.map((message) => {
-            const author = messageAuthor(message);
-            return (
-              <li
-                key={message.id}
-                id={`comment-${message.id}`}
-                tabIndex={-1}
-                className="scroll-m-4 rounded-md focus-visible:outline-2 focus-visible:outline-ring"
-              >
-                <Card>
-                  <CardHeader>
-                    <CardDescription>
-                      {"name" in author ? author.name : t(author.key)} ·{" "}
-                      <time dateTime={message.createdAt}>
-                        {formatPortalDateTime(message.createdAt, locale)}
-                      </time>
-                    </CardDescription>
-                  </CardHeader>
-                  <CardPanel>
-                    <p className="whitespace-pre-wrap break-words">
-                      {message.body}
-                    </p>
-                  </CardPanel>
-                </Card>
-              </li>
-            );
-          })}
-        </ol>
-      )}
-    </section>
-  );
+function requestRail(
+  request: PortalRequestDetail,
+  locale: string | undefined,
+  t: ReturnType<typeof usePortalTranslation>["t"],
+): RailFact[] {
+  return [
+    {
+      key: "requester",
+      label: t("cases.columns.requester"),
+      value: request.createdBy.isYou
+        ? t("request.author.you")
+        : (request.createdBy.name ??
+          (request.raisedBySupport
+            ? t("cases.supportTeam")
+            : t("request.author.colleague"))),
+    },
+    ...(request.raisedBySupport
+      ? [
+          {
+            key: "raisedBy",
+            label: t("cases.raisedBy"),
+            value: t("cases.supportTeam"),
+          },
+        ]
+      : []),
+    {
+      key: "status",
+      label: t("cases.columns.status"),
+      value: (
+        <span className="flex flex-col items-start gap-1.5">
+          <PortalCaseStatus status={request.customerStatus} />
+          <PortalSlaStatus sla={request.sla} />
+        </span>
+      ),
+    },
+    {
+      key: "priority",
+      label: t("cases.columns.severity"),
+      value: <PortalCaseSeverity priority={request.priority} />,
+    },
+    ...(request.project
+      ? [
+          {
+            key: "project",
+            label: t("cases.columns.project"),
+            value: request.project.name,
+          },
+        ]
+      : []),
+    {
+      key: "updated",
+      label: t("cases.columns.updated"),
+      value: (
+        <time className="tabular-nums" dateTime={request.updatedAt}>
+          {formatPortalDateTime(request.updatedAt, locale)}
+        </time>
+      ),
+    },
+    ...request.customFields.map((field) => ({
+      key: `field-${field.key}`,
+      label: field.label,
+      value: fieldValue(field.value, t),
+    })),
+  ];
 }
 
 function Files({

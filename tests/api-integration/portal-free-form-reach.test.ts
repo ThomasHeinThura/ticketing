@@ -180,7 +180,7 @@ describe("free-form submission reach", () => {
     ]);
     const ref = await submitGeneral(s, s.customer, project.slug);
     const row = await submissionRow(ref);
-    // A pre-0238 pending submission: no stored project, a project-bound request type.
+    // A pre-0241 pending submission: no stored project, a project-bound request type.
     await db
       .update(schema.submissionTable)
       .set({ projectId: null })

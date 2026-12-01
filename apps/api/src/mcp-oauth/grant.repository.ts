@@ -239,6 +239,19 @@ export async function listActiveGrantIdsForClient(
   return rows.map((row) => row.id);
 }
 
+/** The grant a hidden OAuth key belongs to, or null for any other key. */
+export async function findGrantIdByApiKey(
+  executor: Executor,
+  apiKeyId: string,
+): Promise<string | null> {
+  const [row] = await executor
+    .select({ id: oauthGrantTable.id })
+    .from(oauthGrantTable)
+    .where(eq(oauthGrantTable.apiKeyId, apiKeyId))
+    .limit(1);
+  return row?.id ?? null;
+}
+
 export async function findGrant(
   executor: Executor,
   grantId: string,

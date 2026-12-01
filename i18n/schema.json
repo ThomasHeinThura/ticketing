@@ -655,6 +655,12 @@
 								"organisationLinkHint": {
 									"type": "string"
 								},
+								"organisationCreateHint": {
+									"type": "string"
+								},
+								"organisationManageLink": {
+									"type": "string"
+								},
 								"organisationNone": {
 									"type": "string"
 								},
@@ -742,6 +748,8 @@
 								"organisationRetry",
 								"organisationEmpty",
 								"organisationLinkHint",
+								"organisationCreateHint",
+								"organisationManageLink",
 								"organisationNone",
 								"organisationHint",
 								"kindLabel",
@@ -19217,9 +19225,18 @@
 										},
 										"planned": {
 											"type": "string"
+										},
+										"timeline": {
+											"type": "string"
 										}
 									},
-									"required": ["title", "none", "reached", "planned"]
+									"required": [
+										"title",
+										"none",
+										"reached",
+										"planned",
+										"timeline"
+									]
 								},
 								"prerequisites": {
 									"type": "object",
@@ -19368,6 +19385,69 @@
 										}
 									},
 									"required": ["description", "outstanding"]
+								},
+								"work": {
+									"type": "object",
+									"additionalProperties": false,
+									"properties": {
+										"title": {
+											"type": "string"
+										},
+										"description": {
+											"type": "string"
+										},
+										"emptyTitle": {
+											"type": "string"
+										},
+										"emptyDescription": {
+											"type": "string"
+										},
+										"loadFailed": {
+											"type": "string"
+										},
+										"showMore": {
+											"type": "string"
+										},
+										"view": {
+											"type": "object",
+											"additionalProperties": false,
+											"properties": {
+												"label": {
+													"type": "string"
+												},
+												"list": {
+													"type": "string"
+												},
+												"board": {
+													"type": "string"
+												}
+											},
+											"required": ["label", "list", "board"]
+										},
+										"board": {
+											"type": "object",
+											"additionalProperties": false,
+											"properties": {
+												"due": {
+													"type": "string"
+												},
+												"empty": {
+													"type": "string"
+												}
+											},
+											"required": ["due", "empty"]
+										}
+									},
+									"required": [
+										"title",
+										"description",
+										"emptyTitle",
+										"emptyDescription",
+										"loadFailed",
+										"showMore",
+										"view",
+										"board"
+									]
 								}
 							},
 							"required": [
@@ -19385,7 +19465,8 @@
 								"figures",
 								"tabs",
 								"overview",
-								"requests"
+								"requests",
+								"work"
 							]
 						},
 						"dashboard": {
@@ -37665,6 +37746,15 @@
 								}
 							},
 							"required": ["reached", "current", "overdue", "upcoming"]
+						},
+						"customerVisible": {
+							"type": "string"
+						},
+						"customerVisibleHint": {
+							"type": "string"
+						},
+						"hiddenFromCustomer": {
+							"type": "string"
 						}
 					},
 					"required": [
@@ -37680,7 +37770,10 @@
 						"loadFailed",
 						"markReached",
 						"markNotReached",
-						"state"
+						"state",
+						"customerVisible",
+						"customerVisibleHint",
+						"hiddenFromCustomer"
 					]
 				},
 				"facts": {
@@ -38922,6 +39015,167 @@
 				"resultCard",
 				"toasts",
 				"accept"
+			]
+		},
+		"customerOrganisations": {
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"title": {
+					"type": "string"
+				},
+				"description": {
+					"type": "string"
+				},
+				"create": {
+					"type": "string"
+				},
+				"createDisabled": {
+					"type": "string"
+				},
+				"loading": {
+					"type": "string"
+				},
+				"loadErrorTitle": {
+					"type": "string"
+				},
+				"loadErrorDescription": {
+					"type": "string"
+				},
+				"emptyTitle": {
+					"type": "string"
+				},
+				"emptyCreate": {
+					"type": "string"
+				},
+				"emptyAskAdmin": {
+					"type": "string"
+				},
+				"manageLink": {
+					"type": "string"
+				},
+				"columns": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"name": {
+							"type": "string"
+						},
+						"status": {
+							"type": "string"
+						},
+						"projects": {
+							"type": "string"
+						},
+						"customers": {
+							"type": "string"
+						},
+						"actions": {
+							"type": "string"
+						}
+					},
+					"required": ["name", "status", "projects", "customers", "actions"]
+				},
+				"status": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"active": {
+							"type": "string"
+						},
+						"suspended": {
+							"type": "string"
+						}
+					},
+					"required": ["active", "suspended"]
+				},
+				"actions": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"edit": {
+							"type": "string"
+						},
+						"suspend": {
+							"type": "string"
+						},
+						"unsuspend": {
+							"type": "string"
+						},
+						"invite": {
+							"type": "string"
+						},
+						"openProjects": {
+							"type": "string"
+						}
+					},
+					"required": ["edit", "suspend", "unsuspend", "invite", "openProjects"]
+				},
+				"managedByAdmin": {
+					"type": "string"
+				},
+				"ssoManaged": {
+					"type": "string"
+				},
+				"waitingForAdmin": {
+					"type": "string"
+				},
+				"deleteNote": {
+					"type": "string"
+				},
+				"errors": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"keyUnavailable": {
+							"type": "string"
+						},
+						"createDisabled": {
+							"type": "string"
+						},
+						"capReached": {
+							"type": "string"
+						},
+						"rateLimited": {
+							"type": "string"
+						},
+						"adminManaged": {
+							"type": "string"
+						},
+						"statusFailed": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"keyUnavailable",
+						"createDisabled",
+						"capReached",
+						"rateLimited",
+						"adminManaged",
+						"statusFailed"
+					]
+				}
+			},
+			"required": [
+				"title",
+				"description",
+				"create",
+				"createDisabled",
+				"loading",
+				"loadErrorTitle",
+				"loadErrorDescription",
+				"emptyTitle",
+				"emptyCreate",
+				"emptyAskAdmin",
+				"manageLink",
+				"columns",
+				"status",
+				"actions",
+				"managedByAdmin",
+				"ssoManaged",
+				"waitingForAdmin",
+				"deleteNote",
+				"errors"
 			]
 		},
 		"reports": {
@@ -42237,7 +42491,13 @@
 				"toolsTitle": {
 					"type": "string"
 				},
+				"clientToolsTitle": {
+					"type": "string"
+				},
 				"toolsEmpty": {
+					"type": "string"
+				},
+				"serverToolsTitle": {
 					"type": "string"
 				},
 				"empty": {
@@ -42337,7 +42597,9 @@
 				"metricsLimitTitle",
 				"metricsLimitDescription",
 				"toolsTitle",
+				"clientToolsTitle",
 				"toolsEmpty",
+				"serverToolsTitle",
 				"empty",
 				"unnamedKey",
 				"enabled",
@@ -42782,6 +43044,9 @@
 				"selectOrganisation": {
 					"type": "string"
 				},
+				"createdByWorkspace": {
+					"type": "string"
+				},
 				"catalogueDescription": {
 					"type": "string"
 				},
@@ -43130,6 +43395,7 @@
 				"empty",
 				"organisations",
 				"selectOrganisation",
+				"createdByWorkspace",
 				"catalogueDescription",
 				"identity",
 				"conflictTitle",
@@ -46238,6 +46504,7 @@
 		"pages",
 		"projectOverview",
 		"customerInvitations",
+		"customerOrganisations",
 		"reports",
 		"godModeDeliveries",
 		"godModeJobs",

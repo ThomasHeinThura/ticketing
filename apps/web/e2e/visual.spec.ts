@@ -487,6 +487,7 @@ const visualOwnerCapabilities = {
   archiveProjects: true,
   manageRoles: true,
   manageWebhooks: true,
+  manageOrganisations: true,
   manageApiKeys: true,
   manageCustomFields: true,
   manageLabels: true,
@@ -3524,6 +3525,55 @@ const vRepTimeActivities = {
   ],
 };
 
+// Workspace settings > Customer organisations: the management read, one row per state.
+const vOrgManage = {
+  createEnabled: true,
+  organisations: [
+    {
+      id: "visual-org-acme",
+      name: "Acme Logistics",
+      key: "acme",
+      status: "active",
+      defaultCustomerVisibility: "organisation",
+      profileEtag: '"acme-1"',
+      portalAccess: false,
+      createdByWorkspace: true,
+      editable: true,
+      identityManaged: false,
+      projectCount: 2,
+      customerCount: 0,
+    },
+    {
+      id: "visual-org-brightwater",
+      name: "Brightwater Health",
+      key: "bwh",
+      status: "suspended",
+      defaultCustomerVisibility: "private",
+      profileEtag: '"bwh-1"',
+      portalAccess: true,
+      createdByWorkspace: true,
+      editable: true,
+      identityManaged: false,
+      projectCount: 1,
+      customerCount: 4,
+    },
+    {
+      id: "visual-org-contoso",
+      name: "Contoso Retail",
+      key: "contoso",
+      status: "active",
+      defaultCustomerVisibility: "organisation",
+      profileEtag: '"contoso-1"',
+      portalAccess: true,
+      createdByWorkspace: false,
+      editable: false,
+      identityManaged: true,
+      projectCount: 3,
+      customerCount: 12,
+    },
+  ],
+};
+
 // seta fixtures
 const vSetACustomerOrganisations = {
   organisations: [
@@ -5520,6 +5570,7 @@ const vGmBMcpUsage = {
           lastReportedAt: "2026-10-20T09:04:00.000Z",
         },
       ],
+      serverObservedTools: [],
     },
     {
       id: "visual-mcp-key-triage",
@@ -5531,6 +5582,7 @@ const vGmBMcpUsage = {
       lastRecordedAt: "2026-10-03T07:41:00.000Z",
       autoDisabledAt: "2026-10-03T07:45:00.000Z",
       clientReportedTools: [],
+      serverObservedTools: [],
     },
   ],
 };
@@ -6057,6 +6109,9 @@ async function installAuthenticatedFixture(page: Page) {
       body = vPorProjects;
     } else if (path === "/api/portal/projects/VIS") {
       body = vPorProjectDetail;
+    } else if (path === "/api/portal/projects/VIS/work") {
+      // No work to show, so the Work tab stays hidden and the baseline does not move.
+      body = { view: "list", items: [], nextCursor: null };
     } else if (path === "/api/announcements") {
       body = vExAnnouncements;
     } else if (path === "/api/portal/announcements") {
@@ -6191,6 +6246,10 @@ async function installAuthenticatedFixture(page: Page) {
       path === "/api/workspace/visual-workspace/customer-organisations"
     ) {
       body = vSetACustomerOrganisations;
+    } else if (
+      path === "/api/workspace/visual-workspace/customer-organisations/manage"
+    ) {
+      body = vOrgManage;
     } else if (path === "/api/teams") {
       body = vSetATeams;
     } else if (path === "/api/teams/visual-team") {
@@ -9028,6 +9087,29 @@ test("customer invitations screen @visual", async ({ page }) => {
   });
 });
 
+test("customer organisations screen @visual", async ({ page }) => {
+  await installAuthenticatedFixture(page);
+  await page.goto("/dashboard/settings/workspace/customer-organisations");
+  await expect(
+    page.getByRole("heading", { name: "Customer organisations", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("Acme Logistics", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Waiting for an admin to enable the portal", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(page).toHaveScreenshot("customer-organisations.png", {
+    animations: "disabled",
+    caret: "hide",
+    fullPage: true,
+    scale: "css",
+    maxDiffPixels: 0,
+    threshold: 0,
+    includeAA: true,
+  });
+});
+
 test("workspace teams list screen @visual", async ({ page }) => {
   await installAuthenticatedFixture(page);
   await page.goto("/dashboard/settings/workspace/teams");
@@ -9611,7 +9693,7 @@ test("god mode mcp usage screen @visual", async ({ page }) => {
   ).toBeVisible();
   await expect(
     page.getByRole("heading", {
-      name: "Client-reported tool statistics",
+      name: "Tool statistics",
       exact: true,
     }),
   ).toBeVisible();

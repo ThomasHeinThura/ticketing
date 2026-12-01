@@ -27,7 +27,7 @@ function fixture() {
     `#!/usr/bin/env bash
 set -euo pipefail
 printf '%s\\n' "$*" >> "$RECOVERY_TEST_LOG"
-if [ "$1" = compose ]; then printf '%s\\n' "\${TASKDESK_DRILL_DATA_MOUNT:-unset}" >> "$RECOVERY_TEST_LOG.mounts"; fi
+if [ "$1" = compose ]; then printf '%s\\n' "\${TASKDESK_DRILL_DATA_MOUNT:-unset}" >> "$RECOVERY_TEST_LOG.mounts"; printf '%s|%s\\n' "\${TASKDESK_IMAGE_TAG:-unset}" "$*" >> "$RECOVERY_TEST_LOG.images"; fi
 DB_ID="${"d".repeat(64)}"
 if [ "$1" = compose ] && [ "$4" = -p ]; then printf '%s' "$5" > "$RECOVERY_TEST_LOG.project"; fi
 PROJECT="$(cat "$RECOVERY_TEST_LOG.project" 2>/dev/null || printf taskdesk)"
@@ -357,6 +357,73 @@ test("restore.sh restores into staging DB first and leaves live DB intact when p
       failed.calls,
       /DROP DATABASE IF EXISTS "taskdesk_restore_staging_/,
     );
+  } finally {
+    f.close();
+  }
+});
+
+const ROLLBACK_DIGEST = `sha256:${"d".repeat(64)}`;
+const imageArgs = ["--image-tag", "v1.2.2", "--image-digest", ROLLBACK_DIGEST];
+const imageCalls = (f) =>
+  readFileSync(join(f.dir, "docker.log.images"), "utf8").trim().split("\n");
+
+test("restore.sh keeps the .env image until the database is replaced, then starts the requested one (#1320)", () => {
+  const f = fixture();
+  try {
+    const failed = f.run(
+      "restore.sh",
+      ["--backup", f.backup, "--confirm", "--mode", "local", ...imageArgs],
+      { RECOVERY_TEST_PG_RESTORE_FAIL: "1" },
+    );
+    assert.notEqual(failed.status, 0);
+    const restarts = imageCalls(f).filter((l) =>
+      l.includes("up -d --wait taskdesk"),
+    );
+    assert.ok(restarts.length > 0);
+    for (const line of restarts) assert.match(line, /^unset\|/);
+
+    const ok = fixture();
+    try {
+      const done = ok.run("restore.sh", [
+        "--backup",
+        ok.backup,
+        "--confirm",
+        "--mode",
+        "local",
+        ...imageArgs,
+      ]);
+      assert.equal(done.status, 0, done.stderr);
+      const lines = imageCalls(ok);
+      const staged = lines.filter((l) =>
+        /createdb|pg_restore|RENAME TO/.test(l),
+      );
+      for (const line of staged) assert.match(line, /^unset\|/);
+      for (const marker of ["run --rm migrate", "up -d --wait taskdesk"]) {
+        const line = lines.find((l) => l.includes(marker));
+        assert.match(line, /^v1\.2\.2\|/);
+      }
+    } finally {
+      ok.close();
+    }
+  } finally {
+    f.close();
+  }
+});
+
+test("restore.sh needs --image-tag and --image-digest together and validates them", () => {
+  const f = fixture();
+  try {
+    const base = ["--backup", f.backup, "--confirm", "--mode", "local"];
+    for (const extra of [
+      ["--image-tag", "v1.2.2"],
+      ["--image-digest", ROLLBACK_DIGEST],
+      ["--image-tag", "bad tag", "--image-digest", ROLLBACK_DIGEST],
+      ["--image-tag", "v1", "--image-digest", "sha256:abc"],
+    ]) {
+      const r = f.run("restore.sh", [...base, ...extra]);
+      assert.notEqual(r.status, 0, extra.join(" "));
+      assert.equal(r.calls, "");
+    }
   } finally {
     f.close();
   }

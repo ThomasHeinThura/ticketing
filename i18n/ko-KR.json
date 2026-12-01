@@ -164,7 +164,9 @@
 				"managedServiceIncomplete": "A managed service needs a support level and a service calendar.",
 				"supportLevelLabel": "Support level",
 				"supportLevelOption": "{{level}} support",
-				"supportLevelPlaceholder": "Choose a level"
+				"supportLevelPlaceholder": "Choose a level",
+				"organisationCreateHint": "No active customer organisations yet. You can create one in workspace settings.",
+				"organisationManageLink": "Manage customer organisations"
 			},
 			"createWorkspace": {
 				"breadcrumbTaskDesk": "TASKDESK",
@@ -4662,7 +4664,8 @@
 					"none": "No milestones yet.",
 					"planned": "Planned",
 					"reached": "Reached",
-					"title": "Milestones"
+					"title": "Milestones",
+					"timeline": "타임라인"
 				},
 				"notFound": {
 					"description": "This project does not exist or is not shared with your organisation.",
@@ -4712,6 +4715,23 @@
 					"overview": "개요",
 					"requests": "요청",
 					"work": "작업"
+				},
+				"work": {
+					"title": "작업",
+					"description": "이 프로젝트에서 팀이 진행 중인 작업입니다.",
+					"emptyTitle": "아직 표시할 작업이 없습니다",
+					"emptyDescription": "팀이 공유한 항목과 내가 만든 요청이 여기에 표시됩니다.",
+					"loadFailed": "작업을 불러오지 못했습니다. 다시 시도하세요.",
+					"showMore": "더 보기",
+					"view": {
+						"label": "작업 보기",
+						"list": "목록",
+						"board": "보드"
+					},
+					"board": {
+						"due": "마감 {{date}}",
+						"empty": "여기에는 아무것도 없습니다"
+					}
 				}
 			},
 			"empty": {
@@ -9865,24 +9885,26 @@
 		"forbiddenTitle": "Instance administrators only",
 		"loadErrorDescription": "Try again later. Internal request details are withheld from this view.",
 		"loadErrorTitle": "MCP usage could not be loaded",
-		"metricsLimitDescription": "API request attempts are recorded by the server. Tool counts, errors and durations are reported by clients and may be incomplete or inaccurate. They never control permissions, billing or automatic key disabling.",
+		"metricsLimitDescription": "클라이언트가 보고한 도구 수는 불완전하거나 부정확할 수 있으며, 권한, 청구, 키 자동 비활성화를 제어하지 않습니다. 아래 표는 원격 연결에 대해 서버가 직접 관찰한 내용을 보여 줍니다.",
 		"metricsLimitTitle": "Two different sources",
 		"notAutoDisabled": "Not auto-disabled",
 		"notRecorded": "None recorded in this period",
 		"period": "Recorded request window: {{start}} – {{end}}",
 		"title": "MCP usage",
 		"toolColumns": {
-			"calls": "Reported calls",
-			"errorRate": "Reported error rate",
-			"errors": "Reported errors",
-			"lastReported": "Last report",
+			"calls": "Calls",
+			"errorRate": "Error rate",
+			"errors": "Errors",
+			"lastReported": "Last recorded",
 			"maxDuration": "Maximum duration (ms)",
 			"meanDuration": "Mean duration (ms)",
 			"tool": "Tool"
 		},
-		"toolsEmpty": "No tool reports in this period.",
-		"toolsTitle": "Client-reported tool statistics",
-		"unnamedKey": "Unnamed MCP key"
+		"toolsEmpty": "No client tool reports in this period.",
+		"toolsTitle": "Tool statistics",
+		"clientToolsTitle": "Reported by clients",
+		"unnamedKey": "Unnamed MCP key",
+		"serverToolsTitle": "Observed by the server (remote connections)"
 	},
 	"godModeOrganisations": {
 		"autoAccept": "Accepts requests automatically",
@@ -10000,7 +10022,8 @@
 		"purgeRequestFailed": "The hard-purge request could not be created. Reload and try again.",
 		"purgeConflict": "This organisation is not currently eligible for purge. Review its legal hold and dependencies, then reload.",
 		"unknownDate": "unknown",
-		"restoreOperationUnavailable": "The deletion record is unavailable. Reload the directory."
+		"restoreOperationUnavailable": "The deletion record is unavailable. Reload the directory.",
+		"createdByWorkspace": "Created by workspace: {{name}}"
 	},
 	"godModePlugins": {
 		"checkedAt": "Updated {{when}}",
@@ -10798,7 +10821,10 @@
 				"reached": "Reached",
 				"upcoming": "Upcoming"
 			},
-			"title": "Milestones"
+			"title": "Milestones",
+			"customerVisible": "고객에게 표시",
+			"customerVisibleHint": "고객은 포털에서 이 마일스톤을 볼 수 있으며 가동 시작일 계산에 포함됩니다.",
+			"hiddenFromCustomer": "고객에게 숨김"
 		},
 		"notFound": "This {{term_project_one}} does not exist or is out of reach.",
 		"pageTitle": "{{name}} · Overview",
@@ -11069,5 +11095,48 @@
 			},
 			"resizeProperties": "Resize properties panel"
 		}
+	},
+	"customerOrganisations": {
+		"actions": {
+			"edit": "Edit",
+			"invite": "Invite customers",
+			"openProjects": "Open projects",
+			"suspend": "Suspend",
+			"unsuspend": "Reactivate"
+		},
+		"columns": {
+			"actions": "Actions",
+			"customers": "Customers",
+			"name": "Organisation",
+			"projects": "Projects",
+			"status": "Status"
+		},
+		"create": "New organisation",
+		"createDisabled": "An instance admin has turned off creating customer organisations from workspaces.",
+		"deleteNote": "An instance admin deletes customer organisations.",
+		"description": "Create and manage the customer organisations this workspace serves. An instance admin handles email domains, portal access, quotas, single sign-on and deletion.",
+		"emptyAskAdmin": "Ask an instance admin to create a customer organisation for this workspace.",
+		"emptyCreate": "Create a customer organisation, then link projects to it and invite its customers.",
+		"emptyTitle": "No customer organisations yet",
+		"errors": {
+			"adminManaged": "An instance admin manages this organisation.",
+			"capReached": "This workspace has reached its limit of customer organisations.",
+			"createDisabled": "Creating customer organisations from workspaces is turned off.",
+			"keyUnavailable": "That key is not available. Choose another.",
+			"rateLimited": "Too many organisations were created recently. Try again later.",
+			"statusFailed": "Could not change the organisation status. Reload and try again."
+		},
+		"loadErrorDescription": "The customer organisations could not be loaded. Try again.",
+		"loadErrorTitle": "Could not load the customer organisations",
+		"loading": "Loading customer organisations",
+		"managedByAdmin": "Managed by an instance admin",
+		"manageLink": "Manage customer organisations",
+		"ssoManaged": "Single sign-on is managed by an instance admin",
+		"status": {
+			"active": "Active",
+			"suspended": "Suspended"
+		},
+		"title": "Customer organisations",
+		"waitingForAdmin": "Waiting for an admin to enable the portal"
 	}
 }
