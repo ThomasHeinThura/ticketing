@@ -50,7 +50,10 @@ export function CoveragePreviewCard({
     <>
       <Card>
         <CardHeader>
-          <CardTitle render={(props) => <h2 {...props} />}>
+          <CardTitle
+            render={(props) => <h2 {...props} />}
+            className="tracking-normal"
+          >
             {t("preview.title")}
           </CardTitle>
           <CardDescription>{t("preview.description")}</CardDescription>

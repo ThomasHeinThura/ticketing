@@ -82,7 +82,10 @@ export function CalendarUsageCard({
   return (
     <Card>
       <CardHeader>
-        <CardTitle render={(props) => <h2 {...props} />}>
+        <CardTitle
+          render={(props) => <h2 {...props} />}
+          className="tracking-normal"
+        >
           {t("usage.title")}
         </CardTitle>
         <CardDescription>{t("usage.description")}</CardDescription>

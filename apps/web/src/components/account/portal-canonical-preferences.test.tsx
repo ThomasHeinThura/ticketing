@@ -325,10 +325,10 @@ describe("portal notification preferences", () => {
     await screen.findByText("quietHours.saveFailed");
     expect(screen.queryByText("private save response")).toBeNull();
     expect(
-      screen.getByRole("button", { name: "quietHours.start" }),
+      screen.getByRole("button", { name: "quietHours.start: 22:00" }),
     ).toHaveTextContent("22:00");
     expect(
-      screen.getByRole("button", { name: "quietHours.end" }),
+      screen.getByRole("button", { name: "quietHours.end: 07:00" }),
     ).toHaveTextContent("07:00");
     fireEvent.click(screen.getByRole("button", { name: "quietHours.save" }));
     await waitFor(() => expect(mocks.saveQuiet).toHaveBeenCalledTimes(2));

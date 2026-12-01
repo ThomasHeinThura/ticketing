@@ -94,7 +94,9 @@ async function handoffTokens(
 }
 
 async function chooseTime(page: Page, label: "From" | "Until", value: string) {
-  await page.getByRole("button", { name: label, exact: true }).click();
+  await page
+    .getByRole("button", { name: new RegExp(`^${label}(?:: .+)?$`) })
+    .click();
   for (const [name, part] of [
     ["Hour", value.slice(0, 2)],
     ["Minute", value.slice(3)],
@@ -107,7 +109,7 @@ async function chooseTime(page: Page, label: "From" | "Until", value: string) {
     .getByRole("button", { name: "Save", exact: true })
     .click();
   await expect(
-    page.getByRole("button", { name: label, exact: true }),
+    page.getByRole("button", { name: `${label}: ${value}`, exact: true }),
   ).toContainText(value);
 }
 
@@ -300,10 +302,10 @@ test("customer persists all nine email preferences and quiet hours, retries fail
       expect((await quietSaved).status()).toBe(200);
       await page.reload();
       await expect(
-        page.getByRole("button", { name: "From", exact: true }),
+        page.getByRole("button", { name: "From: 21:30", exact: true }),
       ).toContainText("21:30");
       await expect(
-        page.getByRole("button", { name: "Until", exact: true }),
+        page.getByRole("button", { name: "Until: 06:15", exact: true }),
       ).toContainText("06:15");
       expect(await get(quietPath)).toEqual({
         start: "21:30",

@@ -23,7 +23,7 @@ export function AuthLayout({ children, title, subtitle }: AuthLayoutProps) {
           <CardHeader className="pb-3">
             <CardTitle
               render={(props) => <h1 {...props} />}
-              className="text-lg"
+              className="text-lg tracking-normal"
             >
               {title}
             </CardTitle>

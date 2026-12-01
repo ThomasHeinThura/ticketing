@@ -427,7 +427,10 @@ export function SlaPolicyEditor({ id }: { id: string }) {
         <form onSubmit={saveDraft} className="flex flex-col gap-6" noValidate>
           <Card>
             <CardHeader>
-              <CardTitle render={(props) => <h2 {...props} />}>
+              <CardTitle
+                render={(props) => <h2 {...props} />}
+                className="tracking-normal"
+              >
                 {t("editor.detailsTitle")}
               </CardTitle>
               <CardDescription>{t("editor.draftHelp")}</CardDescription>
@@ -604,7 +607,10 @@ export function SlaPolicyEditor({ id }: { id: string }) {
 
           <Card>
             <CardHeader>
-              <CardTitle render={(props) => <h2 {...props} />}>
+              <CardTitle
+                render={(props) => <h2 {...props} />}
+                className="tracking-normal"
+              >
                 {t("editor.goals")}
               </CardTitle>
               <CardDescription>{t("editor.publishHelp")}</CardDescription>
