@@ -1210,6 +1210,9 @@
             ],
             "format": "date-time"
           },
+          "customerVisible": {
+            "type": "boolean"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -1225,6 +1228,7 @@
           "name",
           "date",
           "reachedAt",
+          "customerVisible",
           "createdAt",
           "updatedAt"
         ]
@@ -7759,6 +7763,195 @@
           "counts"
         ]
       },
+      "PortalWork": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "view": {
+                "type": "string",
+                "enum": [
+                  "list"
+                ]
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PortalWorkCard"
+                }
+              },
+              "nextCursor": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "view",
+              "items",
+              "nextCursor"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "view": {
+                "type": "string",
+                "enum": [
+                  "board"
+                ]
+              },
+              "columns": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "received",
+                        "need_more_info",
+                        "in_progress",
+                        "resolved",
+                        "declined",
+                        "closed",
+                        "withdrawn"
+                      ]
+                    },
+                    "count": {
+                      "type": "integer"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PortalWorkCard"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "count",
+                    "items",
+                    "nextCursor"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "view",
+              "columns"
+            ]
+          }
+        ]
+      },
+      "PortalWorkCard": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "string",
+            "description": "The canonical reference for the source: `SUB-n` for a submission, the work item key for a direct item."
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "submission",
+              "direct"
+            ],
+            "description": "`submission` cards open the submission page; `direct` cards open `/requests/{ref}`."
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "received",
+              "need_more_info",
+              "in_progress",
+              "resolved",
+              "declined",
+              "closed",
+              "withdrawn"
+            ]
+          },
+          "priority": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "urgent",
+              null
+            ]
+          },
+          "typeName": {
+            "type": "string"
+          },
+          "startDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "dueDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "isYou": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "name",
+              "isYou"
+            ]
+          },
+          "raisedBySupport": {
+            "type": "boolean",
+            "description": "No customer raised it: the portal reads it as the support team's."
+          }
+        },
+        "required": [
+          "ref",
+          "source",
+          "title",
+          "status",
+          "priority",
+          "typeName",
+          "startDate",
+          "dueDate",
+          "updatedAt",
+          "createdBy",
+          "raisedBySupport"
+        ]
+      },
       "PortalProjectDetail": {
         "type": "object",
         "properties": {
@@ -7879,7 +8072,7 @@
               "date",
               "reached"
             ],
-            "description": "The last milestone by date; null when none."
+            "description": "The last customer-visible milestone by date; null when none."
           },
           "milestones": {
             "type": "array",
@@ -12757,6 +12950,9 @@
                   "date": {
                     "type": "string",
                     "pattern": "^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2}):(\\d{2})(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2})$"
+                  },
+                  "customerVisible": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -12858,6 +13054,9 @@
                     "pattern": "^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2}):(\\d{2})(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2})$"
                   },
                   "reached": {
+                    "type": "boolean"
+                  },
+                  "customerVisible": {
                     "type": "boolean"
                   }
                 }
@@ -49317,6 +49516,120 @@
           },
           "404": {
             "description": "Portal account unavailable",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/portal/projects/{key}/work": {
+      "get": {
+        "operationId": "listPortalProjectWork",
+        "tags": [
+          "Portal projects"
+        ],
+        "summary": "List the work the customer may see in one project",
+        "description": "The project's work items the caller may read (their own requests, those they take part in and items staff shared with the organisation), as fixed-field cards: a list, or a board with one column per customer status. Keyset paged; a board column carries at most 25 cards and its own cursor. Another organisation's, archived or unknown key is 404 (CP-2).",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "required": true,
+            "name": "key",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "list",
+                "board"
+              ],
+              "default": "list"
+            },
+            "required": false,
+            "name": "view",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 2048
+            },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "received",
+                "need_more_info",
+                "in_progress",
+                "resolved",
+                "declined",
+                "closed",
+                "withdrawn"
+              ]
+            },
+            "required": false,
+            "name": "status",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "required": false,
+            "name": "q",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{1,3}$/u"
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The project's work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalWork"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query or cursor",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials"
+          },
+          "404": {
+            "description": "Project not found",
             "content": {
               "text/plain": {
                 "schema": {

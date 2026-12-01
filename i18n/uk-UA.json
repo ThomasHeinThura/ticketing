@@ -4707,7 +4707,8 @@
 					"none": "No milestones yet.",
 					"planned": "Planned",
 					"reached": "Reached",
-					"title": "Milestones"
+					"title": "Milestones",
+					"timeline": "Хронологія"
 				},
 				"notFound": {
 					"description": "This project does not exist or is not shared with your organisation.",
@@ -4760,6 +4761,23 @@
 					"overview": "Огляд",
 					"requests": "Запити",
 					"work": "Робота"
+				},
+				"work": {
+					"title": "Робота",
+					"description": "Над чим команда працює в цьому проєкті.",
+					"emptyTitle": "Поки немає роботи для показу",
+					"emptyDescription": "Тут з'являються елементи, якими команда ділиться з вами, і ваші власні запити.",
+					"loadFailed": "Не вдалося завантажити роботу. Спробуйте ще раз.",
+					"showMore": "Показати більше",
+					"view": {
+						"label": "Подання роботи",
+						"list": "Список",
+						"board": "Дошка"
+					},
+					"board": {
+						"due": "Термін {{date}}",
+						"empty": "Тут порожньо"
+					}
 				}
 			},
 			"empty": {
@@ -11084,7 +11102,10 @@
 				"reached": "Reached",
 				"upcoming": "Upcoming"
 			},
-			"title": "Milestones"
+			"title": "Milestones",
+			"customerVisible": "Показувати клієнту",
+			"customerVisibleHint": "Клієнти бачать цю віху в порталі, і вона враховується в даті запуску.",
+			"hiddenFromCustomer": "Приховано від клієнта"
 		},
 		"notFound": "This {{term_project_one}} does not exist or is out of reach.",
 		"pageTitle": "{{name}} · Overview",

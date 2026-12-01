@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -11,6 +11,84 @@ const PORTAL_ROOT = path.join(ROOT, "apps/web/dist/portal");
 
 function normalizedModuleId(value) {
   return value.replaceAll("\\", "/").split("?")[0];
+}
+
+/**
+ * Modules the customer portal must never reach: the agent app's routes and God Mode, the agent
+ * work-item components and the agent data fetchers. They carry assignee, internal comments and
+ * activity that no customer DTO may show (portal redesign, 29 Nov 2026). Portal-safe fetchers
+ * (`fetchers/portal/`, `fetchers/intake`, `fetchers/kb/portal`, ...) are not listed.
+ */
+const AGENT_FETCHER_DIRS = [
+  "activity",
+  "agile",
+  "column",
+  "comment",
+  "label",
+  "project",
+  "work-item",
+  "workspace",
+];
+export const FORBIDDEN_PORTAL_MODULES = [
+  /(?:^|\/)routes\/agent\//u,
+  /(?:^|\/)components\/god-mode\//u,
+  /(?:^|\/)components\/work-item\//u,
+  new RegExp(
+    `(?:^|/)fetchers/(?:${AGENT_FETCHER_DIRS.join("|")})(?:/|\\.|$)`,
+    "u",
+  ),
+];
+
+function isForbiddenPortalModule(id) {
+  return FORBIDDEN_PORTAL_MODULES.some((pattern) => pattern.test(id));
+}
+
+/**
+ * Source-level twin of the module-graph check, so a forbidden import fails before a build: every
+ * import in a portal route or portal component file is resolved to a path and tested against the
+ * same patterns. `files` are `{ path, text }` with `path` relative to the repository root.
+ */
+export function findPortalSourceViolations(files) {
+  const specifier =
+    /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["']([^"']+)["']/gu;
+  const violations = [];
+  for (const { path: file, text } of files) {
+    for (const match of text.matchAll(specifier)) {
+      const raw = match[1];
+      const resolved = raw.startsWith(".")
+        ? path.posix.join(path.posix.dirname(file), raw)
+        : raw.replace(/^@\//u, "apps/web/src/");
+      if (isForbiddenPortalModule(resolved))
+        violations.push({ file, module: raw });
+    }
+  }
+  return violations;
+}
+
+async function portalSourceFiles(root) {
+  const files = [];
+  const walk = async (dir) => {
+    for (const entry of await readdir(path.join(root, dir), {
+      withFileTypes: true,
+    })) {
+      const child = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) await walk(child);
+      else if (
+        /\.(?:ts|tsx)$/u.test(entry.name) &&
+        !/\.(?:test|spec)\.(?:ts|tsx)$/u.test(entry.name)
+      )
+        files.push({
+          path: child,
+          text: await readFile(path.join(root, child), "utf8"),
+        });
+    }
+  };
+  for (const dir of [
+    "apps/web/src/routes/portal",
+    "apps/web/src/components/portal",
+  ])
+    await walk(dir);
+  return files;
 }
 
 export function findPortalModuleViolations(graph) {
@@ -44,11 +122,7 @@ export function findPortalModuleViolations(graph) {
     const chunk = byFile.get(file);
     for (const rawId of chunk.modules ?? []) {
       const id = normalizedModuleId(rawId);
-      if (
-        /(?:^|\/)routes\/agent\//u.test(id) ||
-        /(?:^|\/)components\/god-mode\//u.test(id)
-      )
-        violations.push({ file, module: rawId });
+      if (isForbiddenPortalModule(id)) violations.push({ file, module: rawId });
     }
   }
   return violations;
@@ -57,7 +131,15 @@ export function findPortalModuleViolations(graph) {
 export async function checkBundlePurity({
   graphPath = path.join(PORTAL_ROOT, ".vite/module-graph.json"),
   manifestPath = path.join(PORTAL_ROOT, ".vite/manifest.json"),
+  sourceRoot = ROOT,
 } = {}) {
+  const sourceViolations = findPortalSourceViolations(
+    await portalSourceFiles(sourceRoot),
+  );
+  if (sourceViolations.length)
+    throw new Error(
+      `G12 portal source imports forbidden agent modules: ${sourceViolations.map(({ file, module }) => `${file} -> ${module}`).join(", ")}`,
+    );
   const [graph, manifest] = await Promise.all([
     readFile(graphPath, "utf8").then(JSON.parse),
     readFile(manifestPath, "utf8").then(JSON.parse),

@@ -4657,7 +4657,8 @@
 					"none": "No milestones yet.",
 					"planned": "Planned",
 					"reached": "Reached",
-					"title": "Milestones"
+					"title": "Milestones",
+					"timeline": "Lini masa"
 				},
 				"notFound": {
 					"description": "This project does not exist or is not shared with your organisation.",
@@ -4707,6 +4708,23 @@
 					"overview": "Ringkasan",
 					"requests": "Permintaan",
 					"work": "Pekerjaan"
+				},
+				"work": {
+					"title": "Pekerjaan",
+					"description": "Apa yang sedang dikerjakan tim dalam proyek ini.",
+					"emptyTitle": "Belum ada pekerjaan untuk ditampilkan",
+					"emptyDescription": "Item yang dibagikan tim Anda kepada Anda dan permintaan Anda sendiri muncul di sini.",
+					"loadFailed": "Pekerjaan tidak dapat dimuat. Coba lagi.",
+					"showMore": "Tampilkan lebih banyak",
+					"view": {
+						"label": "Tampilan pekerjaan",
+						"list": "Daftar",
+						"board": "Papan"
+					},
+					"board": {
+						"due": "Jatuh tempo {{date}}",
+						"empty": "Tidak ada apa pun di sini"
+					}
 				}
 			},
 			"empty": {
@@ -10790,7 +10808,10 @@
 				"reached": "Reached",
 				"upcoming": "Upcoming"
 			},
-			"title": "Milestones"
+			"title": "Milestones",
+			"customerVisible": "Tampilkan ke pelanggan",
+			"customerVisibleHint": "Pelanggan melihat tonggak ini di portal, dan tonggak ini dihitung untuk tanggal go-live.",
+			"hiddenFromCustomer": "Disembunyikan dari pelanggan"
 		},
 		"notFound": "This {{term_project_one}} does not exist or is out of reach.",
 		"pageTitle": "{{name}} · Overview",

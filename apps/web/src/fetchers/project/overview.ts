@@ -109,7 +109,7 @@ export async function listMilestones(id: string) {
 
 export async function createMilestone(
   id: string,
-  json: { name: string; date: string },
+  json: { name: string; date: string; customerVisible?: boolean },
 ) {
   const response = await client.project[":id"].milestones.$post({
     param: { id },
@@ -122,7 +122,12 @@ export async function createMilestone(
 export async function updateMilestone(
   id: string,
   milestoneId: string,
-  json: { name?: string; date?: string; reached?: boolean },
+  json: {
+    name?: string;
+    date?: string;
+    reached?: boolean;
+    customerVisible?: boolean;
+  },
 ) {
   const response = await client.project[":id"].milestones[
     ":milestoneId"

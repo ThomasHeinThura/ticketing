@@ -19197,9 +19197,18 @@
 										},
 										"planned": {
 											"type": "string"
+										},
+										"timeline": {
+											"type": "string"
 										}
 									},
-									"required": ["title", "none", "reached", "planned"]
+									"required": [
+										"title",
+										"none",
+										"reached",
+										"planned",
+										"timeline"
+									]
 								},
 								"prerequisites": {
 									"type": "object",
@@ -19348,6 +19357,69 @@
 										}
 									},
 									"required": ["description", "outstanding"]
+								},
+								"work": {
+									"type": "object",
+									"additionalProperties": false,
+									"properties": {
+										"title": {
+											"type": "string"
+										},
+										"description": {
+											"type": "string"
+										},
+										"emptyTitle": {
+											"type": "string"
+										},
+										"emptyDescription": {
+											"type": "string"
+										},
+										"loadFailed": {
+											"type": "string"
+										},
+										"showMore": {
+											"type": "string"
+										},
+										"view": {
+											"type": "object",
+											"additionalProperties": false,
+											"properties": {
+												"label": {
+													"type": "string"
+												},
+												"list": {
+													"type": "string"
+												},
+												"board": {
+													"type": "string"
+												}
+											},
+											"required": ["label", "list", "board"]
+										},
+										"board": {
+											"type": "object",
+											"additionalProperties": false,
+											"properties": {
+												"due": {
+													"type": "string"
+												},
+												"empty": {
+													"type": "string"
+												}
+											},
+											"required": ["due", "empty"]
+										}
+									},
+									"required": [
+										"title",
+										"description",
+										"emptyTitle",
+										"emptyDescription",
+										"loadFailed",
+										"showMore",
+										"view",
+										"board"
+									]
 								}
 							},
 							"required": [
@@ -19365,7 +19437,8 @@
 								"figures",
 								"tabs",
 								"overview",
-								"requests"
+								"requests",
+								"work"
 							]
 						},
 						"dashboard": {
@@ -37631,6 +37704,15 @@
 								}
 							},
 							"required": ["reached", "current", "overdue", "upcoming"]
+						},
+						"customerVisible": {
+							"type": "string"
+						},
+						"customerVisibleHint": {
+							"type": "string"
+						},
+						"hiddenFromCustomer": {
+							"type": "string"
 						}
 					},
 					"required": [
@@ -37646,7 +37728,10 @@
 						"loadFailed",
 						"markReached",
 						"markNotReached",
-						"state"
+						"state",
+						"customerVisible",
+						"customerVisibleHint",
+						"hiddenFromCustomer"
 					]
 				},
 				"facts": {
@@ -42909,6 +42994,9 @@
 				"selectOrganisation": {
 					"type": "string"
 				},
+				"createdByWorkspace": {
+					"type": "string"
+				},
 				"catalogueDescription": {
 					"type": "string"
 				},
@@ -43257,6 +43345,7 @@
 				"empty",
 				"organisations",
 				"selectOrganisation",
+				"createdByWorkspace",
 				"catalogueDescription",
 				"identity",
 				"conflictTitle",

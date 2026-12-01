@@ -4673,7 +4673,8 @@
 					"none": "No milestones yet.",
 					"planned": "Planned",
 					"reached": "Reached",
-					"title": "Milestones"
+					"title": "Milestones",
+					"timeline": "Dòng thời gian"
 				},
 				"notFound": {
 					"description": "This project does not exist or is not shared with your organisation.",
@@ -4724,6 +4725,23 @@
 					"overview": "Tổng quan",
 					"requests": "Yêu cầu",
 					"work": "Công việc"
+				},
+				"work": {
+					"title": "Công việc",
+					"description": "Những gì nhóm đang làm trong dự án này.",
+					"emptyTitle": "Chưa có công việc để hiển thị",
+					"emptyDescription": "Các mục nhóm của bạn chia sẻ với bạn và yêu cầu của chính bạn sẽ xuất hiện ở đây.",
+					"loadFailed": "Không thể tải công việc. Hãy thử lại.",
+					"showMore": "Hiển thị thêm",
+					"view": {
+						"label": "Chế độ xem công việc",
+						"list": "Danh sách",
+						"board": "Bảng"
+					},
+					"board": {
+						"due": "Hạn {{date}}",
+						"empty": "Chưa có gì ở đây"
+					}
 				}
 			},
 			"empty": {
@@ -10882,7 +10900,10 @@
 				"reached": "Reached",
 				"upcoming": "Upcoming"
 			},
-			"title": "Milestones"
+			"title": "Milestones",
+			"customerVisible": "Hiển thị cho khách hàng",
+			"customerVisibleHint": "Khách hàng thấy cột mốc này trong cổng thông tin và nó được tính vào ngày đưa vào vận hành.",
+			"hiddenFromCustomer": "Ẩn với khách hàng"
 		},
 		"notFound": "This {{term_project_one}} does not exist or is out of reach.",
 		"pageTitle": "{{name}} · Overview",

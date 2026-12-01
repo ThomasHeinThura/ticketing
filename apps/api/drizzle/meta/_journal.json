@@ -1674,6 +1674,13 @@
 			"when": 1796001469056,
 			"tag": "0238_session_write_rate_limit",
 			"breakpoints": true
+		},
+		{
+			"idx": 239,
+			"version": "7",
+			"when": 1796117581102,
+			"tag": "0239_milestone_customer_visible",
+			"breakpoints": true
 		}
 	]
 }

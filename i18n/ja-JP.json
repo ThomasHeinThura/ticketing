@@ -4657,7 +4657,8 @@
 					"none": "No milestones yet.",
 					"planned": "Planned",
 					"reached": "Reached",
-					"title": "Milestones"
+					"title": "Milestones",
+					"timeline": "タイムライン"
 				},
 				"notFound": {
 					"description": "This project does not exist or is not shared with your organisation.",
@@ -4707,6 +4708,23 @@
 					"overview": "概要",
 					"requests": "リクエスト",
 					"work": "作業"
+				},
+				"work": {
+					"title": "作業",
+					"description": "このプロジェクトでチームが取り組んでいる内容です。",
+					"emptyTitle": "表示できる作業はまだありません",
+					"emptyDescription": "チームが共有した項目とご自身のリクエストがここに表示されます。",
+					"loadFailed": "作業を読み込めませんでした。もう一度お試しください。",
+					"showMore": "さらに表示",
+					"view": {
+						"label": "作業の表示",
+						"list": "リスト",
+						"board": "ボード"
+					},
+					"board": {
+						"due": "期限 {{date}}",
+						"empty": "ここには何もありません"
+					}
 				}
 			},
 			"empty": {
@@ -10790,7 +10808,10 @@
 				"reached": "Reached",
 				"upcoming": "Upcoming"
 			},
-			"title": "Milestones"
+			"title": "Milestones",
+			"customerVisible": "顧客に表示",
+			"customerVisibleHint": "顧客はこのマイルストーンをポータルで確認でき、稼働開始日の算出にも含まれます。",
+			"hiddenFromCustomer": "顧客には非表示"
 		},
 		"notFound": "This {{term_project_one}} does not exist or is out of reach.",
 		"pageTitle": "{{name}} · Overview",
