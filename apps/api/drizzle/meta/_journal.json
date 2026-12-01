@@ -1695,6 +1695,13 @@
 			"when": 1796126669546,
 			"tag": "0241_submission_project",
 			"breakpoints": true
+		},
+		{
+			"idx": 242,
+			"version": "7",
+			"when": 1796129084558,
+			"tag": "0242_mcp_oauth_write_consent_step_up",
+			"breakpoints": true
 		}
 	]
 }

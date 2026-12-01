@@ -2661,7 +2661,8 @@ thing that is hashed or executed.
   `workspace_role_update`, `service_key_create`, `service_key_reattest`,
   `workspace_ownership_transfer`, `organisation_restore`, `webhook_rotate_all`,
   `change_freeze_override`, `audit_export`, `auth_local_methods_update`,
-  `storage_config_save`, `storage_config_test` and `notification_provider_save`.
+  `storage_config_save`, `storage_config_test`, `notification_provider_save` and
+  `mcp_oauth_write_consent`.
   Email-provider challenge and proof payloads nest the validated write under `request`,
   keeping the SMTP credential in `request.password` separate from the administrator's
   password factor. Pending-action binding

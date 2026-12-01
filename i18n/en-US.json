@@ -2287,7 +2287,49 @@
 			"loadErrorTitle": "Could not check your access",
 			"loadErrorDescription": "Your permissions could not be loaded. Try again."
 		},
-		"openSettingsMenu": "Open settings menu"
+		"openSettingsMenu": "Open settings menu",
+		"connectedApps": {
+			"cardTitle": "Connected apps",
+			"cardDescription": "Apps you approved to use TaskDesk on your behalf, such as Claude or Codex. They can never do more than your own role allows. Signing out does not disconnect them; revoke one here.",
+			"loadError": "Unable to load connected apps",
+			"loading": "Loading connected apps...",
+			"empty": "No apps are connected.",
+			"columnApp": "App",
+			"columnAccess": "Access",
+			"columnLastUsed": "Last used",
+			"columnCreated": "Connected",
+			"columnActions": "Actions",
+			"accessReadWrite": "Read and write",
+			"accessReadOnly": "Read only",
+			"neverUsed": "Never used",
+			"revokeAria": "Revoke {{name}}",
+			"revokeConfirmTitle": "Revoke this app?",
+			"revokeConfirmDescription": "{{name}} will stop working immediately. You can connect it again later.",
+			"revoking": "Revoking...",
+			"revoke": "Revoke",
+			"toastRevoked": "App revoked",
+			"toastRevokeError": "Failed to revoke the app"
+		},
+		"mcpConsent": {
+			"pageTitle": "Connect an app",
+			"unavailableTitle": "This connection request cannot be used",
+			"wrongAccount": "This request belongs to another account. Sign out, then start the connection again from the app.",
+			"expired": "This request has expired or was already used. Start the connection again from the app.",
+			"signOut": "Sign out",
+			"title": "Connect {{name}} to TaskDesk",
+			"description": "After you approve, {{host}} receives access that is limited to what you choose here. It can never do more than your own role allows.",
+			"signedInAs": "Signed in as {{name}} ({{email}}).",
+			"notYou": "Not you? Sign out",
+			"readHeading": "Read access",
+			"readHelp": "The app can read what your role lets you read.",
+			"writeLabel": "Also allow changes",
+			"writeHelp": "Lets the app create and change items as you. Asks you to confirm it is you again.",
+			"stepUpFailed": "Could not confirm it is you",
+			"nothingToOffer": "Your role has no access that an app can use.",
+			"failed": "The request could not be completed. Start the connection again from the app.",
+			"deny": "Deny",
+			"approve": "Approve"
+		}
 	},
 	"navigation": {
 		"projectViews": {

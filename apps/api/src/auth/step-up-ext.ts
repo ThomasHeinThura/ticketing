@@ -4,6 +4,11 @@ import { auditExportBody } from "../audit/schema";
 import type db from "../database";
 import { localAuthMethodsBody } from "../instance/auth-local-methods-schema";
 import {
+  canonicalConsentCapabilities,
+  MCP_OAUTH_WRITE_CONSENT_ROUTE,
+  mayConsentTo,
+} from "../mcp-oauth/consent-binding";
+import {
   type EmailProviderWrite,
   writeProviderSchema,
 } from "../notification-provider/schema";
@@ -102,6 +107,9 @@ export const AUTH_LOCAL_METHODS_UPDATE_OPERATION =
   "auth_local_methods_update" as const;
 export const AUTH_LOCAL_METHODS_UPDATE_ROUTE =
   "PUT /api/instance/auth/local-methods" as const;
+/** Remote MCP write consent, bound to the client and the exact capability set (consent-binding.ts). */
+export const MCP_OAUTH_WRITE_CONSENT_OPERATION =
+  "mcp_oauth_write_consent" as const;
 export const CHANGE_FREEZE_OVERRIDE_REASON_MIN = 12;
 export const CHANGE_FREEZE_OVERRIDE_REASON_MAX = 500;
 
@@ -193,6 +201,12 @@ const shapes = {
   // intent, nested under `request` so the SMTP `password` field never collides with the
   // administrator's `password` factor on `POST /me/step-up`.
   [NOTIFICATION_PROVIDER_SAVE_OPERATION]: { request: writeProviderSchema },
+  // The client the consent request belongs to and the exact set being approved: a proof for one
+  // client or one set cannot be spent on another.
+  [MCP_OAUTH_WRITE_CONSENT_OPERATION]: {
+    clientId: id,
+    capabilities: z.array(z.string().min(1).max(64)).min(1).max(256),
+  },
 } as const;
 
 export type ExtOperation = keyof typeof shapes;
@@ -282,6 +296,11 @@ export type ExtInput =
   | {
       operation: typeof NOTIFICATION_PROVIDER_SAVE_OPERATION;
       request: EmailProviderWrite;
+    }
+  | {
+      operation: typeof MCP_OAUTH_WRITE_CONSENT_OPERATION;
+      clientId: string;
+      capabilities: string[];
     };
 
 const sortedUnique = (values: readonly string[]) => [...new Set(values)].sort();
@@ -634,6 +653,20 @@ function binding(input: ExtInput): {
           canonicalEmailProviderRequest(input.request),
         ),
       };
+    case MCP_OAUTH_WRITE_CONSENT_OPERATION:
+      return {
+        operation: input.operation,
+        route: MCP_OAUTH_WRITE_CONSENT_ROUTE,
+        body: canonicalOperationBody(
+          input.operation,
+          MCP_OAUTH_WRITE_CONSENT_ROUTE,
+          1,
+          {
+            clientId: input.clientId,
+            capabilities: canonicalConsentCapabilities(input.capabilities),
+          },
+        ),
+      };
     case AUTH_LOCAL_METHODS_UPDATE_OPERATION:
       return {
         operation: input.operation,
@@ -778,6 +811,9 @@ export async function extAuthority(
     input.operation === NOTIFICATION_PROVIDER_SAVE_OPERATION
   )
     return isCurrentInstanceAdminForStepUp(userId, executor);
+  // Any active staff member may prove a write consent, but only for capabilities they hold now.
+  if (input.operation === MCP_OAUTH_WRITE_CONSENT_OPERATION)
+    return mayConsentTo(userId, input.capabilities, executor);
   try {
     await assertCallerHasCapability(
       input.workspaceId,

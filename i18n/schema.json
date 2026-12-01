@@ -9227,6 +9227,174 @@
 				},
 				"openSettingsMenu": {
 					"type": "string"
+				},
+				"connectedApps": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"cardTitle": {
+							"type": "string"
+						},
+						"cardDescription": {
+							"type": "string"
+						},
+						"loadError": {
+							"type": "string"
+						},
+						"loading": {
+							"type": "string"
+						},
+						"empty": {
+							"type": "string"
+						},
+						"columnApp": {
+							"type": "string"
+						},
+						"columnAccess": {
+							"type": "string"
+						},
+						"columnLastUsed": {
+							"type": "string"
+						},
+						"columnCreated": {
+							"type": "string"
+						},
+						"columnActions": {
+							"type": "string"
+						},
+						"accessReadWrite": {
+							"type": "string"
+						},
+						"accessReadOnly": {
+							"type": "string"
+						},
+						"neverUsed": {
+							"type": "string"
+						},
+						"revokeAria": {
+							"type": "string"
+						},
+						"revokeConfirmTitle": {
+							"type": "string"
+						},
+						"revokeConfirmDescription": {
+							"type": "string"
+						},
+						"revoking": {
+							"type": "string"
+						},
+						"revoke": {
+							"type": "string"
+						},
+						"toastRevoked": {
+							"type": "string"
+						},
+						"toastRevokeError": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"cardTitle",
+						"cardDescription",
+						"loadError",
+						"loading",
+						"empty",
+						"columnApp",
+						"columnAccess",
+						"columnLastUsed",
+						"columnCreated",
+						"columnActions",
+						"accessReadWrite",
+						"accessReadOnly",
+						"neverUsed",
+						"revokeAria",
+						"revokeConfirmTitle",
+						"revokeConfirmDescription",
+						"revoking",
+						"revoke",
+						"toastRevoked",
+						"toastRevokeError"
+					]
+				},
+				"mcpConsent": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"pageTitle": {
+							"type": "string"
+						},
+						"unavailableTitle": {
+							"type": "string"
+						},
+						"wrongAccount": {
+							"type": "string"
+						},
+						"expired": {
+							"type": "string"
+						},
+						"signOut": {
+							"type": "string"
+						},
+						"title": {
+							"type": "string"
+						},
+						"description": {
+							"type": "string"
+						},
+						"signedInAs": {
+							"type": "string"
+						},
+						"notYou": {
+							"type": "string"
+						},
+						"readHeading": {
+							"type": "string"
+						},
+						"readHelp": {
+							"type": "string"
+						},
+						"writeLabel": {
+							"type": "string"
+						},
+						"writeHelp": {
+							"type": "string"
+						},
+						"stepUpFailed": {
+							"type": "string"
+						},
+						"nothingToOffer": {
+							"type": "string"
+						},
+						"failed": {
+							"type": "string"
+						},
+						"deny": {
+							"type": "string"
+						},
+						"approve": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"pageTitle",
+						"unavailableTitle",
+						"wrongAccount",
+						"expired",
+						"signOut",
+						"title",
+						"description",
+						"signedInAs",
+						"notYou",
+						"readHeading",
+						"readHelp",
+						"writeLabel",
+						"writeHelp",
+						"stepUpFailed",
+						"nothingToOffer",
+						"failed",
+						"deny",
+						"approve"
+					]
 				}
 			},
 			"required": [
@@ -9277,7 +9445,9 @@
 				"workspaceStateTemplates",
 				"projectInheritance",
 				"accessDenied",
-				"openSettingsMenu"
+				"openSettingsMenu",
+				"connectedApps",
+				"mcpConsent"
 			]
 		},
 		"navigation": {

@@ -1134,6 +1134,18 @@ export function parseAccountSecuritySearch(
   };
 }
 
+/** The remote MCP consent screen: the only URL state is the server-side authorization request id. */
+export type McpConsentSearch = { request?: string };
+export function parseMcpConsentSearch(raw: unknown): McpConsentSearch {
+  const value = (raw ?? {}) as Record<string, unknown>;
+  return typeof value.request === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu.test(
+      value.request,
+    )
+    ? { request: value.request }
+    : {};
+}
+
 export function parsePasswordResetSearch(raw: Record<string, unknown>): {
   token?: string;
 } {
@@ -1311,6 +1323,15 @@ export const routes = {
       if (resolved.age) query.set("age", resolved.age);
       return `/agent/triage?${query.toString()}`;
     },
+  },
+  /** Remote MCP sign-in consent (`/api/oauth/authorize` redirects here with only the request id). */
+  mcpOAuthConsent: {
+    path: "/agent/oauth/consent" as const,
+    build: (search: McpConsentSearch = {}) => {
+      const resolved = parseMcpConsentSearch(search);
+      return `/agent/oauth/consent${resolved.request ? `?request=${resolved.request}` : ""}`;
+    },
+    parseSearch: parseMcpConsentSearch,
   },
   /** `docs/screens.md` "Knowledge base", "Article view" and "Article editor" (P5, `KB-*`). */
   kb: {

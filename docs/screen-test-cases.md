@@ -35,6 +35,7 @@ Current scoped execution: [browser evidence](archive/reports/browser/) records r
 | Inbox | `/agent/inbox` | Mention filter, assignment filter, mark read/unread, click a row | Filter in URL; row deep-links to `/agent/work-items/{key}` | |
 | My work | `/agent/my-work` | Switch lenses incl. approvals | List changes, URL keeps lens | |
 | Global search | `/agent/search` | Search key, title, comment text; project outside reach | Hits grouped; out-of-reach never shown | |
+| Connect an app (MCP consent) | `/agent/oauth/consent?request={id}` | Approve read-only; allow changes with step-up; deny; wrong account; reused request | Only held capabilities offered; write needs fresh proof; denied or stale request shows the unavailable alert | |
 | Project overview | `/agent/projects/{key}` | Open parent and child project | Hierarchy and roll-up shown | |
 | Work board | `/agent/projects/{key}/work?layout=board` | Drag card between states; blocked transition | Persists after reload; blocked move shows reason | |
 | Work list | `…layout=list` | Sort, filter, open item | Same data as board | |

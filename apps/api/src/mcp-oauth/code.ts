@@ -2,11 +2,15 @@ import { capabilityTier, isCapability } from "@taskdesk/permissions";
 import { isReadCapability } from "../api-key/capability-set";
 import { findPersonIdForUser } from "../api-key/repository";
 import db from "../database";
+import type { Executor } from "../database/executor";
 import { findApiKeyOwnerStatus } from "../utils/access-lookups.repository";
+import { lockClient } from "./client.repository";
 import { AUTH_CODE_TTL_MS } from "./config";
+import { capabilitiesHash } from "./consent-binding";
 import {
   consumeAuthorizationRequest,
   insertAuthCode,
+  stepUpMatches,
 } from "./grant.repository";
 import { generateToken } from "./tokens";
 
@@ -57,18 +61,29 @@ export function requiresWriteStepUp(capabilities: readonly string[]): boolean {
 /**
  * Turns an approved authorization request into a 60 second, single-use code. The request must
  * be bound to `userId`; it is consumed in the same transaction. Consent (slice 3) decides the
- * capability set and, for a write grant, supplies the step-up bound to it.
+ * capability set and, for a write grant, supplies the step-up bound to it: either an id already
+ * recorded (`stepUpId`) or `spendStepUp`, which runs inside this transaction after the request
+ * is consumed and before the code is written, so a proof is never spent for a request that
+ * produced no code and a failure after the spend rolls it back.
  */
 export async function issueAuthCode(input: {
   requestId: string;
   userId: string;
   capabilities: string[];
   stepUpId: string | null;
+  spendStepUp?: (
+    tx: Executor,
+    request: { clientId: string },
+  ) => Promise<string>;
   now?: Date;
 }): Promise<{ code: string }> {
   const now = input.now ?? new Date();
   const capabilities = assertGrantableCapabilities(input.capabilities);
-  if (requiresWriteStepUp(capabilities) && input.stepUpId === null)
+  if (
+    requiresWriteStepUp(capabilities) &&
+    input.stepUpId === null &&
+    !input.spendStepUp
+  )
     throw new OAuthFlowError(
       "access_denied",
       "a write grant needs a step-up bound to this client",
@@ -91,6 +106,33 @@ export async function issueAuthCode(input: {
       now,
     });
     if (!request) return false;
+    // Shared lock; a throw rolls the consume and any step-up spend back. A client disabled or
+    // deleted after authorize cannot receive a code.
+    if (!(await lockClient(tx, request.clientId, "share"))?.enabled)
+      throw new OAuthFlowError("access_denied", "the client is not enabled");
+    let stepUpId = input.stepUpId;
+    // A caller-supplied id must be a spent step-up for this person, client and exact set.
+    if (
+      stepUpId !== null &&
+      !(await stepUpMatches(tx, {
+        id: stepUpId,
+        personId,
+        clientId: request.clientId,
+        capabilitiesHash: capabilitiesHash(capabilities),
+        now,
+      }))
+    )
+      throw new OAuthFlowError(
+        "access_denied",
+        "the step-up does not match this client and capability set",
+      );
+    if (requiresWriteStepUp(capabilities) && stepUpId === null)
+      stepUpId = (await input.spendStepUp?.(tx, request)) ?? null;
+    if (requiresWriteStepUp(capabilities) && stepUpId === null)
+      throw new OAuthFlowError(
+        "access_denied",
+        "a write grant needs a step-up",
+      );
     await insertAuthCode(tx, {
       codeHash: hash,
       clientId: request.clientId,
@@ -100,7 +142,7 @@ export async function issueAuthCode(input: {
       codeChallenge: request.codeChallenge,
       resource: request.resource,
       capabilities,
-      stepUpId: input.stepUpId,
+      stepUpId,
       expiresAt: new Date(now.getTime() + AUTH_CODE_TTL_MS),
     });
     return true;

@@ -2305,7 +2305,49 @@
 			"loadErrorTitle": "Could not check your access",
 			"loadErrorDescription": "Your permissions could not be loaded. Try again."
 		},
-		"openSettingsMenu": "Open settings menu"
+		"openSettingsMenu": "Open settings menu",
+		"connectedApps": {
+			"accessReadOnly": "Read only",
+			"accessReadWrite": "Read and write",
+			"cardDescription": "Apps you approved to use TaskDesk on your behalf, such as Claude or Codex. They can never do more than your own role allows. Signing out does not disconnect them; revoke one here.",
+			"cardTitle": "Connected apps",
+			"columnAccess": "Access",
+			"columnActions": "Actions",
+			"columnApp": "App",
+			"columnCreated": "Connected",
+			"columnLastUsed": "Last used",
+			"empty": "No apps are connected.",
+			"loadError": "Unable to load connected apps",
+			"loading": "Loading connected apps...",
+			"neverUsed": "Never used",
+			"revoke": "Revoke",
+			"revokeAria": "Revoke {{name}}",
+			"revokeConfirmDescription": "{{name}} will stop working immediately. You can connect it again later.",
+			"revokeConfirmTitle": "Revoke this app?",
+			"revoking": "Revoking...",
+			"toastRevoked": "App revoked",
+			"toastRevokeError": "Failed to revoke the app"
+		},
+		"mcpConsent": {
+			"approve": "Approve",
+			"deny": "Deny",
+			"description": "After you approve, {{host}} receives access that is limited to what you choose here. It can never do more than your own role allows.",
+			"expired": "This request has expired or was already used. Start the connection again from the app.",
+			"failed": "The request could not be completed. Start the connection again from the app.",
+			"nothingToOffer": "Your role has no access that an app can use.",
+			"notYou": "Not you? Sign out",
+			"pageTitle": "Connect an app",
+			"readHeading": "Read access",
+			"readHelp": "The app can read what your role lets you read.",
+			"signedInAs": "Signed in as {{name}} ({{email}}).",
+			"signOut": "Sign out",
+			"stepUpFailed": "Could not confirm it is you",
+			"title": "Connect {{name}} to TaskDesk",
+			"unavailableTitle": "This connection request cannot be used",
+			"writeHelp": "Lets the app create and change items as you. Asks you to confirm it is you again.",
+			"writeLabel": "Also allow changes",
+			"wrongAccount": "This request belongs to another account. Sign out, then start the connection again from the app."
+		}
 	},
 	"navigation": {
 		"projectViews": {

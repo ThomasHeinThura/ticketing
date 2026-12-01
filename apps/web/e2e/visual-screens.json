@@ -870,5 +870,12 @@
 		"origin": "portal",
 		"test": "portal reset-password screen @visual",
 		"screenshot": "portal-reset-password.png"
+	},
+	{
+		"name": "mcp-oauth-consent",
+		"inventoryRoute": "/agent/oauth/consent?request={id}",
+		"applicationRoute": "/agent/oauth/consent",
+		"test": "mcp oauth consent screen @visual",
+		"screenshot": "mcp-oauth-consent.png"
 	}
 ]

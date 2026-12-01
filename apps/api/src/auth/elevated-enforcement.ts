@@ -164,6 +164,13 @@ export const ELEVATED_ENFORCEMENT: Record<string, ElevatedEnforcement> = {
     handler: "notification-provider/index.ts",
     consumer: "runWithStepUp",
   },
+  "POST /api/oauth/consent/{id}": {
+    kind: "conditional_operation",
+    operation: "mcp_oauth_write_consent",
+    handler: "mcp-oauth/consent.ts",
+    consumer: "runWithStepUp",
+    when: "the approved capability set contains a write capability",
+  },
   "DELETE /api/instance/identity-connections/{id}": {
     kind: "pending_action",
     handler: "pending-action/identity-connection-deletion-target.ts",

@@ -6986,6 +6986,29 @@ async function installAuthenticatedFixture(page: Page) {
         policy: { mode: "optional", requiredRoleId: null },
         staffSessionMaxDays: 30,
       };
+    } else if (
+      path === "/api/oauth/consent/00000000-0000-4000-8000-0000000000c1"
+    ) {
+      body = {
+        clientId: "visual-mcp-client",
+        clientName: "Claude",
+        redirectHost: "claude.ai",
+        signedInAs: { name: "Ada Example", email: "ada@example.test" },
+        offeredCapabilities: [
+          "project:read",
+          "work_item:read",
+          "saved_view:read",
+          "work_item:create",
+          "work_item:update",
+          "comment:create",
+        ],
+        defaultCapabilities: [
+          "project:read",
+          "work_item:read",
+          "saved_view:read",
+        ],
+        writeRequiresStepUp: true,
+      };
     }
 
     // Screens that read the server clock (lib/server-clock.ts) take "today" from the
@@ -8586,6 +8609,31 @@ test("project page detail screen @visual", async ({ page }) => {
   // Page content can settle before the independently lazy project header.
   await expect(page.locator('[data-project-view="overview"]')).toBeVisible();
   await expect(page).toHaveScreenshot("project-page-detail.png", {
+    animations: "disabled",
+    caret: "hide",
+    fullPage: true,
+    scale: "css",
+    maxDiffPixels: 0,
+    threshold: 0,
+    includeAA: true,
+  });
+});
+
+test("mcp oauth consent screen @visual", async ({ page }) => {
+  await installAuthenticatedFixture(page);
+  await page.goto(
+    "/agent/oauth/consent?request=00000000-0000-4000-8000-0000000000c1",
+  );
+  await expect(
+    page.getByText("Connect Claude to TaskDesk", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Work item: read", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("switch", { name: "Also allow changes" }),
+  ).toBeVisible();
+  await expect(page).toHaveScreenshot("mcp-oauth-consent.png", {
     animations: "disabled",
     caret: "hide",
     fullPage: true,

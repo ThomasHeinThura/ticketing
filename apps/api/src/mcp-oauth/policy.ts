@@ -15,6 +15,12 @@ const clientAdminPolicy = {
   sessionOnly: true,
 } as const;
 
+const selfNoPersonParam = {
+  exempt: "no_person_parameter",
+  reason:
+    "acts only on the authenticated person's own authorization request or grants",
+} as const;
+
 const mcpTransportPolicy = {
   public: true,
   reason:
@@ -52,6 +58,35 @@ export const mcpOAuthPolicies = {
     public: true,
     reason:
       "RFC 7009 revocation; the caller must be the authenticated client the token was issued to, otherwise nothing happens, rate limited per address and per client",
+  },
+  // Consent: the signed-in person approves a request bound to them. What they may approve is
+  // bounded in the handler by the capabilities they hold now; a write set also spends a one-use
+  // `mcp_oauth_write_consent` step-up proof (ELEVATED_ENFORCEMENT).
+  "GET /api/oauth/consent/{id}": {
+    authenticated: true,
+    self: true,
+    personParam: selfNoPersonParam,
+    sessionOnly: true,
+  },
+  "POST /api/oauth/consent/{id}": {
+    authenticated: true,
+    self: true,
+    personParam: selfNoPersonParam,
+    elevated: true,
+    sessionOnly: true,
+  },
+  "GET /api/me/connected-apps": {
+    authenticated: true,
+    self: true,
+    personParam: selfNoPersonParam,
+    sessionOnly: true,
+  },
+  // Revoking removes authority, the safe direction (PA-1), so no step-up.
+  "POST /api/me/connected-apps/{id}/revoke": {
+    authenticated: true,
+    self: true,
+    personParam: selfNoPersonParam,
+    sessionOnly: true,
   },
   "POST /api/mcp": mcpTransportPolicy,
   "GET /api/mcp": mcpTransportPolicy,
