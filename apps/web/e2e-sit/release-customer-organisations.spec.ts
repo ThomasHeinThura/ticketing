@@ -296,12 +296,34 @@ test("keyboard: the create dialog traps focus, restores it and closes on Escape"
   await page.keyboard.press("Enter");
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        Boolean(document.activeElement?.closest('[role="dialog"]')),
+      ),
+    )
+    .toBe(true);
   for (let step = 0; step < 12; step += 1) {
     await page.keyboard.press("Tab");
-    const inside = await page.evaluate(() =>
-      Boolean(document.activeElement?.closest('[role="dialog"]')),
-    );
-    expect(inside, `Tab ${step + 1} left the dialog`).toBe(true);
+    // Base UI's modal FocusGuard sits immediately outside [role="dialog"] and
+    // wraps focus back to the first tabbable inside via requestAnimationFrame.
+    const trapped = await page.evaluate(() => {
+      const active = document.activeElement;
+      return Boolean(
+        active?.closest('[role="dialog"]') ||
+          active?.hasAttribute("data-base-ui-focus-guard"),
+      );
+    });
+    expect(trapped, `Tab ${step + 1} escaped to background`).toBe(true);
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() =>
+            Boolean(document.activeElement?.closest('[role="dialog"]')),
+          ),
+        { message: `Tab ${step + 1} left the dialog`, timeout: 1_000 },
+      )
+      .toBe(true);
   }
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
