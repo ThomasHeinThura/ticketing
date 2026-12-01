@@ -119,6 +119,7 @@ import {
   updateRequestTypeBody,
   workspaceQuery,
 } from "./schema";
+import { reachableProjectsByWorkspace } from "./submission-project.repository";
 
 type IntakeVariables = BaseVariables & {
   workspaceId: string;
@@ -657,6 +658,10 @@ const deleteRequestTypeRoute = createRoute({
     409: errorResponse("Request type is published or has submissions"),
   },
 });
+const portalProjectChoiceSchema = z.object({
+  key: z.string(),
+  name: z.string(),
+});
 const portalCatalogueResponseSchema = z.object({
   defaultCustomerVisibility: z.enum(["private", "organisation"]),
   requestTypes: z.array(
@@ -668,6 +673,10 @@ const portalCatalogueResponseSchema = z.object({
       group: z.string(),
       position: z.number(),
       forcePrivate: z.boolean(),
+      /** True when the type names its own project; the customer then picks none. */
+      projectBound: z.boolean(),
+      /** Otherwise the projects the caller may name, in the type's workspace. */
+      projects: z.array(portalProjectChoiceSchema),
       formSchema: z.unknown(),
       version: z.number(),
     }),
@@ -677,6 +686,8 @@ const portalCatalogueDetailResponseSchema = z.object({
   key: z.string(),
   name: z.string(),
   description: z.string().nullable(),
+  projectBound: z.boolean(),
+  projects: z.array(portalProjectChoiceSchema),
   formSchema: z.unknown(),
   version: z.number(),
 });
@@ -728,6 +739,7 @@ const createSubmissionRoute = createRoute({
       "Request type not found in this organisation's catalogue",
     ),
     422: errorResponse("Form answers do not match the published form"),
+    429: errorResponse("Daily request limit reached"),
   },
 });
 async function duplicateReadableProjectIds(c: Context): Promise<string[]> {
@@ -1345,12 +1357,15 @@ const requestTypeRouter = apiRouter<IntakeVariables>()
       .from(schema.organisationTable)
       .where(eq(schema.organisationTable.id, identity.organisationId))
       .limit(1);
+    const projects = await reachableProjectsByWorkspace(db, identity, [
+      ...new Set(rows.map((row) => row.workspaceId)),
+    ]);
     const response: z.infer<typeof portalCatalogueResponseSchema> = {
       defaultCustomerVisibility:
         organisation?.defaultCustomerVisibility === "private"
           ? ("private" as const)
           : ("organisation" as const),
-      requestTypes: rows.map(({ type, version }) => ({
+      requestTypes: rows.map(({ type, version, workspaceId }) => ({
         key: type.key,
         name: type.name,
         description: type.description,
@@ -1358,6 +1373,12 @@ const requestTypeRouter = apiRouter<IntakeVariables>()
         group: type.group,
         position: type.position,
         forcePrivate: type.forcePrivate,
+        projectBound:
+          (version.defaultProjectId ?? type.defaultProjectId) !== null,
+        projects:
+          (version.defaultProjectId ?? type.defaultProjectId) !== null
+            ? []
+            : (projects.get(workspaceId) ?? []),
         formSchema: version.formSchema,
         version: version.number,
       })),
@@ -1374,6 +1395,17 @@ const requestTypeRouter = apiRouter<IntakeVariables>()
       key: found.type.key,
       name: found.type.name,
       description: found.type.description,
+      projectBound:
+        (found.version.defaultProjectId ?? found.type.defaultProjectId) !==
+        null,
+      projects:
+        (found.version.defaultProjectId ?? found.type.defaultProjectId) !== null
+          ? []
+          : ((
+              await reachableProjectsByWorkspace(db, identity, [
+                found.workspaceId,
+              ])
+            ).get(found.workspaceId) ?? []),
       formSchema: found.version.formSchema,
       version: found.version.number,
     };

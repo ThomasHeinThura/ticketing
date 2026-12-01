@@ -662,7 +662,8 @@
 				"hasDefaultRate": "기본 요율",
 				"rateSet": "요율 설정됨",
 				"workspaceManagersMayCreateOrganisations": "Workspace managers may create customer organisations",
-				"workspaceOrganisationCap": "Organisations each workspace may create"
+				"workspaceOrganisationCap": "Organisations each workspace may create",
+				"portalSubmissionDailyCap": "고객당 하루 요청 수"
 			},
 			"actions": {
 				"workflow_created": "워크플로 생성됨",
@@ -4155,7 +4156,10 @@
 			"backlogMore": "Load more",
 			"backlogPagination": "Backlog pagination",
 			"reorder": "Reorder",
-			"viewLabel": "보기"
+			"viewLabel": "보기",
+			"newRequestOptions": "{{term_request_one}}을(를) 만드는 다른 방법",
+			"fromRequestType": "{{term_request_one}} 유형에서",
+			"somethingElse": "기타"
 		},
 		"approvals": {
 			"title": "Approvals",
@@ -4243,7 +4247,10 @@
 				"pending": "Withdrawing…"
 			},
 			"typeNotFoundTitle": "이 양식을 사용할 수 없습니다.",
-			"typeNotFoundDescription": "링크가 오래되었거나 접근 권한이 없을 수 있습니다."
+			"typeNotFoundDescription": "링크가 오래되었거나 접근 권한이 없을 수 있습니다.",
+			"projectLabel": "프로젝트",
+			"projectPlaceholder": "프로젝트 선택",
+			"dailyLimit": "오늘 새 {{term_request_other}} 한도에 도달했습니다. 내일 다시 시도하세요."
 		},
 		"orientation": {
 			"body": "Raise a new {{term_request_one}} from the {{term_request_one}} catalogue. You can follow its progress, reply to our team and see what is due under My {{term_request_other}}.",
@@ -6616,6 +6623,10 @@
 				"help": "The most customer organisations one workspace can create. Lowering it blocks new ones and removes none.",
 				"invalid": "Enter a whole number from 1 to 1000.",
 				"label": "Organisations each workspace may create"
+			},
+			"portalSubmissionDailyCap": {
+				"label": "고객당 하루 요청 수",
+				"help": "고객 한 명이 하루(UTC)에 보낼 수 있는 최대 요청 수입니다. 자유 형식 티켓도 포함됩니다."
 			}
 		},
 		"general": {

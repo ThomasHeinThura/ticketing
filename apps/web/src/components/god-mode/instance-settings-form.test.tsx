@@ -101,6 +101,7 @@ const response = {
     anonymousRateLimitMax: 100,
     mcpWriteCeilingPerMinute: 30,
     apiKeyBurstThreshold: 300,
+    portalSubmissionDailyCap: 20,
     timezone: "UTC",
     workspaceManagersMayCreateOrganisations: false,
     workspaceOrganisationCap: 25,
@@ -217,6 +218,32 @@ describe("instance MCP rate setting", () => {
       expect(mocks.patch).toHaveBeenCalledWith({
         expectedUpdatedAt: response.updatedAt,
         changes: { apiKeyBurstThreshold: 450 },
+      }),
+    );
+  });
+});
+
+describe("portal submission cap", () => {
+  it("edits the daily request cap per customer", async () => {
+    mocks.patch.mockResolvedValue({
+      ...response,
+      settings: { ...response.settings, portalSubmissionDailyCap: 5 },
+    });
+    renderForm();
+    const input = await screen.findByLabelText(
+      translate("godModeSettings:fields.portalSubmissionDailyCap.label"),
+    );
+    expect(input).toHaveValue(20);
+    expect(input).toHaveAttribute("min", "1");
+    expect(input).toHaveAttribute("max", "1000");
+    fireEvent.change(input, { target: { value: "5" } });
+    fireEvent.click(
+      screen.getByRole("button", { name: translate("godModeSettings:save") }),
+    );
+    await waitFor(() =>
+      expect(mocks.patch).toHaveBeenCalledWith({
+        expectedUpdatedAt: response.updatedAt,
+        changes: { portalSubmissionDailyCap: 5 },
       }),
     );
   });

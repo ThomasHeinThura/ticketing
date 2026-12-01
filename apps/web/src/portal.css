@@ -22,6 +22,8 @@
 @source not "./components/intake";
 @source not "./components/invitation";
 @source not "./components/kanban-board";
+/* Portal KB uses components/kb/portal and kb-article-content; exclude agent KB screens. */
+@source not "./components/kb/agent";
 @source not "./components/list-view";
 @source not "./components/notification";
 @source not "./components/onboarding";
@@ -74,6 +76,8 @@
 @source not "./components/settings/workspace-state-templates-panel.tsx";
 @source not "./components/shared";
 @source not "./components/sla-policy";
+/* Agent task-detail components are absent from the portal; editor-styles.css is imported directly. */
+@source not "./components/task";
 @source not "./components/team";
 @source not "./components/time-tracking";
 @source not "./components/webhook";
@@ -93,7 +97,6 @@
 @source not "../../../packages/ui/src/components/field.tsx";
 @source not "../../../packages/ui/src/components/fieldset.tsx";
 @source not "../../../packages/ui/src/components/form.tsx";
-@source not "../../../packages/ui/src/components/group.tsx";
 @source not "../../../packages/ui/src/components/input-otp.tsx";
 @source not "../../../packages/ui/src/components/kbd.tsx";
 @source not "../../../packages/ui/src/components/menubar.tsx";

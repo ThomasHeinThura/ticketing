@@ -662,7 +662,8 @@
 				"hasDefaultRate": "Стандардна тарифа",
 				"rateSet": "Поставена тарифа",
 				"workspaceManagersMayCreateOrganisations": "Workspace managers may create customer organisations",
-				"workspaceOrganisationCap": "Organisations each workspace may create"
+				"workspaceOrganisationCap": "Organisations each workspace may create",
+				"portalSubmissionDailyCap": "Барања по клиент дневно"
 			},
 			"actions": {
 				"workflow_created": "Работниот тек е создаден",
@@ -4171,7 +4172,10 @@
 			"backlogMore": "Load more",
 			"backlogPagination": "Backlog pagination",
 			"reorder": "Reorder",
-			"viewLabel": "Прикази"
+			"viewLabel": "Прикази",
+			"newRequestOptions": "Други начини да поднесете {{term_request_one}}",
+			"fromRequestType": "Од тип на {{term_request_one}}",
+			"somethingElse": "Нешто друго"
 		},
 		"approvals": {
 			"title": "Approvals",
@@ -4259,7 +4263,10 @@
 				"pending": "Withdrawing…"
 			},
 			"typeNotFoundTitle": "Овој образец не е достапен.",
-			"typeNotFoundDescription": "Врската можеби е застарена или немате пристап до неа."
+			"typeNotFoundDescription": "Врската можеби е застарена или немате пристап до неа.",
+			"projectLabel": "Проект",
+			"projectPlaceholder": "Изберете проект",
+			"dailyLimit": "Го достигнавте денешниот лимит за нови {{term_request_other}}. Обидете се повторно утре."
 		},
 		"orientation": {
 			"body": "Raise a new {{term_request_one}} from the {{term_request_one}} catalogue. You can follow its progress, reply to our team and see what is due under My {{term_request_other}}.",
@@ -6639,6 +6646,10 @@
 				"help": "The most customer organisations one workspace can create. Lowering it blocks new ones and removes none.",
 				"invalid": "Enter a whole number from 1 to 1000.",
 				"label": "Organisations each workspace may create"
+			},
+			"portalSubmissionDailyCap": {
+				"label": "Барања по клиент дневно",
+				"help": "Најголемиот број барања што еден клиент може да ги испрати во денот (UTC). Слободните тикети исто се бројат."
 			}
 		},
 		"general": {

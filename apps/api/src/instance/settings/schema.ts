@@ -27,6 +27,7 @@ export const settingsFields = {
   anonymousRateLimitMax: z.number().int().min(1).max(10_000),
   mcpWriteCeilingPerMinute: z.number().int().min(1).max(100),
   apiKeyBurstThreshold: z.number().int().min(1).max(100_000),
+  portalSubmissionDailyCap: z.number().int().min(1).max(1000),
   timezone: z
     .string()
     .trim()
@@ -73,6 +74,7 @@ export const settingsResponseSchema = z.object({
     anonymousRateLimitMax: z.number().int(),
     mcpWriteCeilingPerMinute: z.number().int(),
     apiKeyBurstThreshold: z.number().int(),
+    portalSubmissionDailyCap: z.number().int(),
     timezone: z.string(),
     workspaceManagersMayCreateOrganisations: z.boolean(),
     workspaceOrganisationCap: z.number().int(),

@@ -1385,7 +1385,8 @@
 				"hasDefaultRate": "Stawka domyślna",
 				"rateSet": "Ustawiona stawka",
 				"workspaceManagersMayCreateOrganisations": "Workspace managers may create customer organisations",
-				"workspaceOrganisationCap": "Organisations each workspace may create"
+				"workspaceOrganisationCap": "Organisations each workspace may create",
+				"portalSubmissionDailyCap": "Zgłoszenia na klienta dziennie"
 			},
 			"actions": {
 				"workflow_created": "Utworzono przepływ pracy",
@@ -4203,7 +4204,10 @@
 			"backlogMore": "Load more",
 			"backlogPagination": "Backlog pagination",
 			"reorder": "Reorder",
-			"viewLabel": "Widoki"
+			"viewLabel": "Widoki",
+			"newRequestOptions": "Inne sposoby utworzenia: {{term_request_one}}",
+			"fromRequestType": "Z typu: {{term_request_one}}",
+			"somethingElse": "Coś innego"
 		},
 		"approvals": {
 			"title": "Approvals",
@@ -4291,7 +4295,10 @@
 				"pending": "Withdrawing…"
 			},
 			"typeNotFoundTitle": "Ten formularz jest niedostępny.",
-			"typeNotFoundDescription": "Link może być nieaktualny lub możesz nie mieć do niego dostępu."
+			"typeNotFoundDescription": "Link może być nieaktualny lub możesz nie mieć do niego dostępu.",
+			"projectLabel": "Projekt",
+			"projectPlaceholder": "Wybierz projekt",
+			"dailyLimit": "Osiągnięto dzisiejszy limit nowych: {{term_request_other}}. Spróbuj ponownie jutro."
 		},
 		"orientation": {
 			"body": "Raise a new {{term_request_one}} from the {{term_request_one}} catalogue. You can follow its progress, reply to our team and see what is due under My {{term_request_other}}.",
@@ -6691,6 +6698,10 @@
 				"help": "The most customer organisations one workspace can create. Lowering it blocks new ones and removes none.",
 				"invalid": "Enter a whole number from 1 to 1000.",
 				"label": "Organisations each workspace may create"
+			},
+			"portalSubmissionDailyCap": {
+				"label": "Zgłoszenia na klienta dziennie",
+				"help": "Maksymalna liczba zgłoszeń, które jeden klient może wysłać w ciągu dnia (UTC). Zgłoszenia dowolne też się liczą."
 			}
 		},
 		"general": {

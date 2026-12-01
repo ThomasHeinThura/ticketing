@@ -264,6 +264,19 @@ function apiBody(pathname: string): unknown {
           createdAt: "2026-09-16T09:10:00.000Z",
         },
       ];
+    // The New ticket split button reads the catalogue to offer "Something else".
+    case "/api/portal/catalogue":
+      return {
+        defaultCustomerVisibility: "organisation",
+        requestTypes: [
+          {
+            key: "general-ops",
+            name: "Something else",
+            group: "General",
+            projects: [],
+          },
+        ],
+      };
     case "/api/portal/approvals":
       return { approvals: [] };
     case "/api/portal/submissions":

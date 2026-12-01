@@ -328,7 +328,9 @@ export async function readHardPurgeFacts(
       ) AS held,
       (SELECT count(*) FROM "work_item" c
         WHERE c."parent_id" IN (${items}) AND c."id" NOT IN (${items}))::text AS child_work_items,
-      (SELECT count(*) FROM "submission" s WHERE s."work_item_id" IN (${items}))::text AS submissions,
+      (SELECT count(*) FROM "submission" s
+        WHERE s."work_item_id" IN (${items})
+          OR s."project_id" = ${target.targetType === "project" ? target.targetId : null}::text)::text AS submissions,
       (
         SELECT count(*) FROM (
           SELECT 1 FROM "request_type" rt WHERE rt."default_project_id" = ${projectTargetId(target)}

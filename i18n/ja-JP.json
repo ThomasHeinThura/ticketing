@@ -662,7 +662,8 @@
 				"hasDefaultRate": "既定の単価",
 				"rateSet": "単価の設定",
 				"workspaceManagersMayCreateOrganisations": "Workspace managers may create customer organisations",
-				"workspaceOrganisationCap": "Organisations each workspace may create"
+				"workspaceOrganisationCap": "Organisations each workspace may create",
+				"portalSubmissionDailyCap": "顧客ごとの1日あたりの依頼数"
 			},
 			"actions": {
 				"workflow_created": "ワークフローを作成",
@@ -4155,7 +4156,10 @@
 			"backlogMore": "Load more",
 			"backlogPagination": "Backlog pagination",
 			"reorder": "Reorder",
-			"viewLabel": "表示"
+			"viewLabel": "表示",
+			"newRequestOptions": "{{term_request_one}}を作成するその他の方法",
+			"fromRequestType": "{{term_request_one}}の種類から",
+			"somethingElse": "その他"
 		},
 		"approvals": {
 			"title": "Approvals",
@@ -4243,7 +4247,10 @@
 				"pending": "Withdrawing…"
 			},
 			"typeNotFoundTitle": "このフォームは利用できません。",
-			"typeNotFoundDescription": "リンクが古いか、アクセス権がない可能性があります。"
+			"typeNotFoundDescription": "リンクが古いか、アクセス権がない可能性があります。",
+			"projectLabel": "プロジェクト",
+			"projectPlaceholder": "プロジェクトを選択",
+			"dailyLimit": "本日の新規{{term_request_other}}の上限に達しました。明日もう一度お試しください。"
 		},
 		"orientation": {
 			"body": "Raise a new {{term_request_one}} from the {{term_request_one}} catalogue. You can follow its progress, reply to our team and see what is due under My {{term_request_other}}.",
@@ -6616,6 +6623,10 @@
 				"help": "The most customer organisations one workspace can create. Lowering it blocks new ones and removes none.",
 				"invalid": "Enter a whole number from 1 to 1000.",
 				"label": "Organisations each workspace may create"
+			},
+			"portalSubmissionDailyCap": {
+				"label": "顧客ごとの1日あたりの依頼数",
+				"help": "1人の顧客が1日（UTC）に送信できる依頼の上限です。自由形式のチケットも数えます。"
 			}
 		},
 		"general": {

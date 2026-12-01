@@ -662,7 +662,8 @@
 				"hasDefaultRate": "Varsayılan ücret",
 				"rateSet": "Ücret belirlendi",
 				"workspaceManagersMayCreateOrganisations": "Workspace managers may create customer organisations",
-				"workspaceOrganisationCap": "Organisations each workspace may create"
+				"workspaceOrganisationCap": "Organisations each workspace may create",
+				"portalSubmissionDailyCap": "Müşteri başına günlük talep sayısı"
 			},
 			"actions": {
 				"workflow_created": "İş akışı oluşturuldu",
@@ -4171,7 +4172,10 @@
 			"backlogMore": "Load more",
 			"backlogPagination": "Backlog pagination",
 			"reorder": "Reorder",
-			"viewLabel": "Görünümler"
+			"viewLabel": "Görünümler",
+			"newRequestOptions": "{{term_request_one}} oluşturmanın diğer yolları",
+			"fromRequestType": "Bir {{term_request_one}} türünden",
+			"somethingElse": "Başka bir şey"
 		},
 		"approvals": {
 			"title": "Approvals",
@@ -4259,7 +4263,10 @@
 				"pending": "Withdrawing…"
 			},
 			"typeNotFoundTitle": "Bu form kullanılamıyor.",
-			"typeNotFoundDescription": "Bağlantı eski olabilir veya erişim izniniz olmayabilir."
+			"typeNotFoundDescription": "Bağlantı eski olabilir veya erişim izniniz olmayabilir.",
+			"projectLabel": "Proje",
+			"projectPlaceholder": "Proje seçin",
+			"dailyLimit": "Yeni {{term_request_other}} için bugünkü sınıra ulaştınız. Yarın tekrar deneyin."
 		},
 		"orientation": {
 			"body": "Raise a new {{term_request_one}} from the {{term_request_one}} catalogue. You can follow its progress, reply to our team and see what is due under My {{term_request_other}}.",
@@ -6639,6 +6646,10 @@
 				"help": "The most customer organisations one workspace can create. Lowering it blocks new ones and removes none.",
 				"invalid": "Enter a whole number from 1 to 1000.",
 				"label": "Organisations each workspace may create"
+			},
+			"portalSubmissionDailyCap": {
+				"label": "Müşteri başına günlük talep sayısı",
+				"help": "Bir müşterinin bir günde (UTC) gönderebileceği en fazla talep sayısı. Serbest biçimli biletler de sayılır."
 			}
 		},
 		"general": {

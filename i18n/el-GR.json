@@ -662,7 +662,8 @@
 				"hasDefaultRate": "Προεπιλεγμένη χρέωση",
 				"rateSet": "Ορίστηκε χρέωση",
 				"workspaceManagersMayCreateOrganisations": "Workspace managers may create customer organisations",
-				"workspaceOrganisationCap": "Organisations each workspace may create"
+				"workspaceOrganisationCap": "Organisations each workspace may create",
+				"portalSubmissionDailyCap": "Αιτήματα ανά πελάτη την ημέρα"
 			},
 			"actions": {
 				"workflow_created": "Η ροή εργασίας δημιουργήθηκε",
@@ -4171,7 +4172,10 @@
 			"backlogMore": "Load more",
 			"backlogPagination": "Backlog pagination",
 			"reorder": "Reorder",
-			"viewLabel": "Προβολές"
+			"viewLabel": "Προβολές",
+			"newRequestOptions": "Άλλοι τρόποι για να υποβάλετε {{term_request_one}}",
+			"fromRequestType": "Από έναν τύπο {{term_request_one}}",
+			"somethingElse": "Κάτι άλλο"
 		},
 		"approvals": {
 			"title": "Approvals",
@@ -4259,7 +4263,10 @@
 				"pending": "Withdrawing…"
 			},
 			"typeNotFoundTitle": "Αυτή η φόρμα δεν είναι διαθέσιμη.",
-			"typeNotFoundDescription": "Ο σύνδεσμος ίσως είναι παλιός ή μπορεί να μην έχετε πρόσβαση σε αυτόν."
+			"typeNotFoundDescription": "Ο σύνδεσμος ίσως είναι παλιός ή μπορεί να μην έχετε πρόσβαση σε αυτόν.",
+			"projectLabel": "Έργο",
+			"projectPlaceholder": "Επιλέξτε έργο",
+			"dailyLimit": "Φτάσατε το σημερινό όριο για νέα {{term_request_other}}. Δοκιμάστε ξανά αύριο."
 		},
 		"orientation": {
 			"body": "Raise a new {{term_request_one}} from the {{term_request_one}} catalogue. You can follow its progress, reply to our team and see what is due under My {{term_request_other}}.",
@@ -6639,6 +6646,10 @@
 				"help": "The most customer organisations one workspace can create. Lowering it blocks new ones and removes none.",
 				"invalid": "Enter a whole number from 1 to 1000.",
 				"label": "Organisations each workspace may create"
+			},
+			"portalSubmissionDailyCap": {
+				"label": "Αιτήματα ανά πελάτη την ημέρα",
+				"help": "Ο μέγιστος αριθμός αιτημάτων που μπορεί να υποβάλει ένας πελάτης ανά ημέρα (UTC). Μετρούν και τα ελεύθερα αιτήματα."
 			}
 		},
 		"general": {

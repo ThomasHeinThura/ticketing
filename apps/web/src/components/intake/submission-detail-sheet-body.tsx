@@ -42,6 +42,8 @@ type SubmissionDetail = {
     organisationId?: string;
     claimedAt?: string | null;
     workItemId?: string;
+    /** The project the customer raised a free-form request in. */
+    projectId?: string | null;
   };
   requestType?: { name?: string };
   workItem?: { key: string; title: string } | null;
@@ -173,6 +175,9 @@ export default function SubmissionDetailSheetBody({
   });
   const placeholderVisible = useDelayedPending(detail.isLoading);
   const current = detail.data as unknown as SubmissionDetail | undefined;
+  // The project the customer raised a free-form request in comes first, then the type's default.
+  const suggestedProjectId =
+    current?.submission?.projectId ?? current?.version?.defaultProjectId;
   const attachments = useQuery({
     queryKey: ["intake", "submission", ref, "attachments"],
     queryFn: () => getSubmissionAttachments(ref),
@@ -198,7 +203,7 @@ export default function SubmissionDetailSheetBody({
   const accept = useMutation({
     mutationFn: () => {
       const version = current?.version;
-      const project = projectId.trim() || version?.defaultProjectId || "";
+      const project = projectId.trim() || suggestedProjectId || "";
       const type = workItemTypeId || version?.workItemTypeId || "";
       // Shown through `errors.destination_required` (translated), never as raw text.
       if (!project || !type) throw new Error("destination_required");
@@ -284,8 +289,8 @@ export default function SubmissionDetailSheetBody({
   ]);
   useEffect(() => {
     setWorkItemTypeId(current?.version?.workItemTypeId ?? "");
-    setProjectId(current?.version?.defaultProjectId ?? "");
-  }, [current?.version?.workItemTypeId, current?.version?.defaultProjectId]);
+    setProjectId(suggestedProjectId ?? "");
+  }, [current?.version?.workItemTypeId, suggestedProjectId]);
   const actionError = [claim, accept, decline, clarify, duplicate]
     .map((mutation) => (mutation.isError ? mutation.error : null))
     .find(Boolean);
@@ -294,6 +299,10 @@ export default function SubmissionDetailSheetBody({
   const defaultProject = (projects.data ?? []).find(
     (project) => project.id === current?.version?.defaultProjectId,
   );
+  // The "from the request type" note is wrong for a project the customer chose.
+  const chosenByCustomer =
+    Boolean(current?.submission?.projectId) &&
+    current?.submission?.projectId !== current?.version?.defaultProjectId;
   const defaultType = workItemTypes.data?.find(
     (type) => type.id === current?.version?.workItemTypeId,
   );
@@ -600,9 +609,7 @@ export default function SubmissionDetailSheetBody({
               <Label htmlFor={projectPickerId}>{t("destinationProject")}</Label>
               <PickerPopover
                 id={projectPickerId}
-                value={
-                  projectId || current.version?.defaultProjectId || undefined
-                }
+                value={projectId || suggestedProjectId || undefined}
                 onChange={setProjectId}
                 ariaLabel={t("destinationProject")}
                 placeholder={t("chooseProject")}
@@ -612,7 +619,7 @@ export default function SubmissionDetailSheetBody({
                   label: `${project.name} (${project.slug})`,
                 }))}
               />
-              {defaultProject ? (
+              {defaultProject && !chosenByCustomer ? (
                 <p className="text-muted-foreground text-xs">
                   {t("defaultFromRequestType", { name: defaultProject.name })}
                 </p>

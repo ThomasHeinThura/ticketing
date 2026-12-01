@@ -662,7 +662,8 @@
 				"hasDefaultRate": "Taxa padrão",
 				"rateSet": "Taxa definida",
 				"workspaceManagersMayCreateOrganisations": "Workspace managers may create customer organisations",
-				"workspaceOrganisationCap": "Organisations each workspace may create"
+				"workspaceOrganisationCap": "Organisations each workspace may create",
+				"portalSubmissionDailyCap": "Solicitações por cliente por dia"
 			},
 			"actions": {
 				"workflow_created": "Fluxo de trabalho criado",
@@ -4187,7 +4188,10 @@
 			"backlogMore": "Load more",
 			"backlogPagination": "Backlog pagination",
 			"reorder": "Reorder",
-			"viewLabel": "Visualizações"
+			"viewLabel": "Visualizações",
+			"newRequestOptions": "Mais maneiras de criar {{term_request_one}}",
+			"fromRequestType": "A partir de um tipo de {{term_request_one}}",
+			"somethingElse": "Outra coisa"
 		},
 		"approvals": {
 			"title": "Approvals",
@@ -4275,7 +4279,10 @@
 				"pending": "Withdrawing…"
 			},
 			"typeNotFoundTitle": "Este formulário não está disponível.",
-			"typeNotFoundDescription": "O link pode estar desatualizado ou você pode não ter acesso a ele."
+			"typeNotFoundDescription": "O link pode estar desatualizado ou você pode não ter acesso a ele.",
+			"projectLabel": "Projeto",
+			"projectPlaceholder": "Escolha um projeto",
+			"dailyLimit": "Você atingiu o limite de hoje para novas {{term_request_other}}. Tente novamente amanhã."
 		},
 		"orientation": {
 			"body": "Raise a new {{term_request_one}} from the {{term_request_one}} catalogue. You can follow its progress, reply to our team and see what is due under My {{term_request_other}}.",
@@ -6665,6 +6672,10 @@
 				"help": "The most customer organisations one workspace can create. Lowering it blocks new ones and removes none.",
 				"invalid": "Enter a whole number from 1 to 1000.",
 				"label": "Organisations each workspace may create"
+			},
+			"portalSubmissionDailyCap": {
+				"label": "Solicitações por cliente por dia",
+				"help": "O máximo de solicitações que um cliente pode enviar por dia (UTC). Tickets livres também contam."
 			}
 		},
 		"general": {

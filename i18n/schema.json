@@ -2572,6 +2572,9 @@
 								},
 								"rateSet": {
 									"type": "string"
+								},
+								"portalSubmissionDailyCap": {
+									"type": "string"
 								}
 							},
 							"required": [
@@ -2643,7 +2646,8 @@
 								"currency",
 								"billable",
 								"hasDefaultRate",
-								"rateSet"
+								"rateSet",
+								"portalSubmissionDailyCap"
 							]
 						},
 						"actions": {
@@ -17085,6 +17089,15 @@
 						},
 						"viewLabel": {
 							"type": "string"
+						},
+						"newRequestOptions": {
+							"type": "string"
+						},
+						"fromRequestType": {
+							"type": "string"
+						},
+						"somethingElse": {
+							"type": "string"
 						}
 					},
 					"required": [
@@ -17118,7 +17131,10 @@
 						"reorder",
 						"backlogPagination",
 						"backlogMore",
-						"viewLabel"
+						"viewLabel",
+						"newRequestOptions",
+						"fromRequestType",
+						"somethingElse"
 					]
 				},
 				"approvals": {
@@ -17429,6 +17445,15 @@
 						},
 						"typeNotFoundDescription": {
 							"type": "string"
+						},
+						"projectLabel": {
+							"type": "string"
+						},
+						"projectPlaceholder": {
+							"type": "string"
+						},
+						"dailyLimit": {
+							"type": "string"
 						}
 					},
 					"required": [
@@ -17467,7 +17492,10 @@
 						"openSentRequest",
 						"withdrawConfirm",
 						"typeNotFoundTitle",
-						"typeNotFoundDescription"
+						"typeNotFoundDescription",
+						"projectLabel",
+						"projectPlaceholder",
+						"dailyLimit"
 					]
 				},
 				"orientation": {
@@ -29345,6 +29373,19 @@
 								}
 							},
 							"required": ["label", "help"]
+						},
+						"portalSubmissionDailyCap": {
+							"type": "object",
+							"additionalProperties": false,
+							"properties": {
+								"label": {
+									"type": "string"
+								},
+								"help": {
+									"type": "string"
+								}
+							},
+							"required": ["label", "help"]
 						}
 					},
 					"required": [
@@ -29367,7 +29408,8 @@
 						"customerInvitationPerInviterLimit",
 						"customerInvitationPerOrganisationLimit",
 						"customerInvitationResendCooldownSeconds",
-						"cspMode"
+						"cspMode",
+						"portalSubmissionDailyCap"
 					]
 				},
 				"mcpRateLimit": {

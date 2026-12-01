@@ -112,6 +112,7 @@ export function caseSourceSql(context: CaseSourceContext): SQL {
   )`;
   const submissionEffectiveProjectId = sql`COALESCE(
     (SELECT wi_p.project_id FROM work_item wi_p WHERE wi_p.id = s.work_item_id),
+    s.project_id,
     rtv.default_project_id,
     rt.default_project_id
   )`;

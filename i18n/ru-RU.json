@@ -662,7 +662,8 @@
 				"hasDefaultRate": "Ставка по умолчанию",
 				"rateSet": "Ставка задана",
 				"workspaceManagersMayCreateOrganisations": "Workspace managers may create customer organisations",
-				"workspaceOrganisationCap": "Organisations each workspace may create"
+				"workspaceOrganisationCap": "Organisations each workspace may create",
+				"portalSubmissionDailyCap": "Запросов на клиента в день"
 			},
 			"actions": {
 				"workflow_created": "Рабочий процесс создан",
@@ -4259,7 +4260,10 @@
 			"backlogMore": "Load more",
 			"backlogPagination": "Backlog pagination",
 			"reorder": "Reorder",
-			"viewLabel": "Представления"
+			"viewLabel": "Представления",
+			"newRequestOptions": "Другие способы создать {{term_request_one}}",
+			"fromRequestType": "Из типа {{term_request_one}}",
+			"somethingElse": "Другое"
 		},
 		"approvals": {
 			"title": "Approvals",
@@ -4347,7 +4351,10 @@
 				"pending": "Withdrawing…"
 			},
 			"typeNotFoundTitle": "Эта форма недоступна.",
-			"typeNotFoundDescription": "Возможно, ссылка устарела или у вас нет к ней доступа."
+			"typeNotFoundDescription": "Возможно, ссылка устарела или у вас нет к ней доступа.",
+			"projectLabel": "Проект",
+			"projectPlaceholder": "Выберите проект",
+			"dailyLimit": "Вы достигли сегодняшнего лимита новых {{term_request_other}}. Повторите попытку завтра."
 		},
 		"orientation": {
 			"body": "Raise a new {{term_request_one}} from the {{term_request_one}} catalogue. You can follow its progress, reply to our team and see what is due under My {{term_request_other}}.",
@@ -6747,6 +6754,10 @@
 				"help": "The most customer organisations one workspace can create. Lowering it blocks new ones and removes none.",
 				"invalid": "Enter a whole number from 1 to 1000.",
 				"label": "Organisations each workspace may create"
+			},
+			"portalSubmissionDailyCap": {
+				"label": "Запросов на клиента в день",
+				"help": "Наибольшее число запросов, которое один клиент может отправить за сутки (UTC). Свободные заявки тоже учитываются."
 			}
 		},
 		"general": {

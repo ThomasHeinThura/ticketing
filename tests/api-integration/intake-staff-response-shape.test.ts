@@ -117,6 +117,7 @@ describe("staff intake responses expose only declared fields", () => {
       "formData",
       "id",
       "number",
+      "projectId",
       "state",
       "updatedAt",
       "version",

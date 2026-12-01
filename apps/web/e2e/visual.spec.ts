@@ -4733,6 +4733,7 @@ const vGmAInstanceSettings = {
     anonymousRateLimitMax: 300,
     mcpWriteCeilingPerMinute: 60,
     apiKeyBurstThreshold: 600,
+    portalSubmissionDailyCap: 20,
     timezone: "Europe/London",
     attachmentMaxBytes: 26214400,
     attachmentMaxPerItem: 20,

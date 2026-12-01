@@ -662,7 +662,8 @@
 				"hasDefaultRate": "डिफ़ॉल्ट दर",
 				"rateSet": "दर निर्धारित",
 				"workspaceManagersMayCreateOrganisations": "Workspace managers may create customer organisations",
-				"workspaceOrganisationCap": "Organisations each workspace may create"
+				"workspaceOrganisationCap": "Organisations each workspace may create",
+				"portalSubmissionDailyCap": "प्रति ग्राहक प्रतिदिन अनुरोध"
 			},
 			"actions": {
 				"workflow_created": "कार्यप्रवाह बनाया गया",
@@ -4171,7 +4172,10 @@
 			"backlogMore": "Load more",
 			"backlogPagination": "Backlog pagination",
 			"reorder": "Reorder",
-			"viewLabel": "दृश्य"
+			"viewLabel": "दृश्य",
+			"newRequestOptions": "{{term_request_one}} बनाने के और तरीके",
+			"fromRequestType": "{{term_request_one}} प्रकार से",
+			"somethingElse": "कुछ और"
 		},
 		"approvals": {
 			"title": "Approvals",
@@ -4259,7 +4263,10 @@
 				"pending": "Withdrawing…"
 			},
 			"typeNotFoundTitle": "यह फ़ॉर्म उपलब्ध नहीं है।",
-			"typeNotFoundDescription": "हो सकता है कि लिंक पुराना हो गया हो, या आपके पास इसकी पहुँच न हो।"
+			"typeNotFoundDescription": "हो सकता है कि लिंक पुराना हो गया हो, या आपके पास इसकी पहुँच न हो।",
+			"projectLabel": "प्रोजेक्ट",
+			"projectPlaceholder": "प्रोजेक्ट चुनें",
+			"dailyLimit": "आप नए {{term_request_other}} की आज की सीमा तक पहुँच चुके हैं। कल फिर कोशिश करें।"
 		},
 		"orientation": {
 			"body": "Raise a new {{term_request_one}} from the {{term_request_one}} catalogue. You can follow its progress, reply to our team and see what is due under My {{term_request_other}}.",
@@ -6639,6 +6646,10 @@
 				"help": "The most customer organisations one workspace can create. Lowering it blocks new ones and removes none.",
 				"invalid": "Enter a whole number from 1 to 1000.",
 				"label": "Organisations each workspace may create"
+			},
+			"portalSubmissionDailyCap": {
+				"label": "प्रति ग्राहक प्रतिदिन अनुरोध",
+				"help": "एक ग्राहक एक दिन (UTC) में अधिकतम कितने अनुरोध भेज सकता है। मुक्त टिकट भी गिने जाते हैं।"
 			}
 		},
 		"general": {
