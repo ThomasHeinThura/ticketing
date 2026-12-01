@@ -1,5 +1,5 @@
 {
-	"id": "9e8e6e51-4117-40c3-8259-9cd8694773f7",
+	"id": "f49689bc-633c-415b-8bd0-6bed027a34db",
 	"prevId": "d6d61ae8-a8a7-4125-9c57-3f04f45c6b46",
 	"version": "7",
 	"dialect": "postgresql",
@@ -10988,7 +10988,7 @@
 			"checkConstraints": {
 				"request_rate_limit_counter_bucket_check": {
 					"name": "request_rate_limit_counter_bucket_check",
-					"value": "\"request_rate_limit_counter\".\"bucket\" IN ('anonymous_scim_failure', 'scim_connection', 'anonymous_invitation', 'anonymous_csp_report', 'step_up_challenge', 'step_up_proof_failure', 'mcp_oauth_ip', 'mcp_oauth_client', 'mcp_transport')"
+					"value": "\"request_rate_limit_counter\".\"bucket\" IN ('anonymous_scim_failure', 'scim_connection', 'anonymous_invitation', 'anonymous_csp_report', 'step_up_challenge', 'step_up_proof_failure', 'mcp_oauth_ip', 'mcp_oauth_client', 'session_write')"
 				},
 				"request_rate_limit_counter_hash_check": {
 					"name": "request_rate_limit_counter_hash_check",
@@ -26638,13 +26638,6 @@
 					"primaryKey": false,
 					"notNull": true
 				},
-				"source": {
-					"name": "source",
-					"type": "text",
-					"primaryKey": false,
-					"notNull": true,
-					"default": "'client'"
-				},
 				"recorded_at": {
 					"name": "recorded_at",
 					"type": "timestamp with time zone",
@@ -26713,7 +26706,7 @@
 			"checkConstraints": {
 				"mcp_tool_invocation_tool_allowed": {
 					"name": "mcp_tool_invocation_tool_allowed",
-					"value": "\"mcp_tool_invocation\".\"tool_name\" IN ('whoami', 'list_workspaces', 'list_projects', 'get_project', 'search_work_items', 'get_work_item', 'get_work_item_activity', 'list_work_item_activity', 'list_states', 'list_time_activities', 'list_work_item_transitions', 'list_work_item_types', 'list_request_types', 'list_people', 'get_sla_status', 'list_approvals', 'list_saved_views', 'list_work_item_relations', 'get_pending_action', 'get_import_link', 'create_work_item', 'bulk_create_work_items', 'create_import_link', 'validate_import_bundle', 'import_bundle_start', 'import_bundle_mapping', 'import_bundle_dry_run', 'import_bundle_apply', 'import_bundle_status', 'update_work_item', 'set_custom_field', 'add_label', 'transition_work_item', 'assign_work_item', 'add_comment', 'log_time', 'create_relation', 'delete_work_item', 'decide_approval', 'delete_comment', 'delete_relation')"
+					"value": "\"mcp_tool_invocation\".\"tool_name\" IN ('whoami', 'list_projects', 'get_project', 'search_work_items', 'get_work_item', 'get_work_item_activity', 'list_work_item_activity', 'list_states', 'list_time_activities', 'list_work_item_transitions', 'list_work_item_types', 'list_request_types', 'list_people', 'get_sla_status', 'list_approvals', 'list_saved_views', 'list_work_item_relations', 'get_pending_action', 'create_work_item', 'update_work_item', 'set_custom_field', 'add_label', 'transition_work_item', 'assign_work_item', 'add_comment', 'log_time', 'create_relation', 'delete_work_item', 'decide_approval', 'delete_comment', 'delete_relation')"
 				},
 				"mcp_tool_invocation_duration_bounded": {
 					"name": "mcp_tool_invocation_duration_bounded",

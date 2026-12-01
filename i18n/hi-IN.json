@@ -164,7 +164,9 @@
 				"managedServiceIncomplete": "A managed service needs a support level and a service calendar.",
 				"supportLevelLabel": "Support level",
 				"supportLevelOption": "{{level}} support",
-				"supportLevelPlaceholder": "Choose a level"
+				"supportLevelPlaceholder": "Choose a level",
+				"organisationCreateHint": "No active customer organisations yet. You can create one in workspace settings.",
+				"organisationManageLink": "Manage customer organisations"
 			},
 			"createWorkspace": {
 				"breadcrumbTaskDesk": "TASKDESK",
@@ -4671,7 +4673,8 @@
 					"none": "No milestones yet.",
 					"planned": "Planned",
 					"reached": "Reached",
-					"title": "Milestones"
+					"title": "Milestones",
+					"timeline": "समयरेखा"
 				},
 				"notFound": {
 					"description": "This project does not exist or is not shared with your organisation.",
@@ -4722,6 +4725,23 @@
 					"overview": "अवलोकन",
 					"requests": "अनुरोध",
 					"work": "कार्य"
+				},
+				"work": {
+					"title": "कार्य",
+					"description": "इस प्रोजेक्ट में टीम किस पर काम कर रही है।",
+					"emptyTitle": "अभी दिखाने के लिए कोई कार्य नहीं है",
+					"emptyDescription": "आपकी टीम द्वारा आपके साथ साझा किए गए आइटम और आपके अपने अनुरोध यहाँ दिखाई देते हैं।",
+					"loadFailed": "कार्य लोड नहीं हो सका। फिर से प्रयास करें।",
+					"showMore": "और दिखाएँ",
+					"view": {
+						"label": "कार्य दृश्य",
+						"list": "सूची",
+						"board": "बोर्ड"
+					},
+					"board": {
+						"due": "नियत तिथि {{date}}",
+						"empty": "यहाँ कुछ नहीं है"
+					}
 				}
 			},
 			"empty": {
@@ -10882,7 +10902,10 @@
 				"reached": "Reached",
 				"upcoming": "Upcoming"
 			},
-			"title": "Milestones"
+			"title": "Milestones",
+			"customerVisible": "ग्राहक को दिखाएँ",
+			"customerVisibleHint": "ग्राहक इस माइलस्टोन को पोर्टल में देखते हैं और यह गो-लाइव तिथि के लिए गिना जाता है।",
+			"hiddenFromCustomer": "ग्राहक से छिपा हुआ"
 		},
 		"notFound": "This {{term_project_one}} does not exist or is out of reach.",
 		"pageTitle": "{{name}} · Overview",
@@ -11157,5 +11180,48 @@
 			},
 			"resizeProperties": "Resize properties panel"
 		}
+	},
+	"customerOrganisations": {
+		"actions": {
+			"edit": "Edit",
+			"invite": "Invite customers",
+			"openProjects": "Open projects",
+			"suspend": "Suspend",
+			"unsuspend": "Reactivate"
+		},
+		"columns": {
+			"actions": "Actions",
+			"customers": "Customers",
+			"name": "Organisation",
+			"projects": "Projects",
+			"status": "Status"
+		},
+		"create": "New organisation",
+		"createDisabled": "An instance admin has turned off creating customer organisations from workspaces.",
+		"deleteNote": "An instance admin deletes customer organisations.",
+		"description": "Create and manage the customer organisations this workspace serves. An instance admin handles email domains, portal access, quotas, single sign-on and deletion.",
+		"emptyAskAdmin": "Ask an instance admin to create a customer organisation for this workspace.",
+		"emptyCreate": "Create a customer organisation, then link projects to it and invite its customers.",
+		"emptyTitle": "No customer organisations yet",
+		"errors": {
+			"adminManaged": "An instance admin manages this organisation.",
+			"capReached": "This workspace has reached its limit of customer organisations.",
+			"createDisabled": "Creating customer organisations from workspaces is turned off.",
+			"keyUnavailable": "That key is not available. Choose another.",
+			"rateLimited": "Too many organisations were created recently. Try again later.",
+			"statusFailed": "Could not change the organisation status. Reload and try again."
+		},
+		"loadErrorDescription": "The customer organisations could not be loaded. Try again.",
+		"loadErrorTitle": "Could not load the customer organisations",
+		"loading": "Loading customer organisations",
+		"managedByAdmin": "Managed by an instance admin",
+		"manageLink": "Manage customer organisations",
+		"ssoManaged": "Single sign-on is managed by an instance admin",
+		"status": {
+			"active": "Active",
+			"suspended": "Suspended"
+		},
+		"title": "Customer organisations",
+		"waitingForAdmin": "Waiting for an admin to enable the portal"
 	}
 }

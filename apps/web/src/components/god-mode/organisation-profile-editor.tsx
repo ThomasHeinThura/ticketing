@@ -22,6 +22,11 @@ import {
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { NoEmailNotice } from "@/components/invitation/no-email-notice";
+import {
+  createWorkspaceOrganisation,
+  patchWorkspaceOrganisation,
+  type WorkspaceOrganisationProfile,
+} from "@/fetchers/customer-organisation";
 import type {
   CreateOrganisationInput,
   OrganisationProfile,
@@ -61,7 +66,13 @@ type Draft = Omit<OrganisationProfileValues, "quota"> & {
   initialContactWorkspaceId: string;
 };
 
-function initialDraft(organisation: OrganisationProfile | null): Draft {
+/** What the draft needs: the full admin profile, or the reduced one a workspace manager sees. */
+type EditableOrganisation = WorkspaceOrganisationProfile &
+  Partial<
+    Pick<OrganisationProfile, "emailDomains" | "quota" | "projectDefaults">
+  >;
+
+function initialDraft(organisation: EditableOrganisation | null): Draft {
   return {
     name: organisation?.name ?? "",
     key: organisation?.key ?? "",
@@ -72,7 +83,7 @@ function initialDraft(organisation: OrganisationProfile | null): Draft {
     quota: Object.fromEntries(
       quotaFields.map(({ key }) => [
         key,
-        String(organisation?.quota[key] ?? defaultQuota[key]),
+        String(organisation?.quota?.[key] ?? defaultQuota[key]),
       ]),
     ) as Record<keyof OrganisationQuota, string>,
     projectDefaults: organisation?.projectDefaults ?? [],
@@ -124,25 +135,39 @@ function selectedOptionLabel(
   return option.name;
 }
 
-export function OrganisationProfileEditor({
-  organisation,
-  projectDefaultOptions,
-  requestTypeOptions,
-  onSaved,
-  onReload,
-  completed = false,
-  onSaveStart,
-  onSaveComplete,
-}: {
-  organisation: OrganisationProfile | null;
-  projectDefaultOptions: OrganisationProjectDefaultOptions[];
-  requestTypeOptions: OrganisationCatalogueItem[];
-  onSaved: (profile: OrganisationProfile) => Promise<void>;
+type CommonProps = {
   onReload: () => Promise<void>;
   completed?: boolean;
   onSaveStart?: () => void;
   onSaveComplete?: () => void;
-}) {
+};
+type AdminProps = CommonProps & {
+  mode?: "admin";
+  organisation: OrganisationProfile | null;
+  projectDefaultOptions: OrganisationProjectDefaultOptions[];
+  requestTypeOptions: OrganisationCatalogueItem[];
+  onSaved: (profile: OrganisationProfile) => Promise<void>;
+};
+/** A workspace manager edits name, key and default customer visibility only; the server enforces it. */
+type WorkspaceProps = CommonProps & {
+  mode: "workspace";
+  workspaceId: string;
+  organisation: WorkspaceOrganisationProfile | null;
+  onSaved: (profile: WorkspaceOrganisationProfile) => Promise<void>;
+};
+
+export function OrganisationProfileEditor(props: AdminProps | WorkspaceProps) {
+  const { organisation, onReload, completed = false } = props;
+  const { onSaveStart, onSaveComplete } = props;
+  const workspaceMode = props.mode === "workspace";
+  const projectDefaultOptions =
+    props.mode === "workspace" ? [] : props.projectDefaultOptions;
+  const requestTypeOptions =
+    props.mode === "workspace" ? [] : props.requestTypeOptions;
+  // One cast: both callbacks take the profile this editor just saved in the matching mode.
+  const onSaved = props.onSaved as (
+    profile: EditableOrganisation,
+  ) => Promise<void>;
   const { t } = useTranslation("godModeOrganisations");
   const [base, setBase] = useState(() => initialDraft(organisation));
   const [draft, setDraft] = useState(() => initialDraft(organisation));
@@ -155,6 +180,27 @@ export function OrganisationProfileEditor({
   const [confirmingStatus, setConfirmingStatus] = useState(false);
   const save = useMutation({
     mutationFn: async (values: Draft) => {
+      if (props.mode === "workspace") {
+        // Only what a manager may change; an edit sends just the fields that differ.
+        const { name, key, defaultCustomerVisibility } = values;
+        if (!organisation)
+          return createWorkspaceOrganisation(props.workspaceId, {
+            name,
+            key,
+            defaultCustomerVisibility,
+          });
+        const edited = {
+          ...(name !== base.name ? { name } : {}),
+          ...(key !== base.key ? { key } : {}),
+          ...(defaultCustomerVisibility !== base.defaultCustomerVisibility
+            ? { defaultCustomerVisibility }
+            : {}),
+        };
+        return patchWorkspaceOrganisation(props.workspaceId, organisation.id, {
+          ...edited,
+          expectedProfileEtag: organisation.profileEtag,
+        });
+      }
       const quota = Object.fromEntries(
         quotaFields.map(({ key }) => [key, Number(values.quota[key])]),
       ) as OrganisationQuota;
@@ -235,7 +281,9 @@ export function OrganisationProfileEditor({
     }) !== JSON.stringify(base);
   const busy = save.isPending || status.isPending;
   const conflict =
-    (save.error instanceof HttpError && save.error.status === 409) ||
+    (save.error instanceof HttpError &&
+      save.error.status === 409 &&
+      save.error.message !== "key_unavailable") ||
     (status.error instanceof HttpError && status.error.status === 409);
 
   function setValue<K extends keyof Draft>(key: K, value: Draft[K]) {
@@ -285,6 +333,7 @@ export function OrganisationProfileEditor({
     setError(null);
     setNotice(null);
     if (
+      !workspaceMode &&
       quotaFields.some(({ key }) => {
         const raw = draft.quota[key].trim();
         const number = Number(raw);
@@ -297,6 +346,7 @@ export function OrganisationProfileEditor({
       return;
     }
     if (
+      !workspaceMode &&
       !organisation &&
       draft.initialContactEmail.trim() &&
       !initialContactWorkspaces.some(
@@ -315,11 +365,12 @@ export function OrganisationProfileEditor({
           .filter((item) => item.serviceCalendarId || item.slaPolicyId)
           .sort((a, b) => a.workspaceId.localeCompare(b.workspaceId)),
       });
-      const saved = "profile" in result ? result.profile : result;
+      const saved: EditableOrganisation =
+        "profile" in result ? result.profile : result;
       const savedDraft = initialDraft(saved);
       setBase(savedDraft);
       setDraft(savedDraft);
-      setDomainsText(saved.emailDomains.join(", "));
+      setDomainsText((saved.emailDomains ?? []).join(", "));
       setNoticeIsSave(true);
       const initialInvitation =
         "profile" in result ? result.initialInvitation : null;
@@ -333,15 +384,40 @@ export function OrganisationProfileEditor({
       if (organisation) onSaveComplete?.();
     } catch (cause) {
       setError(
-        t(
-          cause instanceof HttpError && cause.status === 409
-            ? "profileConflict"
-            : organisation
-              ? "profileSaveFailed"
-              : "organisationCreateFailed",
-        ),
+        workspaceMode
+          ? workspaceErrorMessage(cause)
+          : t(
+              cause instanceof HttpError && cause.status === 409
+                ? "profileConflict"
+                : organisation
+                  ? "profileSaveFailed"
+                  : "organisationCreateFailed",
+            ),
       );
     }
+  }
+
+  /** A workspace refusal names its reason; the generic messages cover everything else. */
+  function workspaceErrorMessage(cause: unknown) {
+    const reason = cause instanceof HttpError ? cause.message : "";
+    const known: Record<string, string> = {
+      key_unavailable: "customerOrganisations:errors.keyUnavailable",
+      workspace_organisation_create_disabled:
+        "customerOrganisations:errors.createDisabled",
+      organisation_cap_reached: "customerOrganisations:errors.capReached",
+      organisation_create_rate_limited:
+        "customerOrganisations:errors.rateLimited",
+      managed_by_instance_admin: "customerOrganisations:errors.adminManaged",
+    };
+    const key = known[reason];
+    if (key) return t(key);
+    return t(
+      cause instanceof HttpError && cause.status === 409
+        ? "profileConflict"
+        : organisation
+          ? "profileSaveFailed"
+          : "organisationCreateFailed",
+    );
   }
 
   async function changeStatus() {
@@ -446,27 +522,29 @@ export function OrganisationProfileEditor({
                 value={draft.key}
               />
             </div>
-            <div className="min-w-0 space-y-2 md:col-span-2">
-              <Label htmlFor="organisation-profile-domains">
-                {t("emailDomainsLabel")}
-              </Label>
-              <Input
-                id="organisation-profile-domains"
-                autoCapitalize="none"
-                disabled={busy}
-                maxLength={4000}
-                onChange={(event) => {
-                  setDomainsText(event.target.value);
-                  setError(null);
-                  setNotice(null);
-                }}
-                placeholder={t("emailDomainsPlaceholder")}
-                value={domainsText}
-              />
-              <p className="text-sm text-muted-foreground">
-                {t("emailDomainsHelp")}
-              </p>
-            </div>
+            {workspaceMode ? null : (
+              <div className="min-w-0 space-y-2 md:col-span-2">
+                <Label htmlFor="organisation-profile-domains">
+                  {t("emailDomainsLabel")}
+                </Label>
+                <Input
+                  id="organisation-profile-domains"
+                  autoCapitalize="none"
+                  disabled={busy}
+                  maxLength={4000}
+                  onChange={(event) => {
+                    setDomainsText(event.target.value);
+                    setError(null);
+                    setNotice(null);
+                  }}
+                  placeholder={t("emailDomainsPlaceholder")}
+                  value={domainsText}
+                />
+                <p className="text-sm text-muted-foreground">
+                  {t("emailDomainsHelp")}
+                </p>
+              </div>
+            )}
             <div className="space-y-2">
               <Label htmlFor="organisation-profile-visibility">
                 {t("visibilityLabel")}
@@ -494,191 +572,197 @@ export function OrganisationProfileEditor({
                 </SelectContent>
               </Select>
             </div>
-            <div className="flex items-end pb-2">
-              <Label
-                className="flex items-center gap-2"
-                htmlFor="organisation-profile-portal-access"
-              >
-                <Checkbox
-                  checked={draft.portalAccess}
-                  disabled={busy}
-                  id="organisation-profile-portal-access"
-                  onCheckedChange={(checked) =>
-                    setValue("portalAccess", checked === true)
-                  }
-                />
-                {t("portalAccessLabel")}
-              </Label>
-            </div>
-          </div>
-
-          <section className="space-y-3">
-            <div>
-              <h3 className="font-medium">{t("quotaTitle")}</h3>
-              <p className="text-sm text-muted-foreground">
-                {t("quotaDescription")}
-              </p>
-            </div>
-            <div className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {quotaFields.map(({ key, label }) => (
-                <div className="min-w-0 space-y-2" key={key}>
-                  <Label htmlFor={`organisation-quota-${key}`}>
-                    {t(label)}
-                  </Label>
-                  <Input
-                    id={`organisation-quota-${key}`}
+            {workspaceMode ? null : (
+              <div className="flex items-end pb-2">
+                <Label
+                  className="flex items-center gap-2"
+                  htmlFor="organisation-profile-portal-access"
+                >
+                  <Checkbox
+                    checked={draft.portalAccess}
                     disabled={busy}
-                    inputMode="numeric"
-                    onChange={(event) => updateQuota(key, event.target.value)}
-                    type="text"
-                    value={draft.quota[key]}
+                    id="organisation-profile-portal-access"
+                    onCheckedChange={(checked) =>
+                      setValue("portalAccess", checked === true)
+                    }
                   />
-                </div>
-              ))}
-            </div>
-          </section>
-
-          <section className="space-y-3">
-            <div>
-              <h3 className="font-medium">{t("projectDefaultsTitle")}</h3>
-              <p className="text-sm text-muted-foreground">
-                {t("projectDefaultsDescription")}
-              </p>
-            </div>
-            {projectDefaultOptions.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                {t("projectDefaultsEmpty")}
-              </p>
-            ) : (
-              <div className="space-y-4">
-                {projectDefaultOptions.map((workspace) => {
-                  const current = draft.projectDefaults.find(
-                    (item) => item.workspaceId === workspace.workspaceId,
-                  );
-                  const currentOptions = optionsByWorkspace.get(
-                    workspace.workspaceId,
-                  );
-                  const calendarOptions =
-                    currentOptions?.serviceCalendars ?? [];
-                  const slaOptions = currentOptions?.slaPolicies ?? [];
-                  const calendarLabel = selectedOptionLabel(
-                    calendarOptions,
-                    current?.serviceCalendarId ?? null,
-                    t("projectDefaultUnavailable", {
-                      defaultValue: "Unavailable",
-                    }),
-                  );
-                  const slaLabel = selectedOptionLabel(
-                    slaOptions,
-                    current?.slaPolicyId ?? null,
-                    t("projectDefaultUnavailable", {
-                      defaultValue: "Unavailable",
-                    }),
-                    t("slaUnavailable"),
-                  );
-                  return (
-                    <fieldset
-                      className="grid min-w-0 gap-4 rounded-md border p-4 md:grid-cols-2"
-                      key={workspace.workspaceId}
-                    >
-                      <legend className="px-1 text-sm font-medium">
-                        {workspace.workspaceName}
-                      </legend>
-                      <div className="min-w-0 space-y-2">
-                        <Label
-                          htmlFor={`organisation-calendar-${workspace.workspaceId}`}
-                        >
-                          {t("defaultCalendarLabel")}
-                        </Label>
-                        <Select
-                          disabled={busy}
-                          onValueChange={(value) => {
-                            if (value !== null)
-                              updateProjectDefault(
-                                workspace.workspaceId,
-                                "serviceCalendarId",
-                                value,
-                              );
-                          }}
-                          value={selectedOption(
-                            currentOptions?.serviceCalendars ?? [],
-                            current?.serviceCalendarId ?? null,
-                          )}
-                        >
-                          <SelectTrigger
-                            id={`organisation-calendar-${workspace.workspaceId}`}
-                          >
-                            <SelectValue placeholder={t("noneOption")}>
-                              {calendarLabel ?? t("noneOption")}
-                            </SelectValue>
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="__none__">
-                              {t("noneOption")}
-                            </SelectItem>
-                            {calendarOptions.map((option) => (
-                              <SelectItem key={option.id} value={option.id}>
-                                {option.name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      <div className="min-w-0 space-y-2">
-                        <Label
-                          htmlFor={`organisation-sla-${workspace.workspaceId}`}
-                        >
-                          {t("defaultSlaPolicyLabel")}
-                        </Label>
-                        <Select
-                          disabled={busy}
-                          onValueChange={(value) => {
-                            if (value !== null)
-                              updateProjectDefault(
-                                workspace.workspaceId,
-                                "slaPolicyId",
-                                value,
-                              );
-                          }}
-                          value={selectedOption(
-                            currentOptions?.slaPolicies ?? [],
-                            current?.slaPolicyId ?? null,
-                          )}
-                        >
-                          <SelectTrigger
-                            id={`organisation-sla-${workspace.workspaceId}`}
-                          >
-                            <SelectValue placeholder={t("noneOption")}>
-                              {slaLabel ?? t("noneOption")}
-                            </SelectValue>
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="__none__">
-                              {t("noneOption")}
-                            </SelectItem>
-                            {slaOptions.map((option) => (
-                              <SelectItem
-                                disabled={option.published === false}
-                                key={option.id}
-                                value={option.id}
-                              >
-                                {option.name}
-                                {option.published === false
-                                  ? ` (${t("slaUnavailable")})`
-                                  : ""}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    </fieldset>
-                  );
-                })}
+                  {t("portalAccessLabel")}
+                </Label>
               </div>
             )}
-          </section>
+          </div>
 
-          {!organisation ? (
+          {workspaceMode ? null : (
+            <section className="space-y-3">
+              <div>
+                <h3 className="font-medium">{t("quotaTitle")}</h3>
+                <p className="text-sm text-muted-foreground">
+                  {t("quotaDescription")}
+                </p>
+              </div>
+              <div className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {quotaFields.map(({ key, label }) => (
+                  <div className="min-w-0 space-y-2" key={key}>
+                    <Label htmlFor={`organisation-quota-${key}`}>
+                      {t(label)}
+                    </Label>
+                    <Input
+                      id={`organisation-quota-${key}`}
+                      disabled={busy}
+                      inputMode="numeric"
+                      onChange={(event) => updateQuota(key, event.target.value)}
+                      type="text"
+                      value={draft.quota[key]}
+                    />
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {workspaceMode ? null : (
+            <section className="space-y-3">
+              <div>
+                <h3 className="font-medium">{t("projectDefaultsTitle")}</h3>
+                <p className="text-sm text-muted-foreground">
+                  {t("projectDefaultsDescription")}
+                </p>
+              </div>
+              {projectDefaultOptions.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  {t("projectDefaultsEmpty")}
+                </p>
+              ) : (
+                <div className="space-y-4">
+                  {projectDefaultOptions.map((workspace) => {
+                    const current = draft.projectDefaults.find(
+                      (item) => item.workspaceId === workspace.workspaceId,
+                    );
+                    const currentOptions = optionsByWorkspace.get(
+                      workspace.workspaceId,
+                    );
+                    const calendarOptions =
+                      currentOptions?.serviceCalendars ?? [];
+                    const slaOptions = currentOptions?.slaPolicies ?? [];
+                    const calendarLabel = selectedOptionLabel(
+                      calendarOptions,
+                      current?.serviceCalendarId ?? null,
+                      t("projectDefaultUnavailable", {
+                        defaultValue: "Unavailable",
+                      }),
+                    );
+                    const slaLabel = selectedOptionLabel(
+                      slaOptions,
+                      current?.slaPolicyId ?? null,
+                      t("projectDefaultUnavailable", {
+                        defaultValue: "Unavailable",
+                      }),
+                      t("slaUnavailable"),
+                    );
+                    return (
+                      <fieldset
+                        className="grid min-w-0 gap-4 rounded-md border p-4 md:grid-cols-2"
+                        key={workspace.workspaceId}
+                      >
+                        <legend className="px-1 text-sm font-medium">
+                          {workspace.workspaceName}
+                        </legend>
+                        <div className="min-w-0 space-y-2">
+                          <Label
+                            htmlFor={`organisation-calendar-${workspace.workspaceId}`}
+                          >
+                            {t("defaultCalendarLabel")}
+                          </Label>
+                          <Select
+                            disabled={busy}
+                            onValueChange={(value) => {
+                              if (value !== null)
+                                updateProjectDefault(
+                                  workspace.workspaceId,
+                                  "serviceCalendarId",
+                                  value,
+                                );
+                            }}
+                            value={selectedOption(
+                              currentOptions?.serviceCalendars ?? [],
+                              current?.serviceCalendarId ?? null,
+                            )}
+                          >
+                            <SelectTrigger
+                              id={`organisation-calendar-${workspace.workspaceId}`}
+                            >
+                              <SelectValue placeholder={t("noneOption")}>
+                                {calendarLabel ?? t("noneOption")}
+                              </SelectValue>
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="__none__">
+                                {t("noneOption")}
+                              </SelectItem>
+                              {calendarOptions.map((option) => (
+                                <SelectItem key={option.id} value={option.id}>
+                                  {option.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="min-w-0 space-y-2">
+                          <Label
+                            htmlFor={`organisation-sla-${workspace.workspaceId}`}
+                          >
+                            {t("defaultSlaPolicyLabel")}
+                          </Label>
+                          <Select
+                            disabled={busy}
+                            onValueChange={(value) => {
+                              if (value !== null)
+                                updateProjectDefault(
+                                  workspace.workspaceId,
+                                  "slaPolicyId",
+                                  value,
+                                );
+                            }}
+                            value={selectedOption(
+                              currentOptions?.slaPolicies ?? [],
+                              current?.slaPolicyId ?? null,
+                            )}
+                          >
+                            <SelectTrigger
+                              id={`organisation-sla-${workspace.workspaceId}`}
+                            >
+                              <SelectValue placeholder={t("noneOption")}>
+                                {slaLabel ?? t("noneOption")}
+                              </SelectValue>
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="__none__">
+                                {t("noneOption")}
+                              </SelectItem>
+                              {slaOptions.map((option) => (
+                                <SelectItem
+                                  disabled={option.published === false}
+                                  key={option.id}
+                                  value={option.id}
+                                >
+                                  {option.name}
+                                  {option.published === false
+                                    ? ` (${t("slaUnavailable")})`
+                                    : ""}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </fieldset>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          )}
+
+          {!workspaceMode && !organisation ? (
             <section className="space-y-3">
               <div>
                 <h3 className="font-medium">{t("initialCatalogueTitle")}</h3>
@@ -721,7 +805,7 @@ export function OrganisationProfileEditor({
             </section>
           ) : null}
 
-          {!organisation ? (
+          {!workspaceMode && !organisation ? (
             <section className="grid min-w-0 gap-4 rounded-md border p-4 md:grid-cols-2">
               <div className="md:col-span-2">
                 <h3 className="font-medium">{t("initialContactTitle")}</h3>
@@ -800,7 +884,7 @@ export function OrganisationProfileEditor({
             >
               {organisation ? t("profileSave") : t("createOrganisation")}
             </SaveButton>
-            {organisation ? (
+            {organisation && !workspaceMode ? (
               <Button
                 disabled={busy}
                 onClick={() => setConfirmingStatus((value) => !value)}
@@ -812,7 +896,7 @@ export function OrganisationProfileEditor({
                   : t("unsuspendOrganisation")}
               </Button>
             ) : null}
-            {organisation ? (
+            {organisation && !workspaceMode ? (
               <Button
                 disabled={busy || deletion.isPending}
                 onClick={() => void requestDeletion()}

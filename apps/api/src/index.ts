@@ -42,6 +42,7 @@ import {
 } from "./auth/local-factor-service";
 import { isIncompleteBootstrapSession } from "./auth/repository";
 import { enforceStaffSessionCap } from "./auth/session-lifetime";
+import { enforceSessionWriteLimit } from "./auth/session-write-limit";
 import stepUp from "./auth/step-up-api";
 import automation from "./automation";
 import cannedResponse from "./canned-response";
@@ -838,7 +839,10 @@ export function isContentHashedAssetPath(path: string): boolean {
 
 function staticFileServers(root: string) {
   return {
-    serveAsset: serveStatic({ root }),
+    // The web build emits `<asset>.br` beside compressible assets (apps/web/vite.config.ts); a
+    // client that accepts br gets it with `Content-Encoding` and `Vary`, others the plain file
+    // (the compress middleware then gzips it). HTML never has a `.br`: it needs the CSP nonce.
+    serveAsset: serveStatic({ root, precompressed: true }),
     serveIndex: serveStatic({ root, path: "/index.html" }),
   };
 }
@@ -2256,8 +2260,10 @@ export function createApp(
       await enforceLocalFactorEnrollment(c);
       const csrfResponse = await csrfProtectionMiddleware()(c, async () => {});
       if (csrfResponse instanceof Response) return csrfResponse;
+      const customerHost = portalForHost(c.req.header("host")) === "customer";
+      await enforceSessionWriteLimit(c, customerHost);
       // P4R2-M2: the customer's own organisation must have the portal on, not just "somewhere".
-      if (portalForHost(c.req.header("host")) === "customer") {
+      if (customerHost) {
         const portalOff = await enforceCustomerPortalFeature(c);
         if (portalOff) return portalOff;
       }

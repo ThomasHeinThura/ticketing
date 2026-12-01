@@ -43,7 +43,8 @@ export default function GroupControlMenu<G extends ProjectViewGroup>({
     label:
       entry === "state" && defaultLabel
         ? defaultLabel
-        : (groupLabels?.[entry] ?? t(`tasks:group.fields.${entry}`)),
+        : (groupLabels?.[entry] ??
+          t(`tasks:group.fields.${entry as ProjectViewGroup}`)),
   }));
 
   return (

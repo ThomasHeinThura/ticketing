@@ -204,6 +204,9 @@ function apiBody(pathname: string): unknown {
       return { data: [infraProject] };
     case "/api/portal/projects/INFRA":
       return infraProjectDetail;
+    // No work to show, so the Work tab stays hidden and the tab bar is unchanged.
+    case "/api/portal/projects/INFRA/work":
+      return { view: "list", items: [], nextCursor: null };
     case "/api/portal/requests":
       return casesPage;
     // U-12: a request raised by staff, opened from the list.

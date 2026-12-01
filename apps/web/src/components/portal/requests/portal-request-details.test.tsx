@@ -167,6 +167,10 @@ describe("PortalRequestDetails", () => {
     expect(screen.getByText("SUP-12")).toBeVisible();
     expect(screen.getByText("Can you test it today?")).toBeVisible();
     expect(screen.getByText(/Sam Support/)).toBeVisible();
+    // The shell's facts rail sits beside the thread and carries no assignee.
+    const rail = screen.getByRole("complementary", { name: "request.details" });
+    expect(rail).toHaveTextContent("Contoso Support");
+    expect(rail.textContent?.toLowerCase()).not.toContain("assignee");
     expect(
       await screen.findByRole("link", {
         name: "requestPage.download(guide.pdf)",

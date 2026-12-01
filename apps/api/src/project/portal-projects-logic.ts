@@ -58,9 +58,10 @@ export function subscriptionPeriodOf(
 }
 
 /**
- * The go-live milestone. The milestone table has no go-live flag and this slice adds no
- * migration, so go-live is the last milestone by date (ties: the latest created). Names are never
- * matched: a renamed milestone must not silently change the date a customer is shown.
+ * The go-live milestone. The milestone table has no go-live flag, so go-live is the last
+ * customer-visible milestone by date (ties: the latest created); callers pass only visible
+ * milestones so a hidden one cannot leak its date. Names are never matched: a renamed milestone
+ * must not silently change the date a customer is shown.
  */
 export function goLiveMilestoneOf<T extends { date: Date; createdAt: Date }>(
   milestones: readonly T[],

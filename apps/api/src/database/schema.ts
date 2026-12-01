@@ -1003,6 +1003,9 @@ export const milestoneTable = pgTable(
     // reached" (projects-and-engagements.md) -- computed at read time from this column,
     // never stored redundantly.
     reachedAt: timestamp("reached_at", { mode: "date" }),
+    // The customer portal shows the milestone (and counts it for go-live) only while true.
+    // Defaults to true so upgrading changes nothing; staff may hide one afterwards.
+    customerVisible: boolean("customer_visible").notNull().default(true),
     createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { mode: "date" })
       .defaultNow()
@@ -7460,7 +7463,7 @@ export const requestRateLimitCounterTable = pgTable(
     primaryKey({ columns: [table.bucket, table.keyHash] }),
     check(
       "request_rate_limit_counter_bucket_check",
-      sql`${table.bucket} IN ('anonymous_scim_failure', 'scim_connection', 'anonymous_invitation', 'anonymous_csp_report', 'step_up_challenge', 'step_up_proof_failure', 'mcp_oauth_ip', 'mcp_oauth_client', 'mcp_transport')`,
+      sql`${table.bucket} IN ('anonymous_scim_failure', 'scim_connection', 'anonymous_invitation', 'anonymous_csp_report', 'step_up_challenge', 'step_up_proof_failure', 'mcp_oauth_ip', 'mcp_oauth_client', 'session_write', 'mcp_transport')`,
     ),
     check(
       "request_rate_limit_counter_hash_check",

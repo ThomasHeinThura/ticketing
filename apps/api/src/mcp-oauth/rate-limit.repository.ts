@@ -11,7 +11,11 @@ export type FixedWindowDecision = {
  * digest; no raw address or client id is stored.
  */
 export async function hitFixedWindow(
-  bucket: "mcp_oauth_ip" | "mcp_oauth_client" | "mcp_transport",
+  bucket:
+    | "mcp_oauth_ip"
+    | "mcp_oauth_client"
+    | "session_write"
+    | "mcp_transport",
   keyHash: string,
   windowMs: number,
   max: number,

@@ -194,6 +194,7 @@ export const milestoneSchema = z
     name: z.string(),
     date: responseTimestamp,
     reachedAt: nullableResponseTimestamp,
+    customerVisible: z.boolean(),
     createdAt: responseTimestamp,
     updatedAt: responseTimestamp,
   })
