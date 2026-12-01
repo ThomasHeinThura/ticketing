@@ -20,6 +20,7 @@ import {
 } from "../database/migration-schema";
 import { workItemTable, workItemTypeTable } from "../database/schema";
 import { auditIfRegistered } from "../team/audit";
+import { isUniqueViolation } from "../utils/is-unique-violation";
 import {
   applicableFields,
   type CustomFieldFormat,
@@ -79,13 +80,6 @@ export type MaterializedField = Omit<
   visibilityCondition: VisibilityCondition | null;
   visibility: FieldVisibilityRow[];
 };
-
-function isUniqueViolation(error: unknown): boolean {
-  const code = (error as { code?: string } | null)?.code;
-  const causeCode = (error as { cause?: { code?: string } } | null)?.cause
-    ?.code;
-  return code === "23505" || causeCode === "23505";
-}
 
 function conflict(message: string): never {
   throw new HTTPException(409, { message });

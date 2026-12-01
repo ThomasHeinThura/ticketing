@@ -1220,6 +1220,10 @@ export const routes = {
         : "/dashboard/settings/workspace/customer-invitations";
     },
   },
+  /** `docs/screens.md` "Workspace — customer organisations": the organisations this workspace may manage. */
+  customerOrganisations: {
+    path: "/dashboard/settings/workspace/customer-organisations" as const,
+  },
   /** `docs/screens.md` "Project — automations" (redirects into the Kaneo project settings). */
   projectAutomations: {
     path: "/agent/projects/$projectKey/settings/automations" as const,

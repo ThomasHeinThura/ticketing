@@ -131,13 +131,18 @@ vi.mock("../providers/auth-provider/hooks/use-auth", () => ({
   useAuth: () => ({ user: { id: "current-user" } }),
 }));
 
+const futureExpiresAt = new Date(
+  Date.now() + 7 * 24 * 60 * 60 * 1000,
+).toISOString();
+const pastExpiresAt = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+
 beforeEach(() => {
   canInviteUsers.mockReturnValue(true);
   canManageTeam.mockReturnValue(true);
   workspaceRolesData.mockReturnValue([]);
   copyWorkspaceInvitationLink.mockResolvedValue({
     link: `${window.location.origin}/invitation/accept/invite-1`,
-    expiresAt: "2026-12-03T00:00:00.000Z",
+    expiresAt: futureExpiresAt,
   });
 });
 
@@ -151,7 +156,7 @@ const pendingInvitation = {
   email: "invitee@example.com",
   role: "member",
   status: "pending",
-  expiresAt: "2026-12-01T00:00:00.000Z",
+  expiresAt: futureExpiresAt,
 } as unknown as WorkspaceUserInvitation;
 
 // `id` is the USER's id on the native member shape, and it is deliberately
@@ -219,7 +224,7 @@ describe("MembersTable pending invitation row menu", () => {
       "https://agent.example.test/invitation/accept/invite-1?server=1";
     copyWorkspaceInvitationLink.mockResolvedValue({
       link: serverLink,
-      expiresAt: "2026-12-03T00:00:00.000Z",
+      expiresAt: futureExpiresAt,
     });
     copyToClipboard.mockResolvedValue(true);
 
@@ -261,7 +266,7 @@ describe("MembersTable pending invitation row menu", () => {
     const expiredInvitation = {
       ...pendingInvitation,
       id: "invite-expired",
-      expiresAt: "2026-09-01T00:00:00.000Z",
+      expiresAt: pastExpiresAt,
     } as unknown as WorkspaceUserInvitation;
 
     render(
@@ -344,7 +349,7 @@ describe("MembersTable pending invitation row menu", () => {
         email: "invitee@example.com",
         role,
         status: "pending",
-        expiresAt: "2026-12-15T00:00:00.000Z",
+        expiresAt: futureExpiresAt,
         delivered: false,
       });
 

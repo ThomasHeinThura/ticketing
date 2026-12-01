@@ -9,6 +9,7 @@ import {
   SidebarMenuItem,
 } from "@taskdesk/ui";
 import {
+  Building2,
   CalendarDays,
   Clock,
   Inbox,
@@ -51,6 +52,7 @@ export function WorkspaceSettingsFrame({ children }: { children: ReactNode }) {
     canManageWorkspaceSettings,
     canManageRequestTypes,
     canManageWebhooks,
+    canManageOrganisations,
     canInviteUsers,
     canManageRates,
     canLogTime,
@@ -60,6 +62,7 @@ export function WorkspaceSettingsFrame({ children }: { children: ReactNode }) {
   const canRequestTypes = canManageRequestTypes();
   const canWebhooks = canManageWebhooks();
   const canInvite = canInviteUsers();
+  const canOrganisations = canManageOrganisations();
   const canRates = canManageRates();
   // P4R2-M1: SLA policies and service calendars are `feature.sla` settings; off (or still
   // loading) they are not offered, like every other flagged area.
@@ -196,6 +199,12 @@ export function WorkspaceSettingsFrame({ children }: { children: ReactNode }) {
       url: "/dashboard/settings/workspace/customer-invitations",
       icon: UserPlus,
       visible: canInvite,
+    },
+    {
+      title: t("customerOrganisations:title"),
+      url: routes.customerOrganisations.path,
+      icon: Building2,
+      visible: canOrganisations,
     },
     {
       title: t("automations:workspace.title"),
