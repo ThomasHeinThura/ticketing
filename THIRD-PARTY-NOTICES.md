@@ -112,7 +112,7 @@ licence risk that has to be removed rather than documented.
 
 | Package | Version | Licence | Use |
 | --- | --- | --- | --- |
-| `ws` | 8.22.0 | MIT | WebSocket server owned directly by `apps/api` |
+| `ws` | 8.23.1 | MIT | WebSocket server owned directly by `apps/api` |
 | `@types/ws` | 8.18.2 | MIT | Development-only TypeScript declarations for `ws` |
 | `@hono/node-server` | 2.1.6 | MIT | Existing runtime dependency; 13 Nov security patches for request paths and WebSocket upgrades |
 | `hono` | 4.13.16 | MIT | Existing runtime dependency; 13 Nov security patches for routing, form validation, CSRF and CSS |
