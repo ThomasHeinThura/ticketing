@@ -10323,9 +10323,11 @@
 		"loadErrorDescription": "Try again later. Internal request details are withheld from this view.",
 		"period": "Recorded request window: {{start}} – {{end}}",
 		"metricsLimitTitle": "Two different sources",
-		"metricsLimitDescription": "API request attempts are recorded by the server. Tool counts, errors and durations are reported by clients and may be incomplete or inaccurate. They never control permissions, billing or automatic key disabling.",
-		"toolsTitle": "Client-reported tool statistics",
-		"toolsEmpty": "No tool reports in this period.",
+		"metricsLimitDescription": "Tool counts reported by clients may be incomplete or inaccurate, and they never control permissions, billing or automatic key disabling. The table below shows what the server itself observed for remote connections.",
+		"toolsTitle": "Tool statistics",
+		"clientToolsTitle": "Reported by clients",
+		"toolsEmpty": "No client tool reports in this period.",
+		"serverToolsTitle": "Observed by the server (remote connections)",
 		"empty": "No MCP keys are currently registered.",
 		"unnamedKey": "Unnamed MCP key",
 		"enabled": "Enabled",
@@ -10342,12 +10344,12 @@
 		},
 		"toolColumns": {
 			"tool": "Tool",
-			"calls": "Reported calls",
-			"errors": "Reported errors",
-			"errorRate": "Reported error rate",
+			"calls": "Calls",
+			"errors": "Errors",
+			"errorRate": "Error rate",
 			"meanDuration": "Mean duration (ms)",
 			"maxDuration": "Maximum duration (ms)",
-			"lastReported": "Last report"
+			"lastReported": "Last recorded"
 		}
 	},
 	"godModeStorage": {

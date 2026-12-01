@@ -5,6 +5,8 @@ import type { ApiKeyKind } from "../api-key/credential";
 import { clientIpForContext, enforceApiKeyRequest } from "../api-key/enforce";
 import { authForHost, hasCustomerPortalIdentity, portalForHost } from "../auth";
 import { enforceStaffSessionCap } from "../auth/session-lifetime";
+import { mcpTransportPrincipalOf } from "../mcp-oauth/transport-principal";
+import { resolveGrantKeyPrincipal } from "../mcp-oauth/verify-access-token";
 import { mcpFeatureEnabled } from "./mcp-feature-enabled";
 import { auditMcpRequest } from "./mcp-request-audit";
 import { verifyApiKey } from "./verify-api-key";
@@ -104,9 +106,14 @@ async function enforceVerifiedApiKey(
   c: Context,
   key: { id: string; userId: string },
   kind: ApiKeyKind,
+  grant?: { oauthGrantId: string; clientId: string },
 ): Promise<ApiKeyKind> {
   if (kind.isMcp)
-    await auditMcpRequest({ apiKeyId: key.id, ownerUserId: key.userId });
+    await auditMcpRequest({
+      apiKeyId: key.id,
+      ownerUserId: key.userId,
+      ...grant,
+    });
   return enforceKeyRules(c, key.id, kind);
 }
 
@@ -143,7 +150,26 @@ function setApiKeyContext(
   });
 }
 
+/** `tdo_` access tokens work only on `/api/mcp`, never as a bearer or header on any other route. */
+const OAUTH_ACCESS_PREFIX = "tdo_";
+
 export async function authenticateApiRequest(c: Context): Promise<void> {
+  // An in-process MCP tool call authenticates as its grant key. The principal comes from the
+  // request-scoped env flag only; whatever headers the call carries are ignored.
+  const transport = mcpTransportPrincipalOf(c);
+  if (transport) {
+    const grantKey = await resolveGrantKeyPrincipal(transport.keyId);
+    if (!grantKey) throw new HTTPException(401, { message: "Unauthorized" });
+    setApiKeyContext(
+      c,
+      grantKey.key,
+      await enforceVerifiedApiKey(c, grantKey.key, grantKey.kind, {
+        oauthGrantId: transport.grantId,
+        clientId: transport.clientId,
+      }),
+    );
+    return;
+  }
   const authorization = c.req.header("Authorization");
   const apiKeyHeader = c.req.header("x-api-key");
   const { token } = parseBearerToken(authorization);
@@ -159,6 +185,11 @@ export async function authenticateApiRequest(c: Context): Promise<void> {
   }
 
   const normalizedApiKey = apiKeyHeader?.trim();
+  if (
+    token?.startsWith(OAUTH_ACCESS_PREFIX) ||
+    normalizedApiKey?.startsWith(OAUTH_ACCESS_PREFIX)
+  )
+    throw new HTTPException(401, { message: "Unauthorized" });
   if (!token && normalizedApiKey) {
     const apiKeyResult = await verifyApiKey(normalizedApiKey, {
       clientIp: clientIpForContext(c),
@@ -221,6 +252,11 @@ export async function resolveAssetBearerOrCookie(c: Context): Promise<{
   }
 
   const apiKeyHeader = apiKeyHeaderValue?.trim();
+  if (
+    token?.startsWith(OAUTH_ACCESS_PREFIX) ||
+    apiKeyHeader?.startsWith(OAUTH_ACCESS_PREFIX)
+  )
+    throw new HTTPException(401, { message: "Unauthorized" });
   if (!token && apiKeyHeader) {
     const apiKeyResult = await verifyApiKey(apiKeyHeader, {
       clientIp: clientIpForContext(c),

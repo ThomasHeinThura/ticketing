@@ -42449,7 +42449,13 @@
 				"toolsTitle": {
 					"type": "string"
 				},
+				"clientToolsTitle": {
+					"type": "string"
+				},
 				"toolsEmpty": {
+					"type": "string"
+				},
+				"serverToolsTitle": {
 					"type": "string"
 				},
 				"empty": {
@@ -42549,7 +42555,9 @@
 				"metricsLimitTitle",
 				"metricsLimitDescription",
 				"toolsTitle",
+				"clientToolsTitle",
 				"toolsEmpty",
+				"serverToolsTitle",
 				"empty",
 				"unnamedKey",
 				"enabled",

@@ -107,6 +107,7 @@ const WORKSPACE_EDGES = new Map([
       "@taskdesk/email",
       "@taskdesk/libs",
       "@taskdesk/importers",
+      "@taskdesk/mcp",
     ]),
   ],
   ["@taskdesk/domain", new Set()],

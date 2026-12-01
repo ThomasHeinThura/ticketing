@@ -8927,6 +8927,34 @@
         ],
         "additionalProperties": false
       },
+      "McpWorkspaces": {
+        "type": "object",
+        "properties": {
+          "workspaces": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "workspaces"
+        ],
+        "additionalProperties": false
+      },
       "MeIdentity": {
         "type": "object",
         "properties": {
@@ -11062,6 +11090,383 @@
           },
           "429": {
             "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/mcp": {
+      "post": {
+        "operationId": "mcpTransportPost",
+        "tags": [
+          "MCP"
+        ],
+        "summary": "Remote MCP endpoint (Streamable HTTP, stateless)",
+        "description": "Bearer: a tdo_ access token from the MCP OAuth flow. POST carries one JSON-RPC message; GET and DELETE answer 405. The tools are the stdio server's, run in process through the normal API guard.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "JSON-RPC response"
+          },
+          "202": {
+            "description": "Notification accepted"
+          },
+          "401": {
+            "description": "Missing or invalid access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or address not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Remote MCP is off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Only POST is served",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "mcpTransportGet",
+        "tags": [
+          "MCP"
+        ],
+        "summary": "Remote MCP endpoint (Streamable HTTP, stateless)",
+        "description": "Bearer: a tdo_ access token from the MCP OAuth flow. POST carries one JSON-RPC message; GET and DELETE answer 405. The tools are the stdio server's, run in process through the normal API guard.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "JSON-RPC response"
+          },
+          "202": {
+            "description": "Notification accepted"
+          },
+          "401": {
+            "description": "Missing or invalid access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or address not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Remote MCP is off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Only POST is served",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "mcpTransportDelete",
+        "tags": [
+          "MCP"
+        ],
+        "summary": "Remote MCP endpoint (Streamable HTTP, stateless)",
+        "description": "Bearer: a tdo_ access token from the MCP OAuth flow. POST carries one JSON-RPC message; GET and DELETE answer 405. The tools are the stdio server's, run in process through the normal API guard.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "JSON-RPC response"
+          },
+          "202": {
+            "description": "Notification accepted"
+          },
+          "401": {
+            "description": "Missing or invalid access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or address not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Remote MCP is off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Only POST is served",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -91035,7 +91440,7 @@
           "Instance"
         ],
         "summary": "Get recorded MCP key usage metadata",
-        "description": "Returns bounded 30-day server-recorded MCP-key API request attempts, safe key metadata, and separately labeled low-trust client-reported tool aggregates. Client reports contain no call content and are not authoritative execution evidence.",
+        "description": "Returns bounded 30-day server-recorded MCP-key API request attempts, safe key metadata, separately labeled low-trust client-reported tool aggregates, and tool calls the server itself observed on remote MCP connections. Client reports contain no call content and are not authoritative execution evidence.",
         "responses": {
           "200": {
             "description": "Recorded MCP key usage metadata",
@@ -91109,6 +91514,95 @@
                                   "type": "string",
                                   "enum": [
                                     "whoami",
+                                    "list_workspaces",
+                                    "list_projects",
+                                    "get_project",
+                                    "search_work_items",
+                                    "get_work_item",
+                                    "get_work_item_activity",
+                                    "list_work_item_activity",
+                                    "list_states",
+                                    "list_time_activities",
+                                    "list_work_item_transitions",
+                                    "list_work_item_types",
+                                    "list_request_types",
+                                    "list_people",
+                                    "get_sla_status",
+                                    "list_approvals",
+                                    "list_saved_views",
+                                    "list_work_item_relations",
+                                    "get_pending_action",
+                                    "get_import_link",
+                                    "create_work_item",
+                                    "bulk_create_work_items",
+                                    "create_import_link",
+                                    "validate_import_bundle",
+                                    "import_bundle_start",
+                                    "import_bundle_mapping",
+                                    "import_bundle_dry_run",
+                                    "import_bundle_apply",
+                                    "import_bundle_status",
+                                    "update_work_item",
+                                    "set_custom_field",
+                                    "add_label",
+                                    "transition_work_item",
+                                    "assign_work_item",
+                                    "add_comment",
+                                    "log_time",
+                                    "create_relation",
+                                    "delete_work_item",
+                                    "decide_approval",
+                                    "delete_comment",
+                                    "delete_relation"
+                                  ]
+                                },
+                                "callCount": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "errorCount": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "errorRate": {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 1
+                                },
+                                "meanDurationMs": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "maxDurationMs": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "lastReportedAt": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                }
+                              },
+                              "required": [
+                                "toolName",
+                                "callCount",
+                                "errorCount",
+                                "errorRate",
+                                "meanDurationMs",
+                                "maxDurationMs",
+                                "lastReportedAt"
+                              ]
+                            }
+                          },
+                          "serverObservedTools": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "toolName": {
+                                  "type": "string",
+                                  "enum": [
+                                    "whoami",
+                                    "list_workspaces",
                                     "list_projects",
                                     "get_project",
                                     "search_work_items",
@@ -91197,7 +91691,8 @@
                           "recordedRequestCount",
                           "lastRecordedAt",
                           "autoDisabledAt",
-                          "clientReportedTools"
+                          "clientReportedTools",
+                          "serverObservedTools"
                         ]
                       }
                     }
@@ -96284,6 +96779,7 @@
                     "type": "string",
                     "enum": [
                       "whoami",
+                      "list_workspaces",
                       "list_projects",
                       "get_project",
                       "search_work_items",
@@ -96378,6 +96874,48 @@
           },
           "409": {
             "description": "Invocation ID was already used for another report",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/mcp/workspaces": {
+      "get": {
+        "operationId": "listMcpWorkspaces",
+        "tags": [
+          "MCP"
+        ],
+        "summary": "List the workspaces the caller can reach (id and name only)",
+        "description": "Workspace discovery for personal and OAuth MCP keys, whose browser-only workspace list stays closed. Returns exactly id and name of each workspace the person behind the credential is a member of and holds workspace:read in right now (their own RBAC), narrowed by the key's capabilities. A workspace outside that reach is never listed. No members, settings or counts.",
+        "responses": {
+          "200": {
+            "description": "Reachable workspaces",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpWorkspaces"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A personal staff credential is required",
             "content": {
               "text/plain": {
                 "schema": {

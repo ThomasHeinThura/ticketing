@@ -5569,6 +5569,7 @@ const vGmBMcpUsage = {
           lastReportedAt: "2026-10-20T09:04:00.000Z",
         },
       ],
+      serverObservedTools: [],
     },
     {
       id: "visual-mcp-key-triage",
@@ -5580,6 +5581,7 @@ const vGmBMcpUsage = {
       lastRecordedAt: "2026-10-03T07:41:00.000Z",
       autoDisabledAt: "2026-10-03T07:45:00.000Z",
       clientReportedTools: [],
+      serverObservedTools: [],
     },
   ],
 };
@@ -9690,7 +9692,7 @@ test("god mode mcp usage screen @visual", async ({ page }) => {
   ).toBeVisible();
   await expect(
     page.getByRole("heading", {
-      name: "Client-reported tool statistics",
+      name: "Tool statistics",
       exact: true,
     }),
   ).toBeVisible();
