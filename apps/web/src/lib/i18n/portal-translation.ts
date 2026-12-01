@@ -15,6 +15,7 @@ export function withPortalTerminology<T extends PortalTranslate>(
   instance?: I18nInstance,
 ): T {
   if (!instance) return translate;
+  // The wrapper only forwards (key, options); callers keep the original TFunction typing.
   const wrapped = ((key: string, options?: Record<string, unknown>) =>
     translate(key, {
       ...options,
@@ -26,7 +27,7 @@ export function withPortalTerminology<T extends PortalTranslate>(
         ns: "term",
         count: 2,
       }),
-    })) as T;
+    })) as unknown as T;
   return wrapped;
 }
 

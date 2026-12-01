@@ -1093,6 +1093,11 @@ export const AUDIT_WRITERS: AuditWriter[] = [
     actions: ["team.member_updated", "membership.changed"],
   },
   {
+    why: "The General request type is seeded at boot for each workspace with a portal-enabled project, and offered to its customer organisations; no screen triggers it.",
+    producers: ["intake/general-request-type.repository.ts"],
+    actions: ["request_type.created", "instance.settings_changed"],
+  },
+  {
     why: "System writers (scheduler purge, webhook auto-disable) with no user action.",
     producers: ["scheduler/custom-field-purge.ts", "webhook/delivery.ts"],
     actions: ["custom_field.purged", "webhook.auto_disabled"],

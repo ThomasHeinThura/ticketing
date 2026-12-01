@@ -1,15 +1,10 @@
-import { and, asc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import type { Context, Next } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { portalPendingApprovalProjectIds } from "../approval";
 import db, { schema } from "../database";
-import { customerProjectAccessExists } from "../database/repositories/identity-scope.repository";
 import { timeEntryTable } from "../database/schema-p5-time";
-import {
-  type CustomerPortalScope,
-  customerPortalOnSql,
-  customerPortalScope,
-} from "../feature-flag/enforce";
+import { customerPortalScope } from "../feature-flag/enforce";
 import { portalCaseCountsByProject } from "../intake/portal-cases";
 import type { PortalViewer } from "../intake/repository";
 import {
@@ -23,10 +18,20 @@ import {
 import { resolveProjectServiceCalendarId } from "./effective-settings";
 import { hourBankOf, PROJECT_STATUSES, utcToday } from "./overview-logic";
 import {
+  customerVisibleMilestones,
+  findVisiblePortalProjectKey,
+  visibleProjects,
+} from "./portal-project.repository";
+import {
   goLiveMilestoneOf,
   PORTAL_PROJECT_KEY_PATTERN,
   subscriptionPeriodOf,
 } from "./portal-projects-logic";
+import { getPortalWork } from "./portal-work";
+import {
+  portalWorkQuerySchema,
+  portalWorkResponseSchema,
+} from "./portal-work-schema";
 
 /**
  * The customer's projects (S4c; `feature-contracts-p3.md` "Customer portal API"):
@@ -168,7 +173,10 @@ export const portalProjectDetailSchema = z
         reached: z.boolean(),
       })
       .nullable()
-      .openapi({ description: "The last milestone by date; null when none." }),
+      .openapi({
+        description:
+          "The last customer-visible milestone by date; null when none.",
+      }),
     milestones: z.array(
       z.object({
         id: z.string(),
@@ -238,29 +246,6 @@ export const portalProjectDetailSchema = z
   .openapi("PortalProjectDetail");
 
 export type PortalProjectDetail = z.infer<typeof portalProjectDetailSchema>;
-
-// ---------------------------------------------------------------------------------------------
-// Reach
-// ---------------------------------------------------------------------------------------------
-
-/** The organisation's live projects granted to this customer person with the customer portal on. */
-function visibleProjects(viewer: Viewer, scope: CustomerPortalScope | null) {
-  return and(
-    eq(schema.projectTable.organisationId, viewer.organisationId),
-    customerProjectAccessExists(
-      viewer.personId,
-      viewer.organisationId,
-      schema.projectTable.id,
-    ),
-    isNull(schema.projectTable.deletedAt),
-    isNull(schema.projectTable.archivedAt),
-    customerPortalOnSql(
-      scope,
-      schema.projectTable.workspaceId,
-      schema.projectTable.id,
-    ),
-  );
-}
 
 // ---------------------------------------------------------------------------------------------
 // Counts (S4b's case source and approval list; see the file comment)
@@ -394,7 +379,7 @@ export async function getPortalProject(
         createdAt: schema.milestoneTable.createdAt,
       })
       .from(schema.milestoneTable)
-      .where(eq(schema.milestoneTable.projectId, projectId))
+      .where(customerVisibleMilestones(projectId))
       .orderBy(
         asc(schema.milestoneTable.date),
         asc(schema.milestoneTable.createdAt),
@@ -580,6 +565,26 @@ const portalProjectKeyParam = z
   .object({ key: z.string().min(1).max(64) })
   .strict();
 
+const workRoute = createRoute({
+  method: "get",
+  path: "/projects/{key}/work",
+  operationId: "listPortalProjectWork",
+  tags: ["Portal projects"],
+  summary: "List the work the customer may see in one project",
+  description:
+    "The project's work items the caller may read (their own requests, those they take part in " +
+    "and items staff shared with the organisation), as fixed-field cards: a list, or a board " +
+    "with one column per customer status. Keyset paged; a board column carries at most 25 cards " +
+    "and its own cursor. Another organisation's, archived or unknown key is 404 (CP-2).",
+  middleware: [portalScopeMiddleware] as const,
+  request: { params: portalProjectKeyParam, query: portalWorkQuerySchema },
+  responses: {
+    200: jsonResponse("The project's work", portalWorkResponseSchema),
+    400: errorResponse("Invalid query or cursor"),
+    404: errorResponse("Project not found"),
+  },
+});
+
 const listRoute = createRoute({
   method: "get",
   path: "/projects",
@@ -621,6 +626,17 @@ export const portalProjectRouter = apiRouter<PortalProjectVariables>()
       200,
     ),
   )
+  .openapi(workRoute, async (c) => {
+    const viewer = c.get("portalViewer");
+    const key = c.req.valid("param").key;
+    // The project reach rules first: a miss is the same constant 404 as the detail route.
+    if (!PORTAL_PROJECT_KEY_PATTERN.test(key)) throw notFound();
+    const projectKey = await findVisiblePortalProjectKey(viewer, key);
+    if (!projectKey) throw notFound();
+    const body = await getPortalWork(viewer, projectKey, c.req.valid("query"));
+    c.header("Cache-Control", "private, no-store");
+    return c.json(body, 200);
+  })
   .openapi(detailRoute, async (c) =>
     c.json(
       await getPortalProject(

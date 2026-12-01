@@ -72,6 +72,7 @@ import { Route as LayoutAuthenticatedAgentSettingsIndexRouteImport } from './rou
 import { Route as LayoutAuthenticatedAgentSettingsSplatRouteImport } from './routes/agent/_layout/_authenticated/agent/settings/$'
 import { Route as LayoutAuthenticatedAgentViewsIdRouteImport } from './routes/agent/_layout/_authenticated/agent/views/$id'
 import { Route as LayoutAuthenticatedAgentWorkItemsKeyRouteImport } from './routes/agent/_layout/_authenticated/agent/work-items/$key'
+import { Route as LayoutAuthenticatedAgentOauthConsentRouteImport } from './routes/agent/_layout/_authenticated/agent_.oauth.consent'
 import { Route as LayoutAuthenticatedDashboardSettingsIndexRouteImport } from './routes/agent/_layout/_authenticated/dashboard/settings/index'
 import { Route as LayoutAuthenticatedDashboardSettingsAccountRouteImport } from './routes/agent/_layout/_authenticated/dashboard/settings/account'
 import { Route as LayoutAuthenticatedDashboardSettingsProjectsRouteImport } from './routes/agent/_layout/_authenticated/dashboard/settings/projects'
@@ -109,6 +110,7 @@ import { Route as LayoutAuthenticatedDashboardSettingsWorkspaceCalendarsRouteImp
 import { Route as LayoutAuthenticatedDashboardSettingsWorkspaceCannedResponsesRouteImport } from './routes/agent/_layout/_authenticated/dashboard/settings/workspace/canned-responses'
 import { Route as LayoutAuthenticatedDashboardSettingsWorkspaceCustomFieldsRouteImport } from './routes/agent/_layout/_authenticated/dashboard/settings/workspace/custom-fields'
 import { Route as LayoutAuthenticatedDashboardSettingsWorkspaceCustomerInvitationsRouteImport } from './routes/agent/_layout/_authenticated/dashboard/settings/workspace/customer-invitations'
+import { Route as LayoutAuthenticatedDashboardSettingsWorkspaceCustomerOrganisationsRouteImport } from './routes/agent/_layout/_authenticated/dashboard/settings/workspace/customer-organisations'
 import { Route as LayoutAuthenticatedDashboardSettingsWorkspaceDangerRouteImport } from './routes/agent/_layout/_authenticated/dashboard/settings/workspace/danger'
 import { Route as LayoutAuthenticatedDashboardSettingsWorkspaceFeaturesRouteImport } from './routes/agent/_layout/_authenticated/dashboard/settings/workspace/features'
 import { Route as LayoutAuthenticatedDashboardSettingsWorkspaceGeneralRouteImport } from './routes/agent/_layout/_authenticated/dashboard/settings/workspace/general'
@@ -525,6 +527,12 @@ const LayoutAuthenticatedAgentWorkItemsKeyRoute =
     path: '/work-items/$key',
     getParentRoute: () => LayoutAuthenticatedAgentRoute,
   } as any)
+const LayoutAuthenticatedAgentOauthConsentRoute =
+  LayoutAuthenticatedAgentOauthConsentRouteImport.update({
+    id: '/agent_/oauth/consent',
+    path: '/agent/oauth/consent',
+    getParentRoute: () => LayoutAuthenticatedRoute,
+  } as any)
 const LayoutAuthenticatedDashboardSettingsIndexRoute =
   LayoutAuthenticatedDashboardSettingsIndexRouteImport.update({
     id: '/',
@@ -750,6 +758,14 @@ const LayoutAuthenticatedDashboardSettingsWorkspaceCustomerInvitationsRoute =
     {
       id: '/customer-invitations',
       path: '/customer-invitations',
+      getParentRoute: () => LayoutAuthenticatedDashboardSettingsWorkspaceRoute,
+    } as any,
+  )
+const LayoutAuthenticatedDashboardSettingsWorkspaceCustomerOrganisationsRoute =
+  LayoutAuthenticatedDashboardSettingsWorkspaceCustomerOrganisationsRouteImport.update(
+    {
+      id: '/customer-organisations',
+      path: '/customer-organisations',
       getParentRoute: () => LayoutAuthenticatedDashboardSettingsWorkspaceRoute,
     } as any,
   )
@@ -1196,6 +1212,7 @@ export interface FileRoutesByFullPath {
   '/agent/settings/$': typeof LayoutAuthenticatedAgentSettingsSplatRoute
   '/agent/views/$id': typeof LayoutAuthenticatedAgentViewsIdRoute
   '/agent/work-items/$key': typeof LayoutAuthenticatedAgentWorkItemsKeyRoute
+  '/agent/oauth/consent': typeof LayoutAuthenticatedAgentOauthConsentRoute
   '/dashboard/settings/account': typeof LayoutAuthenticatedDashboardSettingsAccountRouteWithChildren
   '/dashboard/settings/projects': typeof LayoutAuthenticatedDashboardSettingsProjectsRouteWithChildren
   '/dashboard/settings/workspace': typeof LayoutAuthenticatedDashboardSettingsWorkspaceRouteWithChildren
@@ -1233,6 +1250,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/settings/workspace/canned-responses': typeof LayoutAuthenticatedDashboardSettingsWorkspaceCannedResponsesRoute
   '/dashboard/settings/workspace/custom-fields': typeof LayoutAuthenticatedDashboardSettingsWorkspaceCustomFieldsRouteWithChildren
   '/dashboard/settings/workspace/customer-invitations': typeof LayoutAuthenticatedDashboardSettingsWorkspaceCustomerInvitationsRoute
+  '/dashboard/settings/workspace/customer-organisations': typeof LayoutAuthenticatedDashboardSettingsWorkspaceCustomerOrganisationsRoute
   '/dashboard/settings/workspace/danger': typeof LayoutAuthenticatedDashboardSettingsWorkspaceDangerRoute
   '/dashboard/settings/workspace/features': typeof LayoutAuthenticatedDashboardSettingsWorkspaceFeaturesRoute
   '/dashboard/settings/workspace/general': typeof LayoutAuthenticatedDashboardSettingsWorkspaceGeneralRoute
@@ -1346,6 +1364,7 @@ export interface FileRoutesByTo {
   '/agent/settings/$': typeof LayoutAuthenticatedAgentSettingsSplatRoute
   '/agent/views/$id': typeof LayoutAuthenticatedAgentViewsIdRoute
   '/agent/work-items/$key': typeof LayoutAuthenticatedAgentWorkItemsKeyRoute
+  '/agent/oauth/consent': typeof LayoutAuthenticatedAgentOauthConsentRoute
   '/dashboard/settings/projects': typeof LayoutAuthenticatedDashboardSettingsProjectsRouteWithChildren
   '/dashboard/workspace/create': typeof LayoutAuthenticatedDashboardWorkspaceCreateRoute
   '/god-mode/authentication/$id': typeof LayoutAuthenticatedGodModeAuthenticationIdRoute
@@ -1380,6 +1399,7 @@ export interface FileRoutesByTo {
   '/dashboard/settings/workspace/canned-responses': typeof LayoutAuthenticatedDashboardSettingsWorkspaceCannedResponsesRoute
   '/dashboard/settings/workspace/custom-fields': typeof LayoutAuthenticatedDashboardSettingsWorkspaceCustomFieldsRouteWithChildren
   '/dashboard/settings/workspace/customer-invitations': typeof LayoutAuthenticatedDashboardSettingsWorkspaceCustomerInvitationsRoute
+  '/dashboard/settings/workspace/customer-organisations': typeof LayoutAuthenticatedDashboardSettingsWorkspaceCustomerOrganisationsRoute
   '/dashboard/settings/workspace/danger': typeof LayoutAuthenticatedDashboardSettingsWorkspaceDangerRoute
   '/dashboard/settings/workspace/features': typeof LayoutAuthenticatedDashboardSettingsWorkspaceFeaturesRoute
   '/dashboard/settings/workspace/general': typeof LayoutAuthenticatedDashboardSettingsWorkspaceGeneralRoute
@@ -1499,6 +1519,7 @@ export interface FileRoutesById {
   '/_layout/_authenticated/agent/settings/$': typeof LayoutAuthenticatedAgentSettingsSplatRoute
   '/_layout/_authenticated/agent/views/$id': typeof LayoutAuthenticatedAgentViewsIdRoute
   '/_layout/_authenticated/agent/work-items/$key': typeof LayoutAuthenticatedAgentWorkItemsKeyRoute
+  '/_layout/_authenticated/agent_/oauth/consent': typeof LayoutAuthenticatedAgentOauthConsentRoute
   '/_layout/_authenticated/dashboard/settings/account': typeof LayoutAuthenticatedDashboardSettingsAccountRouteWithChildren
   '/_layout/_authenticated/dashboard/settings/projects': typeof LayoutAuthenticatedDashboardSettingsProjectsRouteWithChildren
   '/_layout/_authenticated/dashboard/settings/workspace': typeof LayoutAuthenticatedDashboardSettingsWorkspaceRouteWithChildren
@@ -1536,6 +1557,7 @@ export interface FileRoutesById {
   '/_layout/_authenticated/dashboard/settings/workspace/canned-responses': typeof LayoutAuthenticatedDashboardSettingsWorkspaceCannedResponsesRoute
   '/_layout/_authenticated/dashboard/settings/workspace/custom-fields': typeof LayoutAuthenticatedDashboardSettingsWorkspaceCustomFieldsRouteWithChildren
   '/_layout/_authenticated/dashboard/settings/workspace/customer-invitations': typeof LayoutAuthenticatedDashboardSettingsWorkspaceCustomerInvitationsRoute
+  '/_layout/_authenticated/dashboard/settings/workspace/customer-organisations': typeof LayoutAuthenticatedDashboardSettingsWorkspaceCustomerOrganisationsRoute
   '/_layout/_authenticated/dashboard/settings/workspace/danger': typeof LayoutAuthenticatedDashboardSettingsWorkspaceDangerRoute
   '/_layout/_authenticated/dashboard/settings/workspace/features': typeof LayoutAuthenticatedDashboardSettingsWorkspaceFeaturesRoute
   '/_layout/_authenticated/dashboard/settings/workspace/general': typeof LayoutAuthenticatedDashboardSettingsWorkspaceGeneralRoute
@@ -1654,6 +1676,7 @@ export interface FileRouteTypes {
     | '/agent/settings/$'
     | '/agent/views/$id'
     | '/agent/work-items/$key'
+    | '/agent/oauth/consent'
     | '/dashboard/settings/account'
     | '/dashboard/settings/projects'
     | '/dashboard/settings/workspace'
@@ -1691,6 +1714,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/workspace/canned-responses'
     | '/dashboard/settings/workspace/custom-fields'
     | '/dashboard/settings/workspace/customer-invitations'
+    | '/dashboard/settings/workspace/customer-organisations'
     | '/dashboard/settings/workspace/danger'
     | '/dashboard/settings/workspace/features'
     | '/dashboard/settings/workspace/general'
@@ -1804,6 +1828,7 @@ export interface FileRouteTypes {
     | '/agent/settings/$'
     | '/agent/views/$id'
     | '/agent/work-items/$key'
+    | '/agent/oauth/consent'
     | '/dashboard/settings/projects'
     | '/dashboard/workspace/create'
     | '/god-mode/authentication/$id'
@@ -1838,6 +1863,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/workspace/canned-responses'
     | '/dashboard/settings/workspace/custom-fields'
     | '/dashboard/settings/workspace/customer-invitations'
+    | '/dashboard/settings/workspace/customer-organisations'
     | '/dashboard/settings/workspace/danger'
     | '/dashboard/settings/workspace/features'
     | '/dashboard/settings/workspace/general'
@@ -1956,6 +1982,7 @@ export interface FileRouteTypes {
     | '/_layout/_authenticated/agent/settings/$'
     | '/_layout/_authenticated/agent/views/$id'
     | '/_layout/_authenticated/agent/work-items/$key'
+    | '/_layout/_authenticated/agent_/oauth/consent'
     | '/_layout/_authenticated/dashboard/settings/account'
     | '/_layout/_authenticated/dashboard/settings/projects'
     | '/_layout/_authenticated/dashboard/settings/workspace'
@@ -1993,6 +2020,7 @@ export interface FileRouteTypes {
     | '/_layout/_authenticated/dashboard/settings/workspace/canned-responses'
     | '/_layout/_authenticated/dashboard/settings/workspace/custom-fields'
     | '/_layout/_authenticated/dashboard/settings/workspace/customer-invitations'
+    | '/_layout/_authenticated/dashboard/settings/workspace/customer-organisations'
     | '/_layout/_authenticated/dashboard/settings/workspace/danger'
     | '/_layout/_authenticated/dashboard/settings/workspace/features'
     | '/_layout/_authenticated/dashboard/settings/workspace/general'
@@ -2503,6 +2531,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutAuthenticatedAgentWorkItemsKeyRouteImport
       parentRoute: typeof LayoutAuthenticatedAgentRoute
     }
+    '/_layout/_authenticated/agent_/oauth/consent': {
+      id: '/_layout/_authenticated/agent_/oauth/consent'
+      path: '/agent/oauth/consent'
+      fullPath: '/agent/oauth/consent'
+      preLoaderRoute: typeof LayoutAuthenticatedAgentOauthConsentRouteImport
+      parentRoute: typeof LayoutAuthenticatedRoute
+    }
     '/_layout/_authenticated/dashboard/settings/': {
       id: '/_layout/_authenticated/dashboard/settings/'
       path: '/'
@@ -2760,6 +2795,13 @@ declare module '@tanstack/react-router' {
       path: '/customer-invitations'
       fullPath: '/dashboard/settings/workspace/customer-invitations'
       preLoaderRoute: typeof LayoutAuthenticatedDashboardSettingsWorkspaceCustomerInvitationsRouteImport
+      parentRoute: typeof LayoutAuthenticatedDashboardSettingsWorkspaceRoute
+    }
+    '/_layout/_authenticated/dashboard/settings/workspace/customer-organisations': {
+      id: '/_layout/_authenticated/dashboard/settings/workspace/customer-organisations'
+      path: '/customer-organisations'
+      fullPath: '/dashboard/settings/workspace/customer-organisations'
+      preLoaderRoute: typeof LayoutAuthenticatedDashboardSettingsWorkspaceCustomerOrganisationsRouteImport
       parentRoute: typeof LayoutAuthenticatedDashboardSettingsWorkspaceRoute
     }
     '/_layout/_authenticated/dashboard/settings/workspace/danger': {
@@ -3542,6 +3584,7 @@ interface LayoutAuthenticatedDashboardSettingsWorkspaceRouteChildren {
   LayoutAuthenticatedDashboardSettingsWorkspaceCannedResponsesRoute: typeof LayoutAuthenticatedDashboardSettingsWorkspaceCannedResponsesRoute
   LayoutAuthenticatedDashboardSettingsWorkspaceCustomFieldsRoute: typeof LayoutAuthenticatedDashboardSettingsWorkspaceCustomFieldsRouteWithChildren
   LayoutAuthenticatedDashboardSettingsWorkspaceCustomerInvitationsRoute: typeof LayoutAuthenticatedDashboardSettingsWorkspaceCustomerInvitationsRoute
+  LayoutAuthenticatedDashboardSettingsWorkspaceCustomerOrganisationsRoute: typeof LayoutAuthenticatedDashboardSettingsWorkspaceCustomerOrganisationsRoute
   LayoutAuthenticatedDashboardSettingsWorkspaceDangerRoute: typeof LayoutAuthenticatedDashboardSettingsWorkspaceDangerRoute
   LayoutAuthenticatedDashboardSettingsWorkspaceFeaturesRoute: typeof LayoutAuthenticatedDashboardSettingsWorkspaceFeaturesRoute
   LayoutAuthenticatedDashboardSettingsWorkspaceGeneralRoute: typeof LayoutAuthenticatedDashboardSettingsWorkspaceGeneralRoute
@@ -3573,6 +3616,8 @@ const LayoutAuthenticatedDashboardSettingsWorkspaceRouteChildren: LayoutAuthenti
       LayoutAuthenticatedDashboardSettingsWorkspaceCustomFieldsRouteWithChildren,
     LayoutAuthenticatedDashboardSettingsWorkspaceCustomerInvitationsRoute:
       LayoutAuthenticatedDashboardSettingsWorkspaceCustomerInvitationsRoute,
+    LayoutAuthenticatedDashboardSettingsWorkspaceCustomerOrganisationsRoute:
+      LayoutAuthenticatedDashboardSettingsWorkspaceCustomerOrganisationsRoute,
     LayoutAuthenticatedDashboardSettingsWorkspaceDangerRoute:
       LayoutAuthenticatedDashboardSettingsWorkspaceDangerRoute,
     LayoutAuthenticatedDashboardSettingsWorkspaceFeaturesRoute:
@@ -3802,6 +3847,7 @@ interface LayoutAuthenticatedRouteChildren {
   LayoutAuthenticatedInvitationsRoute: typeof LayoutAuthenticatedInvitationsRoute
   LayoutAuthenticatedOnboardingRoute: typeof LayoutAuthenticatedOnboardingRoute
   LayoutAuthenticatedProfileSetupRoute: typeof LayoutAuthenticatedProfileSetupRoute
+  LayoutAuthenticatedAgentOauthConsentRoute: typeof LayoutAuthenticatedAgentOauthConsentRoute
 }
 
 const LayoutAuthenticatedRouteChildren: LayoutAuthenticatedRouteChildren = {
@@ -3812,6 +3858,8 @@ const LayoutAuthenticatedRouteChildren: LayoutAuthenticatedRouteChildren = {
   LayoutAuthenticatedInvitationsRoute: LayoutAuthenticatedInvitationsRoute,
   LayoutAuthenticatedOnboardingRoute: LayoutAuthenticatedOnboardingRoute,
   LayoutAuthenticatedProfileSetupRoute: LayoutAuthenticatedProfileSetupRoute,
+  LayoutAuthenticatedAgentOauthConsentRoute:
+    LayoutAuthenticatedAgentOauthConsentRoute,
 }
 
 const LayoutAuthenticatedRouteWithChildren =

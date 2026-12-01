@@ -115,6 +115,9 @@ vi.mock("@tanstack/react-query", async () => {
     keepPreviousData: (value: unknown) => value,
     // The project list is keyed under the signed-in customer (`portalProjectKeys.list`).
     useQuery: (options: { queryKey: readonly unknown[] }) => {
+      // The New ticket button reads the catalogue for the General request type; this one has none.
+      if (options.queryKey[2] === "catalogue")
+        return { data: { requestTypes: [] }, isLoading: false, isError: false };
       if (options.queryKey[2] !== "projects") return fakeSubmissionsQuery;
       projectKeys.push(options.queryKey);
       return projectsQuery;

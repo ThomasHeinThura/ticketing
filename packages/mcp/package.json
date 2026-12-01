@@ -19,6 +19,10 @@
 		".": {
 			"import": "./dist/server.js",
 			"types": "./dist/server.d.ts"
+		},
+		"./registrar": {
+			"import": "./dist/registrar.js",
+			"types": "./dist/registrar.d.ts"
 		}
 	},
 	"publishConfig": {

@@ -12,6 +12,7 @@ import {
   pruneExpiredAccessTokens,
   touchGrant,
 } from "./grant.repository";
+import { grantDeadlines } from "./grant-lifetime";
 import { revokeGrant } from "./revoke";
 import { lockMcpOAuthSettings } from "./settings";
 import { type TokenResponse, tokenResponse } from "./token";
@@ -58,16 +59,7 @@ export async function rotateRefreshToken(input: {
     if (grant.clientId !== input.client.id) return invalid();
     if (grant.revokedAt) return invalid();
 
-    const lastActivity = (grant.lastUsedAt ?? grant.createdAt).getTime();
-    const absoluteAt = Math.min(
-      grant.absoluteExpiresAt.getTime(),
-      grant.createdAt.getTime() + settings.absoluteSec * 1000,
-    );
-    const idleAt = Math.min(
-      grant.refreshIdleExpiresAt.getTime(),
-      lastActivity + settings.refreshIdleSec * 1000,
-      absoluteAt,
-    );
+    const { absoluteAt, idleAt } = grantDeadlines(grant, settings);
     if (now.getTime() >= absoluteAt || now.getTime() >= idleAt)
       return invalid();
     if (

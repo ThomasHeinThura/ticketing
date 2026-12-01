@@ -167,6 +167,7 @@ describe("God Mode settings, features and health routes", () => {
         timezone: string;
         mcpWriteCeilingPerMinute: number;
         apiKeyBurstThreshold: number;
+        portalSubmissionDailyCap: number;
       };
     };
     expect(first.settings).toMatchObject({
@@ -180,6 +181,7 @@ describe("God Mode settings, features and health routes", () => {
       timezone: "UTC",
       mcpWriteCeilingPerMinute: 30,
       apiKeyBurstThreshold: 300,
+      portalSubmissionDailyCap: 20,
     });
 
     const bad = await request(app, "/api/instance/settings", {
@@ -217,6 +219,16 @@ describe("God Mode settings, features and health routes", () => {
         }),
       });
       expect(invalidBurst.status).toBe(400);
+    }
+    for (const portalSubmissionDailyCap of [0, 1001]) {
+      const invalidCap = await request(app, "/api/instance/settings", {
+        method: "PATCH",
+        body: JSON.stringify({
+          expectedUpdatedAt: first.updatedAt,
+          changes: { portalSubmissionDailyCap },
+        }),
+      });
+      expect(invalidCap.status).toBe(400);
     }
     const invitationLimitCases = [
       { invitationLifetimeHours: 0 },

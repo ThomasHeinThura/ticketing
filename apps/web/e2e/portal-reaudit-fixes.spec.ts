@@ -371,6 +371,9 @@ function apiBody(
       return { body: { data: [project] } };
     case "/api/portal/projects/HELP":
       return { body: projectDetail };
+    // No work to show, so the Work tab stays hidden and the tab bar is unchanged.
+    case "/api/portal/projects/HELP/work":
+      return { body: { view: "list", items: [], nextCursor: null } };
     case "/api/portal/requests": {
       const q = url.searchParams.get("q")?.toLowerCase();
       const rows = q

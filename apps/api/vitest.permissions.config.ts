@@ -19,6 +19,10 @@ export default defineConfig({
   },
   resolve: {
     alias: {
+      "@taskdesk/mcp/registrar": resolve(
+        import.meta.dirname,
+        "../../packages/mcp/src/registrar.ts",
+      ),
       // The suite lives in `tests/`, outside any package, and it asserts against the
       // permissions **source** rather than a built `dist` — so a stale build can never make
       // route coverage look green.

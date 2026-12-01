@@ -163,6 +163,19 @@ function portalApiBody(kbArticles: typeof KB_ARTICLES) {
           page: { hasMore: false, nextCursor: null },
           meta: { total: 0 },
         };
+      // The New ticket split button reads the catalogue to offer "Something else".
+      case "/api/portal/catalogue":
+        return {
+          defaultCustomerVisibility: "organisation",
+          requestTypes: [
+            {
+              key: "general-ops",
+              name: "Something else",
+              group: "General",
+              projects: [],
+            },
+          ],
+        };
       case "/api/portal/approvals":
         return { approvals: [] };
       case "/api/portal/submissions":

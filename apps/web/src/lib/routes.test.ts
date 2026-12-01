@@ -49,6 +49,7 @@ import {
   WORK_ITEM_SORT_DIRECTIONS,
   WORK_ITEM_SORT_FIELDS,
 } from "./routes";
+import { getSafeRedirectPath } from "./safe-redirect";
 import { parseCalendarEditorSearch } from "./service-calendar-form";
 
 describe("routes.workItemList", () => {
@@ -432,6 +433,40 @@ describe("G5 route metadata", () => {
     expect(generatedRouteMetadata.portal).toContain("/catalogue");
     expect(generatedRouteMetadata.portal).toContain("/sign-in");
     expect(generatedRouteMetadata.portal).toContain("/submissions/$ref");
+  });
+
+  it("ST-9: every settings screen is an ordinary generated route with a plain, deep-linkable URL", () => {
+    const settingsPaths = Object.values(routes)
+      .map((route) => (route as { path?: string }).path)
+      .filter(
+        (path): path is string =>
+          typeof path === "string" &&
+          (path.startsWith("/dashboard/settings/") ||
+            path.startsWith("/god-mode") ||
+            /^\/agent\/projects\/\$projectKey\/settings\//u.test(path)),
+      );
+    expect(settingsPaths.length).toBeGreaterThan(40);
+    for (const path of settingsPaths) {
+      // An index route is generated with a trailing slash.
+      const template = generatedRouteMetadata.agent.find(
+        (generated) => generated === path || generated === `${path}/`,
+      );
+      expect(template, path).toBeDefined();
+      if (!template) continue;
+      const params = Object.fromEntries(
+        [...path.matchAll(/\$([A-Za-z0-9_]+)/gu)].map((match) => [
+          match[1],
+          "sample",
+        ]),
+      );
+      const url = buildGeneratedRouteUrl("agent", template, params);
+      // A real path a person can paste into a document: no hash or query state is needed to reach it.
+      expect(url, path).toMatch(/^\/[A-Za-z0-9/_.~%-]+$/u);
+      expect(parseGeneratedRouteUrl("agent", template, url)).toEqual({
+        pathname: url,
+        params,
+      });
+    }
   });
 
   it("registers the redirects for addresses that used to dead-end (UX-8)", () => {
@@ -1616,5 +1651,24 @@ describe("roles list search", () => {
     expect(routes.workspaceRoles.build()).toBe(
       "/dashboard/settings/workspace/roles",
     );
+  });
+});
+
+describe("mcp oauth consent route", () => {
+  const request = "0b6f7d8e-1c2a-4b3d-8e4f-5a6b7c8d9e0f";
+
+  it("keeps only a well-formed request id and survives the sign-in redirect", () => {
+    expect(routes.mcpOAuthConsent.build({ request })).toBe(
+      `/agent/oauth/consent?request=${request}`,
+    );
+    expect(routes.mcpOAuthConsent.build({ request: "../x" })).toBe(
+      "/agent/oauth/consent",
+    );
+    expect(routes.mcpOAuthConsent.parseSearch({ request, extra: "1" })).toEqual(
+      { request },
+    );
+    // `_authenticated` sends a signed-out visitor to sign-in with `redirect=<this url>`.
+    const url = routes.mcpOAuthConsent.build({ request });
+    expect(getSafeRedirectPath(url)).toBe(url);
   });
 });

@@ -29,13 +29,11 @@ import { listWebhooks, type Webhook } from "@/fetchers/webhook/webhooks";
 import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
 import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
 import { formatRelativeTime } from "@/lib/format";
+import type { Translate } from "@/lib/i18n/translate";
 import { routes } from "@/lib/routes";
 import { healthVariant } from "./webhook-model";
 
-export function formatWebhookEventCount(
-  t: (key: string, options?: Record<string, unknown>) => string,
-  total: number,
-): string {
+export function formatWebhookEventCount(t: Translate, total: number): string {
   return t("list.eventCount", { count: total, total });
 }
 

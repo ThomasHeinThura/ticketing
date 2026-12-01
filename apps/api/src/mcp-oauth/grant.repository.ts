@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, isNull, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gt, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import type { Executor } from "../database/executor";
 import {
   apikeyTable,
@@ -9,6 +9,7 @@ import {
   oauthClientTable,
   oauthGrantTable,
   oauthRefreshTokenTable,
+  oauthStepUpTable,
   personTable,
   userTable,
 } from "../database/schema";
@@ -117,6 +118,59 @@ export async function deleteAllPendingAuthorizations(
   // Same order as the per-user delete: requests first, so a later issuer finds none to consume.
   await executor.delete(oauthAuthorizationRequestTable);
   await executor.delete(oauthAuthCodeTable);
+}
+
+/** A write-consent proof, already spent: one row per approval, bound to person, client and set. */
+export async function insertUsedStepUp(
+  executor: Executor,
+  row: {
+    personId: string;
+    clientId: string;
+    capabilitiesHash: string;
+    now: Date;
+    expiresAt: Date;
+  },
+): Promise<string> {
+  const [created] = await executor
+    .insert(oauthStepUpTable)
+    .values({
+      personId: row.personId,
+      clientId: row.clientId,
+      capabilitiesHash: row.capabilitiesHash,
+      expiresAt: row.expiresAt,
+      usedAt: row.now,
+    })
+    .returning({ id: oauthStepUpTable.id });
+  if (!created) throw new Error("oauth step-up insert returned no row");
+  return created.id;
+}
+
+/** True only for a spent, unexpired step-up recorded for exactly this person, client and set. */
+export async function stepUpMatches(
+  executor: Executor,
+  input: {
+    id: string;
+    personId: string;
+    clientId: string;
+    capabilitiesHash: string;
+    now: Date;
+  },
+): Promise<boolean> {
+  const [row] = await executor
+    .select({ id: oauthStepUpTable.id })
+    .from(oauthStepUpTable)
+    .where(
+      and(
+        eq(oauthStepUpTable.id, input.id),
+        eq(oauthStepUpTable.personId, input.personId),
+        eq(oauthStepUpTable.clientId, input.clientId),
+        eq(oauthStepUpTable.capabilitiesHash, input.capabilitiesHash),
+        isNotNull(oauthStepUpTable.usedAt),
+        gt(oauthStepUpTable.expiresAt, input.now),
+      ),
+    )
+    .limit(1);
+  return Boolean(row);
 }
 
 /* ---------------------------------- grants ---------------------------------- */
@@ -404,6 +458,19 @@ export async function listActiveGrantsForAdmin(
     .limit(200);
 }
 
+/** The grant a hidden OAuth key belongs to, or null for any other key. */
+export async function findGrantIdByApiKey(
+  executor: Executor,
+  apiKeyId: string,
+): Promise<string | null> {
+  const [row] = await executor
+    .select({ id: oauthGrantTable.id })
+    .from(oauthGrantTable)
+    .where(eq(oauthGrantTable.apiKeyId, apiKeyId))
+    .limit(1);
+  return row?.id ?? null;
+}
+
 export async function findGrant(
   executor: Executor,
   grantId: string,
@@ -489,4 +556,46 @@ export async function insertReuseNotifications(
       })),
     )
     .onConflictDoNothing();
+}
+
+/** A person's live grants with the client name and the key's stored capability statements. */
+export async function listLiveGrantsForPerson(
+  executor: Executor,
+  personId: string,
+  now: Date,
+  caps: { absoluteSec: number; refreshIdleSec: number },
+) {
+  return executor
+    .select({
+      id: oauthGrantTable.id,
+      clientName: oauthClientTable.clientName,
+      permissions: apikeyTable.permissions,
+      lastUsedAt: oauthGrantTable.lastUsedAt,
+      createdAt: oauthGrantTable.createdAt,
+    })
+    .from(oauthGrantTable)
+    .innerJoin(
+      oauthClientTable,
+      eq(oauthClientTable.id, oauthGrantTable.clientId),
+    )
+    .innerJoin(apikeyTable, eq(apikeyTable.id, oauthGrantTable.apiKeyId))
+    .where(
+      and(
+        eq(oauthGrantTable.personId, personId),
+        isNull(oauthGrantTable.revokedAt),
+        gt(oauthGrantTable.absoluteExpiresAt, now),
+        gt(oauthGrantTable.refreshIdleExpiresAt, now),
+        eq(apikeyTable.enabled, true),
+        // Instance caps an owner has lowered since issue apply to live grants too.
+        gt(
+          oauthGrantTable.createdAt,
+          new Date(now.getTime() - caps.absoluteSec * 1000),
+        ),
+        gt(
+          sql`coalesce(${oauthGrantTable.lastUsedAt}, ${oauthGrantTable.createdAt})`,
+          new Date(now.getTime() - caps.refreshIdleSec * 1000),
+        ),
+      ),
+    )
+    .orderBy(desc(oauthGrantTable.createdAt));
 }

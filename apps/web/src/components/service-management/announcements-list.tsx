@@ -72,6 +72,7 @@ import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
 import { useOpenPendingAction } from "@/hooks/use-open-pending-action";
 import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
 import { formatDateTime } from "@/lib/format";
+import type { Translate } from "@/lib/i18n/translate";
 import { toast } from "@/lib/toast";
 import {
   CatalogueOff,
@@ -439,10 +440,7 @@ function AnnouncementDialog({
   );
 }
 
-function audienceSummary(
-  announcement: Announcement,
-  t: (key: string, options?: Record<string, unknown>) => string,
-) {
+function audienceSummary(announcement: Announcement, t: Translate) {
   if (announcement.audience === "organisations")
     return announcement.organisations.map((entry) => entry.name).join(", ");
   if (announcement.audience === "projects")

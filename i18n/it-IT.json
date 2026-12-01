@@ -164,7 +164,9 @@
 				"managedServiceIncomplete": "A managed service needs a support level and a service calendar.",
 				"supportLevelLabel": "Support level",
 				"supportLevelOption": "{{level}} support",
-				"supportLevelPlaceholder": "Choose a level"
+				"supportLevelPlaceholder": "Choose a level",
+				"organisationCreateHint": "No active customer organisations yet. You can create one in workspace settings.",
+				"organisationManageLink": "Manage customer organisations"
 			},
 			"createWorkspace": {
 				"breadcrumbTaskDesk": "TASKDESK",
@@ -660,7 +662,8 @@
 				"hasDefaultRate": "Tariffa predefinita",
 				"rateSet": "Tariffa impostata",
 				"workspaceManagersMayCreateOrganisations": "Workspace managers may create customer organisations",
-				"workspaceOrganisationCap": "Organisations each workspace may create"
+				"workspaceOrganisationCap": "Organisations each workspace may create",
+				"portalSubmissionDailyCap": "Richieste per cliente al giorno"
 			},
 			"actions": {
 				"workflow_created": "Flusso di lavoro creato",
@@ -2289,7 +2292,49 @@
 			"loadErrorTitle": "Could not check your access",
 			"loadErrorDescription": "Your permissions could not be loaded. Try again."
 		},
-		"openSettingsMenu": "Open settings menu"
+		"openSettingsMenu": "Open settings menu",
+		"connectedApps": {
+			"accessReadOnly": "Read only",
+			"accessReadWrite": "Read and write",
+			"cardDescription": "Apps you approved to use TaskDesk on your behalf, such as Claude or Codex. They can never do more than your own role allows. Signing out does not disconnect them; revoke one here.",
+			"cardTitle": "Connected apps",
+			"columnAccess": "Access",
+			"columnActions": "Actions",
+			"columnApp": "App",
+			"columnCreated": "Connected",
+			"columnLastUsed": "Last used",
+			"empty": "No apps are connected.",
+			"loadError": "Unable to load connected apps",
+			"loading": "Loading connected apps...",
+			"neverUsed": "Never used",
+			"revoke": "Revoke",
+			"revokeAria": "Revoke {{name}}",
+			"revokeConfirmDescription": "{{name}} will stop working immediately. You can connect it again later.",
+			"revokeConfirmTitle": "Revoke this app?",
+			"revoking": "Revoking...",
+			"toastRevoked": "App revoked",
+			"toastRevokeError": "Failed to revoke the app"
+		},
+		"mcpConsent": {
+			"approve": "Approve",
+			"deny": "Deny",
+			"description": "After you approve, {{host}} receives access that is limited to what you choose here. It can never do more than your own role allows.",
+			"expired": "This request has expired or was already used. Start the connection again from the app.",
+			"failed": "The request could not be completed. Start the connection again from the app.",
+			"nothingToOffer": "Your role has no access that an app can use.",
+			"notYou": "Not you? Sign out",
+			"pageTitle": "Connect an app",
+			"readHeading": "Read access",
+			"readHelp": "The app can read what your role lets you read.",
+			"signedInAs": "Signed in as {{name}} ({{email}}).",
+			"signOut": "Sign out",
+			"stepUpFailed": "Could not confirm it is you",
+			"title": "Connect {{name}} to TaskDesk",
+			"unavailableTitle": "This connection request cannot be used",
+			"writeHelp": "Lets the app create and change items as you. Asks you to confirm it is you again.",
+			"writeLabel": "Also allow changes",
+			"wrongAccount": "This request belongs to another account. Sign out, then start the connection again from the app."
+		}
 	},
 	"navigation": {
 		"projectViews": {
@@ -4185,7 +4230,10 @@
 			"backlogMore": "Load more",
 			"backlogPagination": "Backlog pagination",
 			"reorder": "Reorder",
-			"viewLabel": "Viste"
+			"viewLabel": "Viste",
+			"newRequestOptions": "Altri modi per creare {{term_request_one}}",
+			"fromRequestType": "Da un tipo di {{term_request_one}}",
+			"somethingElse": "Altro"
 		},
 		"approvals": {
 			"title": "Approvals",
@@ -4273,7 +4321,10 @@
 				"pending": "Withdrawing…"
 			},
 			"typeNotFoundTitle": "Questo modulo non è disponibile.",
-			"typeNotFoundDescription": "Il link potrebbe non essere aggiornato oppure potresti non avere accesso."
+			"typeNotFoundDescription": "Il link potrebbe non essere aggiornato oppure potresti non avere accesso.",
+			"projectLabel": "Progetto",
+			"projectPlaceholder": "Scegli un progetto",
+			"dailyLimit": "Hai raggiunto il limite di oggi per le nuove {{term_request_other}}. Riprova domani."
 		},
 		"orientation": {
 			"body": "Raise a new {{term_request_one}} from the {{term_request_one}} catalogue. You can follow its progress, reply to our team and see what is due under My {{term_request_other}}.",
@@ -4688,7 +4739,8 @@
 					"none": "No milestones yet.",
 					"planned": "Planned",
 					"reached": "Reached",
-					"title": "Milestones"
+					"title": "Milestones",
+					"timeline": "Cronologia"
 				},
 				"notFound": {
 					"description": "This project does not exist or is not shared with your organisation.",
@@ -4740,6 +4792,23 @@
 					"overview": "Panoramica",
 					"requests": "Richieste",
 					"work": "Lavoro"
+				},
+				"work": {
+					"title": "Lavoro",
+					"description": "Su cosa sta lavorando il team in questo progetto.",
+					"emptyTitle": "Nessun lavoro da mostrare",
+					"emptyDescription": "Qui compaiono gli elementi che il tuo team condivide con te e le tue richieste.",
+					"loadFailed": "Impossibile caricare il lavoro. Riprova.",
+					"showMore": "Mostra altro",
+					"view": {
+						"label": "Vista del lavoro",
+						"list": "Elenco",
+						"board": "Bacheca"
+					},
+					"board": {
+						"due": "Scadenza {{date}}",
+						"empty": "Niente qui"
+					}
 				}
 			},
 			"empty": {
@@ -6645,6 +6714,10 @@
 				"help": "The most customer organisations one workspace can create. Lowering it blocks new ones and removes none.",
 				"invalid": "Enter a whole number from 1 to 1000.",
 				"label": "Organisations each workspace may create"
+			},
+			"portalSubmissionDailyCap": {
+				"label": "Richieste per cliente al giorno",
+				"help": "Il numero massimo di richieste che un cliente può inviare al giorno (UTC). Contano anche i ticket liberi."
 			}
 		},
 		"general": {
@@ -10005,24 +10078,26 @@
 		"forbiddenTitle": "Instance administrators only",
 		"loadErrorDescription": "Try again later. Internal request details are withheld from this view.",
 		"loadErrorTitle": "MCP usage could not be loaded",
-		"metricsLimitDescription": "API request attempts are recorded by the server. Tool counts, errors and durations are reported by clients and may be incomplete or inaccurate. They never control permissions, billing or automatic key disabling.",
+		"metricsLimitDescription": "I conteggi degli strumenti riportati dai client possono essere incompleti o inesatti e non controllano mai permessi, fatturazione o disattivazione automatica delle chiavi. La tabella sotto mostra ciò che il server stesso ha osservato per le connessioni remote.",
 		"metricsLimitTitle": "Two different sources",
 		"notAutoDisabled": "Not auto-disabled",
 		"notRecorded": "None recorded in this period",
 		"period": "Recorded request window: {{start}} – {{end}}",
 		"title": "MCP usage",
 		"toolColumns": {
-			"calls": "Reported calls",
-			"errorRate": "Reported error rate",
-			"errors": "Reported errors",
-			"lastReported": "Last report",
+			"calls": "Calls",
+			"errorRate": "Error rate",
+			"errors": "Errors",
+			"lastReported": "Last recorded",
 			"maxDuration": "Maximum duration (ms)",
 			"meanDuration": "Mean duration (ms)",
 			"tool": "Tool"
 		},
-		"toolsEmpty": "No tool reports in this period.",
-		"toolsTitle": "Client-reported tool statistics",
+		"toolsEmpty": "No client tool reports in this period.",
+		"toolsTitle": "Tool statistics",
+		"clientToolsTitle": "Reported by clients",
 		"unnamedKey": "Unnamed MCP key",
+		"serverToolsTitle": "Observed by the server (remote connections)",
 		"connectors": {
 			"caps": {
 				"absoluteSec": {
@@ -11044,7 +11119,10 @@
 				"reached": "Reached",
 				"upcoming": "Upcoming"
 			},
-			"title": "Milestones"
+			"title": "Milestones",
+			"customerVisible": "Mostra al cliente",
+			"customerVisibleHint": "I clienti vedono questa milestone nel portale e conta per la data di go-live.",
+			"hiddenFromCustomer": "Nascosto al cliente"
 		},
 		"notFound": "This {{term_project_one}} does not exist or is out of reach.",
 		"pageTitle": "{{name}} · Overview",
@@ -11323,5 +11401,48 @@
 			},
 			"resizeProperties": "Resize properties panel"
 		}
+	},
+	"customerOrganisations": {
+		"actions": {
+			"edit": "Edit",
+			"invite": "Invite customers",
+			"openProjects": "Open projects",
+			"suspend": "Suspend",
+			"unsuspend": "Reactivate"
+		},
+		"columns": {
+			"actions": "Actions",
+			"customers": "Customers",
+			"name": "Organisation",
+			"projects": "Projects",
+			"status": "Status"
+		},
+		"create": "New organisation",
+		"createDisabled": "An instance admin has turned off creating customer organisations from workspaces.",
+		"deleteNote": "An instance admin deletes customer organisations.",
+		"description": "Create and manage the customer organisations this workspace serves. An instance admin handles email domains, portal access, quotas, single sign-on and deletion.",
+		"emptyAskAdmin": "Ask an instance admin to create a customer organisation for this workspace.",
+		"emptyCreate": "Create a customer organisation, then link projects to it and invite its customers.",
+		"emptyTitle": "No customer organisations yet",
+		"errors": {
+			"adminManaged": "An instance admin manages this organisation.",
+			"capReached": "This workspace has reached its limit of customer organisations.",
+			"createDisabled": "Creating customer organisations from workspaces is turned off.",
+			"keyUnavailable": "That key is not available. Choose another.",
+			"rateLimited": "Too many organisations were created recently. Try again later.",
+			"statusFailed": "Could not change the organisation status. Reload and try again."
+		},
+		"loadErrorDescription": "The customer organisations could not be loaded. Try again.",
+		"loadErrorTitle": "Could not load the customer organisations",
+		"loading": "Loading customer organisations",
+		"managedByAdmin": "Managed by an instance admin",
+		"manageLink": "Manage customer organisations",
+		"ssoManaged": "Single sign-on is managed by an instance admin",
+		"status": {
+			"active": "Active",
+			"suspended": "Suspended"
+		},
+		"title": "Customer organisations",
+		"waitingForAdmin": "Waiting for an admin to enable the portal"
 	}
 }

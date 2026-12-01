@@ -22,6 +22,8 @@ export type McpUsageKey = {
   lastRecordedAt: string | null;
   autoDisabledAt: string | null;
   clientReportedTools: ClientReportedToolUsage[];
+  /** Calls the remote endpoint observed itself, kept apart from client reports. */
+  serverObservedTools: ClientReportedToolUsage[];
 };
 
 export type McpUsage = {

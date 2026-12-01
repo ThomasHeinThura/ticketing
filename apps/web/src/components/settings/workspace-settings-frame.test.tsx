@@ -8,6 +8,7 @@ const permissions = vi.hoisted(() => ({
   calendars: false,
   roles: false,
   webhooks: false,
+  organisations: false,
   fields: false,
   invite: false,
   rates: false,
@@ -61,6 +62,7 @@ vi.mock("@/hooks/use-workspace-permission", () => ({
     canManageRequestTypes: () => permissions.requestTypes,
     canManageRoles: () => permissions.roles,
     canManageWebhooks: () => permissions.webhooks,
+    canManageOrganisations: () => permissions.organisations,
     canManageCustomFields: () => permissions.fields,
     canInviteUsers: () => permissions.invite,
     canManageRates: () => permissions.rates,
@@ -79,6 +81,7 @@ afterEach(() => {
     calendars: false,
     roles: false,
     webhooks: false,
+    organisations: false,
     fields: false,
     invite: false,
     rates: false,
@@ -127,6 +130,7 @@ describe("WorkspaceSettingsFrame", () => {
     permissions.calendars = true;
     permissions.roles = true;
     permissions.webhooks = true;
+    permissions.organisations = true;
     permissions.fields = true;
     permissions.invite = true;
     permissions.rates = true;
@@ -150,7 +154,7 @@ describe("WorkspaceSettingsFrame", () => {
     expect(hrefs).toContain("/dashboard/settings/workspace/features");
     expect(hrefs).toContain("/dashboard/settings/workspace/terminology");
     expect(hrefs).toContain("/dashboard/settings/workspace/members");
-    expect(hrefs).toHaveLength(19);
+    expect(hrefs).toHaveLength(20);
   });
 
   it("gates Roles, Webhooks and Custom fields on the capability their API enforces (M9)", () => {
@@ -186,6 +190,23 @@ describe("WorkspaceSettingsFrame", () => {
       "/dashboard/settings/workspace/customer-invitations",
     );
     expect(hrefs).not.toContain("/dashboard/settings/workspace/webhooks");
+  });
+
+  it("shows Customer organisations only with organisation:manage", () => {
+    permissions.invite = true;
+    permissions.settings = true;
+    render(<WorkspaceSettingsFrame>body</WorkspaceSettingsFrame>);
+    expect(
+      screen.getAllByRole("link").map((a) => a.getAttribute("href")),
+    ).not.toContain("/dashboard/settings/workspace/customer-organisations");
+    cleanup();
+    permissions.organisations = true;
+    permissions.invite = false;
+    permissions.settings = false;
+    render(<WorkspaceSettingsFrame>body</WorkspaceSettingsFrame>);
+    expect(
+      screen.getAllByRole("link").map((a) => a.getAttribute("href")),
+    ).toContain("/dashboard/settings/workspace/customer-organisations");
   });
 
   it("hides read surfaces while access is pending or forbidden", () => {

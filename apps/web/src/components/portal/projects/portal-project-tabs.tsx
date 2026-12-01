@@ -22,11 +22,14 @@ export function PortalProjectTabs({
   tab,
   onTab,
   visible,
+  onIntent,
   children,
 }: {
   tab: PortalProjectTab;
   onTab: (tab: PortalProjectTab) => void;
   visible: Record<PortalProjectTab, boolean>;
+  /** Pointer or keyboard focus on a tab: a chance to load its code before the click. */
+  onIntent?: (tab: PortalProjectTab) => void;
   children?: ReactNode;
 }) {
   const { t } = usePortalTranslation("portal");
@@ -43,7 +46,12 @@ export function PortalProjectTabs({
         className="w-full max-w-full justify-start overflow-x-auto border-b border-border"
       >
         {PORTAL_PROJECT_TABS.filter((name) => visible[name]).map((name) => (
-          <TabsTab key={name} value={name}>
+          <TabsTab
+            key={name}
+            value={name}
+            onPointerEnter={() => onIntent?.(name)}
+            onFocus={() => onIntent?.(name)}
+          >
             {t(`projects.detail.tabs.${name}`)}
           </TabsTab>
         ))}

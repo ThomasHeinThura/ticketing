@@ -528,6 +528,32 @@ describe("GET /api/portal/projects", () => {
 });
 
 describe("GET /api/portal/projects/{key}", () => {
+  it("hides a customer-hidden milestone and never lets it set the go-live date", async () => {
+    const project = s.t.project;
+    await db.insert(schema.milestoneTable).values([
+      { projectId: project.id, name: "Kick-off", date: new Date("2026-01-10") },
+      { projectId: project.id, name: "Launch", date: new Date("2026-06-30") },
+      {
+        projectId: project.id,
+        name: "Internal cutover rehearsal",
+        date: new Date("2026-09-30"),
+        customerVisible: false,
+      },
+    ]);
+    const response = await detail(s.customer, contosoKey);
+    expect(response.status).toBe(200);
+    const text = await response.text();
+    const body = JSON.parse(text) as ProjectDetail;
+    expect(body.milestones.map((row) => row.name)).toEqual([
+      "Kick-off",
+      "Launch",
+    ]);
+    // The hidden milestone is the last by date; the go-live date stays the last visible one.
+    expect(body.goLive).toMatchObject({ name: "Launch" });
+    expect(text).not.toContain("Internal cutover rehearsal");
+    expect(text).not.toContain("2026-09-30");
+  });
+
   it("returns the customer view only: summary, milestones, prerequisites, documents and contacts", async () => {
     const project = s.t.project;
     await setProject(project.id, {

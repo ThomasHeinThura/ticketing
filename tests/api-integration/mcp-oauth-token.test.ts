@@ -10,7 +10,6 @@ import db, { schema } from "../../apps/api/src/database";
 import {
   apiKeyExtensionTable,
   oauthAuthCodeTable,
-  oauthStepUpTable,
 } from "../../apps/api/src/database/schema";
 import { createApp } from "../../apps/api/src/index";
 import {
@@ -23,6 +22,7 @@ import { resetTestDatabase } from "./helpers/database";
 import {
   createStaffUser,
   enableRemoteMcp,
+  insertUsedStepUp,
   issueCodeFor,
   pkcePair,
   postForm,
@@ -351,21 +351,23 @@ describe("mcp oauth token endpoint: authorization_code", () => {
       }),
     ).rejects.toThrow();
     // With a step-up the same set is accepted and the audit row records it.
-    const [stepUp] = await db
-      .insert(oauthStepUpTable)
-      .values({
-        personId: staff.person.id,
-        clientId: client.id,
-        capabilitiesHash: "fixture",
-        expiresAt: new Date(Date.now() + 60_000),
-        usedAt: new Date(),
-      })
-      .returning();
+    const stepUpId = await insertUsedStepUp(staff.person.id, client.id, [
+      writeCapability,
+    ]);
+    // A step-up for another client or another set is refused.
+    await expect(
+      issueAuthCode({
+        requestId: await request(),
+        userId: staff.user.id,
+        capabilities: [writeCapability, instanceCapability],
+        stepUpId,
+      }),
+    ).rejects.toThrow();
     const { code } = await issueAuthCode({
       requestId: await request(),
       userId: staff.user.id,
       capabilities: [writeCapability],
-      stepUpId: stepUp?.id ?? null,
+      stepUpId,
     });
     expect(code.startsWith("tdc_")).toBe(true);
   });

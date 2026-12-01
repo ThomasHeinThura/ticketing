@@ -29,6 +29,14 @@ export default defineConfig({
       // `vitest.integration.config.ts`'s identical alias. Source, not `dist`, so a stale
       // build can never make a unit test look green (issue #8, Slice 1's
       // `resolve-identity.test.ts` is the first caller).
+      // The remote MCP registrar is a workspace package; tests run its source, not a stale `dist`.
+      {
+        find: "@taskdesk/mcp/registrar",
+        replacement: resolve(
+          import.meta.dirname,
+          "../../packages/mcp/src/registrar.ts",
+        ),
+      },
       {
         find: "@taskdesk/permissions",
         replacement: resolve(

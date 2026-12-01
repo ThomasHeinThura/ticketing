@@ -1,0 +1,427 @@
+import { eq } from "drizzle-orm";
+import { beforeEach, describe, expect, it } from "vitest";
+import db, { schema } from "../../apps/api/src/database";
+import { apiKeyExtensionTable } from "../../apps/api/src/database/schema";
+import { createApp } from "../../apps/api/src/index";
+import { revokeGrant } from "../../apps/api/src/mcp-oauth/revoke";
+import { mockAuthenticatedSession } from "./helpers/auth";
+import { resetTestDatabase } from "./helpers/database";
+import {
+  callTool,
+  connect,
+  enableRemoteMcp,
+  listToolNames,
+  rpc,
+  toolJson,
+  WRITE_GRANT_CAPABILITIES,
+} from "./helpers/mcp-remote";
+import { createItem, setupWorld } from "./helpers/reach-world";
+
+beforeEach(async () => {
+  await resetTestDatabase();
+  await enableRemoteMcp();
+});
+
+async function personOf(userId: string) {
+  const [person] = await db
+    .select()
+    .from(schema.personTable)
+    .where(eq(schema.personTable.userId, userId));
+  if (!person) throw new Error("person missing");
+  return { userId, personId: person.id };
+}
+
+/** The owner approves in the browser: a real session row plus the mocked session lookup. */
+async function approveInBrowser(
+  app: ReturnType<typeof createApp>["app"],
+  user: Parameters<typeof mockAuthenticatedSession>[0],
+  pendingActionId: string,
+) {
+  const now = new Date();
+  await db
+    .insert(schema.sessionTable)
+    .values({
+      id: `session-${user.id}`,
+      token: `token-${user.id}`,
+      userId: user.id,
+      portal: "agent",
+      expiresAt: new Date(now.getTime() + 3_600_000),
+      createdAt: now,
+      updatedAt: now,
+    })
+    .onConflictDoNothing();
+  mockAuthenticatedSession(user);
+  return app.request(`/api/me/pending-actions/${pendingActionId}/approve`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({}),
+  });
+}
+
+const INITIALIZE = {
+  id: 1,
+  method: "initialize",
+  params: {
+    protocolVersion: "2025-06-18",
+    capabilities: {},
+    clientInfo: { name: "test", version: "0" },
+  },
+};
+
+describe("remote MCP endpoint", () => {
+  it("initialize and tools/list work with a valid tdo_ token", async () => {
+    const world = await setupWorld();
+    const { app } = createApp();
+    const token = await connect(app, await personOf(world.admin.user.id));
+    const init = await rpc(app, token.access_token, INITIALIZE);
+    expect(init.status).toBe(200);
+    expect(
+      (
+        (await init.json()) as {
+          result: { serverInfo: { name: string } };
+        }
+      ).result.serverInfo.name,
+    ).toBe("taskdesk-mcp");
+    const names = await listToolNames(app, token.access_token);
+    expect(names).toContain("whoami");
+    expect(names).toContain("list_workspaces");
+    expect(names).toContain("get_work_item");
+    expect(names).not.toContain("validate_import_bundle");
+    expect(names.filter((name) => name.startsWith("import_bundle_"))).toEqual(
+      [],
+    );
+  });
+
+  it("tools the grant cannot use are hidden from tools/list and refused when called", async () => {
+    const world = await setupWorld();
+    const { app } = createApp();
+    const reader = await connect(app, await personOf(world.admin.user.id));
+    const names = await listToolNames(app, reader.access_token);
+    for (const hidden of [
+      "create_work_item",
+      "delete_work_item",
+      "update_work_item",
+      "bulk_create_work_items",
+    ])
+      expect(names).not.toContain(hidden);
+    const called = await callTool(
+      app,
+      reader.access_token,
+      "create_work_item",
+      {
+        idempotencyKey: "k-1",
+        projectId: world.project.id,
+        typeId: world.type.id,
+        title: "no",
+      },
+    );
+    expect(called.error ?? called.result?.isError).toBeTruthy();
+    expect(await db.select().from(schema.workItemTable)).toHaveLength(0);
+    // The read grant of a member who is not on the project sees nothing of it either way.
+    const outsider = await connect(
+      app,
+      await personOf(world.outsiderMember.user.id),
+    );
+    const hiddenItem = await createItem(app, world, "Not for outsiders");
+    const outcome = await callTool(
+      app,
+      outsider.access_token,
+      "get_work_item",
+      {
+        key: hiddenItem.key,
+      },
+    );
+    expect(outcome.result?.isError).toBe(true);
+  });
+
+  it("401 carries WWW-Authenticate with resource_metadata", async () => {
+    const { app } = createApp();
+    for (const token of [null, "tdo_not-a-real-token", "tdk_a_pasted_key"]) {
+      const response = await rpc(app, token, INITIALIZE);
+      expect(response.status).toBe(401);
+      expect(response.headers.get("www-authenticate")).toContain(
+        'resource_metadata="http://localhost:1337/.well-known/oauth-protected-resource/api/mcp"',
+      );
+    }
+  });
+
+  it("GET and DELETE /api/mcp are 405", async () => {
+    const world = await setupWorld();
+    const { app } = createApp();
+    const token = await connect(app, await personOf(world.admin.user.id));
+    for (const method of ["GET", "DELETE"]) {
+      const response = await app.request("/api/mcp", {
+        method,
+        headers: { authorization: `Bearer ${token.access_token}` },
+      });
+      expect(response.status).toBe(405);
+    }
+  });
+
+  it("an Origin outside the allow-list is rejected with 403", async () => {
+    const world = await setupWorld();
+    const { app } = createApp();
+    const token = await connect(app, await personOf(world.admin.user.id));
+    await db
+      .update(schema.instanceSettingTable)
+      .set({ mcpOauthAllowedOrigins: ["https://claude.ai"] });
+    const bad = await rpc(app, token.access_token, INITIALIZE, {
+      origin: "https://evil.example",
+    });
+    expect(bad.status).toBe(403);
+    const good = await rpc(app, token.access_token, INITIALIZE, {
+      origin: "https://claude.ai",
+    });
+    expect(good.status).toBe(200);
+    // No Origin at all (a non-browser client) is allowed.
+    expect((await rpc(app, token.access_token, INITIALIZE)).status).toBe(200);
+  });
+
+  it("CORS has no credentials header and only the allow-listed origin", async () => {
+    const { app } = createApp();
+    await db
+      .update(schema.instanceSettingTable)
+      .set({ mcpOauthAllowedOrigins: ["https://claude.ai"] });
+    const preflight = (origin: string) =>
+      app.request("/api/mcp", {
+        method: "OPTIONS",
+        headers: {
+          origin,
+          "access-control-request-method": "POST",
+          "access-control-request-headers": "authorization,content-type",
+        },
+      });
+    const allowed = await preflight("https://claude.ai");
+    expect(allowed.headers.get("access-control-allow-origin")).toBe(
+      "https://claude.ai",
+    );
+    expect(allowed.headers.get("access-control-allow-credentials")).toBeNull();
+    const denied = await preflight("https://evil.example");
+    expect(denied.headers.get("access-control-allow-origin")).toBeNull();
+    // The closed default is untouched everywhere else.
+    const other = await app.request("/api/work-items/search", {
+      method: "OPTIONS",
+      headers: {
+        origin: "https://claude.ai",
+        "access-control-request-method": "POST",
+      },
+    });
+    expect(other.headers.get("access-control-allow-origin")).toBeNull();
+  });
+
+  it("MCP CORS headers are withheld when remote MCP is off, feature.mcp is off, or on the portal host", async () => {
+    const { app } = createApp();
+    await db
+      .update(schema.instanceSettingTable)
+      .set({ mcpOauthAllowedOrigins: ["https://claude.ai"] });
+    const paths = [
+      "/api/mcp",
+      "/api/oauth/token",
+      "/.well-known/oauth-protected-resource/api/mcp",
+      "/.well-known/oauth-authorization-server",
+    ];
+    const probe = (path: string, host?: string) =>
+      app.request(path, {
+        method: "OPTIONS",
+        headers: {
+          origin: "https://claude.ai",
+          "access-control-request-method": "POST",
+          "access-control-request-headers": "authorization",
+          ...(host ? { host } : {}),
+        },
+      });
+    const expectClosed = async (host?: string) => {
+      for (const path of paths) {
+        const response = await probe(path, host);
+        expect(
+          response.headers.get("access-control-allow-origin"),
+          path,
+        ).toBeNull();
+        // The closed default only reflects what was asked; it never adds the MCP-specific list.
+        expect(
+          response.headers.get("access-control-allow-headers") ?? "",
+          path,
+        ).not.toMatch(/mcp-session-id/i);
+        expect(
+          response.headers.get("access-control-expose-headers"),
+          path,
+        ).toBeNull();
+      }
+    };
+    // Open: the agent host answers the narrow block.
+    expect(
+      (await probe("/api/mcp")).headers.get("access-control-allow-origin"),
+    ).toBe("https://claude.ai");
+    // Portal host: never.
+    await expectClosed("portal.localhost:5174");
+    // feature.mcp off.
+    await db
+      .update(schema.instanceFeatureFlagTable)
+      .set({ enabled: false })
+      .where(eq(schema.instanceFeatureFlagTable.featureKey, "feature.mcp"));
+    await expectClosed();
+    await db
+      .update(schema.instanceFeatureFlagTable)
+      .set({ enabled: true })
+      .where(eq(schema.instanceFeatureFlagTable.featureKey, "feature.mcp"));
+    // Remote setting off.
+    await db
+      .update(schema.instanceSettingTable)
+      .set({ mcpRemoteEnabled: false });
+    await expectClosed();
+  });
+
+  it("a successful transport response is not cacheable", async () => {
+    const world = await setupWorld();
+    const { app } = createApp();
+    const token = await connect(app, await personOf(world.admin.user.id));
+    const response = await rpc(app, token.access_token, INITIALIZE);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("404 when the setting is off and on the portal host", async () => {
+    const world = await setupWorld();
+    const { app } = createApp();
+    const token = await connect(app, await personOf(world.admin.user.id));
+    const portal = await rpc(app, token.access_token, INITIALIZE, {
+      host: "portal.localhost:5174",
+    });
+    expect(portal.status).toBe(404);
+    await db
+      .update(schema.instanceSettingTable)
+      .set({ mcpRemoteEnabled: false });
+    expect((await rpc(app, token.access_token, INITIALIZE)).status).toBe(404);
+  });
+
+  it("a destructive tool returns a pending action, approved only in the browser (RF4)", async () => {
+    const world = await setupWorld();
+    const { app } = createApp();
+    const owner = await personOf(world.admin.user.id);
+    const token = await connect(app, owner, WRITE_GRANT_CAPABILITIES);
+    const item = await createItem(app, world, "Delete me");
+    const asked = await callTool(app, token.access_token, "delete_work_item", {
+      idempotencyKey: "del-1",
+      key: item.key,
+    });
+    expect(asked.result?.isError).not.toBe(true);
+    const envelope = toolJson(asked.result) as {
+      status: string;
+      deleted: boolean;
+      pendingActionId: string;
+    };
+    expect(envelope.status).toBe("pending_human_approval");
+    expect(envelope.deleted).toBe(false);
+    expect(await db.select().from(schema.workItemTable)).toHaveLength(1);
+
+    // The connector cannot approve its own action through the transport.
+    const self = await callTool(app, token.access_token, "get_pending_action", {
+      pendingActionId: envelope.pendingActionId,
+    });
+    expect(self.result?.isError).not.toBe(true);
+
+    // The access token expires; the grant is still valid. The owner approves in the browser.
+    await db
+      .update(schema.oauthAccessTokenTable)
+      .set({ expiresAt: new Date(Date.now() - 1000) });
+    expect((await rpc(app, token.access_token, INITIALIZE)).status).toBe(401);
+    const approve = await approveInBrowser(
+      app,
+      world.admin.user,
+      envelope.pendingActionId,
+    );
+    expect(approve.status, await approve.clone().text()).toBeLessThan(300);
+    const [deleted] = await db.select().from(schema.workItemTable);
+    expect(deleted?.deletedAt).toBeInstanceOf(Date);
+  });
+
+  it("a pending action is refused after the grant is revoked (RF4)", async () => {
+    const world = await setupWorld();
+    const { app } = createApp();
+    const token = await connect(
+      app,
+      await personOf(world.admin.user.id),
+      WRITE_GRANT_CAPABILITIES,
+    );
+    const item = await createItem(app, world, "Keep me");
+    const asked = await callTool(app, token.access_token, "delete_work_item", {
+      idempotencyKey: "del-2",
+      key: item.key,
+    });
+    const envelope = toolJson(asked.result) as { pendingActionId: string };
+    await revokeGrant(token.grantId, "user");
+    const approve = await approveInBrowser(
+      app,
+      world.admin.user,
+      envelope.pendingActionId,
+    );
+    expect(approve.status).toBeGreaterThanOrEqual(400);
+    const [kept] = await db.select().from(schema.workItemTable);
+    expect(kept?.deletedAt).toBeNull();
+  });
+
+  it("an idempotency key is honored across a retried tools/call", async () => {
+    const world = await setupWorld();
+    const { app } = createApp();
+    const token = await connect(
+      app,
+      await personOf(world.admin.user.id),
+      WRITE_GRANT_CAPABILITIES,
+    );
+    const args = {
+      idempotencyKey: "create-once",
+      projectId: world.project.id,
+      typeId: world.type.id,
+      title: "Created once",
+    };
+    const first = await callTool(
+      app,
+      token.access_token,
+      "create_work_item",
+      args,
+    );
+    const second = await callTool(
+      app,
+      token.access_token,
+      "create_work_item",
+      args,
+    );
+    expect(first.result?.isError, JSON.stringify(first)).not.toBe(true);
+    expect(second.result?.isError).not.toBe(true);
+    expect(await db.select().from(schema.workItemTable)).toHaveLength(1);
+  });
+
+  it("the audit row has origin mcp, oauthGrantId and clientId", async () => {
+    const world = await setupWorld();
+    const { app } = createApp();
+    const token = await connect(app, await personOf(world.admin.user.id));
+    await callTool(app, token.access_token, "whoami");
+    const [grant] = await db.select().from(schema.oauthGrantTable);
+    const rows = await db
+      .select()
+      .from(schema.auditLogTable)
+      .where(eq(schema.auditLogTable.action, "mcp.request"));
+    // `whoami` is one internal request, so exactly one audited call.
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.after).toMatchObject({
+      agentOriginated: true,
+      oauthGrantId: grant?.id,
+      clientId: grant?.clientId,
+    });
+  });
+
+  it("a 429 from the canonical per-key limit surfaces as a tool error", async () => {
+    const world = await setupWorld();
+    const { app } = createApp();
+    const token = await connect(app, await personOf(world.admin.user.id));
+    await db
+      .update(apiKeyExtensionTable)
+      .set({ rateLimitPerMinute: 1 })
+      .where(eq(apiKeyExtensionTable.isMcp, true));
+    const first = await callTool(app, token.access_token, "whoami");
+    expect(first.result?.isError).not.toBe(true);
+    const second = await callTool(app, token.access_token, "whoami");
+    expect(second.result?.isError).toBe(true);
+    expect(JSON.stringify(second.result)).toMatch(/429|rate/i);
+  });
+});

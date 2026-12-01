@@ -20,6 +20,7 @@ import {
   type PortalProjectDetail,
   portalProjectKeys,
 } from "@/fetchers/portal/projects";
+import { usePortalWorkList } from "@/hooks/queries/portal/use-portal-work";
 import { HttpError } from "@/lib/http-error";
 import { usePortalTranslation } from "@/lib/i18n/portal-translation";
 import { routes } from "@/lib/portal-route-builders";
@@ -30,10 +31,12 @@ import type {
 
 import type { PortalCaseFilterPatch } from "../cases/portal-case-filters";
 import { PortalOutstandingCases } from "../cases/portal-outstanding-cases";
+import { portalLazyContent } from "../portal-lazy-content";
+import { PortalNewTicketButton } from "../portal-new-ticket-button";
 import { PortalPageTitle } from "../portal-page-title";
+import { PortalMilestonesTab } from "./portal-milestones-tab";
 import { formatPortalCalendarDate } from "./portal-project-format";
 import {
-  MilestonesCard,
   Muted,
   PortalProjectOverview,
   Section,
@@ -42,6 +45,15 @@ import {
   PortalProjectTabs,
   resolvePortalProjectTab,
 } from "./portal-project-tabs";
+
+/** The Work tab (and its board) load when a customer reaches for them, not with the page. */
+const PortalWorkTab = portalLazyContent<{
+  portalUserId: string;
+  projectKey: string;
+}>(
+  () => import("./portal-work-tab"),
+  <Skeleton className="h-40 w-full rounded-xl" aria-hidden="true" />,
+);
 
 function PrerequisitesCard({ project }: { project: PortalProjectDetail }) {
   const { t } = usePortalTranslation("portal");
@@ -216,11 +228,20 @@ export function PortalProjectDetails({
   const project = query.isError ? undefined : query.data;
   const notFound =
     query.error instanceof HttpError && query.error.status === 404;
+  // The first page of work decides whether the tab shows; the tab reads the same cached pages.
+  // While it loads, a Work tab asked for in the URL stays selected rather than flashing Overview.
+  const work = usePortalWorkList(
+    portalUserId,
+    projectKey,
+    project !== undefined,
+  );
   const visible = {
     overview: true,
     requests: true,
-    // The Work tab arrives with its own endpoint (slice 3).
-    work: false,
+    work:
+      work.isPending || (work.isError && !work.data)
+        ? tab === "work"
+        : (work.data?.pages[0]?.items.length ?? 0) > 0,
     milestones: (project?.milestones.length ?? 0) > 0,
     documents:
       (project?.documents.length ?? 0) + (project?.prerequisites.length ?? 0) >
@@ -296,17 +317,34 @@ export function PortalProjectDetails({
             tab={activeTab}
             onTab={onTabChange}
             visible={visible}
+            onIntent={(name) => {
+              if (name === "work")
+                void PortalWorkTab.preload().catch(() => undefined);
+            }}
           >
             {activeTab === "requests" ? (
-              <PortalOutstandingCases
-                mode="all"
+              <div className="flex flex-col gap-4">
+                <div className="flex justify-end">
+                  <PortalNewTicketButton
+                    portalUserId={portalUserId}
+                    projectKey={project.key}
+                  />
+                </div>
+                <PortalOutstandingCases
+                  mode="all"
+                  portalUserId={portalUserId}
+                  filters={caseFilters}
+                  project={project.key}
+                  onChange={onCaseFiltersChange}
+                />
+              </div>
+            ) : activeTab === "work" ? (
+              <PortalWorkTab
                 portalUserId={portalUserId}
-                filters={caseFilters}
-                project={project.key}
-                onChange={onCaseFiltersChange}
+                projectKey={project.key}
               />
             ) : activeTab === "milestones" ? (
-              <MilestonesCard project={project} />
+              <PortalMilestonesTab project={project} />
             ) : activeTab === "documents" ? (
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <DocumentsCard project={project} />

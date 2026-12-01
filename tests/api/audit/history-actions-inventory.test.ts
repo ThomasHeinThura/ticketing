@@ -125,6 +125,8 @@ const NOT_SETTINGS_HISTORY: Record<string, string> = {
   "pending_action.executed": "pending-action lifecycle, not a settings change",
   "pending_action.requested": "pending-action lifecycle, not a settings change",
   "pending_action.viewed": "pending-action lifecycle, not a settings change",
+  "milestone.visibility_changed":
+    "project milestone record, not a settings change",
   "permission.denied": "permission denial log, not a settings change",
   "plugin.tested": "plugin test run, not a configuration change",
   "project.customer_organisation_linked":

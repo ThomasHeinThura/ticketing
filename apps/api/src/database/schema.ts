@@ -269,6 +269,11 @@ export const workspaceTable = pgTable(
       .default(false)
       .notNull(),
     createdAt: timestamp("created_at", { mode: "date" }).notNull(),
+    // Set once the free-form "General" request type was seeded here, so an admin's deletion sticks.
+    generalRequestTypeSeededAt: timestamp("general_request_type_seeded_at", {
+      mode: "date",
+      withTimezone: true,
+    }),
   },
   (table) => [
     check(
@@ -1003,6 +1008,9 @@ export const milestoneTable = pgTable(
     // reached" (projects-and-engagements.md) -- computed at read time from this column,
     // never stored redundantly.
     reachedAt: timestamp("reached_at", { mode: "date" }),
+    // The customer portal shows the milestone (and counts it for go-live) only while true.
+    // Defaults to true so upgrading changes nothing; staff may hide one afterwards.
+    customerVisible: boolean("customer_visible").notNull().default(true),
     createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { mode: "date" })
       .defaultNow()
@@ -1347,6 +1355,10 @@ export const instanceSettingTable = pgTable(
     apiKeyBurstThreshold: integer("api_key_burst_threshold")
       .notNull()
       .default(300),
+    // Free-form portal tickets: how many requests one customer may submit per UTC day (0241).
+    portalSubmissionDailyCap: integer("portal_submission_daily_cap")
+      .notNull()
+      .default(20),
     // The instance IANA time zone: the NO-5/NO-6 digest-window fallback when a person has no
     // `quiet_hours_timezone`.
     timezone: text("timezone").notNull().default("UTC"),
@@ -1454,6 +1466,12 @@ export const instanceSettingTable = pgTable(
     check(
       "instance_setting_notification_retention_days_positive",
       sql.raw("notification_retention_days >= 1"),
+    ),
+    check(
+      "instance_setting_portal_submission_daily_cap_range",
+      sql.raw(
+        "portal_submission_daily_cap >= 1 AND portal_submission_daily_cap <= 1000",
+      ),
     ),
     check(
       "instance_setting_csp_mode_allowed",
@@ -5843,6 +5861,37 @@ export const organisationRequestTypeTable = pgTable(
   ],
 );
 
+/**
+ * Which organisations the boot seed has already offered a General request type, so an
+ * organisation's unassignment sticks while one onboarded later is still offered it.
+ */
+export const generalRequestTypeOfferTable = pgTable(
+  "general_request_type_offer",
+  {
+    organisationId: text("organisation_id")
+      .notNull()
+      .references(() => organisationTable.id, {
+        onDelete: "cascade",
+        onUpdate: "cascade",
+      }),
+    requestTypeId: text("request_type_id")
+      .notNull()
+      .references(() => requestTypeTable.id, {
+        onDelete: "cascade",
+        onUpdate: "cascade",
+      }),
+    offeredAt: timestamp("offered_at", { mode: "date", withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.organisationId, table.requestTypeId] }),
+    index("general_request_type_offer_request_type_idx").on(
+      table.requestTypeId,
+    ),
+  ],
+);
+
 export const submissionTable = pgTable(
   "submission",
   {
@@ -5879,6 +5928,13 @@ export const submissionTable = pgTable(
       .notNull()
       .default("private"),
     workItemId: text("work_item_id").references(() => workItemTable.id, {
+      onDelete: "restrict",
+      onUpdate: "cascade",
+    }),
+    // Project the customer raised the request in (free-form tickets, 0241). Null on rows from
+    // before it existed and on organisation-level types: reach then derives as it always did.
+    // RESTRICT: nulling it on a project purge would widen a pending request to the organisation.
+    projectId: text("project_id").references(() => projectTable.id, {
       onDelete: "restrict",
       onUpdate: "cascade",
     }),
@@ -5927,6 +5983,9 @@ export const submissionTable = pgTable(
       table.state,
       table.createdAt.desc(),
     ),
+    index("submission_project_idx")
+      .on(table.projectId)
+      .where(sql.raw("(project_id IS NOT NULL)")),
     check("submission_number_positive", sql.raw("number > 0")),
     check(
       "submission_auto_declined_state_consistent",
@@ -6581,7 +6640,7 @@ export const stepUpConfirmationTable = pgTable(
     check(
       "step_up_operation_route",
       sql.raw(
-        "(operation_key IS NULL) OR ((operation_key = 'metrics_token_rotate'::text) AND (route_key = 'POST /api/instance/observability/metrics-token/rotate'::text)) OR ((operation_key = 'identity_connection_create'::text) AND (route_key = 'POST /api/instance/identity-connections'::text)) OR ((operation_key = 'identity_connection_configure'::text) AND (route_key = 'PATCH /api/instance/identity-connections/{id}'::text)) OR ((operation_key = 'oidc_group_mapping_create'::text) AND (route_key = 'POST /api/instance/identity-connections/{id}/oidc-group-mappings'::text)) OR ((operation_key = 'oidc_group_mapping_update'::text) AND (route_key = 'PATCH /api/instance/identity-connections/{id}/oidc-group-mappings/{mappingId}'::text)) OR ((operation_key = 'scim_admin_update'::text) AND (route_key = 'PATCH /api/instance/identity-connections/{id}/scim'::text)) OR ((operation_key = 'scim_token_rotate'::text) AND (route_key = 'POST /api/instance/identity-connections/{id}/scim/rotate-token'::text)) OR ((operation_key = 'scim_token_revoke'::text) AND (route_key = 'POST /api/instance/identity-connections/{id}/scim/revoke-token'::text)) OR ((operation_key = 'mfa_reset'::text) AND (route_key = 'POST /api/instance/users/{id}/reset-mfa'::text)) OR ((operation_key = 'instance_admin_grant'::text) AND (route_key = 'POST /api/instance/users/{id}/grant-admin'::text)) OR ((operation_key = 'instance_admin_suspend'::text) AND (route_key = 'POST /api/instance/users/{id}/suspend'::text)) OR ((operation_key = 'impersonation_start'::text) AND (route_key = 'POST /api/instance/users/{id}/impersonate'::text)) OR ((operation_key = 'secrets_rotate'::text) AND (route_key = 'POST /api/instance/plugins/rotate-secrets'::text)) OR ((operation_key = 'organisation_restore'::text) AND (route_key = 'POST /api/instance/organisations/{id}/restore'::text)) OR ((operation_key = 'webhook_create'::text) AND (route_key = 'POST /api/webhooks'::text)) OR ((operation_key = 'webhook_update_url'::text) AND (route_key = 'PATCH /api/webhooks/{id}'::text)) OR ((operation_key = 'webhook_rotate_secret'::text) AND (route_key = 'POST /api/webhooks/{id}/rotate-secret'::text)) OR ((operation_key = 'webhook_rotate_all'::text) AND (route_key = 'POST /api/instance/webhooks/rotate-secrets'::text)) OR ((operation_key = 'workspace_role_create'::text) AND (route_key = 'POST /api/workspace/{workspaceId}/roles'::text)) OR ((operation_key = 'workspace_role_update'::text) AND (route_key = 'PATCH /api/workspace/{workspaceId}/roles/{roleId}'::text)) OR ((operation_key = 'service_key_create'::text) AND (route_key = 'POST /api/workspaces/{id}/api-keys'::text)) OR ((operation_key = 'service_key_reattest'::text) AND (route_key = 'POST /api/workspaces/{id}/api-keys/{keyId}/re-attest'::text)) OR ((operation_key = 'workspace_ownership_transfer'::text) AND (route_key = 'POST /api/workspace/{workspaceId}/transfer-ownership'::text)) OR ((operation_key = 'change_freeze_override'::text) AND (route_key = 'POST /api/work-items/{key}/change/override-freeze'::text)) OR ((operation_key = 'audit_export'::text) AND (route_key = 'POST /api/instance/audit/export'::text)) OR ((operation_key = 'auth_local_methods_update'::text) AND (route_key = 'PUT /api/instance/auth/local-methods'::text)) OR ((operation_key = 'storage_config_save'::text) AND (route_key = 'PUT /api/instance/storage/s3-draft'::text)) OR ((operation_key = 'storage_config_test'::text) AND (route_key = 'POST /api/instance/storage/s3-draft/test'::text)) OR ((operation_key = 'notification_provider_save'::text) AND (route_key = 'PATCH /api/instance/notification-providers/email'::text))",
+        "(operation_key IS NULL) OR ((operation_key = 'metrics_token_rotate'::text) AND (route_key = 'POST /api/instance/observability/metrics-token/rotate'::text)) OR ((operation_key = 'identity_connection_create'::text) AND (route_key = 'POST /api/instance/identity-connections'::text)) OR ((operation_key = 'identity_connection_configure'::text) AND (route_key = 'PATCH /api/instance/identity-connections/{id}'::text)) OR ((operation_key = 'oidc_group_mapping_create'::text) AND (route_key = 'POST /api/instance/identity-connections/{id}/oidc-group-mappings'::text)) OR ((operation_key = 'oidc_group_mapping_update'::text) AND (route_key = 'PATCH /api/instance/identity-connections/{id}/oidc-group-mappings/{mappingId}'::text)) OR ((operation_key = 'scim_admin_update'::text) AND (route_key = 'PATCH /api/instance/identity-connections/{id}/scim'::text)) OR ((operation_key = 'scim_token_rotate'::text) AND (route_key = 'POST /api/instance/identity-connections/{id}/scim/rotate-token'::text)) OR ((operation_key = 'scim_token_revoke'::text) AND (route_key = 'POST /api/instance/identity-connections/{id}/scim/revoke-token'::text)) OR ((operation_key = 'mfa_reset'::text) AND (route_key = 'POST /api/instance/users/{id}/reset-mfa'::text)) OR ((operation_key = 'instance_admin_grant'::text) AND (route_key = 'POST /api/instance/users/{id}/grant-admin'::text)) OR ((operation_key = 'instance_admin_suspend'::text) AND (route_key = 'POST /api/instance/users/{id}/suspend'::text)) OR ((operation_key = 'impersonation_start'::text) AND (route_key = 'POST /api/instance/users/{id}/impersonate'::text)) OR ((operation_key = 'secrets_rotate'::text) AND (route_key = 'POST /api/instance/plugins/rotate-secrets'::text)) OR ((operation_key = 'organisation_restore'::text) AND (route_key = 'POST /api/instance/organisations/{id}/restore'::text)) OR ((operation_key = 'webhook_create'::text) AND (route_key = 'POST /api/webhooks'::text)) OR ((operation_key = 'webhook_update_url'::text) AND (route_key = 'PATCH /api/webhooks/{id}'::text)) OR ((operation_key = 'webhook_rotate_secret'::text) AND (route_key = 'POST /api/webhooks/{id}/rotate-secret'::text)) OR ((operation_key = 'webhook_rotate_all'::text) AND (route_key = 'POST /api/instance/webhooks/rotate-secrets'::text)) OR ((operation_key = 'workspace_role_create'::text) AND (route_key = 'POST /api/workspace/{workspaceId}/roles'::text)) OR ((operation_key = 'workspace_role_update'::text) AND (route_key = 'PATCH /api/workspace/{workspaceId}/roles/{roleId}'::text)) OR ((operation_key = 'service_key_create'::text) AND (route_key = 'POST /api/workspaces/{id}/api-keys'::text)) OR ((operation_key = 'service_key_reattest'::text) AND (route_key = 'POST /api/workspaces/{id}/api-keys/{keyId}/re-attest'::text)) OR ((operation_key = 'workspace_ownership_transfer'::text) AND (route_key = 'POST /api/workspace/{workspaceId}/transfer-ownership'::text)) OR ((operation_key = 'change_freeze_override'::text) AND (route_key = 'POST /api/work-items/{key}/change/override-freeze'::text)) OR ((operation_key = 'audit_export'::text) AND (route_key = 'POST /api/instance/audit/export'::text)) OR ((operation_key = 'auth_local_methods_update'::text) AND (route_key = 'PUT /api/instance/auth/local-methods'::text)) OR ((operation_key = 'storage_config_save'::text) AND (route_key = 'PUT /api/instance/storage/s3-draft'::text)) OR ((operation_key = 'storage_config_test'::text) AND (route_key = 'POST /api/instance/storage/s3-draft/test'::text)) OR ((operation_key = 'notification_provider_save'::text) AND (route_key = 'PATCH /api/instance/notification-providers/email'::text)) OR ((operation_key = 'mcp_oauth_write_consent'::text) AND (route_key = 'POST /api/oauth/consent/{id}'::text))",
       ),
     ),
     check(
@@ -7460,7 +7519,7 @@ export const requestRateLimitCounterTable = pgTable(
     primaryKey({ columns: [table.bucket, table.keyHash] }),
     check(
       "request_rate_limit_counter_bucket_check",
-      sql`${table.bucket} IN ('anonymous_scim_failure', 'scim_connection', 'anonymous_invitation', 'anonymous_csp_report', 'step_up_challenge', 'step_up_proof_failure', 'mcp_oauth_ip', 'mcp_oauth_client')`,
+      sql`${table.bucket} IN ('anonymous_scim_failure', 'scim_connection', 'anonymous_invitation', 'anonymous_csp_report', 'step_up_challenge', 'step_up_proof_failure', 'mcp_oauth_ip', 'mcp_oauth_client', 'session_write', 'mcp_transport')`,
     ),
     check(
       "request_rate_limit_counter_hash_check",

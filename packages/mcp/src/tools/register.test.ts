@@ -571,12 +571,14 @@ describe("canonical tool set", () => {
     for (const name of tools.keys()) {
       expect(name).not.toMatch(/purge|hard_delete/);
     }
-    for (const missing of [
-      "list_workspaces",
-      "list_my_work",
-      "create_submission",
-    ])
+    for (const missing of ["list_my_work", "create_submission"])
       expect(tools.has(missing), missing).toBe(false);
+  });
+
+  it("list_workspaces reads GET /api/mcp/workspaces", async () => {
+    const { call, calls } = harness(() => ({ workspaces: [] }));
+    await call("list_workspaces", {});
+    expect(calls.map((entry) => entry.path)).toEqual(["/api/mcp/workspaces"]);
   });
 
   it("no tool calls a legacy task, label, comment or time-entry route", async () => {
