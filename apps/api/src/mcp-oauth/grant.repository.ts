@@ -51,6 +51,36 @@ export async function insertAuthCode(
   await executor.insert(oauthAuthCodeTable).values(row);
 }
 
+/** Reads the owner of a code without locking or consuming it. */
+export async function findAuthCodeUserId(
+  executor: Executor,
+  codeHash: string,
+): Promise<string | null> {
+  const [row] = await executor
+    .select({ userId: oauthAuthCodeTable.userId })
+    .from(oauthAuthCodeTable)
+    .where(eq(oauthAuthCodeTable.codeHash, codeHash))
+    .limit(1);
+  return row?.userId ?? null;
+}
+
+/** Share-locks the user and person rows; see the lock-order note in `exchangeAuthCode`. */
+export async function lockOwnerShared(
+  executor: Executor,
+  userId: string,
+): Promise<void> {
+  await executor
+    .select({ id: userTable.id })
+    .from(userTable)
+    .where(eq(userTable.id, userId))
+    .for("share");
+  await executor
+    .select({ id: personTable.id })
+    .from(personTable)
+    .where(eq(personTable.userId, userId))
+    .for("share");
+}
+
 /** Deleting is the redemption: a code can never be presented twice, right or wrong. */
 export async function deleteAuthCode(
   executor: Executor,
@@ -61,6 +91,33 @@ export async function deleteAuthCode(
     .where(eq(oauthAuthCodeTable.codeHash, codeHash))
     .returning();
   return row ?? null;
+}
+
+/**
+ * Drops a user's unredeemed codes and open authorization requests. A code minted before a
+ * password reset or sign-out-everywhere must not become a fresh grant after it.
+ */
+export async function deletePendingAuthorizationsForUser(
+  executor: Executor,
+  userId: string,
+): Promise<void> {
+  // Requests first: the DELETE waits on an in-flight issuer's row lock, so the code DELETE
+  // after it sees that issuer's committed code. A later issuer finds no request to consume.
+  await executor
+    .delete(oauthAuthorizationRequestTable)
+    .where(eq(oauthAuthorizationRequestTable.boundUserId, userId));
+  await executor
+    .delete(oauthAuthCodeTable)
+    .where(eq(oauthAuthCodeTable.userId, userId));
+}
+
+/** Instance-wide variant for the kill switch and revoke-all: no code or open request survives. */
+export async function deleteAllPendingAuthorizations(
+  executor: Executor,
+): Promise<void> {
+  // Same order as the per-user delete: requests first, so a later issuer finds none to consume.
+  await executor.delete(oauthAuthorizationRequestTable);
+  await executor.delete(oauthAuthCodeTable);
 }
 
 /** A write-consent proof, already spent: one row per approval, bound to person, client and set. */
@@ -220,7 +277,22 @@ export async function touchGrant(
       refreshIdleExpiresAt: input.idleExpiresAt,
       lastUsedAt: input.now,
     })
-    .where(eq(oauthGrantTable.id, grantId));
+    .where(
+      and(eq(oauthGrantTable.id, grantId), isNull(oauthGrantTable.revokedAt)),
+    );
+}
+
+/** Row lock on a grant; take it after the grant's api key lock (key before grant everywhere). */
+export async function lockGrant(
+  executor: Executor,
+  grantId: string,
+): Promise<GrantRow | null> {
+  const [row] = await executor
+    .select()
+    .from(oauthGrantTable)
+    .where(eq(oauthGrantTable.id, grantId))
+    .for("update");
+  return row ?? null;
 }
 
 /** Revokes once; null when the grant was already revoked or does not exist. */
@@ -290,8 +362,100 @@ export async function listActiveGrantIdsForClient(
         eq(oauthGrantTable.clientId, clientId),
         isNull(oauthGrantTable.revokedAt),
       ),
-    );
+    )
+    .orderBy(oauthGrantTable.id);
   return rows.map((row) => row.id);
+}
+
+export async function listActiveGrantIdsForPerson(
+  executor: Executor,
+  personId: string,
+): Promise<string[]> {
+  const rows = await executor
+    .select({ id: oauthGrantTable.id })
+    .from(oauthGrantTable)
+    .where(
+      and(
+        eq(oauthGrantTable.personId, personId),
+        isNull(oauthGrantTable.revokedAt),
+      ),
+    )
+    .orderBy(oauthGrantTable.id);
+  return rows.map((row) => row.id);
+}
+
+export async function findUserIdForPerson(
+  executor: Executor,
+  personId: string,
+): Promise<string | null> {
+  const [row] = await executor
+    .select({ userId: personTable.userId })
+    .from(personTable)
+    .where(eq(personTable.id, personId))
+    .limit(1);
+  return row?.userId ?? null;
+}
+
+export async function listPersonIdsForUser(
+  executor: Executor,
+  userId: string,
+): Promise<string[]> {
+  const rows = await executor
+    .select({ id: personTable.id })
+    .from(personTable)
+    .where(eq(personTable.userId, userId));
+  return rows.map((row) => row.id);
+}
+
+export async function listActiveGrantIds(
+  executor: Executor,
+): Promise<string[]> {
+  const rows = await executor
+    .select({ id: oauthGrantTable.id })
+    .from(oauthGrantTable)
+    .where(isNull(oauthGrantTable.revokedAt))
+    .orderBy(oauthGrantTable.id);
+  return rows.map((row) => row.id);
+}
+
+/**
+ * Active grants for the admin list: client and person names, never a token or key. A cap the
+ * owner lowered applies to grants that already exist, so the expiry shown is the effective one.
+ */
+export async function listActiveGrantsForAdmin(
+  executor: Executor,
+  caps: { absoluteSec: number; refreshIdleSec: number },
+) {
+  const now = new Date();
+  const absoluteAt = sql`least(${oauthGrantTable.absoluteExpiresAt}, ${oauthGrantTable.createdAt} + ${caps.absoluteSec} * interval '1 second')`;
+  const idleAt = sql`coalesce(${oauthGrantTable.lastUsedAt}, ${oauthGrantTable.createdAt}) + ${caps.refreshIdleSec} * interval '1 second'`;
+  return executor
+    .select({
+      id: oauthGrantTable.id,
+      clientName: oauthClientTable.clientName,
+      personName: userTable.name,
+      personEmail: userTable.email,
+      createdAt: oauthGrantTable.createdAt,
+      lastUsedAt: oauthGrantTable.lastUsedAt,
+      absoluteExpiresAt: absoluteAt.mapWith(oauthGrantTable.absoluteExpiresAt),
+    })
+    .from(oauthGrantTable)
+    .innerJoin(
+      oauthClientTable,
+      eq(oauthClientTable.id, oauthGrantTable.clientId),
+    )
+    .innerJoin(personTable, eq(personTable.id, oauthGrantTable.personId))
+    .leftJoin(userTable, eq(userTable.id, personTable.userId))
+    .where(
+      and(
+        isNull(oauthGrantTable.revokedAt),
+        sql`${absoluteAt} > ${now}`,
+        gt(oauthGrantTable.refreshIdleExpiresAt, now),
+        sql`${idleAt} > ${now}`,
+      ),
+    )
+    .orderBy(desc(oauthGrantTable.createdAt))
+    .limit(200);
 }
 
 /** The grant a hidden OAuth key belongs to, or null for any other key. */

@@ -10111,7 +10111,7 @@
 		"category": "body",
 		"minRatio": 4.5,
 		"themes": ["dark"],
-		"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx",
+		"usage": "apps/web/src/components/god-mode/mcp-connectors.tsx",
 		"backdrop": "--color-card",
 		"foregroundClass": "text-destructive-foreground",
 		"backgroundClass": {
@@ -10119,6 +10119,8 @@
 		},
 		"surfaceContext": "imported-opaque-wrapper",
 		"occurrenceIds": [
+			"apps/web/src/components/god-mode/mcp-connectors.tsx::McpConnectors::div[0]/Card[1]/CardContent[0]/form[0]/div[0]/p[0]::text-destructive-foreground#0",
+			"apps/web/src/components/god-mode/mcp-connectors.tsx::McpConnectors::div[0]/Card[1]/CardContent[0]/form[0]/div[1]/div[0]/p[0]::text-destructive-foreground#0",
 			"apps/web/src/components/portal/projects/portal-project-overview.tsx::HoursCard::Section[0]/span[0]::text-destructive-foreground#0",
 			"apps/web/src/components/project/overview/contract-panel.tsx::ContractPanel::Panel[0]/div[0]/p[0]::text-destructive-foreground#0",
 			"apps/web/src/components/project/overview/contract-panel.tsx::ContractPanel::Panel[0]/div[1]/span[0]::text-destructive-foreground#0",
@@ -10135,6 +10137,30 @@
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/workspace/create.tsx::RouteComponent::div[0]/div[0]/Card[0]/CardContent[0]/form[0]/div[0]/div[0]/p[0]::text-destructive-foreground#0"
 		],
 		"occurrences": [
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/mcp-connectors.tsx:McpConnectors",
+					"jsx:div[0]/Card[1]/CardContent[0]/form[0]/div[0]/p[0]",
+					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
+				],
+				"id": "apps/web/src/components/god-mode/mcp-connectors.tsx::McpConnectors::div[0]/Card[1]/CardContent[0]/form[0]/div[0]/p[0]::text-destructive-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/god-mode/mcp-connectors.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/mcp-connectors.tsx:McpConnectors",
+					"jsx:div[0]/Card[1]/CardContent[0]/form[0]/div[1]/div[0]/p[0]",
+					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
+				],
+				"id": "apps/web/src/components/god-mode/mcp-connectors.tsx::McpConnectors::div[0]/Card[1]/CardContent[0]/form[0]/div[1]/div[0]/p[0]::text-destructive-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/god-mode/mcp-connectors.tsx"
+			},
 			{
 				"backdropLayers": [],
 				"category": "body",
@@ -10320,7 +10346,7 @@
 		"category": "body",
 		"minRatio": 4.5,
 		"themes": ["light"],
-		"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx",
+		"usage": "apps/web/src/components/god-mode/mcp-connectors.tsx",
 		"backdrop": "--color-card",
 		"foregroundClass": "text-destructive-foreground",
 		"backgroundClass": {
@@ -10328,6 +10354,8 @@
 		},
 		"surfaceContext": "imported-opaque-wrapper",
 		"occurrenceIds": [
+			"apps/web/src/components/god-mode/mcp-connectors.tsx::McpConnectors::div[0]/Card[1]/CardContent[0]/form[0]/div[0]/p[0]::text-destructive-foreground#0",
+			"apps/web/src/components/god-mode/mcp-connectors.tsx::McpConnectors::div[0]/Card[1]/CardContent[0]/form[0]/div[1]/div[0]/p[0]::text-destructive-foreground#0",
 			"apps/web/src/components/portal/projects/portal-project-overview.tsx::HoursCard::Section[0]/span[0]::text-destructive-foreground#0",
 			"apps/web/src/components/project/overview/contract-panel.tsx::ContractPanel::Panel[0]/div[0]/p[0]::text-destructive-foreground#0",
 			"apps/web/src/components/project/overview/contract-panel.tsx::ContractPanel::Panel[0]/div[1]/span[0]::text-destructive-foreground#0",
@@ -10344,6 +10372,30 @@
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/workspace/create.tsx::RouteComponent::div[0]/div[0]/Card[0]/CardContent[0]/form[0]/div[0]/div[0]/p[0]::text-destructive-foreground#0"
 		],
 		"occurrences": [
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/mcp-connectors.tsx:McpConnectors",
+					"jsx:div[0]/Card[1]/CardContent[0]/form[0]/div[0]/p[0]",
+					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
+				],
+				"id": "apps/web/src/components/god-mode/mcp-connectors.tsx::McpConnectors::div[0]/Card[1]/CardContent[0]/form[0]/div[0]/p[0]::text-destructive-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/god-mode/mcp-connectors.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/mcp-connectors.tsx:McpConnectors",
+					"jsx:div[0]/Card[1]/CardContent[0]/form[0]/div[1]/div[0]/p[0]",
+					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
+				],
+				"id": "apps/web/src/components/god-mode/mcp-connectors.tsx::McpConnectors::div[0]/Card[1]/CardContent[0]/form[0]/div[1]/div[0]/p[0]::text-destructive-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/god-mode/mcp-connectors.tsx"
+			},
 			{
 				"backdropLayers": [],
 				"category": "body",
@@ -38661,6 +38713,8 @@
 			"apps/web/src/components/god-mode/instance-jobs-panel.tsx::InstanceJobsPanel::div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/instance-settings-form.tsx::SettingsFields::div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/instance-settings-form.tsx::SettingsFields::form[0]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/god-mode/mcp-connectors.tsx::McpConnectors::div[0]/section[0]/Frame[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/god-mode/mcp-connectors.tsx::McpConnectors::div[0]/section[0]/Frame[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[1]/div[0]/span[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/mcp-usage-panel.tsx::McpUsagePanel::div[0]/Frame[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/mcp-usage-panel.tsx::McpUsagePanel::div[0]/Frame[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]/code[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/mcp-usage-panel.tsx::McpUsagePanel::div[0]/p[0]::text-muted-foreground#0",
@@ -40309,6 +40363,34 @@
 				"id": "apps/web/src/components/god-mode/instance-settings-form.tsx::SettingsFields::form[0]/div[0]/p[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "apps/web/src/components/god-mode/instance-settings-form.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/mcp.tsx:/_layout/_authenticated/god-mode/mcp",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode.tsx:/_layout/_authenticated/god-mode",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/god-mode/mcp-connectors.tsx::McpConnectors::div[0]/section[0]/Frame[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/mcp-connectors.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/mcp.tsx:/_layout/_authenticated/god-mode/mcp",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode.tsx:/_layout/_authenticated/god-mode",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/god-mode/mcp-connectors.tsx::McpConnectors::div[0]/section[0]/Frame[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[1]/div[0]/span[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/mcp-connectors.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -52287,6 +52369,8 @@
 			"apps/web/src/components/god-mode/instance-jobs-panel.tsx::InstanceJobsPanel::div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/instance-settings-form.tsx::SettingsFields::div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/instance-settings-form.tsx::SettingsFields::form[0]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/god-mode/mcp-connectors.tsx::McpConnectors::div[0]/section[0]/Frame[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/god-mode/mcp-connectors.tsx::McpConnectors::div[0]/section[0]/Frame[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[1]/div[0]/span[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/mcp-usage-panel.tsx::McpUsagePanel::div[0]/Frame[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/mcp-usage-panel.tsx::McpUsagePanel::div[0]/Frame[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]/code[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/mcp-usage-panel.tsx::McpUsagePanel::div[0]/p[0]::text-muted-foreground#0",
@@ -53936,6 +54020,34 @@
 				"id": "apps/web/src/components/god-mode/instance-settings-form.tsx::SettingsFields::form[0]/div[0]/p[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "apps/web/src/components/god-mode/instance-settings-form.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/mcp.tsx:/_layout/_authenticated/god-mode/mcp",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode.tsx:/_layout/_authenticated/god-mode",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/god-mode/mcp-connectors.tsx::McpConnectors::div[0]/section[0]/Frame[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/mcp-connectors.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/mcp.tsx:/_layout/_authenticated/god-mode/mcp",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode.tsx:/_layout/_authenticated/god-mode",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/god-mode/mcp-connectors.tsx::McpConnectors::div[0]/section[0]/Frame[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[1]/div[0]/span[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/mcp-connectors.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -66729,6 +66841,9 @@
 			"apps/web/src/components/god-mode/local-sign-in-methods-card.tsx::LocalSignInMethodsCard::Card[0]/CardContent[0]/p[0]::text-muted-foreground#2",
 			"apps/web/src/components/god-mode/local-sign-in-methods-card.tsx::MethodRow::li[0]/div[0]/p[1]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/local-sign-in-methods-card.tsx::MethodRow::li[0]/div[1]/div[0]/span[0]::text-muted-foreground#0",
+			"apps/web/src/components/god-mode/mcp-connectors.tsx::McpConnectors::div[0]/Card[0]/CardContent[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/god-mode/mcp-connectors.tsx::McpConnectors::div[0]/Card[1]/CardContent[0]/form[0]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/god-mode/mcp-connectors.tsx::McpConnectors::div[0]/Card[1]/CardContent[0]/form[0]/div[1]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/notification-provider-editor.tsx::ProviderForm::Card[0]/CardContent[0]/form[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/notification-provider-editor.tsx::ProviderForm::Card[0]/CardContent[0]/form[0]/div[1]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/notification-provider-editor.tsx::ProviderForm::Card[0]/CardContent[0]/form[0]/p[0]::text-muted-foreground#0",
@@ -68038,6 +68153,42 @@
 				"id": "apps/web/src/components/god-mode/local-sign-in-methods-card.tsx::MethodRow::li[0]/div[1]/div[0]/span[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "apps/web/src/components/god-mode/local-sign-in-methods-card.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/mcp-connectors.tsx:McpConnectors",
+					"jsx:div[0]/Card[0]/CardContent[0]/div[0]/div[0]/p[0]",
+					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
+				],
+				"id": "apps/web/src/components/god-mode/mcp-connectors.tsx::McpConnectors::div[0]/Card[0]/CardContent[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/god-mode/mcp-connectors.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/mcp-connectors.tsx:McpConnectors",
+					"jsx:div[0]/Card[1]/CardContent[0]/form[0]/div[0]/p[0]",
+					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
+				],
+				"id": "apps/web/src/components/god-mode/mcp-connectors.tsx::McpConnectors::div[0]/Card[1]/CardContent[0]/form[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/god-mode/mcp-connectors.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/mcp-connectors.tsx:McpConnectors",
+					"jsx:div[0]/Card[1]/CardContent[0]/form[0]/div[1]/div[0]/p[0]",
+					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
+				],
+				"id": "apps/web/src/components/god-mode/mcp-connectors.tsx::McpConnectors::div[0]/Card[1]/CardContent[0]/form[0]/div[1]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/god-mode/mcp-connectors.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -72963,6 +73114,9 @@
 			"apps/web/src/components/god-mode/local-sign-in-methods-card.tsx::LocalSignInMethodsCard::Card[0]/CardContent[0]/p[0]::text-muted-foreground#2",
 			"apps/web/src/components/god-mode/local-sign-in-methods-card.tsx::MethodRow::li[0]/div[0]/p[1]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/local-sign-in-methods-card.tsx::MethodRow::li[0]/div[1]/div[0]/span[0]::text-muted-foreground#0",
+			"apps/web/src/components/god-mode/mcp-connectors.tsx::McpConnectors::div[0]/Card[0]/CardContent[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/god-mode/mcp-connectors.tsx::McpConnectors::div[0]/Card[1]/CardContent[0]/form[0]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/god-mode/mcp-connectors.tsx::McpConnectors::div[0]/Card[1]/CardContent[0]/form[0]/div[1]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/notification-provider-editor.tsx::ProviderForm::Card[0]/CardContent[0]/form[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/notification-provider-editor.tsx::ProviderForm::Card[0]/CardContent[0]/form[0]/div[1]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/notification-provider-editor.tsx::ProviderForm::Card[0]/CardContent[0]/form[0]/p[0]::text-muted-foreground#0",
@@ -74272,6 +74426,42 @@
 				"id": "apps/web/src/components/god-mode/local-sign-in-methods-card.tsx::MethodRow::li[0]/div[1]/div[0]/span[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "apps/web/src/components/god-mode/local-sign-in-methods-card.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/mcp-connectors.tsx:McpConnectors",
+					"jsx:div[0]/Card[0]/CardContent[0]/div[0]/div[0]/p[0]",
+					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
+				],
+				"id": "apps/web/src/components/god-mode/mcp-connectors.tsx::McpConnectors::div[0]/Card[0]/CardContent[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/god-mode/mcp-connectors.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/mcp-connectors.tsx:McpConnectors",
+					"jsx:div[0]/Card[1]/CardContent[0]/form[0]/div[0]/p[0]",
+					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
+				],
+				"id": "apps/web/src/components/god-mode/mcp-connectors.tsx::McpConnectors::div[0]/Card[1]/CardContent[0]/form[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/god-mode/mcp-connectors.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/mcp-connectors.tsx:McpConnectors",
+					"jsx:div[0]/Card[1]/CardContent[0]/form[0]/div[1]/div[0]/p[0]",
+					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
+				],
+				"id": "apps/web/src/components/god-mode/mcp-connectors.tsx::McpConnectors::div[0]/Card[1]/CardContent[0]/form[0]/div[1]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/god-mode/mcp-connectors.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -80468,6 +80658,22 @@
 				"backdropLayers": ["bg-background"],
 				"category": "body",
 				"chain": [
+					"apps/web/src/components/god-mode/mcp-connectors.tsx:McpConnectors",
+					"Alert->packages/ui/src/components/alert.tsx:Alert",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/mcp.tsx:/_layout/_authenticated/god-mode/mcp",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode.tsx:/_layout/_authenticated/god-mode",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/alert.tsx"
+			},
+			{
+				"backdropLayers": ["bg-background"],
+				"category": "body",
+				"chain": [
 					"apps/web/src/components/god-mode/mcp-usage-panel.tsx:McpUsagePanel",
 					"Alert->packages/ui/src/components/alert.tsx:Alert",
 					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/mcp.tsx:/_layout/_authenticated/god-mode/mcp",
@@ -86299,6 +86505,22 @@
 				"backdropLayers": ["bg-background"],
 				"category": "body",
 				"chain": [
+					"apps/web/src/components/god-mode/mcp-connectors.tsx:McpConnectors",
+					"Alert->packages/ui/src/components/alert.tsx:Alert",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/mcp.tsx:/_layout/_authenticated/god-mode/mcp",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode.tsx:/_layout/_authenticated/god-mode",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/alert.tsx"
+			},
+			{
+				"backdropLayers": ["bg-background"],
+				"category": "body",
+				"chain": [
 					"apps/web/src/components/god-mode/mcp-usage-panel.tsx:McpUsagePanel",
 					"Alert->packages/ui/src/components/alert.tsx:Alert",
 					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/mcp.tsx:/_layout/_authenticated/god-mode/mcp",
@@ -92479,6 +92701,19 @@
 				"backdropLayers": ["bg-card"],
 				"category": "body",
 				"chain": [
+					"apps/web/src/components/god-mode/mcp-connectors.tsx:McpConnectors",
+					"Alert->packages/ui/src/components/alert.tsx:Alert",
+					"apps/web/src/components/god-mode/mcp-connectors.tsx:McpConnectors",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/alert.tsx"
+			},
+			{
+				"backdropLayers": ["bg-card"],
+				"category": "body",
+				"chain": [
 					"apps/web/src/components/god-mode/s3-draft-panel.tsx:S3DraftForm",
 					"Alert->packages/ui/src/components/alert.tsx:Alert",
 					"apps/web/src/components/god-mode/s3-draft-panel.tsx:S3DraftForm",
@@ -93751,6 +93986,19 @@
 					"apps/web/src/components/god-mode/local-sign-in-methods-card.tsx:LocalSignInMethodsCard",
 					"Alert->packages/ui/src/components/alert.tsx:Alert",
 					"apps/web/src/components/god-mode/local-sign-in-methods-card.tsx:LocalSignInMethodsCard",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/alert.tsx"
+			},
+			{
+				"backdropLayers": ["bg-card"],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/mcp-connectors.tsx:McpConnectors",
+					"Alert->packages/ui/src/components/alert.tsx:Alert",
+					"apps/web/src/components/god-mode/mcp-connectors.tsx:McpConnectors",
 					"Card->packages/ui/src/components/card.tsx:Card"
 				],
 				"id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
@@ -104233,6 +104481,17 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
+					"apps/web/src/components/god-mode/mcp-connectors.tsx:McpConnectors",
+					"AlertDialogContent->packages/ui/src/components/alert-dialog.tsx:AlertDialogPopup"
+				],
+				"id": "packages/ui/src/components/alert-dialog.tsx::AlertDialogDescription::AlertDialogPrimitive.Description[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/alert-dialog.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
 					"apps/web/src/components/project/members/project-members-settings.tsx:ProjectMembersSettings",
 					"AlertDialogContent->packages/ui/src/components/alert-dialog.tsx:AlertDialogPopup"
 				],
@@ -110309,6 +110568,17 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/components/editor/leave-unsaved-dialog.tsx:LeaveUnsavedDialog",
+					"AlertDialogContent->packages/ui/src/components/alert-dialog.tsx:AlertDialogPopup"
+				],
+				"id": "packages/ui/src/components/alert-dialog.tsx::AlertDialogDescription::AlertDialogPrimitive.Description[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/alert-dialog.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/mcp-connectors.tsx:McpConnectors",
 					"AlertDialogContent->packages/ui/src/components/alert-dialog.tsx:AlertDialogPopup"
 				],
 				"id": "packages/ui/src/components/alert-dialog.tsx::AlertDialogDescription::AlertDialogPrimitive.Description[0]::text-muted-foreground#0",

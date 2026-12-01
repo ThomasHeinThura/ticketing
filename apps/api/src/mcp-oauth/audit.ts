@@ -11,7 +11,9 @@ export type McpOAuthAuditEvent =
   | "grant_created"
   | "grant_revoked"
   | "refresh_reuse_detected"
-  | "authorize_denied";
+  | "authorize_denied"
+  | "settings_updated"
+  | "grants_revoked_all";
 
 export type McpOAuthAuditActor = Pick<
   AppendAuditLogInput,
@@ -29,7 +31,11 @@ export async function auditMcpOAuth(
   event: McpOAuthAuditEvent,
   input: {
     actor: McpOAuthAuditActor;
-    entityType: "oauth_client" | "oauth_grant" | "oauth_request";
+    entityType:
+      | "oauth_client"
+      | "oauth_grant"
+      | "oauth_request"
+      | "oauth_settings";
     entityId: string;
     after: JsonValue;
   },

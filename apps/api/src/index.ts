@@ -148,6 +148,7 @@ import kb from "./kb";
 import label from "./label";
 import { mcpOAuthPublicApi, mcpOAuthWellKnownApi } from "./mcp-oauth";
 import { mcpOAuthAdminApi } from "./mcp-oauth/admin";
+import { mcpOAuthSettingsApi } from "./mcp-oauth/admin-settings";
 import { mcpOAuthConsentApi } from "./mcp-oauth/consent";
 import { createMcpTransportApi } from "./mcp-oauth/mcp-handler";
 import { mcpOAuthMyGrantsApi } from "./mcp-oauth/my-grants";
@@ -2422,6 +2423,7 @@ export function createApp(
 
   const oauthApi = api.route("/oauth", oauth);
   api.route("/instance/mcp/oauth-clients", mcpOAuthAdminApi);
+  api.route("/instance/mcp", mcpOAuthSettingsApi);
   api.route("/oauth", mcpOAuthConsentApi);
   api.route("/me/connected-apps", mcpOAuthMyGrantsApi);
   const capabilitiesApi = api.route("/capabilities", capabilities);

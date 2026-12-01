@@ -42754,6 +42754,237 @@
 						"maxDuration",
 						"lastReported"
 					]
+				},
+				"connectors": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"title": {
+							"type": "string"
+						},
+						"description": {
+							"type": "string"
+						},
+						"enabled": {
+							"type": "object",
+							"additionalProperties": false,
+							"properties": {
+								"label": {
+									"type": "string"
+								},
+								"help": {
+									"type": "string"
+								}
+							},
+							"required": ["label", "help"]
+						},
+						"featureOffTitle": {
+							"type": "string"
+						},
+						"featureOffDescription": {
+							"type": "string"
+						},
+						"limits": {
+							"type": "object",
+							"additionalProperties": false,
+							"properties": {
+								"title": {
+									"type": "string"
+								},
+								"description": {
+									"type": "string"
+								}
+							},
+							"required": ["title", "description"]
+						},
+						"origins": {
+							"type": "object",
+							"additionalProperties": false,
+							"properties": {
+								"label": {
+									"type": "string"
+								},
+								"help": {
+									"type": "string"
+								},
+								"invalid": {
+									"type": "string"
+								}
+							},
+							"required": ["label", "help", "invalid"]
+						},
+						"caps": {
+							"type": "object",
+							"additionalProperties": false,
+							"properties": {
+								"accessTtlSec": {
+									"type": "object",
+									"additionalProperties": false,
+									"properties": {
+										"label": {
+											"type": "string"
+										},
+										"help": {
+											"type": "string"
+										}
+									},
+									"required": ["label", "help"]
+								},
+								"refreshIdleSec": {
+									"type": "object",
+									"additionalProperties": false,
+									"properties": {
+										"label": {
+											"type": "string"
+										},
+										"help": {
+											"type": "string"
+										}
+									},
+									"required": ["label", "help"]
+								},
+								"absoluteSec": {
+									"type": "object",
+									"additionalProperties": false,
+									"properties": {
+										"label": {
+											"type": "string"
+										},
+										"help": {
+											"type": "string"
+										}
+									},
+									"required": ["label", "help"]
+								}
+							},
+							"required": ["accessTtlSec", "refreshIdleSec", "absoluteSec"]
+						},
+						"save": {
+							"type": "string"
+						},
+						"saved": {
+							"type": "string"
+						},
+						"saveFailed": {
+							"type": "string"
+						},
+						"rejected": {
+							"type": "string"
+						},
+						"revoked": {
+							"type": "string"
+						},
+						"revokeFailed": {
+							"type": "string"
+						},
+						"loadErrorTitle": {
+							"type": "string"
+						},
+						"loadErrorDescription": {
+							"type": "string"
+						},
+						"grants": {
+							"type": "object",
+							"additionalProperties": false,
+							"properties": {
+								"title": {
+									"type": "string"
+								},
+								"revokeAll": {
+									"type": "string"
+								},
+								"empty": {
+									"type": "string"
+								},
+								"client": {
+									"type": "string"
+								},
+								"person": {
+									"type": "string"
+								},
+								"connected": {
+									"type": "string"
+								},
+								"lastUsed": {
+									"type": "string"
+								},
+								"expires": {
+									"type": "string"
+								},
+								"never": {
+									"type": "string"
+								},
+								"unknown": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"title",
+								"revokeAll",
+								"empty",
+								"client",
+								"person",
+								"connected",
+								"lastUsed",
+								"expires",
+								"never",
+								"unknown"
+							]
+						},
+						"confirmDisable": {
+							"type": "object",
+							"additionalProperties": false,
+							"properties": {
+								"title": {
+									"type": "string"
+								},
+								"description": {
+									"type": "string"
+								},
+								"action": {
+									"type": "string"
+								}
+							},
+							"required": ["title", "description", "action"]
+						},
+						"confirmRevokeAll": {
+							"type": "object",
+							"additionalProperties": false,
+							"properties": {
+								"title": {
+									"type": "string"
+								},
+								"description": {
+									"type": "string"
+								},
+								"action": {
+									"type": "string"
+								}
+							},
+							"required": ["title", "description", "action"]
+						}
+					},
+					"required": [
+						"title",
+						"description",
+						"enabled",
+						"featureOffTitle",
+						"featureOffDescription",
+						"limits",
+						"origins",
+						"caps",
+						"save",
+						"saved",
+						"saveFailed",
+						"rejected",
+						"revoked",
+						"revokeFailed",
+						"loadErrorTitle",
+						"loadErrorDescription",
+						"grants",
+						"confirmDisable",
+						"confirmRevokeAll"
+					]
 				}
 			},
 			"required": [
@@ -42778,7 +43009,8 @@
 				"notAutoDisabled",
 				"boundedList",
 				"columns",
-				"toolColumns"
+				"toolColumns",
+				"connectors"
 			]
 		},
 		"godModeStorage": {

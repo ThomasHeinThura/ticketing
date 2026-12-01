@@ -10403,6 +10403,69 @@
 			"meanDuration": "Mean duration (ms)",
 			"maxDuration": "Maximum duration (ms)",
 			"lastReported": "Last recorded"
+		},
+		"connectors": {
+			"title": "Remote MCP connectors",
+			"description": "Let staff connect AI clients by signing in. Each connected app acts with that person's own permissions only.",
+			"enabled": {
+				"label": "Allow remote MCP sign-in",
+				"help": "Off by default. Turning it off ends every connected app and the endpoints stop answering."
+			},
+			"featureOffTitle": "MCP is switched off",
+			"featureOffDescription": "Turn on the MCP feature first. Remote sign-in cannot be enabled while it is off.",
+			"limits": {
+				"title": "Origins and lifetimes",
+				"description": "Lifetimes can be lowered, never raised above the defaults. Lowered values also apply to connected apps that already exist."
+			},
+			"origins": {
+				"label": "Allowed browser origins",
+				"help": "One https origin per line, for example https://claude.ai. Leave empty to allow none.",
+				"invalid": "Each line must be an https origin without a path, such as https://claude.ai."
+			},
+			"caps": {
+				"accessTtlSec": {
+					"label": "Access token lifetime (minutes)",
+					"help": "Whole number, at most {{max}}."
+				},
+				"refreshIdleSec": {
+					"label": "Idle sign-out (days)",
+					"help": "Whole number, at most {{max}}."
+				},
+				"absoluteSec": {
+					"label": "Absolute lifetime (days)",
+					"help": "Whole number, at most {{max}}."
+				}
+			},
+			"save": "Save changes",
+			"saved": "Connector settings saved",
+			"saveFailed": "Connector settings could not be saved",
+			"rejected": "A value is not allowed. Check the origins and lifetimes.",
+			"revoked": "Connected apps revoked",
+			"revokeFailed": "Connected apps could not be revoked",
+			"loadErrorTitle": "Connector settings could not be loaded",
+			"loadErrorDescription": "Try again later.",
+			"grants": {
+				"title": "Connected apps",
+				"revokeAll": "Revoke all connected apps",
+				"empty": "No apps are connected.",
+				"client": "App",
+				"person": "Person",
+				"connected": "Connected",
+				"lastUsed": "Last used",
+				"expires": "Expires",
+				"never": "Never",
+				"unknown": "Unknown person"
+			},
+			"confirmDisable": {
+				"title": "Turn off remote MCP?",
+				"description": "Every connected app is signed out now and the endpoints stop answering. People must connect and approve again after you turn it back on.",
+				"action": "Turn off and revoke"
+			},
+			"confirmRevokeAll": {
+				"title": "Revoke all connected apps?",
+				"description": "Every connected app loses access now. People can connect again and approve a new grant.",
+				"action": "Revoke all"
+			}
 		}
 	},
 	"godModeStorage": {

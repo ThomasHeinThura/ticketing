@@ -24,6 +24,7 @@ import { appendAuditSavepoint } from "../events/audit-savepoint";
 import { enqueueOutboxEvent, eventScope } from "../events/outbox";
 import { notifyCurrentInstanceAdminsOfAuditFailure } from "../instance/observability/audit-failure-notifier";
 import { recordAuditWriteFailure } from "../instance/observability/runtime";
+import { revokeAllGrantsForUserIn } from "../mcp-oauth/revoke-all";
 import {
   lockPendingActionLifecycle,
   reportPendingActionAuditFailures,
@@ -57,6 +58,7 @@ type PasswordSessionSource = {
 type ExplicitCredentialMutationState = ExplicitCredentialMutation & {
   deleteFailure: unknown | null;
   passwordSessionSource?: PasswordSessionSource;
+  otherSessionGrantsRevoked?: boolean;
 };
 
 export function setPasswordSessionSource(source: PasswordSessionSource) {
@@ -833,7 +835,7 @@ function sessionRowsQuery(
 ) {
   if (!condition) throw new Error("A session revocation needs a selector");
   return tx
-    .select({ id: sessionTable.id })
+    .select({ id: sessionTable.id, userId: sessionTable.userId })
     .from(sessionTable)
     .where(condition)
     .orderBy(sessionTable.id)
@@ -1040,7 +1042,8 @@ function withCredentialRevocationWrites<
           .where(eq(userTable.id, userId))
           .for("update");
         const result = await txAdapter.updateMany(input);
-        if (result > 0)
+        let auditFailures = 0;
+        if (result > 0) {
           await tx
             .delete(verificationTable)
             .where(
@@ -1052,7 +1055,12 @@ function withCredentialRevocationWrites<
                 ),
               ),
             );
-        return { result };
+          // Password change and reset end connected apps; a failed revoke rolls the change back.
+          auditFailures = (
+            await revokeAllGrantsForUserIn(tx, userId, "password_change")
+          ).auditFailures;
+        }
+        return { result, auditFailures };
       });
     },
     update: async <T>(input: AdapterUpdateInput) => {
@@ -1158,7 +1166,8 @@ function withCredentialRevocationWrites<
               .where(eq(userTable.id, account.userId))
               .for("update");
           const result = await txAdapter.update<T>(input);
-          if (account && result)
+          let auditFailures = 0;
+          if (account && result) {
             await tx
               .delete(verificationTable)
               .where(
@@ -1170,7 +1179,16 @@ function withCredentialRevocationWrites<
                   ),
                 ),
               );
-          return { result };
+            // Password change ends connected apps; a failed revoke rolls the change back.
+            auditFailures = (
+              await revokeAllGrantsForUserIn(
+                tx,
+                account.userId,
+                "password_change",
+              )
+            ).auditFailures;
+          }
+          return { result, auditFailures };
         });
       }
       if (input.model !== "apikey") {
@@ -1291,6 +1309,31 @@ function withCredentialRevocationWrites<
         return { result, auditFailures };
       });
     },
+    // Better Auth's /revoke-other-sessions deletes one row per other session, so a caller with
+    // no other session makes no delete call. It always lists the user's sessions first; that
+    // read is where "sign out everywhere" ends the connected apps, whatever rows follow.
+    findMany: async (input) => {
+      const state = explicitMutationStorage.getStore();
+      const userSelector = input.where?.find(
+        (w) => w.field === "userId" && w.operator === undefined,
+      );
+      if (
+        state?.route === "/revoke-other-sessions" &&
+        input.model === "session" &&
+        typeof userSelector?.value === "string" &&
+        !state.otherSessionGrantsRevoked
+      ) {
+        state.otherSessionGrantsRevoked = true;
+        const userId = userSelector.value;
+        await runCredentialAdapterTransaction(base, async (_txAdapter, tx) => ({
+          result: undefined,
+          auditFailures: (
+            await revokeAllGrantsForUserIn(tx, userId, "sign_out_everywhere")
+          ).auditFailures,
+        }));
+      }
+      return target.findMany(input);
+    },
     delete: async (input) => {
       const state = explicitMutationStorage.getStore();
       if (state?.kind === "api_key" && input.model === "apikey") {
@@ -1344,6 +1387,17 @@ function withCredentialRevocationWrites<
               now,
             );
           }
+          // The findMany hook ran before the sessions went; a consent bound by one of them in
+          // between needs a second sweep, now that the other sessions are gone.
+          if (state?.route === "/revoke-other-sessions")
+            for (const userId of new Set(revokedRows.map((r) => r.userId)))
+              auditFailures += (
+                await revokeAllGrantsForUserIn(
+                  tx,
+                  userId,
+                  "sign_out_everywhere",
+                )
+              ).auditFailures;
           return { result, auditFailures };
         });
       }
@@ -1375,6 +1429,21 @@ function withCredentialRevocationWrites<
               now,
             );
           }
+          // Sign out everywhere ends connected apps; ordinary sign-out and single-session
+          // revocation never reach this branch with these routes.
+          if (state?.route === "/revoke-sessions")
+            for (const userId of new Set(
+              userSelector
+                ? [userSelector.value as string]
+                : revokedRows.map((r) => r.userId),
+            ))
+              auditFailures += (
+                await revokeAllGrantsForUserIn(
+                  tx,
+                  userId,
+                  "sign_out_everywhere",
+                )
+              ).auditFailures;
           return { result, auditFailures };
         });
       }

@@ -6333,6 +6333,22 @@ async function installAuthenticatedFixture(page: Page) {
       body = vGmBJobs;
     } else if (path === "/api/instance/mcp/usage") {
       body = vGmBMcpUsage;
+    } else if (path === "/api/instance/mcp/oauth-settings") {
+      body = {
+        enabled: false,
+        allowedOrigins: [],
+        accessTtlSec: 900,
+        refreshIdleSec: 604_800,
+        absoluteSec: 2_592_000,
+        featureMcpEnabled: true,
+        maxima: {
+          accessTtlSec: 900,
+          refreshIdleSec: 604_800,
+          absoluteSec: 2_592_000,
+        },
+      };
+    } else if (path === "/api/instance/mcp/grants") {
+      body = { grants: [] };
     } else if (path === "/api/portal/kb/categories") {
       body = vPorKbCategories;
     } else if (path === "/api/portal/kb/visual-article") {

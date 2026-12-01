@@ -46,9 +46,11 @@ export async function revokeGrantIn(
   reason: GrantRevokeReason,
   actor: McpOAuthAuditActor = SYSTEM_ACTOR,
   now: Date = new Date(),
+  detail?: string,
 ): Promise<{ revoked: boolean; auditFailed: boolean }> {
   let auditFailed = false;
-  // Lock order is apikey, then oauth_grant: the burst auto-disable path already holds the key row.
+  // Lock order across the codebase is apikey before oauth_grant (burst auto-disable already
+  // holds the key row): read the grant unlocked, lock its key, then revoke it.
   const existing = await findGrant(tx, grantId);
   if (!existing || existing.revokedAt) return { revoked: false, auditFailed };
   await lockApiKey(tx, existing.apiKeyId);
@@ -66,7 +68,7 @@ export async function revokeGrantIn(
       actor,
       entityType: "oauth_grant",
       entityId: grant.id,
-      after: { ...subject, reason },
+      after: { ...subject, reason, ...(detail ? { detail } : {}) },
     })) || auditFailed;
   if (reason === "reuse") {
     auditFailed =

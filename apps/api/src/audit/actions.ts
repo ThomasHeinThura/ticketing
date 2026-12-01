@@ -260,6 +260,8 @@ export const AUDIT_ONLY_ACTIONS = new Set<string>([
   "mcp_oauth.grant_revoked",
   "mcp_oauth.refresh_reuse_detected",
   "mcp_oauth.authorize_denied",
+  "mcp_oauth.settings_updated",
+  "mcp_oauth.grants_revoked_all",
   // Tenancy lifecycle and legal holds.
   "organisation.created",
   "organisation.updated",

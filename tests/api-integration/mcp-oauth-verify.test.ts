@@ -155,9 +155,23 @@ describe("verifyAccessToken (spec 6.4)", () => {
         );
       });
     await transition(false);
-    expect(await refusal(token.access_token)).toBe("key_disabled");
+    // Deactivation revokes the grant, disables its key and deletes its access tokens.
+    expect(await refusal(token.access_token)).toBe("unknown");
     await transition(true);
-    expect(await refusal(token.access_token)).toBe("key_disabled");
+    expect(await refusal(token.access_token)).toBe("unknown");
+    const [grant] = await db
+      .select({
+        revokedReason: schema.oauthGrantTable.revokedReason,
+        apiKeyId: schema.oauthGrantTable.apiKeyId,
+      })
+      .from(schema.oauthGrantTable)
+      .where(eq(schema.oauthGrantTable.id, token.grantId));
+    expect(grant?.revokedReason).toBe("deactivation");
+    const [key] = await db
+      .select({ enabled: schema.apikeyTable.enabled })
+      .from(schema.apikeyTable)
+      .where(eq(schema.apikeyTable.id, grant?.apiKeyId ?? ""));
+    expect(key?.enabled).toBe(false);
     expect(
       (await rpc(app, token.access_token, { id: 1, method: "tools/list" }))
         .status,

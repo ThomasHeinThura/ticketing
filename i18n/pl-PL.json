@@ -10177,7 +10177,70 @@
 		"toolsTitle": "Tool statistics",
 		"clientToolsTitle": "Reported by clients",
 		"unnamedKey": "Unnamed MCP key",
-		"serverToolsTitle": "Observed by the server (remote connections)"
+		"serverToolsTitle": "Observed by the server (remote connections)",
+		"connectors": {
+			"caps": {
+				"absoluteSec": {
+					"help": "Whole number, at most {{max}}.",
+					"label": "Absolute lifetime (days)"
+				},
+				"accessTtlSec": {
+					"help": "Whole number, at most {{max}}.",
+					"label": "Access token lifetime (minutes)"
+				},
+				"refreshIdleSec": {
+					"help": "Whole number, at most {{max}}.",
+					"label": "Idle sign-out (days)"
+				}
+			},
+			"confirmDisable": {
+				"action": "Turn off and revoke",
+				"description": "Every connected app is signed out now and the endpoints stop answering. People must connect and approve again after you turn it back on.",
+				"title": "Turn off remote MCP?"
+			},
+			"confirmRevokeAll": {
+				"action": "Revoke all",
+				"description": "Every connected app loses access now. People can connect again and approve a new grant.",
+				"title": "Revoke all connected apps?"
+			},
+			"description": "Let staff connect AI clients by signing in. Each connected app acts with that person's own permissions only.",
+			"enabled": {
+				"help": "Off by default. Turning it off ends every connected app and the endpoints stop answering.",
+				"label": "Allow remote MCP sign-in"
+			},
+			"featureOffDescription": "Turn on the MCP feature first. Remote sign-in cannot be enabled while it is off.",
+			"featureOffTitle": "MCP is switched off",
+			"grants": {
+				"client": "App",
+				"connected": "Connected",
+				"empty": "No apps are connected.",
+				"expires": "Expires",
+				"lastUsed": "Last used",
+				"never": "Never",
+				"person": "Person",
+				"revokeAll": "Revoke all connected apps",
+				"title": "Connected apps",
+				"unknown": "Unknown person"
+			},
+			"limits": {
+				"description": "Lifetimes can be lowered, never raised above the defaults. Lowered values also apply to connected apps that already exist.",
+				"title": "Origins and lifetimes"
+			},
+			"loadErrorDescription": "Try again later.",
+			"loadErrorTitle": "Connector settings could not be loaded",
+			"origins": {
+				"help": "One https origin per line, for example https://claude.ai. Leave empty to allow none.",
+				"invalid": "Each line must be an https origin without a path, such as https://claude.ai.",
+				"label": "Allowed browser origins"
+			},
+			"rejected": "A value is not allowed. Check the origins and lifetimes.",
+			"revoked": "Connected apps revoked",
+			"revokeFailed": "Connected apps could not be revoked",
+			"save": "Save changes",
+			"saved": "Connector settings saved",
+			"saveFailed": "Connector settings could not be saved",
+			"title": "Remote MCP connectors"
+		}
 	},
 	"godModeOrganisations": {
 		"autoAccept": "Accepts requests automatically",

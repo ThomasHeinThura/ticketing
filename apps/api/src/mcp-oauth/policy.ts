@@ -59,6 +59,26 @@ export const mcpOAuthPolicies = {
     reason:
       "RFC 7009 revocation; the caller must be the authenticated client the token was issued to, otherwise nothing happens, rate limited per address and per client",
   },
+  "GET /api/instance/mcp/oauth-settings": {
+    ...clientAdminPolicy,
+    elevationExemptionReason:
+      "read-only; values are the public caps, allowed origins and the on/off switch",
+  },
+  "PATCH /api/instance/mcp/oauth-settings": {
+    ...clientAdminPolicy,
+    elevationExemptionReason:
+      "switches remote MCP, its allowed origins or lowers its lifetime caps; turning it off only ends access, caps can never be raised, and every change is audited",
+  },
+  "GET /api/instance/mcp/grants": {
+    ...clientAdminPolicy,
+    elevationExemptionReason:
+      "read-only list of connected apps (client, person, dates); no token or key is returned",
+  },
+  "POST /api/instance/mcp/revoke-all": {
+    ...clientAdminPolicy,
+    elevationExemptionReason:
+      "only ends connected-app access (people reconnect and consent again); no customer data is touched and the action is audited",
+  },
   // Consent: the signed-in person approves a request bound to them. What they may approve is
   // bounded in the handler by the capabilities they hold now; a write set also spends a one-use
   // `mcp_oauth_write_consent` step-up proof (ELEVATED_ENFORCEMENT).

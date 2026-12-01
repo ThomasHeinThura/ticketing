@@ -1,3 +1,4 @@
+import { lockApiKey } from "../api-key/repository";
 import db from "../database";
 import { findApiKeyOwnerStatus } from "../utils/access-lookups.repository";
 import type { OauthClient } from "./client.repository";
@@ -7,12 +8,13 @@ import {
   findRefreshWithGrant,
   insertAccessToken,
   insertRefreshToken,
+  lockGrant,
   pruneExpiredAccessTokens,
   touchGrant,
 } from "./grant.repository";
 import { grantDeadlines } from "./grant-lifetime";
 import { revokeGrant } from "./revoke";
-import { getMcpOAuthSettings } from "./settings";
+import { lockMcpOAuthSettings } from "./settings";
 import { type TokenResponse, tokenResponse } from "./token";
 import { generateToken, hashToken } from "./tokens";
 
@@ -34,13 +36,23 @@ export async function rotateRefreshToken(input: {
 }): Promise<TokenResponse> {
   const now = input.now ?? new Date();
   const hash = hashToken(input.token);
-  const settings = await getMcpOAuthSettings();
   const outcome = await db.transaction(async (tx): Promise<Outcome> => {
-    const found = await findRefreshWithGrant(tx, hash);
+    // Shared lock on the settings row, first: the kill switch either commits before (refused
+    // here) or waits for this rotation and then revokes the new tokens. Caps are read here too.
+    const settings = await lockMcpOAuthSettings(tx, "share");
+    if (!settings.enabled)
+      return { kind: "error", error: new OAuthFlowError("invalid_grant") };
     const invalid = (): Outcome => ({
       kind: "error",
       error: new OAuthFlowError("invalid_grant"),
     });
+    const first = await findRefreshWithGrant(tx, hash);
+    if (!first) return invalid();
+    // Lock order: api key, then grant (same as revocation), then re-read, so a revocation that
+    // committed meanwhile is seen and a vanished grant is an invalid_grant, not a 500.
+    if (!(await lockApiKey(tx, first.grant.apiKeyId))) return invalid();
+    if (!(await lockGrant(tx, first.grant.id))) return invalid();
+    const found = await findRefreshWithGrant(tx, hash);
     if (!found) return invalid();
     const { grant } = found;
     // Another client's token is refused without being consumed.
@@ -56,7 +68,7 @@ export async function rotateRefreshToken(input: {
     )
       return invalid();
     const owner = found.ownerUserId
-      ? await findApiKeyOwnerStatus(found.ownerUserId)
+      ? await findApiKeyOwnerStatus(found.ownerUserId, tx)
       : undefined;
     if (
       !owner ||

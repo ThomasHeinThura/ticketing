@@ -84,8 +84,11 @@ export async function findActiveApiKeyByHash(hashedKey: string) {
 }
 
 /** The key owner's banned flag, person-active flag, and person side, or `undefined`. */
-export async function findApiKeyOwnerStatus(ownerId: string) {
-  const [owner] = await db
+export async function findApiKeyOwnerStatus(
+  ownerId: string,
+  executor: Executor = db,
+) {
+  const [owner] = await executor
     .select({
       banned: schema.userTable.banned,
       personActive: schema.personTable.active,

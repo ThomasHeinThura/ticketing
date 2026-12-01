@@ -13,17 +13,19 @@ vi.mock("../../../apps/api/src/database", () => ({ default: {} }));
 vi.mock("../../../apps/api/src/api-key/repository", () => ({
   lockApiKey: vi.fn(async () => {
     calls.push("lock:apikey");
+    return { id: "k1", enabled: true };
   }),
   disableApiKey: vi.fn(async () => {
     calls.push("disable:apikey");
+    return true;
   }),
 }));
 vi.mock("../../../apps/api/src/mcp-oauth/audit", () => ({
   auditMcpOAuth: vi.fn(async () => false),
-  notifyAuditFailure: vi.fn(),
+  notifyAuditFailure: vi.fn(async () => undefined),
 }));
 vi.mock("../../../apps/api/src/mcp-oauth/client.repository", () => ({
-  findClient: vi.fn(),
+  findClient: vi.fn(async () => null),
 }));
 vi.mock("../../../apps/api/src/mcp-oauth/tokens", () => ({
   hashToken: vi.fn(),
@@ -38,9 +40,9 @@ vi.mock("../../../apps/api/src/mcp-oauth/grant.repository", () => ({
     return grant;
   }),
   deleteAccessTokensForGrant: vi.fn(async () => undefined),
-  findGrantByTokenHash: vi.fn(),
-  insertReuseNotifications: vi.fn(),
-  listReuseNotificationTargets: vi.fn(),
+  findGrantByTokenHash: vi.fn(async () => null),
+  insertReuseNotifications: vi.fn(async () => undefined),
+  listReuseNotificationTargets: vi.fn(async () => []),
 }));
 
 import { revokeGrantIn } from "../../../apps/api/src/mcp-oauth/revoke";
