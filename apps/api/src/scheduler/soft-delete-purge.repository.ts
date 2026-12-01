@@ -59,6 +59,7 @@ const PROJECT_ELIGIBLE = sql`
     SELECT 1 FROM "project" ch
     WHERE ch."workspace_id" = pr."workspace_id" AND ch."parent_id" = pr."id"
   )
+  AND NOT EXISTS (SELECT 1 FROM "submission" sp WHERE sp."project_id" = pr."id")
   AND NOT EXISTS (SELECT 1 FROM "request_type" rt WHERE rt."default_project_id" = pr."id")
   AND NOT EXISTS (
     SELECT 1 FROM "request_type_version" rtv WHERE rtv."default_project_id" = pr."id"

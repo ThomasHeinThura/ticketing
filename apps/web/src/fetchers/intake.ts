@@ -190,16 +190,21 @@ export async function submitPortalRequest(input: {
   key: string;
   formData: Record<string, unknown>;
   customerVisibility?: "private" | "organisation";
+  projectKey?: string;
 }) {
   const response = await client.portal.submissions.$post({
     json: {
       key: input.key,
       formData: input.formData,
       customerVisibility: input.customerVisibility,
+      projectKey: input.projectKey,
     },
   });
   if (!response.ok)
-    throw new Error((await response.text()) || "Unable to submit the request");
+    throw new HttpError(
+      response.status,
+      (await response.text()) || "Unable to submit the request",
+    );
   return response.json();
 }
 

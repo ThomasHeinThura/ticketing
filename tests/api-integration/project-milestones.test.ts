@@ -3,7 +3,9 @@
  * routes ("Milestones -- name, date, reached. The current milestone is derived as the
  * first not yet reached").
  */
+import { and, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
+import db, { schema } from "../../apps/api/src/database";
 import { createApp } from "../../apps/api/src/index";
 import { mockAnonymousSession, mockAuthenticatedSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
@@ -142,6 +144,102 @@ describe("API integration: project milestones", () => {
 
     const secondDelete = await deleteMilestone(project.id, created.id);
     expect(secondDelete.status).toBe(404);
+  });
+
+  it("shows a milestone to customers by default, and a staff toggle is audited", async () => {
+    const member = await createWorkspaceMember({ role: "admin" });
+    const { project } = await createProjectFixture({
+      workspaceId: member.workspace.id,
+    });
+    await grantProjectManageAccess(member.user.id, project.id);
+    await grantProjectRole(member.user.id, project.id, ["project:read"]);
+    mockAuthenticatedSession(member.user);
+
+    const created = (await (
+      await createMilestone(project.id, {
+        name: "Kick-off",
+        date: "2026-01-01T00:00:00.000Z",
+      })
+    ).json()) as { id: string; customerVisible: boolean };
+    expect(created.customerVisible).toBe(true);
+
+    const audit = () =>
+      db
+        .select()
+        .from(schema.auditLogTable)
+        .where(
+          and(
+            eq(schema.auditLogTable.entityType, "milestone"),
+            eq(schema.auditLogTable.entityId, created.id),
+          ),
+        );
+    // Nothing changed for customers, so nothing is audited.
+    expect(await audit()).toHaveLength(0);
+
+    // A rename alone does not touch visibility or the audit log.
+    await updateMilestone(project.id, created.id, { name: "Start" });
+    expect(await audit()).toHaveLength(0);
+
+    const hidden = await updateMilestone(project.id, created.id, {
+      customerVisible: false,
+    });
+    expect(hidden.status).toBe(200);
+    expect(await hidden.json()).toMatchObject({ customerVisible: false });
+    const rows = await audit();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      action: "milestone.visibility_changed",
+      projectId: project.id,
+      before: { customerVisible: true },
+      after: { customerVisible: false },
+    });
+
+    // Setting the same value again is not a change.
+    await updateMilestone(project.id, created.id, { customerVisible: false });
+    expect(await audit()).toHaveLength(1);
+
+    const listed = (await (await listMilestones(project.id)).json()) as Array<{
+      customerVisible: boolean;
+    }>;
+    expect(listed[0]?.customerVisible).toBe(false);
+  });
+
+  it("audits a milestone created hidden, and refuses the toggle without project:update", async () => {
+    const admin = await createWorkspaceMember({ role: "admin" });
+    const { project } = await createProjectFixture({
+      workspaceId: admin.workspace.id,
+    });
+    await grantProjectManageAccess(admin.user.id, project.id);
+    mockAuthenticatedSession(admin.user);
+    const response = await createMilestone(project.id, {
+      name: "Internal",
+      date: "2026-02-01T00:00:00.000Z",
+      customerVisible: false,
+    });
+    expect(response.status).toBe(200);
+    const created = (await response.json()) as {
+      id: string;
+      customerVisible: boolean;
+    };
+    expect(created.customerVisible).toBe(false);
+    const rows = await db
+      .select()
+      .from(schema.auditLogTable)
+      .where(eq(schema.auditLogTable.entityId, created.id));
+    expect(rows.map((row) => row.action)).toEqual([
+      "milestone.visibility_changed",
+    ]);
+
+    const member = await createWorkspaceMember({ role: "member" });
+    const other = await createProjectFixture({
+      workspaceId: member.workspace.id,
+    });
+    await grantProjectManageAccess(member.user.id, other.project.id);
+    mockAuthenticatedSession(member.user);
+    const denied = await updateMilestone(other.project.id, created.id, {
+      customerVisible: true,
+    });
+    expect(denied.status).toBe(403);
   });
 
   it("rejects a malformed body (missing date)", async () => {

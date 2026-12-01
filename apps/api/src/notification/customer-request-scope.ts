@@ -233,7 +233,7 @@ function ownedSubmissionExists(
         ),
       ),
   );
-  const defaultProjectId = sql`COALESCE(${version.defaultProjectId}, ${requestType.defaultProjectId})`;
+  const defaultProjectId = sql`COALESCE(${submission.projectId}, ${version.defaultProjectId}, ${requestType.defaultProjectId})`;
   return exists(
     executor
       .select({ one: sql`1` })

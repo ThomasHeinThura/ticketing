@@ -15,6 +15,7 @@ import { ArrowDown, ArrowUp, Minus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { ReportEnvelope, ReportMetric } from "@/fetchers/report";
 import { formatDate, formatDateTime } from "@/lib/format";
+import type { Translate } from "@/lib/i18n/translate";
 import type { ReportSearch } from "@/lib/report-search";
 import { ReportChart } from "./report-chart";
 import { metricText } from "./report-format";
@@ -24,10 +25,7 @@ import { ReportTable } from "./report-table";
  * `RP-9`: where the numbers came from, stated. Daily and cycle history have different snapshot
  * boundaries; any live metric components are named separately below.
  */
-function boundaryText(
-  report: ReportEnvelope,
-  t: (key: string, options?: Record<string, unknown>) => string,
-): string {
+function boundaryText(report: ReportEnvelope, t: Translate): string {
   const snapshot = report.snapshot;
   if (!snapshot) {
     if (report.sources?.cycleSnapshot)
@@ -59,10 +57,7 @@ function boundaryText(
   );
 }
 
-function sourceSummary(
-  report: ReportEnvelope,
-  t: (key: string, options?: Record<string, unknown>) => string,
-): string {
+function sourceSummary(report: ReportEnvelope, t: Translate): string {
   const sources = report.sources;
   if (!sources) return t("reports:context.sourcesUnknown");
   const historical: string[] = [];
@@ -115,10 +110,7 @@ export function ReportContextLine({ report }: { report: ReportEnvelope }) {
 }
 
 /** The report's window in words: "Sep 21, 2026 to Oct 21, 2026 (30 days)", or live. */
-export function reportWindowText(
-  report: ReportEnvelope,
-  t: (key: string, options?: Record<string, unknown>) => string,
-): string {
+export function reportWindowText(report: ReportEnvelope, t: Translate): string {
   const windowToDate = new Date(report.window.to);
   const isCustomExclusiveMidnight =
     report.window.preset === "custom" &&

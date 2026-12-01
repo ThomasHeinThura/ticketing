@@ -8,10 +8,12 @@ import { hitFixedWindow } from "./rate-limit.repository";
 
 /** The 10 per minute per address class every OAuth endpoint shares. */
 export const OAUTH_IP_LIMIT = { windowMs: 60_000, max: 10 } as const;
+/** The remote endpoint's own bound per access-token grant; charges no key read or write budget. */
+export const MCP_TRANSPORT_LIMIT = { windowMs: 60_000, max: 600 } as const;
 /** A client id is unauthenticated input, so this is only a coarse second bound. */
 export const OAUTH_CLIENT_LIMIT = { windowMs: 60_000, max: 60 } as const;
 
-function digest(bucket: string, value: string): string {
+export function digest(bucket: string, value: string): string {
   const secret = resolveAuthSecret(process.env.TASKDESK_AUTH_SECRET);
   if (!secret.ok) throw new Error("MCP OAuth limiter unavailable");
   return createHmac("sha256", secret.secret)

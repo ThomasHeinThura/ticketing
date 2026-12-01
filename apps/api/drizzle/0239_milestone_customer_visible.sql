@@ -1,0 +1,1 @@
+ALTER TABLE "milestone" ADD COLUMN "customer_visible" boolean DEFAULT true NOT NULL;

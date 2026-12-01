@@ -886,5 +886,13 @@
 		"pr": 1359,
 		"reason": "Stale device-authorization redirect. The deviceAuthorization plugin was removed in issue #6, the web app has no /device screen and nothing calls this route, so it only forwarded to a 404. Removed with its policy entry and matrix row.",
 		"decision": "Remote MCP plan Task 20 and design section 7 item 5, taken by the council on the owner's delegation, 29 Nov 2026."
+	},
+	{
+		"operation": "GET /instance/mcp/usage",
+		"rule": "response-property-enum-value-added",
+		"fingerprint": "b8e574908cb9",
+		"pr": 1352,
+		"reason": "Additive: adds the list_workspaces MCP tool name to the usage response enum. Existing clients tolerate unknown enum values in these responses. The response also gains serverObservedTools, so server-observed calls are never labelled client-reported.",
+		"decision": "Owner decision 30 Nov 2026 (Thomas, remote MCP slice 2 signed off: telemetry source column and list_workspaces name)."
 	}
 ]

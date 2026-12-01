@@ -51,6 +51,9 @@ vi.mock("@/fetchers/portal/projects", () => ({
 vi.mock("@tanstack/react-query", () => ({
   keepPreviousData: (value: unknown) => value,
   useQuery: ({ queryKey }: { queryKey: unknown[] }) => {
+    // The New ticket button reads the catalogue for the General request type; this one has none.
+    if (queryKey[2] === "catalogue")
+      return { data: { requestTypes: [] }, isLoading: false, isError: false };
     if (queryKey[2] === "projects")
       return {
         data: { data: state.projects },

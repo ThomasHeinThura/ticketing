@@ -14,6 +14,7 @@ import type { Context, MiddlewareHandler, Next } from "hono";
 import { HTTPException } from "hono/http-exception";
 import db, { schema } from "../database";
 import type { Executor } from "../database/executor";
+import { findSubmissionPortalScope } from "./repository";
 
 /**
  * Runtime enforcement of a feature flag (`ST-1`, `ST-11`; features.md "Disabled features are
@@ -424,7 +425,8 @@ export async function customerPortalStateForUser(
  * `feature.customer_portal` for the workspace or project behind one portal submission
  * (`SUB-n`), so a customer whose organisation is served by several workspaces cannot reach a
  * submission of a workspace that has the portal off. The submission's converted work item
- * decides by its project; otherwise its request type's workspace does. A reference that names
+ * decides by its project, then the project stored on the submission; otherwise its request
+ * type's workspace does. A reference that names
  * no submission answers "on" and is left to the route's own not-found.
  */
 export async function customerPortalStateForSubmission(
@@ -432,25 +434,17 @@ export async function customerPortalStateForSubmission(
 ): Promise<FeatureLookupState> {
   const feature = "feature.customer_portal" as const;
   try {
-    const [row] = await db
-      .select({
-        workspaceId: schema.requestTypeTable.workspaceId,
-        projectId: schema.workItemTable.projectId,
-      })
-      .from(schema.submissionTable)
-      .innerJoin(
-        schema.requestTypeTable,
-        eq(schema.requestTypeTable.id, schema.submissionTable.requestTypeId),
-      )
-      .leftJoin(
-        schema.workItemTable,
-        eq(schema.workItemTable.id, schema.submissionTable.workItemId),
-      )
-      .where(eq(schema.submissionTable.number, submissionNumber))
-      .limit(1);
+    const row = await findSubmissionPortalScope(db, submissionNumber);
     if (!row) return "on";
-    const enabled = row.projectId
-      ? (await resolveProjects(feature, [row.projectId], db)).has(row.projectId)
+    // The converted item's project, else the one the customer raised the request in, else the
+    // request type's default project (matches the portal case list).
+    const projectId =
+      row.itemProjectId ??
+      row.submissionProjectId ??
+      row.versionDefaultProjectId ??
+      row.typeDefaultProjectId;
+    const enabled = projectId
+      ? (await resolveProjects(feature, [projectId], db)).has(projectId)
       : await resolveWorkspace(feature, row.workspaceId, db);
     return enabled ? "on" : "off";
   } catch {

@@ -17,6 +17,7 @@ import type { OauthClient } from "../../../apps/api/src/mcp-oauth/client.reposit
 import { createClient } from "../../../apps/api/src/mcp-oauth/client-auth";
 import { issueAuthCode } from "../../../apps/api/src/mcp-oauth/code";
 import { mcpResourceUrl } from "../../../apps/api/src/mcp-oauth/config";
+import { capabilitiesHash as hashCapabilities } from "../../../apps/api/src/mcp-oauth/consent-binding";
 import { prepareAuthenticatedApiFixture } from "./fixtures";
 
 type App = ReturnType<typeof createApp>["app"];
@@ -123,9 +124,7 @@ export async function insertUsedStepUp(
   clientId: string,
   capabilities: string[],
 ) {
-  const capabilitiesHash = createHash("sha256")
-    .update([...capabilities].sort().join(","))
-    .digest("base64url");
+  const capabilitiesHash = hashCapabilities(capabilities);
   const [row] = await db
     .insert(oauthStepUpTable)
     .values({

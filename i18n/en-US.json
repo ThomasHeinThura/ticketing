@@ -167,6 +167,8 @@
 				"organisationRetry": "Retry",
 				"organisationEmpty": "No active customer organisations yet. This {{term_project_one}} will be internal.",
 				"organisationLinkHint": "Ask an instance administrator to link a new customer organisation to this workspace",
+				"organisationCreateHint": "No active customer organisations yet. You can create one in workspace settings.",
+				"organisationManageLink": "Manage customer organisations",
 				"organisationNone": "None (internal {{term_project_one}})",
 				"organisationHint": "Optional. Chosen now: it cannot be changed after the {{term_project_one}} is created.",
 				"kindLabel": "Kind",
@@ -660,7 +662,8 @@
 				"currency": "Currency",
 				"billable": "Billable",
 				"hasDefaultRate": "Default rate",
-				"rateSet": "Rate set"
+				"rateSet": "Rate set",
+				"portalSubmissionDailyCap": "Requests per customer each day"
 			},
 			"actions": {
 				"workflow_created": "Workflow created",
@@ -2284,7 +2287,49 @@
 			"loadErrorTitle": "Could not check your access",
 			"loadErrorDescription": "Your permissions could not be loaded. Try again."
 		},
-		"openSettingsMenu": "Open settings menu"
+		"openSettingsMenu": "Open settings menu",
+		"connectedApps": {
+			"cardTitle": "Connected apps",
+			"cardDescription": "Apps you approved to use TaskDesk on your behalf, such as Claude or Codex. They can never do more than your own role allows. Signing out does not disconnect them; revoke one here.",
+			"loadError": "Unable to load connected apps",
+			"loading": "Loading connected apps...",
+			"empty": "No apps are connected.",
+			"columnApp": "App",
+			"columnAccess": "Access",
+			"columnLastUsed": "Last used",
+			"columnCreated": "Connected",
+			"columnActions": "Actions",
+			"accessReadWrite": "Read and write",
+			"accessReadOnly": "Read only",
+			"neverUsed": "Never used",
+			"revokeAria": "Revoke {{name}}",
+			"revokeConfirmTitle": "Revoke this app?",
+			"revokeConfirmDescription": "{{name}} will stop working immediately. You can connect it again later.",
+			"revoking": "Revoking...",
+			"revoke": "Revoke",
+			"toastRevoked": "App revoked",
+			"toastRevokeError": "Failed to revoke the app"
+		},
+		"mcpConsent": {
+			"pageTitle": "Connect an app",
+			"unavailableTitle": "This connection request cannot be used",
+			"wrongAccount": "This request belongs to another account. Sign out, then start the connection again from the app.",
+			"expired": "This request has expired or was already used. Start the connection again from the app.",
+			"signOut": "Sign out",
+			"title": "Connect {{name}} to TaskDesk",
+			"description": "After you approve, {{host}} receives access that is limited to what you choose here. It can never do more than your own role allows.",
+			"signedInAs": "Signed in as {{name}} ({{email}}).",
+			"notYou": "Not you? Sign out",
+			"readHeading": "Read access",
+			"readHelp": "The app can read what your role lets you read.",
+			"writeLabel": "Also allow changes",
+			"writeHelp": "Lets the app create and change items as you. Asks you to confirm it is you again.",
+			"stepUpFailed": "Could not confirm it is you",
+			"nothingToOffer": "Your role has no access that an app can use.",
+			"failed": "The request could not be completed. Start the connection again from the app.",
+			"deny": "Deny",
+			"approve": "Approve"
+		}
 	},
 	"navigation": {
 		"projectViews": {
@@ -4169,7 +4214,10 @@
 			"reorder": "Reorder",
 			"backlogPagination": "Backlog pagination",
 			"backlogMore": "Load more",
-			"viewLabel": "Views"
+			"viewLabel": "Views",
+			"newRequestOptions": "More ways to raise a {{term_request_one}}",
+			"fromRequestType": "From a {{term_request_one}} type",
+			"somethingElse": "Something else"
 		},
 		"approvals": {
 			"title": "Approvals",
@@ -4261,7 +4309,10 @@
 				"pending": "Withdrawing…"
 			},
 			"typeNotFoundTitle": "This form is not available.",
-			"typeNotFoundDescription": "The link may be out of date, or you may not have access to it."
+			"typeNotFoundDescription": "The link may be out of date, or you may not have access to it.",
+			"projectLabel": "Project",
+			"projectPlaceholder": "Choose a project",
+			"dailyLimit": "You have reached today’s limit for new {{term_request_other}}. Try again tomorrow."
 		},
 		"orientation": {
 			"title": "Welcome to your portal",
@@ -4719,7 +4770,8 @@
 					"title": "Milestones",
 					"none": "No milestones yet.",
 					"reached": "Reached",
-					"planned": "Planned"
+					"planned": "Planned",
+					"timeline": "Timeline"
 				},
 				"prerequisites": {
 					"title": "What we need from you",
@@ -4759,6 +4811,23 @@
 				"requests": {
 					"description": "Every request raised on this project.",
 					"outstanding": "Outstanding"
+				},
+				"work": {
+					"title": "Work",
+					"description": "What the team is working on in this project.",
+					"emptyTitle": "No work to show yet",
+					"emptyDescription": "Items your team shares with you, and your own requests, appear here.",
+					"loadFailed": "Could not load the work. Try again.",
+					"showMore": "Show more",
+					"view": {
+						"label": "Work view",
+						"list": "List",
+						"board": "Board"
+					},
+					"board": {
+						"due": "Due {{date}}",
+						"empty": "Nothing here"
+					}
 				}
 			},
 			"dashboard": {
@@ -7130,6 +7199,10 @@
 			"cspMode": {
 				"label": "Policy mode",
 				"help": "New installs enforce the policy. Switch to report-only to record violations without blocking while you check a change."
+			},
+			"portalSubmissionDailyCap": {
+				"label": "Requests per customer each day",
+				"help": "The most requests one customer can submit in a day (UTC). Free-form tickets count too."
 			}
 		},
 		"mcpRateLimit": {
@@ -9124,7 +9197,10 @@
 				"current": "Current",
 				"overdue": "Overdue",
 				"upcoming": "Upcoming"
-			}
+			},
+			"customerVisible": "Show to customer",
+			"customerVisibleHint": "Customers see this milestone in the portal, and it counts for the go-live date.",
+			"hiddenFromCustomer": "Hidden from customer"
 		},
 		"facts": {
 			"title": "Facts",
@@ -9425,6 +9501,49 @@
 			"acceptedDescription": "You now have access to the portal.",
 			"invalidTitle": "This invitation is no longer valid",
 			"invalidDescription": "The link may have expired, been used already, or been withdrawn. Ask the person who invited you to send a new one."
+		}
+	},
+	"customerOrganisations": {
+		"title": "Customer organisations",
+		"description": "Create and manage the customer organisations this workspace serves. An instance admin handles email domains, portal access, quotas, single sign-on and deletion.",
+		"create": "New organisation",
+		"createDisabled": "An instance admin has turned off creating customer organisations from workspaces.",
+		"loading": "Loading customer organisations",
+		"loadErrorTitle": "Could not load the customer organisations",
+		"loadErrorDescription": "The customer organisations could not be loaded. Try again.",
+		"emptyTitle": "No customer organisations yet",
+		"emptyCreate": "Create a customer organisation, then link projects to it and invite its customers.",
+		"emptyAskAdmin": "Ask an instance admin to create a customer organisation for this workspace.",
+		"manageLink": "Manage customer organisations",
+		"columns": {
+			"name": "Organisation",
+			"status": "Status",
+			"projects": "Projects",
+			"customers": "Customers",
+			"actions": "Actions"
+		},
+		"status": {
+			"active": "Active",
+			"suspended": "Suspended"
+		},
+		"actions": {
+			"edit": "Edit",
+			"suspend": "Suspend",
+			"unsuspend": "Reactivate",
+			"invite": "Invite customers",
+			"openProjects": "Open projects"
+		},
+		"managedByAdmin": "Managed by an instance admin",
+		"ssoManaged": "Single sign-on is managed by an instance admin",
+		"waitingForAdmin": "Waiting for an admin to enable the portal",
+		"deleteNote": "An instance admin deletes customer organisations.",
+		"errors": {
+			"keyUnavailable": "That key is not available. Choose another.",
+			"createDisabled": "Creating customer organisations from workspaces is turned off.",
+			"capReached": "This workspace has reached its limit of customer organisations.",
+			"rateLimited": "Too many organisations were created recently. Try again later.",
+			"adminManaged": "An instance admin manages this organisation.",
+			"statusFailed": "Could not change the organisation status. Reload and try again."
 		}
 	},
 	"reports": {
@@ -10257,9 +10376,11 @@
 		"loadErrorDescription": "Try again later. Internal request details are withheld from this view.",
 		"period": "Recorded request window: {{start}} – {{end}}",
 		"metricsLimitTitle": "Two different sources",
-		"metricsLimitDescription": "API request attempts are recorded by the server. Tool counts, errors and durations are reported by clients and may be incomplete or inaccurate. They never control permissions, billing or automatic key disabling.",
-		"toolsTitle": "Client-reported tool statistics",
-		"toolsEmpty": "No tool reports in this period.",
+		"metricsLimitDescription": "Tool counts reported by clients may be incomplete or inaccurate, and they never control permissions, billing or automatic key disabling. The table below shows what the server itself observed for remote connections.",
+		"toolsTitle": "Tool statistics",
+		"clientToolsTitle": "Reported by clients",
+		"toolsEmpty": "No client tool reports in this period.",
+		"serverToolsTitle": "Observed by the server (remote connections)",
 		"empty": "No MCP keys are currently registered.",
 		"unnamedKey": "Unnamed MCP key",
 		"enabled": "Enabled",
@@ -10276,12 +10397,75 @@
 		},
 		"toolColumns": {
 			"tool": "Tool",
-			"calls": "Reported calls",
-			"errors": "Reported errors",
-			"errorRate": "Reported error rate",
+			"calls": "Calls",
+			"errors": "Errors",
+			"errorRate": "Error rate",
 			"meanDuration": "Mean duration (ms)",
 			"maxDuration": "Maximum duration (ms)",
-			"lastReported": "Last report"
+			"lastReported": "Last recorded"
+		},
+		"connectors": {
+			"title": "Remote MCP connectors",
+			"description": "Let staff connect AI clients by signing in. Each connected app acts with that person's own permissions only.",
+			"enabled": {
+				"label": "Allow remote MCP sign-in",
+				"help": "Off by default. Turning it off ends every connected app and the endpoints stop answering."
+			},
+			"featureOffTitle": "MCP is switched off",
+			"featureOffDescription": "Turn on the MCP feature first. Remote sign-in cannot be enabled while it is off.",
+			"limits": {
+				"title": "Origins and lifetimes",
+				"description": "Lifetimes can be lowered, never raised above the defaults. Lowered values also apply to connected apps that already exist."
+			},
+			"origins": {
+				"label": "Allowed browser origins",
+				"help": "One https origin per line, for example https://claude.ai. Leave empty to allow none.",
+				"invalid": "Each line must be an https origin without a path, such as https://claude.ai."
+			},
+			"caps": {
+				"accessTtlSec": {
+					"label": "Access token lifetime (minutes)",
+					"help": "Whole number, at most {{max}}."
+				},
+				"refreshIdleSec": {
+					"label": "Idle sign-out (days)",
+					"help": "Whole number, at most {{max}}."
+				},
+				"absoluteSec": {
+					"label": "Absolute lifetime (days)",
+					"help": "Whole number, at most {{max}}."
+				}
+			},
+			"save": "Save changes",
+			"saved": "Connector settings saved",
+			"saveFailed": "Connector settings could not be saved",
+			"rejected": "A value is not allowed. Check the origins and lifetimes.",
+			"revoked": "Connected apps revoked",
+			"revokeFailed": "Connected apps could not be revoked",
+			"loadErrorTitle": "Connector settings could not be loaded",
+			"loadErrorDescription": "Try again later.",
+			"grants": {
+				"title": "Connected apps",
+				"revokeAll": "Revoke all connected apps",
+				"empty": "No apps are connected.",
+				"client": "App",
+				"person": "Person",
+				"connected": "Connected",
+				"lastUsed": "Last used",
+				"expires": "Expires",
+				"never": "Never",
+				"unknown": "Unknown person"
+			},
+			"confirmDisable": {
+				"title": "Turn off remote MCP?",
+				"description": "Every connected app is signed out now and the endpoints stop answering. People must connect and approve again after you turn it back on.",
+				"action": "Turn off and revoke"
+			},
+			"confirmRevokeAll": {
+				"title": "Revoke all connected apps?",
+				"description": "Every connected app loses access now. People can connect again and approve a new grant.",
+				"action": "Revoke all"
+			}
 		}
 	},
 	"godModeStorage": {
@@ -10398,6 +10582,7 @@
 		"empty": "No customer organisations",
 		"organisations": "Customer organisation",
 		"selectOrganisation": "Choose an organisation",
+		"createdByWorkspace": "Created by workspace: {{name}}",
 		"catalogueDescription": "Choose the request types this organisation can see and submit.",
 		"identity": "Organisation",
 		"conflictTitle": "Catalogue changed",

@@ -19,6 +19,10 @@ import {
   i18nNamespaceGroups,
 } from "./vite/i18n-namespace-groups";
 import { findUngatedDeferredReads } from "./vite/namespace-render-graph";
+import {
+  brotliStaticMiddleware,
+  precompressDirectory,
+} from "./vite/precompress-assets.mjs";
 
 function preloadWorkRouteForDirectVisits(): Plugin {
   return {
@@ -462,6 +466,29 @@ function portalModuleGraphMetadata(): Plugin {
   };
 }
 
+/**
+ * Emits a `.br` beside every compressible asset in `outDir`, which the API's static server (and the
+ * G11 preview server, below) answers with `Content-Encoding: br`. Runs in `closeBundle`, after
+ * every plugin's `writeBundle`. The isolated PDF build compresses its own output once, before it
+ * copies into the agent and portal trees (`isolatedPdfPreviewArtifacts`).
+ */
+function precompressBuiltAssets(outDir: string): Plugin {
+  return {
+    name: "taskdesk:precompress-built-assets",
+    enforce: "post",
+    // Not the dev server: its shutdown also runs `closeBundle`.
+    apply: (_config, env) => env.command === "build" || env.isPreview === true,
+    async closeBundle(error?: Error) {
+      // A failed build leaves partial output; do not spend minutes compressing it.
+      if (!error && existsSync(outDir)) await precompressDirectory(outDir);
+    },
+    // G11 measures what ships: serve the same `.br` files the product serves.
+    configurePreviewServer(server) {
+      server.middlewares.use(brotliStaticMiddleware(outDir));
+    },
+  };
+}
+
 function isolatedPdfPreviewArtifacts(outputRoot: string): Plugin {
   return {
     name: "taskdesk:isolated-pdf-preview-artifacts",
@@ -527,6 +554,8 @@ function isolatedPdfPreviewArtifacts(outputRoot: string): Plugin {
         );
       const sourceHtml = path.join(outputRoot, "pdf-preview.html");
       const sourceAssets = path.join(outputRoot, "assets/pdf-preview");
+      // Once here, so the copies below carry the `.br` files into both served trees.
+      await precompressDirectory(sourceAssets);
       for (const surface of ["agent", "portal"] as const) {
         const destination = path.resolve(__dirname, "dist", surface);
         if (!existsSync(path.join(destination, "index.html")))
@@ -596,6 +625,7 @@ export default defineConfig(({ mode }) => {
     plugins: isPdfPreview
       ? [isolatedPdfPreviewArtifacts(outDir)]
       : [
+          precompressBuiltAssets(outDir),
           tanstackRouter({
             routesDirectory,
             generatedRouteTree: routeTree,

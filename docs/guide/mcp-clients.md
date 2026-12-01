@@ -233,11 +233,11 @@ Status: every client below is pending acceptance. A client is called supported o
 
 ### Before you start
 
-1. An instance administrator turns on `feature.mcp` in God Mode, Features, then turns on remote MCP in God Mode, MCP. If either is off, the endpoints answer 404.
-2. The same page lists the registered clients. An administrator registers each client with its exact redirect addresses. Public clients (a desktop app or a command line tool) use PKCE and have no secret. Confidential clients get a secret that is shown once, so copy it when it appears.
+1. An instance administrator turns on `feature.mcp` in God Mode, Features, then turns on "Allow remote MCP sign-in" under "Remote MCP connectors" in God Mode, MCP usage. If either is off, the endpoints answer 404.
+2. An instance administrator pre-registers each OAuth client with its exact redirect URIs (`https://` or loopback `http://`) via the session-authenticated admin API (`POST /api/instance/mcp/oauth-clients`, requiring a browser session because API keys cannot call `sessionOnly` admin routes). A God Mode UI form for registering clients is not built yet. Public clients (desktop apps or CLI tools) use PKCE and have no secret; confidential clients get a secret once in the creation response, so save it then.
 3. You need a staff account. Customers cannot connect.
 
-Sign-in, consent and limits are described in [API and MCP](api-and-mcp.md#remote-mcp). In short, consent starts read-only, write access needs a fresh identity check, grants last at most 30 days, and deletes still wait for your approval in Pending actions.
+Sign-in, consent and limits are described in [API and MCP](api-and-mcp.md#remote-mcp). In short, consent starts read-only, write access needs fresh step-up verification, grants last at most 30 days, and deletes still wait for your approval in Pending actions.
 
 ### Claude Code
 
@@ -276,17 +276,17 @@ Check `codex mcp --help` on your installed version. Flag names change between re
 
 Status: pending acceptance.
 
-Copilot Studio is registered as a confidential client. An administrator creates the client in God Mode, MCP with the redirect address that Copilot Studio shows for the connector, and copies the secret once. In Copilot Studio, add an MCP tool with the server URL `https://<agent-host>/api/mcp`, choose OAuth 2.0 with manual setup, and enter the client ID, the secret, the authorization URL `https://<agent-host>/api/oauth/authorize` and the token URL `https://<agent-host>/api/oauth/token`. Entra is only a sign-in option on the TaskDesk page. TaskDesk does not accept Entra tokens directly.
+Copilot Studio is registered as a confidential client (`isPublic: false`) with the redirect URI Copilot Studio provides, via `POST /api/instance/mcp/oauth-clients`, saving the returned client ID and secret. In Copilot Studio, add an MCP tool with the server URL `https://<agent-host>/api/mcp`, choose OAuth 2.0 with manual setup, and enter the client ID, the secret, the authorization URL `https://<agent-host>/api/oauth/authorize` and the token URL `https://<agent-host>/api/oauth/token`. TaskDesk enforces PKCE (`code_challenge_method=S256` on authorize; `code_verifier` and `redirect_uri` on token) even for confidential clients, requires `resource=https://<agent-host>/api/mcp` on the authorization request, and accepts only `scope=mcp` or an omitted scope; verify during acceptance that Copilot Studio's manual OAuth flow sends those parameters. Entra is only a sign-in option on the TaskDesk page; TaskDesk does not accept Entra tokens directly.
 
 ### Remote troubleshooting
 
 | What you see | Cause | Fix |
 | --- | --- | --- |
 | 404 on `/api/mcp` or the metadata | Remote MCP or `feature.mcp` is off, or you used the portal host | Turn both on in God Mode and use the agent host |
-| The browser says the client is unknown or the redirect is wrong | The client is not registered, or its redirect address differs | Ask an administrator to register it with the exact redirect address |
+| The browser says the client is unknown or the redirect is wrong | The client is not pre-registered, or its redirect address differs | Ask an administrator to register it via `POST /api/instance/mcp/oauth-clients` with the exact redirect address |
 | The client asks you to sign in again | The grant ended: refresh unused for 7 days, 30 days passed, or a security event revoked it | Connect again. See Connected apps in Developer settings |
 | Write tools are missing | You approved read only, or your role has no write access | Connect again and opt in to write, or check your role |
-| The Origin is refused | A browser-based client runs from an address that is not allowed | An administrator adds it to the allowed origins in God Mode, MCP |
+| The Origin is refused | A browser-based client runs from an address that is not allowed | An administrator adds its `https` origin (no path) to "Allowed browser origins" under "Remote MCP connectors" in God Mode, MCP usage |
 
 ## What the assistant can do
 
@@ -296,7 +296,7 @@ Every write tool needs an `idempotencyKey`. The assistant chooses it. If a call 
 
 ### Read tools (19)
 
-These work with a read-only key.
+These work with a read-only stdio key (`list_time_activities` needs `time_entry:create`, so it is treated as a write tool under remote OAuth consent; `get_import_link` needs `instance:admin` and is not offered remotely).
 
 | Tool | Does |
 | --- | --- |
@@ -423,8 +423,8 @@ If every step behaves as described, the MCP setup passes UAT.
 ## Not built
 
 - The npm package is not published, so there is no `npx` install yet.
-- The remote endpoint has no import tools, and no client has passed acceptance yet.
-- Dynamic client registration and direct Entra token sign-in are not built. Clients are registered by an administrator.
+- Remotely, the 6 local import-bundle tools (local file access) and the 3 `instance:admin` tools (`bulk_create_work_items`, `create_import_link`, `get_import_link`, since OAuth grants hold workspace capabilities only) are unavailable, and no client has passed acceptance yet.
+- Dynamic client registration, a God Mode UI form for registering OAuth clients, and direct Entra token sign-in are not built. Administrators register clients with `POST /api/instance/mcp/oauth-clients` using a browser session.
 - No MCP tool lists "my work" or creates submissions. Routes that would back them either do not exist or refuse API keys.
 - Workspace service keys cannot be used for MCP.
 - The installer has no Claude Code or Codex target.

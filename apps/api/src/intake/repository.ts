@@ -104,6 +104,10 @@ import {
   portalCustomerStatus,
 } from "./portal-status";
 import { workItemsWaitingOnCustomer } from "./portal-waiting";
+import {
+  assertSubmissionDailyCap,
+  resolveSubmissionProject,
+} from "./submission-project.repository";
 
 type RequestTypeInput = {
   workspaceId: string;
@@ -875,6 +879,7 @@ export async function createSubmission(input: {
   key: string;
   formData: Record<string, unknown>;
   customerVisibility?: "private" | "organisation";
+  projectKey?: string;
 }) {
   const identity = await portalIdentity(input.userId);
   const rows = await portalCatalogue(
@@ -963,6 +968,13 @@ export async function createSubmission(input: {
       if (!granted)
         throw new HTTPException(404, { message: "Request type not found" });
     }
+    const projectId = await resolveSubmissionProject(
+      tx,
+      identity,
+      { workspaceId: selected.workspaceId, defaultProjectId: targetProjectId },
+      input.projectKey,
+    );
+    await assertSubmissionDailyCap(tx, identity.personId);
     await requireAutoAcceptProject(tx, {
       autoAccept: version.autoAccept,
       workspaceId: selected.workspaceId,
@@ -1035,6 +1047,7 @@ export async function createSubmission(input: {
         requestTypeVersionId: version.id,
         formData: sanitizedFormData,
         customerVisibility: visibility,
+        projectId,
         submittedAt: new Date(),
         state: "new",
       })
@@ -1054,7 +1067,11 @@ export async function createSubmission(input: {
       action: "submission.received",
       entityType: "submission",
       entityId: created.id,
-      after: { number: created.number, requestTypeId: selected.type.id },
+      after: {
+        number: created.number,
+        requestTypeId: selected.type.id,
+        projectId,
+      },
     });
     await enqueueOutboxEvent(tx, {
       id: `evt_${createId()}`,
@@ -1770,7 +1787,8 @@ export async function loadPortalViewer(
 
 /**
  * D-D (product decision, 12 Nov 2026): a submission's effective project is its converted/linked work item's
- * project when present, otherwise its request type version's or request type's default project.
+ * project when present, otherwise the project stored on the submission (free-form tickets), then its
+ * request type version's or request type's default project.
  * Organisation-level submissions with no default project remain visible to the customer org; any
  * submission tied to a project requires current `customer_project_access` (even for the requester
  * or an added participant: removing project access strictly removes access to that project's cases).
@@ -1781,6 +1799,7 @@ export function portalSubmissionProjectPredicateForActor(
 ) {
   const effectiveProjectId = sql`(COALESCE(
     (SELECT wi_eff.project_id FROM work_item wi_eff WHERE wi_eff.id = ${schema.submissionTable.workItemId}),
+    ${schema.submissionTable.projectId},
     (SELECT rtv_eff.default_project_id FROM request_type_version rtv_eff WHERE rtv_eff.id = ${schema.submissionTable.requestTypeVersionId}),
     (SELECT rt_eff.default_project_id FROM request_type rt_eff WHERE rt_eff.id = ${schema.submissionTable.requestTypeId})
   ))`;
@@ -2640,7 +2659,12 @@ export async function listOwnSubmissions(
   // type's workspace; rows of a project or workspace with the customer portal off are hidden.
   const portalOn = await customerPortalCondition(
     schema.requestTypeTable.workspaceId,
-    sql`(SELECT ${schema.workItemTable.projectId} FROM ${schema.workItemTable} WHERE ${schema.workItemTable.id} = ${schema.submissionTable.workItemId})`,
+    sql`COALESCE(
+      (SELECT ${schema.workItemTable.projectId} FROM ${schema.workItemTable} WHERE ${schema.workItemTable.id} = ${schema.submissionTable.workItemId}),
+      ${schema.submissionTable.projectId},
+      (SELECT ${schema.requestTypeVersionTable.defaultProjectId} FROM ${schema.requestTypeVersionTable} WHERE ${schema.requestTypeVersionTable.id} = ${schema.submissionTable.requestTypeVersionId}),
+      ${schema.requestTypeTable.defaultProjectId}
+    )`,
   );
   // `created_at` has microseconds; the cursor round-trips through a JS Date (milliseconds).
   const ownCreatedAtMs = sql`date_trunc('milliseconds', ${schema.submissionTable.createdAt})`;

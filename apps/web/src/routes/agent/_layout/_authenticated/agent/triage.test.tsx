@@ -800,6 +800,35 @@ describe("intake triage route", () => {
     );
   });
 
+  it("accepts into the project the customer chose before the request type's default", async () => {
+    mocks.getSubmissions.mockReset().mockResolvedValue({
+      submissions: [],
+      page: { hasMore: false, nextCursor: null },
+    });
+    mocks.search = { state: "new", ref: "SUB-7" };
+    const free = detail("new", null);
+    mocks.getSubmission.mockReset().mockResolvedValue({
+      ...free,
+      submission: { ...free.submission, projectId: "project-chosen" },
+    });
+    mocks.getSubmissionAttachments.mockResolvedValue([]);
+    mocks.getDuplicateSuggestions.mockResolvedValue({ suggestions: [] });
+    mocks.acceptSubmission.mockReset().mockResolvedValue({
+      state: "accepted",
+      workItem: { key: "WI-13", title: "Something else" },
+    });
+    renderTriage();
+
+    fireEvent.click(await screen.findByRole("button", { name: "accept" }));
+    await waitFor(() =>
+      expect(mocks.acceptSubmission).toHaveBeenCalledWith({
+        ref: "SUB-7",
+        projectId: "project-chosen",
+        workItemTypeId: "type-opaque-id",
+      }),
+    );
+  });
+
   it("renders converted work item key and title on reload from staff submission detail (#681)", async () => {
     mocks.getSubmissions.mockReset().mockResolvedValue({
       submissions: [],

@@ -41,6 +41,11 @@ export default defineConfig({
       // resolution (which would only work by accident of apps/api's own
       // dependency graph, not because anything in `tests/` actually
       // depends on this package).
+      // The remote MCP registrar is a workspace package; tests run its source, not a stale `dist`.
+      {
+        find: "@taskdesk/mcp/registrar",
+        replacement: resolve(__dirname, "../../packages/mcp/src/registrar.ts"),
+      },
       {
         find: "@taskdesk/permissions",
         replacement: resolve(

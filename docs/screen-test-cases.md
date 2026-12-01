@@ -35,6 +35,7 @@ Current scoped execution: [browser evidence](archive/reports/browser/) records r
 | Inbox | `/agent/inbox` | Mention filter, assignment filter, mark read/unread, click a row | Filter in URL; row deep-links to `/agent/work-items/{key}` | |
 | My work | `/agent/my-work` | Switch lenses incl. approvals | List changes, URL keeps lens | |
 | Global search | `/agent/search` | Search key, title, comment text; project outside reach | Hits grouped; out-of-reach never shown | |
+| Connect an app (MCP consent) | `/agent/oauth/consent?request={id}` | Approve read-only; allow changes with step-up; deny; wrong account; reused request | Only held capabilities offered; write needs fresh proof; denied or stale request shows the unavailable alert | |
 | Project overview | `/agent/projects/{key}` | Open parent and child project | Hierarchy and roll-up shown | |
 | Work board | `/agent/projects/{key}/work?layout=board` | Drag card between states; blocked transition | Persists after reload; blocked move shows reason | |
 | Work list | `…layout=list` | Sort, filter, open item | Same data as board | |
@@ -120,6 +121,7 @@ Fresh feature acceptance pending. Scripted sign-in on the audit copy is authoriz
 | Report builder | `/agent/reports/new` | Build custom chart, save | Saved table reloads with same result | |
 | Dashboards / editor | `/agent/dashboard`, `/agent/dashboard/edit` | Add, drag and resize widgets, save, reload | Layout persists | |
 | Customer invitations | `/dashboard/settings/workspace/customer-invitations` | Invite, resend, revoke; open invalid and expired link | Lifetime and limits as shipped; revoked link refused | |
+| Customer organisations | `/dashboard/settings/workspace/customer-organisations` | Create, edit, suspend; invite from a row; open as lead, member, viewer, customer | Switch off hides Create; shared and instance-created rows read-only; delete stays admin | |
 | Portal accept / sign-up | `/invite/{id}` (portal host) | Accept as new and existing customer | Account linked to organisation; needs customer password provider on | |
 | Pages / editor | `/agent/projects/{key}/pages`, `…/{id}` | Create nested page, edit, move, restore | Tree persists; move respects permission | |
 

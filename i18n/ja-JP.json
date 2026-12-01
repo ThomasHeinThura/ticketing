@@ -164,7 +164,9 @@
 				"managedServiceIncomplete": "A managed service needs a support level and a service calendar.",
 				"supportLevelLabel": "Support level",
 				"supportLevelOption": "{{level}} support",
-				"supportLevelPlaceholder": "Choose a level"
+				"supportLevelPlaceholder": "Choose a level",
+				"organisationCreateHint": "No active customer organisations yet. You can create one in workspace settings.",
+				"organisationManageLink": "Manage customer organisations"
 			},
 			"createWorkspace": {
 				"breadcrumbTaskDesk": "TASKDESK",
@@ -660,7 +662,8 @@
 				"hasDefaultRate": "既定の単価",
 				"rateSet": "単価の設定",
 				"workspaceManagersMayCreateOrganisations": "Workspace managers may create customer organisations",
-				"workspaceOrganisationCap": "Organisations each workspace may create"
+				"workspaceOrganisationCap": "Organisations each workspace may create",
+				"portalSubmissionDailyCap": "顧客ごとの1日あたりの依頼数"
 			},
 			"actions": {
 				"workflow_created": "ワークフローを作成",
@@ -2279,7 +2282,49 @@
 			"loadErrorTitle": "Could not check your access",
 			"loadErrorDescription": "Your permissions could not be loaded. Try again."
 		},
-		"openSettingsMenu": "Open settings menu"
+		"openSettingsMenu": "Open settings menu",
+		"connectedApps": {
+			"accessReadOnly": "Read only",
+			"accessReadWrite": "Read and write",
+			"cardDescription": "Apps you approved to use TaskDesk on your behalf, such as Claude or Codex. They can never do more than your own role allows. Signing out does not disconnect them; revoke one here.",
+			"cardTitle": "Connected apps",
+			"columnAccess": "Access",
+			"columnActions": "Actions",
+			"columnApp": "App",
+			"columnCreated": "Connected",
+			"columnLastUsed": "Last used",
+			"empty": "No apps are connected.",
+			"loadError": "Unable to load connected apps",
+			"loading": "Loading connected apps...",
+			"neverUsed": "Never used",
+			"revoke": "Revoke",
+			"revokeAria": "Revoke {{name}}",
+			"revokeConfirmDescription": "{{name}} will stop working immediately. You can connect it again later.",
+			"revokeConfirmTitle": "Revoke this app?",
+			"revoking": "Revoking...",
+			"toastRevoked": "App revoked",
+			"toastRevokeError": "Failed to revoke the app"
+		},
+		"mcpConsent": {
+			"approve": "Approve",
+			"deny": "Deny",
+			"description": "After you approve, {{host}} receives access that is limited to what you choose here. It can never do more than your own role allows.",
+			"expired": "This request has expired or was already used. Start the connection again from the app.",
+			"failed": "The request could not be completed. Start the connection again from the app.",
+			"nothingToOffer": "Your role has no access that an app can use.",
+			"notYou": "Not you? Sign out",
+			"pageTitle": "Connect an app",
+			"readHeading": "Read access",
+			"readHelp": "The app can read what your role lets you read.",
+			"signedInAs": "Signed in as {{name}} ({{email}}).",
+			"signOut": "Sign out",
+			"stepUpFailed": "Could not confirm it is you",
+			"title": "Connect {{name}} to TaskDesk",
+			"unavailableTitle": "This connection request cannot be used",
+			"writeHelp": "Lets the app create and change items as you. Asks you to confirm it is you again.",
+			"writeLabel": "Also allow changes",
+			"wrongAccount": "This request belongs to another account. Sign out, then start the connection again from the app."
+		}
 	},
 	"navigation": {
 		"projectViews": {
@@ -4153,7 +4198,10 @@
 			"backlogMore": "Load more",
 			"backlogPagination": "Backlog pagination",
 			"reorder": "Reorder",
-			"viewLabel": "表示"
+			"viewLabel": "表示",
+			"newRequestOptions": "{{term_request_one}}を作成するその他の方法",
+			"fromRequestType": "{{term_request_one}}の種類から",
+			"somethingElse": "その他"
 		},
 		"approvals": {
 			"title": "Approvals",
@@ -4241,7 +4289,10 @@
 				"pending": "Withdrawing…"
 			},
 			"typeNotFoundTitle": "このフォームは利用できません。",
-			"typeNotFoundDescription": "リンクが古いか、アクセス権がない可能性があります。"
+			"typeNotFoundDescription": "リンクが古いか、アクセス権がない可能性があります。",
+			"projectLabel": "プロジェクト",
+			"projectPlaceholder": "プロジェクトを選択",
+			"dailyLimit": "本日の新規{{term_request_other}}の上限に達しました。明日もう一度お試しください。"
 		},
 		"orientation": {
 			"body": "Raise a new {{term_request_one}} from the {{term_request_one}} catalogue. You can follow its progress, reply to our team and see what is due under My {{term_request_other}}.",
@@ -4655,7 +4706,8 @@
 					"none": "No milestones yet.",
 					"planned": "Planned",
 					"reached": "Reached",
-					"title": "Milestones"
+					"title": "Milestones",
+					"timeline": "タイムライン"
 				},
 				"notFound": {
 					"description": "This project does not exist or is not shared with your organisation.",
@@ -4705,6 +4757,23 @@
 					"overview": "概要",
 					"requests": "リクエスト",
 					"work": "作業"
+				},
+				"work": {
+					"title": "作業",
+					"description": "このプロジェクトでチームが取り組んでいる内容です。",
+					"emptyTitle": "表示できる作業はまだありません",
+					"emptyDescription": "チームが共有した項目とご自身のリクエストがここに表示されます。",
+					"loadFailed": "作業を読み込めませんでした。もう一度お試しください。",
+					"showMore": "さらに表示",
+					"view": {
+						"label": "作業の表示",
+						"list": "リスト",
+						"board": "ボード"
+					},
+					"board": {
+						"due": "期限 {{date}}",
+						"empty": "ここには何もありません"
+					}
 				}
 			},
 			"empty": {
@@ -6596,6 +6665,10 @@
 				"help": "The most customer organisations one workspace can create. Lowering it blocks new ones and removes none.",
 				"invalid": "Enter a whole number from 1 to 1000.",
 				"label": "Organisations each workspace may create"
+			},
+			"portalSubmissionDailyCap": {
+				"label": "顧客ごとの1日あたりの依頼数",
+				"help": "1人の顧客が1日（UTC）に送信できる依頼の上限です。自由形式のチケットも数えます。"
 			}
 		},
 		"general": {
@@ -9854,24 +9927,89 @@
 		"forbiddenTitle": "Instance administrators only",
 		"loadErrorDescription": "Try again later. Internal request details are withheld from this view.",
 		"loadErrorTitle": "MCP usage could not be loaded",
-		"metricsLimitDescription": "API request attempts are recorded by the server. Tool counts, errors and durations are reported by clients and may be incomplete or inaccurate. They never control permissions, billing or automatic key disabling.",
+		"metricsLimitDescription": "クライアントが報告するツール数は不完全または不正確な場合があり、権限、課金、キーの自動無効化を制御することはありません。下の表は、リモート接続についてサーバー自身が観測した内容を示します。",
 		"metricsLimitTitle": "Two different sources",
 		"notAutoDisabled": "Not auto-disabled",
 		"notRecorded": "None recorded in this period",
 		"period": "Recorded request window: {{start}} – {{end}}",
 		"title": "MCP usage",
 		"toolColumns": {
-			"calls": "Reported calls",
-			"errorRate": "Reported error rate",
-			"errors": "Reported errors",
-			"lastReported": "Last report",
+			"calls": "Calls",
+			"errorRate": "Error rate",
+			"errors": "Errors",
+			"lastReported": "Last recorded",
 			"maxDuration": "Maximum duration (ms)",
 			"meanDuration": "Mean duration (ms)",
 			"tool": "Tool"
 		},
-		"toolsEmpty": "No tool reports in this period.",
-		"toolsTitle": "Client-reported tool statistics",
-		"unnamedKey": "Unnamed MCP key"
+		"toolsEmpty": "No client tool reports in this period.",
+		"toolsTitle": "Tool statistics",
+		"clientToolsTitle": "Reported by clients",
+		"unnamedKey": "Unnamed MCP key",
+		"serverToolsTitle": "Observed by the server (remote connections)",
+		"connectors": {
+			"caps": {
+				"absoluteSec": {
+					"help": "Whole number, at most {{max}}.",
+					"label": "Absolute lifetime (days)"
+				},
+				"accessTtlSec": {
+					"help": "Whole number, at most {{max}}.",
+					"label": "Access token lifetime (minutes)"
+				},
+				"refreshIdleSec": {
+					"help": "Whole number, at most {{max}}.",
+					"label": "Idle sign-out (days)"
+				}
+			},
+			"confirmDisable": {
+				"action": "Turn off and revoke",
+				"description": "Every connected app is signed out now and the endpoints stop answering. People must connect and approve again after you turn it back on.",
+				"title": "Turn off remote MCP?"
+			},
+			"confirmRevokeAll": {
+				"action": "Revoke all",
+				"description": "Every connected app loses access now. People can connect again and approve a new grant.",
+				"title": "Revoke all connected apps?"
+			},
+			"description": "Let staff connect AI clients by signing in. Each connected app acts with that person's own permissions only.",
+			"enabled": {
+				"help": "Off by default. Turning it off ends every connected app and the endpoints stop answering.",
+				"label": "Allow remote MCP sign-in"
+			},
+			"featureOffDescription": "Turn on the MCP feature first. Remote sign-in cannot be enabled while it is off.",
+			"featureOffTitle": "MCP is switched off",
+			"grants": {
+				"client": "App",
+				"connected": "Connected",
+				"empty": "No apps are connected.",
+				"expires": "Expires",
+				"lastUsed": "Last used",
+				"never": "Never",
+				"person": "Person",
+				"revokeAll": "Revoke all connected apps",
+				"title": "Connected apps",
+				"unknown": "Unknown person"
+			},
+			"limits": {
+				"description": "Lifetimes can be lowered, never raised above the defaults. Lowered values also apply to connected apps that already exist.",
+				"title": "Origins and lifetimes"
+			},
+			"loadErrorDescription": "Try again later.",
+			"loadErrorTitle": "Connector settings could not be loaded",
+			"origins": {
+				"help": "One https origin per line, for example https://claude.ai. Leave empty to allow none.",
+				"invalid": "Each line must be an https origin without a path, such as https://claude.ai.",
+				"label": "Allowed browser origins"
+			},
+			"rejected": "A value is not allowed. Check the origins and lifetimes.",
+			"revoked": "Connected apps revoked",
+			"revokeFailed": "Connected apps could not be revoked",
+			"save": "Save changes",
+			"saved": "Connector settings saved",
+			"saveFailed": "Connector settings could not be saved",
+			"title": "Remote MCP connectors"
+		}
 	},
 	"godModeOrganisations": {
 		"autoAccept": "Accepts requests automatically",
@@ -9989,7 +10127,8 @@
 		"purgeRequestFailed": "The hard-purge request could not be created. Reload and try again.",
 		"purgeConflict": "This organisation is not currently eligible for purge. Review its legal hold and dependencies, then reload.",
 		"unknownDate": "unknown",
-		"restoreOperationUnavailable": "The deletion record is unavailable. Reload the directory."
+		"restoreOperationUnavailable": "The deletion record is unavailable. Reload the directory.",
+		"createdByWorkspace": "Created by workspace: {{name}}"
 	},
 	"godModePlugins": {
 		"checkedAt": "Updated {{when}}",
@@ -10787,7 +10926,10 @@
 				"reached": "Reached",
 				"upcoming": "Upcoming"
 			},
-			"title": "Milestones"
+			"title": "Milestones",
+			"customerVisible": "顧客に表示",
+			"customerVisibleHint": "顧客はこのマイルストーンをポータルで確認でき、稼働開始日の算出にも含まれます。",
+			"hiddenFromCustomer": "顧客には非表示"
 		},
 		"notFound": "This {{term_project_one}} does not exist or is out of reach.",
 		"pageTitle": "{{name}} · Overview",
@@ -11058,5 +11200,48 @@
 			},
 			"resizeProperties": "Resize properties panel"
 		}
+	},
+	"customerOrganisations": {
+		"actions": {
+			"edit": "Edit",
+			"invite": "Invite customers",
+			"openProjects": "Open projects",
+			"suspend": "Suspend",
+			"unsuspend": "Reactivate"
+		},
+		"columns": {
+			"actions": "Actions",
+			"customers": "Customers",
+			"name": "Organisation",
+			"projects": "Projects",
+			"status": "Status"
+		},
+		"create": "New organisation",
+		"createDisabled": "An instance admin has turned off creating customer organisations from workspaces.",
+		"deleteNote": "An instance admin deletes customer organisations.",
+		"description": "Create and manage the customer organisations this workspace serves. An instance admin handles email domains, portal access, quotas, single sign-on and deletion.",
+		"emptyAskAdmin": "Ask an instance admin to create a customer organisation for this workspace.",
+		"emptyCreate": "Create a customer organisation, then link projects to it and invite its customers.",
+		"emptyTitle": "No customer organisations yet",
+		"errors": {
+			"adminManaged": "An instance admin manages this organisation.",
+			"capReached": "This workspace has reached its limit of customer organisations.",
+			"createDisabled": "Creating customer organisations from workspaces is turned off.",
+			"keyUnavailable": "That key is not available. Choose another.",
+			"rateLimited": "Too many organisations were created recently. Try again later.",
+			"statusFailed": "Could not change the organisation status. Reload and try again."
+		},
+		"loadErrorDescription": "The customer organisations could not be loaded. Try again.",
+		"loadErrorTitle": "Could not load the customer organisations",
+		"loading": "Loading customer organisations",
+		"managedByAdmin": "Managed by an instance admin",
+		"manageLink": "Manage customer organisations",
+		"ssoManaged": "Single sign-on is managed by an instance admin",
+		"status": {
+			"active": "Active",
+			"suspended": "Suspended"
+		},
+		"title": "Customer organisations",
+		"waitingForAdmin": "Waiting for an admin to enable the portal"
 	}
 }

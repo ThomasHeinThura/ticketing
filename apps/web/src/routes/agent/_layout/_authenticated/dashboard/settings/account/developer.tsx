@@ -12,15 +12,17 @@ import {
   CardPanel,
   CardTitle,
 } from "@taskdesk/ui";
-import { KeyRound, Plus } from "lucide-react";
+import { KeyRound, Plug, Plus } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import PageTitle from "@/components/page-title";
 import { ApiKeyCreatedModal } from "@/components/settings/api-key-created-modal";
 import { ApiKeyTable } from "@/components/settings/api-key-table";
+import { ConnectedAppsTable } from "@/components/settings/connected-apps-table";
 import { CreateApiKeyDialog } from "@/components/settings/create-api-key-dialog";
 import { ServiceKeysCard } from "@/components/settings/service-keys-card";
 import useGetApiKeys from "@/hooks/queries/use-get-api-keys";
+import useGetConnectedApps from "@/hooks/queries/use-get-connected-apps";
 import type { CreateApiKeyResponse } from "@/types/api-key";
 
 const SettingsHistory = lazy(() =>
@@ -38,6 +40,7 @@ export const Route = createFileRoute(
 function RouteComponent() {
   const { t } = useTranslation();
   const { data: apiKeys = [], isLoading, isError, refetch } = useGetApiKeys();
+  const connectedApps = useGetConnectedApps();
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [createdKey, setCreatedKey] = useState<{
     key: string;
@@ -123,6 +126,45 @@ function RouteComponent() {
                   }}
                 />
               </Suspense>
+            </CardPanel>
+          </Card>
+        </CardFrame>
+
+        <CardFrame>
+          <Card className="!rounded-none !border-t-0">
+            <CardHeader>
+              <CardTitle className="inline-flex items-center gap-2 text-base">
+                <Plug className="size-4" />
+                {t("settings:connectedApps.cardTitle")}
+              </CardTitle>
+              <CardDescription>
+                {t("settings:connectedApps.cardDescription")}
+              </CardDescription>
+            </CardHeader>
+          </Card>
+          <Card className="!rounded-none">
+            <CardPanel>
+              {connectedApps.isError ? (
+                <Alert variant="error" role="alert">
+                  <AlertTitle>
+                    {t("settings:connectedApps.loadError")}
+                  </AlertTitle>
+                  <AlertAction>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void connectedApps.refetch()}
+                    >
+                      {t("common:actions.retry")}
+                    </Button>
+                  </AlertAction>
+                </Alert>
+              ) : (
+                <ConnectedAppsTable
+                  apps={connectedApps.data ?? []}
+                  isLoading={connectedApps.isLoading}
+                />
+              )}
             </CardPanel>
           </Card>
         </CardFrame>

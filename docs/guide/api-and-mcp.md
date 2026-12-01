@@ -65,18 +65,18 @@ Two areas follow the same pattern as deletion. Approvals are requested with `POS
 
 ### Remote MCP
 
-The agent host can serve MCP itself at `https://<agent-host>/api/mcp`, so a client needs only that URL and a browser sign-in. No package and no key to paste. This ships as one set of changes: the remote endpoint, the consent screen, Connected apps in Developer settings, revocation on security events, and a God Mode page for connectors with a kill switch. It is off by default. An instance administrator turns it on in God Mode, MCP, after `feature.mcp`. While it is off, every remote endpoint answers 404.
+The agent host can serve MCP itself at `https://<agent-host>/api/mcp`, so a client needs only that URL and a browser sign-in, with no local package or pasted key. It is off by default. An instance administrator turns it on under "Remote MCP connectors" in God Mode, MCP usage, after turning on `feature.mcp`. While either switch is off, every remote endpoint answers 404.
 
 How it works:
 
-- The client finds the authorization server from the metadata under `/.well-known/` and uses a client an administrator registered in advance. There is no dynamic client registration.
-- You sign in on the usual agent sign-in page, with your password and second factor or with Entra. The consent screen at `/agent/oauth/consent` shows the client and offers only capabilities you already hold. It starts read-only. Write access is an opt-in that asks you to confirm your identity again.
-- A grant behaves like a personal key that you never see. It never exceeds your own access, and tools you cannot use are hidden. Deletes and approval decisions still wait for you in Pending actions.
-- Access tokens last 15 minutes. A refresh token expires after 7 days without use, and every grant ends after 30 days. An administrator can lower these caps but not raise them.
-- You see and revoke your grants under Account, Developer, Connected apps. Administrators see all grants in God Mode, MCP, and can revoke them all.
-- Closing the browser or signing out keeps your grants, so a closed tab does not break your client. Changing your password, resetting your second factor, signing out everywhere and deactivation revoke them.
+- The client finds the authorization server from metadata under `/.well-known/` and uses a client pre-registered by an administrator (`POST /api/instance/mcp/oauth-clients`, using a browser session; no dynamic client registration or God Mode form yet).
+- You sign in on the usual agent sign-in page, with your password and second factor or with Entra. The consent screen at `/agent/oauth/consent` shows the client and offers only workspace capabilities you already hold. It starts read-only; write access is an opt-in that asks for fresh step-up verification.
+- A grant behaves like a hidden personal key. It never exceeds your current access, and tools you lack permissions for are hidden. Deletes and approval decisions still wait for you in Pending actions.
+- Access tokens last 15 minutes. A refresh token expires after 7 days without use, and every grant ends after 30 days. An administrator can lower these caps in God Mode, MCP usage, but cannot raise them.
+- You can inspect and revoke your grants under Account, Developer, Connected apps. Administrators see active grants in God Mode, MCP usage, where they can also revoke all grants or switch off remote MCP.
+- Closing the browser or ordinary sign-out keeps your grants, so a closed tab does not break your client. Changing your password, resetting your second factor, signing out everywhere and deactivation revoke them.
 - TaskDesk does not ask Entra whether a person still works there. Offboarding relies on SCIM deactivation, and the 30 day cap bounds anything missed.
-- The import tools are not available remotely, because they read local files.
+- Remotely, the 6 local import-bundle tools (which read local files) and the 3 `instance:admin` tools (`bulk_create_work_items`, `create_import_link`, `get_import_link`, because OAuth grants hold workspace capabilities only) are unavailable.
 
 Client setup is in [Connect AI clients](mcp-clients.md#remote-setup). No client is listed as supported yet. Each one needs acceptance evidence on the test environment first.
 
@@ -97,7 +97,7 @@ This is the stdio setup. Claude Code starts the server as a local process and si
 
    Use `--scope user` so the key stays out of a committed `.mcp.json`.
 
-4. Check it. Run `claude mcp list`, then `/mcp` inside Claude Code and call the `whoami` tool. A 403 usually means `feature.mcp` is off or the key lacks the capability.
+4. Check it. Run `claude mcp list`, then `/mcp` inside Claude Code and call the `whoami` tool. A 404 usually means `feature.mcp` is off; a 403 means the key or your role lacks the capability.
 
 The `@taskdesk/mcp` package is not published to the npm registry yet, so `npx` fails with a 404. Run it from a checkout instead. The runtime image does not include it.
 

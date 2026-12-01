@@ -542,7 +542,13 @@ describe("the body allowlist", () => {
 describe("abuse guards", () => {
   it("switch off: create answers 403 workspace_organisation_create_disabled, edit and suspend of an existing row still work", async () => {
     const { id, profileEtag } = await w.created(w.manager);
+    const read = async () =>
+      (await (await w.call(w.manager, `${w.base()}/manage`)).json()) as {
+        createEnabled: boolean;
+      };
+    expect((await read()).createEnabled).toBe(true);
     await setSettings({ mayCreate: false, cap: 25 });
+    expect((await read()).createEnabled).toBe(false);
     const create = await w.create(w.manager, orgBody({ key: "second" }));
     expect(create.status).toBe(403);
     expect(await create.text()).toBe("workspace_organisation_create_disabled");

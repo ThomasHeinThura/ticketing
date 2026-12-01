@@ -2,6 +2,7 @@ import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { OrganisationProfile } from "@/fetchers/god-mode/organisation-lifecycle";
+import { HttpError } from "@/lib/http-error";
 import { renderWithQuery } from "@/test/identity-test-harness";
 import { OrganisationProfileEditor } from "./organisation-profile-editor";
 
@@ -38,6 +39,15 @@ const mocks = vi.hoisted(() => ({
   delete: vi.fn(),
   openPendingAction: vi.fn(),
   toastSuccess: vi.fn(),
+}));
+
+const ws = vi.hoisted(() => ({ create: vi.fn(), patch: vi.fn() }));
+vi.mock("@/fetchers/customer-organisation", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("@/fetchers/customer-organisation")
+  >()),
+  createWorkspaceOrganisation: (...args: unknown[]) => ws.create(...args),
+  patchWorkspaceOrganisation: (...args: unknown[]) => ws.patch(...args),
 }));
 
 vi.mock(
@@ -416,5 +426,138 @@ describe("organisation profile heading order", () => {
     expect(
       screen.getByRole("heading", { level: 3, name: "quotaTitle" }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("workspace mode", () => {
+  const adminOnly = [
+    "organisation-profile-domains",
+    "organisation-profile-portal-access",
+    "organisation-quota-maxProjects",
+    "organisation-initial-contact-email",
+  ];
+  const adminOnlyText = [
+    "quotaTitle",
+    "projectDefaultsTitle",
+    "initialCatalogueTitle",
+    "initialContactTitle",
+    "suspendOrganisation",
+    "deleteTitle",
+  ];
+  const workspaceProfile = {
+    id: "organisation-1",
+    name: "Customer One",
+    key: "customer-one",
+    active: true,
+    portalAccess: false,
+    defaultCustomerVisibility: "organisation" as const,
+    profileEtag: '"profile-v1"',
+  };
+  const renderWorkspace = (organisation: typeof workspaceProfile | null) =>
+    renderWithQuery(
+      <OrganisationProfileEditor
+        mode="workspace"
+        workspaceId="workspace-1"
+        organisation={organisation}
+        onSaved={vi.fn()}
+        onReload={vi.fn()}
+      />,
+    );
+
+  it("renders name, key and default visibility and none of domains, portal, quota, catalogue, contact", () => {
+    renderWorkspace(null);
+    expect(screen.getByLabelText("nameLabel")).toBeInTheDocument();
+    expect(screen.getByLabelText("keyLabel")).toBeInTheDocument();
+    expect(screen.getByLabelText("visibilityLabel")).toBeInTheDocument();
+    for (const id of adminOnly) expect(document.getElementById(id)).toBeNull();
+    for (const text of adminOnlyText)
+      expect(screen.queryByText(text)).toBeNull();
+    expect(screen.queryByText("team:invitations.noEmailNotice")).toBeNull();
+  });
+
+  it("hides suspend and delete on an existing organisation (the page owns suspend)", () => {
+    renderWorkspace(workspaceProfile);
+    expect(screen.queryByText("suspendOrganisation")).toBeNull();
+    expect(screen.queryByText("deleteTitle")).toBeNull();
+  });
+
+  it("creates with only name, key and defaultCustomerVisibility", async () => {
+    ws.create.mockResolvedValue(workspaceProfile);
+    renderWorkspace(null);
+    fireEvent.change(screen.getByLabelText("nameLabel"), {
+      target: { value: "Customer One" },
+    });
+    fireEvent.change(screen.getByLabelText("keyLabel"), {
+      target: { value: "customer-one" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "createOrganisation" }));
+    await waitFor(() =>
+      expect(ws.create).toHaveBeenCalledWith("workspace-1", {
+        name: "Customer One",
+        key: "customer-one",
+        defaultCustomerVisibility: "organisation",
+      }),
+    );
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+
+  it("submits only the changed field and the expected ETag on edit", async () => {
+    ws.patch.mockResolvedValue({ ...workspaceProfile, name: "Renamed" });
+    renderWorkspace(workspaceProfile);
+    fireEvent.change(screen.getByLabelText("nameLabel"), {
+      target: { value: "Renamed" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "profileSave" }));
+    await waitFor(() =>
+      expect(ws.patch).toHaveBeenCalledWith("workspace-1", "organisation-1", {
+        name: "Renamed",
+        expectedProfileEtag: '"profile-v1"',
+      }),
+    );
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [403, "workspace_organisation_create_disabled", "createDisabled"],
+    [403, "organisation_cap_reached", "capReached"],
+    [409, "key_unavailable", "keyUnavailable"],
+    [429, "organisation_create_rate_limited", "rateLimited"],
+  ])("explains a %s %s refusal", async (status, reason, key) => {
+    ws.create.mockRejectedValue(new HttpError(status, reason));
+    renderWorkspace(null);
+    fireEvent.change(screen.getByLabelText("nameLabel"), {
+      target: { value: "Customer One" },
+    });
+    fireEvent.change(screen.getByLabelText("keyLabel"), {
+      target: { value: "customer-one" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "createOrganisation" }));
+    expect(
+      await screen.findByText(`customerOrganisations:errors.${key}`),
+    ).toBeInTheDocument();
+    // A taken key is not a stale profile: no reload prompt.
+    expect(screen.queryByText("profileReload")).toBeNull();
+  });
+});
+
+describe("admin mode (default)", () => {
+  it("still renders the full admin editor", () => {
+    renderWithQuery(
+      <OrganisationProfileEditor
+        organisation={null}
+        projectDefaultOptions={[]}
+        requestTypeOptions={[]}
+        onSaved={vi.fn()}
+        onReload={vi.fn()}
+      />,
+    );
+    expect(
+      document.getElementById("organisation-profile-domains"),
+    ).not.toBeNull();
+    expect(
+      document.getElementById("organisation-profile-portal-access"),
+    ).not.toBeNull();
+    expect(screen.getByText("quotaTitle")).toBeInTheDocument();
+    expect(screen.getByText("initialContactTitle")).toBeInTheDocument();
   });
 });

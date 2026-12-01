@@ -567,6 +567,13 @@
 		"screenshot": "customer-invitations.png"
 	},
 	{
+		"name": "customer-organisations",
+		"inventoryRoute": "/dashboard/settings/workspace/customer-organisations",
+		"applicationRoute": "/dashboard/settings/workspace/customer-organisations",
+		"test": "customer organisations screen @visual",
+		"screenshot": "customer-organisations.png"
+	},
+	{
 		"name": "teams",
 		"inventoryRoute": "/dashboard/settings/workspace/teams",
 		"applicationRoute": "/dashboard/settings/workspace/teams",
@@ -863,5 +870,12 @@
 		"origin": "portal",
 		"test": "portal reset-password screen @visual",
 		"screenshot": "portal-reset-password.png"
+	},
+	{
+		"name": "mcp-oauth-consent",
+		"inventoryRoute": "/agent/oauth/consent?request={id}",
+		"applicationRoute": "/agent/oauth/consent",
+		"test": "mcp oauth consent screen @visual",
+		"screenshot": "mcp-oauth-consent.png"
 	}
 ]

@@ -42,6 +42,7 @@ const columns = {
   anonymousRateLimitMax: T.anonymousRateLimitMax,
   mcpWriteCeilingPerMinute: T.mcpWriteCeilingPerMinute,
   apiKeyBurstThreshold: T.apiKeyBurstThreshold,
+  portalSubmissionDailyCap: T.portalSubmissionDailyCap,
   timezone: T.timezone,
   workspaceManagersMayCreateOrganisations:
     T.workspaceManagersMayCreateOrganisations,

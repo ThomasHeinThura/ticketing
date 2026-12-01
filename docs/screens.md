@@ -14,6 +14,7 @@ Maintained route inventory for automated coverage. 🟡 means built or in progre
 | Inbox | `/agent/inbox` | route | P1 | 🟡 |
 | My work | `/agent/my-work` | route | P1 | 🟡 |
 | Global search results | `/agent/search` | route | P1 | 🟡 |
+| Connect an app (remote MCP consent) | `/agent/oauth/consent?request={id}` | route | P6 | 🟡 |
 | Not found (agent origin) | `*` | route | P0 | ⬜ |
 | Project overview (summary, status, contract and hour bank, service levels, milestones) | `/agent/projects/{key}` | route | P1 | 🟡 |
 | Work — board | `/agent/projects/{key}/work?layout=board` | route | P1 | 🟡 |
@@ -64,6 +65,7 @@ Maintained route inventory for automated coverage. 🟡 means built or in progre
 | Workspace — terminology | `/agent/settings/terminology` | route | P4 | ⬜ |
 | Workspace — members | `/dashboard/settings/workspace/members` | route | P1 | 🟡 |
 | Workspace — customer invitations | `/dashboard/settings/workspace/customer-invitations` | route | P5 | 🟡 |
+| Workspace — customer organisations | `/dashboard/settings/workspace/customer-organisations` | route | P5 | 🟡 |
 | Workspace — teams | `/dashboard/settings/workspace/teams` | route | P4 | 🟡 |
 | Team detail | `/dashboard/settings/workspace/teams/{id}` | route | P4 | 🟡 |
 | **Workspace — roles** | `/dashboard/settings/workspace/roles` | route | P4 | 🟡 |
@@ -151,7 +153,7 @@ Maintained route inventory for automated coverage. 🟡 means built or in progre
 
 | Summary | Count |
 | --- | --- |
-| **Total** | **159** (143 routes + 16 overlays, dialogs and sections) |
+| **Total** | **161** (145 routes + 16 overlays, dialogs and sections) |
 
 ## Overlays, dialogs and embedded sections
 
