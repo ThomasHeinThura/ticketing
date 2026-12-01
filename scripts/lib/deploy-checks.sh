@@ -106,3 +106,30 @@ resolve_image_digest() {
     || { printf 'unexpected hash output for %s\n' "$ref" >&2; return 1; }
   printf 'sha256:%s\n' "$hex"
 }
+
+# report_destructive_sql
+#
+# Reads migration SQL on stdin, each file introduced by a "### <tag>" line, and
+# prints "  <tag>: <statement>" for every DROP TABLE/COLUMN/SCHEMA, ALTER COLUMN
+# ... TYPE, TRUNCATE and DELETE without WHERE. Best effort. Always returns 0.
+# shortcut: plain-text scan; it misses a DELETE whose only WHERE is in a subquery and a quoted
+# column name containing a space. Statements split on ";", so a ";" inside a string or function body can
+# split one statement into two; it only ever over-reports, which is the safe side.
+report_destructive_sql() {
+  awk '
+    function flush(   n, i, st, l) {
+      n = split(buf, parts, ";")
+      for (i = 1; i <= n; i++) {
+        st = parts[i]; gsub(/[ \t\r\n]+/, " ", st); sub(/^ /, "", st)
+        l = tolower(st) " "
+        if (l ~ /(^|[ (])drop (table|column|schema) / || l ~ / alter column [^ ]+ (set data )?type / || l ~ /(^|[ (])truncate / || (l ~ /(^|[ (])delete from / && l !~ / where /))
+          printf "  %s: %s\n", tag, substr(st, 1, 110)
+      }
+      buf = ""
+    }
+    /^### / { flush(); tag = substr($0, 5); next }
+    /^[ \t]*--/ { next }
+    { buf = buf " " $0 }
+    END { flush() }
+  '
+}
