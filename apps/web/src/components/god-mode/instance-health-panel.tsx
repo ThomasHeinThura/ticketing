@@ -22,6 +22,7 @@ import {
   type HealthState,
 } from "@/fetchers/god-mode/instance-health";
 import { formatDateTime } from "@/lib/format";
+import type { Translate } from "@/lib/i18n/translate";
 import { LegalHoldsPanel } from "./legal-holds-panel";
 import { RotateSecretsDialog } from "./rotate-secrets-dialog";
 
@@ -35,10 +36,7 @@ const BADGE: Record<
   unknown: "secondary",
 };
 
-function detailLine(
-  t: (key: string, options?: Record<string, unknown>) => string,
-  check: HealthCheck,
-) {
+function detailLine(t: Translate, check: HealthCheck) {
   const entries = Object.entries(check.detail).filter(
     ([, value]) => value !== null,
   );
