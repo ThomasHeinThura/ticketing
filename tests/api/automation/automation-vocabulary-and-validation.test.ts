@@ -230,6 +230,24 @@ describe("rule validation", () => {
     ).toBe(false);
   });
 
+  it("accepts broad day fields that reach day 29-31 in a restricted month", () => {
+    for (const scheduleCron of [
+      "0 9 * 1-11 *",
+      "0 0 * 11 *",
+      "0 0 1,15,30 1-6 *",
+      "0 0 30 3,6,9,12 *",
+      "0 0 30 1-11 *",
+      "0 0 31 */2 *",
+      "0 0 29 2 *",
+    ])
+      expect(
+        validateRuleDefinition(
+          { ...ok, trigger: "schedule", scheduleCron },
+          { scheduleAvailable: true },
+        ).ok,
+      ).toBe(true);
+  });
+
   it("checks operators and values per field", () => {
     for (const bad of [
       { field: "priority", op: "gt", value: "critical" },

@@ -32,6 +32,7 @@ import {
 } from "@/fetchers/god-mode/imports";
 import { formatDateTime } from "@/lib/format";
 import { HttpError } from "@/lib/http-error";
+import type { Translate } from "@/lib/i18n/translate";
 import { ImportWizard } from "./wizard/import-wizard";
 import { useEngineRun } from "./wizard/use-engine-run";
 import { pluginLabelKey, type WizardStep } from "./wizard/wizard-model";
@@ -391,7 +392,7 @@ function CountGrid({
   t,
 }: {
   values: Record<string, number>;
-  t: (key: string, options?: Record<string, unknown>) => string;
+  t: Translate;
 }) {
   if (Object.keys(values).length === 0)
     return <p className="text-muted-foreground text-sm">{t("noStatistics")}</p>;
@@ -414,7 +415,7 @@ function CountList({
   t,
 }: {
   values: Record<string, number>;
-  t: (key: string, options?: Record<string, unknown>) => string;
+  t: Translate;
 }) {
   const entries = Object.entries(values);
   if (entries.length === 0) return "—";

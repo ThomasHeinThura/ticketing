@@ -3,6 +3,7 @@ import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import useMarkNotificationAsRead from "@/hooks/mutations/notification/use-mark-notification-as-read";
 import { getStatusLabel } from "@/lib/i18n/domain";
+import type { Translate } from "@/lib/i18n/translate";
 import { routes } from "@/lib/routes";
 import { toast } from "@/lib/toast";
 import type { Notification } from "@/types/notification";
@@ -17,10 +18,7 @@ function getEventDataRecord(
   return eventData as Record<string, unknown>;
 }
 
-function getReminderLeadTime(
-  eventData: Record<string, unknown>,
-  t: (key: string, options?: Record<string, unknown>) => string,
-) {
+function getReminderLeadTime(eventData: Record<string, unknown>, t: Translate) {
   const minutes = Number(eventData.leadTimeMinutes ?? 1440);
   if (minutes % 1440 === 0) {
     return t("notifications:reminderLeadTime.days", {
@@ -35,10 +33,7 @@ function getReminderLeadTime(
   return t("notifications:reminderLeadTime.minutes", { count: minutes });
 }
 
-export function getNotificationTitle(
-  notification: Notification,
-  t: (key: string, options?: Record<string, unknown>) => string,
-) {
+export function getNotificationTitle(notification: Notification, t: Translate) {
   const eventData = getEventDataRecord(notification.eventData);
   if (eventData) {
     switch (notification.type) {
@@ -103,7 +98,7 @@ export function getNotificationTitle(
 
 export function getNotificationContent(
   notification: Notification,
-  t: (key: string, options?: Record<string, unknown>) => string,
+  t: Translate,
 ) {
   const eventData = getEventDataRecord(notification.eventData);
   if (eventData) {
