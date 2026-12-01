@@ -22,6 +22,7 @@ import { useTranslation } from "react-i18next";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/avatar";
 import ProjectNotFound from "@/components/project/project-not-found";
 import SettingsSidebar from "@/components/SettingsSidebar";
+import { SETTINGS_CONTENT_ID } from "@/components/settings/settings-content-id";
 import useGetProjects from "@/hooks/queries/project/use-get-projects";
 import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
 import { cn } from "@/lib/cn";
@@ -236,6 +237,7 @@ function RouteComponent() {
 
       {/* Keyboard-reachable scroll region (axe scrollable-region-focusable). */}
       <section
+        id={SETTINGS_CONTENT_ID}
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a scroll region must be focusable to scroll by keyboard
         tabIndex={0}
         aria-label={t("navigation:page.settingsTitle")}

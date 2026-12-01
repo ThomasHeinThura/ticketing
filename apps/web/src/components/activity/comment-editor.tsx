@@ -1877,10 +1877,9 @@ export default function CommentEditor({
     <section
       ref={editorShellRef}
       aria-label={
-        ariaLabel ??
-        (readOnly
-          ? t("activity:comment.editor.ariaCommentContent")
-          : t("activity:comment.editor.ariaCommentEditor"))
+        readOnly
+          ? undefined
+          : (ariaLabel ?? t("activity:comment.editor.ariaCommentEditor"))
       }
       className={cn(
         "taskdesk-comment-editor-shell",

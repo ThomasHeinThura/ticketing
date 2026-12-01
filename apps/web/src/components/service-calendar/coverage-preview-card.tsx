@@ -50,7 +50,9 @@ export function CoveragePreviewCard({
     <>
       <Card>
         <CardHeader>
-          <CardTitle>{t("preview.title")}</CardTitle>
+          <CardTitle render={(props) => <h2 {...props} />}>
+            {t("preview.title")}
+          </CardTitle>
           <CardDescription>{t("preview.description")}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">

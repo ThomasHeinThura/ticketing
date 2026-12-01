@@ -97,6 +97,7 @@ describe("project settings layout", () => {
   it("makes the scrolling settings content a focusable, named region", () => {
     renderLayout();
     const region = screen.getByRole("region", { name: "Settings" });
+    expect(region).toHaveAttribute("id", "settings-content");
     expect(region).toHaveAttribute("tabindex", "0");
     expect(region).toHaveClass("overflow-y-auto");
     expect(region).toContainElement(screen.getByTestId("settings-outlet"));

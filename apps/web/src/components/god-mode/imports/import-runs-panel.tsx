@@ -247,7 +247,9 @@ export function ImportRunsPanel({
                 <TableHead>{t("stats")}</TableHead>
                 <TableHead>{t("lastCommittedChunk")}</TableHead>
                 <TableHead>{t("updatedAt")}</TableHead>
-                <TableHead />
+                <TableHead>
+                  <span className="sr-only">{t("details")}</span>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>

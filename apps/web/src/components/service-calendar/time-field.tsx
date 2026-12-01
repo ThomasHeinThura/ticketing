@@ -46,6 +46,11 @@ export function TimeField({
   const [minute, setMinute] = useState("00");
   const active =
     open && !disabled && snapshot.id === id && snapshot.value === value;
+  const trimmedPlaceholder = placeholder?.trim();
+  const displayText =
+    value === null ? trimmedPlaceholder || label : formatClockTime(value);
+  const triggerLabel =
+    displayText === label ? label : `${label}: ${displayText}`;
   useEffect(() => {
     if (disabled || snapshot.id !== id || snapshot.value !== value)
       setOpen(false);
@@ -67,13 +72,13 @@ export function TimeField({
           id={id}
           type="button"
           variant="outline"
-          aria-label={label}
+          aria-label={triggerLabel}
           aria-invalid={value === null || undefined}
           disabled={disabled}
           className="w-full min-w-0 justify-start gap-2 font-normal tabular-nums"
         >
           <Clock aria-hidden="true" className="size-4 text-muted-foreground" />
-          {value === null ? (placeholder ?? label) : formatClockTime(value)}
+          {displayText}
         </Button>
       </PopoverTrigger>
       <PopoverContent align="start" aria-label={label} className="w-64 p-0">

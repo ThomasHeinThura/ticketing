@@ -20,7 +20,10 @@ const calendarId = "calendar-e2e-1";
 const loadingCalendarId = "calendar-e2e-loading";
 
 async function chooseWindowTime(page: Page, label: string, value: string) {
-  const trigger = page.getByRole("button", { name: label, exact: true });
+  const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const trigger = page.getByRole("button", {
+    name: new RegExp(`^${escaped}(?::|$)`),
+  });
   await trigger.click();
   const picker = page.getByRole("dialog", { name: label, exact: true });
   const [hour, minute] = value.split(":");
@@ -792,8 +795,7 @@ test("calendar creation supports keyboard input and read-only access", async ({
 
   // G10: edit weekly cover through the library picker using keyboard input.
   const keyboardStartTime = page.getByRole("button", {
-    name: "Monday window 1 start",
-    exact: true,
+    name: /^Monday window 1 start:/,
   });
   await keyboardStartTime.focus();
   await page.keyboard.press("Enter");
@@ -878,7 +880,7 @@ test("calendar creation supports keyboard input and read-only access", async ({
   await expect(monday.getByText("Ends: 17:00", { exact: true })).toBeVisible();
   await expect(page.getByLabel("Name", { exact: true })).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: "Monday window 1 start", exact: true }),
+    page.getByRole("button", { name: /^Monday window 1 start(?::|$)/ }),
   ).toHaveCount(0);
   await expect(
     page.getByRole("combobox", { name: "IANA timezone", exact: true }),

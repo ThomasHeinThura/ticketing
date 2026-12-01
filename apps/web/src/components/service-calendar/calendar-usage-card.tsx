@@ -82,7 +82,9 @@ export function CalendarUsageCard({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t("usage.title")}</CardTitle>
+        <CardTitle render={(props) => <h2 {...props} />}>
+          {t("usage.title")}
+        </CardTitle>
         <CardDescription>{t("usage.description")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">

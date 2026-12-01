@@ -795,6 +795,7 @@ export default function WorkItemCommentComposer({
         }
         editor={
           <CommentEditor
+            ariaLabel={t("activity:comment.editor.ariaCommentEditor")}
             value={draftText}
             documentValue={draftDocument}
             onContentChange={(snapshot) => {

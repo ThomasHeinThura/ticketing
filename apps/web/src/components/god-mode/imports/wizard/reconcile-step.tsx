@@ -172,7 +172,9 @@ export function ReconcileStep({
                     <TableHead className="text-right">
                       {t("wizard.reconcile.target")}
                     </TableHead>
-                    <TableHead />
+                    <TableHead>
+                      <span className="sr-only">{t("state")}</span>
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
