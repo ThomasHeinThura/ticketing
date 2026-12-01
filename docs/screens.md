@@ -153,7 +153,7 @@ Maintained route inventory for automated coverage. 🟡 means built or in progre
 
 | Summary | Count |
 | --- | --- |
-| **Total** | **160** (144 routes + 16 overlays, dialogs and sections) |
+| **Total** | **161** (145 routes + 16 overlays, dialogs and sections) |
 
 ## Overlays, dialogs and embedded sections
 
