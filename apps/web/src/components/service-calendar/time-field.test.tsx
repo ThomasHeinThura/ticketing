@@ -49,7 +49,11 @@ describe("calendar-local time field", () => {
           onChange={onChange}
         />,
       );
-      const trigger = screen.getByRole("button", { name: "Starts" });
+      const expectedTime = value === 540 ? "09:00" : "23:59";
+      const trigger = screen.getByRole("button", {
+        name: `Starts: ${expectedTime}`,
+      });
+      expect(trigger).toHaveTextContent(expectedTime);
       trigger.focus();
       fireEvent.click(trigger);
       await waitFor(() =>
@@ -69,7 +73,7 @@ describe("calendar-local time field", () => {
     const { rerender } = render(
       <TimeField id="start" label="Starts" value={540} onChange={onChange} />,
     );
-    const trigger = screen.getByRole("button", { name: "Starts" });
+    const trigger = screen.getByRole("button", { name: "Starts: 09:00" });
     trigger.focus();
     fireEvent.click(trigger);
     await waitFor(() =>
@@ -103,5 +107,19 @@ describe("calendar-local time field", () => {
     );
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("falls back to label when value is null and placeholder is blank", () => {
+    render(
+      <TimeField
+        id="start"
+        label="Starts"
+        value={null}
+        placeholder="   "
+        onChange={vi.fn()}
+      />,
+    );
+    const trigger = screen.getByRole("button", { name: "Starts" });
+    expect(trigger).toHaveTextContent("Starts");
   });
 });

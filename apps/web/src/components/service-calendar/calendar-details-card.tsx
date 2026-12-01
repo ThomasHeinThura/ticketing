@@ -49,7 +49,12 @@ export function CalendarDetailsCard({
     return (
       <Card>
         <CardHeader>
-          <CardTitle>{t("details.title")}</CardTitle>
+          <CardTitle
+            render={(props) => <h2 {...props} />}
+            className="tracking-normal"
+          >
+            {t("details.title")}
+          </CardTitle>
           <CardDescription>{t("details.description")}</CardDescription>
         </CardHeader>
         <CardContent>
@@ -74,7 +79,12 @@ export function CalendarDetailsCard({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t("details.title")}</CardTitle>
+        <CardTitle
+          render={(props) => <h2 {...props} />}
+          className="tracking-normal"
+        >
+          {t("details.title")}
+        </CardTitle>
         <CardDescription>{t("details.description")}</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4 sm:grid-cols-2">

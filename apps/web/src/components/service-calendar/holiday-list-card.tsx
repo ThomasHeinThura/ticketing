@@ -43,7 +43,12 @@ export function HolidayListCard({
     <Card>
       <CardHeader className="flex-row items-start justify-between gap-3">
         <div className="space-y-1">
-          <CardTitle>{t("holidays.title")}</CardTitle>
+          <CardTitle
+            render={(props) => <h2 {...props} />}
+            className="tracking-normal"
+          >
+            {t("holidays.title")}
+          </CardTitle>
           <CardDescription>{t("holidays.description")}</CardDescription>
           <p className="text-xs text-muted-foreground">
             {t("holidays.pastWarning")}

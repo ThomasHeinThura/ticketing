@@ -112,10 +112,7 @@ export function PortalNotificationInbox({
 
   return (
     <PageContainer scroll={false} gutter="responsive" width="4xl">
-      <section
-        aria-labelledby="portal-notifications-title"
-        className="flex min-w-0 flex-col gap-4"
-      >
+      <section className="flex min-w-0 flex-col gap-4">
         <PortalPageTitle title={t("notifications.title")} />
         <header className="flex min-w-0 flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">

@@ -433,7 +433,11 @@ function MembersTable({ workspaceId, invitations, users }: Props) {
                 defaultValue: "Joined",
               })}
             </TableHead>
-            <TableHead className="w-px pe-6" />
+            <TableHead className="w-px pe-6">
+              <span className="sr-only">
+                {t("team:membersTable.columns.actions")}
+              </span>
+            </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>

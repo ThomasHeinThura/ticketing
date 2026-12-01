@@ -282,7 +282,11 @@ function ProjectMembersSettings({ projectId }: Props) {
               <TableHead className="text-foreground font-medium">
                 {t("settings:projectMembers.columns.source")}
               </TableHead>
-              <TableHead className="w-px pe-6" />
+              <TableHead className="w-px pe-6">
+                <span className="sr-only">
+                  {t("settings:apiKey.table.columnActions")}
+                </span>
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

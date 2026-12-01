@@ -59,7 +59,9 @@ vi.mock("@tanstack/react-query", () => ({
 import { QuietHoursForm, QuietHoursPreference } from "./quiet-hours-preference";
 
 async function chooseTime(label: "From" | "Until", value: string) {
-  fireEvent.click(screen.getByRole("button", { name: label }));
+  fireEvent.click(
+    screen.getByRole("button", { name: new RegExp(`^${label}(?:: .+)?$`) }),
+  );
   await waitFor(() =>
     expect(screen.getByRole("combobox", { name: "Hour" })).toHaveFocus(),
   );
@@ -93,7 +95,9 @@ async function chooseTime(label: "From" | "Until", value: string) {
   await waitFor(() =>
     expect(screen.queryByRole("dialog", { name: label })).toBeNull(),
   );
-  expect(screen.getByRole("button", { name: label })).toHaveTextContent(value);
+  expect(
+    screen.getByRole("button", { name: `${label}: ${value}` }),
+  ).toHaveTextContent(value);
 }
 
 afterEach(cleanup);
@@ -200,7 +204,7 @@ describe("quiet hours preference", () => {
   it("shows an invalid stored time until the person explicitly replaces it", async () => {
     mocks.quietHours = { start: "25:00", end: "07:00", timezone: "UTC" };
     render(<QuietHoursPreference />);
-    const start = screen.getByRole("button", { name: "From" });
+    const start = screen.getByRole("button", { name: "From: 25:00" });
     expect(start).toHaveTextContent("25:00");
     expect(start).toHaveAttribute("aria-invalid", "true");
     expect(
@@ -223,7 +227,11 @@ describe("quiet hours preference", () => {
     mocks.quietHours = { start: "22:00", end: "07:00", timezone: "UTC" };
     mocks.pending = true;
     render(<QuietHoursPreference />);
-    for (const label of ["From", "Until", "Turn off quiet hours"]) {
+    for (const label of [
+      "From: 22:00",
+      "Until: 07:00",
+      "Turn off quiet hours",
+    ]) {
       expect(screen.getByRole("button", { name: label })).toBeDisabled();
     }
     expect(screen.getByRole("combobox", { name: "Time zone" })).toBeDisabled();

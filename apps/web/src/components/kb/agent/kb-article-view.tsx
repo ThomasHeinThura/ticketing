@@ -309,21 +309,29 @@ export function KbArticleView({
     (detail.isLoading || (placeholderVisible && detail.data))
   )
     return (
-      <LoadingStatus
-        visible={placeholderVisible}
-        label={t("common:empty.loading")}
-      >
-        <Skeleton
-          className="m-6 h-40"
-          style={{ visibility: placeholderVisible ? "visible" : "hidden" }}
-        />
-      </LoadingStatus>
+      <>
+        <h1 className="sr-only">{t("kb:article.tabs.article")}</h1>
+        <LoadingStatus
+          visible={placeholderVisible}
+          label={t("common:empty.loading")}
+        >
+          <Skeleton
+            className="m-6 h-40"
+            style={{ visibility: placeholderVisible ? "visible" : "hidden" }}
+          />
+        </LoadingStatus>
+      </>
     );
   if (detail.isError || !detail.data) {
     const missing =
       detail.error instanceof HttpError && detail.error.status === 404;
     return (
       <div className="p-6">
+        <h1 className="sr-only">
+          {missing
+            ? t("kb:article.notFoundTitle")
+            : t("kb:article.loadErrorTitle")}
+        </h1>
         <Alert variant="error">
           <AlertTitle>
             {missing
@@ -355,7 +363,7 @@ export function KbArticleView({
     <>
       <PageTitle title={article.title} />
       <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-6">
-        <Breadcrumb label={t("kb:article.breadcrumb")}>
+        <Breadcrumb label={t("kb:list.title")}>
           <BreadcrumbList>
             <BreadcrumbItem>
               <BreadcrumbLink render={<Link to={routes.kb.path} />}>

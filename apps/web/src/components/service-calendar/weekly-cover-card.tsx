@@ -54,7 +54,12 @@ export function WeeklyCoverCard({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t("weekly.title")}</CardTitle>
+        <CardTitle
+          render={(props) => <h2 {...props} />}
+          className="tracking-normal"
+        >
+          {t("weekly.title")}
+        </CardTitle>
         <CardDescription>{t("weekly.description")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">

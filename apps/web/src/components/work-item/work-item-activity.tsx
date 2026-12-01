@@ -763,6 +763,7 @@ function WorkItemActivity({
                       </p>
                     ) : isEditing ? (
                       <CommentEditor
+                        ariaLabel={t("activity:comment.edit")}
                         value={editText}
                         documentValue={editDocument}
                         onContentChange={setEditDraft}
