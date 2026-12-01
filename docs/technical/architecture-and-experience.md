@@ -2343,8 +2343,9 @@ reference R0 is the fast-class reference.
   and style changes), laid out again, and removed. It runs in a fresh context of the benchmark
   browser, in each CPU-throttle state (4× for throttled metrics, none for unthrottled ones).
   One batch is two discarded warm-up runs plus five measured runs; the batch statistic is the
-  median and its spread is (max − min) / median. A job takes three batches per state at job
-  start; the job median is the median of the three batch medians. That one factor is used for
+  median and its spread is (max − min) / median. A job takes three batches per state once, in Playwright global setup
+  (`apps/web/e2e/performance.global-setup.ts`), which writes the verdict to the fixed path `apps/web/node_modules/.cache/g11/job-calibration.json` (deleted before it calibrates, then rewritten; outside the Playwright output dir); every worker only reads and re-validates it
+  (`scripts/ci/lib/performance-calibration-file.mjs`) and fails closed if it is missing or malformed, so a worker restart never draws again; the job median is the median of the three batch medians. That one factor is used for
   every metric and every sample set of the job, retry sets included; it is never recalibrated
   per set, so per-set noise cannot change it. Each batch's spread is checked. Its source is `CALIBRATION_SOURCE` in
   `scripts/ci/lib/performance-calibration.mjs`, pinned by a SHA-256 that the bench checks before
