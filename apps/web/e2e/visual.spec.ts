@@ -487,6 +487,7 @@ const visualOwnerCapabilities = {
   archiveProjects: true,
   manageRoles: true,
   manageWebhooks: true,
+  manageOrganisations: true,
   manageApiKeys: true,
   manageCustomFields: true,
   manageLabels: true,
@@ -3524,6 +3525,55 @@ const vRepTimeActivities = {
   ],
 };
 
+// Workspace settings > Customer organisations: the management read, one row per state.
+const vOrgManage = {
+  createEnabled: true,
+  organisations: [
+    {
+      id: "visual-org-acme",
+      name: "Acme Logistics",
+      key: "acme",
+      status: "active",
+      defaultCustomerVisibility: "organisation",
+      profileEtag: '"acme-1"',
+      portalAccess: false,
+      createdByWorkspace: true,
+      editable: true,
+      identityManaged: false,
+      projectCount: 2,
+      customerCount: 0,
+    },
+    {
+      id: "visual-org-brightwater",
+      name: "Brightwater Health",
+      key: "bwh",
+      status: "suspended",
+      defaultCustomerVisibility: "private",
+      profileEtag: '"bwh-1"',
+      portalAccess: true,
+      createdByWorkspace: true,
+      editable: true,
+      identityManaged: false,
+      projectCount: 1,
+      customerCount: 4,
+    },
+    {
+      id: "visual-org-contoso",
+      name: "Contoso Retail",
+      key: "contoso",
+      status: "active",
+      defaultCustomerVisibility: "organisation",
+      profileEtag: '"contoso-1"',
+      portalAccess: true,
+      createdByWorkspace: false,
+      editable: false,
+      identityManaged: true,
+      projectCount: 3,
+      customerCount: 12,
+    },
+  ],
+};
+
 // seta fixtures
 const vSetACustomerOrganisations = {
   organisations: [
@@ -6193,6 +6243,10 @@ async function installAuthenticatedFixture(page: Page) {
       path === "/api/workspace/visual-workspace/customer-organisations"
     ) {
       body = vSetACustomerOrganisations;
+    } else if (
+      path === "/api/workspace/visual-workspace/customer-organisations/manage"
+    ) {
+      body = vOrgManage;
     } else if (path === "/api/teams") {
       body = vSetATeams;
     } else if (path === "/api/teams/visual-team") {
@@ -9020,6 +9074,29 @@ test("customer invitations screen @visual", async ({ page }) => {
     ),
   ).toBeVisible();
   await expect(page).toHaveScreenshot("customer-invitations.png", {
+    animations: "disabled",
+    caret: "hide",
+    fullPage: true,
+    scale: "css",
+    maxDiffPixels: 0,
+    threshold: 0,
+    includeAA: true,
+  });
+});
+
+test("customer organisations screen @visual", async ({ page }) => {
+  await installAuthenticatedFixture(page);
+  await page.goto("/dashboard/settings/workspace/customer-organisations");
+  await expect(
+    page.getByRole("heading", { name: "Customer organisations", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("Acme Logistics", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Waiting for an admin to enable the portal", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(page).toHaveScreenshot("customer-organisations.png", {
     animations: "disabled",
     caret: "hide",
     fullPage: true,

@@ -1,5 +1,5 @@
 {
-	"id": "cc7de634-0a00-4b49-838a-0e00eb8e6076",
+	"id": "f49689bc-633c-415b-8bd0-6bed027a34db",
 	"prevId": "d6d61ae8-a8a7-4125-9c57-3f04f45c6b46",
 	"version": "7",
 	"dialect": "postgresql",
@@ -6480,13 +6480,6 @@
 					"primaryKey": false,
 					"notNull": false
 				},
-				"customer_visible": {
-					"name": "customer_visible",
-					"type": "boolean",
-					"primaryKey": false,
-					"notNull": true,
-					"default": true
-				},
 				"created_at": {
 					"name": "created_at",
 					"type": "timestamp",
@@ -10995,7 +10988,7 @@
 			"checkConstraints": {
 				"request_rate_limit_counter_bucket_check": {
 					"name": "request_rate_limit_counter_bucket_check",
-					"value": "\"request_rate_limit_counter\".\"bucket\" IN ('anonymous_scim_failure', 'scim_connection', 'anonymous_invitation', 'anonymous_csp_report', 'step_up_challenge', 'step_up_proof_failure', 'mcp_oauth_ip', 'mcp_oauth_client')"
+					"value": "\"request_rate_limit_counter\".\"bucket\" IN ('anonymous_scim_failure', 'scim_connection', 'anonymous_invitation', 'anonymous_csp_report', 'step_up_challenge', 'step_up_proof_failure', 'mcp_oauth_ip', 'mcp_oauth_client', 'session_write')"
 				},
 				"request_rate_limit_counter_hash_check": {
 					"name": "request_rate_limit_counter_hash_check",

@@ -249,6 +249,93 @@ describe("God Mode organisation lifecycle", () => {
     ).toBe(pending.pendingActionId);
   });
 
+  it("GM-6: the client cannot lower organisation deletion below typed exact name plus step-up", async () => {
+    const admin = await seedAdmin();
+    await ensureAgentSession(admin.user.id);
+    const { app } = createApp();
+    const profile = await createOrganisation(
+      app,
+      createBody({ emailDomains: [] }),
+    );
+    const pendingRows = () =>
+      db
+        .select({ id: schema.pendingActionTable.id })
+        .from(schema.pendingActionTable);
+
+    // A client-chosen confirmation level is refused outright and creates nothing.
+    for (const body of [
+      { confirmation: "click" },
+      { confirmation: "typed_name" },
+      { confirmationRequired: "click" },
+    ]) {
+      const lowered = await request(
+        app,
+        `/api/instance/organisations/${profile.id}`,
+        { method: "DELETE", body: JSON.stringify(body) },
+      );
+      expect(lowered.status, JSON.stringify(body)).toBe(400);
+    }
+    expect(await pendingRows()).toEqual([]);
+
+    const requested = await request(
+      app,
+      `/api/instance/organisations/${profile.id}`,
+      { method: "DELETE", body: "{}" },
+    );
+    expect(requested.status).toBe(202);
+    const pending = (await requested.json()) as PendingDeletionBody;
+    expect(pending.confirmation).toBe("typed_name_step_up");
+
+    const stillPending = async () =>
+      (
+        await db
+          .select({ state: schema.pendingActionTable.state })
+          .from(schema.pendingActionTable)
+          .where(eq(schema.pendingActionTable.id, pending.pendingActionId))
+      )[0]?.state;
+    const organisationActive = async () =>
+      (
+        await db
+          .select({ deletedAt: schema.organisationTable.deletedAt })
+          .from(schema.organisationTable)
+          .where(eq(schema.organisationTable.id, profile.id))
+      )[0]?.deletedAt === null;
+
+    // No step-up proof: refused even with the exact name.
+    const noProof = await app.request(
+      `/api/me/pending-actions/${pending.pendingActionId}/approve`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ typedName: profile.name }),
+      },
+    );
+    expect(noProof.status).toBe(403);
+    expect(await noProof.text()).toContain("step_up_required");
+    // Proof but a wrong, differently-cased or padded name: refused.
+    for (const typedName of [
+      profile.name.toLowerCase(),
+      `${profile.name} `,
+      "",
+    ]) {
+      const wrong = await approvePendingDeletion(app, admin.user.id, pending, {
+        typedName,
+      });
+      expect(wrong.status, `typed "${typedName}"`).toBe(400);
+      expect(await wrong.text(), `typed "${typedName}"`).toContain(
+        "confirmation_mismatch",
+      );
+    }
+    expect(await stillPending()).toBe("pending");
+    expect(await organisationActive()).toBe(true);
+
+    const approved = await approvePendingDeletion(app, admin.user.id, pending, {
+      typedName: profile.name,
+    });
+    expect(approved.status, await approved.clone().text()).toBe(200);
+    expect(await organisationActive()).toBe(false);
+  });
+
   it("denies organisation deletion to members, customer sessions, and API keys", async () => {
     const admin = await seedAdmin();
     await seedMockedSessionForStepUp(admin.user.id);

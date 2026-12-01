@@ -83,8 +83,13 @@ async function snapshotAllTableCounts(): Promise<Record<string, number>> {
 
   const counts: Record<string, number> = {};
   for (const { table_name: tableName } of tables.rows) {
+    // session_write rows (#1323) are charged outside the request transaction on purpose.
+    const filter =
+      tableName === "request_rate_limit_counter"
+        ? " WHERE bucket <> 'session_write'"
+        : "";
     const result = await db.execute<{ count: string }>(
-      sql.raw(`SELECT count(*) AS count FROM "${tableName}"`),
+      sql.raw(`SELECT count(*) AS count FROM "${tableName}"${filter}`),
     );
     counts[tableName] = Number(result.rows[0]?.count ?? 0);
   }

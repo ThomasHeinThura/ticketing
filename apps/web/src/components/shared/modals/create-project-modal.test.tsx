@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   createProjectArgs: vi.fn(),
   navigate: vi.fn(),
   canBind: true,
+  canManageOrgs: false,
   instanceAdmin: false,
   canManageSettings: true,
   slaOn: true,
@@ -68,6 +69,7 @@ vi.mock("@/hooks/queries/workspace/use-active-workspace", () => ({
 vi.mock("@/hooks/use-workspace-permission", () => ({
   useWorkspacePermission: () => ({
     canBindProjectOrganisation: () => mocks.canBind,
+    canManageOrganisations: () => mocks.canManageOrgs,
     canManageWorkspaceSettings: () => mocks.canManageSettings,
   }),
 }));
@@ -140,6 +142,7 @@ function fillAndSubmit() {
 
 beforeEach(() => {
   mocks.canBind = true;
+  mocks.canManageOrgs = false;
   mocks.instanceAdmin = false;
   mocks.canManageSettings = true;
   mocks.slaOn = true;
@@ -250,6 +253,20 @@ describe("CreateProjectModal customer organisation selector", () => {
       "common:modals.createProject.organisationLinkHint",
     );
     expect(screen.queryByRole("combobox")).toBeNull();
+  });
+
+  it("links to Customer organisations when the user holds organisation:manage", () => {
+    mocks.canManageOrgs = true;
+    mocks.organisations.mockReturnValue(loaded([]));
+    const onClose = vi.fn();
+    render(<CreateProjectModal open onClose={onClose} />);
+    expect(screen.getByTestId("project-organisation-empty")).toHaveTextContent(
+      "common:modals.createProject.organisationCreateHint",
+    );
+    fireEvent.click(screen.getByTestId("project-organisation-manage"));
+    expect(mocks.navigate).toHaveBeenCalledWith({
+      to: "/dashboard/settings/workspace/customer-organisations",
+    });
   });
 
   it("shows the normal empty state to an instance administrator", () => {

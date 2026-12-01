@@ -220,7 +220,7 @@ export function SettingsHistory({ target }: { target: HistoryTarget }) {
   if (state.status === "hidden") return null;
   const data = state.status === "ready" ? state.data : null;
   // Settings label first, then a work-item style label, else the localized generic one (never a raw or humanized key).
-  const actionLabelKey = (action: string) => {
+  const actionLabelKey = (action: string): string => {
     const name = action.replace(/\./g, "_");
     const own = `settings:history.actions.${name}`;
     const workItem = `workItemsExtra:auditHistory.actions.${name}`;
