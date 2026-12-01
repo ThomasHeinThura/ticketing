@@ -44,6 +44,7 @@ const mocks = vi.hoisted(() => ({
   openPendingAction: vi.fn(),
   navigate: vi.fn(),
   canInvite: true,
+  canManageOrgs: false,
   checking: false,
 }));
 
@@ -67,6 +68,7 @@ vi.mock("@/hooks/queries/workspace/use-active-workspace", () => ({
 vi.mock("@/hooks/use-workspace-permission", () => ({
   useWorkspacePermission: () => ({
     canInviteUsers: () => mocks.canInvite,
+    canManageOrganisations: () => mocks.canManageOrgs,
     isCheckingPermissions: mocks.checking,
   }),
 }));
@@ -127,6 +129,7 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   mocks.canInvite = true;
+  mocks.canManageOrgs = false;
   mocks.checking = false;
 });
 
@@ -344,6 +347,30 @@ describe("customer invitations screen", () => {
     ).toBeTruthy();
     expect(mocks.listInvitations).not.toHaveBeenCalled();
     expect(screen.queryByText("customerInvitations:invite")).toBeNull();
+  });
+
+  it("links an empty organisation list to the Customer organisations page with the capability", async () => {
+    mocks.canManageOrgs = true;
+    mocks.listOrganisations.mockResolvedValue([]);
+    renderScreen("");
+    expect(
+      await screen.findByText("customerOrganisations:emptyCreate"),
+    ).toBeTruthy();
+    expect(
+      screen
+        .getByText("customerOrganisations:manageLink")
+        .closest("a")
+        ?.getAttribute("href"),
+    ).toBe("/dashboard/settings/workspace/customer-organisations");
+  });
+
+  it("says to ask an admin when the list is empty and the capability is missing", async () => {
+    mocks.listOrganisations.mockResolvedValue([]);
+    renderScreen("");
+    expect(
+      await screen.findByText("customerOrganisations:emptyAskAdmin"),
+    ).toBeTruthy();
+    expect(screen.queryByText("customerOrganisations:manageLink")).toBeNull();
   });
 
   it("shows an explanation, loads nothing and offers no invite without member:invite", async () => {

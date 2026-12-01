@@ -11,7 +11,6 @@ import { type ReactNode, useEffect, useLayoutEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { PageLoading } from "@/components/page-loading";
 import { portalLazyContent } from "@/components/portal/portal-lazy-content";
-import { PortalNotFoundPage as PortalNotFoundState } from "@/components/portal/portal-not-found";
 import { PortalError as PortalErrorState } from "@/components/portal/portal-root-states";
 import type { PortalShellUser } from "@/components/portal/portal-user-menu";
 import { HttpError } from "@/lib/http-error";
@@ -44,6 +43,15 @@ const PortalFeatureOff = portalLazyContent<{ state: PortalStateMarker }>(
   () =>
     import("@/components/portal/portal-feature-off").then((module) => ({
       default: module.PortalFeatureOff,
+    })),
+  <PageLoading portal />,
+);
+
+// An unknown address is rare, so its page stays out of the initial graph (G11 portal budget).
+const PortalNotFoundState = portalLazyContent<{ signedIn: boolean }>(
+  () =>
+    import("@/components/portal/portal-not-found").then((module) => ({
+      default: module.PortalNotFoundPage,
     })),
   <PageLoading portal />,
 );

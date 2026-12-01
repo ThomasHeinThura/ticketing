@@ -7,6 +7,7 @@ export default defineConfig({
   forbidOnly: true,
   retries: 0,
   reporter: "list",
+  globalSetup: "./e2e/performance.global-setup.ts",
   timeout: 180_000,
   use: {
     baseURL: "http://127.0.0.1:4178",

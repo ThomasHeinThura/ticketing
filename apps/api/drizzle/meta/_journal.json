@@ -1667,6 +1667,13 @@
 			"when": 1795958148206,
 			"tag": "0237_csp_enforce_default",
 			"breakpoints": true
+		},
+		{
+			"idx": 238,
+			"version": "7",
+			"when": 1796001469056,
+			"tag": "0238_session_write_rate_limit",
+			"breakpoints": true
 		}
 	]
 }

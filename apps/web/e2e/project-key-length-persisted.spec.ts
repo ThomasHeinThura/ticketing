@@ -205,7 +205,13 @@ test("project keys persist at 15 letters and a confirmed rename retains old work
           expect(created.status()).toBe(200);
           const project = (await created.json()) as Project;
           expect(project.slug).toBe(initialKey);
-          await expect(page).toHaveURL(new RegExp(`/${project.id}(?:/|\\?|$)`));
+          // The create dialog opens the legacy id route, which redirects to the key route; a fast
+          // redirect never shows the id, so either URL proves the new project opened.
+          await expect(page).toHaveURL(
+            new RegExp(
+              `/(?:${project.id}|agent/projects/${initialKey})(?:/|\\?|$)`,
+            ),
+          );
           expect(
             await requestJson<Project>(
               page,

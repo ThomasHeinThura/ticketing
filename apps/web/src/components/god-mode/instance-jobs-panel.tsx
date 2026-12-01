@@ -33,6 +33,7 @@ import {
 } from "@/fetchers/god-mode/instance-jobs";
 import { formatDateTime } from "@/lib/format";
 import { HttpError } from "@/lib/http-error";
+import type { Translate } from "@/lib/i18n/translate";
 import { auditEntity } from "@/query-client/audit-invalidation";
 
 const SettingsHistory = lazy(() =>
@@ -173,7 +174,7 @@ function JobCard({
 }: {
   job: InstanceJob;
   busy: boolean;
-  t: (key: string, options?: Record<string, unknown>) => string;
+  t: Translate;
   onSave: (input: { enabled?: boolean; pattern?: string | null }) => void;
   onRun: () => void;
 }) {
