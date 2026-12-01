@@ -65,6 +65,7 @@ Maintained route inventory for automated coverage. 🟡 means built or in progre
 | Workspace — terminology | `/agent/settings/terminology` | route | P4 | ⬜ |
 | Workspace — members | `/dashboard/settings/workspace/members` | route | P1 | 🟡 |
 | Workspace — customer invitations | `/dashboard/settings/workspace/customer-invitations` | route | P5 | 🟡 |
+| Workspace — customer organisations | `/dashboard/settings/workspace/customer-organisations` | route | P5 | 🟡 |
 | Workspace — teams | `/dashboard/settings/workspace/teams` | route | P4 | 🟡 |
 | Team detail | `/dashboard/settings/workspace/teams/{id}` | route | P4 | 🟡 |
 | **Workspace — roles** | `/dashboard/settings/workspace/roles` | route | P4 | 🟡 |

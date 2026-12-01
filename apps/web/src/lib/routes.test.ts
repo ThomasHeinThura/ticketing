@@ -435,6 +435,40 @@ describe("G5 route metadata", () => {
     expect(generatedRouteMetadata.portal).toContain("/submissions/$ref");
   });
 
+  it("ST-9: every settings screen is an ordinary generated route with a plain, deep-linkable URL", () => {
+    const settingsPaths = Object.values(routes)
+      .map((route) => (route as { path?: string }).path)
+      .filter(
+        (path): path is string =>
+          typeof path === "string" &&
+          (path.startsWith("/dashboard/settings/") ||
+            path.startsWith("/god-mode") ||
+            /^\/agent\/projects\/\$projectKey\/settings\//u.test(path)),
+      );
+    expect(settingsPaths.length).toBeGreaterThan(40);
+    for (const path of settingsPaths) {
+      // An index route is generated with a trailing slash.
+      const template = generatedRouteMetadata.agent.find(
+        (generated) => generated === path || generated === `${path}/`,
+      );
+      expect(template, path).toBeDefined();
+      if (!template) continue;
+      const params = Object.fromEntries(
+        [...path.matchAll(/\$([A-Za-z0-9_]+)/gu)].map((match) => [
+          match[1],
+          "sample",
+        ]),
+      );
+      const url = buildGeneratedRouteUrl("agent", template, params);
+      // A real path a person can paste into a document: no hash or query state is needed to reach it.
+      expect(url, path).toMatch(/^\/[A-Za-z0-9/_.~%-]+$/u);
+      expect(parseGeneratedRouteUrl("agent", template, url)).toEqual({
+        pathname: url,
+        params,
+      });
+    }
+  });
+
   it("registers the redirects for addresses that used to dead-end (UX-8)", () => {
     expect(generatedRouteMetadata.agent).toContain(
       routes.agentProjectsIndex.path,

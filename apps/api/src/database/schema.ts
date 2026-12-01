@@ -269,6 +269,11 @@ export const workspaceTable = pgTable(
       .default(false)
       .notNull(),
     createdAt: timestamp("created_at", { mode: "date" }).notNull(),
+    // Set once the free-form "General" request type was seeded here, so an admin's deletion sticks.
+    generalRequestTypeSeededAt: timestamp("general_request_type_seeded_at", {
+      mode: "date",
+      withTimezone: true,
+    }),
   },
   (table) => [
     check(
@@ -1003,6 +1008,9 @@ export const milestoneTable = pgTable(
     // reached" (projects-and-engagements.md) -- computed at read time from this column,
     // never stored redundantly.
     reachedAt: timestamp("reached_at", { mode: "date" }),
+    // The customer portal shows the milestone (and counts it for go-live) only while true.
+    // Defaults to true so upgrading changes nothing; staff may hide one afterwards.
+    customerVisible: boolean("customer_visible").notNull().default(true),
     createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { mode: "date" })
       .defaultNow()
@@ -1347,6 +1355,10 @@ export const instanceSettingTable = pgTable(
     apiKeyBurstThreshold: integer("api_key_burst_threshold")
       .notNull()
       .default(300),
+    // Free-form portal tickets: how many requests one customer may submit per UTC day (0241).
+    portalSubmissionDailyCap: integer("portal_submission_daily_cap")
+      .notNull()
+      .default(20),
     // The instance IANA time zone: the NO-5/NO-6 digest-window fallback when a person has no
     // `quiet_hours_timezone`.
     timezone: text("timezone").notNull().default("UTC"),
@@ -1454,6 +1466,12 @@ export const instanceSettingTable = pgTable(
     check(
       "instance_setting_notification_retention_days_positive",
       sql.raw("notification_retention_days >= 1"),
+    ),
+    check(
+      "instance_setting_portal_submission_daily_cap_range",
+      sql.raw(
+        "portal_submission_daily_cap >= 1 AND portal_submission_daily_cap <= 1000",
+      ),
     ),
     check(
       "instance_setting_csp_mode_allowed",
@@ -5843,6 +5861,37 @@ export const organisationRequestTypeTable = pgTable(
   ],
 );
 
+/**
+ * Which organisations the boot seed has already offered a General request type, so an
+ * organisation's unassignment sticks while one onboarded later is still offered it.
+ */
+export const generalRequestTypeOfferTable = pgTable(
+  "general_request_type_offer",
+  {
+    organisationId: text("organisation_id")
+      .notNull()
+      .references(() => organisationTable.id, {
+        onDelete: "cascade",
+        onUpdate: "cascade",
+      }),
+    requestTypeId: text("request_type_id")
+      .notNull()
+      .references(() => requestTypeTable.id, {
+        onDelete: "cascade",
+        onUpdate: "cascade",
+      }),
+    offeredAt: timestamp("offered_at", { mode: "date", withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.organisationId, table.requestTypeId] }),
+    index("general_request_type_offer_request_type_idx").on(
+      table.requestTypeId,
+    ),
+  ],
+);
+
 export const submissionTable = pgTable(
   "submission",
   {
@@ -5879,6 +5928,13 @@ export const submissionTable = pgTable(
       .notNull()
       .default("private"),
     workItemId: text("work_item_id").references(() => workItemTable.id, {
+      onDelete: "restrict",
+      onUpdate: "cascade",
+    }),
+    // Project the customer raised the request in (free-form tickets, 0241). Null on rows from
+    // before it existed and on organisation-level types: reach then derives as it always did.
+    // RESTRICT: nulling it on a project purge would widen a pending request to the organisation.
+    projectId: text("project_id").references(() => projectTable.id, {
       onDelete: "restrict",
       onUpdate: "cascade",
     }),
@@ -5927,6 +5983,9 @@ export const submissionTable = pgTable(
       table.state,
       table.createdAt.desc(),
     ),
+    index("submission_project_idx")
+      .on(table.projectId)
+      .where(sql.raw("(project_id IS NOT NULL)")),
     check("submission_number_positive", sql.raw("number > 0")),
     check(
       "submission_auto_declined_state_consistent",
@@ -7460,7 +7519,7 @@ export const requestRateLimitCounterTable = pgTable(
     primaryKey({ columns: [table.bucket, table.keyHash] }),
     check(
       "request_rate_limit_counter_bucket_check",
-      sql`${table.bucket} IN ('anonymous_scim_failure', 'scim_connection', 'anonymous_invitation', 'anonymous_csp_report', 'step_up_challenge', 'step_up_proof_failure', 'mcp_oauth_ip', 'mcp_oauth_client')`,
+      sql`${table.bucket} IN ('anonymous_scim_failure', 'scim_connection', 'anonymous_invitation', 'anonymous_csp_report', 'step_up_challenge', 'step_up_proof_failure', 'mcp_oauth_ip', 'mcp_oauth_client', 'session_write', 'mcp_transport')`,
     ),
     check(
       "request_rate_limit_counter_hash_check",

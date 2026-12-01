@@ -164,7 +164,9 @@
 				"managedServiceIncomplete": "A managed service needs a support level and a service calendar.",
 				"supportLevelLabel": "Support level",
 				"supportLevelOption": "{{level}} support",
-				"supportLevelPlaceholder": "Choose a level"
+				"supportLevelPlaceholder": "Choose a level",
+				"organisationCreateHint": "No active customer organisations yet. You can create one in workspace settings.",
+				"organisationManageLink": "Manage customer organisations"
 			},
 			"createWorkspace": {
 				"breadcrumbTaskDesk": "TASKDESK",
@@ -660,7 +662,8 @@
 				"hasDefaultRate": "Varsayılan ücret",
 				"rateSet": "Ücret belirlendi",
 				"workspaceManagersMayCreateOrganisations": "Workspace managers may create customer organisations",
-				"workspaceOrganisationCap": "Organisations each workspace may create"
+				"workspaceOrganisationCap": "Organisations each workspace may create",
+				"portalSubmissionDailyCap": "Müşteri başına günlük talep sayısı"
 			},
 			"actions": {
 				"workflow_created": "İş akışı oluşturuldu",
@@ -4211,7 +4214,10 @@
 			"backlogMore": "Load more",
 			"backlogPagination": "Backlog pagination",
 			"reorder": "Reorder",
-			"viewLabel": "Görünümler"
+			"viewLabel": "Görünümler",
+			"newRequestOptions": "{{term_request_one}} oluşturmanın diğer yolları",
+			"fromRequestType": "Bir {{term_request_one}} türünden",
+			"somethingElse": "Başka bir şey"
 		},
 		"approvals": {
 			"title": "Approvals",
@@ -4299,7 +4305,10 @@
 				"pending": "Withdrawing…"
 			},
 			"typeNotFoundTitle": "Bu form kullanılamıyor.",
-			"typeNotFoundDescription": "Bağlantı eski olabilir veya erişim izniniz olmayabilir."
+			"typeNotFoundDescription": "Bağlantı eski olabilir veya erişim izniniz olmayabilir.",
+			"projectLabel": "Proje",
+			"projectPlaceholder": "Proje seçin",
+			"dailyLimit": "Yeni {{term_request_other}} için bugünkü sınıra ulaştınız. Yarın tekrar deneyin."
 		},
 		"orientation": {
 			"body": "Raise a new {{term_request_one}} from the {{term_request_one}} catalogue. You can follow its progress, reply to our team and see what is due under My {{term_request_other}}.",
@@ -4713,7 +4722,8 @@
 					"none": "No milestones yet.",
 					"planned": "Planned",
 					"reached": "Reached",
-					"title": "Milestones"
+					"title": "Milestones",
+					"timeline": "Zaman çizelgesi"
 				},
 				"notFound": {
 					"description": "This project does not exist or is not shared with your organisation.",
@@ -4764,6 +4774,23 @@
 					"overview": "Genel bakış",
 					"requests": "Talepler",
 					"work": "İş"
+				},
+				"work": {
+					"title": "İş",
+					"description": "Ekibin bu projede üzerinde çalıştığı işler.",
+					"emptyTitle": "Gösterilecek iş henüz yok",
+					"emptyDescription": "Ekibinizin sizinle paylaştığı öğeler ve kendi talepleriniz burada görünür.",
+					"loadFailed": "İş yüklenemedi. Tekrar deneyin.",
+					"showMore": "Daha fazla göster",
+					"view": {
+						"label": "İş görünümü",
+						"list": "Liste",
+						"board": "Pano"
+					},
+					"board": {
+						"due": "Son tarih {{date}}",
+						"empty": "Burada hiçbir şey yok"
+					}
 				}
 			},
 			"empty": {
@@ -6661,6 +6688,10 @@
 				"help": "The most customer organisations one workspace can create. Lowering it blocks new ones and removes none.",
 				"invalid": "Enter a whole number from 1 to 1000.",
 				"label": "Organisations each workspace may create"
+			},
+			"portalSubmissionDailyCap": {
+				"label": "Müşteri başına günlük talep sayısı",
+				"help": "Bir müşterinin bir günde (UTC) gönderebileceği en fazla talep sayısı. Serbest biçimli biletler de sayılır."
 			}
 		},
 		"general": {
@@ -9967,24 +9998,26 @@
 		"forbiddenTitle": "Instance administrators only",
 		"loadErrorDescription": "Try again later. Internal request details are withheld from this view.",
 		"loadErrorTitle": "MCP usage could not be loaded",
-		"metricsLimitDescription": "API request attempts are recorded by the server. Tool counts, errors and durations are reported by clients and may be incomplete or inaccurate. They never control permissions, billing or automatic key disabling.",
+		"metricsLimitDescription": "İstemcilerin bildirdiği araç sayıları eksik veya hatalı olabilir ve izinleri, faturalamayı veya anahtarların otomatik devre dışı bırakılmasını asla denetlemez. Aşağıdaki tablo, sunucunun uzak bağlantılar için kendisinin gözlemlediklerini gösterir.",
 		"metricsLimitTitle": "Two different sources",
 		"notAutoDisabled": "Not auto-disabled",
 		"notRecorded": "None recorded in this period",
 		"period": "Recorded request window: {{start}} – {{end}}",
 		"title": "MCP usage",
 		"toolColumns": {
-			"calls": "Reported calls",
-			"errorRate": "Reported error rate",
-			"errors": "Reported errors",
-			"lastReported": "Last report",
+			"calls": "Calls",
+			"errorRate": "Error rate",
+			"errors": "Errors",
+			"lastReported": "Last recorded",
 			"maxDuration": "Maximum duration (ms)",
 			"meanDuration": "Mean duration (ms)",
 			"tool": "Tool"
 		},
-		"toolsEmpty": "No tool reports in this period.",
-		"toolsTitle": "Client-reported tool statistics",
-		"unnamedKey": "Unnamed MCP key"
+		"toolsEmpty": "No client tool reports in this period.",
+		"toolsTitle": "Tool statistics",
+		"clientToolsTitle": "Reported by clients",
+		"unnamedKey": "Unnamed MCP key",
+		"serverToolsTitle": "Observed by the server (remote connections)"
 	},
 	"godModeOrganisations": {
 		"autoAccept": "Accepts requests automatically",
@@ -10922,7 +10955,10 @@
 				"reached": "Reached",
 				"upcoming": "Upcoming"
 			},
-			"title": "Milestones"
+			"title": "Milestones",
+			"customerVisible": "Müşteriye göster",
+			"customerVisibleHint": "Müşteriler bu kilometre taşını portalda görür ve canlıya geçiş tarihi için sayılır.",
+			"hiddenFromCustomer": "Müşteriden gizli"
 		},
 		"notFound": "This {{term_project_one}} does not exist or is out of reach.",
 		"pageTitle": "{{name}} · Overview",
@@ -11197,5 +11233,48 @@
 			},
 			"resizeProperties": "Resize properties panel"
 		}
+	},
+	"customerOrganisations": {
+		"actions": {
+			"edit": "Edit",
+			"invite": "Invite customers",
+			"openProjects": "Open projects",
+			"suspend": "Suspend",
+			"unsuspend": "Reactivate"
+		},
+		"columns": {
+			"actions": "Actions",
+			"customers": "Customers",
+			"name": "Organisation",
+			"projects": "Projects",
+			"status": "Status"
+		},
+		"create": "New organisation",
+		"createDisabled": "An instance admin has turned off creating customer organisations from workspaces.",
+		"deleteNote": "An instance admin deletes customer organisations.",
+		"description": "Create and manage the customer organisations this workspace serves. An instance admin handles email domains, portal access, quotas, single sign-on and deletion.",
+		"emptyAskAdmin": "Ask an instance admin to create a customer organisation for this workspace.",
+		"emptyCreate": "Create a customer organisation, then link projects to it and invite its customers.",
+		"emptyTitle": "No customer organisations yet",
+		"errors": {
+			"adminManaged": "An instance admin manages this organisation.",
+			"capReached": "This workspace has reached its limit of customer organisations.",
+			"createDisabled": "Creating customer organisations from workspaces is turned off.",
+			"keyUnavailable": "That key is not available. Choose another.",
+			"rateLimited": "Too many organisations were created recently. Try again later.",
+			"statusFailed": "Could not change the organisation status. Reload and try again."
+		},
+		"loadErrorDescription": "The customer organisations could not be loaded. Try again.",
+		"loadErrorTitle": "Could not load the customer organisations",
+		"loading": "Loading customer organisations",
+		"managedByAdmin": "Managed by an instance admin",
+		"manageLink": "Manage customer organisations",
+		"ssoManaged": "Single sign-on is managed by an instance admin",
+		"status": {
+			"active": "Active",
+			"suspended": "Suspended"
+		},
+		"title": "Customer organisations",
+		"waitingForAdmin": "Waiting for an admin to enable the portal"
 	}
 }

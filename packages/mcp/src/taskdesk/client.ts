@@ -1,4 +1,8 @@
-import type { AuthService } from "../auth/auth-service.js";
+/** The part of `AuthService` the client needs; the remote server supplies its own. */
+export type TokenSource = {
+  getAccessToken(): Promise<string>;
+  readonly usingApiKey: boolean;
+};
 
 export type Json =
   | null
@@ -27,12 +31,19 @@ export class TaskDeskApiError extends Error {
 
 export class TaskDeskClient {
   readonly baseUrl: string;
-  private readonly auth: AuthService;
+  private readonly auth: TokenSource;
+  private readonly fetchImpl: typeof fetch;
   private telemetryInFlight = 0;
 
-  constructor(options: { baseUrl: string; auth: AuthService }) {
+  constructor(options: {
+    baseUrl: string;
+    auth: TokenSource;
+    /** In-process dispatch for the remote server; defaults to the global `fetch`. */
+    fetch?: typeof fetch;
+  }) {
     this.baseUrl = options.baseUrl;
     this.auth = options.auth;
+    this.fetchImpl = options.fetch ?? ((...args) => fetch(...args));
   }
 
   private async authorizedFetch(
@@ -51,7 +62,7 @@ export class TaskDeskClient {
     const signal = init?.signal
       ? AbortSignal.any([init.signal, timeoutSignal])
       : timeoutSignal;
-    const res = await fetch(url, { ...init, headers, signal });
+    const res = await this.fetchImpl(url, { ...init, headers, signal });
 
     return res;
   }
@@ -113,12 +124,15 @@ export class TaskDeskClient {
           Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
         });
-        const response = await fetch(`${this.baseUrl}/api/mcp/tool-reports`, {
-          method: "POST",
-          headers,
-          body: JSON.stringify(input),
-          signal: controller.signal,
-        });
+        const response = await this.fetchImpl(
+          `${this.baseUrl}/api/mcp/tool-reports`,
+          {
+            method: "POST",
+            headers,
+            body: JSON.stringify(input),
+            signal: controller.signal,
+          },
+        );
         await response.body?.cancel().catch(() => undefined);
       } catch {
         // Client-reported metrics are optional and contain no execution authority.

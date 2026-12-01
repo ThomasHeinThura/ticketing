@@ -164,7 +164,9 @@
 				"managedServiceIncomplete": "A managed service needs a support level and a service calendar.",
 				"supportLevelLabel": "Support level",
 				"supportLevelOption": "{{level}} support",
-				"supportLevelPlaceholder": "Choose a level"
+				"supportLevelPlaceholder": "Choose a level",
+				"organisationCreateHint": "No active customer organisations yet. You can create one in workspace settings.",
+				"organisationManageLink": "Manage customer organisations"
 			},
 			"createWorkspace": {
 				"breadcrumbTaskDesk": "TASKDESK",
@@ -660,7 +662,8 @@
 				"hasDefaultRate": "默认费率",
 				"rateSet": "已设置费率",
 				"workspaceManagersMayCreateOrganisations": "Workspace managers may create customer organisations",
-				"workspaceOrganisationCap": "Organisations each workspace may create"
+				"workspaceOrganisationCap": "Organisations each workspace may create",
+				"portalSubmissionDailyCap": "每位客户每天的请求数"
 			},
 			"actions": {
 				"workflow_created": "已创建工作流",
@@ -4195,7 +4198,10 @@
 			"backlogMore": "Load more",
 			"backlogPagination": "Backlog pagination",
 			"reorder": "Reorder",
-			"viewLabel": "视图"
+			"viewLabel": "视图",
+			"newRequestOptions": "创建{{term_request_one}}的其他方式",
+			"fromRequestType": "从{{term_request_one}}类型创建",
+			"somethingElse": "其他"
 		},
 		"approvals": {
 			"title": "Approvals",
@@ -4283,7 +4289,10 @@
 				"pending": "Withdrawing…"
 			},
 			"typeNotFoundTitle": "此表单不可用。",
-			"typeNotFoundDescription": "链接可能已过期，或者您没有访问权限。"
+			"typeNotFoundDescription": "链接可能已过期，或者您没有访问权限。",
+			"projectLabel": "项目",
+			"projectPlaceholder": "选择项目",
+			"dailyLimit": "您已达到今天新建{{term_request_other}}的上限。请明天再试。"
 		},
 		"orientation": {
 			"body": "Raise a new {{term_request_one}} from the {{term_request_one}} catalogue. You can follow its progress, reply to our team and see what is due under My {{term_request_other}}.",
@@ -4697,7 +4706,8 @@
 					"none": "No milestones yet.",
 					"planned": "Planned",
 					"reached": "Reached",
-					"title": "Milestones"
+					"title": "Milestones",
+					"timeline": "时间线"
 				},
 				"notFound": {
 					"description": "This project does not exist or is not shared with your organisation.",
@@ -4747,6 +4757,23 @@
 					"overview": "概览",
 					"requests": "请求",
 					"work": "工作"
+				},
+				"work": {
+					"title": "工作",
+					"description": "团队在此项目中正在处理的工作。",
+					"emptyTitle": "暂无可显示的工作",
+					"emptyDescription": "团队与您共享的事项以及您自己的请求会显示在这里。",
+					"loadFailed": "无法加载工作。请重试。",
+					"showMore": "显示更多",
+					"view": {
+						"label": "工作视图",
+						"list": "列表",
+						"board": "看板"
+					},
+					"board": {
+						"due": "截止 {{date}}",
+						"empty": "这里没有内容"
+					}
 				}
 			},
 			"empty": {
@@ -6638,6 +6665,10 @@
 				"help": "The most customer organisations one workspace can create. Lowering it blocks new ones and removes none.",
 				"invalid": "Enter a whole number from 1 to 1000.",
 				"label": "Organisations each workspace may create"
+			},
+			"portalSubmissionDailyCap": {
+				"label": "每位客户每天的请求数",
+				"help": "每位客户每天（UTC）最多可提交的请求数。自由格式工单也计入。"
 			}
 		},
 		"general": {
@@ -9896,24 +9927,26 @@
 		"forbiddenTitle": "Instance administrators only",
 		"loadErrorDescription": "Try again later. Internal request details are withheld from this view.",
 		"loadErrorTitle": "MCP usage could not be loaded",
-		"metricsLimitDescription": "API request attempts are recorded by the server. Tool counts, errors and durations are reported by clients and may be incomplete or inaccurate. They never control permissions, billing or automatic key disabling.",
+		"metricsLimitDescription": "客户端上报的工具次数可能不完整或不准确，且绝不会控制权限、计费或密钥的自动停用。下表显示服务器自身对远程连接的观测结果。",
 		"metricsLimitTitle": "Two different sources",
 		"notAutoDisabled": "Not auto-disabled",
 		"notRecorded": "None recorded in this period",
 		"period": "Recorded request window: {{start}} – {{end}}",
 		"title": "MCP usage",
 		"toolColumns": {
-			"calls": "Reported calls",
-			"errorRate": "Reported error rate",
-			"errors": "Reported errors",
-			"lastReported": "Last report",
+			"calls": "Calls",
+			"errorRate": "Error rate",
+			"errors": "Errors",
+			"lastReported": "Last recorded",
 			"maxDuration": "Maximum duration (ms)",
 			"meanDuration": "Mean duration (ms)",
 			"tool": "Tool"
 		},
-		"toolsEmpty": "No tool reports in this period.",
-		"toolsTitle": "Client-reported tool statistics",
-		"unnamedKey": "Unnamed MCP key"
+		"toolsEmpty": "No client tool reports in this period.",
+		"toolsTitle": "Tool statistics",
+		"clientToolsTitle": "Reported by clients",
+		"unnamedKey": "Unnamed MCP key",
+		"serverToolsTitle": "Observed by the server (remote connections)"
 	},
 	"godModeOrganisations": {
 		"autoAccept": "Accepts requests automatically",
@@ -10830,7 +10863,10 @@
 				"reached": "Reached",
 				"upcoming": "Upcoming"
 			},
-			"title": "Milestones"
+			"title": "Milestones",
+			"customerVisible": "向客户显示",
+			"customerVisibleHint": "客户可在门户中看到此里程碑，它也计入上线日期。",
+			"hiddenFromCustomer": "对客户隐藏"
 		},
 		"notFound": "This {{term_project_one}} does not exist or is out of reach.",
 		"pageTitle": "{{name}} · Overview",
@@ -11101,5 +11137,48 @@
 			},
 			"resizeProperties": "Resize properties panel"
 		}
+	},
+	"customerOrganisations": {
+		"actions": {
+			"edit": "Edit",
+			"invite": "Invite customers",
+			"openProjects": "Open projects",
+			"suspend": "Suspend",
+			"unsuspend": "Reactivate"
+		},
+		"columns": {
+			"actions": "Actions",
+			"customers": "Customers",
+			"name": "Organisation",
+			"projects": "Projects",
+			"status": "Status"
+		},
+		"create": "New organisation",
+		"createDisabled": "An instance admin has turned off creating customer organisations from workspaces.",
+		"deleteNote": "An instance admin deletes customer organisations.",
+		"description": "Create and manage the customer organisations this workspace serves. An instance admin handles email domains, portal access, quotas, single sign-on and deletion.",
+		"emptyAskAdmin": "Ask an instance admin to create a customer organisation for this workspace.",
+		"emptyCreate": "Create a customer organisation, then link projects to it and invite its customers.",
+		"emptyTitle": "No customer organisations yet",
+		"errors": {
+			"adminManaged": "An instance admin manages this organisation.",
+			"capReached": "This workspace has reached its limit of customer organisations.",
+			"createDisabled": "Creating customer organisations from workspaces is turned off.",
+			"keyUnavailable": "That key is not available. Choose another.",
+			"rateLimited": "Too many organisations were created recently. Try again later.",
+			"statusFailed": "Could not change the organisation status. Reload and try again."
+		},
+		"loadErrorDescription": "The customer organisations could not be loaded. Try again.",
+		"loadErrorTitle": "Could not load the customer organisations",
+		"loading": "Loading customer organisations",
+		"managedByAdmin": "Managed by an instance admin",
+		"manageLink": "Manage customer organisations",
+		"ssoManaged": "Single sign-on is managed by an instance admin",
+		"status": {
+			"active": "Active",
+			"suspended": "Suspended"
+		},
+		"title": "Customer organisations",
+		"waitingForAdmin": "Waiting for an admin to enable the portal"
 	}
 }

@@ -12,6 +12,7 @@ import useGetWorkspaceUsers from "@/hooks/queries/workspace-users/use-get-worksp
 import { formatDateMedium, formatRelativeTime } from "@/lib/format";
 import { getInitials } from "@/lib/get-initials";
 import { getPriorityLabel, getStatusLabel } from "@/lib/i18n/domain";
+import type { Translate } from "@/lib/i18n/translate";
 import { Avatar, AvatarFallback, AvatarImage } from "../avatar";
 import CommentCard from "./comment-card";
 import { ActivityEventPresentation } from "./comment-card-presentation";
@@ -165,7 +166,7 @@ function renderActivityContent({
 }: {
   activity: ActivityItem;
   workspaceUsers: WorkspaceUser[] | undefined;
-  t: (key: string, options?: Record<string, unknown>) => string;
+  t: Translate;
 }) {
   const content = activity.content || "";
   const eventData = getEventDataRecord(activity.eventData);

@@ -153,6 +153,7 @@ const goLive = {
   name: "Go-live",
   date: "2099-03-01T00:00:00.000Z",
   reachedAt: null,
+  customerVisible: true,
   createdAt: "2026-01-01T00:00:00.000Z",
   updatedAt: "2026-01-01T00:00:00.000Z",
 };
@@ -237,10 +238,62 @@ describe("MilestonesPanel writes", () => {
       expect(mocks.createMilestone).toHaveBeenCalledWith("p1", {
         name: "Hand-over",
         date: "2099-05-01T00:00:00.000Z",
+        customerVisible: true,
       }),
     );
     await waitFor(() =>
       expect(mocks.toastSuccess).toHaveBeenCalledWith("milestones.saved"),
+    );
+  });
+
+  it("hides a milestone from customers with the switch, and flags a hidden one in the list", async () => {
+    mocks.listMilestones.mockResolvedValue([
+      goLive,
+      {
+        ...goLive,
+        id: "m2",
+        name: "Internal rehearsal",
+        customerVisible: false,
+      },
+    ]);
+    mocks.updateMilestone.mockResolvedValue({
+      ...goLive,
+      customerVisible: false,
+    });
+    renderWith(<MilestonesPanel projectId="p1" canUpdate />);
+    const row = (await screen.findByText("Internal rehearsal")).closest("li");
+    expect(
+      within(row as HTMLElement).getByText("milestones.hiddenFromCustomer"),
+    ).toBeTruthy();
+    expect(
+      within(
+        (await screen.findByText("Go-live")).closest("li") as HTMLElement,
+      ).queryByText("milestones.hiddenFromCustomer"),
+    ).toBeNull();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: 'common.actionsFor {"name":"Go-live"}',
+      }),
+    );
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "common.edit" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    const toggle = within(dialog).getByRole("switch", {
+      name: "milestones.customerVisible",
+    });
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(toggle);
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "common.save" }),
+    );
+    await waitFor(() =>
+      expect(mocks.updateMilestone).toHaveBeenCalledWith("p1", "m1", {
+        name: "Go-live",
+        date: "2099-03-01T00:00:00.000Z",
+        customerVisible: false,
+      }),
     );
   });
 

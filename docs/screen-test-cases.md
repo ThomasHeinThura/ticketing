@@ -121,6 +121,7 @@ Fresh feature acceptance pending. Scripted sign-in on the audit copy is authoriz
 | Report builder | `/agent/reports/new` | Build custom chart, save | Saved table reloads with same result | |
 | Dashboards / editor | `/agent/dashboard`, `/agent/dashboard/edit` | Add, drag and resize widgets, save, reload | Layout persists | |
 | Customer invitations | `/dashboard/settings/workspace/customer-invitations` | Invite, resend, revoke; open invalid and expired link | Lifetime and limits as shipped; revoked link refused | |
+| Customer organisations | `/dashboard/settings/workspace/customer-organisations` | Create, edit, suspend; invite from a row; open as lead, member, viewer, customer | Switch off hides Create; shared and instance-created rows read-only; delete stays admin | |
 | Portal accept / sign-up | `/invite/{id}` (portal host) | Accept as new and existing customer | Account linked to organisation; needs customer password provider on | |
 | Pages / editor | `/agent/projects/{key}/pages`, `…/{id}` | Create nested page, edit, move, restore | Tree persists; move respects permission | |
 

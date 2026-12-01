@@ -1467,6 +1467,9 @@ describe("canonical project traversal at 500 persisted items", () => {
     // Real creation exercises the canonical persisted keys/counters/workflow contract.
     // Sequential creation avoids making this pagination test a contention benchmark.
     for (let index = 0; index < 500; index += 1) {
+      // One session makes 500 writes here; reset its write budget (300/min, #1323) as it goes.
+      if (index % 250 === 0)
+        await db.delete(schema.requestRateLimitCounterTable);
       expected.push(
         (
           await createItem(

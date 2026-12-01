@@ -7,6 +7,9 @@ import { recordAuditWriteFailure } from "../instance/observability/runtime";
 export async function auditMcpRequest(input: {
   apiKeyId: string;
   ownerUserId: string;
+  /** Set for a call made through the remote endpoint with an OAuth grant. */
+  oauthGrantId?: string;
+  clientId?: string;
 }) {
   try {
     await appendAuditLog(db, {
@@ -16,7 +19,12 @@ export async function auditMcpRequest(input: {
       action: "mcp.request",
       entityType: "api_key",
       entityId: input.apiKeyId,
-      after: { agentOriginated: true },
+      after: {
+        agentOriginated: true,
+        ...(input.oauthGrantId
+          ? { oauthGrantId: input.oauthGrantId, clientId: input.clientId }
+          : {}),
+      },
     });
   } catch {
     // AU-14: do not turn an audit outage into an authorization bypass or silently

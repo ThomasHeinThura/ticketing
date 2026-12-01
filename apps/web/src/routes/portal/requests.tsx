@@ -32,7 +32,7 @@ import {
   TabsTrigger,
   useDelayedPending,
 } from "@taskdesk/ui";
-import { ArrowDown, ArrowUp, Download, Plus } from "lucide-react";
+import { ArrowDown, ArrowUp, Download } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
   type PortalCaseFilterPatch,
@@ -42,6 +42,7 @@ import {
   type PortalCaseColumn,
   PortalCaseTable,
 } from "@/components/portal/cases/portal-case-table";
+import { PortalNewTicketButton } from "@/components/portal/portal-new-ticket-button";
 import { PortalPageTitle } from "@/components/portal/portal-page-title";
 import {
   type PortalCaseQuery,
@@ -314,14 +315,10 @@ function PortalRequestsPage() {
               <span className="max-sm:sr-only">{t("cases.export")}</span>
             </Button>
           )}
-          <Button
-            aria-label={t("requests.newRequest")}
-            className="max-sm:size-9 max-sm:px-0"
-            render={<Link to={routes.portalCatalogue.path} />}
-          >
-            <Plus className="size-4" aria-hidden="true" />
-            <span className="max-sm:sr-only">{t("requests.newRequest")}</span>
-          </Button>
+          <PortalNewTicketButton
+            portalUserId={portalUserId}
+            projectKey={search.project}
+          />
         </div>
       </header>
       {backlogMode ? (

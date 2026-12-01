@@ -11,7 +11,10 @@ import {
   loadPortalViewer,
   portalSubmissionProjectPredicateForActor,
 } from "../intake/repository";
-import { listVisibleNotificationInbox } from "./inbox.repository";
+import {
+  findPortalSubmissionScopes,
+  listVisibleNotificationInbox,
+} from "./inbox.repository";
 
 type InboxRow = {
   notification: {
@@ -271,27 +274,7 @@ async function portalNotificationScopes(
           )
           .where(inArray(schema.commentTable.id, commentIds))
       : [],
-    submissionIds.length
-      ? db
-          .select({
-            id: schema.submissionTable.id,
-            workspaceId: schema.requestTypeTable.workspaceId,
-            projectId: schema.workItemTable.projectId,
-          })
-          .from(schema.submissionTable)
-          .innerJoin(
-            schema.requestTypeTable,
-            eq(
-              schema.requestTypeTable.id,
-              schema.submissionTable.requestTypeId,
-            ),
-          )
-          .leftJoin(
-            schema.workItemTable,
-            eq(schema.workItemTable.id, schema.submissionTable.workItemId),
-          )
-          .where(inArray(schema.submissionTable.id, submissionIds))
-      : [],
+    submissionIds.length ? findPortalSubmissionScopes(submissionIds) : [],
     approvalIds.length
       ? db
           .select({
@@ -322,7 +305,23 @@ async function portalNotificationScopes(
   >([
     ["work_item", byKey],
     ["comment", new Map(comments.map((row) => [row.id, row]))],
-    ["submission", new Map(submissions.map((row) => [row.id, row]))],
+    [
+      "submission",
+      new Map(
+        submissions.map((row) => [
+          row.id,
+          {
+            workspaceId: row.workspaceId,
+            // The converted item's project, else the one the customer raised the request in.
+            projectId:
+              row.itemProjectId ??
+              row.submissionProjectId ??
+              row.versionDefaultProjectId ??
+              row.typeDefaultProjectId,
+          },
+        ]),
+      ),
+    ],
     ["approval", new Map(approvals.map((row) => [row.id, row]))],
   ]);
   for (const row of rows) {

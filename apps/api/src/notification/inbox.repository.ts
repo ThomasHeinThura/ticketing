@@ -27,6 +27,7 @@ import {
   personTable,
   projectTable,
   requestTypeTable,
+  requestTypeVersionTable,
   submissionTable,
   taskTable,
   userNotificationPreferenceTable,
@@ -1626,4 +1627,28 @@ export async function findTaskProjectId(
     .where(eq(taskTable.id, taskId))
     .limit(1);
   return task;
+}
+
+/** Workspace and candidate projects of portal submissions, to scope their notifications. */
+export async function findPortalSubmissionScopes(submissionIds: string[]) {
+  return await db
+    .select({
+      id: submissionTable.id,
+      workspaceId: requestTypeTable.workspaceId,
+      itemProjectId: workItemTable.projectId,
+      submissionProjectId: submissionTable.projectId,
+      versionDefaultProjectId: requestTypeVersionTable.defaultProjectId,
+      typeDefaultProjectId: requestTypeTable.defaultProjectId,
+    })
+    .from(submissionTable)
+    .innerJoin(
+      requestTypeTable,
+      eq(requestTypeTable.id, submissionTable.requestTypeId),
+    )
+    .innerJoin(
+      requestTypeVersionTable,
+      eq(requestTypeVersionTable.id, submissionTable.requestTypeVersionId),
+    )
+    .leftJoin(workItemTable, eq(workItemTable.id, submissionTable.workItemId))
+    .where(inArray(submissionTable.id, submissionIds));
 }

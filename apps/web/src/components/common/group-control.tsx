@@ -64,7 +64,8 @@ export default function GroupControl<G extends ProjectViewGroup>({
       >
         <Layers className="h-3 w-3" />
         {isActive
-          ? (groupLabels?.[group] ?? t(`tasks:group.fields.${group}`))
+          ? (groupLabels?.[group] ??
+            t(`tasks:group.fields.${group as ProjectViewGroup}`))
           : t("tasks:group.label")}
       </DropdownMenuTrigger>
       {contentRequested ? (

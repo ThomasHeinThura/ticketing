@@ -1671,8 +1671,36 @@
 		{
 			"idx": 238,
 			"version": "7",
-			"when": 1796014511167,
-			"tag": "0238_mcp_oauth_write_consent_step_up",
+			"when": 1796001469056,
+			"tag": "0238_session_write_rate_limit",
+			"breakpoints": true
+		},
+		{
+			"idx": 239,
+			"version": "7",
+			"when": 1796117581102,
+			"tag": "0239_milestone_customer_visible",
+			"breakpoints": true
+		},
+		{
+			"idx": 240,
+			"version": "7",
+			"when": 1796124473809,
+			"tag": "0240_mcp_telemetry_source",
+			"breakpoints": true
+		},
+		{
+			"idx": 241,
+			"version": "7",
+			"when": 1796126669546,
+			"tag": "0241_submission_project",
+			"breakpoints": true
+		},
+		{
+			"idx": 242,
+			"version": "7",
+			"when": 1796129084558,
+			"tag": "0242_mcp_oauth_write_consent_step_up",
 			"breakpoints": true
 		}
 	]

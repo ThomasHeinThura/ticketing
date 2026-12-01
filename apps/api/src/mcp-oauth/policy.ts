@@ -21,6 +21,12 @@ const selfNoPersonParam = {
     "acts only on the authenticated person's own authorization request or grants",
 } as const;
 
+const mcpTransportPolicy = {
+  public: true,
+  reason:
+    "remote MCP transport; mounted above the auth guard because its credential is a short-lived tdo_ access token the handler verifies itself (grant, key, owner state and lowered caps) and that is never accepted on any other route. Every tool call is then dispatched in process through the normal guard, so each route's own policy, reach, capability intersection, rate limit and audit apply. 404 while remote MCP is off and on the portal host",
+} as const;
+
 /**
  * Remote MCP OAuth (`docs/superpowers/specs/2026-11-29-mcp-oauth-design.md` 6.2). The public
  * routes carry no session or key by design: the OAuth parameters (PKCE, exact redirect URI,
@@ -81,6 +87,18 @@ export const mcpOAuthPolicies = {
     self: true,
     personParam: selfNoPersonParam,
     sessionOnly: true,
+  },
+  "POST /api/mcp": mcpTransportPolicy,
+  "GET /api/mcp": mcpTransportPolicy,
+  "DELETE /api/mcp": mcpTransportPolicy,
+  "GET /api/mcp/workspaces": {
+    authenticated: true,
+    self: true,
+    personParam: {
+      exempt: "no_person_parameter",
+      reason:
+        "returns only id and name of the workspaces the authenticated person is a member of and holds workspace:read in, narrowed by the key's own capabilities",
+    },
   },
   "POST /api/instance/mcp/oauth-clients": clientAdminPolicy,
   "GET /api/instance/mcp/oauth-clients": {

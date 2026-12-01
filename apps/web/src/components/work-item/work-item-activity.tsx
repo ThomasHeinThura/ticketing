@@ -52,6 +52,7 @@ import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
 import { auditFieldLabel, recordedDateLabel } from "@/lib/audit-history-format";
 import { cn } from "@/lib/cn";
 import { formatDateTime, formatRelativeTime } from "@/lib/format";
+import type { Translate } from "@/lib/i18n/translate";
 import {
   useWorkItemFileIntake,
   WorkItemFileDropOverlay,
@@ -132,10 +133,7 @@ function jsonText(value: unknown) {
 export const REOPEN_REQUESTED_VERB = "reopen_requested";
 
 /** A bare activity verb as a sentence; keys with no catalogue label read as plain words. */
-export function activityVerbLabel(
-  verb: string,
-  t: (key: string, options?: Record<string, unknown>) => string,
-): string {
+export function activityVerbLabel(verb: string, t: Translate): string {
   const words = verb.replace(/[._]+/g, " ").trim();
   return t(`activity:timeline.verbs.${verb.replace(/\./g, "_")}`, {
     defaultValue: words.charAt(0).toUpperCase() + words.slice(1),
@@ -148,8 +146,6 @@ function customFieldLabel(row: { field?: string | null; payload?: unknown }) {
   const name = (row.payload as { name?: unknown } | null | undefined)?.name;
   return typeof name === "string" && name.trim() ? name.trim() : undefined;
 }
-
-type Translate = (key: string, options?: Record<string, unknown>) => string;
 
 /**
  * One recorded value as text: dates localized, priority by its label, a person id by name

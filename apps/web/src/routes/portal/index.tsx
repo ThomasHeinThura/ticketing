@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Button, PageContainer, useDelayedPending } from "@taskdesk/ui";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { PageContainer, useDelayedPending } from "@taskdesk/ui";
 import { PageLoading } from "@/components/page-loading";
 import type { PortalCaseFilterPatch } from "@/components/portal/cases/portal-case-filters";
 import { PortalOutstandingCases } from "@/components/portal/cases/portal-outstanding-cases";
 import { PortalHomeKpis } from "@/components/portal/portal-home-kpis";
+import { PortalNewTicketButton } from "@/components/portal/portal-new-ticket-button";
 import { PortalOrientation } from "@/components/portal/portal-orientation";
 import { PortalPageTitle } from "@/components/portal/portal-page-title";
 import { PortalProjectsCards } from "@/components/portal/projects/portal-projects-cards";
@@ -16,7 +17,6 @@ import {
 } from "@/hooks/queries/portal/use-portal-cases";
 import { usePortalTranslation } from "@/lib/i18n/portal-translation";
 import { importWithRetry } from "@/lib/lazy-retry";
-import { routes } from "@/lib/portal-route-builders";
 import {
   type PortalHomeSearch,
   parsePortalHomeSearch,
@@ -104,9 +104,10 @@ function PortalHome() {
             {t("home.dashboardDescription")}
           </p>
         </div>
-        <Button render={<Link to={routes.portalCatalogue.path} />}>
-          {t("requests.newRequest")}
-        </Button>
+        <PortalNewTicketButton
+          portalUserId={portalUserId}
+          projectKey={project}
+        />
       </header>
       <PortalOrientation portalUserId={portalUserId} />
       <PortalHomeKpis

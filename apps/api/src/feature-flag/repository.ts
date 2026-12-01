@@ -10,7 +10,7 @@ import {
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { appendAuditLog } from "../audit/audit-writer";
 import db, { schema } from "../database";
-import type { Transaction } from "../database/executor";
+import type { Executor, Transaction } from "../database/executor";
 import { notifyCurrentInstanceAdminsOfAuditFailure } from "../instance/observability/audit-failure-notifier";
 import { recordAuditWriteFailure } from "../instance/observability/runtime";
 import { invalidateFeatureFlagCache } from "./enforce";
@@ -607,4 +607,38 @@ export async function patchProjectFeatures(
   });
   invalidateFeatureFlagCache();
   await auditAfterCommit(audits);
+}
+
+/** The workspace and candidate projects that decide the portal flag for submission `SUB-n`. */
+export async function findSubmissionPortalScope(
+  executor: Executor,
+  submissionNumber: number,
+) {
+  const [row] = await executor
+    .select({
+      workspaceId: schema.requestTypeTable.workspaceId,
+      itemProjectId: schema.workItemTable.projectId,
+      submissionProjectId: schema.submissionTable.projectId,
+      versionDefaultProjectId: schema.requestTypeVersionTable.defaultProjectId,
+      typeDefaultProjectId: schema.requestTypeTable.defaultProjectId,
+    })
+    .from(schema.submissionTable)
+    .innerJoin(
+      schema.requestTypeTable,
+      eq(schema.requestTypeTable.id, schema.submissionTable.requestTypeId),
+    )
+    .innerJoin(
+      schema.requestTypeVersionTable,
+      eq(
+        schema.requestTypeVersionTable.id,
+        schema.submissionTable.requestTypeVersionId,
+      ),
+    )
+    .leftJoin(
+      schema.workItemTable,
+      eq(schema.workItemTable.id, schema.submissionTable.workItemId),
+    )
+    .where(eq(schema.submissionTable.number, submissionNumber))
+    .limit(1);
+  return row;
 }

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import {
   Alert,
   AlertDescription,
@@ -454,8 +454,10 @@ function CustomerInvitationsContent({
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { data: workspace, isLoading: workspaceLoading } = useActiveWorkspace();
-  const { canInviteUsers, isCheckingPermissions } = useWorkspacePermission();
+  const { canInviteUsers, canManageOrganisations, isCheckingPermissions } =
+    useWorkspacePermission();
   const canInvite = canInviteUsers() && !isCheckingPermissions;
+  const canManageOrgs = canManageOrganisations();
   const workspaceId = workspace?.id ?? "";
   const organisations = useQuery({
     queryKey: customerOrganisationsKey(workspaceId),
@@ -574,11 +576,29 @@ function CustomerInvitationsContent({
               <Empty>
                 <EmptyHeader>
                   <EmptyTitle>
-                    {t("customerInvitations:organisation.emptyTitle")}
+                    {t(
+                      organisations.data?.length === 0
+                        ? "customerOrganisations:emptyTitle"
+                        : "customerInvitations:organisation.emptyTitle",
+                    )}
                   </EmptyTitle>
                   <EmptyDescription>
-                    {t("customerInvitations:organisation.emptyDescription")}
+                    {t(
+                      organisations.data?.length === 0
+                        ? canManageOrgs
+                          ? "customerOrganisations:emptyCreate"
+                          : "customerOrganisations:emptyAskAdmin"
+                        : "customerInvitations:organisation.emptyDescription",
+                    )}
                   </EmptyDescription>
+                  {organisations.data?.length === 0 && canManageOrgs ? (
+                    <Button
+                      className="w-fit"
+                      render={<Link to={routes.customerOrganisations.path} />}
+                    >
+                      {t("customerOrganisations:manageLink")}
+                    </Button>
+                  ) : null}
                 </EmptyHeader>
               </Empty>
             ) : !invitations.isError &&

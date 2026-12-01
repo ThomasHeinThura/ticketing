@@ -40,9 +40,8 @@ import {
  * - `MC-15`: output is wrapped as untrusted content at the output boundary (`run`).
  *
  * Not offered, because the API route they would call does not exist yet: `list_my_work`,
- * `create_submission`. Not offered because the API refuses keys on the route they would call
- * (`403 session_required`): `list_workspaces` (`GET /api/workspace` and
- * `GET /api/workspace/{id}/members` are browser-session only).
+ * `create_submission`. `list_workspaces` calls `GET /api/mcp/workspaces`, because the
+ * browser-session-only `GET /api/workspace` refuses keys.
  */
 
 const nonEmptyString = z.string().trim().min(1);
@@ -375,9 +374,23 @@ const importLinkSchema = z
 
 type VersionedItem = { version?: unknown };
 
+/** One finished tool call, as reported to a server-side telemetry callback. */
+export type ToolInvocation = {
+  invocationId: string;
+  toolName: string;
+  durationMs: number;
+  outcome: "success" | "error";
+};
+
 export function registerTools(
   server: McpServer,
-  ctx: { client: TaskDeskClient },
+  ctx: {
+    client: TaskDeskClient;
+    /** Default true (stdio). The remote server has no local files, so it passes false. */
+    includeLocalImport?: boolean;
+    /** Replaces the client-reported `POST /api/mcp/tool-reports` (remote server). */
+    telemetry?: (invocation: ToolInvocation) => void;
+  },
 ): void {
   const { client } = ctx;
 
@@ -403,14 +416,21 @@ export function registerTools(
           0,
           Math.min(600_000, Math.floor(performance.now() - startedAt)),
         );
-        void client
-          .reportToolInvocation({
-            invocationId,
-            toolName: name,
-            durationMs,
-            outcome,
-          })
-          .catch(() => undefined);
+        const invocation = {
+          invocationId,
+          toolName: name,
+          durationMs,
+          outcome,
+        };
+        if (ctx.telemetry) {
+          try {
+            ctx.telemetry(invocation);
+          } catch {
+            // Telemetry never affects a tool result.
+          }
+        } else {
+          void client.reportToolInvocation(invocation).catch(() => undefined);
+        }
       }
     };
     return server.registerTool(
@@ -475,6 +495,17 @@ export function registerTools(
       inputSchema: z.object({}),
     },
     async () => run(() => client.json("/api/me/identity", { method: "GET" })),
+  );
+
+  registerTool(
+    "list_workspaces",
+    {
+      description:
+        "List the workspaces this key can reach: id and name only (GET /api/mcp/workspaces). Read-only. The result is the key owner's own reach, narrowed by the key's capabilities; use an id from here as workspaceId in the other tools.",
+      inputSchema: z.object({}),
+    },
+    async () =>
+      run(() => client.json("/api/mcp/workspaces", { method: "GET" })),
   );
 
   registerTool(
@@ -959,13 +990,14 @@ export function registerTools(
       }),
   );
 
-  registerImportBundleTools({
-    client,
-    registerTool,
-    run: (fn) => run(fn),
-    writeInit,
-    scopedKey: scopedIdempotencyKey,
-  });
+  if (ctx.includeLocalImport !== false)
+    registerImportBundleTools({
+      client,
+      registerTool,
+      run: (fn) => run(fn),
+      writeInit,
+      scopedKey: scopedIdempotencyKey,
+    });
 
   registerTool(
     "create_work_item",

@@ -1492,7 +1492,12 @@ const project = apiRouter<
     const { id } = c.req.valid("param");
     const workspaceId = c.get("workspaceId");
     const body = c.req.valid("json");
-    const created = await createMilestoneCtrl(id, workspaceId, body);
+    const created = await createMilestoneCtrl(
+      id,
+      workspaceId,
+      body,
+      documentLinkActorOf(c),
+    );
     return c.json(created, 200);
   })
   .openapi(updateMilestoneRoute, async (c) => {
@@ -1504,6 +1509,7 @@ const project = apiRouter<
       milestoneId,
       workspaceId,
       body,
+      documentLinkActorOf(c),
     );
     return c.json(updated, 200);
   })
