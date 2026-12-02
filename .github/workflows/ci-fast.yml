@@ -127,6 +127,9 @@ jobs:
         run: pnpm lint:ci
       - name: pnpm typecheck
         if: ${{ steps.scope.outputs.full != 'false' }}
+        timeout-minutes: 15
+        env:
+          TURBO_LOG_ORDER: stream
         run: pnpm typecheck
 
   static-tokens:
