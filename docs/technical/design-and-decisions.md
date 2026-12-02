@@ -10,7 +10,7 @@ Product decisions and their rationale, original Kaneo design/token/motion contra
 
 ## Remote MCP with OAuth sign-in — 29 November 2026
 
-The owner delegated these decisions to the council (Sonnet proposals and judge, Sol high review, coordinator). Full record: [MCP OAuth design](../superpowers/specs/2026-11-29-mcp-oauth-design.md); contracts `MC-3` and the workspace-discovery rule in [retained constraints](retained-constraints.md).
+The owner delegated these decisions to the council (Sonnet proposals and judge, Sol high review, coordinator). Full record: [MCP OAuth design](../superpowers/specs/2026-11-29-mcp-oauth-design.md); contract [MC-3](feature-contracts-p4.md#mcp-server) and the workspace-discovery rule in [retained constraints](retained-constraints.md).
 1. Reverse issue #6 and the old `MC-3` narrowly: OAuth and remote MCP are allowed behind a default-off instance flag, staff only, with capability-clamped, token-bound grants.
 2. Pre-registered clients only in v1 (public and confidential). Dynamic client registration waits until a real client needs it.
 3. Entra token federation is deferred. Each promised client needs its own acceptance evidence before it is called supported.
@@ -19,7 +19,7 @@ The owner delegated these decisions to the council (Sonnet proposals and judge, 
 6. Write grants need a one-use step-up bound to the client and the consented capability set.
 7. Ordinary logout keeps grants. Password change, MFA reset, sign-out-everywhere and deactivation revoke them.
 
-The new `GET /api/mcp/workspaces` discovery contract needs Thomas's sign-off before slice 2 starts.
+Slices 2–5 (`GET /api/mcp/workspaces`, consent screen, revocation/kill switch, and guides) are merged in `#1352`, `#1355`, `#1356`, and `#1359`, awaiting Thomas's first UAT review.
 
 ## Phase 4 owner decisions — 24 November 2026
 
@@ -3861,7 +3861,7 @@ Thomas approved exactly 15 additive response-enum changes needed for NO-21: seve
 
 ### 29 Nov 2026: customer Work tab, milestone visibility and the portal import guard
 
-Part of the portal redesign (same council, same date). The Work tab reads `GET /api/portal/projects/{key}/work` through the case list's reach rule, so it adds no new reach: a list and a read-only board of customer statuses, fixed-field cards, one card per item with the canonical `submission` or `direct` source, keyset paging and a 25-card cap per board column. No new capability, predicate or notification kind. `milestone.customer_visible` (default true, migration `0238`) lets staff hide a milestone; a hidden one is absent from the portal project and cannot set the go-live date, and each change is audited. The list or board choice stays local to the page, so no URL parameter is registered. `check:bundle-purity` now also fails when the portal module graph, or a portal route or component source file, reaches `components/work-item/` or an agent data fetcher; it is a gate addition, not a threshold change.
+Part of the portal redesign (same council, same date). The Work tab reads `GET /api/portal/projects/{key}/work` through the case list's reach rule, so it adds no new reach: a list and a read-only board of customer statuses, fixed-field cards, one card per item with the canonical `submission` or `direct` source, keyset paging and a 25-card cap per board column. No new capability, predicate or notification kind. `milestone.customer_visible` (default true, migration `0239`) lets staff hide a milestone; a hidden one is absent from the portal project and cannot set the go-live date, and each change is audited. The list or board choice stays local to the page, so no URL parameter is registered. `check:bundle-purity` now also fails when the portal module graph, or a portal route or component source file, reaches `components/work-item/` or an agent data fetcher; it is a gate addition, not a threshold change.
 
 ### 29 Nov 2026: staff share work items with the customer organisation (CP-16)
 
@@ -3870,3 +3870,10 @@ Thomas delegated the portal redesign decisions to a council (Sonnet proposals an
 ### 29 Nov 2026: workspace managers manage customer organisations they created
 
 Thomas delegated the open decisions to a council (Sonnet proposals and judge, Sol high review, coordinator) and the coordinator took them. Creating, editing and deleting a customer organisation needed an instance admin, so a project manager could not set up a customer. The new workspace capability `organisation:manage` lets a manager create an organisation, edit its `name`, `key` and default customer visibility, and suspend or unsuspend it, only when the workspace created it (`organisation.created_by_workspace_id`, text, `ON DELETE SET NULL`, no backfill) and no other workspace serves it. Shared means another workspace has a live project, a project inside its recovery window or a published catalogue assignment; the check runs under the organisation row lock. The capability is held by `manager` (the migration adds it to existing system `owner`, `admin` and `manager` rows), grantable to custom roles, not authority-granting, and session-only. Delete, restore, purge, domains, portal access, quota, catalogue, project defaults, identity and linking an existing organisation to another workspace stay with instance admins. Contacts go through the existing invitation flow under `member:invite`, so the routes take no inline contact. An IdP can only assign a role and the validator is unchanged. Creation is off by default (instance setting), capped at 25 per workspace under a per-workspace lock, rate limited to five per ten minutes, and workspace actors get a generic `key_unavailable` on a key conflict. A created organisation starts with portal access off and no catalogue; an admin enables both before customers sign in (the portal accept route answers 401 until then). The full design is in [docs/superpowers/specs/2026-11-29-org-management-design.md](../superpowers/specs/2026-11-29-org-management-design.md).
+
+### 2 Dec 2026 — Thomas: beta throttle and deployment support scope (#1322, #1327)
+
+Thomas ratified both council recommendations from the 29 Nov audit (implemented in docs by `#1333`):
+
+- **Account-wide sign-in throttle (`#1322`):** Keep the current per-account window (`100` attempts per 15 minutes across client IPs) for beta alongside the owner-recovery runbook in [troubleshooting](../guide/troubleshooting.md). Replacing the flat cap with a progressive delay remains post-beta work.
+- **Beta deployment support scope (`#1327`):** Docker Compose with filesystem attachment storage is the supported deployment target for beta. The Helm chart (`charts/taskdesk`, which uses optional bundled `postgres:16-alpine` and has no backup path) is experimental, and S3 object storage requires a paired database and object backup plus a restore drill (`scripts/backup.sh`, invoked by `scripts/backup-maintenance.sh`, continues to refuse non-filesystem storage drivers).

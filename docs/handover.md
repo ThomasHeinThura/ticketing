@@ -1,12 +1,14 @@
 # Handover — 12 November 2026 (Codex → Claude, fleet in Orca)
 
-> **Current (29 Nov 2026):** release `ace9d82dc` runs on SIT 1, SIT 2 and UAT: work-item reminders (#1311, closes #1294), portal sharing (#1312), organisation suspend and settings (#1313) and MCP OAuth core (#1314, off by default). #1315 (portal project tabs) and #1316 (`organisation:manage`) are in the merge queue; only #626 is open. Current state is in [status](status.md), the ordered backlog in [roadmap](roadmap.md).
+> **Current (2 Dec 2026):** `main` is at `dd0fc6cbc` (`#1385`, closing `#1372`). Signed `#1384` (`573498bf3`) is published as `sha256:683753718259…`; SIT 1, SIT 2, and UAT currently run signed `76a864f59` (`#1383`, `sha256:f6f639ef1b28…`) with verified backups and passing smoke checks. Next: close `#1370` (L-07 evidence), cut signed `v2.0.0-beta.1` (`#1328`), verify SIT 1, rebuild OrbStack `taskdesk-sit2` from scratch on the signed beta release, and deploy to UAT for Thomas's first review. Current state is in [status](status.md), and the ordered backlog is in [roadmap](roadmap.md).
 
 Read [AGENTS.md](../AGENTS.md), [status](status.md), [roadmap](roadmap.md) and [testing](testing.md) first. Thomas's current instructions override everything here.
 
 ---
 
 ## History (older notes; the current note above wins where they differ)
+
+> **29 Nov 2026:** release `ace9d82dc` runs on SIT 1, SIT 2 and UAT: work-item reminders (#1311, closes #1294), portal sharing (#1312), organisation suspend and settings (#1313) and MCP OAuth core (#1314, off by default). #1315 (portal project tabs) and #1316 (`organisation:manage`) are in the merge queue; only #626 is open. Current state is in [status](status.md), the ordered backlog in [roadmap](roadmap.md).
 
 > **26 Nov:** the hardening batch (#1244–#1262) is merged; local SIT, a fresh-install SIT 2 and UAT run the same signed release and pass the release suite; current state and open items are in [status](status.md).
 
