@@ -126,7 +126,7 @@ case "$MODE" in
     fi
     ;;
   rollback)
-    [ $# -ge 2 ] || die "rollback needs a digest and its signed release tag: scripts/deploy.sh rollback sha256:… v2.0.0"
+    [ $# -ge 2 ] || die "rollback needs a digest and its signed release tag: scripts/deploy.sh rollback sha256:… v2.0.0-beta.1"
     ROLLBACK_DIGEST="$1"; shift
     ROLLBACK_TAG="$1"; shift
     case "$ROLLBACK_DIGEST" in
@@ -363,7 +363,7 @@ fi
 COSIGN_IDENTITY="${TASKDESK_COSIGN_IDENTITY:-$COSIGN_IDENTITY_UPSTREAM}"
 
 image_ref() {
-  local tag="${TASKDESK_IMAGE_TAG:-v2.0.0}"
+  local tag="${TASKDESK_IMAGE_TAG:-v2.0.0-beta.1}"
   local digest="${1:-${TASKDESK_IMAGE_DIGEST:-}}"
   if [ -n "$digest" ]; then
     printf '%s@%s' "$IMAGE_REPOSITORY" "$digest"
@@ -374,7 +374,7 @@ image_ref() {
 
 verify_signature() {
   local ref="$1"
-  local tag="${TASKDESK_IMAGE_TAG:-v2.0.0}"
+  local tag="${TASKDESK_IMAGE_TAG:-v2.0.0-beta.1}"
   if [ "$VERIFY" -eq 0 ]; then
     warn "SIGNATURE VERIFICATION SKIPPED (--no-verify). You are pulling an image"
     warn "whose provenance has not been checked. This is the fallback for a host"
@@ -621,7 +621,7 @@ case "$MODE" in
     dc up -d --wait taskdesk
     assert_port_unpublished
     probe_api
-    persist_image_selection "${TASKDESK_IMAGE_TAG:-v2.0.0}" "$TASKDESK_IMAGE_DIGEST"
+    persist_image_selection "${TASKDESK_IMAGE_TAG:-v2.0.0-beta.1}" "$TASKDESK_IMAGE_DIGEST"
     print_setup_token
     seed_if_permitted
     print_urls
@@ -641,7 +641,7 @@ case "$MODE" in
     dc up -d --wait
     assert_port_unpublished
     probe_api
-    persist_image_selection "${TASKDESK_IMAGE_TAG:-v2.0.0}" "$TASKDESK_IMAGE_DIGEST"
+    persist_image_selection "${TASKDESK_IMAGE_TAG:-v2.0.0-beta.1}" "$TASKDESK_IMAGE_DIGEST"
     print_setup_token
     print_urls
     ;;
@@ -758,7 +758,7 @@ case "$MODE" in
     dc up -d --wait taskdesk
     assert_port_unpublished
     probe_api
-    persist_image_selection "${TASKDESK_IMAGE_TAG:-v2.0.0}" "$TASKDESK_IMAGE_DIGEST"
+    persist_image_selection "${TASKDESK_IMAGE_TAG:-v2.0.0-beta.1}" "$TASKDESK_IMAGE_DIGEST"
     ROLLBACK_OVERLAY_FLAG="--target ${TARGET}"
     [ "$OVERLAY_SET" -eq 0 ] || ROLLBACK_OVERLAY_FLAG="--overlay ${OVERLAY}"
     if [ -n "$CURRENT" ] && [[ "$CURRENT_TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]; then
