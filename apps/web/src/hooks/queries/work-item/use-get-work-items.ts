@@ -4,7 +4,13 @@ import {
   useInfiniteQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { WorkItemsResult } from "@/fetchers/work-item/get-work-items";
 import type { WorkItemRealtimeStatus } from "@/hooks/use-native-work-item-realtime";
 import { HttpError } from "@/lib/http-error";
@@ -307,7 +313,7 @@ function useGetWorkItems({
   const activeKeyId = JSON.stringify(activeKey);
   const [changedKey, setChangedKey] = useState<string>();
   const keyRef = useRef(activeKeyId);
-  keyRef.current = activeKeyId;
+  const refetchRef = useRef(active.refetch);
   useEffect(() => {
     setChangedKey((current) =>
       realtimeStatus === "available" || current !== activeKeyId
@@ -327,18 +333,22 @@ function useGetWorkItems({
     columns,
     useSearch,
   });
-  pollRef.current = {
-    activeKey,
-    projectId,
-    sort,
-    dir,
-    workspaceId,
-    projectSlug,
-    structuredFilter,
-    effectiveSorts,
-    columns,
-    useSearch,
-  };
+  useLayoutEffect(() => {
+    keyRef.current = activeKeyId;
+    refetchRef.current = active.refetch;
+    pollRef.current = {
+      activeKey,
+      projectId,
+      sort,
+      dir,
+      workspaceId,
+      projectSlug,
+      structuredFilter,
+      effectiveSorts,
+      columns,
+      useSearch,
+    };
+  });
   const pollingEnabled =
     readEnabled &&
     realtimeStatus !== "available" &&
@@ -468,15 +478,26 @@ function useGetWorkItems({
     active.error instanceof HttpError &&
     active.error.status === 409 &&
     active.error.message === "cursor_changed";
+  const refreshChangedList = useCallback(async () => {
+    const currentKeyId = keyRef.current;
+    const refreshed = await refetchRef.current();
+    if (!refreshed.isError && keyRef.current === currentKeyId) {
+      setChangedKey(undefined);
+    }
+  }, []);
+  const restartFromFirstPage = useCallback(
+    () =>
+      queryClient.resetQueries({
+        queryKey: pollRef.current.activeKey,
+        exact: true,
+      }),
+    [queryClient],
+  );
   return {
     ...active,
     hasNewerChanges:
       realtimeStatus !== "available" && changedKey === activeKeyId,
-    refreshChangedList: async () => {
-      const refreshed = await active.refetch();
-      if (!refreshed.isError && keyRef.current === activeKeyId)
-        setChangedKey(undefined);
-    },
+    refreshChangedList,
     // React Query deliberately retains cached pages after a failed refresh. A fresh
     // authorization denial must hide them; a recoverable paging failure must not.
     data: accessDenied ? undefined : active.data,
@@ -488,11 +509,7 @@ function useGetWorkItems({
           Boolean(active.data?.hasMore) &&
           !active.hasNextPage)),
     isCursorChanged,
-    restartFromFirstPage: () =>
-      queryClient.resetQueries({
-        queryKey: useSearch ? searchQueryKey : listQueryKey,
-        exact: true,
-      }),
+    restartFromFirstPage,
     hasNextPage:
       !accessDenied && !active.isPlaceholderData && active.hasNextPage,
     isFetchingNextPage: active.isFetchingNextPage,

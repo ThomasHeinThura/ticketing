@@ -1,14 +1,17 @@
 import {
-  lazy,
+  Component,
+  type ReactNode,
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
 import { shortcuts } from "@/constants/shortcuts";
 import { useRegisterShortcuts } from "@/hooks/use-keyboard-shortcuts";
 import { waitsForPrimaryContent } from "@/lib/after-primary-content";
+import { resettableLazy } from "@/lib/lazy-retry";
 import { markPaletteWarmup } from "@/lib/palette-warmup-diagnostics";
 import { whenSidebarShown } from "@/lib/sidebar-shown";
 import type { CommandPaletteIntent, CommandPaletteRequest } from "./index";
@@ -18,24 +21,49 @@ let paletteModule: Promise<typeof import("./index")> | undefined;
 function loadPaletteModule() {
   if (!paletteModule) {
     markPaletteWarmup("import-start");
-    paletteModule = import("./index").then(
+    const pending = import("./index").then(
       (module) => {
         markPaletteWarmup("import-resolved");
         return module;
       },
       (error) => {
+        if (paletteModule === pending) paletteModule = undefined;
         markPaletteWarmup("import-rejected");
         throw error;
       },
     );
+    paletteModule = pending;
   }
   return paletteModule;
 }
 
-const CommandPalette = lazy(async () => {
+const Palette = resettableLazy(async () => {
   const module = await loadPaletteModule();
   return { default: module.CommandPalette };
 });
+
+class PaletteErrorBoundary extends Component<
+  { children: ReactNode; open: boolean; requestId: number | undefined },
+  { failed: boolean }
+> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidUpdate(prevProps: Readonly<typeof this.props>) {
+    if (
+      this.state.failed &&
+      ((this.props.open && !prevProps.open) ||
+        (this.props.requestId !== undefined &&
+          this.props.requestId !== prevProps.requestId))
+    ) {
+      this.setState({ failed: false });
+    }
+  }
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
 
 let nextRequestId = 0;
 
@@ -65,7 +93,9 @@ export default function CommandPaletteLauncher() {
   // Read in the shortcut's own key handler, before the palette or a dialog moves focus.
   const focusOriginRef = useRef<HTMLElement | null>(null);
   const openRef = useRef(false);
-  openRef.current = open;
+  useLayoutEffect(() => {
+    openRef.current = open;
+  }, [open]);
   const idleMountRef = useRef<number | undefined>(undefined);
 
   const cancelIdleMount = useCallback(() => {
@@ -134,17 +164,41 @@ export default function CommandPaletteLauncher() {
     const waitsForPrimary = waitsForPrimaryContent(window.location.pathname);
     let firstFrame: number | undefined;
     let secondFrame: number | undefined;
+    let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
     let observer: MutationObserver | undefined;
     let cancelled = false;
     const idleWindow = window as IdleWindow;
     let started = false;
+    let warmLoaded = false;
+    const commitWarmMount = () => {
+      if (cancelled || requestedRef.current) return;
+      if (warmLoaded) {
+        setKeepMounted(true);
+        return;
+      }
+      void loadPaletteModule().then(
+        () => {
+          if (!cancelled && !requestedRef.current) setKeepMounted(true);
+        },
+        () => {},
+      );
+    };
     const mountAfterCommit = () => {
       if (cancelled || requestedRef.current || started) return;
       started = true;
+      if (fallbackTimer !== undefined) {
+        clearTimeout(fallbackTimer);
+        fallbackTimer = undefined;
+      }
       markPaletteWarmup("primary-ready");
       // Start the download now; only the mount waits (for the sidebar on the heavy screens,
       // then for paint frames and idle time).
-      void loadPaletteModule().catch(() => {});
+      void loadPaletteModule().then(
+        () => {
+          warmLoaded = true;
+        },
+        () => {},
+      );
       // On those screens the sidebar has already taken its turn, so idle time is only
       // waited for briefly: the popup must be up well inside G11's 5 s.
       if (waitsForPrimary)
@@ -163,7 +217,7 @@ export default function CommandPaletteLauncher() {
           markPaletteWarmup("second-frame");
           if (cancelled || requestedRef.current) return;
           if (typeof idleWindow.requestIdleCallback !== "function") {
-            setKeepMounted(true);
+            commitWarmMount();
             return;
           }
           // Bounded, so a busy main thread on a slow machine cannot leave the palette cold.
@@ -171,7 +225,7 @@ export default function CommandPaletteLauncher() {
             () => {
               markPaletteWarmup("idle-fired");
               idleMountRef.current = undefined;
-              if (!cancelled) setKeepMounted(true);
+              commitWarmMount();
             },
             { timeout: idleTimeoutMs },
           );
@@ -185,9 +239,16 @@ export default function CommandPaletteLauncher() {
         observer = new MutationObserver(() => {
           if (requestedRef.current) {
             observer?.disconnect();
+            if (fallbackTimer !== undefined) {
+              clearTimeout(fallbackTimer);
+              fallbackTimer = undefined;
+            }
             return;
           }
-          if (document.querySelector("[data-primary-content-ready='true']")) {
+          if (
+            !waitsForPrimaryContent(window.location.pathname) ||
+            document.querySelector("[data-primary-content-ready='true']")
+          ) {
             observer?.disconnect();
             mountAfterCommit();
           }
@@ -198,6 +259,10 @@ export default function CommandPaletteLauncher() {
           attributes: true,
           attributeFilter: ["data-primary-content-ready"],
         });
+        fallbackTimer = setTimeout(() => {
+          observer?.disconnect();
+          mountAfterCommit();
+        }, 3_000);
       }
     } else {
       mountAfterCommit();
@@ -205,6 +270,7 @@ export default function CommandPaletteLauncher() {
     return () => {
       cancelled = true;
       observer?.disconnect();
+      if (fallbackTimer !== undefined) clearTimeout(fallbackTimer);
       if (firstFrame !== undefined) cancelAnimationFrame(firstFrame);
       if (secondFrame !== undefined) cancelAnimationFrame(secondFrame);
       cancelIdleMount();
@@ -212,16 +278,19 @@ export default function CommandPaletteLauncher() {
   }, [cancelIdleMount]);
 
   if (!requested && !keepMounted) return null;
+  const PaletteComponent = Palette.Component;
   return (
-    <Suspense fallback={null}>
-      <CommandPalette
-        open={open}
-        onOpenChange={setOpen}
-        request={request}
-        onRequestHandled={onRequestHandled}
-        keepMounted={keepMounted}
-        focusOriginRef={focusOriginRef}
-      />
-    </Suspense>
+    <PaletteErrorBoundary open={open} requestId={request?.id}>
+      <Suspense fallback={null}>
+        <PaletteComponent
+          open={open}
+          onOpenChange={setOpen}
+          request={request}
+          onRequestHandled={onRequestHandled}
+          keepMounted={keepMounted}
+          focusOriginRef={focusOriginRef}
+        />
+      </Suspense>
+    </PaletteErrorBoundary>
   );
 }

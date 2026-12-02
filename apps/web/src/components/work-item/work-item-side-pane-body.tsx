@@ -223,6 +223,7 @@ function SidePaneDetailWithProject({
   return (
     <WorkItemDetail
       variant="pane"
+      deferSecondary
       item={item}
       workItemKey={workItemKey}
       activityFilter={activityFilter}

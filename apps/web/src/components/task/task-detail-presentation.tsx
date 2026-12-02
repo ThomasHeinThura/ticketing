@@ -27,11 +27,15 @@ export function TaskDetailContentPresentation({
     <div className={cn(className, "gap-4")} data-testid={dataTestId}>
       <div className="flex flex-col gap-2.5">{heading}</div>
       {beforeSubtasks}
-      <div className="mt-4">{subtasks}</div>
-      <div className="mt-2">{relations}</div>
+      {subtasks ? <div className="mt-4">{subtasks}</div> : null}
+      {relations ? <div className="mt-2">{relations}</div> : null}
       {supporting}
-      <span className="text-sm font-medium text-muted-foreground h-[1px] bg-border w-full block shrink-0" />
-      {activity}
+      {activity ? (
+        <>
+          <span className="text-sm font-medium text-muted-foreground h-[1px] bg-border w-full block shrink-0" />
+          {activity}
+        </>
+      ) : null}
     </div>
   );
 }

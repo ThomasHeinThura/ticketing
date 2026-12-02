@@ -17,6 +17,7 @@ import { DeferredUserPreferencesSync } from "./components/providers/deferred-use
 import { ThemeProvider } from "./components/providers/theme-provider";
 import { UserPreferencesEffects } from "./components/providers/user-preferences-effects";
 import { KeyboardShortcutsProvider } from "./hooks/use-keyboard-shortcuts";
+import { afterPrimaryContent } from "./lib/after-primary-content";
 import { followAgentSession } from "./lib/agent-session";
 import { AppI18nProvider } from "./lib/i18n/provider";
 import { initializeNotificationPreferenceHandoff } from "./lib/notification-preference-handoff";
@@ -167,7 +168,10 @@ function bootstrapApplication() {
         <AppErrorBoundary fallback={RootCrashFallback}>
           <IdentityQueryProvider client={queryClient}>
             <ThemeProvider>
-              <ToastProvider position="bottom-right">
+              <ToastProvider
+                position="bottom-right"
+                warmAfter={afterPrimaryContent}
+              >
                 <ServerErrorNotifications />
                 <UserPreferencesEffects />
                 <AuthProvider>

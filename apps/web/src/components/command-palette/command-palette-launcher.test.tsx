@@ -308,4 +308,55 @@ describe("CommandPaletteLauncher warm mount", () => {
       ),
     );
   });
+
+  it("drops a failed warm-up import so background warm-up does not crash and explicit open retries cleanly", async () => {
+    vi.resetModules();
+    let shouldFail = true;
+    let openShortcut: (() => void) | undefined;
+    vi.doMock("./index", () => {
+      if (shouldFail) {
+        throw new TypeError("Failed to fetch dynamically imported module");
+      }
+      return {
+        CommandPalette: ({ open }: { open: boolean }) => (
+          <div
+            data-testid="palette-instance"
+            data-open={open ? "true" : "false"}
+          />
+        ),
+      };
+    });
+    vi.doMock("@/hooks/use-keyboard-shortcuts", () => ({
+      getModifierKeyText: () => "Ctrl",
+      useRegisterShortcuts: (config: {
+        modifierShortcuts?: Record<string, Record<string, () => void>>;
+      }) => {
+        openShortcut =
+          config.modifierShortcuts?.[shortcuts.palette.prefix]?.[
+            shortcuts.palette.open
+          ];
+      },
+    }));
+
+    const { default: Launcher } = await import("./command-palette-launcher");
+    const frames = mockFrames();
+    window.history.replaceState({}, "", "/agent/settings");
+    render(<Launcher />);
+    runNextFrame(frames);
+    runNextFrame(frames);
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(screen.queryByTestId("palette-instance")).toBeNull();
+
+    shouldFail = false;
+    act(() => openShortcut?.());
+    await waitFor(() =>
+      expect(screen.getByTestId("palette-instance")).toHaveAttribute(
+        "data-open",
+        "true",
+      ),
+    );
+  });
 });

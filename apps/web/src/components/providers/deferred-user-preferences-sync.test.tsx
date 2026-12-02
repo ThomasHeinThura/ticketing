@@ -17,11 +17,27 @@ vi.mock("@/fetchers/user-settings/user-settings", () => ({
 
 afterEach(() => {
   cleanup();
+  document.body.innerHTML = "";
+  window.history.replaceState(null, "", "/");
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
   mocks.get.mockReset();
   useUserPreferencesStore.setState({ compactMode: false });
 });
+
+function stubFirstPaintAndIdle() {
+  const idleCallbacks: Array<() => void> = [];
+  vi.spyOn(performance, "getEntriesByName").mockReturnValue([
+    { name: "first-contentful-paint" } as PerformanceEntry,
+  ]);
+  vi.stubGlobal("requestIdleCallback", (cb: () => void) => {
+    idleCallbacks.push(cb);
+    return 1;
+  });
+  vi.stubGlobal("cancelIdleCallback", () => {});
+  return idleCallbacks;
+}
 
 function renderDeferred() {
   return render(
@@ -42,17 +58,7 @@ function renderDeferred() {
 describe("DeferredUserPreferencesSync", () => {
   it("does not fetch settings on mount, only once the browser is idle", async () => {
     mocks.get.mockResolvedValue({ settings: { density: "compact" } });
-    const idleCallbacks: Array<() => void> = [];
-    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
-      cb(0);
-      return 1;
-    });
-    vi.stubGlobal("cancelAnimationFrame", () => {});
-    vi.stubGlobal("requestIdleCallback", (cb: () => void) => {
-      idleCallbacks.push(cb);
-      return 1;
-    });
-    vi.stubGlobal("cancelIdleCallback", () => {});
+    const idleCallbacks = stubFirstPaintAndIdle();
 
     renderDeferred();
     await act(async () => {
@@ -74,25 +80,43 @@ describe("DeferredUserPreferencesSync", () => {
   });
 
   it("never starts the sync if unmounted before the idle callback", async () => {
-    const idleCallbacks: Array<() => void> = [];
-    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
-      cb(0);
-      return 1;
-    });
-    vi.stubGlobal("cancelAnimationFrame", () => {});
-    vi.stubGlobal("requestIdleCallback", (cb: () => void) => {
-      idleCallbacks.push(cb);
-      return 1;
-    });
-    vi.stubGlobal("cancelIdleCallback", () => {});
+    const idleCallbacks = stubFirstPaintAndIdle();
 
     const view = renderDeferred();
+    await waitFor(() => expect(idleCallbacks).toHaveLength(1));
     view.unmount();
     await act(async () => {
       idleCallbacks[0]?.();
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
     expect(mocks.get).not.toHaveBeenCalled();
+  });
+
+  it("waits on the work route until primary content is ready before scheduling idle sync", async () => {
+    window.history.replaceState(null, "", "/agent/projects/WLP/work");
+    mocks.get.mockResolvedValue({ settings: { density: "compact" } });
+    const idleCallbacks = stubFirstPaintAndIdle();
+
+    renderDeferred();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(idleCallbacks).toHaveLength(0);
+    expect(mocks.get).not.toHaveBeenCalled();
+
+    const primary = document.createElement("div");
+    primary.setAttribute("data-primary-content-ready", "true");
+    document.body.append(primary);
+
+    await waitFor(() => expect(idleCallbacks).toHaveLength(1));
+    expect(mocks.get).not.toHaveBeenCalled();
+
+    await act(async () => {
+      idleCallbacks[0]?.();
+    });
+    await waitFor(() => expect(mocks.get).toHaveBeenCalledTimes(1), {
+      timeout: 5_000,
+    });
   });
 
   it("renders nothing instead of crashing when the sync chunk fails to load", async () => {

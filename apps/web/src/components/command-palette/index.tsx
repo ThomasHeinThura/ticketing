@@ -32,6 +32,7 @@ import {
 import {
   Fragment,
   lazy,
+  memo,
   type RefObject,
   Suspense,
   useCallback,
@@ -253,9 +254,20 @@ export function CommandPalette({
     openCreateWorkItem,
   ]);
 
+  const navigatedRef = useRef(false);
   useEffect(() => {
-    if (!open) setQuery("");
+    if (open) {
+      navigatedRef.current = false;
+    } else {
+      setQuery((current) => (current ? "" : current));
+    }
   }, [open]);
+
+  const handleFinalFocus = useCallback(() => {
+    if (!navigatedRef.current) return true;
+    navigatedRef.current = false;
+    return false;
+  }, []);
 
   const preloadProjectsPage = useCallback(() => {
     // TanStack's auto-split route component and its nested React.lazy page are
@@ -319,6 +331,7 @@ export function CommandPalette({
           errorMessage: t("navigation:workspaceSwitcher.switchFailed"),
         });
         if (!opened) return;
+        navigatedRef.current = true;
         if (workspace?.id && session?.user?.id) {
           pushRecentItem(session.user.id, workspace.id, {
             type: entry.type,
@@ -345,23 +358,6 @@ export function CommandPalette({
     ],
   );
 
-  const getResultIcon = (type: PaletteEntry["type"]) => {
-    switch (type) {
-      case "work_item":
-        return Hash;
-      case "project":
-        return FolderKanban;
-      case "workspace":
-        return Users;
-      case "saved_view":
-        return Bookmark;
-      case "person":
-        return User;
-      default:
-        return FileText;
-    }
-  };
-
   const groupedItems = useMemo<PaletteGroup[]>(
     () => [
       {
@@ -372,7 +368,10 @@ export function CommandPalette({
             value: "projects",
             label: t("navigation:commandPalette.projects"),
             shortcut: `${shortcuts.project.prefix} ${shortcuts.project.list}`,
-            onRun: () => navigate({ to: routes.agentHome.path }),
+            onRun: () => {
+              navigatedRef.current = true;
+              navigate({ to: routes.agentHome.path });
+            },
           },
           {
             value: "search",
@@ -386,6 +385,7 @@ export function CommandPalette({
               defaultValue: "Members",
             }),
             onRun: () => {
+              navigatedRef.current = true;
               navigate({ to: routes.workspaceMembers.path });
             },
           },
@@ -571,113 +571,16 @@ export function CommandPalette({
           instant
           keepMounted={keepMounted}
           blurBackdrop={false}
+          finalFocus={handleFinalFocus}
         >
-          <Command
-            items={paletteGroups}
+          <CommandPaletteBody
+            open={open}
+            paletteGroups={paletteGroups}
+            query={query}
+            onQueryChange={setQuery}
             onItemHighlighted={handleItemHighlighted}
-            filter={null}
-            mode="none"
-            value={query}
-            onValueChange={setQuery}
-          >
-            <CommandInput
-              autoFocus={false}
-              placeholder={t("navigation:search.inputPlaceholder")}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-            <CommandPanel>
-              <CommandEmpty>
-                {t("navigation:commandPalette.empty")}
-              </CommandEmpty>
-              <CommandList>
-                {(group: PaletteGroup, groupIndex: number) => (
-                  <Fragment key={group.value}>
-                    <CommandGroup items={group.items}>
-                      <CommandGroupLabel>{group.label}</CommandGroupLabel>
-                      <CommandCollection>
-                        {(item: PaletteActionItem) => {
-                          if (item.resultType) {
-                            const Icon =
-                              group.value === "search-recent"
-                                ? History
-                                : getResultIcon(item.resultType);
-                            return (
-                              <CommandItem
-                                key={item.value}
-                                value={item.value}
-                                onClick={() => item.onRun()}
-                                className="flex items-start gap-3 py-3"
-                                aria-label={`${item.resultType}: ${item.label}`}
-                              >
-                                <Icon
-                                  className="mt-0.5 h-4 w-4 flex-shrink-0 text-muted-foreground"
-                                  aria-hidden="true"
-                                />
-                                <div className="min-w-0 flex-1">
-                                  <div className="truncate text-sm font-medium">
-                                    {item.label}
-                                  </div>
-                                  {item.description && (
-                                    <div className="mt-1 truncate text-xs text-muted-foreground">
-                                      {item.description}
-                                    </div>
-                                  )}
-                                </div>
-                              </CommandItem>
-                            );
-                          }
-                          return (
-                            <CommandItem
-                              key={item.value}
-                              value={item.value}
-                              onClick={() => runCommand(item.onRun)}
-                              className="px-3"
-                            >
-                              <span className="flex-1">{item.label}</span>
-                              {item.shortcut && (
-                                <CommandShortcut>
-                                  {item.shortcut}
-                                </CommandShortcut>
-                              )}
-                            </CommandItem>
-                          );
-                        }}
-                      </CommandCollection>
-                    </CommandGroup>
-                    {groupIndex < groupedItems.length - 1 && (
-                      <CommandSeparator />
-                    )}
-                  </Fragment>
-                )}
-              </CommandList>
-            </CommandPanel>
-            <CommandFooter>
-              <div className="flex items-center gap-4">
-                <div className="flex items-center gap-2">
-                  <KbdGroup>
-                    <Kbd>
-                      <ArrowUpIcon />
-                    </Kbd>
-                    <Kbd>
-                      <ArrowDownIcon />
-                    </Kbd>
-                  </KbdGroup>
-                  <span>{t("navigation:commandPalette.footer.navigate")}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Kbd>
-                    <CornerDownLeftIcon />
-                  </Kbd>
-                  <span>{t("navigation:commandPalette.footer.open")}</span>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <Kbd>Esc</Kbd>
-                <span>{t("navigation:commandPalette.footer.close")}</span>
-              </div>
-            </CommandFooter>
-          </Command>
+            onRunCommand={runCommand}
+          />
         </CommandDialogPopup>
       </CommandDialog>
 
@@ -712,5 +615,146 @@ export function CommandPalette({
     </>
   );
 }
+
+function getResultIcon(type: PaletteEntry["type"]) {
+  switch (type) {
+    case "work_item":
+      return Hash;
+    case "project":
+      return FolderKanban;
+    case "workspace":
+      return Users;
+    case "saved_view":
+      return Bookmark;
+    case "person":
+      return User;
+    default:
+      return FileText;
+  }
+}
+
+const CommandPaletteBody = memo(
+  function CommandPaletteBody({
+    paletteGroups,
+    query,
+    onQueryChange,
+    onItemHighlighted,
+    onRunCommand,
+  }: {
+    open: boolean;
+    paletteGroups: PaletteGroup[];
+    query: string;
+    onQueryChange: (query: string) => void;
+    onItemHighlighted: (value: unknown, details: { reason: string }) => void;
+    onRunCommand: (command: () => void) => void;
+  }) {
+    const { t } = useTranslation();
+    return (
+      <Command
+        items={paletteGroups}
+        onItemHighlighted={onItemHighlighted}
+        filter={null}
+        mode="none"
+        value={query}
+        onValueChange={onQueryChange}
+      >
+        <CommandInput
+          autoFocus={false}
+          placeholder={t("navigation:search.inputPlaceholder")}
+          value={query}
+          onChange={(event) => onQueryChange(event.target.value)}
+        />
+        <CommandPanel>
+          <CommandEmpty>{t("navigation:commandPalette.empty")}</CommandEmpty>
+          <CommandList>
+            {(group: PaletteGroup, groupIndex: number) => (
+              <Fragment key={group.value}>
+                <CommandGroup items={group.items}>
+                  <CommandGroupLabel>{group.label}</CommandGroupLabel>
+                  <CommandCollection>
+                    {(item: PaletteActionItem) => {
+                      if (item.resultType) {
+                        const Icon =
+                          group.value === "search-recent"
+                            ? History
+                            : getResultIcon(item.resultType);
+                        return (
+                          <CommandItem
+                            key={item.value}
+                            value={item.value}
+                            onClick={() => item.onRun()}
+                            className="flex items-start gap-3 py-3"
+                            aria-label={`${item.resultType}: ${item.label}`}
+                          >
+                            <Icon
+                              className="mt-0.5 h-4 w-4 flex-shrink-0 text-muted-foreground"
+                              aria-hidden="true"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="truncate text-sm font-medium">
+                                {item.label}
+                              </div>
+                              {item.description && (
+                                <div className="mt-1 truncate text-xs text-muted-foreground">
+                                  {item.description}
+                                </div>
+                              )}
+                            </div>
+                          </CommandItem>
+                        );
+                      }
+                      return (
+                        <CommandItem
+                          key={item.value}
+                          value={item.value}
+                          onClick={() => onRunCommand(item.onRun)}
+                          className="px-3"
+                        >
+                          <span className="flex-1">{item.label}</span>
+                          {item.shortcut && (
+                            <CommandShortcut>{item.shortcut}</CommandShortcut>
+                          )}
+                        </CommandItem>
+                      );
+                    }}
+                  </CommandCollection>
+                </CommandGroup>
+                {groupIndex < paletteGroups.length - 1 && <CommandSeparator />}
+              </Fragment>
+            )}
+          </CommandList>
+        </CommandPanel>
+        <CommandFooter>
+          <div className="flex items-center gap-4">
+            <div className="flex items-center gap-2">
+              <KbdGroup>
+                <Kbd>
+                  <ArrowUpIcon />
+                </Kbd>
+                <Kbd>
+                  <ArrowDownIcon />
+                </Kbd>
+              </KbdGroup>
+              <span>{t("navigation:commandPalette.footer.navigate")}</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <Kbd>
+                <CornerDownLeftIcon />
+              </Kbd>
+              <span>{t("navigation:commandPalette.footer.open")}</span>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <Kbd>Esc</Kbd>
+            <span>{t("navigation:commandPalette.footer.close")}</span>
+          </div>
+        </CommandFooter>
+      </Command>
+    );
+  },
+  // While keepMounted stays hidden, skip reconciling palette items during route changes (G11).
+  (prev, next) =>
+    !prev.open && !next.open && prev.query === next.query && next.query === "",
+);
 
 export default CommandPalette;

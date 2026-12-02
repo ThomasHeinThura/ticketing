@@ -8,6 +8,7 @@ import {
 import { LoadingStatus, Skeleton, useDelayedPending } from "@taskdesk/ui";
 import { lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
+import Layout from "@/components/common/layout";
 import WorkspaceLayout from "@/components/common/workspace-layout";
 import { ErrorDisplay } from "@/components/errors/error-display";
 import { loadedModuleThenable } from "@/components/work-item/loaded-module-thenable";
@@ -46,14 +47,36 @@ if (
   });
 }
 
-const ProjectsPage = lazy(
-  () => import("@/components/project-list/projects-page"),
-);
+type ProjectsPageModule =
+  typeof import("@/components/project-list/projects-page");
+let projectsPagePromise: Promise<ProjectsPageModule> | undefined;
+let projectsPageModule: ProjectsPageModule | undefined;
+const loadProjectsPage = (): Promise<ProjectsPageModule> => {
+  if (projectsPageModule) return loadedModuleThenable(projectsPageModule);
+  if (projectsPagePromise) return projectsPagePromise;
+  projectsPagePromise = import("@/components/project-list/projects-page").then(
+    (module) => {
+      projectsPageModule = module;
+      return module;
+    },
+    (error) => {
+      projectsPagePromise = undefined;
+      throw error;
+    },
+  );
+  return projectsPagePromise;
+};
+const ProjectsPage = lazy(loadProjectsPage);
 
 // Not split: every /agent page renders inside this shell, so on a direct visit its code
 // must arrive with the entry rather than after the router resolves it (G11 work-list LCP).
 export const Route = createFileRoute("/_layout/_authenticated/agent")({
   validateSearch: parseAgentHomeSearch,
+  beforeLoad: ({ location }) => {
+    if (location.pathname === "/agent" || location.pathname === "/agent/") {
+      void Promise.resolve(loadProjectsPage()).catch(() => undefined);
+    }
+  },
   component: AgentRootRoute,
   codeSplitGroupings: [],
 });
@@ -224,16 +247,20 @@ function CanonicalProjectFrame({
 // No `useTranslation` here: a translation load would re-render this route and with it the
 // whole page under `<Outlet />` (500 work-list rows, G11 LCP). Only the title subscribes.
 function AgentRootRoute() {
-  const location = useLocation();
-  if (location.pathname === "/agent" || location.pathname === "/agent/") {
-    return <AgentHome />;
+  const pathname = useLocation({ select: (location) => location.pathname });
+  if (pathname === "/agent" || pathname === "/agent/") {
+    return (
+      <Layout>
+        <AgentHome />
+      </Layout>
+    );
   }
   // Settings use kaneo's full-page settings shell, as /dashboard/settings does. A work item's
   // full page and a project's Calendar bring their own header, so they get no frame here.
   if (
-    location.pathname.startsWith("/agent/settings") ||
-    /^\/agent\/work-items\/[^/]+\/?$/u.test(location.pathname) ||
-    /^\/agent\/projects\/[^/]+\/calendar\/?$/u.test(location.pathname)
+    pathname.startsWith("/agent/settings") ||
+    /^\/agent\/work-items\/[^/]+\/?$/u.test(pathname) ||
+    /^\/agent\/projects\/[^/]+\/calendar\/?$/u.test(pathname)
   ) {
     return <Outlet />;
   }
@@ -241,7 +268,7 @@ function AgentRootRoute() {
   // (list and one level of detail) share the frame.
   const projectPath =
     /^\/agent\/projects\/([^/]+)(?:\/(?:(work|backlog|prerequisites|team|documents|timeline)|(cycles|modules|pages)(?:\/[^/]+)?))?\/?$/u.exec(
-      location.pathname,
+      pathname,
     );
   if (projectPath) {
     let projectKey = projectPath[1] ?? "";
@@ -251,21 +278,25 @@ function AgentRootRoute() {
       /* The route handles malformed identifiers. */
     }
     return (
-      <CanonicalProjectFrame
-        projectKey={projectKey}
-        view={
-          (projectPath[2] ??
-            projectPath[3] ??
-            "overview") as CanonicalProjectView
-        }
-      />
+      <Layout>
+        <CanonicalProjectFrame
+          projectKey={projectKey}
+          view={
+            (projectPath[2] ??
+              projectPath[3] ??
+              "overview") as CanonicalProjectView
+          }
+        />
+      </Layout>
     );
   }
   return (
-    <WorkspaceLayout title={<AgentSectionTitle pathname={location.pathname} />}>
-      <div className="h-full overflow-y-auto">
-        <Outlet />
-      </div>
-    </WorkspaceLayout>
+    <Layout>
+      <WorkspaceLayout title={<AgentSectionTitle pathname={pathname} />}>
+        <div className="h-full overflow-y-auto">
+          <Outlet />
+        </div>
+      </WorkspaceLayout>
+    </Layout>
   );
 }

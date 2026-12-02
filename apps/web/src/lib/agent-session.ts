@@ -330,6 +330,25 @@ export function peekAgentSession(
 }
 
 /**
+ * Synchronous fast path for a route check: returns the cached, unexpired session when present
+ * (triggering background revalidation once stale or invalidated) without allocating a Promise.
+ */
+export function resolveCachedAgentSession(
+  queryClient: QueryClient,
+): SignedInSession | undefined {
+  configure(queryClient);
+  const cached = peekAgentSession(queryClient);
+  if (!cached) return undefined;
+  const state = queryClient.getQueryState(agentSessionKeys.session());
+  const stale =
+    !state ||
+    state.isInvalidated ||
+    Date.now() - state.dataUpdatedAt >= SESSION_STALE_MS;
+  if (stale) revalidate(queryClient, cached);
+  return cached;
+}
+
+/**
  * The session for a route check: the cached one when present (re-read in the background once
  * stale or invalidated), otherwise a fresh read. Only a definitive answer is cached; a thrown or
  * transient read is returned as it is and read again next time.
@@ -337,17 +356,8 @@ export function peekAgentSession(
 export async function resolveAgentSession(
   queryClient: QueryClient,
 ): Promise<SessionLookup> {
-  configure(queryClient);
-  const cached = peekAgentSession(queryClient);
-  if (cached) {
-    const state = queryClient.getQueryState(agentSessionKeys.session());
-    const stale =
-      !state ||
-      state.isInvalidated ||
-      Date.now() - state.dataUpdatedAt >= SESSION_STALE_MS;
-    if (stale) revalidate(queryClient, cached);
-    return { kind: "resolved", session: cached };
-  }
+  const cached = resolveCachedAgentSession(queryClient);
+  if (cached) return { kind: "resolved", session: cached };
   return readSession(queryClient);
 }
 

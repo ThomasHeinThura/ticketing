@@ -2,8 +2,6 @@ import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
   Button,
-  Fieldset,
-  FieldsetLegend,
   HoverCard,
   HoverCardContent,
   HoverCardTrigger,
@@ -57,6 +55,10 @@ export type TaskCardProps = {
   onToggleSelection?: () => void;
   /** Extra metadata-row badges (`SLA-18`'s compact SLA badge). */
   badges?: ReactNode;
+  /** Shared board-level keyboard hint element id so 200 cards do not duplicate the hint DOM/t(). */
+  keyboardHintId?: string;
+  /** Pre-translated unassigned label to avoid per-card translation lookups on boards. */
+  unassignedLabel?: string;
 };
 
 export type TaskCardDisplayPreferences = {
@@ -153,6 +155,8 @@ function TaskCard({
   selectionEnabled = true,
   onToggleSelection,
   badges,
+  keyboardHintId: sharedKeyboardHintId,
+  unassignedLabel,
   t,
 }: TaskCardProps) {
   const {
@@ -171,11 +175,16 @@ function TaskCard({
     "aria-describedby": sortableDescription,
     ...sortableAttributes
   } = attributes;
-  const cardAttributes = disableDragDrop ? { tabIndex: 0 } : sortableAttributes;
-  const keyboardHintId = useId();
+  const cardAttributes = {
+    tabIndex: 0,
+    ...(disableDragDrop ? undefined : sortableAttributes),
+  };
+  const legendId = useId();
+  const localKeyboardHintId = useId();
+  const effectiveKeyboardHintId = sharedKeyboardHintId ?? localKeyboardHintId;
   const describedBy = [
     disableDragDrop ? undefined : sortableDescription,
-    keyboardHintId,
+    effectiveKeyboardHintId,
   ]
     .filter(Boolean)
     .join(" ");
@@ -268,7 +277,8 @@ function TaskCard({
   };
 
   return (
-    <Fieldset
+    <fieldset
+      data-slot="fieldset"
       data-task-id={task.id}
       ref={setNodeRef}
       style={style}
@@ -298,25 +308,31 @@ function TaskCard({
       data-task-dragging={isDragging ? "true" : undefined}
       data-task-selected={isSelected ? "true" : undefined}
       {...cardAttributes}
-      tabIndex={0}
+      aria-labelledby={legendId}
       aria-describedby={describedBy}
       onBlur={keyboardPressProps.onBlur}
       onKeyDown={handleCardKeyDown}
       onKeyUp={keyboardPressProps.onKeyUp}
     >
-      <FieldsetLegend className="sr-only">
+      <div
+        id={legendId}
+        data-slot="fieldset-legend"
+        className="font-semibold text-foreground sr-only"
+      >
         {t("common:a11y.taskContainerLabel", {
           key: `${projectSlug}-${task.number}`,
           title: task.title,
         })}
-      </FieldsetLegend>
-      <span id={keyboardHintId} className="sr-only">
-        {t(
-          disableDragDrop
-            ? "common:a11y.taskOpenHint"
-            : "common:a11y.taskOpenAndDragHint",
-        )}
-      </span>
+      </div>
+      {sharedKeyboardHintId === undefined ? (
+        <span id={effectiveKeyboardHintId} className="sr-only">
+          {t(
+            disableDragDrop
+              ? "common:a11y.taskOpenHint"
+              : "common:a11y.taskOpenAndDragHint",
+          )}
+        </span>
+      ) : null}
       <TaskCardBody
         task={task}
         assignee={assignee}
@@ -327,9 +343,10 @@ function TaskCard({
         taskHref={taskHref}
         openTaskOnLinkClick={openTaskOnLinkClick}
         badges={badges}
+        unassignedLabel={unassignedLabel}
         t={t}
       />
-    </Fieldset>
+    </fieldset>
   );
 }
 
@@ -344,6 +361,7 @@ type TaskCardBodyProps = Pick<
   | "taskHref"
   | "openTaskOnLinkClick"
   | "badges"
+  | "unassignedLabel"
   | "t"
 >;
 
@@ -361,6 +379,7 @@ const TaskCardBody = memo(function TaskCardBody({
   taskHref,
   openTaskOnLinkClick = false,
   badges,
+  unassignedLabel,
   t,
 }: TaskCardBodyProps) {
   const {
@@ -442,7 +461,7 @@ const TaskCardBody = memo(function TaskCardBody({
           ) : (
             <div
               className="flex h-5 w-5 items-center justify-center rounded-full border border-border bg-muted"
-              title={t("tasks:assignee.unassigned")}
+              title={unassignedLabel ?? t("tasks:assignee.unassigned")}
             >
               <span className="text-[10px] font-medium text-muted-foreground">
                 ?

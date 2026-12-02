@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { expectNoA11yViolations } from "../test/a11y";
 import {
@@ -97,7 +103,7 @@ describe("Command", () => {
     await expectNoA11yViolations(baseElement);
   });
 
-  it("keeps a command dialog mounted while closed without exposing it to assistive technology", () => {
+  it("keeps a command dialog mounted while closed without exposing it to assistive technology", async () => {
     const { rerender } = render(
       <CommandDialog open={false}>
         <CommandDialogPopup keepMounted>
@@ -134,6 +140,11 @@ describe("Command", () => {
     expect(
       document.querySelector('[data-slot="command-dialog-backdrop"]'),
     ).toHaveClass("backdrop-blur-sm");
+    await waitFor(() =>
+      expect(
+        screen.getByRole("combobox", { name: "Search commands" }),
+      ).toHaveFocus(),
+    );
   });
 
   // UAT re-audit: the command palette was an unnamed `role="dialog"` (axe aria-dialog-name) with

@@ -478,8 +478,8 @@ describe("session kept in the query client (S7b, D9)", () => {
         release = () => resolve({ data: session, error: null });
       }),
     );
-    // The navigation resolves from the cache while the re-read is still in flight.
-    await expect(check("/agent/triage")).resolves.toMatchObject({ session });
+    // The navigation resolves synchronously from the cache while the re-read is still in flight.
+    expect(check("/agent/triage")).toMatchObject({ session });
     expect(getSessionCalls()).toBe(2);
     const releasedAt = Date.now();
     expect(
@@ -858,5 +858,35 @@ describe("session kept in the query client (S7b, D9)", () => {
         "/dashboard/settings/account/security",
       );
     });
+  });
+
+  it("returns synchronously when an unexpired session and passed factors are cached, and still revalidates once stale", async () => {
+    const session = signedIn("s-sync");
+    getSession.mockResolvedValue({ data: session, error: null });
+    await check("/agent/inbox");
+    expect(getSessionCalls()).toBe(1);
+    expect(factorCalls()).toBe(1);
+    primeCsrfToken.mockClear();
+
+    const syncResult = check("/agent/triage");
+    expect(syncResult).not.toBeInstanceOf(Promise);
+    expect(syncResult).toEqual({ session, sessionError: false });
+    expect(primeCsrfToken).toHaveBeenCalledOnce();
+    expect(getSessionCalls()).toBe(1);
+    expect(factorCalls()).toBe(1);
+
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(Date.now() + SESSION_STALE_MS + 1);
+      const refreshed = signedIn("s-sync");
+      getSession.mockResolvedValueOnce({ data: refreshed, error: null });
+      const staleSyncResult = check("/agent/triage");
+      expect(staleSyncResult).not.toBeInstanceOf(Promise);
+      expect(staleSyncResult).toEqual({ session, sessionError: false });
+      expect(primeCsrfToken).toHaveBeenCalledTimes(2);
+      await vi.waitFor(() => expect(getSessionCalls()).toBe(2));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

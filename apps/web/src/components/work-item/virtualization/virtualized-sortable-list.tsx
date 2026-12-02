@@ -32,7 +32,10 @@ type Props<Item> = {
 const FOCUSABLE =
   'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
-function findVerticalScrollParent(element: HTMLElement | null) {
+function findVerticalScrollParent(element: HTMLElement | null): {
+  element: HTMLElement | null;
+  scrollable: boolean;
+} {
   let current = element?.parentElement ?? null;
   while (current) {
     const overflow = getComputedStyle(current).overflowY;
@@ -40,11 +43,11 @@ function findVerticalScrollParent(element: HTMLElement | null) {
       (overflow === "auto" || overflow === "scroll") &&
       current.scrollHeight > current.clientHeight
     ) {
-      return current;
+      return { element: current, scrollable: true };
     }
     current = current.parentElement;
   }
-  return element?.parentElement ?? null;
+  return { element: element?.parentElement ?? null, scrollable: false };
 }
 
 function rowFocusTargets(row: HTMLElement) {
@@ -77,6 +80,7 @@ export default function VirtualizedSortableList<Item>({
   const { active, over } = useDndContext();
   const Container = as;
   const listRef = useRef<HTMLElement>(null);
+  const scrollParentRef = useRef<HTMLElement | null>(null);
   const pendingFocus = useRef<{ id: string; backwards: boolean } | null>(null);
   const [focusedId, setFocusedId] = useState<string>();
   const ids = useMemo(() => items.map(getItemId), [getItemId, items]);
@@ -84,6 +88,21 @@ export default function VirtualizedSortableList<Item>({
   const overIndex = over ? ids.indexOf(String(over.id)) : -1;
   const focusedIndex = focusedId ? ids.indexOf(focusedId) : -1;
   const retainedIndex = retainFocusId ? ids.indexOf(retainFocusId) : -1;
+
+  useLayoutEffect(
+    () => () => {
+      scrollParentRef.current = null;
+    },
+    [],
+  );
+
+  const getScrollElement = useCallback(() => {
+    const cached = scrollParentRef.current;
+    if (cached?.isConnected) return cached;
+    const found = findVerticalScrollParent(listRef.current);
+    if (found.scrollable) scrollParentRef.current = found.element;
+    return found.element;
+  }, []);
 
   const rangeExtractor = useCallback(
     (range: Parameters<typeof defaultRangeExtractor>[0]) => {
@@ -103,7 +122,7 @@ export default function VirtualizedSortableList<Item>({
 
   const virtualizer = useVirtualizer({
     count: items.length,
-    getScrollElement: () => findVerticalScrollParent(listRef.current),
+    getScrollElement,
     initialRect: { width: 960, height: 640 },
     estimateSize: () => estimateSize,
     getItemKey: (index) => ids[index] ?? index,

@@ -56,6 +56,7 @@ export const Route = createFileRoute(
       return;
     startOverviewReads(context, params.projectKey);
   },
+  pendingMinMs: 0,
   component: ProjectRootRoute,
 });
 
@@ -63,7 +64,7 @@ export const Route = createFileRoute(
 // its own screen through the outlet, so old links keep working.
 function ProjectRootRoute() {
   const { projectKey } = Route.useParams();
-  const location = useLocation();
+  const pathname = useLocation({ select: (location) => location.pathname });
   const encodedBase = `/agent/projects/${encodeURIComponent(projectKey)}`;
   const rawBase = `/agent/projects/${projectKey}`;
   const isOverview = [
@@ -71,7 +72,7 @@ function ProjectRootRoute() {
     `${encodedBase}/`,
     rawBase,
     `${rawBase}/`,
-  ].includes(location.pathname);
+  ].includes(pathname);
   return (
     <>
       <Suspense fallback={null}>
