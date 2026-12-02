@@ -11,6 +11,7 @@ import {
   apikeyTable,
 } from "../../apps/api/src/database/schema";
 import { projectMembershipKeys } from "../../apps/api/src/identity/repository";
+import { createApp } from "../../apps/api/src/index";
 import { resolveIdentity } from "../../apps/api/src/permissions/resolve-identity";
 import leaveWorkspace from "../../apps/api/src/workspace/controllers/leave-workspace";
 import removeWorkspaceMember from "../../apps/api/src/workspace/controllers/remove-workspace-member";
@@ -21,6 +22,7 @@ import {
   resolveRoleCaller,
   updateRole,
 } from "../../apps/api/src/workspace/role-service";
+import { mockAnonymousSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
 import { createWorkspaceMember } from "./helpers/fixtures";
 
@@ -104,6 +106,17 @@ describe("AK-7 workspace authority loss", () => {
       .from(apikeyTable)
       .where(eq(apikeyTable.id, key.id));
     expect(credentialAfter).toEqual(credentialBefore);
+
+    // AK-7: a demoted creator does not shrink an already-issued service key on HTTP use.
+    mockAnonymousSession();
+    const { app } = createApp();
+    const response = await app.request(
+      `/api/teams?workspaceId=${owner.workspace.id}`,
+      {
+        headers: { "x-api-key": key.key },
+      },
+    );
+    expect(response.status, await response.clone().text()).toBe(200);
   });
 
   it.each(["remove", "leave"] as const)(

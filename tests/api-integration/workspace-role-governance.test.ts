@@ -1214,6 +1214,12 @@ describe("edit safety (RL-7, RL-9, RL-10, concurrency, self-edit)", () => {
     expect(
       (await listWorkspaceRolesNative(app, holder.cookie, workspaceId)).status,
     ).toBe(403);
+    // Ordinary role edits must not revoke the holder's active session (RL-9).
+    const session = await app.request("/api/auth/get-session", {
+      method: "GET",
+      headers: { cookie: holder.cookie },
+    });
+    expect(session.status, await session.clone().text()).toBe(200);
   });
 
   it("a stale expectedVersion is a 409 carrying the current role; the right one saves", async () => {

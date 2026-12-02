@@ -446,7 +446,21 @@ describe("service-key create spends a step-up proof (service_key_create, AK-7)",
       token as string,
     );
     expect(created.status, await created.clone().text()).toBe(201);
-    expect((await body(created)).key).toEqual(expect.any(String));
+    const createdBody = await body(created);
+    expect(createdBody.key).toEqual(expect.any(String));
+    const [auditRow] = await db
+      .select({ after: schema.auditLogTable.after })
+      .from(schema.auditLogTable)
+      .where(
+        and(
+          eq(schema.auditLogTable.action, "api_key.created"),
+          eq(schema.auditLogTable.entityId, String(createdBody.id)),
+        ),
+      );
+    expect(auditRow?.after).toMatchObject({
+      kind: "service",
+      capabilities: ["work_item:read", "workspace:read"],
+    });
 
     const replay = await createServiceKey(
       app,
@@ -461,6 +475,75 @@ describe("service-key create spends a step-up proof (service_key_create, AK-7)",
       .from(schema.apikeyTable)
       .where(eq(schema.apikeyTable.name, "CI bot"));
     expect(keys).toHaveLength(1);
+  });
+
+  it("bounds creation by the creator's expanded closure and refuses unheld capabilities with 403 (AK-7)", async () => {
+    const { app } = createApp();
+    const owner = await signUpUser(app);
+    const workspaceId = await workspaceFor(app, owner.cookie, "Bounded Keys");
+    const roleCreated = await createWorkspaceRoleNative(
+      app,
+      owner.cookie,
+      workspaceId,
+      {
+        role: "Key Creator",
+        rank: 40,
+        capabilities: [
+          "workspace:read",
+          "api_key:manage",
+          "comment:delete_any",
+        ],
+      },
+    );
+    expect(roleCreated.status, await roleCreated.clone().text()).toBe(200);
+    const customRole = (await roleCreated.json()) as { role: string };
+    const creator = await inviteAndAcceptAsNewMemberNative(
+      app,
+      owner.cookie,
+      workspaceId,
+      customRole.role,
+    );
+
+    const impliedPayload = {
+      name: "Implied reader bot",
+      capabilities: ["work_item:read"],
+    };
+    const impliedToken = await mintStepUpToken(
+      app,
+      creator.cookie,
+      "service_key_create",
+      { workspaceId, ...impliedPayload },
+    );
+    expect(impliedToken).not.toBeNull();
+    const allowed = await createServiceKey(
+      app,
+      creator.cookie,
+      workspaceId,
+      impliedPayload,
+      impliedToken as string,
+    );
+    expect(allowed.status, await allowed.clone().text()).toBe(201);
+
+    const excessPayload = {
+      name: "Excessive bot",
+      capabilities: ["work_item:delete"],
+    };
+    const excessToken = await mintStepUpToken(
+      app,
+      creator.cookie,
+      "service_key_create",
+      { workspaceId, ...excessPayload },
+    );
+    expect(excessToken).not.toBeNull();
+    const refused = await createServiceKey(
+      app,
+      creator.cookie,
+      workspaceId,
+      excessPayload,
+      excessToken as string,
+    );
+    expect(refused.status).toBe(403);
+    expect(await refused.text()).toContain("creator does not hold");
   });
 });
 

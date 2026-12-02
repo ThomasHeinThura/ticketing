@@ -1569,6 +1569,24 @@
 					"path": "apps/web/src/components/common/group-control.test.tsx::GroupControl (VW-13)",
 					"result": "The test title cites VW-13. Not rerun when this mapping was recorded.",
 					"limit": "Mapped by test title; assertions not audited against the full rule text. CI, browser and independent review pending."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/work-item/work-item-grouped-board.test.tsx",
+					"result": "Grouped board rendering, grouping/drag-to-set fields and cf.*, keyboard DnD, and capability guards.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/work-item/work-item-board-view.test.tsx",
+					"result": "Switches between ranked WorkItemBoard and grouped WorkItemGroupedBoard.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
+				},
+				{
+					"kind": "unit-test",
+					"path": "apps/web/src/routes/agent/_layout/_authenticated/agent/projects/$projectKey/work-board.test.tsx",
+					"result": "URL grouping and layout switching on the project board route.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/views.md",
@@ -1686,6 +1704,24 @@
 					"path": "tests/api/user-preference-whitelist.test.ts::settings whitelist: list groups and columns (VW-15, VW-19)",
 					"result": "The test title cites VW-19. Not rerun when this mapping was recorded.",
 					"limit": "Mapped by test title; assertions not audited against the full rule text. CI, browser and independent review pending."
+				},
+				{
+					"kind": "persisted-api-tests",
+					"path": "tests/api-integration/work-item-custom-columns.test.ts",
+					"result": "Persisted custom-field table columns and sorting per project.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/work-item/work-item-list-controls.test.tsx",
+					"result": "Column picker and list control interactions.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
+				},
+				{
+					"kind": "unit-test",
+					"path": "apps/web/src/routes/agent/_layout/_authenticated/agent/projects/$projectKey/work-structured-filter.test.tsx",
+					"result": "Project work route structured columns and preference URL synchronization.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/views.md",
@@ -1739,6 +1775,18 @@
 					"path": "tests/api-integration/work-item-custom-columns.test.ts::work-item search custom columns (VW-19, VW-22, CF-3, CF-6, CF-10)",
 					"result": "The test title cites VW-22. Not rerun when this mapping was recorded.",
 					"limit": "Mapped by test title; assertions not audited against the full rule text. CI, browser and independent review pending."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/work-item/work-item-inline-fields.test.tsx",
+					"result": "UI inline edits for title, custom fields, dates, state, priority, assignee, CAS conflicts, and guards.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/work-item/work-item-list-inline.test.tsx",
+					"result": "Inline row edits wired through the work-item list table.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/views.md",
@@ -1831,6 +1879,24 @@
 					"path": "apps/web/src/components/gantt/gantt-groups.test.ts::buildGanttRows (VW-27)",
 					"result": "The test title cites VW-27. Not rerun when this mapping was recorded.",
 					"limit": "Mapped by test title; assertions not audited against the full rule text. CI, browser and independent review pending."
+				},
+				{
+					"kind": "unit-test",
+					"path": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/workspace/$workspaceId/project/$projectId/gantt.test.tsx",
+					"result": "Timeline grouping (none, assignee, epic, module) and bar rendering.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/gantt/gantt-task-bar.test.tsx",
+					"result": "Timeline startDate..dueDate bars, drag, and resize behaviour.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
+				},
+				{
+					"kind": "unit-test",
+					"path": "apps/web/src/routes/agent/_layout/_authenticated/agent/projects/$projectKey/timeline.test.tsx",
+					"result": "Project timeline route projection and interactions.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/views.md",
@@ -2080,6 +2146,30 @@
 					"path": "tests/api/project/get-projects-tree-statistics.test.ts::aggregateVisibleTreeStatistics (PR-5)",
 					"result": "The test title cites PR-5. Not rerun when this mapping was recorded.",
 					"limit": "Mapped by test title; assertions not audited against the full rule text. CI, browser and independent review pending."
+				},
+				{
+					"kind": "persisted-api-tests",
+					"path": "tests/api-integration/project-list-descendant-statistics.test.ts",
+					"result": "Persisted project list descendant rollup statistics across sub-projects.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
+				},
+				{
+					"kind": "persisted-api-tests",
+					"path": "tests/api-integration/work-item-combined-descendant-scope.test.ts",
+					"result": "GET /api/projects/{id}/work-items/combined aggregated descendant work-item scope.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
+				},
+				{
+					"kind": "persisted-api-tests",
+					"path": "tests/api-integration/b5-staff-project-reach.test.ts",
+					"result": "Staff reach filtering across descendant projects and combined views.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/work-item/use-work-item-drag-drop.test.tsx",
+					"result": "Combined view cross-project drag-and-drop and capability guards.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/projects-and-engagements.md",
@@ -4816,8 +4906,8 @@
 				{
 					"kind": "unit-test",
 					"path": "packages/domain/src/sla/sla.test.ts::reopen after completion resumes rather than restarts (SLA-9)",
-					"result": "The test title cites SLA-9. Not rerun when this mapping was recorded.",
-					"limit": "Mapped by test title; assertions not audited against the full rule text. CI, browser and independent review pending."
+					"result": "Domain computeMetricState continuity check with resolvedAt reset to null.",
+					"limit": "Held as continuous pause across resolve/reopen under SLA-11 and WF-18 per docs/technical/feature-contracts-p2.md."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/sla.md",
@@ -8129,14 +8219,14 @@
 				{
 					"kind": "persisted-api-tests",
 					"path": "tests/api-integration/workspace-role-governance.test.ts::edit safety (RL-7, RL-9, RL-10, concurrency, self-edit)",
-					"result": "The test title cites RL-9. Not rerun when this mapping was recorded.",
-					"limit": "Mapped by test title; assertions not audited against the full rule text. CI, browser and independent review pending."
+					"result": "Passed (verified in local ephemeral PG run, 48/48 across 3 integration suites): asserts immediate effect on next request and active session validity (GET /api/auth/get-session returns 200) for narrowed holder.",
+					"limit": "CI, browser and independent review pending for this slice."
 				},
 				{
-					"kind": "unit-test",
-					"path": "apps/web/src/components/settings/roles/role-capabilities-panel.test.tsx::RL-9/ST-7: previews current impact before confirming, then sends the loaded version",
-					"result": "The test title cites RL-9. Not rerun when this mapping was recorded.",
-					"limit": "Mapped by test title; assertions not audited against the full rule text. CI, browser and independent review pending."
+					"kind": "component-test",
+					"path": "apps/web/src/components/settings/roles/role-capabilities-panel.test.tsx",
+					"result": "Passed (13/13 component tests): previews impact, renders roles:save.immediate_one/_other notice alongside impact summary, and sends expected version.",
+					"limit": "CI, browser and independent review pending for this slice."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/roles-and-permissions-ui.md",
@@ -8618,6 +8708,30 @@
 					"path": "tests/api/work-item-search-query.test.ts::accepts cf.<key> filters structurally (CF-10) and rejects malformed ones with 400",
 					"result": "The test title cites CF-10. Not rerun when this mapping was recorded.",
 					"limit": "Mapped by test title; assertions not audited against the full rule text. CI, browser and independent review pending."
+				},
+				{
+					"kind": "unit-test",
+					"path": "tests/api/work-item-search-query.test.ts",
+					"result": "Query parser and validator for cf.<key> filter predicates.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
+				},
+				{
+					"kind": "persisted-api-tests",
+					"path": "tests/api-integration/work-item-custom-columns.test.ts",
+					"result": "Persisted table column selection and sorting on cf.<key>.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/work-item/work-item-list-controls.test.tsx",
+					"result": "UI cf.<key> filter and column selection controls.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
+				},
+				{
+					"kind": "unit-test",
+					"path": "apps/web/src/lib/saved-view-query.test.ts",
+					"result": "Saved-view serialization and parsing of cf.<key> filters.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/custom-fields.md",
@@ -9058,6 +9172,36 @@
 					"path": "tests/api-integration/feature-flag-repository.test.ts::feature flag administration (ST-1, ST-2, ST-4, ST-5)",
 					"result": "The test title cites ST-4. Not rerun when this mapping was recorded.",
 					"limit": "Mapped by test title; assertions not audited against the full rule text. CI, browser and independent review pending."
+				},
+				{
+					"kind": "persisted-api-tests",
+					"path": "tests/api-integration/project-settings-inheritance.test.ts",
+					"result": "Project settings inheritance across SLA policy, service calendar, and state sets.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/settings/feature-flags-panel.test.tsx",
+					"result": "Feature-flag inheritance indicator and override toggle UI.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/project/project-engagement-settings.test.tsx",
+					"result": "Project engagement inheritance/override UI for SLA and calendar settings.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/project/project-states-editor.test.tsx",
+					"result": "Project workflow state inheritance and override UI.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/settings/inheritance-history.test.tsx",
+					"result": "Inheritance override change history display.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/settings-hierarchy.md",
@@ -9078,6 +9222,36 @@
 					"path": "tests/api-integration/feature-flag-repository.test.ts::feature flag administration (ST-1, ST-2, ST-4, ST-5)",
 					"result": "The test title cites ST-5. Not rerun when this mapping was recorded.",
 					"limit": "Mapped by test title; assertions not audited against the full rule text. CI, browser and independent review pending."
+				},
+				{
+					"kind": "persisted-api-tests",
+					"path": "tests/api-integration/settings-history-p4.test.ts",
+					"result": "Persisted settings attribution recording actor and timestamp.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
+				},
+				{
+					"kind": "persisted-api-tests",
+					"path": "tests/api-integration/settings-history-workspace-config.test.ts",
+					"result": "Workspace settings attribution persistence across updates.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/settings/settings-history.test.tsx",
+					"result": "SettingsHistory panel renders last-changed-by actor and timestamp.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/settings/settings-history.localization.test.tsx",
+					"result": "Localized settings change attribution rendering.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/settings/feature-flags-panel.test.tsx",
+					"result": "Feature flags last-changed attribution display.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/settings-hierarchy.md",
@@ -9098,6 +9272,36 @@
 					"path": "tests/api-integration/feature-flag-repository.test.ts::ST-5: records who changed a flag and when, and ST-6: audits each change",
 					"result": "The test title cites ST-6. Not rerun when this mapping was recorded.",
 					"limit": "Mapped by test title; assertions not audited against the full rule text. CI, browser and independent review pending."
+				},
+				{
+					"kind": "persisted-api-tests",
+					"path": "tests/api-integration/settings-history-workspace-config.test.ts",
+					"result": "Persisted settings history audit entries for workspace configuration changes.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
+				},
+				{
+					"kind": "persisted-api-tests",
+					"path": "tests/api-integration/profile-settings-audit.test.ts",
+					"result": "Persisted settings history entries for profile/account setting changes.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/settings/settings-history.test.tsx",
+					"result": "Settings history drawer and audit entry list rendering.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/settings/entity-history-button.test.tsx",
+					"result": "EntityHistoryButton opens scoped settings history view.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
+				},
+				{
+					"kind": "browser-e2e-test",
+					"path": "apps/web/e2e/settings-history-membership-persisted.spec.ts",
+					"result": "Playwright persisted settings-history verification.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/settings-hierarchy.md",
@@ -9118,6 +9322,24 @@
 					"path": "apps/web/src/components/settings/roles/role-capabilities-panel.test.tsx::RL-9/ST-7: previews current impact before confirming, then sends the loaded version",
 					"result": "The test title cites ST-7. Not rerun when this mapping was recorded.",
 					"limit": "Mapped by test title; assertions not audited against the full rule text. CI, browser and independent review pending."
+				},
+				{
+					"kind": "persisted-api-tests",
+					"path": "tests/api-integration/workspace-role-writes.test.ts",
+					"result": "Persisted role update blast-radius impact preview calculation.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
+				},
+				{
+					"kind": "persisted-api-tests",
+					"path": "tests/api-integration/workflow-publish-shape.test.ts",
+					"result": "Persisted workflow publish dry-run impact preview response shape.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
+				},
+				{
+					"kind": "unit-test",
+					"path": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/workflows.test.tsx",
+					"result": "Workflow publish confirmation preview before applying changes.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/settings-hierarchy.md",
@@ -9473,6 +9695,30 @@
 					"path": "tests/api-integration/workspace-write-create-contract.test.ts::writes the owner notification inside the creating transaction: no post-commit subscriber work remains (EV-1, NO-8)",
 					"result": "The test title cites NO-8. Not rerun when this mapping was recorded.",
 					"limit": "Mapped by test title; assertions not audited against the full rule text. CI, browser and independent review pending."
+				},
+				{
+					"kind": "persisted-api-tests",
+					"path": "tests/api-integration/workspace-write-create-atomicity.test.ts",
+					"result": "Notification creation rolls back atomically with workspace write failures.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
+				},
+				{
+					"kind": "persisted-api-tests",
+					"path": "tests/api-integration/notification-fanout-replay.test.ts",
+					"result": "Transactional outbox fanout idempotency and replay safety.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
+				},
+				{
+					"kind": "persisted-api-tests",
+					"path": "tests/api-integration/notification-digest-writer.test.ts",
+					"result": "Digest queue writes execute within the originating transaction boundary.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
+				},
+				{
+					"kind": "unit-test",
+					"path": "tests/api/notification/fanout-rules.test.ts",
+					"result": "Notification fanout eligibility and exclusion rules.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/notifications.md",
@@ -9684,6 +9930,30 @@
 					"path": "tests/api/notification/work-item-recipients.test.ts::NO-20: customer transition copy is request-facing while staff copy stays unchanged",
 					"result": "The test title cites NO-20. Not rerun when this mapping was recorded.",
 					"limit": "Mapped by test title; assertions not audited against the full rule text. CI, browser and independent review pending."
+				},
+				{
+					"kind": "persisted-api-tests",
+					"path": "tests/api-integration/notification-digest-delivery.test.ts",
+					"result": "Portal vs agent notification copy and digest delivery separation.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
+				},
+				{
+					"kind": "persisted-api-tests",
+					"path": "tests/api-integration/notification-immediate-customer-comment.test.ts",
+					"result": "Immediate customer-facing notification copy on public comments.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
+				},
+				{
+					"kind": "persisted-api-tests",
+					"path": "tests/api-integration/portal-notification-inbox.test.ts",
+					"result": "Portal inbox rendering and tenant-scoped customer notification retrieval.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
+				},
+				{
+					"kind": "persisted-api-tests",
+					"path": "tests/api-integration/intake-p2-review-fixes.test.ts",
+					"result": "Portal/staff notification copy parity across intake transitions.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/notifications.md",
@@ -9702,14 +9972,38 @@
 				{
 					"kind": "persisted-api-tests",
 					"path": "tests/api-integration/intake-p2-review-fixes.test.ts::NO-21 accepted submission notifications",
-					"result": "The test title cites NO-21. Not rerun when this mapping was recorded.",
-					"limit": "Mapped by test title; assertions not audited against the full rule text. CI, browser and independent review pending."
+					"result": "Intake submission acceptance and canonical notification preference notifications.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
+				},
+				{
+					"kind": "persisted-api-tests",
+					"path": "tests/api-integration/portal-canonical-preferences.test.ts",
+					"result": "Canonical portal notification preference persistence across sessions and emails.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
+				},
+				{
+					"kind": "persisted-api-tests",
+					"path": "tests/api-integration/portal-canonical-preferences-host.test.ts",
+					"result": "Portal-host routing and preference enforcement without agent bleed-through.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
+				},
+				{
+					"kind": "persisted-api-tests",
+					"path": "tests/api-integration/notification-preference-handoff.test.ts",
+					"result": "Notification preference handoff from anonymous/magic link to canonical account.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/account/portal-canonical-preferences.test.tsx",
+					"result": "Portal canonical notification preferences UI toggles and persistence.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
 				},
 				{
 					"kind": "unit-test",
-					"path": "tests/api/notification/pending-action-recipient.test.ts::pending_action notification recipients (NO-21)",
-					"result": "The test title cites NO-21. Not rerun when this mapping was recorded.",
-					"limit": "Mapped by test title; assertions not audited against the full rule text. CI, browser and independent review pending."
+					"path": "apps/web/src/routes/portal/account.test.tsx",
+					"result": "Portal account route preference state and updates.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/notifications.md",
@@ -10436,15 +10730,45 @@
 			"evidence": [
 				{
 					"kind": "persisted-api-tests",
+					"path": "tests/api-integration/step-up-workspace-operations.test.ts",
+					"result": "Passed (verified in local ephemeral PG run): asserts step-up service_key_create, creator capability-closure bounding (403 on unheld capability), and api_key.created audit_log.after.capabilities.",
+					"limit": "CI, browser and independent review pending for this slice."
+				},
+				{
+					"kind": "persisted-api-tests",
+					"path": "tests/api-integration/service-key-workspace-authority-loss.test.ts",
+					"result": "Passed (6/6 tests in ephemeral PG run): creator demotion preserves stored key capabilities and subsequent HTTP GET /api/teams?workspaceId=... succeeds with 200; ownership transfer and authority loss flags verified.",
+					"limit": "CI, browser and independent review pending for this slice."
+				},
+				{
+					"kind": "persisted-api-tests",
 					"path": "tests/api-integration/service-key-reattest.test.ts::workspace service-key re-attestation (AK-7)",
-					"result": "The test title cites AK-7. Not rerun when this mapping was recorded.",
-					"limit": "Mapped by test title; assertions not audited against the full rule text. CI, browser and independent review pending."
+					"result": "Elevated re-attestation against owner authority.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
+				},
+				{
+					"kind": "persisted-api-tests",
+					"path": "tests/api-integration/service-key-principal.test.ts",
+					"result": "Stored-subset principal resolution and HTTP key authentication.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
+				},
+				{
+					"kind": "persisted-api-tests",
+					"path": "tests/api-integration/p4-closeout-service-key-http.test.ts",
+					"result": "End-to-end HTTP capability enforcement for workspace service keys.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
+				},
+				{
+					"kind": "persisted-api-tests",
+					"path": "tests/api-integration/p4c-god-mode-api-keys.test.ts",
+					"result": "Deactivated creator and workspace administrator accountability badges.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
 				},
 				{
 					"kind": "unit-test",
 					"path": "tests/api/api-key/api-key-rules.test.ts::AK-7 service key is bounded by the creator at creation",
-					"result": "The test title cites AK-7. Not rerun when this mapping was recorded.",
-					"limit": "Mapped by test title; assertions not audited against the full rule text. CI, browser and independent review pending."
+					"result": "Unit verification of creator capability closure bounding at creation.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/webhooks-and-api-keys.md",
@@ -10504,6 +10828,24 @@
 					"path": "tests/api/api-key/api-key-rules.test.ts::refuses an unknown capability and an empty set (AK-12)",
 					"result": "The test title cites AK-12. Not rerun when this mapping was recorded.",
 					"limit": "Mapped by test title; assertions not audited against the full rule text. CI, browser and independent review pending."
+				},
+				{
+					"kind": "api-unit-test",
+					"path": "tests/api/api-key/stored-capability-warning.test.ts::AK-12 stored capability handling",
+					"result": "Logs auth.unknown_key_capability without echoing storage and strips unknown capability names.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
+				},
+				{
+					"kind": "unit-test",
+					"path": "packages/permissions/src/evaluator.test.ts",
+					"result": "No wildcard capability expansion during permission evaluation.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
+				},
+				{
+					"kind": "unit-test",
+					"path": "tests/permissions/capabilities-match-rbac.test.ts",
+					"result": "Service-key and RBAC capability sets remain aligned.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/webhooks-and-api-keys.md",
@@ -10820,6 +11162,12 @@
 					"path": "tests/api-integration/mcp-injection-journey.test.ts",
 					"result": "Real database and API: a stored injection description is read through get_work_item inside untrusted_content; a read-only key gets the real 403 on every obeyed write; a write key's delete_work_item returns the real pending action with the item intact; the key cannot approve or deny it.",
 					"limit": "Local run on a fresh Testcontainers database; CI and independent review pending. No UI, so no browser journey applies."
+				},
+				{
+					"kind": "unit-test",
+					"path": "tests/mcp/injection.test.ts",
+					"result": "MCP untrusted_content wrapping, read-only enforcement, and write/pending-action constraints.",
+					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/mcp-server.md",

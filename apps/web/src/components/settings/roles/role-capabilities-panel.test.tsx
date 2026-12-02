@@ -245,7 +245,12 @@ describe("RoleCapabilitiesPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect(
       await screen.findByText(
-        "Potential impact — people: 3; projects: 2; work items: 12.",
+        /This will change permissions for 3 people immediately\./,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Potential impact — people: 3; projects: 2; work items: 12\./,
       ),
     ).toBeInTheDocument();
     expect(mocks.update).toHaveBeenNthCalledWith(
@@ -372,15 +377,29 @@ it("cannot confirm until the retained impact counts are displayed", async () => 
   expect(confirm).toBeDisabled();
   expect(
     screen.queryByText(
-      "Potential impact — people: 3; projects: 2; work items: 12.",
+      /Potential impact — people: 3; projects: 2; work items: 12\./,
     ),
   ).toBeNull();
   await waitFor(() =>
     expect(
       screen.getByText(
-        "Potential impact — people: 3; projects: 2; work items: 12.",
+        /Potential impact — people: 3; projects: 2; work items: 12\./,
       ),
     ).toBeVisible(),
   );
   expect(confirm).toBeEnabled();
+});
+
+it("RL-9: uses singular immediate confirmation copy when one person is affected", async () => {
+  mocks.update.mockResolvedValueOnce({
+    affected: { people: 1, workItems: 0, projects: 1 },
+  });
+  renderPanel(role({ capabilities: ["work_item:read"], holderCount: 1 }));
+  fireEvent.click(box("Work item: update"));
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  expect(
+    await screen.findByText(
+      /This will change permissions for 1 person immediately\./,
+    ),
+  ).toBeInTheDocument();
 });
