@@ -10,10 +10,11 @@ export function labeledTriggerName(
   const trimmedLabel = label?.trim();
   if (!trimmedLabel) return undefined;
   const trimmedDisplay = displayText.trim();
+  const safeLocale = locale?.trim() || undefined;
   if (
     !trimmedDisplay ||
-    trimmedDisplay.toLocaleLowerCase(locale) ===
-      trimmedLabel.toLocaleLowerCase(locale)
+    trimmedDisplay.toLocaleLowerCase(safeLocale) ===
+      trimmedLabel.toLocaleLowerCase(safeLocale)
   ) {
     return trimmedLabel;
   }

@@ -275,6 +275,7 @@ describe("God Mode guard (L-03 option A)", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("list.deniedTitle");
+    expect(screen.getAllByText("list.deniedTitle")).toHaveLength(1);
     expect(screen.queryByText("Instance users")).toBeNull();
   });
 

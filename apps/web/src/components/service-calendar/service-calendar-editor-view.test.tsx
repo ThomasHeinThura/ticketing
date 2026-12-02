@@ -74,14 +74,16 @@ describe("ServiceCalendarEditorView headings", () => {
     const errorView = render(<Wrapper isCalendarError />);
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-      "editor.loadErrorTitle",
+      "editor.pageTitle",
     );
+    expect(screen.getAllByText("editor.loadErrorTitle")).toHaveLength(1);
     errorView.unmount();
 
     render(<Wrapper />);
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-      "editor.loadErrorTitle",
+      "editor.pageTitle",
     );
+    expect(screen.getAllByText("editor.loadErrorTitle")).toHaveLength(1);
   });
 });

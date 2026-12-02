@@ -101,7 +101,7 @@ export function ServiceCalendarEditorView({
     return (
       <div className="flex h-full w-full min-w-0 flex-col gap-4 overflow-y-auto p-6">
         <PageTitle title={t("editor.pageTitle")} />
-        <h1 className="sr-only">{t("editor.loadErrorTitle")}</h1>
+        <h1 className="sr-only">{t("editor.pageTitle")}</h1>
         <Alert variant="error">
           <AlertTitle>{t("editor.loadErrorTitle")}</AlertTitle>
           <AlertDescription>
