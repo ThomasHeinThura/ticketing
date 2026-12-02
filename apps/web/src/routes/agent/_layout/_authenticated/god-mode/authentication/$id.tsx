@@ -74,7 +74,7 @@ function IdentityConnectionEditorRoute() {
           <div>
             <BackLink />
           </div>
-          <IdentityAccessDenied />
+          <IdentityAccessDenied asHeading />
         </div>
       </>
     );
@@ -116,6 +116,9 @@ function IdentityConnectionEditorRoute() {
         <div>
           <BackLink />
         </div>
+        <h1 className="text-2xl font-semibold">
+          {connection?.displayName ?? t("detail.title")}
+        </h1>
 
         {!connections.isError &&
         (connections.isPending || placeholderVisible) ? (
@@ -173,91 +176,85 @@ function IdentityConnectionEditorRoute() {
         ) : null}
 
         {connection && connection.portalScope === "customer" ? (
-          <>
-            <h1 className="text-2xl font-semibold">{connection.displayName}</h1>
-            <Alert variant="info">
-              <AlertTitle>{t("detail.customerTitle")}</AlertTitle>
-              <AlertDescription>
-                <p>{t("detail.customerManaged")}</p>
-                {connection.organisationId ? (
-                  <Button
-                    render={
-                      <Link
-                        params={{ id: connection.organisationId }}
-                        to="/god-mode/organisations/$id/identity"
-                      />
-                    }
-                    variant="outline"
-                  >
-                    {t("detail.openOrganisationIdentity")}
-                  </Button>
-                ) : null}
-              </AlertDescription>
-            </Alert>
-          </>
+          <Alert variant="info">
+            <AlertTitle>{t("detail.customerTitle")}</AlertTitle>
+            <AlertDescription>
+              <p>{t("detail.customerManaged")}</p>
+              {connection.organisationId ? (
+                <Button
+                  render={
+                    <Link
+                      params={{ id: connection.organisationId }}
+                      to="/god-mode/organisations/$id/identity"
+                    />
+                  }
+                  variant="outline"
+                >
+                  {t("detail.openOrganisationIdentity")}
+                </Button>
+              ) : null}
+            </AlertDescription>
+          </Alert>
         ) : null}
 
         {connection && connection.portalScope === "agent" ? (
-          <>
-            <h1 className="text-2xl font-semibold">{connection.displayName}</h1>
-            <Tabs
-              onValueChange={(value) => {
-                if (value === "groups") go({ tab: "groups" });
-                else if (value === "scim") go({ tab: "scim" });
-                else if (value === "events") go({ tab: "events" });
-                else go({});
-              }}
-              value={tab}
-            >
-              <TabsList variant="underline">
-                <TabsTab value="connection">
-                  {t("detail.tabs.connection")}
-                </TabsTab>
-                <TabsTab value="groups">{t("oidcGroups.title")}</TabsTab>
-                <TabsTab value="scim">{t("detail.tabs.scim")}</TabsTab>
-                <TabsTab value="events">{t("detail.tabs.events")}</TabsTab>
-              </TabsList>
-              <TabsPanel value="connection">
-                <IdentityConnectionEditor
-                  connection={connection}
-                  onReload={() => void connections.refetch()}
-                />
-              </TabsPanel>
-              <TabsPanel value="groups">
-                <OidcGroupMappingsSettings
-                  connectionId={connection.id}
-                  openMapping={search.oidcMapping}
-                  onOpenMapping={(oidcMapping) =>
-                    go({
-                      tab: "groups",
-                      ...(oidcMapping ? { oidcMapping } : {}),
-                    })
-                  }
-                />
-              </TabsPanel>
-              <TabsPanel value="scim">
-                <ScimPanel
-                  connectionId={connection.id}
-                  onOpenMapping={(mapping) =>
-                    go({ tab: "scim", ...(mapping ? { mapping } : {}) })
-                  }
-                  openMapping={search.mapping}
-                />
-              </TabsPanel>
-              <TabsPanel value="events">
-                <IdentityConnectionEvents
-                  connectionId={connection.id}
-                  cursor={search.eventsCursor}
-                  onCursorChange={(cursor) =>
-                    go({
-                      tab: "events",
-                      ...(cursor ? { eventsCursor: cursor } : {}),
-                    })
-                  }
-                />
-              </TabsPanel>
-            </Tabs>
-          </>
+          <Tabs
+            onValueChange={(value) => {
+              if (value === "groups") go({ tab: "groups" });
+              else if (value === "scim") go({ tab: "scim" });
+              else if (value === "events") go({ tab: "events" });
+              else go({});
+            }}
+            value={tab}
+          >
+            <TabsList variant="underline">
+              <TabsTab value="connection">
+                {t("detail.tabs.connection")}
+              </TabsTab>
+              <TabsTab value="groups">{t("oidcGroups.title")}</TabsTab>
+              <TabsTab value="scim">{t("detail.tabs.scim")}</TabsTab>
+              <TabsTab value="events">{t("detail.tabs.events")}</TabsTab>
+            </TabsList>
+            <TabsPanel value="connection">
+              <IdentityConnectionEditor
+                connection={connection}
+                onReload={() => void connections.refetch()}
+              />
+            </TabsPanel>
+            <TabsPanel value="groups">
+              <OidcGroupMappingsSettings
+                connectionId={connection.id}
+                openMapping={search.oidcMapping}
+                onOpenMapping={(oidcMapping) =>
+                  go({
+                    tab: "groups",
+                    ...(oidcMapping ? { oidcMapping } : {}),
+                  })
+                }
+              />
+            </TabsPanel>
+            <TabsPanel value="scim">
+              <ScimPanel
+                connectionId={connection.id}
+                onOpenMapping={(mapping) =>
+                  go({ tab: "scim", ...(mapping ? { mapping } : {}) })
+                }
+                openMapping={search.mapping}
+              />
+            </TabsPanel>
+            <TabsPanel value="events">
+              <IdentityConnectionEvents
+                connectionId={connection.id}
+                cursor={search.eventsCursor}
+                onCursorChange={(cursor) =>
+                  go({
+                    tab: "events",
+                    ...(cursor ? { eventsCursor: cursor } : {}),
+                  })
+                }
+              />
+            </TabsPanel>
+          </Tabs>
         ) : null}
       </div>
     </>

@@ -430,15 +430,22 @@ export function ProjectOverviewPage({
 
   const pending = Boolean(isLoading || (project && overview.isLoading));
   const placeholderVisible = useDelayedPending(pending);
+  const heading = project?.name ?? projectKey;
   if (!overview.isError && (pending || (placeholderVisible && overview.data)))
     return (
-      <div style={{ visibility: placeholderVisible ? "visible" : "hidden" }}>
-        <PageLoading />
-      </div>
+      <>
+        <PageTitle title={t("pageTitle", { name: heading })} />
+        <h1 className="sr-only">{heading}</h1>
+        <div style={{ visibility: placeholderVisible ? "visible" : "hidden" }}>
+          <PageLoading />
+        </div>
+      </>
     );
-  if (!project || overview.isError || !overview.data)
+  if (!project || overview.isError || !overview.data) {
     return (
-      <div className="mx-auto w-full max-w-6xl p-4 md:p-6">
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4 md:p-6">
+        <PageTitle title={t("pageTitle", { name: heading })} />
+        <h1 className="font-semibold text-lg">{heading}</h1>
         <Alert variant="error">
           <AlertDescription>
             {project ? t("loadFailed") : t("notFound")}
@@ -457,6 +464,7 @@ export function ProjectOverviewPage({
         </Alert>
       </div>
     );
+  }
 
   const data = overview.data;
   const { counts } = data;

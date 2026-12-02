@@ -9,6 +9,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { headingLevels } from "@/test/headings";
 
 const mocks = vi.hoisted(() => ({
   getProjectOverview: vi.fn(),
@@ -28,6 +29,7 @@ const mocks = vi.hoisted(() => ({
   createFinalFocus: undefined as undefined | (() => HTMLElement | false),
   preloadCreateDialog: vi.fn(),
   loadCreateDialog: vi.fn(),
+  projectMissing: false,
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -118,10 +120,14 @@ vi.mock("@/hooks/queries/agile/use-cycle-count", () => ({
   default: () => cycleState.count,
 }));
 vi.mock("@/hooks/queries/agile/use-project-by-key", () => ({
-  default: () => ({ project, workspaceId: "w1", isLoading: false }),
+  default: () => ({
+    project: mocks.projectMissing ? undefined : project,
+    workspaceId: "w1",
+    isLoading: false,
+  }),
 }));
 vi.mock("@/hooks/queries/project/use-get-project", () => ({
-  default: () => ({ data: project }),
+  default: () => ({ data: mocks.projectMissing ? undefined : project }),
 }));
 vi.mock("@/fetchers/project/overview-read", async (original) => ({
   ...(await original<typeof import("@/fetchers/project/overview-read")>()),
@@ -209,6 +215,7 @@ function renderPage(client = appQueryClient()) {
 
 beforeEach(() => {
   project.seenOnlyViaWorkspaceRole = false;
+  mocks.projectMissing = false;
   mocks.canUpdate = true;
   mocks.canManage = true;
   mocks.canCreate = true;
@@ -252,6 +259,7 @@ describe("ProjectOverviewPage", () => {
       "aria-busy",
       "true",
     );
+    expect(headingLevels()).toEqual([1]);
     await act(async () => finish(overview()));
     expect(await screen.findByTestId("project-overview-page")).toBeVisible();
   });
@@ -720,6 +728,25 @@ describe("ProjectOverviewPage", () => {
     );
     expect(panel).not.toHaveTextContent("contract.recent");
     expect(panel).not.toHaveTextContent("contract.noRecent");
+  });
+
+  it("keeps one level-1 heading when the overview fails to load or the project is missing", async () => {
+    mocks.getProjectOverview.mockRejectedValueOnce(new Error("boom"));
+    const { unmount } = renderPage();
+    expect(await screen.findByText("loadFailed")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Help desk", level: 1 }),
+    ).toBeInTheDocument();
+    expect(headingLevels()).toEqual([1]);
+    unmount();
+
+    mocks.projectMissing = true;
+    renderPage();
+    expect(await screen.findByText("notFound")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "HELP", level: 1 }),
+    ).toBeInTheDocument();
+    expect(headingLevels()).toEqual([1]);
   });
 });
 

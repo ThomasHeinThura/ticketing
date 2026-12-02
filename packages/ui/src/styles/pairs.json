@@ -89178,7 +89178,7 @@
 					"apps/web/src/components/god-mode/identity-access-denied.tsx:IdentityAccessDenied",
 					"Alert->packages/ui/src/components/alert.tsx:Alert",
 					"apps/web/src/routes/agent/_layout/_authenticated/god-mode.tsx:InstanceSettingsRoute",
-					"jsx:SettingsShell[0]/IdentityAccessDenied[0]",
+					"jsx:SettingsShell[0]/div[0]/IdentityAccessDenied[0]",
 					"component-slot:apps/web/src/components/settings/settings-shell.tsx:SettingsShell.children",
 					"opaque-backdrop:bg-card"
 				],
@@ -95178,7 +95178,7 @@
 					"apps/web/src/components/god-mode/identity-access-denied.tsx:IdentityAccessDenied",
 					"Alert->packages/ui/src/components/alert.tsx:Alert",
 					"apps/web/src/routes/agent/_layout/_authenticated/god-mode.tsx:InstanceSettingsRoute",
-					"jsx:SettingsShell[0]/IdentityAccessDenied[0]",
+					"jsx:SettingsShell[0]/div[0]/IdentityAccessDenied[0]",
 					"component-slot:apps/web/src/components/settings/settings-shell.tsx:SettingsShell.children",
 					"opaque-backdrop:bg-card"
 				],

@@ -170,6 +170,8 @@ describe("SettingsShell landmarks (a11y #11, #13)", () => {
     const skipLink = screen.getByRole("link", {
       name: "common:a11y.skipToContent",
     });
+    const banner = screen.getByRole("banner");
+    expect(banner).toContainElement(skipLink);
     const mains = screen.getAllByRole("main");
     expect(mains).toHaveLength(1);
     // It targets the frame's content column past the settings menu; this test's frame has

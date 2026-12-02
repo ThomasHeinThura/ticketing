@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentType } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HttpError } from "@/lib/http-error";
+import { headingLevels } from "@/test/headings";
 import { Route } from "./$key";
 
 const mocks = vi.hoisted(() => ({
@@ -194,6 +195,15 @@ describe("work-item detail route loading", () => {
 });
 
 describe("work-item detail route access loss", () => {
+  it("keeps a level-1 heading while loading", () => {
+    mocks.query = { ...mocks.query, data: undefined, isLoading: true };
+    render(<Page />);
+    expect(
+      screen.getByRole("heading", { name: "WLP-1", level: 1 }),
+    ).toBeInTheDocument();
+    expect(headingLevels()).toEqual([1]);
+  });
+
   it("shows the item's title and its project while the item is reachable", async () => {
     render(<Page />);
     expect(await screen.findByTestId("stub-item")).toHaveTextContent(

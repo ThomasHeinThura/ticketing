@@ -652,7 +652,10 @@ function ProjectBacklogRoute({ projectKey }: { projectKey: string }) {
                                   )
                                 }
                               >
-                                <ArrowUp className="size-3.5" />
+                                <ArrowUp
+                                  className="size-3.5"
+                                  aria-hidden="true"
+                                />
                               </Button>
                               <Button
                                 variant="ghost"
@@ -675,7 +678,10 @@ function ProjectBacklogRoute({ projectKey }: { projectKey: string }) {
                                   )
                                 }
                               >
-                                <ArrowDown className="size-3.5" />
+                                <ArrowDown
+                                  className="size-3.5"
+                                  aria-hidden="true"
+                                />
                               </Button>
                             </div>
                           </TableCell>

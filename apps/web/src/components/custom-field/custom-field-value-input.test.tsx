@@ -58,7 +58,17 @@ describe("CustomFieldValueInput user value labels", () => {
     expect(
       screen.getByRole("dialog", { name: "Reviewers" }),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Alex" }));
+    const unavailableOption = screen.getByRole("button", {
+      name: "(not on this project)",
+    });
+    expect(unavailableOption).toHaveAttribute("aria-pressed", "true");
+    expect(unavailableOption.querySelector("svg")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
+    const alexOption = screen.getByRole("button", { name: "Alex" });
+    expect(alexOption).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(alexOption);
     expect(onChange).toHaveBeenCalledWith(["private-person-id", "person-new"]);
     rerender(
       <>
@@ -175,5 +185,10 @@ describe("CustomFieldValueInput date popup", () => {
     expect(
       screen.getByRole("dialog", { name: "Review date" }),
     ).toBeInTheDocument();
+    const clearButton = screen.getByRole("button", { name: "Clear" });
+    expect(clearButton.querySelector("svg")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
   });
 });

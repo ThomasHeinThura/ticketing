@@ -38,10 +38,13 @@ const scopeTitleKeys: Record<SettingsScope, string> = {
 export function SettingsShell({
   children,
   scope,
+  hasSidebar = true,
 }: {
   children: ReactNode;
   /** The settings scope; without it the scope follows the URL. */
   scope?: SettingsScope;
+  /** Hide the mobile settings drawer button when no SettingsSidebar is mounted (e.g. denied states). */
+  hasSidebar?: boolean;
 }) {
   const { t } = useTranslation();
   const location = useLocation();
@@ -84,34 +87,39 @@ export function SettingsShell({
 
   return (
     <>
-      {/* WCAG 2.4.1 bypass block: the first Tab stop skips the back button and the settings
-          menu to the page content column (each settings frame marks it; else `main`). */}
-      <SkipToMainLink
-        label={t("common:a11y.skipToContent")}
-        targetId={SETTINGS_CONTENT_ID}
-      />
       <PageTitle title={title} />
 
       <div className="flex h-full w-full flex-col bg-sidebar p-2 sm:p-4">
         <div className="relative flex h-full min-h-0 flex-col gap-6 overflow-hidden rounded-md border border-border bg-card p-3 md:gap-4 sm:p-4">
-          {/* The banner landmark holds the back button and the area title (axe region). */}
+          {/* The banner landmark holds the skip link, back button, and area title (axe region). */}
           <header className="shrink-0">
+            {/* WCAG 2.4.1 bypass block: the first Tab stop skips the back button and the settings
+                menu to the page content column (each settings frame marks it; else `main`). */}
+            <SkipToMainLink
+              label={t("common:a11y.skipToContent")}
+              targetId={SETTINGS_CONTENT_ID}
+            />
             <div className="flex items-center">
-              <ActionTooltip label={t("settings:openSettingsMenu")}>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  className="shrink-0 lg:hidden"
-                  aria-label={t("settings:openSettingsMenu")}
-                  onClick={() => setSettingsMenuOpen(true)}
-                >
-                  <PanelLeftIcon className="size-4" />
-                </Button>
-              </ActionTooltip>
+              {hasSidebar ? (
+                <ActionTooltip label={t("settings:openSettingsMenu")}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    className="shrink-0 lg:hidden"
+                    aria-label={t("settings:openSettingsMenu")}
+                    onClick={() => setSettingsMenuOpen(true)}
+                  >
+                    <PanelLeftIcon className="size-4" aria-hidden="true" />
+                  </Button>
+                </ActionTooltip>
+              ) : null}
 
               <div className="flex items-center gap-1 lg:hidden">
-                <ChevronLeft className="size-4 text-muted-foreground" />
+                <ChevronLeft
+                  className="size-4 text-muted-foreground"
+                  aria-hidden="true"
+                />
                 <p className="text-lg font-semibold">{title}</p>
               </div>
 

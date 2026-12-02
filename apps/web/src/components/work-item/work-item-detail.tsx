@@ -179,7 +179,9 @@ export default function WorkItemDetail({
     return (
       <Empty data-testid="work-item-detail-not-found" role="alert">
         <EmptyHeader>
-          <EmptyTitle>{workItemKey}</EmptyTitle>
+          <EmptyTitle level={variant === "page" ? 1 : undefined}>
+            {workItemKey}
+          </EmptyTitle>
           <EmptyDescription>
             {t("workItemExtras:detail.notFoundDescription")}
           </EmptyDescription>
@@ -191,8 +193,11 @@ export default function WorkItemDetail({
   if (isError) {
     return (
       <div className="bg-background">
+        {variant === "page" ? (
+          <h1 className="mb-3 font-semibold text-lg">{workItemKey}</h1>
+        ) : null}
         <Alert variant="error" data-testid="work-item-detail-error">
-          <TriangleAlert />
+          <TriangleAlert aria-hidden="true" />
           <AlertTitle>{t("workItemExtras:detail.errorTitle")}</AlertTitle>
           <AlertDescription>
             <p>{t("workItemExtras:detail.errorDescription")}</p>
@@ -207,9 +212,12 @@ export default function WorkItemDetail({
 
   if (isLoading || !item || placeholderVisible) {
     return (
-      <div style={{ visibility: placeholderVisible ? "visible" : "hidden" }}>
-        <WorkItemDetailLoading visible={placeholderVisible} />
-      </div>
+      <>
+        {variant === "page" ? <h1 className="sr-only">{workItemKey}</h1> : null}
+        <div style={{ visibility: placeholderVisible ? "visible" : "hidden" }}>
+          <WorkItemDetailLoading visible={placeholderVisible} />
+        </div>
+      </>
     );
   }
 
@@ -355,7 +363,7 @@ export default function WorkItemDetail({
               variant="warning"
               data-testid="work-item-detail-partial-notice"
             >
-              <Info />
+              <Info aria-hidden="true" />
               <AlertTitle>
                 {t("workItemExtras:detail.partialNoticeTitle")}
               </AlertTitle>
@@ -378,7 +386,11 @@ export default function WorkItemDetail({
             blockedByOpenCount={item.blockedByOpenCount}
             className="self-start"
           />
-          <h1 className="sr-only">{item.title}</h1>
+          {variant === "page" ? (
+            <h1 className="sr-only">{item.title}</h1>
+          ) : (
+            <h2 className="sr-only">{item.title}</h2>
+          )}
           {item.unavailableFields.includes("title") ? (
             <UnavailableField field="title" />
           ) : (
@@ -586,9 +598,9 @@ function WorkItemDetailSections({
                 }
               >
                 {expanded ? (
-                  <ChevronDown className="size-3" />
+                  <ChevronDown className="size-3" aria-hidden="true" />
                 ) : (
-                  <ChevronRight className="size-3" />
+                  <ChevronRight className="size-3" aria-hidden="true" />
                 )}
                 {t(`workItemExtras:detail.${section}.heading`)}
               </CollapsibleTrigger>
