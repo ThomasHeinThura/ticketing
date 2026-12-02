@@ -423,11 +423,16 @@ export function RoleCapabilitiesPanel({
               <DialogTitle>{t("roles:save.confirmTitle")}</DialogTitle>
               <DialogDescription>
                 {impactPreview.data && !impactPlaceholder ? (
-                  t("roles:save.impact", {
-                    people: impactPreview.data.affected.people,
-                    workItems: impactPreview.data.affected.workItems,
-                    projects: impactPreview.data.affected.projects,
-                  })
+                  <>
+                    {t("roles:save.immediate", {
+                      count: impactPreview.data.affected.people,
+                    })}{" "}
+                    {t("roles:save.impact", {
+                      people: impactPreview.data.affected.people,
+                      workItems: impactPreview.data.affected.workItems,
+                      projects: impactPreview.data.affected.projects,
+                    })}
+                  </>
                 ) : impactPreview.isError ? (
                   t("common:error.title")
                 ) : (
