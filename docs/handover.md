@@ -1,6 +1,6 @@
 # Handover — 12 November 2026 (Codex → Claude, fleet in Orca)
 
-> **Current (2 Dec 2026):** `main` is at `dd0fc6cbc` (`#1385`, closing `#1372`). Signed `#1384` (`573498bf3`) is published as `sha256:683753718259…`; SIT 1, SIT 2, and UAT currently run signed `76a864f59` (`#1383`, `sha256:f6f639ef1b28…`) with verified backups and passing smoke checks. Next: close `#1370` (L-07 evidence), cut signed `v2.0.0-beta.1` (`#1328`), verify SIT 1, rebuild OrbStack `taskdesk-sit2` from scratch on the signed beta release, and deploy to UAT for Thomas's first review. Current state is in [status](status.md), and the ordered backlog is in [roadmap](roadmap.md).
+> **Current (2 Dec 2026):** `main` is at `c14a225ca` (`#1388`, setting default image tags to `v2.0.0-beta.1`, following `#1386` which closed `#1322`/`#1327` and `#1387` which closed `#1370`). Signed `#1384` (`573498bf3`) is published as `sha256:683753718259…`; SIT 1, SIT 2, and UAT currently run signed `76a864f59` (`#1383`, `sha256:f6f639ef1b28…`) with verified backups and passing smoke checks. Next: cut signed `v2.0.0-beta.1` (`#1328`), upgrade and browser-verify SIT 1, destroy and rebuild OrbStack `taskdesk-sit2` from scratch on the signed beta release, and deploy to Technexus UAT for Thomas's first review. Current state is in [status](status.md), and the ordered backlog is in [roadmap](roadmap.md).
 
 Read [AGENTS.md](../AGENTS.md), [status](status.md), [roadmap](roadmap.md) and [testing](testing.md) first. Thomas's current instructions override everything here.
 
