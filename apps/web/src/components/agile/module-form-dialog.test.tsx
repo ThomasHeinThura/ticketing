@@ -41,8 +41,12 @@ function renderDialog(module?: ModuleRow) {
   );
 }
 
+function getTargetTrigger() {
+  return screen.getByRole("button", { name: /^modules\.form\.target: / });
+}
+
 async function chooseDate(date: string) {
-  fireEvent.click(screen.getByRole("button", { name: "modules.form.target" }));
+  fireEvent.click(getTargetTrigger());
   const popup = screen.getByRole("dialog", { name: "modules.form.target" });
   await waitFor(() => expect(popup).toBeVisible());
   const entry = within(popup).getByPlaceholderText("YYYY-MM-DD");
@@ -115,9 +119,7 @@ describe("ModuleFormDialog dates", () => {
 
   it("clears an existing target locally and persists null only on outer save", async () => {
     renderDialog(existing);
-    fireEvent.click(
-      screen.getByRole("button", { name: "modules.form.target" }),
-    );
+    fireEvent.click(getTargetTrigger());
     fireEvent.click(
       within(
         screen.getByRole("dialog", { name: "modules.form.target" }),
@@ -140,9 +142,7 @@ describe("ModuleFormDialog dates", () => {
 
   it("rejects invalid leap-day entry without changing the saved target", async () => {
     renderDialog(existing);
-    fireEvent.click(
-      screen.getByRole("button", { name: "modules.form.target" }),
-    );
+    fireEvent.click(getTargetTrigger());
     const popup = screen.getByRole("dialog", { name: "modules.form.target" });
     await waitFor(() => expect(popup).toBeVisible());
     const entry = within(popup).getByPlaceholderText("YYYY-MM-DD");

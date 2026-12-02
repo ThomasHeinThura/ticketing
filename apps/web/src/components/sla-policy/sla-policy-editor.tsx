@@ -316,6 +316,9 @@ export function SlaPolicyEditor({ id }: { id: string }) {
     return (
       <div className="flex h-full w-full min-w-0 flex-col gap-4 overflow-y-auto p-6">
         <PageTitle title={t("editor.title")} />
+        <h1 className="sr-only">
+          {isNew ? t("editor.newTitle") : t("editor.title")}
+        </h1>
         <div
           role="status"
           aria-label={t("editor.loading")}
@@ -332,6 +335,7 @@ export function SlaPolicyEditor({ id }: { id: string }) {
     return (
       <div className="flex h-full w-full min-w-0 flex-col gap-4 overflow-y-auto p-6">
         <PageTitle title={t("editor.title")} />
+        <h1 className="sr-only">{t("editor.loadErrorTitle")}</h1>
         <Alert variant="error">
           <AlertTitle>{t("editor.loadErrorTitle")}</AlertTitle>
           <AlertDescription>

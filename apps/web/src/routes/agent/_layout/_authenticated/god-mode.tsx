@@ -1,4 +1,5 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router";
+import { useTranslation } from "react-i18next";
 import { IdentityAccessDenied } from "@/components/god-mode/identity-access-denied";
 import { InstanceSettingsFrame } from "@/components/settings/instance-settings-frame";
 import { SettingsShell } from "@/components/settings/settings-shell";
@@ -14,6 +15,7 @@ export const Route = createFileRoute("/_layout/_authenticated/god-mode")({
   component: InstanceSettingsRoute,
 });
 function InstanceSettingsRoute() {
+  const { t } = useTranslation("identityConnections");
   const isAdmin = useInstanceAdminSignal();
   return (
     <SettingsShell scope="instance">
@@ -22,7 +24,10 @@ function InstanceSettingsRoute() {
           <Outlet />
         </InstanceSettingsFrame>
       ) : (
-        <IdentityAccessDenied />
+        <>
+          <h1 className="sr-only">{t("list.deniedTitle")}</h1>
+          <IdentityAccessDenied />
+        </>
       )}
     </SettingsShell>
   );

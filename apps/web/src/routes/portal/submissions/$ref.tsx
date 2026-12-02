@@ -489,29 +489,42 @@ function PortalSubmissionContent() {
           </p>
         </section>
       ) : page.isError ? (
-        <Alert variant="error">
-          <AlertDescription>
-            {t("portal:intake.pageError", {
-              defaultValue: "This request could not be loaded or updated.",
-            })}
-          </AlertDescription>
-          <Button variant="outline" onClick={() => void page.refetch()}>
-            {t("common:actions.retry", { defaultValue: "Retry" })}
-          </Button>
-        </Alert>
+        <>
+          <h1 className="sr-only">
+            {ref ||
+              t("portal:intake.pageError", {
+                defaultValue: "This request could not be loaded or updated.",
+              })}
+          </h1>
+          <Alert variant="error">
+            <AlertDescription>
+              {t("portal:intake.pageError", {
+                defaultValue: "This request could not be loaded or updated.",
+              })}
+            </AlertDescription>
+            <Button variant="outline" onClick={() => void page.refetch()}>
+              {t("common:actions.retry", { defaultValue: "Retry" })}
+            </Button>
+          </Alert>
+        </>
       ) : !record || placeholderVisible ? (
-        <div
-          className="flex flex-col gap-4"
-          role="status"
-          style={{ visibility: placeholderVisible ? "visible" : "hidden" }}
-        >
-          <span className="sr-only">
-            {t("common:empty.loading", { defaultValue: "Loading…" })}
-          </span>
-          <Skeleton className="h-8 w-2/3" />
-          <Skeleton className="h-40 w-full" />
-          <Skeleton className="h-24 w-full" />
-        </div>
+        <>
+          <h1 className="sr-only">
+            {ref || t("common:empty.loading", { defaultValue: "Loading…" })}
+          </h1>
+          <div
+            className="flex flex-col gap-4"
+            role="status"
+            style={{ visibility: placeholderVisible ? "visible" : "hidden" }}
+          >
+            <span className="sr-only">
+              {t("common:empty.loading", { defaultValue: "Loading…" })}
+            </span>
+            <Skeleton className="h-8 w-2/3" />
+            <Skeleton className="h-40 w-full" />
+            <Skeleton className="h-24 w-full" />
+          </div>
+        </>
       ) : (
         <>
           <AlertDialog

@@ -13759,7 +13759,7 @@
 			"apps/web/src/components/work-item/work-item-filter-editor.tsx::WorkItemFilterEditor::form[0]/p[0]::text-destructive#1",
 			"apps/web/src/components/work-item/work-item-filter-editor.tsx::WorkItemFilterEditor::form[0]/p[0]::text-destructive#2",
 			"apps/web/src/components/work-item/work-item-inline-fields.tsx::WorkItemInlineFields::fieldset[0]/p[0]::text-destructive#0",
-			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]::hover:text-destructive#0",
+			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]::hover:text-destructive#0",
 			"packages/ui/src/components/field.tsx::FieldError::FieldPrimitive.Error[0]::text-destructive#0",
 			"packages/ui/src/components/form.tsx::FormLabel::Label[0]::text-destructive#0",
 			"packages/ui/src/components/form.tsx::FormMessage::p[0]::text-destructive#0"
@@ -14325,9 +14325,9 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx:InvitationsPage",
-					"jsx:div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]>bg-card"
+					"jsx:main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]>bg-card"
 				],
-				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]::hover:text-destructive#0",
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]::hover:text-destructive#0",
 				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx"
 			},
@@ -14504,7 +14504,7 @@
 			"apps/web/src/components/work-item/work-item-filter-editor.tsx::WorkItemFilterEditor::form[0]/p[0]::text-destructive#1",
 			"apps/web/src/components/work-item/work-item-filter-editor.tsx::WorkItemFilterEditor::form[0]/p[0]::text-destructive#2",
 			"apps/web/src/components/work-item/work-item-inline-fields.tsx::WorkItemInlineFields::fieldset[0]/p[0]::text-destructive#0",
-			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]::hover:text-destructive#0",
+			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]::hover:text-destructive#0",
 			"packages/ui/src/components/field.tsx::FieldError::FieldPrimitive.Error[0]::text-destructive#0",
 			"packages/ui/src/components/form.tsx::FormLabel::Label[0]::text-destructive#0",
 			"packages/ui/src/components/form.tsx::FormMessage::p[0]::text-destructive#0"
@@ -15070,9 +15070,9 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx:InvitationsPage",
-					"jsx:div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]>bg-card"
+					"jsx:main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]>bg-card"
 				],
-				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]::hover:text-destructive#0",
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]::hover:text-destructive#0",
 				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx"
 			},
@@ -15378,7 +15378,7 @@
 		},
 		"surfaceContext": "nearest-opaque-ancestor",
 		"occurrenceIds": [
-			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]::hover:text-destructive#0"
+			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]::hover:text-destructive#0"
 		],
 		"occurrences": [
 			{
@@ -15386,9 +15386,9 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx:InvitationsPage",
-					"jsx:div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]>bg-destructive/5"
+					"jsx:main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]>bg-destructive/5"
 				],
-				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]::hover:text-destructive#0",
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]::hover:text-destructive#0",
 				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx"
 			}
@@ -15440,7 +15440,7 @@
 		},
 		"surfaceContext": "nearest-opaque-ancestor",
 		"occurrenceIds": [
-			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]::hover:text-destructive#0"
+			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]::hover:text-destructive#0"
 		],
 		"occurrences": [
 			{
@@ -15448,9 +15448,9 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx:InvitationsPage",
-					"jsx:div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]>bg-destructive/5"
+					"jsx:main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]>bg-destructive/5"
 				],
-				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]::hover:text-destructive#0",
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]::hover:text-destructive#0",
 				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx"
 			}
@@ -21481,7 +21481,7 @@
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/workspace/create.tsx::RouteComponent::div[0]/div[0]/Card[0]/CardContent[0]/form[0]/div[0]/div[1]/label[0]::text-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/workspace/create.tsx::RouteComponent::div[0]/div[0]/Card[0]/CardContent[0]/form[0]/div[0]/div[2]/label[0]::text-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/users.tsx::InstanceUsersPage::div[0]/p[0]::text-foreground#0",
-			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[1]/Button[0]::hover:text-foreground#0",
+			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[1]/Button[0]::hover:text-foreground#0",
 			"apps/web/src/routes/agent/auth/check-email.tsx::CheckEmail::AuthLayout[0]/div[0]/div[0]/p[0]/Trans[0]/span[0]::text-foreground#0",
 			"apps/web/src/routes/agent/auth/check-email.tsx::CheckEmail::AuthLayout[0]/div[0]/div[1]/Button[0]::hover:text-foreground#0",
 			"apps/web/src/routes/agent/invitation/accept.$inviteId.tsx::AcceptInvitation::AuthLayout[0]/div[0]/div[1]/h2[0]::text-foreground#0",
@@ -23404,9 +23404,9 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx:InvitationsPage",
-					"jsx:div[0]/div[0]/div[0]/div[1]/Button[0]>bg-background"
+					"jsx:main[0]/div[0]/div[0]/div[1]/Button[0]>bg-background"
 				],
-				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[1]/Button[0]::hover:text-foreground#0",
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[1]/Button[0]::hover:text-foreground#0",
 				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx"
 			},
@@ -24683,7 +24683,7 @@
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/workspace/create.tsx::RouteComponent::div[0]/div[0]/Card[0]/CardContent[0]/form[0]/div[0]/div[1]/label[0]::text-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/workspace/create.tsx::RouteComponent::div[0]/div[0]/Card[0]/CardContent[0]/form[0]/div[0]/div[2]/label[0]::text-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/users.tsx::InstanceUsersPage::div[0]/p[0]::text-foreground#0",
-			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[1]/Button[0]::hover:text-foreground#0",
+			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[1]/Button[0]::hover:text-foreground#0",
 			"apps/web/src/routes/agent/auth/check-email.tsx::CheckEmail::AuthLayout[0]/div[0]/div[0]/p[0]/Trans[0]/span[0]::text-foreground#0",
 			"apps/web/src/routes/agent/auth/check-email.tsx::CheckEmail::AuthLayout[0]/div[0]/div[1]/Button[0]::hover:text-foreground#0",
 			"apps/web/src/routes/agent/invitation/accept.$inviteId.tsx::AcceptInvitation::AuthLayout[0]/div[0]/div[1]/h2[0]::text-foreground#0",
@@ -26607,9 +26607,9 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx:InvitationsPage",
-					"jsx:div[0]/div[0]/div[0]/div[1]/Button[0]>bg-background"
+					"jsx:main[0]/div[0]/div[0]/div[1]/Button[0]>bg-background"
 				],
-				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[1]/Button[0]::hover:text-foreground#0",
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[1]/Button[0]::hover:text-foreground#0",
 				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx"
 			},
@@ -40999,10 +40999,10 @@
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/storage.tsx::GodModeStorageRoute::div[0]/header[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/users.tsx::InstanceUsersPage::div[0]/header[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/webhooks.tsx::GodModeWebhooksRoute::section[0]/div[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[1]/Button[0]::text-muted-foreground#0",
-			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/p[0]::text-muted-foreground#1",
-			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/LoadingStatus[0]/div[0]/Loader2[0]::text-muted-foreground#0",
+			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[1]/Button[0]::text-muted-foreground#0",
+			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/p[0]::text-muted-foreground#1",
+			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/LoadingStatus[0]/div[0]/Loader2[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/auth/check-email.tsx::CheckEmail::AuthLayout[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/auth/check-email.tsx::CheckEmail::AuthLayout[0]/div[0]/div[1]/Button[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/auth/sign-in.tsx::SignIn::AuthLayout[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
@@ -52798,9 +52798,9 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx:InvitationsPage",
-					"jsx:div[0]/div[0]/div[0]/div[1]/Button[0]>bg-background"
+					"jsx:main[0]/div[0]/div[0]/div[1]/Button[0]>bg-background"
 				],
-				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[1]/Button[0]::text-muted-foreground#0",
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[1]/Button[0]::text-muted-foreground#0",
 				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx"
 			},
@@ -52809,9 +52809,9 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx:InvitationsPage",
-					"jsx:div[0]/div[0]/div[0]/p[0]>bg-background"
+					"jsx:main[0]/div[0]/div[0]/p[0]>bg-background"
 				],
-				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
 				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx"
 			},
@@ -52820,9 +52820,9 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx:InvitationsPage",
-					"jsx:div[0]/div[0]/div[0]/p[0]>bg-background"
+					"jsx:main[0]/div[0]/div[0]/p[0]>bg-background"
 				],
-				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/p[0]::text-muted-foreground#1",
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/p[0]::text-muted-foreground#1",
 				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx"
 			},
@@ -52831,9 +52831,9 @@
 				"category": "non-text",
 				"chain": [
 					"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx:InvitationsPage",
-					"jsx:div[0]/div[0]/LoadingStatus[0]/div[0]/Loader2[0]>bg-background"
+					"jsx:main[0]/div[0]/LoadingStatus[0]/div[0]/Loader2[0]>bg-background"
 				],
-				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/LoadingStatus[0]/div[0]/Loader2[0]::text-muted-foreground#0",
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/LoadingStatus[0]/div[0]/Loader2[0]::text-muted-foreground#0",
 				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx"
 			},
@@ -56275,10 +56275,10 @@
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/storage.tsx::GodModeStorageRoute::div[0]/header[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/users.tsx::InstanceUsersPage::div[0]/header[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/webhooks.tsx::GodModeWebhooksRoute::section[0]/div[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[1]/Button[0]::text-muted-foreground#0",
-			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/p[0]::text-muted-foreground#1",
-			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/LoadingStatus[0]/div[0]/Loader2[0]::text-muted-foreground#0",
+			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[1]/Button[0]::text-muted-foreground#0",
+			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/p[0]::text-muted-foreground#1",
+			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/LoadingStatus[0]/div[0]/Loader2[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/auth/check-email.tsx::CheckEmail::AuthLayout[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/auth/check-email.tsx::CheckEmail::AuthLayout[0]/div[0]/div[1]/Button[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/auth/sign-in.tsx::SignIn::AuthLayout[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
@@ -68075,9 +68075,9 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx:InvitationsPage",
-					"jsx:div[0]/div[0]/div[0]/div[1]/Button[0]>bg-background"
+					"jsx:main[0]/div[0]/div[0]/div[1]/Button[0]>bg-background"
 				],
-				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[1]/Button[0]::text-muted-foreground#0",
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[1]/Button[0]::text-muted-foreground#0",
 				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx"
 			},
@@ -68086,9 +68086,9 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx:InvitationsPage",
-					"jsx:div[0]/div[0]/div[0]/p[0]>bg-background"
+					"jsx:main[0]/div[0]/div[0]/p[0]>bg-background"
 				],
-				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
 				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx"
 			},
@@ -68097,9 +68097,9 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx:InvitationsPage",
-					"jsx:div[0]/div[0]/div[0]/p[0]>bg-background"
+					"jsx:main[0]/div[0]/div[0]/p[0]>bg-background"
 				],
-				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/p[0]::text-muted-foreground#1",
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/p[0]::text-muted-foreground#1",
 				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx"
 			},
@@ -68108,9 +68108,9 @@
 				"category": "non-text",
 				"chain": [
 					"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx:InvitationsPage",
-					"jsx:div[0]/div[0]/LoadingStatus[0]/div[0]/Loader2[0]>bg-background"
+					"jsx:main[0]/div[0]/LoadingStatus[0]/div[0]/Loader2[0]>bg-background"
 				],
-				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/LoadingStatus[0]/div[0]/Loader2[0]::text-muted-foreground#0",
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/LoadingStatus[0]/div[0]/Loader2[0]::text-muted-foreground#0",
 				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx"
 			},
@@ -72325,9 +72325,9 @@
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/users.tsx::UserDetails::Card[0]/CardContent[0]/dl[0]/dt[2]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/users.tsx::UserDetails::Card[0]/CardContent[0]/dl[0]/dt[3]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/users.tsx::UserDetails::Card[0]/CardContent[0]/dl[0]/dt[4]::text-muted-foreground#0",
-			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[1]::text-muted-foreground#0",
-			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[2]/span[0]::text-muted-foreground#0",
-			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]::text-muted-foreground#0",
+			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[1]::text-muted-foreground#0",
+			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[2]/span[0]::text-muted-foreground#0",
+			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/auth/sign-in.tsx::SignIn::AuthLayout[0]/div[0]/div[0]/div[1]/span[0]::text-muted-foreground#0",
 			"packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
 			"packages/ui/src/components/breadcrumb.tsx::BreadcrumbList::ol[0]::text-muted-foreground#0",
@@ -77004,9 +77004,9 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx:InvitationsPage",
-					"jsx:div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[1]>bg-card"
+					"jsx:main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[1]>bg-card"
 				],
-				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[1]::text-muted-foreground#0",
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[1]::text-muted-foreground#0",
 				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx"
 			},
@@ -77015,9 +77015,9 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx:InvitationsPage",
-					"jsx:div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[2]/span[0]>bg-card"
+					"jsx:main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[2]/span[0]>bg-card"
 				],
-				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[2]/span[0]::text-muted-foreground#0",
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[2]/span[0]::text-muted-foreground#0",
 				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx"
 			},
@@ -77026,9 +77026,9 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx:InvitationsPage",
-					"jsx:div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]>bg-card"
+					"jsx:main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]>bg-card"
 				],
-				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]::text-muted-foreground#0",
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]::text-muted-foreground#0",
 				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx"
 			},
@@ -78182,7 +78182,7 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx:InvitationsPage",
-					"jsx:div[0]/div[0]/div[0]/div[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[0]"
+					"jsx:main[0]/div[0]/div[0]/div[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[0]"
 				],
 				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
@@ -78193,7 +78193,7 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx:InvitationsPage",
-					"jsx:div[0]/div[0]/div[0]/div[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[1]"
+					"jsx:main[0]/div[0]/div[0]/div[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[1]"
 				],
 				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
@@ -78204,7 +78204,7 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx:InvitationsPage",
-					"jsx:div[0]/div[0]/div[0]/div[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[2]"
+					"jsx:main[0]/div[0]/div[0]/div[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[2]"
 				],
 				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
@@ -78215,7 +78215,7 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx:InvitationsPage",
-					"jsx:div[0]/div[0]/div[0]/div[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[3]"
+					"jsx:main[0]/div[0]/div[0]/div[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[3]"
 				],
 				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
@@ -78598,9 +78598,9 @@
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/users.tsx::UserDetails::Card[0]/CardContent[0]/dl[0]/dt[2]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/users.tsx::UserDetails::Card[0]/CardContent[0]/dl[0]/dt[3]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/users.tsx::UserDetails::Card[0]/CardContent[0]/dl[0]/dt[4]::text-muted-foreground#0",
-			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[1]::text-muted-foreground#0",
-			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[2]/span[0]::text-muted-foreground#0",
-			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]::text-muted-foreground#0",
+			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[1]::text-muted-foreground#0",
+			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[2]/span[0]::text-muted-foreground#0",
+			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/auth/sign-in.tsx::SignIn::AuthLayout[0]/div[0]/div[0]/div[1]/span[0]::text-muted-foreground#0",
 			"packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
 			"packages/ui/src/components/breadcrumb.tsx::BreadcrumbList::ol[0]::text-muted-foreground#0",
@@ -83277,9 +83277,9 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx:InvitationsPage",
-					"jsx:div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[1]>bg-card"
+					"jsx:main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[1]>bg-card"
 				],
-				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[1]::text-muted-foreground#0",
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[1]::text-muted-foreground#0",
 				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx"
 			},
@@ -83288,9 +83288,9 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx:InvitationsPage",
-					"jsx:div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[2]/span[0]>bg-card"
+					"jsx:main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[2]/span[0]>bg-card"
 				],
-				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[2]/span[0]::text-muted-foreground#0",
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[2]/span[0]::text-muted-foreground#0",
 				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx"
 			},
@@ -83299,9 +83299,9 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx:InvitationsPage",
-					"jsx:div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]>bg-card"
+					"jsx:main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]>bg-card"
 				],
-				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]::text-muted-foreground#0",
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]::text-muted-foreground#0",
 				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx"
 			},
@@ -84515,7 +84515,7 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx:InvitationsPage",
-					"jsx:div[0]/div[0]/div[0]/div[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[0]"
+					"jsx:main[0]/div[0]/div[0]/div[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[0]"
 				],
 				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
@@ -84526,7 +84526,7 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx:InvitationsPage",
-					"jsx:div[0]/div[0]/div[0]/div[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[1]"
+					"jsx:main[0]/div[0]/div[0]/div[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[1]"
 				],
 				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
@@ -84537,7 +84537,7 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx:InvitationsPage",
-					"jsx:div[0]/div[0]/div[0]/div[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[2]"
+					"jsx:main[0]/div[0]/div[0]/div[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[2]"
 				],
 				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
@@ -84548,7 +84548,7 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx:InvitationsPage",
-					"jsx:div[0]/div[0]/div[0]/div[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[3]"
+					"jsx:main[0]/div[0]/div[0]/div[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[3]"
 				],
 				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
@@ -97095,9 +97095,9 @@
 		},
 		"surfaceContext": "nearest-opaque-ancestor",
 		"occurrenceIds": [
-			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[1]::text-muted-foreground#0",
-			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[2]/span[0]::text-muted-foreground#0",
-			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]::text-muted-foreground#0"
+			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[1]::text-muted-foreground#0",
+			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[2]/span[0]::text-muted-foreground#0",
+			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]::text-muted-foreground#0"
 		],
 		"occurrences": [
 			{
@@ -97105,9 +97105,9 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx:InvitationsPage",
-					"jsx:div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[1]>bg-destructive/5"
+					"jsx:main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[1]>bg-destructive/5"
 				],
-				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[1]::text-muted-foreground#0",
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[1]::text-muted-foreground#0",
 				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx"
 			},
@@ -97116,9 +97116,9 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx:InvitationsPage",
-					"jsx:div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[2]/span[0]>bg-destructive/5"
+					"jsx:main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[2]/span[0]>bg-destructive/5"
 				],
-				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[2]/span[0]::text-muted-foreground#0",
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[2]/span[0]::text-muted-foreground#0",
 				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx"
 			},
@@ -97127,9 +97127,9 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx:InvitationsPage",
-					"jsx:div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]>bg-destructive/5"
+					"jsx:main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]>bg-destructive/5"
 				],
-				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]::text-muted-foreground#0",
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]::text-muted-foreground#0",
 				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx"
 			}
@@ -97205,9 +97205,9 @@
 		},
 		"surfaceContext": "nearest-opaque-ancestor",
 		"occurrenceIds": [
-			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[1]::text-muted-foreground#0",
-			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[2]/span[0]::text-muted-foreground#0",
-			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]::text-muted-foreground#0"
+			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[1]::text-muted-foreground#0",
+			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[2]/span[0]::text-muted-foreground#0",
+			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]::text-muted-foreground#0"
 		],
 		"occurrences": [
 			{
@@ -97215,9 +97215,9 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx:InvitationsPage",
-					"jsx:div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[1]>bg-destructive/5"
+					"jsx:main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[1]>bg-destructive/5"
 				],
-				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[1]::text-muted-foreground#0",
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[1]::text-muted-foreground#0",
 				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx"
 			},
@@ -97226,9 +97226,9 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx:InvitationsPage",
-					"jsx:div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[2]/span[0]>bg-destructive/5"
+					"jsx:main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[2]/span[0]>bg-destructive/5"
 				],
-				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[2]/span[0]::text-muted-foreground#0",
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[2]/span[0]::text-muted-foreground#0",
 				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx"
 			},
@@ -97237,9 +97237,9 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx:InvitationsPage",
-					"jsx:div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]>bg-destructive/5"
+					"jsx:main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]>bg-destructive/5"
 				],
-				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]::text-muted-foreground#0",
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/div[0]/Button[1]::text-muted-foreground#0",
 				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx"
 			}
@@ -101344,7 +101344,7 @@
 		"surfaceContext": "nearest-opaque-ancestor",
 		"occurrenceIds": [
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/invitations.tsx::InvitationsPage::Layout[0]/Layout.Content[0]/div[0]/div[0]/div[0]/Mail[0]::text-muted-foreground#0",
-			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[0]/Mail[0]::text-muted-foreground#0"
+			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[0]/Mail[0]::text-muted-foreground#0"
 		],
 		"occurrences": [
 			{
@@ -101363,9 +101363,9 @@
 				"category": "non-text",
 				"chain": [
 					"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx:InvitationsPage",
-					"jsx:div[0]/div[0]/div[0]/div[0]/Mail[0]>bg-muted/50"
+					"jsx:main[0]/div[0]/div[0]/div[0]/Mail[0]>bg-muted/50"
 				],
-				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[0]/Mail[0]::text-muted-foreground#0",
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[0]/Mail[0]::text-muted-foreground#0",
 				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx"
 			}
@@ -101430,7 +101430,7 @@
 		"surfaceContext": "nearest-opaque-ancestor",
 		"occurrenceIds": [
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/invitations.tsx::InvitationsPage::Layout[0]/Layout.Content[0]/div[0]/div[0]/div[0]/Mail[0]::text-muted-foreground#0",
-			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[0]/Mail[0]::text-muted-foreground#0"
+			"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[0]/Mail[0]::text-muted-foreground#0"
 		],
 		"occurrences": [
 			{
@@ -101449,9 +101449,9 @@
 				"category": "non-text",
 				"chain": [
 					"apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx:InvitationsPage",
-					"jsx:div[0]/div[0]/div[0]/div[0]/Mail[0]>bg-muted/50"
+					"jsx:main[0]/div[0]/div[0]/div[0]/Mail[0]>bg-muted/50"
 				],
-				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::div[0]/div[0]/div[0]/div[0]/Mail[0]::text-muted-foreground#0",
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx::InvitationsPage::main[0]/div[0]/div[0]/div[0]/Mail[0]::text-muted-foreground#0",
 				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/invitations.tsx"
 			}

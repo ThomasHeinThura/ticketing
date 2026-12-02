@@ -212,7 +212,7 @@ test("Overview writes persist: milestone, prerequisite, stakeholder stand-down",
     const milestoneDialog = page.getByRole("dialog", { name: "Add milestone" });
     await milestoneDialog.getByLabel("Name").fill("Go-live");
     await milestoneDialog
-      .getByRole("button", { name: "Date", exact: true })
+      .getByRole("button", { name: "Date: Pick a date", exact: true })
       .click();
     const dateEntry = page.getByLabel("Date (YYYY-MM-DD)");
     await dateEntry.fill("2099-05-01");

@@ -136,29 +136,37 @@ export function PortalRequestDetails({
           </p>
         </section>
       ) : page.isError ? (
-        <Alert variant="error">
-          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-            <span>{t("requestPage.loadFailed")}</span>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => void page.refetch()}
-            >
-              {t("common:actions.tryAgain")}
-            </Button>
-          </AlertDescription>
-        </Alert>
+        <>
+          <h1 className="sr-only">
+            {requestRef || t("requestPage.loadFailed")}
+          </h1>
+          <Alert variant="error">
+            <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+              <span>{t("requestPage.loadFailed")}</span>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => void page.refetch()}
+              >
+                {t("common:actions.tryAgain")}
+              </Button>
+            </AlertDescription>
+          </Alert>
+        </>
       ) : !request || placeholderVisible ? (
-        <div
-          className="flex flex-col gap-4"
-          role="status"
-          style={{ visibility: placeholderVisible ? "visible" : "hidden" }}
-        >
-          <span className="sr-only">{t("common:empty.loading")}</span>
-          <Skeleton className="h-8 w-2/3" />
-          <Skeleton className="h-40 w-full" />
-          <Skeleton className="h-24 w-full" />
-        </div>
+        <>
+          <h1 className="sr-only">{requestRef || t("common:empty.loading")}</h1>
+          <div
+            className="flex flex-col gap-4"
+            role="status"
+            style={{ visibility: placeholderVisible ? "visible" : "hidden" }}
+          >
+            <span className="sr-only">{t("common:empty.loading")}</span>
+            <Skeleton className="h-8 w-2/3" />
+            <Skeleton className="h-40 w-full" />
+            <Skeleton className="h-24 w-full" />
+          </div>
+        </>
       ) : (
         <RequestConversation
           header={{

@@ -108,6 +108,17 @@ describe("portal announcements", () => {
     ).not.toBeNull();
   });
 
+  it("keeps one exposed h1 while the announcement is loading", () => {
+    mocks.detail.mockReturnValue(new Promise(() => {}));
+    renderWithQuery(
+      <PortalAnnouncementDetail id="announcement-one" scope="user-one" />,
+    );
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      "portal:announcements.title",
+    );
+  });
+
   it("renders the body as plain text", async () => {
     mocks.detail.mockResolvedValue({
       ...announcement,

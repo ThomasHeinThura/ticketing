@@ -517,7 +517,9 @@ for (const [viewportName, viewport] of VIEWPORTS)
       expect(await seriousOrCriticalViolations(page)).toEqual([]);
 
       // The nested calendar still opens and sets the date inside the modal popover.
-      await dates.getByRole("button", { name: "To", exact: true }).click();
+      await dates
+        .getByRole("button", { name: "To: Any date", exact: true })
+        .click();
       const calendar = page.getByRole("grid").last();
       await expect(calendar).toBeVisible();
       expect(await seriousOrCriticalViolations(page)).toEqual([]);

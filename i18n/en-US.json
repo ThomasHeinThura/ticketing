@@ -3280,6 +3280,10 @@
 			"invitedBy": "Invited By",
 			"expires": "Expires"
 		},
+		"actions": {
+			"acceptFor": "Accept invitation to {{workspace}}",
+			"rejectFor": "Decline invitation to {{workspace}}"
+		},
 		"toast": {
 			"acceptError": "Failed to accept invitation",
 			"acceptSuccess": "Invitation accepted! Welcome to the team.",
@@ -4091,6 +4095,8 @@
 			"when": "When",
 			"action": "Action",
 			"stateThen": "State then",
+			"fieldColumn": "Field",
+			"valueColumn": "Value",
 			"stateAt": "Recorded values as of {{when}}",
 			"reconstructError": "This state could not be reconstructed.",
 			"noFields": "No field values were recorded by then.",

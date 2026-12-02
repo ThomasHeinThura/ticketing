@@ -290,6 +290,13 @@ describe("ProjectPlanningSettings", () => {
       expect(label, id).not.toBeNull();
       expect(label?.getAttribute("data-slot")).toBe("label");
     }
+    const startButton = screen.getByRole("button", {
+      name: /^settings:projectGeneral\.planning\.startDate: /,
+    });
+    expect(startButton).toHaveAttribute(
+      "aria-label",
+      `settings:projectGeneral.planning.startDate: ${startButton.textContent?.trim()}`,
+    );
   });
 
   it("sets the parent through the ownership route, not the general update", async () => {

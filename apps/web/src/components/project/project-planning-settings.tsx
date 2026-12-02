@@ -29,6 +29,7 @@ import useGetAssignablePeople from "@/hooks/queries/work-item/use-get-assignable
 import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
 import { formatDateMedium } from "@/lib/format";
 import { HttpError } from "@/lib/http-error";
+import { labeledTriggerName } from "@/lib/labeled-control";
 import { toast } from "@/lib/toast";
 import { isoToDay } from "@/lib/work-item-date";
 import { useUserPreferencesStore } from "@/store/user-preferences";
@@ -54,6 +55,7 @@ const ROW =
 
 type DateFieldProps = {
   id: string;
+  label: string;
   value: string | null;
   disabled: boolean;
   placeholder: string;
@@ -67,6 +69,7 @@ type DateFieldProps = {
  * same composition the work item detail uses for start and due dates. */
 function DateField({
   id,
+  label,
   value,
   disabled,
   placeholder,
@@ -75,9 +78,13 @@ function DateField({
   invalid,
   onChange,
 }: DateFieldProps) {
+  const { i18n } = useTranslation();
+  const locale = i18n?.resolvedLanguage || i18n?.language || "en-US";
   const [open, setOpen] = useState(false);
   const weekStartsOn = useUserPreferencesStore((state) => state.weekStartsOn);
   const day = isoToDay(value);
+  const displayText = day ? formatDateMedium(day) : placeholder;
+  const triggerLabel = labeledTriggerName(label, displayText, locale);
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -86,17 +93,21 @@ function DateField({
           type="button"
           variant="outline"
           size="sm"
+          aria-label={triggerLabel}
           disabled={disabled}
           aria-invalid={invalid ? true : undefined}
           className="w-full justify-start gap-2 font-normal"
         >
-          <CalendarDays className="h-4 w-4 text-muted-foreground" />
+          <CalendarDays
+            className="h-4 w-4 text-muted-foreground"
+            aria-hidden="true"
+          />
           <span className={value ? undefined : "text-muted-foreground"}>
-            {day ? formatDateMedium(day) : placeholder}
+            {displayText}
           </span>
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="p-0" align="start">
+      <PopoverContent className="p-0" align="start" aria-label={label.trim()}>
         <Calendar
           mode="single"
           selected={day}
@@ -120,7 +131,7 @@ function DateField({
                 setOpen(false);
               }}
             >
-              <X className="h-4 w-4" />
+              <X className="h-4 w-4" aria-hidden="true" />
               {clearLabel}
             </Button>
           </div>
@@ -478,6 +489,7 @@ function ProjectPlanningSettings({
           <div className="w-full sm:w-64">
             <DateField
               id="project-planning-start"
+              label={t("settings:projectGeneral.planning.startDate")}
               value={values.startDate}
               disabled={!canEditPlanning || isSaving}
               placeholder={t("settings:projectGeneral.planning.noDate")}
@@ -507,6 +519,7 @@ function ProjectPlanningSettings({
               <div className="w-full sm:w-64">
                 <DateField
                   id="project-planning-end"
+                  label={t("settings:projectGeneral.planning.endDate")}
                   value={values.endDate}
                   disabled={!canEditPlanning || isSaving}
                   placeholder={t("settings:projectGeneral.planning.noDate")}

@@ -234,7 +234,9 @@ test.describe("Project Overview (S3)", () => {
     await panel.getByRole("button", { name: "Add milestone" }).click();
     const dialog = page.getByRole("dialog", { name: "Add milestone" });
     await dialog.getByLabel("Name").fill("Hand-over");
-    await dialog.getByRole("button", { name: "Date", exact: true }).click();
+    await dialog
+      .getByRole("button", { name: "Date: Pick a date", exact: true })
+      .click();
     const entry = page.getByLabel("Date (YYYY-MM-DD)");
     await entry.fill("2099-05-01");
     await entry.press("Enter");

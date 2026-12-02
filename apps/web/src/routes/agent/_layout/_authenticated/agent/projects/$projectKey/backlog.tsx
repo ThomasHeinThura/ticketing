@@ -339,6 +339,11 @@ function ProjectBacklogRoute({ projectKey }: { projectKey: string }) {
             defaultValue: "Backlog",
           })}
         />
+        <h1 className="sr-only">
+          {t("navigation:projectList.backlog", {
+            defaultValue: "Backlog",
+          })}
+        </h1>
         <ProjectNotFound />
       </>
     );
@@ -351,6 +356,11 @@ function ProjectBacklogRoute({ projectKey }: { projectKey: string }) {
             defaultValue: "Backlog",
           })}
         />
+        <h1 className="sr-only">
+          {t("navigation:projectList.backlog", {
+            defaultValue: "Backlog",
+          })}
+        </h1>
         <div style={{ visibility: placeholderVisible ? "visible" : "hidden" }}>
           <PageLoading frame="backlog" />
         </div>
@@ -406,7 +416,7 @@ function ProjectBacklogRoute({ projectKey }: { projectKey: string }) {
               }
               onClick={toggleFilter}
             >
-              <ListFilter />
+              <ListFilter aria-hidden="true" />
               {isFiltered
                 ? t("workItems:filter.toggleActive")
                 : t("workItems:filter.toggle")}
@@ -535,7 +545,13 @@ function ProjectBacklogRoute({ projectKey }: { projectKey: string }) {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      {canBulkAct ? <TableHead className="w-10" /> : null}
+                      {canBulkAct ? (
+                        <TableHead className="w-10">
+                          <span className="sr-only">
+                            {t("workItems:bulk.selectMode")}
+                          </span>
+                        </TableHead>
+                      ) : null}
                       <TableHead className="w-28">
                         {t("workItems:list.columns.key")}
                       </TableHead>

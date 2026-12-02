@@ -3285,6 +3285,10 @@
 			"acceptSuccess": "निमंत्रण स्वीकार किया! टीम में स्वागत है।",
 			"rejectError": "निमंत्रण अस्वीकार करने में विफल",
 			"rejectSuccess": "निमंत्रण अस्वीकार किया गया"
+		},
+		"actions": {
+			"acceptFor": "Accept invitation to {{workspace}}",
+			"rejectFor": "Decline invitation to {{workspace}}"
 		}
 	},
 	"workspace": {
@@ -4141,7 +4145,9 @@
 				"requester": "अनुरोधकर्ता"
 			},
 			"noValue": "None",
-			"unassigned": "Unassigned"
+			"unassigned": "Unassigned",
+			"fieldColumn": "Field",
+			"valueColumn": "Value"
 		},
 		"move": {
 			"action": "Move to {{term_project_one}}...",

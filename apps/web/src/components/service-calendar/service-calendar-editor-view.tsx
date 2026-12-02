@@ -82,6 +82,9 @@ export function ServiceCalendarEditorView({
     return (
       <div className="flex h-full w-full min-w-0 flex-col gap-4 overflow-y-auto p-6">
         <PageTitle title={t("editor.pageTitle")} />
+        <h1 className="sr-only">
+          {isNew ? t("editor.newTitle") : t("editor.pageTitle")}
+        </h1>
         <div
           role="status"
           aria-label={t("editor.loading")}
@@ -94,10 +97,11 @@ export function ServiceCalendarEditorView({
     );
   }
 
-  if (isCalendarError) {
+  if (!isNew && (isCalendarError || !calendar)) {
     return (
       <div className="flex h-full w-full min-w-0 flex-col gap-4 overflow-y-auto p-6">
         <PageTitle title={t("editor.pageTitle")} />
+        <h1 className="sr-only">{t("editor.loadErrorTitle")}</h1>
         <Alert variant="error">
           <AlertTitle>{t("editor.loadErrorTitle")}</AlertTitle>
           <AlertDescription>
@@ -140,7 +144,9 @@ export function ServiceCalendarEditorView({
               {t("editor.allCalendars")}
             </Button>
             <h1 className="text-2xl font-semibold">
-              {isNew ? t("editor.newTitle") : calendar?.name}
+              {isNew
+                ? t("editor.newTitle")
+                : (calendar?.name ?? t("editor.pageTitle"))}
             </h1>
           </div>
           {state.canManageCalendars && !state.isCheckingPermissions ? (

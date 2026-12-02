@@ -1080,6 +1080,10 @@
 			"acceptSuccess": "Zaproszenie zaakceptowane! Witamy w zespole.",
 			"rejectError": "Nie udało się odrzucić zaproszenia",
 			"rejectSuccess": "Zaproszenie odrzucone"
+		},
+		"actions": {
+			"acceptFor": "Accept invitation to {{workspace}}",
+			"rejectFor": "Decline invitation to {{workspace}}"
 		}
 	},
 	"activity": {
@@ -4173,7 +4177,9 @@
 				"requester": "Zgłaszający"
 			},
 			"noValue": "None",
-			"unassigned": "Unassigned"
+			"unassigned": "Unassigned",
+			"fieldColumn": "Field",
+			"valueColumn": "Value"
 		},
 		"move": {
 			"action": "Move to {{term_project_one}}...",

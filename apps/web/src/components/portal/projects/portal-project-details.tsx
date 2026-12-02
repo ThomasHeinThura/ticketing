@@ -280,22 +280,32 @@ export function PortalProjectDetails({
           </p>
         </section>
       ) : query.isError ? (
-        <Alert variant="error">
-          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-            <span>{t("projects.detail.loadFailed")}</span>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => void query.refetch()}
-            >
-              {t("common:actions.tryAgain")}
-            </Button>
-          </AlertDescription>
-        </Alert>
+        <>
+          <h1 className="sr-only">
+            {projectKey || t("projects.detail.loadFailed")}
+          </h1>
+          <Alert variant="error">
+            <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+              <span>{t("projects.detail.loadFailed")}</span>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => void query.refetch()}
+              >
+                {t("common:actions.tryAgain")}
+              </Button>
+            </AlertDescription>
+          </Alert>
+        </>
       ) : !project || placeholderVisible ? (
-        <div style={{ visibility: placeholderVisible ? "visible" : "hidden" }}>
-          <DetailsSkeleton />
-        </div>
+        <>
+          <h1 className="sr-only">{projectKey || t("common:empty.loading")}</h1>
+          <div
+            style={{ visibility: placeholderVisible ? "visible" : "hidden" }}
+          >
+            <DetailsSkeleton />
+          </div>
+        </>
       ) : (
         <>
           <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">

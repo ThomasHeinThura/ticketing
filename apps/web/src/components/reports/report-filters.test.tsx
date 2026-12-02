@@ -61,7 +61,7 @@ describe("report calendar filters", () => {
         organisations={[]}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "From" }));
+    fireEvent.click(screen.getByRole("button", { name: /^From: / }));
     expect(screen.getByRole("dialog", { name: "From" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Clear date" }));
     expect(onChange).toHaveBeenCalledExactlyOnceWith({
@@ -98,8 +98,8 @@ describe("report calendar filters", () => {
         organisations={[]}
       />,
     );
-    expect(screen.queryByRole("button", { name: "From" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "To" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^From/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^To/ })).toBeNull();
   });
 });
 

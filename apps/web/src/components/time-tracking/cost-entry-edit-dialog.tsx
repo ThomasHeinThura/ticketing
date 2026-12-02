@@ -126,6 +126,7 @@ export function CostEntryEditDialog({
               </Label>
               <DateField
                 id="cost-edit-date"
+                label={t("timeTracking:fields.date")}
                 value={date}
                 max={today}
                 min={earliestDate}

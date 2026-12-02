@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   update: vi.fn(),
   navigate: vi.fn(),
   policy: null as Record<string, unknown> | null,
+  policyLoading: false,
   policyError: null as unknown,
   checking: false,
   failed: false,
@@ -36,7 +37,7 @@ vi.mock("@/hooks/queries/workspace/use-active-workspace", () => ({
 vi.mock("@/hooks/queries/sla-policy/use-sla-policy", () => ({
   useSlaPolicy: () => ({
     data: mocks.policy,
-    isLoading: false,
+    isLoading: mocks.policyLoading,
     isError: Boolean(mocks.policyError),
     error: mocks.policyError,
     refetch: vi.fn(),
@@ -98,6 +99,7 @@ beforeEach(() => {
   mocks.update.mockReset().mockResolvedValue({});
   mocks.navigate.mockReset();
   mocks.policy = null;
+  mocks.policyLoading = false;
   mocks.policyError = null;
   mocks.checking = false;
   mocks.failed = false;
@@ -119,6 +121,24 @@ describe("SLA policy access", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: "states.noAccess.title" }),
     ).toHaveFocus();
+  });
+
+  it("keeps one exposed h1 during loading and load errors", () => {
+    mocks.policyLoading = true;
+    const loadingView = renderEditor("existing");
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      "editor.title",
+    );
+    loadingView.unmount();
+
+    mocks.policyLoading = false;
+    mocks.policyError = { status: 500 };
+    renderEditor("existing");
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      "editor.loadErrorTitle",
+    );
   });
 });
 

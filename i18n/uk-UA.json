@@ -3305,6 +3305,10 @@
 			"acceptSuccess": "Запрошення прийнято! Ласкаво просимо до команди.",
 			"rejectError": "Не вдалося відхилити запрошення",
 			"rejectSuccess": "Запрошення відхилено"
+		},
+		"actions": {
+			"acceptFor": "Accept invitation to {{workspace}}",
+			"rejectFor": "Decline invitation to {{workspace}}"
 		}
 	},
 	"workspace": {
@@ -4173,7 +4177,9 @@
 				"requester": "Заявник"
 			},
 			"noValue": "None",
-			"unassigned": "Unassigned"
+			"unassigned": "Unassigned",
+			"fieldColumn": "Field",
+			"valueColumn": "Value"
 		},
 		"move": {
 			"action": "Move to {{term_project_one}}...",

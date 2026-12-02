@@ -32,11 +32,54 @@ describe("calendar date field", () => {
         <p id="review-error">Choose a later review date.</p>
       </I18nextProvider>,
     );
-    const trigger = screen.getByRole("button", { name: "Review due" });
+    const trigger = screen.getByRole("button", {
+      name: "Review due: 29 févr. 2028",
+    });
     expect(trigger).toHaveTextContent("29 févr. 2028");
     expect(trigger).toHaveAttribute("id", "review-date");
     expect(trigger).toHaveAttribute("aria-invalid", "true");
     expect(trigger).toHaveAccessibleDescription("Choose a later review date.");
+  });
+
+  it("includes the visible date in the accessible name and avoids duplicating matching labels (SC 2.5.3)", () => {
+    const onChange = vi.fn();
+    const { rerender } = render(
+      <DateField label="Start date" value="2026-10-30" onChange={onChange} />,
+    );
+    const trigger = screen.getByRole("button", { name: /^Start date: / });
+    const visible = trigger.textContent?.trim() ?? "";
+    expect(visible.length).toBeGreaterThan(0);
+    expect(trigger).toHaveAttribute("aria-label", `Start date: ${visible}`);
+
+    rerender(
+      <DateField
+        label="Start date"
+        value=""
+        placeholder="   "
+        onChange={onChange}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Start date" })).toHaveAttribute(
+      "aria-label",
+      "Start date",
+    );
+
+    rerender(
+      <DateField
+        label="Pick date"
+        value=""
+        placeholder="pick date"
+        onChange={onChange}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Pick date" })).toHaveAttribute(
+      "aria-label",
+      "Pick date",
+    );
+
+    rerender(<DateField value="2026-10-30" onChange={onChange} />);
+    const unlabelled = screen.getByRole("button", { name: "Oct 30, 2026" });
+    expect(unlabelled).not.toHaveAttribute("aria-label");
   });
 
   it("accepts a distant typed calendar date with Enter without submitting the outer form", async () => {
@@ -72,7 +115,7 @@ describe("calendar date field", () => {
   it("keeps four-digit early years when selecting another day", () => {
     const onChange = vi.fn();
     render(<DateField label="Date" value="0042-07-03" onChange={onChange} />);
-    fireEvent.click(screen.getByRole("button", { name: "Date" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Date: / }));
     fireEvent.click(screen.getByRole("button", { name: /July 4th, 42/ }));
     expect(onChange).toHaveBeenCalledExactlyOnceWith("0042-07-04");
   });
@@ -81,7 +124,7 @@ describe("calendar date field", () => {
     const { rerender } = render(
       <DateField label="Date" value="2026-10-30" onChange={onChange} />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Date" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Date: / }));
     await waitFor(() =>
       expect(screen.getByRole("dialog", { name: "Date" })).toBeVisible(),
     );
@@ -94,7 +137,7 @@ describe("calendar date field", () => {
       />,
     );
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(screen.getByRole("button", { name: "Date" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^Date: / })).toBeDisabled();
     rerender(<DateField label="Date" value="2026-10-30" onChange={onChange} />);
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(onChange).not.toHaveBeenCalled();
@@ -105,7 +148,7 @@ describe("calendar date field", () => {
       <DateField label="From" value="2026-10-30" onChange={onChange} />,
     );
     expect(container.querySelector('input[type="date"]')).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "From" }));
+    fireEvent.click(screen.getByRole("button", { name: /^From: / }));
     expect(screen.getByRole("dialog", { name: "From" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /October 31/ }));
     expect(onChange).toHaveBeenCalledExactlyOnceWith("2026-10-31");
@@ -121,14 +164,14 @@ describe("calendar date field", () => {
         clearLabel="Clear date"
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "From" }));
+    fireEvent.click(screen.getByRole("button", { name: /^From: / }));
     fireEvent.click(screen.getByRole("button", { name: "Clear date" }));
     expect(onChange).toHaveBeenCalledExactlyOnceWith("");
   });
 
   it("preserves required-date callers without a clear action", () => {
     render(<DateField label="Date" value="2026-10-30" onChange={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Date" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Date: / }));
     expect(screen.queryByRole("button", { name: "Clear date" })).toBeNull();
   });
 
@@ -142,17 +185,17 @@ describe("calendar date field", () => {
         clearLabel="Clear date"
       />,
     );
-    expect(screen.getByRole("button", { name: "To" })).toHaveTextContent(
-      "Not set",
-    );
-    fireEvent.click(screen.getByRole("button", { name: "To" }));
+    expect(
+      screen.getByRole("button", { name: "To: Not set" }),
+    ).toHaveTextContent("Not set");
+    fireEvent.click(screen.getByRole("button", { name: "To: Not set" }));
     expect(screen.getByRole("button", { name: "Clear date" })).toBeDisabled();
   });
 
   it("returns focus on Escape without changing the value", async () => {
     const onChange = vi.fn();
     render(<DateField label="From" value="2026-10-30" onChange={onChange} />);
-    const trigger = screen.getByRole("button", { name: "From" });
+    const trigger = screen.getByRole("button", { name: /^From: / });
     trigger.focus();
     fireEvent.click(trigger);
     fireEvent.keyDown(screen.getByRole("dialog", { name: "From" }), {

@@ -247,6 +247,7 @@ function RatesSettingsContent() {
               </Label>
               <DateField
                 id="rate-from"
+                label={t("timeTracking:rates.effectiveFrom")}
                 value={effectiveFrom || today}
                 disabled={add.isPending}
                 onChange={setEffectiveFrom}

@@ -161,7 +161,13 @@ export default function WorkItemAuditHistory({
                         defaultValue: "Action",
                       })}
                     </TableHead>
-                    <TableHead />
+                    <TableHead>
+                      <span className="sr-only">
+                        {t("workItemsExtra:auditHistory.stateThen", {
+                          defaultValue: "State then",
+                        })}
+                      </span>
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -257,6 +263,20 @@ export default function WorkItemAuditHistory({
               )}
               {!snapshotPlaceholder && fields.length > 0 && (
                 <Table>
+                  <TableHeader className="sr-only">
+                    <TableRow>
+                      <TableHead>
+                        {t("workItemsExtra:auditHistory.fieldColumn", {
+                          defaultValue: "Field",
+                        })}
+                      </TableHead>
+                      <TableHead>
+                        {t("workItemsExtra:auditHistory.valueColumn", {
+                          defaultValue: "Value",
+                        })}
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
                   <TableBody>
                     {fields.map(([field, value]) => (
                       <TableRow key={field}>

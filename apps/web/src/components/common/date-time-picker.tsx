@@ -16,6 +16,7 @@ import {
 import { CalendarDays } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { labeledTriggerName } from "@/lib/labeled-control";
 import { useUserPreferencesStore } from "@/store/user-preferences";
 
 const HOURS = Array.from({ length: 24 }, (_, index) =>
@@ -45,7 +46,8 @@ export function DateTimePicker({
   onChange: (value: string | null) => void;
   disabled?: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const locale = i18n?.resolvedLanguage || i18n?.language || "en-US";
   const weekStartsOn = useUserPreferencesStore((state) => state.weekStartsOn);
   const [open, setOpen] = useState(false);
   const [snapshot, setSnapshot] = useState({ id, value });
@@ -108,6 +110,12 @@ export function DateTimePicker({
     if (!unchanged) onChange(next.toISOString());
   }
 
+  const fieldLabel = (label || t("workItems:customFieldValue.datetime")).trim();
+  const displayText = current
+    ? current.toLocaleString()
+    : t("workItems:customFieldValue.notSet");
+  const triggerLabel = labeledTriggerName(fieldLabel, displayText, locale);
+
   return (
     <Popover open={active} onOpenChange={changeOpen}>
       <PopoverTrigger asChild>
@@ -115,22 +123,21 @@ export function DateTimePicker({
           id={id}
           variant="outline"
           size="sm"
-          aria-label={label || t("workItems:customFieldValue.datetime")}
+          aria-label={triggerLabel}
           className="w-full min-w-0 max-w-full justify-start font-normal"
           disabled={disabled}
         >
-          <CalendarDays className="size-4 text-muted-foreground" />
-          <span className="min-w-0 truncate">
-            {current
-              ? current.toLocaleString()
-              : t("workItems:customFieldValue.notSet")}
-          </span>
+          <CalendarDays
+            className="size-4 text-muted-foreground"
+            aria-hidden="true"
+          />
+          <span className="min-w-0 truncate">{displayText}</span>
         </Button>
       </PopoverTrigger>
       <PopoverContent
         className="w-auto p-0"
         align="start"
-        aria-label={label || t("workItems:customFieldValue.datetime")}
+        aria-label={fieldLabel}
       >
         <Calendar
           mode="single"

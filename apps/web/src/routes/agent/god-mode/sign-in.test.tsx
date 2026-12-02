@@ -268,8 +268,13 @@ describe("God Mode guard (L-03 option A)", () => {
     const router = await open("/god-mode/users");
     expect(currentHref(router)).toBe("/god-mode/users");
     expect(
-      await screen.findByText("list.deniedTitle", {}, { timeout: 2000 }),
+      await screen.findByRole(
+        "heading",
+        { level: 1, name: "list.deniedTitle" },
+        { timeout: 2000 },
+      ),
     ).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("list.deniedTitle");
     expect(screen.queryByText("Instance users")).toBeNull();
   });
 

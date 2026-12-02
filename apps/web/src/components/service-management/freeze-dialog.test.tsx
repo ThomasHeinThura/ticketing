@@ -89,7 +89,7 @@ describe("freeze calendar controls", () => {
   it("converts the selected local time to the existing versioned request only on form save", async () => {
     setup();
     expect(document.querySelector('input[type="datetime-local"]')).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Starts" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Starts: / }));
     await chooseTime("Hour", "18");
     await chooseTime("Minute", "42");
     fireEvent.click(
@@ -113,12 +113,12 @@ describe("freeze calendar controls", () => {
 
   it("clears a required bound without allowing an incomplete range to submit", async () => {
     setup();
-    fireEvent.click(screen.getByRole("button", { name: "Starts" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Starts: / }));
     fireEvent.click(screen.getByRole("button", { name: "Clear" }));
     await waitFor(() => expect(screen.queryByRole("grid")).toBeNull());
-    expect(screen.getByRole("button", { name: "Starts" })).toHaveTextContent(
-      "Not set",
-    );
+    expect(
+      screen.getByRole("button", { name: "Starts: Not set" }),
+    ).toHaveTextContent("Not set");
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
     const form = screen.getByRole("button", { name: "Save" }).closest("form");
     if (!form) throw new Error("Freeze save button must belong to its form");
@@ -128,7 +128,7 @@ describe("freeze calendar controls", () => {
 
   it("keeps the ordering error and blocks a reversed range", async () => {
     setup();
-    fireEvent.click(screen.getByRole("button", { name: "Ends" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Ends: / }));
     await chooseTime("Hour", "08");
     fireEvent.click(
       within(screen.getByRole("dialog", { name: "Ends" })).getByRole("button", {
@@ -146,7 +146,7 @@ describe("freeze calendar controls", () => {
   it("cancels a picker draft with Escape, restores focus, and leaves the outer dialog open", async () => {
     const { onClose } = setup();
     await waitFor(() => expect(screen.getByLabelText("Name")).toHaveFocus());
-    const trigger = screen.getByRole("button", { name: "Starts" });
+    const trigger = screen.getByRole("button", { name: /^Starts: / });
     trigger.focus();
     fireEvent.click(trigger);
     await waitFor(() =>

@@ -3295,6 +3295,10 @@
 			"acceptSuccess": "Invitation acceptée ! Bienvenue dans l'équipe.",
 			"rejectError": "Échec du rejet de l'invitation",
 			"rejectSuccess": "Invitation rejetée"
+		},
+		"actions": {
+			"acceptFor": "Accept invitation to {{workspace}}",
+			"rejectFor": "Decline invitation to {{workspace}}"
 		}
 	},
 	"workspace": {
@@ -4157,7 +4161,9 @@
 				"requester": "Demandeur"
 			},
 			"noValue": "None",
-			"unassigned": "Unassigned"
+			"unassigned": "Unassigned",
+			"fieldColumn": "Field",
+			"valueColumn": "Value"
 		},
 		"move": {
 			"action": "Move to {{term_project_one}}...",

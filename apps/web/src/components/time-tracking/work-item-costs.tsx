@@ -216,6 +216,7 @@ export default function WorkItemCosts({ item }: { item: WorkItemDetailRow }) {
               </Label>
               <DateField
                 id="cost-date"
+                label={t("timeTracking:fields.date")}
                 value={date || today}
                 max={today}
                 min={earliest}
