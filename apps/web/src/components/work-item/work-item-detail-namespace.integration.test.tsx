@@ -352,7 +352,17 @@ it.each(["page", "pane"] as const)(
     expect(
       screen.queryByTestId("work-item-detail-loading"),
     ).not.toBeInTheDocument();
-    expect(screen.getByText("Attachments")).toBeVisible();
+    expect(screen.getByTestId("work-item-detail")).toBeVisible();
+    if (variant === "page") {
+      expect(screen.getByText("Attachments")).toBeVisible();
+    } else {
+      await waitFor(() =>
+        expect(screen.getByText("Attachments")).toBeVisible(),
+      );
+      expect(
+        screen.queryByTestId("work-item-detail-loading"),
+      ).not.toBeInTheDocument();
+    }
     window.history.replaceState({}, "", "/");
   },
 );

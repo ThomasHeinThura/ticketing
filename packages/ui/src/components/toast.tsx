@@ -87,7 +87,7 @@ function ToastTextFallback({
               variant="ghost"
               onClick={() => close(toast.id)}
               aria-label={
-                typeof toast.title === "string" ? toast.title : undefined
+                typeof toast.title === "string" ? toast.title : "Dismiss"
               }
             >
               <XIcon />
@@ -108,6 +108,8 @@ type ToastPosition =
 
 interface ToastProviderProps extends Toast.Provider.Props {
   position?: ToastPosition;
+  /** Optional scheduler delaying notification chunk preloading until after primary content paints. */
+  warmAfter?: (options?: { signal?: AbortSignal }) => Promise<void>;
 }
 
 function PendingToastContents({ onPending }: { onPending: () => void }) {
@@ -120,10 +122,12 @@ function DeferredToastViewport({
   position = "bottom-right",
   anchored = false,
   timeout,
+  warmAfter,
 }: {
   position?: ToastPosition;
   anchored?: boolean;
   timeout: number;
+  warmAfter?: (options?: { signal?: AbortSignal }) => Promise<void>;
 }) {
   const { toasts, update } = Toast.useToastManager();
   const [visible, setVisible] = useState(false);
@@ -139,7 +143,24 @@ function DeferredToastViewport({
   // deferred Roots after recovery; the visible list remains bounded by its limit.
   // While held, an explicit timeout:0 hook update is restored to the prior duration.
   const held = useRef(new Map<string, number>());
-  useEffect(warmToastContents, []);
+  useEffect(() => {
+    if (!warmAfter) {
+      warmToastContents();
+      return;
+    }
+    const abort = new AbortController();
+    void warmAfter({ signal: abort.signal }).then(
+      () => {
+        if (!abort.signal.aborted) warmToastContents();
+      },
+      () => {
+        if (!abort.signal.aborted) warmToastContents();
+      },
+    );
+    return () => {
+      abort.abort();
+    };
+  }, [warmAfter]);
   useLayoutEffect(() => {
     for (const toast of toasts) {
       if (toast.transitionStatus === "ending") {
@@ -188,6 +209,7 @@ function DeferredToastViewport({
 function ToastProvider({
   children,
   position = "bottom-right",
+  warmAfter,
   ...props
 }: ToastProviderProps) {
   return (
@@ -211,6 +233,7 @@ function ToastProvider({
           <DeferredToastViewport
             position={position}
             timeout={props.timeout ?? 5_000}
+            warmAfter={warmAfter}
           />
         </Toast.Viewport>
       </Toast.Portal>

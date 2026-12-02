@@ -153,6 +153,7 @@ function AuthenticatedShell() {
 
 // protects all child routes, must be logged in
 export const Route = createFileRoute("/_layout/_authenticated")({
+  pendingMinMs: 0,
   component: AuthenticatedShell,
   errorComponent: SessionRouteError,
   beforeLoad: async ({ location, context }) => {

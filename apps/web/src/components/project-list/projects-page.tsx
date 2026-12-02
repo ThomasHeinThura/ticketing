@@ -49,7 +49,9 @@ import {
 import { LayoutGrid, Plus } from "lucide-react";
 import {
   type CSSProperties,
+  lazy,
   type ReactNode,
+  Suspense,
   useEffect,
   useMemo,
   useState,
@@ -58,7 +60,6 @@ import { useTranslation } from "react-i18next";
 import WorkspaceLayout from "@/components/common/workspace-layout";
 import PageTitle from "@/components/page-title";
 import { JoinProject } from "@/components/project/join-project";
-import CreateProjectModal from "@/components/shared/modals/create-project-modal";
 import icons from "@/constants/project-icons";
 import { shortcuts } from "@/constants/shortcuts";
 import useReorderProjects from "@/hooks/mutations/project/use-reorder-projects";
@@ -70,6 +71,10 @@ import { cn } from "@/lib/cn";
 import { formatDateMedium } from "@/lib/format";
 import { isProjectKind, type ProjectKind } from "@/lib/routes";
 import { toast } from "@/lib/toast";
+
+const CreateProjectModal = lazy(
+  () => import("@/components/shared/modals/create-project-modal"),
+);
 
 function SortableProjectRow({
   id,
@@ -563,10 +568,14 @@ export default function ProjectsPage({
           <h1 className="sr-only">{t("workspace:projects.pageTitle")}</h1>
         </WorkspaceLayout>
 
-        <CreateProjectModal
-          open={isCreateProjectOpen}
-          onClose={() => setIsCreateProjectOpen(false)}
-        />
+        {isCreateProjectOpen ? (
+          <Suspense fallback={null}>
+            <CreateProjectModal
+              open
+              onClose={() => setIsCreateProjectOpen(false)}
+            />
+          </Suspense>
+        ) : null}
       </>
     );
   }
@@ -828,10 +837,14 @@ export default function ProjectsPage({
         <h1 className="sr-only">{t("workspace:projects.pageTitle")}</h1>
       </WorkspaceLayout>
 
-      <CreateProjectModal
-        open={isCreateProjectOpen}
-        onClose={() => setIsCreateProjectOpen(false)}
-      />
+      {isCreateProjectOpen ? (
+        <Suspense fallback={null}>
+          <CreateProjectModal
+            open
+            onClose={() => setIsCreateProjectOpen(false)}
+          />
+        </Suspense>
+      ) : null}
     </>
   );
 }

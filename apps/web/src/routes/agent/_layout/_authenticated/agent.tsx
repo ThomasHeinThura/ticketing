@@ -8,6 +8,7 @@ import {
 import { LoadingStatus, Skeleton, useDelayedPending } from "@taskdesk/ui";
 import { lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
+import Layout from "@/components/common/layout";
 import WorkspaceLayout from "@/components/common/workspace-layout";
 import { ErrorDisplay } from "@/components/errors/error-display";
 import { loadedModuleThenable } from "@/components/work-item/loaded-module-thenable";
@@ -46,14 +47,36 @@ if (
   });
 }
 
-const ProjectsPage = lazy(
-  () => import("@/components/project-list/projects-page"),
-);
+type ProjectsPageModule =
+  typeof import("@/components/project-list/projects-page");
+let projectsPagePromise: Promise<ProjectsPageModule> | undefined;
+let projectsPageModule: ProjectsPageModule | undefined;
+const loadProjectsPage = (): Promise<ProjectsPageModule> => {
+  if (projectsPageModule) return loadedModuleThenable(projectsPageModule);
+  if (projectsPagePromise) return projectsPagePromise;
+  projectsPagePromise = import("@/components/project-list/projects-page").then(
+    (module) => {
+      projectsPageModule = module;
+      return module;
+    },
+    (error) => {
+      projectsPagePromise = undefined;
+      throw error;
+    },
+  );
+  return projectsPagePromise;
+};
+const ProjectsPage = lazy(loadProjectsPage);
 
 // Not split: every /agent page renders inside this shell, so on a direct visit its code
 // must arrive with the entry rather than after the router resolves it (G11 work-list LCP).
 export const Route = createFileRoute("/_layout/_authenticated/agent")({
   validateSearch: parseAgentHomeSearch,
+  beforeLoad: ({ location }) => {
+    if (location.pathname === "/agent" || location.pathname === "/agent/") {
+      void Promise.resolve(loadProjectsPage()).catch(() => undefined);
+    }
+  },
   component: AgentRootRoute,
   codeSplitGroupings: [],
 });
@@ -226,7 +249,11 @@ function CanonicalProjectFrame({
 function AgentRootRoute() {
   const location = useLocation();
   if (location.pathname === "/agent" || location.pathname === "/agent/") {
-    return <AgentHome />;
+    return (
+      <Layout>
+        <AgentHome />
+      </Layout>
+    );
   }
   // Settings use kaneo's full-page settings shell, as /dashboard/settings does. A work item's
   // full page and a project's Calendar bring their own header, so they get no frame here.
@@ -251,21 +278,27 @@ function AgentRootRoute() {
       /* The route handles malformed identifiers. */
     }
     return (
-      <CanonicalProjectFrame
-        projectKey={projectKey}
-        view={
-          (projectPath[2] ??
-            projectPath[3] ??
-            "overview") as CanonicalProjectView
-        }
-      />
+      <Layout>
+        <CanonicalProjectFrame
+          projectKey={projectKey}
+          view={
+            (projectPath[2] ??
+              projectPath[3] ??
+              "overview") as CanonicalProjectView
+          }
+        />
+      </Layout>
     );
   }
   return (
-    <WorkspaceLayout title={<AgentSectionTitle pathname={location.pathname} />}>
-      <div className="h-full overflow-y-auto">
-        <Outlet />
-      </div>
-    </WorkspaceLayout>
+    <Layout>
+      <WorkspaceLayout
+        title={<AgentSectionTitle pathname={location.pathname} />}
+      >
+        <div className="h-full overflow-y-auto">
+          <Outlet />
+        </div>
+      </WorkspaceLayout>
+    </Layout>
   );
 }

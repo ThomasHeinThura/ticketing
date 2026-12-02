@@ -315,7 +315,7 @@ function WorkItemsPanel({
         states={previewStates}
       />
     ) : (
-      <WorkItemListLoading />
+      <WorkItemListLoading visible={modulePlaceholder} />
     );
   const listFallback = previewable ? (
     fallbackContent

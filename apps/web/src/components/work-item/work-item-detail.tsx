@@ -85,6 +85,8 @@ export type WorkItemDetailProps = {
   onAccessLost: () => void;
   /** `page`: kaneo's task page (content + Properties column); `pane`: kaneo's task sheet. */
   variant?: "page" | "pane";
+  /** Defer heavy secondary panels until after the first painted frame so pane opens paint fast. */
+  deferSecondary?: boolean;
   pageHeader?: ReactNode;
   pageNotice?: ReactNode;
 };
@@ -104,12 +106,24 @@ export default function WorkItemDetail({
   onRetry,
   onAccessLost,
   variant = "page",
+  deferSecondary = false,
   pageHeader,
   pageNotice,
 }: WorkItemDetailProps) {
   const { t } = useTranslation();
   const isCompactPage = useIsMobile(1024);
   const placeholderVisible = useDelayedPending(isLoading || !item);
+  const [secondaryReady, setSecondaryReady] = useState(!deferSecondary);
+  useEffect(() => {
+    void workItemKey;
+    if (!deferSecondary) {
+      setSecondaryReady(true);
+      return;
+    }
+    setSecondaryReady(false);
+    const frame = requestAnimationFrame(() => setSecondaryReady(true));
+    return () => cancelAnimationFrame(frame);
+  }, [deferSecondary, workItemKey]);
   const [availableLayoutWidth, setAvailableLayoutWidth] = useState(() =>
     typeof window === "undefined" ? 1280 : window.innerWidth,
   );
@@ -123,6 +137,7 @@ export default function WorkItemDetail({
   const hasPageHeader = Boolean(pageHeader);
   // biome-ignore lint/correctness/useExhaustiveDependencies: these values swap the layout container the ref points into, so the observer must re-attach when they change.
   useEffect(() => {
+    if (variant === "pane") return;
     const panel = propertiesPanelRef.current;
     const layout = panel?.parentElement?.parentElement;
     const updateLayoutWidth = () => {
@@ -373,7 +388,7 @@ export default function WorkItemDetail({
               readOnly={readOnly}
             />
           )}
-          {description.kind === "unsupported" ? (
+          {!secondaryReady ? null : description.kind === "unsupported" ? (
             <Badge variant="outline">
               {t("workItemExtras:detail.unavailable")}
             </Badge>
@@ -387,21 +402,25 @@ export default function WorkItemDetail({
         </>
       }
       subtasks={
-        <WorkItemHierarchy
-          workItemKey={workItemKey}
-          onAccessLost={onAccessLost}
-        />
+        secondaryReady ? (
+          <WorkItemHierarchy
+            workItemKey={workItemKey}
+            onAccessLost={onAccessLost}
+          />
+        ) : null
       }
       relations={
-        <WorkItemRelations
-          itemKey={workItemKey}
-          workspaceId={item.workspaceId}
-          projectId={item.projectId}
-          readOnly={readOnly}
-        />
+        secondaryReady ? (
+          <WorkItemRelations
+            itemKey={workItemKey}
+            workspaceId={item.workspaceId}
+            projectId={item.projectId}
+            readOnly={readOnly}
+          />
+        ) : null
       }
       supporting={
-        variant === "pane" || isCompactPage ? (
+        secondaryReady && (variant === "pane" || isCompactPage) ? (
           <>
             {customFields}
             {extensions}
@@ -409,39 +428,41 @@ export default function WorkItemDetail({
         ) : null
       }
       activity={
-        <>
-          <WorkItemActivity
-            workItemKey={workItemKey}
-            workspaceId={item.workspaceId}
-            projectId={item.projectId}
-            defaultVisibility={item.defaultCommentVisibility}
-            isCustomerVisible={
-              Boolean(item.requesterId) &&
-              !item.archivedAt &&
-              !item.deletedAt &&
-              project !== undefined &&
-              Boolean(project.organisationId) &&
-              !project.archivedAt &&
-              !project.deletedAt
-            }
-            isCustomerVisibilityPending={
-              Boolean(item.requesterId) &&
-              !item.archivedAt &&
-              !item.deletedAt &&
-              project === undefined &&
-              isProjectLoading
-            }
-            focusedComment={focusedComment}
-            filter={activityFilter}
-            onFilterChange={onActivityFilterChange}
-            readOnly={readOnly}
-          />
-          <WorkItemAuditHistory
-            workItemKey={workItemKey}
-            workspaceId={item.workspaceId}
-            projectId={item.projectId}
-          />
-        </>
+        secondaryReady ? (
+          <>
+            <WorkItemActivity
+              workItemKey={workItemKey}
+              workspaceId={item.workspaceId}
+              projectId={item.projectId}
+              defaultVisibility={item.defaultCommentVisibility}
+              isCustomerVisible={
+                Boolean(item.requesterId) &&
+                !item.archivedAt &&
+                !item.deletedAt &&
+                project !== undefined &&
+                Boolean(project.organisationId) &&
+                !project.archivedAt &&
+                !project.deletedAt
+              }
+              isCustomerVisibilityPending={
+                Boolean(item.requesterId) &&
+                !item.archivedAt &&
+                !item.deletedAt &&
+                project === undefined &&
+                isProjectLoading
+              }
+              focusedComment={focusedComment}
+              filter={activityFilter}
+              onFilterChange={onActivityFilterChange}
+              readOnly={readOnly}
+            />
+            <WorkItemAuditHistory
+              workItemKey={workItemKey}
+              workspaceId={item.workspaceId}
+              projectId={item.projectId}
+            />
+          </>
+        ) : null
       }
     />
   );
@@ -463,7 +484,7 @@ export default function WorkItemDetail({
             {properties}
           </div>
           <div
-            className="min-h-0 flex-1 overflow-y-auto"
+            className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]"
             data-testid="work-item-pane-content"
           >
             {main}

@@ -3,23 +3,16 @@ import {
   AlertDescription,
   Badge,
   Button,
-  Calendar,
-  Checkbox,
-  Command,
-  CommandEmpty,
-  CommandInput,
-  CommandItem,
-  CommandList,
-  Input,
-  Label,
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@taskdesk/ui";
 import { Plus, SlidersHorizontal, X } from "lucide-react";
 import {
+  Component,
   type KeyboardEvent,
   lazy,
+  type ReactNode,
   Suspense,
   useEffect,
   useMemo,
@@ -27,10 +20,7 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  PickerPopover,
-  PickerSearchList,
-} from "@/components/common/picker-popover";
+import { importWithRetry, resettableLazy } from "@/lib/lazy-retry";
 import type { WorkItemFilterMode } from "@/lib/routes";
 import {
   parseWorkItemFilterText,
@@ -41,18 +31,62 @@ import {
   type FilterLeaf,
   fromChips,
   toChips,
-  withOperator,
-  withValues,
 } from "@/lib/work-item-filter-chips";
-import {
-  FILTER_FIELDS,
-  type FilterField,
-  operatorKey,
-} from "@/lib/work-item-filter-fields";
+import { FILTER_FIELDS, type FilterField } from "@/lib/work-item-filter-fields";
 
 const WorkItemFilterEditor = lazy(
   () => import("@/components/work-item/work-item-filter-editor"),
 );
+const FilterChipPopoverBody = resettableLazy(() =>
+  importWithRetry(
+    () => import("@/components/work-item/work-item-filter-popovers"),
+  ).then((module) => ({
+    default: module.FilterChipPopoverContent,
+  })),
+);
+const AddFilterPopoverBody = resettableLazy(() =>
+  importWithRetry(
+    () => import("@/components/work-item/work-item-filter-popovers"),
+  ).then((module) => ({
+    default: module.AddFilterPopoverContent,
+  })),
+);
+
+class FilterPopoverErrorBoundary extends Component<
+  { children: ReactNode; fallback: ReactNode; resetKey: boolean },
+  { failed: boolean }
+> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidUpdate(prevProps: Readonly<typeof this.props>) {
+    if (this.state.failed && this.props.resetKey && !prevProps.resetKey) {
+      this.setState({ failed: false });
+    }
+  }
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
+
+function FilterPopoverFallback({
+  className,
+  ariaLabel,
+  message,
+}: {
+  className: string;
+  ariaLabel: string;
+  message: string;
+}) {
+  return (
+    <PopoverContent align="start" className={className} aria-label={ariaLabel}>
+      <p role="alert" className="p-2 text-xs text-muted-foreground">
+        {message}
+      </p>
+    </PopoverContent>
+  );
+}
 
 const POPUP_CLASS = "max-w-[calc(100vw-2rem)]";
 const COMPARISON_GLYPHS: Record<string, string> = {
@@ -66,137 +100,6 @@ const fieldFor = (leaf: FilterLeaf): FilterField | undefined =>
   FILTER_FIELDS.find((field) => field.id === leaf.field);
 
 const isEmpty = (leaf: FilterLeaf) => chipValues(leaf).every((v) => !v);
-
-const toIsoDate = (date: Date) =>
-  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-
-function ValueChecklist({
-  options,
-  selected,
-  multiple,
-  onChange,
-}: {
-  options: readonly string[];
-  selected: readonly string[];
-  multiple: boolean;
-  onChange: (values: string[]) => void;
-}) {
-  const { t } = useTranslation();
-  const label = t("workItems:filter.searchValues");
-  const items = useMemo(() => options.map((value) => ({ value })), [options]);
-  return (
-    <Command
-      items={items}
-      filter={(item: unknown, query: string) =>
-        (item as { value: string }).value
-          .toLowerCase()
-          .includes(query.trim().toLowerCase())
-      }
-    >
-      <CommandInput aria-label={label} placeholder={label} maxLength={200} />
-      <CommandEmpty>{t("common:picker.noResults")}</CommandEmpty>
-      <CommandList className="max-h-60 overflow-y-auto">
-        {(option: { value: string }) => {
-          const checked = selected.includes(option.value);
-          return (
-            <CommandItem
-              key={option.value}
-              value={option.value}
-              aria-selected={checked}
-              className="flex items-center gap-2"
-              onClick={() =>
-                onChange(
-                  multiple
-                    ? checked
-                      ? selected.filter((v) => v !== option.value)
-                      : [...selected, option.value]
-                    : [option.value],
-                )
-              }
-            >
-              <Checkbox
-                checked={checked}
-                tabIndex={-1}
-                aria-hidden="true"
-                className="pointer-events-none"
-              />
-              <span className="truncate text-sm">{option.value}</span>
-            </CommandItem>
-          );
-        }}
-      </CommandList>
-    </Command>
-  );
-}
-
-function ValueInput({
-  leaf,
-  field,
-  onChange,
-}: {
-  leaf: FilterLeaf;
-  field: FilterField;
-  onChange: (next: FilterLeaf) => void;
-}) {
-  const { t } = useTranslation();
-  const current = chipValues(leaf)[0] ?? "";
-  const [draft, setDraft] = useState(current);
-  const [invalid, setInvalid] = useState(false);
-  // Back/Forward can change the applied value while the popover is open; follow it.
-  useEffect(() => {
-    setDraft(current);
-    setInvalid(false);
-  }, [current]);
-  const isDate = field.id === "dueDate" || field.id === "createdAt";
-  const commit = (value: string) => {
-    const next = { ...leaf, value };
-    try {
-      printWorkItemFilterText(next);
-    } catch {
-      setInvalid(true);
-      return;
-    }
-    setInvalid(false);
-    setDraft(value);
-    if (value !== current) onChange(next);
-  };
-  const selected = /^\d{4}-\d{2}-\d{2}$/u.test(current)
-    ? new Date(`${current}T00:00:00`)
-    : undefined;
-  return (
-    <div className="grid gap-2">
-      <Input
-        aria-label={t("workItems:filter.valueFor", {
-          field: t(`workItems:filter.fields.${field.labelKey}`),
-        })}
-        aria-invalid={invalid}
-        value={draft}
-        maxLength={100}
-        placeholder={
-          isDate
-            ? t("workItems:filter.datePlaceholder")
-            : t("workItems:filter.valuePlaceholder")
-        }
-        onChange={(event) => {
-          setDraft(event.target.value);
-          setInvalid(false);
-        }}
-        onBlur={() => draft.trim() && commit(draft.trim())}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && draft.trim()) commit(draft.trim());
-        }}
-      />
-      {isDate ? (
-        <Calendar
-          mode="single"
-          selected={selected}
-          defaultMonth={selected}
-          onSelect={(date) => date && commit(toIsoDate(date))}
-        />
-      ) : null}
-    </div>
-  );
-}
 
 function FilterChip({
   leaf,
@@ -227,6 +130,7 @@ function FilterChip({
   // Only fields whose table allows `in` can hold several values; an `eq`-only field swaps its value.
   const multiple =
     field.operators.includes("in") && (leaf.op === "eq" || leaf.op === "in");
+  const FilterChipContent = FilterChipPopoverBody.Component;
   return (
     <Badge
       variant="outline"
@@ -251,58 +155,36 @@ function FilterChip({
             <span className="truncate">{text}</span>
           </Button>
         </PopoverTrigger>
-        <PopoverContent
-          align="start"
-          className={`w-72 ${POPUP_CLASS}`}
-          aria-label={label}
-        >
-          <div className="grid gap-2">
-            {operators.length > 1 ? (
-              <PickerPopover
-                value={leaf.op === "in" ? "eq" : leaf.op}
-                ariaLabel={t("workItems:filter.operatorFor", { field: label })}
-                searchable={false}
-                options={operators.map((op) => ({
-                  value: op,
-                  label: operatorKey(op)
-                    ? t(`workItems:filter.operators.${op}`)
-                    : op,
-                }))}
-                onChange={(op) => onChange(withOperator(leaf, op))}
+        {open ? (
+          <FilterPopoverErrorBoundary
+            resetKey={open}
+            fallback={
+              <FilterPopoverFallback
+                className={`w-72 ${POPUP_CLASS}`}
+                ariaLabel={label}
+                message={t("common:error.messages.chunkLoad")}
               />
-            ) : null}
-            {field.fixedValue ? (
-              <Label className="flex items-center gap-2 text-sm">
-                <Checkbox
-                  checked={values.length > 0}
-                  onCheckedChange={(checked) =>
-                    onChange(
-                      checked
-                        ? { ...leaf, value: field.fixedValue ?? "" }
-                        : undefined,
-                    )
-                  }
+            }
+          >
+            <PopoverContent
+              align="start"
+              className={`w-72 ${POPUP_CLASS}`}
+              aria-label={label}
+            >
+              <Suspense fallback={<div className="h-24" aria-busy="true" />}>
+                <FilterChipContent
+                  field={field}
+                  leaf={leaf}
+                  label={label}
+                  values={values}
+                  operators={operators}
+                  multiple={multiple}
+                  onChange={onChange}
                 />
-                {t("workItems:filter.me")}
-              </Label>
-            ) : field.values ? (
-              <ValueChecklist
-                options={field.values}
-                selected={values}
-                multiple={multiple}
-                onChange={(next) =>
-                  onChange(
-                    multiple
-                      ? withValues(leaf, next)
-                      : { ...leaf, value: next[0] ?? "" },
-                  )
-                }
-              />
-            ) : (
-              <ValueInput leaf={leaf} field={field} onChange={onChange} />
-            )}
-          </div>
-        </PopoverContent>
+              </Suspense>
+            </PopoverContent>
+          </FilterPopoverErrorBoundary>
+        ) : null}
       </Popover>
       <Button
         type="button"
@@ -414,6 +296,7 @@ export default function WorkItemFilterBar({
     else setPending({ field: id, op, value: "" });
   };
 
+  const AddFilterContent = AddFilterPopoverBody.Component;
   const advancedLabel = t("workItems:filter.advancedFilter");
   const editor = (
     <PopoverContent
@@ -492,7 +375,7 @@ export default function WorkItemFilterBar({
                   <X />
                 </Button>
               </Badge>
-              {editor}
+              {advancedOpen ? editor : null}
             </Popover>
           ) : (
             // The pending chip is the last row, so once it has a value it becomes the same
@@ -526,23 +409,33 @@ export default function WorkItemFilterBar({
                 {t("workItems:filter.addFilter")}
               </Button>
             </PopoverTrigger>
-            <PopoverContent
-              align="start"
-              className={`w-64 p-0 ${POPUP_CLASS}`}
-              aria-label={t("workItems:filter.addFilter")}
-            >
-              <PickerSearchList
-                searchLabel={t("workItems:filter.searchFields")}
-                options={FILTER_FIELDS.map((field) => ({
-                  value: field.id,
-                  label: t(`workItems:filter.fields.${field.labelKey}`),
-                }))}
-                isSelected={(id) =>
-                  (chips ?? []).some((leaf) => leaf.field === id)
+            {addOpen ? (
+              <FilterPopoverErrorBoundary
+                resetKey={addOpen}
+                fallback={
+                  <FilterPopoverFallback
+                    className={`w-64 p-0 ${POPUP_CLASS}`}
+                    ariaLabel={t("workItems:filter.addFilter")}
+                    message={t("common:error.messages.chunkLoad")}
+                  />
                 }
-                onSelect={addField}
-              />
-            </PopoverContent>
+              >
+                <PopoverContent
+                  align="start"
+                  className={`w-64 p-0 ${POPUP_CLASS}`}
+                  aria-label={t("workItems:filter.addFilter")}
+                >
+                  <Suspense
+                    fallback={<div className="h-24" aria-busy="true" />}
+                  >
+                    <AddFilterContent
+                      selectedFields={chips.map((leaf) => leaf.field)}
+                      onSelect={addField}
+                    />
+                  </Suspense>
+                </PopoverContent>
+              </FilterPopoverErrorBoundary>
+            ) : null}
           </Popover>
         ) : null}
         {chips ? (
@@ -558,7 +451,7 @@ export default function WorkItemFilterBar({
                 {t("workItems:filter.advanced")}
               </Button>
             </PopoverTrigger>
-            {editor}
+            {advancedOpen ? editor : null}
           </Popover>
         ) : null}
       </div>

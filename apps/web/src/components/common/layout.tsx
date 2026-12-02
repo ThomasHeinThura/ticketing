@@ -1,6 +1,13 @@
 import { SidebarInset, SidebarProvider, useIsMobile } from "@taskdesk/ui";
 import type React from "react";
-import { type ReactNode, Suspense, useEffect, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  Suspense,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { CloseSidebarSheetOnNavigate } from "@/components/close-sidebar-sheet-on-navigate";
 import { afterPrimaryContent } from "@/lib/after-primary-content";
@@ -81,7 +88,9 @@ let sidebarReady = false;
 // width instead of about 520 px beside the docked sidebar (UX-10).
 const SIDEBAR_SHEET_BREAKPOINT = 1024;
 
-function Layout({ children, className }: LayoutProps) {
+const InsideLayoutContext = createContext(false);
+
+function LayoutShell({ children, className }: LayoutProps) {
   const { t } = useTranslation();
   const { sidebarDefaultOpen } = useUserPreferencesStore();
   const sheetSidebar = useIsMobile(SIDEBAR_SHEET_BREAKPOINT);
@@ -149,11 +158,20 @@ function Layout({ children, className }: LayoutProps) {
             className,
           )}
         >
-          {children}
+          <InsideLayoutContext.Provider value={true}>
+            {children}
+          </InsideLayoutContext.Provider>
         </SidebarInset>
       </SidebarProvider>
     </div>
   );
+}
+
+function Layout({ children, className }: LayoutProps) {
+  if (useContext(InsideLayoutContext)) {
+    return <div className="contents bg-background">{children}</div>;
+  }
+  return <LayoutShell className={className}>{children}</LayoutShell>;
 }
 
 Layout.Header = LayoutHeader;

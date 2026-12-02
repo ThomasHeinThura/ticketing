@@ -22,7 +22,8 @@ import {
   EmptyTitle,
   useDelayedPending,
 } from "@taskdesk/ui";
-import { lazy, Suspense, useCallback, useMemo, useState } from "react";
+import type { TFunction } from "i18next";
+import { lazy, Suspense, useCallback, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/avatar";
 import { ColumnShell } from "@/components/kanban-board/column/column-shell";
@@ -43,7 +44,12 @@ import {
 } from "@/lib/work-item-board-groups";
 import type { WorkItemRow } from "@/types/work-item";
 import useWorkItemGroupDrag from "./use-work-item-group-drag";
-import { BoardCard } from "./work-item-board";
+import type { VirtualizedSortableItem } from "./virtualization/virtualized-sortable-list";
+import {
+  BoardCard,
+  type BoardCardPreferences,
+  useBoardCardPreferences,
+} from "./work-item-board";
 import WorkItemBoardSkeleton from "./work-item-board-skeleton";
 import WorkItemContextMenu from "./work-item-context-menu";
 
@@ -115,6 +121,16 @@ export default function WorkItemGroupedBoard({
   onOpenItem?: (key: string) => void;
 }) {
   const { t } = useTranslation();
+  const preferences = useBoardCardPreferences();
+  const unassignedLabel = t("tasks:assignee.unassigned");
+  const unavailableLabel = t("workItems:list.unavailable");
+  const openAndDragHintId = useId();
+  const openOnlyHintId = useId();
+  const keyboardHintIds = useMemo(
+    () => ({ interactive: openAndDragHintId, readonly: openOnlyHintId }),
+    [openAndDragHintId, openOnlyHintId],
+  );
+  const selectedKeySet = useMemo(() => new Set(selectedKeys), [selectedKeys]);
   // The assignee columns are the project's assignable people, so a person with no card yet is
   // still a drop target. The context menu reads the same query.
   const peopleQuery = useQuery({
@@ -279,6 +295,12 @@ export default function WorkItemGroupedBoard({
           <p className="sr-only" role="status" aria-live="polite">
             {drag.notice?.kind === "status" ? drag.notice.text : ""}
           </p>
+          <span id={openAndDragHintId} className="sr-only">
+            {t("common:a11y.taskOpenAndDragHint")}
+          </span>
+          <span id={openOnlyHintId} className="sr-only">
+            {t("common:a11y.taskOpenHint")}
+          </span>
           {drag.notice?.kind === "error" ? (
             <Alert
               variant="error"
@@ -298,13 +320,18 @@ export default function WorkItemGroupedBoard({
                   disabled={drag.busy || !drag.canWrite || !group.droppable}
                   isOver={drag.overGroupId === group.id}
                   canSelect={canSelect}
-                  selectedKeys={selectedKeys}
+                  selectedKeySet={selectedKeySet}
                   onSelectionChange={onSelectionChange}
                   onOpenItem={onOpenItem}
                   busy={drag.busy}
                   canWrite={drag.canWrite}
                   retainFocusId={retainFocusId}
                   onRetainFocus={onRetainFocus}
+                  preferences={preferences}
+                  unavailableLabel={unavailableLabel}
+                  unassignedLabel={unassignedLabel}
+                  keyboardHintIds={keyboardHintIds}
+                  t={t}
                 />
               ))}
             </div>
@@ -339,6 +366,11 @@ export default function WorkItemGroupedBoard({
                 onSelectionChange={() => {}}
                 onOpenItem={onOpenItem}
                 overlay
+                preferences={preferences}
+                unavailableLabel={unavailableLabel}
+                unassignedLabel={unassignedLabel}
+                keyboardHintIds={keyboardHintIds}
+                t={t}
               />
             </div>
           </div>
@@ -379,28 +411,37 @@ function GroupColumn({
   disabled,
   isOver,
   canSelect,
-  selectedKeys,
+  selectedKeySet,
   onSelectionChange,
   onOpenItem,
   busy,
   canWrite,
   retainFocusId,
   onRetainFocus,
+  preferences,
+  unavailableLabel,
+  unassignedLabel,
+  keyboardHintIds,
+  t,
 }: {
   group: WorkItemBoardGroup;
   name: string;
   disabled: boolean;
   isOver: boolean;
   canSelect: boolean;
-  selectedKeys: string[];
+  selectedKeySet: ReadonlySet<string>;
   onSelectionChange: (key: string, checked: boolean) => void;
   onOpenItem?: (key: string) => void;
   busy: boolean;
   canWrite: boolean;
   retainFocusId?: string;
   onRetainFocus: () => void;
+  preferences: BoardCardPreferences;
+  unavailableLabel: string;
+  unassignedLabel: string;
+  keyboardHintIds: { interactive: string; readonly: string };
+  t: TFunction;
 }) {
-  const { t } = useTranslation();
   const { setNodeRef } = useDroppable({
     id: group.id,
     disabled,
@@ -414,6 +455,30 @@ function GroupColumn({
   const headingId = `work-item-board-group-${group.id}`;
   const selectable = group.items.filter(
     (item) => !item.unavailableFields.includes("key"),
+  );
+  const renderGroupCard = (
+    item: WorkItemRow,
+    virtualItem?: VirtualizedSortableItem,
+  ) => (
+    <BoardCard
+      key={item.id}
+      item={item}
+      sortableId={boardGroupItemId(group, item.id)}
+      stateName={item.stateName}
+      busy={busy}
+      canSelect={canSelect}
+      canTransition={canWrite && group.droppable}
+      canRank={false}
+      selected={selectedKeySet.has(item.key)}
+      onSelectionChange={onSelectionChange}
+      onOpenItem={onOpenItem}
+      virtualItem={virtualItem}
+      preferences={preferences}
+      unavailableLabel={unavailableLabel}
+      unassignedLabel={unassignedLabel}
+      keyboardHintIds={keyboardHintIds}
+      t={t}
+    />
   );
   return (
     <fieldset
@@ -450,7 +515,7 @@ function GroupColumn({
               <Checkbox
                 aria-label={t("workItems:board.selectColumn", { state: name })}
                 checked={selectable.every((item) =>
-                  selectedKeys.includes(item.key),
+                  selectedKeySet.has(item.key),
                 )}
                 onCheckedChange={(checked) => {
                   for (const item of selectable)
@@ -473,21 +538,7 @@ function GroupColumn({
             <Suspense
               fallback={
                 <ul className="flex min-h-24 flex-1 list-none flex-col gap-2 py-1">
-                  {group.items.map((item) => (
-                    <BoardCard
-                      key={item.id}
-                      item={item}
-                      sortableId={boardGroupItemId(group, item.id)}
-                      stateName={item.stateName}
-                      busy={busy}
-                      canSelect={canSelect}
-                      canTransition={canWrite && group.droppable}
-                      canRank={false}
-                      selected={selectedKeys.includes(item.key)}
-                      onSelectionChange={onSelectionChange}
-                      onOpenItem={onOpenItem}
-                    />
-                  ))}
+                  {group.items.map((item) => renderGroupCard(item))}
                 </ul>
               }
             >
@@ -500,41 +551,12 @@ function GroupColumn({
                 gap={8}
                 retainFocusId={retainFocusId}
                 onRetainFocus={onRetainFocus}
-                renderItem={(item, virtualItem) => (
-                  <BoardCard
-                    key={item.id}
-                    item={item}
-                    sortableId={boardGroupItemId(group, item.id)}
-                    stateName={item.stateName}
-                    busy={busy}
-                    canSelect={canSelect}
-                    canTransition={canWrite && group.droppable}
-                    canRank={false}
-                    selected={selectedKeys.includes(item.key)}
-                    onSelectionChange={onSelectionChange}
-                    onOpenItem={onOpenItem}
-                    virtualItem={virtualItem}
-                  />
-                )}
+                renderItem={renderGroupCard}
               />
             </Suspense>
           ) : (
             <ul className="flex min-h-24 flex-1 list-none flex-col gap-2 py-1">
-              {group.items.map((item) => (
-                <BoardCard
-                  key={item.id}
-                  item={item}
-                  sortableId={boardGroupItemId(group, item.id)}
-                  stateName={item.stateName}
-                  busy={busy}
-                  canSelect={canSelect}
-                  canTransition={canWrite && group.droppable}
-                  canRank={false}
-                  selected={selectedKeys.includes(item.key)}
-                  onSelectionChange={onSelectionChange}
-                  onOpenItem={onOpenItem}
-                />
-              ))}
+              {group.items.map((item) => renderGroupCard(item))}
             </ul>
           )}
         </SortableContext>

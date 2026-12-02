@@ -54,6 +54,17 @@ const mocks = vi.hoisted(() => ({
     | undefined
     | { current: HTMLElement | null },
   searchReturnFocusElement: null as HTMLElement | null,
+  renderCommandList: false,
+  commandGroups: [] as Array<{
+    value: string;
+    label: string;
+    items: Array<{ value: string; label: string; onRun?: () => void }>;
+  }>,
+  activeGroupItems: [] as Array<{
+    value: string;
+    label: string;
+    onRun?: () => void;
+  }>,
 }));
 
 /**
@@ -212,44 +223,60 @@ vi.mock("@taskdesk/ui", async () => {
     }: PropsWithChildren<{
       onItemHighlighted?: (value: unknown, details: { reason: string }) => void;
       items?: Array<{
+        value: string;
+        label: string;
         items: Array<{ value: string; label: string; onRun?: () => void }>;
       }>;
-    }>) => (
-      <>
-        {(() => {
-          return (
-            <Button
-              type="button"
-              data-testid="highlight-project-command"
-              onClick={() =>
-                onItemHighlighted?.(
-                  { value: "projects" },
-                  { reason: "keyboard" },
-                )
-              }
-            >
-              Highlight Projects with keyboard
-            </Button>
-          );
-        })()}
-        <div data-testid="palette-items">
-          {items?.flatMap((group) =>
-            group.items.map((item) => (
-              <Button
-                key={item.value}
-                type="button"
-                variant="ghost"
-                onClick={() => item.onRun?.()}
-              >
-                {item.label}
-              </Button>
-            )),
+    }>) => {
+      mocks.commandGroups = items ?? [];
+      return (
+        <>
+          <Button
+            type="button"
+            data-testid="highlight-project-command"
+            onClick={() =>
+              onItemHighlighted?.({ value: "projects" }, { reason: "keyboard" })
+            }
+          >
+            Highlight Projects with keyboard
+          </Button>
+          {mocks.renderCommandList ? null : (
+            <div data-testid="palette-items">
+              {items?.flatMap((group) =>
+                group.items.map((item) => (
+                  <Button
+                    key={item.value}
+                    type="button"
+                    variant="ghost"
+                    onClick={() => item.onRun?.()}
+                  >
+                    {item.label}
+                  </Button>
+                )),
+              )}
+            </div>
           )}
-        </div>
-        {children}
+          {children}
+        </>
+      );
+    },
+    CommandCollection: ({
+      children,
+    }: {
+      children:
+        | ReactNode
+        | ((item: {
+            value: string;
+            label: string;
+            onRun?: () => void;
+          }) => ReactNode);
+    }) => (
+      <>
+        {typeof children === "function"
+          ? mocks.activeGroupItems.map(children)
+          : children}
       </>
     ),
-    CommandCollection: Null,
     CommandDialog: ({
       open,
       children,
@@ -258,16 +285,38 @@ vi.mock("@taskdesk/ui", async () => {
     CommandDialogPopup: Null,
     CommandEmpty: Null,
     CommandFooter: Null,
-    CommandGroup: Null,
+    CommandGroup: ({
+      items,
+      children,
+    }: PropsWithChildren<{
+      items?: Array<{ value: string; label: string; onRun?: () => void }>;
+    }>) => {
+      mocks.activeGroupItems = items ?? [];
+      return <div>{children}</div>;
+    },
     CommandGroupLabel: Null,
     CommandInput: (props: {
       value?: string;
       onChange?: ChangeEventHandler<HTMLInputElement>;
     }) => <Input aria-label="palette search query" {...props} />,
     CommandItem: Null,
-    CommandList: () => null,
+    CommandList: ({
+      children,
+    }: {
+      children: (
+        group: {
+          value: string;
+          label: string;
+          items: Array<{ value: string; label: string; onRun?: () => void }>;
+        },
+        groupIndex: number,
+      ) => ReactNode;
+    }) =>
+      mocks.renderCommandList
+        ? mocks.commandGroups.map((group, idx) => children(group, idx))
+        : null,
     CommandPanel: Null,
-    CommandSeparator: () => null,
+    CommandSeparator: () => <hr data-testid="command-separator" />,
     CommandShortcut: Null,
     Kbd: Null,
     KbdGroup: Null,
@@ -301,6 +350,9 @@ beforeEach(() => {
   mocks.createFinalFocus = undefined;
   mocks.searchReturnFocusRef = undefined;
   mocks.searchReturnFocusElement = null;
+  mocks.renderCommandList = false;
+  mocks.commandGroups = [];
+  mocks.activeGroupItems = [];
 });
 
 afterEach(() => {
@@ -990,6 +1042,48 @@ describe("CommandPalette workspace search results (F-2)", () => {
     });
     expect(mocks.activateWorkspace.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.navigate.mock.invocationCallOrder[0],
+    );
+  });
+});
+
+describe("CommandPalette group separators", () => {
+  it("renders paletteGroups.length - 1 separators for single-group and multi-group results", async () => {
+    mocks.renderCommandList = true;
+    mocks.search.mockImplementation(({ q }: { q: string }) => ({
+      data: {
+        results:
+          q === "s"
+            ? [
+                { id: "w2", type: "workspace", title: "Workspace S" },
+                { id: "p2", type: "project", title: "Project S" },
+              ]
+            : [],
+      },
+    }));
+
+    renderLauncher();
+    await openPalette();
+
+    // Unfiltered: commands + suggestions = 2 groups -> 1 separator.
+    expect(mocks.commandGroups).toHaveLength(2);
+    expect(screen.getAllByTestId("command-separator")).toHaveLength(1);
+
+    // Filter down to a single group ("commandPalette.search" matches only commands).
+    fireEvent.change(screen.getByLabelText("palette search query"), {
+      target: { value: "commandPalette.search" },
+    });
+    expect(mocks.commandGroups).toHaveLength(1);
+    expect(screen.queryAllByTestId("command-separator")).toHaveLength(0);
+
+    // Filter matching search group + suggestions + commands (>= 3 groups).
+    fireEvent.change(screen.getByLabelText("palette search query"), {
+      target: { value: "s" },
+    });
+    await vi.waitFor(() =>
+      expect(mocks.commandGroups.length).toBeGreaterThanOrEqual(3),
+    );
+    expect(screen.getAllByTestId("command-separator")).toHaveLength(
+      mocks.commandGroups.length - 1,
     );
   });
 });

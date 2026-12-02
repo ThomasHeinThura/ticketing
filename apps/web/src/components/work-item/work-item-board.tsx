@@ -22,6 +22,7 @@ import {
   EmptyTitle,
   useDelayedPending,
 } from "@taskdesk/ui";
+import type { TFunction } from "i18next";
 import { Plus } from "lucide-react";
 import {
   type CSSProperties,
@@ -31,6 +32,7 @@ import {
   type Ref,
   Suspense,
   useCallback,
+  useId,
   useMemo,
   useState,
 } from "react";
@@ -52,6 +54,7 @@ import {
   workItemProjectSlug,
 } from "@/lib/work-item-kaneo-view";
 import { useUserPreferencesStore } from "@/store/user-preferences";
+import type Task from "@/types/task";
 import type { WorkItemRow } from "@/types/work-item";
 import type {
   CombinedWorkItemColumn,
@@ -78,6 +81,47 @@ const VirtualizedSortableList = lazy(
 ) as unknown as typeof import("./virtualization/virtualized-sortable-list").default;
 
 type ProjectState = { id: string; name: string; group?: string };
+
+export type BoardCardPreferences = {
+  showAssignees: boolean;
+  showPriority: boolean;
+  showDueDates: boolean;
+  showLabels: boolean;
+  showTaskNumbers: boolean;
+  showTaskItemCounts: boolean;
+};
+
+export function useBoardCardPreferences(): BoardCardPreferences {
+  return useUserPreferencesStore(
+    useShallow((preferences) => ({
+      showAssignees: preferences.showAssignees,
+      showPriority: preferences.showPriority,
+      showDueDates: preferences.showDueDates,
+      showLabels: preferences.showLabels,
+      showTaskNumbers: preferences.showTaskNumbers,
+      showTaskItemCounts: preferences.showTaskItemCounts,
+    })),
+  );
+}
+
+const boardTaskViews = new WeakMap<WorkItemRow, Task>();
+function cachedBoardTaskView(
+  item: WorkItemRow,
+  unavailableLabel: string,
+): Task {
+  if (item.unavailableFields.includes("title")) {
+    return {
+      ...workItemKaneoView(item),
+      title: unavailableLabel,
+    };
+  }
+  let task = boardTaskViews.get(item);
+  if (!task) {
+    task = workItemKaneoView(item);
+    boardTaskViews.set(item, task);
+  }
+  return task;
+}
 
 const NO_ITEM_IDS: string[] = [];
 
@@ -165,6 +209,16 @@ export default function WorkItemBoard({
   onOpenItem?: (key: string) => void;
 }) {
   const { t } = useTranslation();
+  const preferences = useBoardCardPreferences();
+  const unassignedLabel = t("tasks:assignee.unassigned");
+  const unavailableLabel = t("workItems:list.unavailable");
+  const openAndDragHintId = useId();
+  const openOnlyHintId = useId();
+  const keyboardHintIds = useMemo(
+    () => ({ interactive: openAndDragHintId, readonly: openOnlyHintId }),
+    [openAndDragHintId, openOnlyHintId],
+  );
+  const selectedKeySet = useMemo(() => new Set(selectedKeys), [selectedKeys]);
   const combined = Boolean(combinedColumns);
   const {
     dragged,
@@ -284,6 +338,12 @@ export default function WorkItemBoard({
           <p className="sr-only" role="status" aria-live="polite">
             {notice?.kind === "status" ? notice.text : ""}
           </p>
+          <span id={openAndDragHintId} className="sr-only">
+            {t("common:a11y.taskOpenAndDragHint")}
+          </span>
+          <span id={openOnlyHintId} className="sr-only">
+            {t("common:a11y.taskOpenHint")}
+          </span>
           {/* Below md one column fits the screen and the board snaps to column starts; md and
               up keep Kaneo's widths and free scrolling. Proximity snapping never fights the
               drag autoscroll. */}
@@ -301,6 +361,56 @@ export default function WorkItemBoard({
                   );
                 });
                 const headingId = `work-item-board-column-${state.id}`;
+                const currentStateLabel = t("workItems:board.currentState", {
+                  state: state.name,
+                });
+                const renderColumnCard = (
+                  item: WorkItemRow,
+                  virtualItem?: VirtualizedSortableItem,
+                ) => (
+                  <BoardCard
+                    key={item.id}
+                    item={item}
+                    stateName={state.name}
+                    currentStateLabel={currentStateLabel}
+                    busy={pendingItemIds.has(item.id)}
+                    pending={pendingItemIds.has(item.id)}
+                    canSelect={
+                      combined
+                        ? canSelect &&
+                          (combinedCapabilities?.get(item.projectId)
+                            ?.canBulkAct ??
+                            false)
+                        : canSelect
+                    }
+                    canTransition={
+                      combined
+                        ? (combinedCapabilities?.get(item.projectId)
+                            ?.canTransition ?? false)
+                        : canTransition
+                    }
+                    canRank={
+                      combined
+                        ? sort === "position" &&
+                          dir === "asc" &&
+                          (combinedCapabilities?.get(item.projectId)?.canRank ??
+                            false)
+                        : canReorder
+                    }
+                    selected={selectedKeySet.has(item.key)}
+                    onSelectionChange={onSelectionChange}
+                    onOpenItem={onOpenItem}
+                    sourceProject={
+                      combined ? getCombinedSourceProject(item) : undefined
+                    }
+                    virtualItem={virtualItem}
+                    preferences={preferences}
+                    unavailableLabel={unavailableLabel}
+                    unassignedLabel={unassignedLabel}
+                    keyboardHintIds={keyboardHintIds}
+                    t={t}
+                  />
+                );
                 return (
                   <BoardColumn
                     key={state.id}
@@ -337,7 +447,7 @@ export default function WorkItemBoard({
                                 state: state.name,
                               })}
                               checked={selectable.every((item) =>
-                                selectedKeys.includes(item.key),
+                                selectedKeySet.has(item.key),
                               )}
                               onCheckedChange={(checked) => {
                                 for (const item of selectable) {
@@ -381,49 +491,7 @@ export default function WorkItemBoard({
                         <Suspense
                           fallback={
                             <ul className="flex min-h-24 flex-1 list-none flex-col gap-2 py-1">
-                              {stateItems.map((item) => (
-                                <BoardCard
-                                  key={item.id}
-                                  item={item}
-                                  stateName={state.name}
-                                  busy={pendingItemIds.has(item.id)}
-                                  pending={pendingItemIds.has(item.id)}
-                                  canSelect={
-                                    combined
-                                      ? canSelect &&
-                                        (combinedCapabilities?.get(
-                                          item.projectId,
-                                        )?.canBulkAct ??
-                                          false)
-                                      : canSelect
-                                  }
-                                  canTransition={
-                                    combined
-                                      ? (combinedCapabilities?.get(
-                                          item.projectId,
-                                        )?.canTransition ?? false)
-                                      : canTransition
-                                  }
-                                  canRank={
-                                    combined
-                                      ? sort === "position" &&
-                                        dir === "asc" &&
-                                        (combinedCapabilities?.get(
-                                          item.projectId,
-                                        )?.canRank ??
-                                          false)
-                                      : canReorder
-                                  }
-                                  selected={selectedKeys.includes(item.key)}
-                                  onSelectionChange={onSelectionChange}
-                                  onOpenItem={onOpenItem}
-                                  sourceProject={
-                                    combined
-                                      ? getCombinedSourceProject(item)
-                                      : undefined
-                                  }
-                                />
-                              ))}
+                              {stateItems.map((item) => renderColumnCard(item))}
                             </ul>
                           }
                         >
@@ -436,91 +504,12 @@ export default function WorkItemBoard({
                             gap={8}
                             retainFocusId={retainFocusId}
                             onRetainFocus={onRetainFocus}
-                            renderItem={(item, virtualItem) => (
-                              <BoardCard
-                                key={item.id}
-                                item={item}
-                                stateName={state.name}
-                                busy={pendingItemIds.has(item.id)}
-                                pending={pendingItemIds.has(item.id)}
-                                canSelect={
-                                  combined
-                                    ? canSelect &&
-                                      (combinedCapabilities?.get(item.projectId)
-                                        ?.canBulkAct ??
-                                        false)
-                                    : canSelect
-                                }
-                                canTransition={
-                                  combined
-                                    ? (combinedCapabilities?.get(item.projectId)
-                                        ?.canTransition ?? false)
-                                    : canTransition
-                                }
-                                canRank={
-                                  combined
-                                    ? sort === "position" &&
-                                      dir === "asc" &&
-                                      (combinedCapabilities?.get(item.projectId)
-                                        ?.canRank ??
-                                        false)
-                                    : canReorder
-                                }
-                                selected={selectedKeys.includes(item.key)}
-                                onSelectionChange={onSelectionChange}
-                                onOpenItem={onOpenItem}
-                                sourceProject={
-                                  combined
-                                    ? getCombinedSourceProject(item)
-                                    : undefined
-                                }
-                                virtualItem={virtualItem}
-                              />
-                            )}
+                            renderItem={renderColumnCard}
                           />
                         </Suspense>
                       ) : (
                         <ul className="flex min-h-24 flex-1 list-none flex-col gap-2 py-1">
-                          {stateItems.map((item) => (
-                            <BoardCard
-                              key={item.id}
-                              item={item}
-                              stateName={state.name}
-                              busy={pendingItemIds.has(item.id)}
-                              pending={pendingItemIds.has(item.id)}
-                              canSelect={
-                                combined
-                                  ? canSelect &&
-                                    (combinedCapabilities?.get(item.projectId)
-                                      ?.canBulkAct ??
-                                      false)
-                                  : canSelect
-                              }
-                              canTransition={
-                                combined
-                                  ? (combinedCapabilities?.get(item.projectId)
-                                      ?.canTransition ?? false)
-                                  : canTransition
-                              }
-                              canRank={
-                                combined
-                                  ? sort === "position" &&
-                                    dir === "asc" &&
-                                    (combinedCapabilities?.get(item.projectId)
-                                      ?.canRank ??
-                                      false)
-                                  : canReorder
-                              }
-                              selected={selectedKeys.includes(item.key)}
-                              onSelectionChange={onSelectionChange}
-                              onOpenItem={onOpenItem}
-                              sourceProject={
-                                combined
-                                  ? getCombinedSourceProject(item)
-                                  : undefined
-                              }
-                            />
-                          ))}
+                          {stateItems.map((item) => renderColumnCard(item))}
                         </ul>
                       )}
                     </SortableContext>
@@ -565,6 +554,11 @@ export default function WorkItemBoard({
                   combined ? getCombinedSourceProject(dragged) : undefined
                 }
                 overlay
+                preferences={preferences}
+                unavailableLabel={unavailableLabel}
+                unassignedLabel={unassignedLabel}
+                keyboardHintIds={keyboardHintIds}
+                t={t}
               />
             </div>
           </div>
@@ -621,6 +615,7 @@ export const BoardCard = memo(function BoardCard({
   item,
   sortableId,
   stateName,
+  currentStateLabel,
   busy,
   pending = false,
   canSelect,
@@ -632,11 +627,17 @@ export const BoardCard = memo(function BoardCard({
   overlay = false,
   virtualItem,
   sourceProject,
+  preferences,
+  unavailableLabel,
+  unassignedLabel,
+  keyboardHintIds,
+  t,
 }: {
   item: WorkItemRow;
   /** DnD-only identifier for a card rendered in more than one group. */
   sortableId?: string;
   stateName: string;
+  currentStateLabel?: string;
   /** Disables dragging this card. */
   busy: boolean;
   /** This card's own move is waiting for the server; the rest of the board stays usable. */
@@ -650,42 +651,35 @@ export const BoardCard = memo(function BoardCard({
   overlay?: boolean;
   virtualItem?: VirtualizedSortableItem;
   sourceProject?: CombinedWorkItemRow["sourceProject"];
+  preferences: BoardCardPreferences;
+  unavailableLabel: string;
+  unassignedLabel: string;
+  keyboardHintIds?: { interactive: string; readonly: string };
+  t: TFunction;
 }) {
-  const { t } = useTranslation();
-  const preferences = useUserPreferencesStore(
-    useShallow((preferences) => ({
-      showAssignees: preferences.showAssignees,
-      showPriority: preferences.showPriority,
-      showDueDates: preferences.showDueDates,
-      showLabels: preferences.showLabels,
-      showTaskNumbers: preferences.showTaskNumbers,
-      showTaskItemCounts: preferences.showTaskItemCounts,
-    })),
-  );
   const actionable = !item.unavailableFields.includes("key");
   // Stable props let the memoised Kaneo card skip renders that do not change this card.
   const task = useMemo(
-    () => ({
-      ...workItemKaneoView(item),
-      title: item.unavailableFields.includes("title")
-        ? t("workItems:list.unavailable")
-        : item.title,
-    }),
-    [item, t],
+    () => cachedBoardTaskView(item, unavailableLabel),
+    [item, unavailableLabel],
   );
   const displayPreferences = useMemo(
-    () => ({
-      ...preferences,
-      showPriority:
-        preferences.showPriority &&
-        !item.unavailableFields.includes("priority"),
-      showDueDates:
-        preferences.showDueDates && !item.unavailableFields.includes("dueDate"),
-      showAssignees:
-        preferences.showAssignees &&
-        !item.unavailableFields.includes("assigneeName"),
-      showTaskNumbers: preferences.showTaskNumbers && actionable,
-    }),
+    () =>
+      item.unavailableFields.length === 0
+        ? preferences
+        : {
+            ...preferences,
+            showPriority:
+              preferences.showPriority &&
+              !item.unavailableFields.includes("priority"),
+            showDueDates:
+              preferences.showDueDates &&
+              !item.unavailableFields.includes("dueDate"),
+            showAssignees:
+              preferences.showAssignees &&
+              !item.unavailableFields.includes("assigneeName"),
+            showTaskNumbers: preferences.showTaskNumbers && actionable,
+          },
     [preferences, item.unavailableFields, actionable],
   );
   const badges = useMemo(
@@ -709,6 +703,8 @@ export const BoardCard = memo(function BoardCard({
     if (onOpenItem) onOpenItem(item.key);
     else window.location.assign(routes.workItemDetail.build({ key: item.key }));
   }, [actionable, overlay, onOpenItem, item.key]);
+  const disableDragDrop =
+    overlay || busy || !actionable || (!canTransition && !canRank);
   return (
     <li
       ref={virtualItem?.measureRef as Ref<HTMLLIElement> | undefined}
@@ -723,6 +719,9 @@ export const BoardCard = memo(function BoardCard({
       style={virtualItem?.style as CSSProperties | undefined}
       className={cn(
         "group/board-card flex flex-col gap-2",
+        !overlay &&
+          !virtualItem &&
+          "-mx-1.5 -my-1 px-1.5 py-1 [content-visibility:auto] [contain-intrinsic-size:auto_136px]",
         pending && "opacity-70",
       )}
     >
@@ -749,9 +748,7 @@ export const BoardCard = memo(function BoardCard({
       <TaskCard
         task={task}
         sortableId={sortableId}
-        disableDragDrop={
-          overlay || busy || !actionable || (!canTransition && !canRank)
-        }
+        disableDragDrop={disableDragDrop}
         workspaceId={item.workspaceId}
         projectSlug={workItemProjectSlug(item)}
         taskHref={
@@ -772,13 +769,22 @@ export const BoardCard = memo(function BoardCard({
         onContextMenuTask={noContextMenu}
         openTaskOnLinkClick={Boolean(onOpenItem)}
         onOpenTask={onOpenTask}
+        keyboardHintId={
+          keyboardHintIds
+            ? disableDragDrop
+              ? keyboardHintIds.readonly
+              : keyboardHintIds.interactive
+            : undefined
+        }
+        unassignedLabel={unassignedLabel}
         t={t}
       />
       {!actionable || item.unavailableFields.includes("priority") ? (
-        <span className="sr-only">{t("workItems:list.unavailable")}</span>
+        <span className="sr-only">{unavailableLabel}</span>
       ) : null}
       <span className="sr-only">
-        {t("workItems:board.currentState", { state: stateName })}
+        {currentStateLabel ??
+          t("workItems:board.currentState", { state: stateName })}
       </span>
     </li>
   );

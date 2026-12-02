@@ -38,3 +38,46 @@ export function WorkItemCreateTriggerPlaceholder() {
     </Button>
   );
 }
+
+/** The left filter controls' footprint before toolbar controls hydrate, preventing wrap/row CLS on narrow screens. */
+export function WorkItemListControlsPlaceholder() {
+  const { t } = useTranslation();
+  return (
+    <div className="flex items-center gap-1.5" aria-hidden="true">
+      <Button
+        variant="ghost"
+        size="xs"
+        className="invisible shrink-0"
+        tabIndex={-1}
+        disabled
+      >
+        {t("workItems:filter.addFilter")}
+      </Button>
+      <Button
+        variant="ghost"
+        size="xs"
+        className="invisible shrink-0"
+        tabIndex={-1}
+        disabled
+      >
+        {t("workItems:filter.advanced")}
+      </Button>
+    </div>
+  );
+}
+
+/** The sort button's footprint while its chunk loads: invisible and inert. */
+export function WorkItemSortControlPlaceholder() {
+  const { t } = useTranslation();
+  return (
+    <Button
+      variant="ghost"
+      className="invisible inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium"
+      aria-hidden="true"
+      tabIndex={-1}
+      disabled
+    >
+      {t("tasks:sort.ascending")}
+    </Button>
+  );
+}

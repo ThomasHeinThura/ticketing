@@ -42,7 +42,9 @@ import { useModuleReady } from "@/components/work-item/use-module-ready";
 import WorkItemListLoading from "@/components/work-item/work-item-list-loading";
 import {
   WorkItemCreateTriggerPlaceholder,
+  WorkItemListControlsPlaceholder,
   WorkItemSelectionTogglePlaceholder,
+  WorkItemSortControlPlaceholder,
 } from "@/components/work-item/work-item-toolbar-placeholders";
 import WorkListChangedNotice from "@/components/work-item/work-list-changed-notice";
 import type { WorkItemsResult } from "@/fetchers/work-item/get-work-items";
@@ -59,7 +61,10 @@ import {
 import { afterPrimaryContent } from "@/lib/after-primary-content";
 import { afterFirstPaint } from "@/lib/i18n/after-first-paint";
 import { normalizeCanonicalWorkItemSelection } from "@/lib/normalize-canonical-work-item-selection";
-import { waitForWorkListFirstPaint } from "@/lib/work-list-first-paint";
+import {
+  WORK_LIST_FIRST_PAINT_WAIT_MS,
+  waitForWorkListFirstPaint,
+} from "@/lib/work-list-first-paint";
 import { prefetchWorkListData } from "@/lib/work-list-prefetch";
 
 type CreateDialogShellComponent =
@@ -239,6 +244,12 @@ export const Route = createFileRoute(
   // `waitForWorkListFirstPaint`), so the preview paints with the shell (G11 work-list LCP).
   loader: ({ context, cause }) =>
     waitForWorkListFirstPaint({ cause, reads: context.workListFirstPaint }),
+  // `waitForWorkListFirstPaint` already bounds the first-paint wait to
+  // `WORK_LIST_FIRST_PAINT_WAIT_MS` (300 ms); keep the default 150 ms / 300 ms min-hold
+  // pending gate from interrupting that window or holding `<PageLoading>` once chunks and
+  // reads have landed (G11 work-list LCP).
+  pendingMs: WORK_LIST_FIRST_PAINT_WAIT_MS + 100,
+  pendingMinMs: 0,
   component: WorkItemsRouteComponent,
 });
 
@@ -281,10 +292,11 @@ function ProjectWorkItemsRoute({ projectKey }: { projectKey: string }) {
   // does that, and every render of this route then re-rendered all visible list rows (G11
   // list-to-detail paint).
   const [sidePaneOpened, setSidePaneOpened] = useState(Boolean(item));
+  const [sidePaneWarmed, setSidePaneWarmed] = useState(false);
   useEffect(() => {
     if (item) setSidePaneOpened(true);
   }, [item]);
-  const mountSidePane = sidePaneOpened || Boolean(item);
+  const mountSidePane = sidePaneOpened || sidePaneWarmed || Boolean(item);
   const rememberWorkItemOpener = useCallback((target: EventTarget | null) => {
     const opener = getWorkItemOpener(target);
     if (!opener || isWorkItemDragActive(target, opener)) {
@@ -351,33 +363,28 @@ function ProjectWorkItemsRoute({ projectKey }: { projectKey: string }) {
     id: string;
     name: string;
   }>();
-  // Not needed to paint (G11), but create intent should open the dialog without a network wait,
-  // so fetch it as soon as the route has painted.
-  useEffect(() => {
-    let cancelled = false;
-    void afterFirstPaint().then(() => {
-      if (!cancelled) preloadWorkItemCreateDialogShell();
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  // Not needed to paint (G11); toolbar controls and create dialog warm after primary data paints.
   useEffect(() => {
     const abort = new AbortController();
     // Once loaded, the loader returns a bare synchronous thenable (no `catch`).
     const preloadSidePane = () =>
-      void Promise.resolve(loadWorkItemSidePane()).catch(() => undefined);
+      Promise.resolve(loadWorkItemSidePane()).catch(() => undefined);
     // Downloaded from the moment the rows are on screen, so a row opened right away does not
     // wait for the pane's module before anything paints (G11 list-to-detail paint).
     afterPrimaryContent({
       signal: abort.signal,
-      onPrimaryContentReady: preloadSidePane,
+      onPrimaryContentReady: () => {
+        void preloadSidePane();
+      },
     })
       .then(preloadSidePane, () => undefined)
-      // Once the list has settled (rows painted, main thread idle) the pane's body, detail code
-      // and deferred strings follow, unless the user is on Save-Data or a slow link or has
-      // left. Item data is never fetched here: it loads on intent (hover, focus, mouse press).
-      .then(() => warmWorkItemSidePane(abort.signal));
+      // Once the list has settled (rows painted, main thread idle) pre-mount the closed sheet
+      // frame so opening an item does not pay first-mount cost, then load the body and detail
+      // chunks, unless the user is on Save-Data or a slow link or has left.
+      .then((loaded) => {
+        if (!abort.signal.aborted && loaded) setSidePaneWarmed(true);
+        return warmWorkItemSidePane(abort.signal);
+      });
     return () => abort.abort();
   }, []);
   const focusRestoreGenerationRef = useRef(0);
@@ -581,6 +588,48 @@ function ProjectWorkItemsRoute({ projectKey }: { projectKey: string }) {
     isWorkspaceLoading ||
     isProjectsLoading ||
     (!!project && isWorkItemsLoading);
+  const [toolbarReady, setToolbarReady] = useState(
+    () => !(layout === "list" && !isFiltered),
+  );
+  const showToolbarControls = toolbarReady || layout !== "list" || isFiltered;
+  const createDialogPreloadedRef = useRef(false);
+  // Defer secondary toolbar chunks until the unfiltered list's primary rows have committed a paint frame (G11 LCP).
+  useEffect(() => {
+    if (showToolbarControls) return;
+    if (isWorkspaceLoading || isProjectsLoading || isWorkItemsLoading) return;
+    let cancelled = false;
+    let innerFrame = 0;
+    const outerFrame = requestAnimationFrame(() => {
+      innerFrame = requestAnimationFrame(() => {
+        if (!cancelled) setToolbarReady(true);
+      });
+    });
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(outerFrame);
+      if (innerFrame) cancelAnimationFrame(innerFrame);
+    };
+  }, [
+    showToolbarControls,
+    isWorkspaceLoading,
+    isProjectsLoading,
+    isWorkItemsLoading,
+  ]);
+  // Not needed to paint (G11), but create intent should open the dialog without a network wait,
+  // so fetch it after first paint once the toolbar controls have mounted.
+  useEffect(() => {
+    if (createDialogPreloadedRef.current || !showToolbarControls) return;
+    let cancelled = false;
+    void afterFirstPaint().then(() => {
+      if (!cancelled && !createDialogPreloadedRef.current) {
+        createDialogPreloadedRef.current = true;
+        preloadWorkItemCreateDialogShell();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [showToolbarControls]);
   // A missing or out-of-reach Project is not a load failure: it gets the not-found denial
   // below instead of the Retry alert, since a retry cannot help.
   const isError = isWorkspaceError || isProjectsError || isWorkItemsError;
@@ -865,6 +914,14 @@ function ProjectWorkItemsRoute({ projectKey }: { projectKey: string }) {
     if (project) refetchWorkItems();
   }, [project, refetchProjects, refetchWorkItems]);
 
+  const handleLoadMore = useCallback(() => {
+    void fetchMoreWorkItems();
+  }, [fetchMoreWorkItems]);
+
+  const handleRestartFromFirstPage = useCallback(() => {
+    void restartFromFirstPage();
+  }, [restartFromFirstPage]);
+
   const handleSelectionChange = useCallback((key: string, checked: boolean) => {
     setSelectedKeys((current) =>
       checked
@@ -989,50 +1046,65 @@ function ProjectWorkItemsRoute({ projectKey }: { projectKey: string }) {
           <div className="flex min-h-10 items-center px-2 py-1.5 md:px-3">
             <div className="flex w-full flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
-                <Suspense fallback={null}>
-                  <WorkItemListControls
-                    filter={filter ?? ""}
-                    mode={filterMode ?? "visual"}
-                    workItemsError={
-                      layout === "board" ? boardFilterError : workItemsError
-                    }
-                    onModeChange={handleFilterModeChange}
-                    onApply={handleFilterApply}
-                    columns={columns}
-                    onColumnsChange={
-                      layout === "table" ? handleColumnsChange : undefined
-                    }
-                    workspaceId={workspace?.id}
-                    projectSlug={project?.slug}
-                    sort={sort}
-                    dir={dir}
-                  />
-                </Suspense>
-                <Suspense fallback={null}>
-                  <SortControl
-                    fields={
-                      layout === "board" && isFiltered
-                        ? ["title", "priority", "dueDate", "number"]
-                        : ["position", "title", "priority", "dueDate", "number"]
-                    }
-                    sort={{
-                      field:
-                        (layout === "board" ? boardSort : sort) === "key"
-                          ? "number"
-                          : layout === "board"
-                            ? boardSort
-                            : sort,
-                      direction: layout === "board" ? boardDir : dir,
-                    }}
-                    onSortChange={(next) => {
-                      if (next.field === "createdAt") return;
-                      handleSortChange(
-                        next.field === "number" ? "key" : next.field,
-                        next.direction,
-                      );
-                    }}
-                  />
-                </Suspense>
+                {showToolbarControls ? (
+                  <>
+                    <Suspense fallback={<WorkItemListControlsPlaceholder />}>
+                      <WorkItemListControls
+                        filter={filter ?? ""}
+                        mode={filterMode ?? "visual"}
+                        workItemsError={
+                          layout === "board" ? boardFilterError : workItemsError
+                        }
+                        onModeChange={handleFilterModeChange}
+                        onApply={handleFilterApply}
+                        columns={columns}
+                        onColumnsChange={
+                          layout === "table" ? handleColumnsChange : undefined
+                        }
+                        workspaceId={workspace?.id}
+                        projectSlug={project?.slug}
+                        sort={sort}
+                        dir={dir}
+                      />
+                    </Suspense>
+                    <Suspense fallback={<WorkItemSortControlPlaceholder />}>
+                      <SortControl
+                        fields={
+                          layout === "board" && isFiltered
+                            ? ["title", "priority", "dueDate", "number"]
+                            : [
+                                "position",
+                                "title",
+                                "priority",
+                                "dueDate",
+                                "number",
+                              ]
+                        }
+                        sort={{
+                          field:
+                            (layout === "board" ? boardSort : sort) === "key"
+                              ? "number"
+                              : layout === "board"
+                                ? boardSort
+                                : sort,
+                          direction: layout === "board" ? boardDir : dir,
+                        }}
+                        onSortChange={(next) => {
+                          if (next.field === "createdAt") return;
+                          handleSortChange(
+                            next.field === "number" ? "key" : next.field,
+                            next.direction,
+                          );
+                        }}
+                      />
+                    </Suspense>
+                  </>
+                ) : (
+                  <>
+                    <WorkItemListControlsPlaceholder />
+                    <WorkItemSortControlPlaceholder />
+                  </>
+                )}
                 {layout === "board" ? (
                   <>
                     {!combinedActive ? (
@@ -1065,7 +1137,7 @@ function ProjectWorkItemsRoute({ projectKey }: { projectKey: string }) {
                 ) : null}
               </div>
               <div className="flex w-full min-w-0 max-w-full flex-wrap items-center gap-2 sm:w-auto">
-                {project ? (
+                {project && showToolbarControls ? (
                   <Suspense fallback={<WorkItemSelectionTogglePlaceholder />}>
                     <WorkItemSelectionToggle
                       workspaceId={project.workspaceId}
@@ -1075,7 +1147,7 @@ function ProjectWorkItemsRoute({ projectKey }: { projectKey: string }) {
                       onCapabilityChange={setCanBulkAct}
                     />
                   </Suspense>
-                ) : isWorkspaceLoading || isProjectsLoading ? (
+                ) : project || isWorkspaceLoading || isProjectsLoading ? (
                   <WorkItemSelectionTogglePlaceholder />
                 ) : null}
                 <fieldset
@@ -1102,7 +1174,7 @@ function ProjectWorkItemsRoute({ projectKey }: { projectKey: string }) {
                     </Button>
                   ))}
                 </fieldset>
-                {project ? (
+                {project && showToolbarControls ? (
                   <Suspense fallback={<WorkItemCreateTriggerPlaceholder />}>
                     <WorkItemCreateTrigger
                       workspaceId={project.workspaceId}
@@ -1112,7 +1184,7 @@ function ProjectWorkItemsRoute({ projectKey }: { projectKey: string }) {
                       onClick={() => openCreateDialog()}
                     />
                   </Suspense>
-                ) : isWorkspaceLoading || isProjectsLoading ? (
+                ) : project || isWorkspaceLoading || isProjectsLoading ? (
                   <WorkItemCreateTriggerPlaceholder />
                 ) : null}
               </div>
@@ -1181,11 +1253,11 @@ function ProjectWorkItemsRoute({ projectKey }: { projectKey: string }) {
               columns={columns}
               isFiltered={isFiltered}
               hasMore={hasMoreWorkItems}
-              onLoadMore={() => void fetchMoreWorkItems()}
+              onLoadMore={handleLoadMore}
               isLoadingMore={isLoadingMoreWorkItems}
               isLoadMoreError={isLoadMoreError}
               isCursorChanged={isCursorChanged}
-              onRestartFromFirstPage={() => void restartFromFirstPage()}
+              onRestartFromFirstPage={handleRestartFromFirstPage}
               isPlaceholderData={isPlaceholderData}
               selectedKeys={selectedKeys}
               canBulkAssign={canBulkAssign}
