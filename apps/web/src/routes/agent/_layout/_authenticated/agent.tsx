@@ -247,8 +247,8 @@ function CanonicalProjectFrame({
 // No `useTranslation` here: a translation load would re-render this route and with it the
 // whole page under `<Outlet />` (500 work-list rows, G11 LCP). Only the title subscribes.
 function AgentRootRoute() {
-  const location = useLocation();
-  if (location.pathname === "/agent" || location.pathname === "/agent/") {
+  const pathname = useLocation({ select: (location) => location.pathname });
+  if (pathname === "/agent" || pathname === "/agent/") {
     return (
       <Layout>
         <AgentHome />
@@ -258,9 +258,9 @@ function AgentRootRoute() {
   // Settings use kaneo's full-page settings shell, as /dashboard/settings does. A work item's
   // full page and a project's Calendar bring their own header, so they get no frame here.
   if (
-    location.pathname.startsWith("/agent/settings") ||
-    /^\/agent\/work-items\/[^/]+\/?$/u.test(location.pathname) ||
-    /^\/agent\/projects\/[^/]+\/calendar\/?$/u.test(location.pathname)
+    pathname.startsWith("/agent/settings") ||
+    /^\/agent\/work-items\/[^/]+\/?$/u.test(pathname) ||
+    /^\/agent\/projects\/[^/]+\/calendar\/?$/u.test(pathname)
   ) {
     return <Outlet />;
   }
@@ -268,7 +268,7 @@ function AgentRootRoute() {
   // (list and one level of detail) share the frame.
   const projectPath =
     /^\/agent\/projects\/([^/]+)(?:\/(?:(work|backlog|prerequisites|team|documents|timeline)|(cycles|modules|pages)(?:\/[^/]+)?))?\/?$/u.exec(
-      location.pathname,
+      pathname,
     );
   if (projectPath) {
     let projectKey = projectPath[1] ?? "";
@@ -292,9 +292,7 @@ function AgentRootRoute() {
   }
   return (
     <Layout>
-      <WorkspaceLayout
-        title={<AgentSectionTitle pathname={location.pathname} />}
-      >
+      <WorkspaceLayout title={<AgentSectionTitle pathname={pathname} />}>
         <div className="h-full overflow-y-auto">
           <Outlet />
         </div>

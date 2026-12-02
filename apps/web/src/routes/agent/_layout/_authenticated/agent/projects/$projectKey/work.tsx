@@ -61,11 +61,13 @@ import {
 import { afterPrimaryContent } from "@/lib/after-primary-content";
 import { afterFirstPaint } from "@/lib/i18n/after-first-paint";
 import { normalizeCanonicalWorkItemSelection } from "@/lib/normalize-canonical-work-item-selection";
+import type { SortField } from "@/lib/sort-tasks";
 import {
   WORK_LIST_FIRST_PAINT_WAIT_MS,
   waitForWorkListFirstPaint,
 } from "@/lib/work-list-first-paint";
 import { prefetchWorkListData } from "@/lib/work-list-prefetch";
+import type { WorkItemRow } from "@/types/work-item";
 
 type CreateDialogShellComponent =
   typeof import("@/components/work-item/work-item-create-dialog-shell")["default"];
@@ -127,7 +129,9 @@ let workItemsPanelModule: WorkItemsPanelModule | undefined;
  * The panel is HTML-preloaded on a direct visit and requested by `beforeLoad`, so it is usually
  * here before the screen renders. Once it is, `lazy` reads it in the same render (see
  * `loadedModuleThenable`) instead of suspending the route's list area for a pass, which held
- * the first rows back behind React's Suspense reveal throttle (G11 work-list LCP).
+ * the first rows back behind React's Suspense reveal throttle (G11 work-list LCP). Direct
+ * grouped-list visits also hold first paint within `WORK_LIST_FIRST_PAINT_WAIT_MS` until both
+ * initial reads and this panel module settle so `React.lazy` resolves synchronously on commit.
  */
 function loadWorkItemsPanel(): Promise<WorkItemsPanelModule> {
   if (workItemsPanelModule) return loadedModuleThenable(workItemsPanelModule);
@@ -148,8 +152,12 @@ function loadWorkItemsPanel(): Promise<WorkItemsPanelModule> {
   return workItemsPanelModulePromise;
 }
 
-function preloadWorkItemsPanel() {
-  if (!workItemsPanelModule) void loadWorkItemsPanel().catch(() => undefined);
+function preloadWorkItemsPanel(): Promise<void> | undefined {
+  if (workItemsPanelModule) return undefined;
+  return loadWorkItemsPanel().then(
+    () => undefined,
+    () => undefined,
+  );
 }
 
 const WorkItemsPanel = lazy(loadWorkItemsPanel);
@@ -215,7 +223,7 @@ export const Route = createFileRoute(
     ...(raw.layout === undefined && { layout: undefined }),
   }),
   beforeLoad: ({ context, params, search, cause }) => {
-    preloadWorkItemsPanel();
+    const panelReady = preloadWorkItemsPanel();
     // A table of more than 100 rows renders through the virtualized table; fetched with the
     // data rather than after it, the table's first viewport paints without its full-table
     // fallback pass (G11 work-list render).
@@ -235,10 +243,13 @@ export const Route = createFileRoute(
             search: { ...search, layout: search.layout ?? "list" },
           })
         : undefined;
-    return {
-      workListFirstPaint:
-        (search.layout ?? "list") === "list" ? reads : undefined,
-    };
+    const workListFirstPaint =
+      cause !== "stay" && (search.layout ?? "list") === "list"
+        ? reads && panelReady
+          ? Promise.all([reads, panelReady]).then(() => undefined)
+          : (reads ?? panelReady)
+        : undefined;
+    return { workListFirstPaint };
   },
   // A direct visit to the grouped list renders once its rows are here, briefly (see
   // `waitForWorkListFirstPaint`), so the preview paints with the shell (G11 work-list LCP).
@@ -253,14 +264,154 @@ export const Route = createFileRoute(
   component: WorkItemsRouteComponent,
 });
 
+const selectWorkListSearchWithoutItem = (search: WorkItemWorkSearch) => ({
+  layout: search.layout,
+  sort: search.sort,
+  dir: search.dir,
+  sorts: search.sorts,
+  filter: search.filter,
+  filterMode: search.filterMode,
+  columns: search.columns,
+  group: search.group,
+  combined: search.combined,
+});
+
+const selectWorkItemKey = (search: WorkItemWorkSearch) => search.item;
+
+const selectHasOpenWorkItem = (search: WorkItemWorkSearch) =>
+  Boolean(search.item);
+
+function toControlSortField(field: WorkItemSortField): SortField {
+  if (field === "key") return "number";
+  if (
+    field === "position" ||
+    field === "priority" ||
+    field === "dueDate" ||
+    field === "title"
+  ) {
+    return field;
+  }
+  return "position";
+}
+
+function ProjectLayoutPreferenceRestorer({
+  projectId,
+  projectKey,
+  layout,
+  settled,
+  preferredLayout,
+  navigate,
+}: {
+  projectId: string | undefined;
+  projectKey: string;
+  layout: WorkItemListSearch["layout"] | "board";
+  settled: boolean;
+  preferredLayout: WorkItemListSearch["layout"] | undefined;
+  navigate: ReturnType<typeof Route.useNavigate>;
+}) {
+  const router = useRouter();
+  const status = useRouterState({ select: (state) => state.status });
+  const restoredLayoutProjectIdRef = useRef<string | undefined>(undefined);
+
+  useEffect(() => {
+    void status;
+    const current = router.state;
+    if (
+      current.status !== "idle" ||
+      !current.matches.some(
+        (match) =>
+          match.routeId === Route.id && match.params.projectKey === projectKey,
+      ) ||
+      !projectId ||
+      !settled ||
+      restoredLayoutProjectIdRef.current === projectId
+    )
+      return;
+    restoredLayoutProjectIdRef.current = projectId;
+    if (!("layout" in current.location.search)) {
+      const remembered =
+        preferredLayout ?? readProjectLayoutPreference(projectId);
+      if (preferredLayout)
+        writeProjectLayoutPreference(projectId, preferredLayout);
+      if (remembered && remembered !== layout) {
+        navigate({
+          search: (prev: WorkItemListSearch) => ({
+            ...prev,
+            layout: remembered,
+          }),
+          replace: true,
+        });
+      }
+    }
+  }, [
+    projectId,
+    projectKey,
+    layout,
+    navigate,
+    settled,
+    preferredLayout,
+    router,
+    status,
+  ]);
+
+  return null;
+}
+
+function WorkBulkSelectionShortcuts({
+  enabled,
+  selectAll,
+  clearSelection,
+}: {
+  enabled: boolean;
+  selectAll: () => void;
+  clearSelection: () => void;
+}) {
+  const hasOpenItem = Route.useSearch({ select: selectHasOpenWorkItem });
+  useBulkSelectionKeyboardShortcuts(enabled && !hasOpenItem, {
+    selectAll,
+    clearSelection,
+  });
+  return null;
+}
+
+function WorkItemSidePaneHost({
+  visibleItems,
+  onClose,
+  onReady,
+}: {
+  visibleItems: readonly WorkItemRow[] | undefined;
+  onClose: () => void;
+  onReady: (key?: string) => void;
+}) {
+  const item = Route.useSearch({ select: selectWorkItemKey });
+  // The side pane stays mounted once opened (its close animation and focus return need it).
+  // A state latch, not a ref written during render: the React Compiler skips a component that
+  // does that (G11 list-to-detail paint).
+  const [sidePaneOpened, setSidePaneOpened] = useState(Boolean(item));
+  useEffect(() => {
+    if (item && !sidePaneOpened) setSidePaneOpened(true);
+  }, [item, sidePaneOpened]);
+  if (!sidePaneOpened && !item) return null;
+  return (
+    <Suspense fallback={null}>
+      <WorkItemSidePane
+        itemKey={item}
+        onClose={onClose}
+        onReady={onReady}
+        listRow={
+          item ? visibleItems?.find((row) => row.key === item) : undefined
+        }
+      />
+    </Suspense>
+  );
+}
+
 function WorkItemsRouteComponent() {
   const { projectKey } = Route.useParams();
   return <ProjectWorkItemsRoute key={projectKey} projectKey={projectKey} />;
 }
 
 function ProjectWorkItemsRoute({ projectKey }: { projectKey: string }) {
-  const router = useRouter();
-  const status = useRouterState({ select: (state) => state.status });
   const { t } = useTranslation();
   const {
     layout = "list",
@@ -270,10 +421,12 @@ function ProjectWorkItemsRoute({ projectKey }: { projectKey: string }) {
     filter,
     filterMode,
     columns: urlColumns,
-    item,
     group: urlGroup,
     combined,
-  } = Route.useSearch();
+  } = Route.useSearch({
+    select: selectWorkListSearchWithoutItem,
+    structuralSharing: true,
+  });
   const group: WorkItemGroup = urlGroup ?? "state";
   const combinedActive = combined === "descendants" && group === "state";
   const combinedGroupMismatch = combined === "descendants" && group !== "state";
@@ -287,16 +440,6 @@ function ProjectWorkItemsRoute({ projectKey }: { projectKey: string }) {
     undefined,
   );
   const readySidePaneKeyRef = useRef<string | undefined>(undefined);
-  // The side pane stays mounted once opened (its close animation and focus return need it).
-  // A state latch, not a ref written during render: the React Compiler skips a component that
-  // does that, and every render of this route then re-rendered all visible list rows (G11
-  // list-to-detail paint).
-  const [sidePaneOpened, setSidePaneOpened] = useState(Boolean(item));
-  const [sidePaneWarmed, setSidePaneWarmed] = useState(false);
-  useEffect(() => {
-    if (item) setSidePaneOpened(true);
-  }, [item]);
-  const mountSidePane = sidePaneOpened || sidePaneWarmed || Boolean(item);
   const rememberWorkItemOpener = useCallback((target: EventTarget | null) => {
     const opener = getWorkItemOpener(target);
     if (!opener || isWorkItemDragActive(target, opener)) {
@@ -378,13 +521,9 @@ function ProjectWorkItemsRoute({ projectKey }: { projectKey: string }) {
       },
     })
       .then(preloadSidePane, () => undefined)
-      // Once the list has settled (rows painted, main thread idle) pre-mount the closed sheet
-      // frame so opening an item does not pay first-mount cost, then load the body and detail
+      // Once the list has settled (rows painted, main thread idle) load the body and detail
       // chunks, unless the user is on Save-Data or a slow link or has left.
-      .then((loaded) => {
-        if (!abort.signal.aborted && loaded) setSidePaneWarmed(true);
-        return warmWorkItemSidePane(abort.signal);
-      });
+      .then(() => warmWorkItemSidePane(abort.signal));
     return () => abort.abort();
   }, []);
   const focusRestoreGenerationRef = useRef(0);
@@ -652,47 +791,6 @@ function ProjectWorkItemsRoute({ projectKey }: { projectKey: string }) {
     name: "layout",
     parse: parseProjectLayout,
   });
-  const restoredLayoutProjectIdRef = useRef<string | undefined>(undefined);
-  useEffect(() => {
-    void status;
-    const current = router.state;
-    if (
-      current.status !== "idle" ||
-      !current.matches.some(
-        (match) =>
-          match.routeId === Route.id && match.params.projectKey === projectKey,
-      ) ||
-      !project?.id ||
-      !layoutPreference.settled ||
-      restoredLayoutProjectIdRef.current === project.id
-    )
-      return;
-    restoredLayoutProjectIdRef.current = project.id;
-    if (!("layout" in current.location.search)) {
-      const remembered =
-        layoutPreference.value ?? readProjectLayoutPreference(project.id);
-      if (layoutPreference.value)
-        writeProjectLayoutPreference(project.id, layoutPreference.value);
-      if (remembered && remembered !== layout) {
-        navigate({
-          search: (prev: WorkItemListSearch) => ({
-            ...prev,
-            layout: remembered,
-          }),
-          replace: true,
-        });
-      }
-    }
-  }, [
-    project?.id,
-    projectKey,
-    layout,
-    navigate,
-    layoutPreference.settled,
-    layoutPreference.value,
-    router,
-    status,
-  ]);
 
   const handleRealtimeAvailabilityChange = useCallback(
     (projectId: string, status: WorkItemRealtimeStatus) => {
@@ -978,13 +1076,6 @@ function ProjectWorkItemsRoute({ projectKey }: { projectKey: string }) {
     setSelectionMode(false);
     setSelectedKeys([]);
   }, []);
-  useBulkSelectionKeyboardShortcuts(
-    canBulkAct && !item && !isCreateOpenForProject,
-    {
-      selectAll: selectLoadedKeys,
-      clearSelection: clearBulkSelection,
-    },
-  );
   const [hasEnteredSelectionMode, setHasEnteredSelectionMode] = useState(false);
   const toggleSelectionMode = useCallback(() => {
     setHasEnteredSelectionMode(true);
@@ -1081,12 +1172,9 @@ function ProjectWorkItemsRoute({ projectKey }: { projectKey: string }) {
                               ]
                         }
                         sort={{
-                          field:
-                            (layout === "board" ? boardSort : sort) === "key"
-                              ? "number"
-                              : layout === "board"
-                                ? boardSort
-                                : sort,
+                          field: toControlSortField(
+                            layout === "board" ? boardSort : sort,
+                          ),
                           direction: layout === "board" ? boardDir : dir,
                         }}
                         onSortChange={(next) => {
@@ -1305,7 +1393,7 @@ function ProjectWorkItemsRoute({ projectKey }: { projectKey: string }) {
         ) : (
           <Suspense fallback={<WorkItemListLoading visible />}>
             <WorkItemsPanel
-              layout={layout === "list" ? "list" : "table"}
+              layout="table"
               project={project}
               workItemsResult={undefined}
               isLoading={isLoading}
@@ -1322,18 +1410,24 @@ function ProjectWorkItemsRoute({ projectKey }: { projectKey: string }) {
             />
           </Suspense>
         )}
-        {mountSidePane ? (
-          <Suspense fallback={null}>
-            <WorkItemSidePane
-              itemKey={item}
-              onClose={handleCloseSidePane}
-              onReady={handleSidePaneReady}
-              listRow={
-                item ? visibleItems?.find((row) => row.key === item) : undefined
-              }
-            />
-          </Suspense>
-        ) : null}
+        <WorkItemSidePaneHost
+          visibleItems={visibleItems}
+          onClose={handleCloseSidePane}
+          onReady={handleSidePaneReady}
+        />
+        <ProjectLayoutPreferenceRestorer
+          projectId={project?.id}
+          projectKey={projectKey}
+          layout={layout}
+          settled={layoutPreference.settled}
+          preferredLayout={layoutPreference.value}
+          navigate={navigate}
+        />
+        <WorkBulkSelectionShortcuts
+          enabled={canBulkAct && !isCreateOpenForProject}
+          selectAll={selectLoadedKeys}
+          clearSelection={clearBulkSelection}
+        />
         {project && isCreateOpenForProject && CreateDialogShell ? (
           <CreateDialogShell
             projectId={project.id}

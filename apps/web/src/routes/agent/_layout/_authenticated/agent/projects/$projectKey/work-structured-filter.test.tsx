@@ -161,9 +161,9 @@ beforeEach(() => {
     meta: { total: 0, manyFieldsWarning: false },
   });
   vi.spyOn(Route, "useParams").mockReturnValue({ projectKey: "WLP" } as never);
-  vi.spyOn(Route, "useSearch").mockImplementation(
-    (() => state.search) as never,
-  );
+  vi.spyOn(Route, "useSearch").mockImplementation(((opts?: {
+    select?: (search: typeof state.search) => unknown;
+  }) => (opts?.select ? opts.select(state.search) : state.search)) as never);
   vi.spyOn(Route, "useNavigate").mockReturnValue(state.navigate as never);
 });
 

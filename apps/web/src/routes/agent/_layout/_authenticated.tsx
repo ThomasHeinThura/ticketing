@@ -17,6 +17,7 @@ import {
   peekAgentSession,
   rememberFactorsPassed,
   resolveAgentSession,
+  resolveCachedAgentSession,
   type SessionData,
   storeAnsweredSignedOut,
 } from "@/lib/agent-session";
@@ -151,107 +152,126 @@ function AuthenticatedShell() {
   );
 }
 
+async function resolveAuthenticatedBeforeLoad({
+  location,
+  context,
+}: {
+  location: { pathname: string; href: string };
+  context: { queryClient: QueryClient };
+}): Promise<{ session: SessionData; sessionError: boolean }> {
+  const { queryClient } = context;
+  const checkFactors =
+    location.pathname !== "/dashboard/settings/account/security";
+  let factorsRequest: Promise<FactorRead> | null = null;
+  // D9: a session identity that already passed the factor check is not asked again on each
+  // navigation. A new session (sign-in, rotation, another user) is asked once more, and a
+  // "required but not enrolled" answer is never remembered. The API still refuses every
+  // request from a session that must enrol (`mfa_enrollment_required`); that refusal drops
+  // the kept answer and re-runs this check (`recoverFactorEnrollment`).
+  const factorsNeeded =
+    checkFactors && !factorsPassed(queryClient, peekAgentSession(queryClient));
+  // Start the independent enforcement read alongside session refresh. Its
+  // result is consumed only after session resolution, so redirect
+  // precedence remains unchanged for logged-out users. UX-8: when the
+  // session store has already answered "signed out", the read would only
+  // earn a 401 (logged by the browser) before the sign-in redirect, so it
+  // waits for the session below instead.
+  if (factorsNeeded && !storeAnsweredSignedOut()) {
+    factorsRequest = sharedFactorRead(queryClient, "first");
+  }
+
+  let session: SessionData = null;
+  let sessionError = false;
+  const lookup = await resolveAgentSession(queryClient);
+  if (lookup.kind === "resolved") {
+    session = lookup.session;
+  } else if (lookup.kind === "threw") {
+    // getSession() kept rejecting (e.g. network error) — treat the session
+    // as unknown and let child routes decide whether mutations are safe.
+    sessionError = true;
+  } else {
+    // Rate limited / transient server failure after bounded retries. This
+    // is not a sign-out: keep the user on the page with a retryable state.
+    throw new SessionUnavailableError();
+  }
+  if (!session && !sessionError) {
+    // `location.search` is the router's *parsed* search object (built with
+    // `Object.create(null)` — see @tanstack/router-core's qss decode), not
+    // a string. When the query string is empty that object has no
+    // properties and no prototype, so it has no `toString`/`valueOf`/
+    // `Symbol.toPrimitive`, and `pathname + search + hash` throws
+    // "Cannot convert object to primitive value" instead of producing a
+    // path. That throw escaped this beforeLoad uncaught, leaving a
+    // logged-out user on a blank page instead of the sign-in redirect
+    // (#97). `location.href` is the router's own pathname+search+hash
+    // string (see router-core's `buildLocation`), so use that directly
+    // rather than re-deriving it from parts that aren't all strings.
+    // God Mode has its own sign-in page (password and MFA only, no SSO); every other agent
+    // page uses the normal one. Same session, same enforcement below (L-03 option A).
+    throw redirect({
+      to: isGodModePath(location.pathname)
+        ? "/god-mode/sign-in"
+        : "/auth/sign-in",
+      search: {
+        redirect: location.href,
+      },
+    });
+  }
+  // Signed in: read the session's CSRF token alongside the screen's first reads, so the first
+  // unsafe request (My work's search, a first edit) does not wait one more round trip for it.
+  // Only the first call per page load reads (`@taskdesk/libs`).
+  if (session) primeCsrfToken();
+  // Signed in after all (for example a sign-in the store has not picked up yet): enrolment is
+  // still enforced, with the read sent now.
+  if (session && factorsNeeded) {
+    factorsRequest ??= sharedFactorRead(queryClient, "first");
+    let enrollmentRequired = false;
+    try {
+      let answer = await factorsRequest;
+      // A session refresh may rotate the cookie after the parallel factor
+      // request was sent. Retry once with the now-current cookie before
+      // deciding whether enrollment is required.
+      if (answer?.status === 401) {
+        answer = await sharedFactorRead(queryClient, "retry");
+      }
+      const factor = answer?.factor;
+      if (factor) {
+        if (factor.required && !factor.enabled) {
+          enrollmentRequired = true;
+        } else {
+          rememberFactorsPassed(queryClient, session);
+        }
+      }
+    } catch {
+      // The API is the enforcement authority; a transient status lookup
+      // must not prevent rendering the recovery/enrollment entry point.
+    }
+    if (enrollmentRequired) {
+      throw redirect({
+        to: "/dashboard/settings/account/security",
+        search: { enrollmentRequired: true },
+      });
+    }
+  }
+  return { session, sessionError };
+}
+
 // protects all child routes, must be logged in
 export const Route = createFileRoute("/_layout/_authenticated")({
   pendingMinMs: 0,
   component: AuthenticatedShell,
   errorComponent: SessionRouteError,
-  beforeLoad: async ({ location, context }) => {
+  // Synchronous when both the unexpired session and its passed-factor answer are already
+  // cached, so search/route clicks commit without an extra async Promise turn (G11).
+  beforeLoad: ({ location, context }) => {
     const { queryClient } = context;
     const checkFactors =
       location.pathname !== "/dashboard/settings/account/security";
-    let factorsRequest: Promise<FactorRead> | null = null;
-    // D9: a session identity that already passed the factor check is not asked again on each
-    // navigation. A new session (sign-in, rotation, another user) is asked once more, and a
-    // "required but not enrolled" answer is never remembered. The API still refuses every
-    // request from a session that must enrol (`mfa_enrollment_required`); that refusal drops
-    // the kept answer and re-runs this check (`recoverFactorEnrollment`).
-    const factorsNeeded =
-      checkFactors &&
-      !factorsPassed(queryClient, peekAgentSession(queryClient));
-    // Start the independent enforcement read alongside session refresh. Its
-    // result is consumed only after session resolution, so redirect
-    // precedence remains unchanged for logged-out users. UX-8: when the
-    // session store has already answered "signed out", the read would only
-    // earn a 401 (logged by the browser) before the sign-in redirect, so it
-    // waits for the session below instead.
-    if (factorsNeeded && !storeAnsweredSignedOut()) {
-      factorsRequest = sharedFactorRead(queryClient, "first");
+    const cached = resolveCachedAgentSession(queryClient);
+    if (cached && (!checkFactors || factorsPassed(queryClient, cached))) {
+      primeCsrfToken();
+      return { session: cached as SessionData, sessionError: false };
     }
-
-    let session: SessionData = null;
-    let sessionError = false;
-    const lookup = await resolveAgentSession(queryClient);
-    if (lookup.kind === "resolved") {
-      session = lookup.session;
-    } else if (lookup.kind === "threw") {
-      // getSession() kept rejecting (e.g. network error) — treat the session
-      // as unknown and let child routes decide whether mutations are safe.
-      sessionError = true;
-    } else {
-      // Rate limited / transient server failure after bounded retries. This
-      // is not a sign-out: keep the user on the page with a retryable state.
-      throw new SessionUnavailableError();
-    }
-    if (!session && !sessionError) {
-      // `location.search` is the router's *parsed* search object (built with
-      // `Object.create(null)` — see @tanstack/router-core's qss decode), not
-      // a string. When the query string is empty that object has no
-      // properties and no prototype, so it has no `toString`/`valueOf`/
-      // `Symbol.toPrimitive`, and `pathname + search + hash` throws
-      // "Cannot convert object to primitive value" instead of producing a
-      // path. That throw escaped this beforeLoad uncaught, leaving a
-      // logged-out user on a blank page instead of the sign-in redirect
-      // (#97). `location.href` is the router's own pathname+search+hash
-      // string (see router-core's `buildLocation`), so use that directly
-      // rather than re-deriving it from parts that aren't all strings.
-      // God Mode has its own sign-in page (password and MFA only, no SSO); every other agent
-      // page uses the normal one. Same session, same enforcement below (L-03 option A).
-      throw redirect({
-        to: isGodModePath(location.pathname)
-          ? "/god-mode/sign-in"
-          : "/auth/sign-in",
-        search: {
-          redirect: location.href,
-        },
-      });
-    }
-    // Signed in: read the session's CSRF token alongside the screen's first reads, so the first
-    // unsafe request (My work's search, a first edit) does not wait one more round trip for it.
-    // Only the first call per page load reads (`@taskdesk/libs`).
-    if (session) primeCsrfToken();
-    // Signed in after all (for example a sign-in the store has not picked up yet): enrolment is
-    // still enforced, with the read sent now.
-    if (session && factorsNeeded) {
-      factorsRequest ??= sharedFactorRead(queryClient, "first");
-      let enrollmentRequired = false;
-      try {
-        let answer = await factorsRequest;
-        // A session refresh may rotate the cookie after the parallel factor
-        // request was sent. Retry once with the now-current cookie before
-        // deciding whether enrollment is required.
-        if (answer?.status === 401) {
-          answer = await sharedFactorRead(queryClient, "retry");
-        }
-        const factor = answer?.factor;
-        if (factor) {
-          if (factor.required && !factor.enabled) {
-            enrollmentRequired = true;
-          } else {
-            rememberFactorsPassed(queryClient, session);
-          }
-        }
-      } catch {
-        // The API is the enforcement authority; a transient status lookup
-        // must not prevent rendering the recovery/enrollment entry point.
-      }
-      if (enrollmentRequired) {
-        throw redirect({
-          to: "/dashboard/settings/account/security",
-          search: { enrollmentRequired: true },
-        });
-      }
-    }
-    return { session, sessionError };
+    return resolveAuthenticatedBeforeLoad({ location, context });
   },
 });

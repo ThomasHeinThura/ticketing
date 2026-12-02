@@ -125,7 +125,9 @@ function stubRoute(
   search: Record<string, unknown>,
 ) {
   vi.spyOn(route, "useParams").mockReturnValue({ projectKey } as never);
-  vi.spyOn(route, "useSearch").mockReturnValue(search as never);
+  vi.spyOn(route, "useSearch").mockImplementation(((opts?: {
+    select?: (value: Record<string, unknown>) => unknown;
+  }) => (opts?.select ? opts.select(search) : search)) as never);
   vi.spyOn(route, "useNavigate").mockReturnValue(vi.fn() as never);
 }
 

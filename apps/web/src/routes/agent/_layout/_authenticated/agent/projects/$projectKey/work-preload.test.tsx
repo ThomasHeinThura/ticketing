@@ -1,5 +1,5 @@
 import { QueryClient } from "@tanstack/react-query";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   workItemsPanelLoaded: vi.fn(),
@@ -25,7 +25,21 @@ vi.mock("@/components/work-item/work-items-panel", () => {
 
 import { Route } from "./work";
 
+function deferred<T = void>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((onResolve, onReject) => {
+    resolve = onResolve;
+    reject = onReject;
+  });
+  return { promise, resolve, reject };
+}
+
 describe("work list route preload", () => {
+  afterEach(() => {
+    vi.doUnmock("@/components/work-item/work-items-panel");
+  });
+
   it("starts loading the list panel during route beforeLoad", async () => {
     mocks.workItemsPanelLoaded.mockClear();
 
@@ -80,5 +94,77 @@ describe("work list route preload", () => {
       } as never);
       expect(context).toEqual({ workListFirstPaint: undefined });
     }
+  });
+
+  it("waits for the list panel module on grouped-list entry without blocking stay or table", async () => {
+    vi.resetModules();
+    const panelImport = deferred<{ default: () => null }>();
+    const reads = deferred();
+    mocks.prefetchWorkListData.mockReturnValue(reads.promise);
+    vi.doMock(
+      "@/components/work-item/work-items-panel",
+      () => panelImport.promise,
+    );
+
+    const { Route: FreshRoute } = await import("./work");
+
+    const stayContext = FreshRoute.options.beforeLoad?.({
+      context: { queryClient: new QueryClient(), session: null },
+      params: { projectKey: "WLP" },
+      search: { layout: "list", sort: "key", dir: "asc" },
+      cause: "stay",
+    } as never) as unknown as { workListFirstPaint: Promise<void> | undefined };
+    expect(stayContext.workListFirstPaint).toBeUndefined();
+
+    const tableContext = FreshRoute.options.beforeLoad?.({
+      context: { queryClient: new QueryClient(), session: null },
+      params: { projectKey: "WLP" },
+      search: { layout: "table", sort: "key", dir: "asc" },
+      cause: "enter",
+    } as never) as unknown as { workListFirstPaint: Promise<void> | undefined };
+    expect(tableContext.workListFirstPaint).toBeUndefined();
+
+    const listContext = FreshRoute.options.beforeLoad?.({
+      context: { queryClient: new QueryClient(), session: null },
+      params: { projectKey: "WLP" },
+      search: { layout: "list", sort: "key", dir: "asc" },
+      cause: "enter",
+    } as never) as unknown as { workListFirstPaint: Promise<void> | undefined };
+
+    expect(listContext.workListFirstPaint).toBeInstanceOf(Promise);
+    let settled = false;
+    void listContext.workListFirstPaint?.then(() => {
+      settled = true;
+    });
+    reads.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(settled).toBe(false);
+
+    panelImport.resolve({ default: () => null });
+    await expect(listContext.workListFirstPaint).resolves.toBeUndefined();
+    expect(settled).toBe(true);
+  });
+
+  it("settles workListFirstPaint to undefined even if the panel module import rejects", async () => {
+    vi.resetModules();
+    const panelImport = deferred<{ default: () => null }>();
+    const reads = Promise.resolve();
+    mocks.prefetchWorkListData.mockReturnValue(reads);
+    vi.doMock(
+      "@/components/work-item/work-items-panel",
+      () => panelImport.promise,
+    );
+
+    const { Route: FreshRoute } = await import("./work");
+    const listContext = FreshRoute.options.beforeLoad?.({
+      context: { queryClient: new QueryClient(), session: null },
+      params: { projectKey: "WLP" },
+      search: { layout: "list", sort: "key", dir: "asc" },
+      cause: "enter",
+    } as never) as unknown as { workListFirstPaint: Promise<void> | undefined };
+
+    expect(listContext.workListFirstPaint).toBeInstanceOf(Promise);
+    panelImport.reject(new Error("chunk failed"));
+    await expect(listContext.workListFirstPaint).resolves.toBeUndefined();
   });
 });

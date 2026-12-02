@@ -617,4 +617,28 @@ describe("useGetWorkItems: stable select (G11 side pane)", () => {
     expect(result.current.data).toBe(settled);
     expect(reads).toBe(readsWhenSettled);
   });
+
+  it("keeps restartFromFirstPage and refreshChangedList referentially stable across re-renders", async () => {
+    mocks.getWorkItems.mockResolvedValue(makeResult(["a", "b"]));
+    const { result, rerender } = renderHook(
+      ({ tick }: { tick: number }) => {
+        void tick;
+        return useGetWorkItems({
+          projectId: "project-1",
+          sort: "key",
+          dir: "asc",
+        });
+      },
+      { wrapper: createWrapper(), initialProps: { tick: 0 } },
+    );
+    await waitFor(() => expect(result.current.data?.items).toHaveLength(2));
+    const initialRestart = result.current.restartFromFirstPage;
+    const initialRefresh = result.current.refreshChangedList;
+
+    rerender({ tick: 1 });
+    rerender({ tick: 2 });
+
+    expect(result.current.restartFromFirstPage).toBe(initialRestart);
+    expect(result.current.refreshChangedList).toBe(initialRefresh);
+  });
 });
