@@ -419,4 +419,37 @@ describe("PortalRequestDetails", () => {
     await screen.findByRole("heading", { name: "Confirm the new VPN profile" });
     await expectNoA11yViolations(container);
   });
+
+  it("keeps one exposed h1 while loading", async () => {
+    getPortalRequest.mockReturnValue(new Promise(() => {}));
+    const { container } = render(
+      <PortalRequestDetails portalUserId="u1" requestRef="SUP-12" />,
+      { wrapper },
+    );
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      "SUP-12",
+    );
+    await expectNoA11yViolations(container);
+  });
+
+  it("keeps one exposed h1 on non-404 load errors after query retries exhaust", async () => {
+    // Component useQuery sets retry: count < 2; retryDelay: 0 skips backoff waits in tests.
+    getPortalRequest.mockRejectedValue(new HttpError(500, "Server error"));
+    const errorClient = new QueryClient({
+      defaultOptions: { queries: { retryDelay: 0 } },
+    });
+    const { container } = render(
+      <QueryClientProvider client={errorClient}>
+        <PortalRequestDetails portalUserId="u1" requestRef="SUP-12" />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText("requestPage.loadFailed")).toBeVisible();
+    expect(getPortalRequest).toHaveBeenCalledTimes(3);
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      "SUP-12",
+    );
+    await expectNoA11yViolations(container);
+  });
 });

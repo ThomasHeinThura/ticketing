@@ -142,7 +142,10 @@ function InvitationsPage() {
   return (
     <>
       <PageTitle title={t("invitations:pageTitle")} />
-      <div className="flex w-full min-h-screen items-center justify-center p-6 bg-background">
+      <main
+        id="main-content"
+        className="flex w-full min-h-screen items-center justify-center p-6 bg-background"
+      >
         <div className="w-full max-w-2xl space-y-8">
           <div className="space-y-3 text-center">
             <h1 className="text-3xl font-semibold">
@@ -172,9 +175,9 @@ function InvitationsPage() {
               <div className="flex h-16 w-16 items-center justify-center rounded-full bg-muted/50 mb-4">
                 <Mail className="h-8 w-8 text-muted-foreground" />
               </div>
-              <h3 className="text-base font-semibold mb-2">
+              <h2 className="text-base font-semibold mb-2">
                 {t("invitations:noPendingTitle")}
-              </h3>
+              </h2>
               <p className="text-sm text-muted-foreground max-w-md mb-6">
                 {t("invitations:noPendingDescription")}
               </p>
@@ -197,7 +200,11 @@ function InvitationsPage() {
                       <TableHead className="font-semibold">
                         {t("invitations:table.expires")}
                       </TableHead>
-                      <TableHead className="w-[100px]" />
+                      <TableHead className="w-[100px]">
+                        <span className="sr-only">
+                          {t("team:membersTable.columns.actions")}
+                        </span>
+                      </TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -243,6 +250,9 @@ function InvitationsPage() {
                               <Button
                                 variant="ghost"
                                 size="sm"
+                                aria-label={t("invitations:actions.acceptFor", {
+                                  workspace: invitation.workspaceName,
+                                })}
                                 onClick={() =>
                                   handleAcceptInvitation(
                                     invitation.id,
@@ -253,14 +263,23 @@ function InvitationsPage() {
                                 className="h-7 w-7 p-0"
                               >
                                 {isAccepting ? (
-                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                  <Loader2
+                                    className="h-3 w-3 animate-spin"
+                                    aria-hidden="true"
+                                  />
                                 ) : (
-                                  <CheckCircle className="h-3 w-3" />
+                                  <CheckCircle
+                                    className="h-3 w-3"
+                                    aria-hidden="true"
+                                  />
                                 )}
                               </Button>
                               <Button
                                 variant="ghost"
                                 size="sm"
+                                aria-label={t("invitations:actions.rejectFor", {
+                                  workspace: invitation.workspaceName,
+                                })}
                                 onClick={() =>
                                   handleRejectInvitation(invitation.id)
                                 }
@@ -268,9 +287,12 @@ function InvitationsPage() {
                                 className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive"
                               >
                                 {isRejecting ? (
-                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                  <Loader2
+                                    className="h-3 w-3 animate-spin"
+                                    aria-hidden="true"
+                                  />
                                 ) : (
-                                  <X className="h-3 w-3" />
+                                  <X className="h-3 w-3" aria-hidden="true" />
                                 )}
                               </Button>
                             </div>
@@ -293,7 +315,7 @@ function InvitationsPage() {
             </div>
           )}
         </div>
-      </div>
+      </main>
     </>
   );
 }

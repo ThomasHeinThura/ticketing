@@ -533,6 +533,7 @@ export function AvailableHoursSetting() {
             </Label>
             <DateField
               id="available-hours-from"
+              label={t("timeTracking:rates.effectiveFrom")}
               value={effectiveFrom || today}
               disabled={add.isPending}
               onChange={setEffectiveFrom}

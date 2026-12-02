@@ -97,7 +97,7 @@ describe("KB review date library picker", () => {
   it("saves a chosen date at once on the loaded version, without a Save button", async () => {
     const view = renderEditor();
     expect(view.container.querySelector('input[type="date"]')).toBeNull();
-    const trigger = screen.getByRole("button", { name: "Review due" });
+    const trigger = screen.getByRole("button", { name: /^Review due: / });
     fireEvent.click(trigger);
     const entry = screen.getByRole("textbox", {
       name: "Review due (YYYY-MM-DD)",
@@ -116,7 +116,7 @@ describe("KB review date library picker", () => {
 
   it("does not dirty or save an invalid typed date or an Escape dismissal", async () => {
     renderEditor();
-    const trigger = screen.getByRole("button", { name: "Review due" });
+    const trigger = screen.getByRole("button", { name: /^Review due: / });
     fireEvent.click(trigger);
     const entry = screen.getByRole("textbox", {
       name: "Review due (YYYY-MM-DD)",
@@ -138,7 +138,7 @@ describe("KB review date library picker", () => {
   it("keeps the picker out of a read-only article", () => {
     mocks.canWrite = false;
     renderEditor();
-    expect(screen.queryByRole("button", { name: "Review due" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Review due/ })).toBeNull();
     expect(mocks.update).not.toHaveBeenCalled();
   });
 });

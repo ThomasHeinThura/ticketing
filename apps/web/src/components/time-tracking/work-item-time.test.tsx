@@ -163,6 +163,13 @@ describe("WorkItemTime", () => {
     const duration = await screen.findByLabelText(
       "timeTracking:fields.duration",
     );
+    const dateButton = screen.getByRole("button", {
+      name: /^timeTracking:fields\.date: /,
+    });
+    expect(dateButton).toHaveAttribute(
+      "aria-label",
+      `timeTracking:fields.date: ${dateButton.textContent?.trim()}`,
+    );
     fireEvent.change(duration, { target: { value: "45m" } });
     fireEvent.click(
       screen.getByRole("button", { name: "timeTracking:section.add" }),

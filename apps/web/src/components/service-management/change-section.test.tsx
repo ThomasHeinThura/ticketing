@@ -261,7 +261,9 @@ describe("WorkItemChangeSection", () => {
     view.detail.windowEnd = "2031-01-02T04:30:00.000Z";
     setup(view);
     expect(document.querySelector('input[type="datetime-local"]')).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "change.windowEnd" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /^change\.windowEnd: / }),
+    );
     const hour = screen.getByRole("combobox", { name: "Hour" });
     hour.focus();
     fireEvent.click(hour);
@@ -287,7 +289,11 @@ describe("WorkItemChangeSection", () => {
     view.detail.windowEnd = "2031-01-02T04:30:00.000Z";
     setup(view);
     for (const name of ["change.windowStart", "change.windowEnd"]) {
-      fireEvent.click(screen.getByRole("button", { name }));
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: new RegExp(`^${name.replace(".", "\\.")}: `),
+        }),
+      );
       fireEvent.click(screen.getByRole("button", { name: "Clear" }));
       await waitFor(() => expect(screen.queryByRole("grid")).toBeNull());
       if (name === "change.windowStart")
@@ -326,10 +332,10 @@ describe("WorkItemChangeSection", () => {
         .disabled,
     ).toBe(true);
     expect(
-      screen.getByRole("button", { name: "change.windowStart" }),
+      screen.getByRole("button", { name: /^change\.windowStart: / }),
     ).toBeDisabled();
     expect(
-      screen.getByRole("button", { name: "change.windowEnd" }),
+      screen.getByRole("button", { name: /^change\.windowEnd: / }),
     ).toBeDisabled();
   });
 });

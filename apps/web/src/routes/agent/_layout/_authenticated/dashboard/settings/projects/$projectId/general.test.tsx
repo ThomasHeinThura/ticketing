@@ -248,6 +248,10 @@ describe("project General settings load the project itself", () => {
     mocks.projectLoading = true;
     renderPage();
     expect(screen.getByTestId("project-general-loading")).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      "settings:projectGeneral.title",
+    );
     expect(
       screen.queryByPlaceholderText(NAME_PLACEHOLDER),
     ).not.toBeInTheDocument();
@@ -255,11 +259,25 @@ describe("project General settings load the project itself", () => {
     expect(screen.queryByTestId("export")).not.toBeInTheDocument();
   });
 
+  it("keeps one exposed h1 on workspace and project load errors", () => {
+    mocks.workspaceError = new HttpError(500, "Workspace failed");
+    const workspaceErrorView = renderPage();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    workspaceErrorView.unmount();
+
+    mocks.workspaceError = null;
+    mocks.project = undefined;
+    mocks.projectError = new HttpError(500, "Project failed");
+    renderPage();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+  });
+
   it("renders ProjectNotFound instead of an editable empty form when the project is missing or 404, without saving on unmount", () => {
     mocks.project = undefined;
     mocks.projectError = new HttpError(404, "Not found");
     const { unmount } = renderPage();
     expect(screen.getByTestId("project-not-found")).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(
       screen.queryByPlaceholderText(NAME_PLACEHOLDER),
     ).not.toBeInTheDocument();

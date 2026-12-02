@@ -102,10 +102,10 @@ describe("release detail calendar", () => {
   it("keeps date-only and versioned update semantics when clearing the optional date", async () => {
     setup();
     expect(document.querySelector('input[type="date"]')).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Planned date" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Planned date: / }));
     fireEvent.click(screen.getByRole("button", { name: "Clear" }));
     expect(
-      screen.getByRole("button", { name: "Planned date" }),
+      screen.getByRole("button", { name: "Planned date: Not set" }),
     ).toHaveTextContent("Not set");
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() =>
@@ -123,7 +123,7 @@ describe("release detail calendar", () => {
   it("shows release values without editing controls when management is denied", () => {
     mocks.canManage = false;
     setup();
-    expect(screen.queryByRole("button", { name: "Planned date" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Planned date/ })).toBeNull();
     expect(mocks.update).not.toHaveBeenCalled();
   });
 });

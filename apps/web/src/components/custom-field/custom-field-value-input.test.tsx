@@ -166,7 +166,12 @@ describe("CustomFieldValueInput date popup", () => {
         />
       </>,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Review date" }));
+    const trigger = screen.getByRole("button", { name: /^Review date: / });
+    expect(trigger).toHaveAttribute(
+      "aria-label",
+      `Review date: ${trigger.textContent?.trim()}`,
+    );
+    fireEvent.click(trigger);
     expect(
       screen.getByRole("dialog", { name: "Review date" }),
     ).toBeInTheDocument();

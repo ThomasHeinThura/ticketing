@@ -3275,6 +3275,10 @@
 			"acceptSuccess": "초대가 수락되었습니다! 팀에 오신 것을 환영합니다.",
 			"rejectError": "초대 거절에 실패했습니다",
 			"rejectSuccess": "초대를 거절했습니다"
+		},
+		"actions": {
+			"acceptFor": "Accept invitation to {{workspace}}",
+			"rejectFor": "Decline invitation to {{workspace}}"
 		}
 	},
 	"workspace": {
@@ -4125,7 +4129,9 @@
 				"requester": "요청자"
 			},
 			"noValue": "None",
-			"unassigned": "Unassigned"
+			"unassigned": "Unassigned",
+			"fieldColumn": "Field",
+			"valueColumn": "Value"
 		},
 		"move": {
 			"action": "Move to {{term_project_one}}...",

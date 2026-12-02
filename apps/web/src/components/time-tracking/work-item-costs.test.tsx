@@ -193,6 +193,13 @@ describe("WorkItemCosts", () => {
     mocks.createProjectCost.mockResolvedValue(entry());
     renderCosts();
     const units = await screen.findByLabelText("timeTracking:costs.units");
+    const dateButton = screen.getByRole("button", {
+      name: /^timeTracking:fields\.date: /,
+    });
+    expect(dateButton).toHaveAttribute(
+      "aria-label",
+      `timeTracking:fields.date: ${dateButton.textContent?.trim()}`,
+    );
     fireEvent.change(units, { target: { value: "4" } });
     fireEvent.change(screen.getByLabelText("timeTracking:costs.note"), {
       target: { value: " Extra seats " },

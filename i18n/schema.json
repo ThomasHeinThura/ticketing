@@ -13511,6 +13511,19 @@
 					},
 					"required": ["workspace", "invitedBy", "expires"]
 				},
+				"actions": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"acceptFor": {
+							"type": "string"
+						},
+						"rejectFor": {
+							"type": "string"
+						}
+					},
+					"required": ["acceptFor", "rejectFor"]
+				},
 				"toast": {
 					"type": "object",
 					"additionalProperties": false,
@@ -13546,6 +13559,7 @@
 				"continueToSetup",
 				"skipForNow",
 				"table",
+				"actions",
 				"toast"
 			]
 		},
@@ -16778,6 +16792,12 @@
 						"stateThen": {
 							"type": "string"
 						},
+						"fieldColumn": {
+							"type": "string"
+						},
+						"valueColumn": {
+							"type": "string"
+						},
 						"stateAt": {
 							"type": "string"
 						},
@@ -16984,6 +17004,8 @@
 						"when",
 						"action",
 						"stateThen",
+						"fieldColumn",
+						"valueColumn",
 						"stateAt",
 						"reconstructError",
 						"noFields",

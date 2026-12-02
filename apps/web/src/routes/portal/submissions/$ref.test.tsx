@@ -154,11 +154,19 @@ describe("portal submission route", () => {
         submission: { ...submission.submission, state: "clarifying" },
       });
     renderSubmission();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      "SUB-7",
+    );
 
     const retry = await screen.findByRole(
       "button",
       { name: "Retry" },
       { timeout: 6000 },
+    );
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      "SUB-7",
     );
     expect(screen.getByRole("alert")).toHaveTextContent(
       "This request could not be loaded or updated.",

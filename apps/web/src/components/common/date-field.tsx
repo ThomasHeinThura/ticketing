@@ -17,6 +17,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
+import { labeledTriggerName } from "@/lib/labeled-control";
 
 const calendarDate = z.iso.date();
 
@@ -86,6 +87,10 @@ export function DateField({
     if (disabled) setOpen(false);
   }, [disabled]);
   const selected = toDay(value);
+  const displayText = selected
+    ? dateFormatter.format(selected)
+    : (placeholder ?? value);
+  const triggerLabel = labeledTriggerName(label, displayText, locale);
   const before = min ? toDay(min) : undefined;
   const after = max ? toDay(max) : undefined;
   const [entry, setEntry] = useState(value);
@@ -119,14 +124,14 @@ export function DateField({
           id={id}
           type="button"
           variant="outline"
-          aria-label={label}
+          aria-label={triggerLabel}
           aria-invalid={ariaInvalid}
           aria-describedby={ariaDescribedBy}
           disabled={disabled}
           className="w-full justify-start gap-2 font-normal tabular-nums"
         >
           <CalendarDays aria-hidden="true" />
-          {selected ? dateFormatter.format(selected) : (placeholder ?? value)}
+          {displayText}
         </Button>
       </PopoverTrigger>
       <PopoverContent className="p-0" align="start" aria-label={label}>

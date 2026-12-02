@@ -90,7 +90,9 @@ describe("release planned-date control", () => {
     fireEvent.change(screen.getByLabelText("Name"), {
       target: { value: "October release" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Planned date" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Planned date: Not set" }),
+    );
     fireEvent.click(screen.getByRole("button", { name: /October 31/ }));
     expect(mocks.create).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Create release" }));
@@ -110,12 +112,14 @@ describe("release planned-date control", () => {
     fireEvent.change(screen.getByLabelText("Name"), {
       target: { value: "Undated release" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Planned date" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Planned date: Not set" }),
+    );
     fireEvent.click(screen.getByRole("button", { name: /October 31/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Planned date" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Planned date: / }));
     fireEvent.click(screen.getByRole("button", { name: "Clear" }));
     expect(
-      screen.getByRole("button", { name: "Planned date" }),
+      screen.getByRole("button", { name: "Planned date: Not set" }),
     ).toHaveTextContent("Not set");
     fireEvent.click(screen.getByRole("button", { name: "Create release" }));
     await waitFor(() =>

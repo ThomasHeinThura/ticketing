@@ -341,6 +341,7 @@ function CreateBudgetForm({
         </Label>
         <DateField
           id="budget-start"
+          label={t("timeTracking:budget.periodStart")}
           value={periodStart || "—"}
           disabled={create.isPending}
           onChange={setPeriodStart}
@@ -352,6 +353,7 @@ function CreateBudgetForm({
         </Label>
         <DateField
           id="budget-end"
+          label={t("timeTracking:budget.periodEnd")}
           value={periodEnd || "—"}
           min={periodStart || undefined}
           disabled={create.isPending}

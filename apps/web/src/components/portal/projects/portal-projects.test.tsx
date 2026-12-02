@@ -945,6 +945,31 @@ describe("PortalProjectDetails", () => {
     await screen.findByRole("heading", { level: 1, name: "Contoso rollout" });
     await expectNoA11yViolations(container);
   });
+
+  it("keeps one exposed h1 while loading", async () => {
+    getPortalProject.mockReturnValue(new Promise(() => {}));
+    const { container } = wrap(<Details projectKey="CON" />);
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("CON");
+    await expectNoA11yViolations(container);
+  });
+
+  it("keeps one exposed h1 on non-404 load errors after retries exhaust", async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, retryDelay: 0 } },
+    });
+    getPortalProject.mockRejectedValue(new HttpError(500, "Server error"));
+    const { container } = render(
+      <QueryClientProvider client={client}>
+        <Details projectKey="CON" />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText("projects.detail.loadFailed")).toBeVisible();
+    expect(getPortalProject).toHaveBeenCalledTimes(3);
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("CON");
+    await expectNoA11yViolations(container);
+  });
 });
 
 it.each([401, 403, 404])(

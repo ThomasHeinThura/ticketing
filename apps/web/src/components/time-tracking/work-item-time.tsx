@@ -233,6 +233,7 @@ export default function WorkItemTime({
             </Label>
             <DateField
               id="time-date"
+              label={t("timeTracking:fields.date")}
               value={date || today}
               max={today}
               min={earliest}

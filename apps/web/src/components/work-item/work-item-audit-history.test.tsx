@@ -54,7 +54,7 @@ function renderHistory() {
 
 async function openStateThen() {
   fireEvent.click(screen.getByText("Audit history"));
-  fireEvent.click(await screen.findByText("State then"));
+  fireEvent.click(await screen.findByRole("button", { name: "State then" }));
 }
 
 describe("WorkItemAuditHistory reconstruction", () => {
@@ -103,6 +103,12 @@ describe("WorkItemAuditHistory reconstruction", () => {
     expect(screen.getByText("high")).toBeTruthy();
     expect(screen.queryByText("None")).toBeNull();
     expect(screen.getByText("Unassigned")).toBeTruthy();
+    expect(
+      screen.getByRole("columnheader", { name: "Field" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("columnheader", { name: "Value" }),
+    ).toBeInTheDocument();
   });
 
   it("shows the approver and decision in approval history", async () => {
@@ -157,5 +163,8 @@ describe("WorkItemAuditHistory reconstruction", () => {
     renderHistory();
     fireEvent.click(screen.getByText("Audit history"));
     expect(await screen.findByText("Customer Casey · Approved")).toBeTruthy();
+    expect(
+      screen.getByRole("columnheader", { name: "State then" }),
+    ).toBeInTheDocument();
   });
 });

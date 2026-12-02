@@ -40,8 +40,13 @@ function renderDialog(cycle?: Cycle) {
   );
 }
 
+function getDateTrigger(label: string) {
+  const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return screen.getByRole("button", { name: new RegExp(`^${escaped}: `) });
+}
+
 async function chooseDate(label: string, date: string) {
-  fireEvent.click(screen.getByRole("button", { name: label }));
+  fireEvent.click(getDateTrigger(label));
   const popup = screen.getByRole("dialog", { name: label });
   await waitFor(() => expect(popup).toBeVisible());
   const entry = within(popup).getByPlaceholderText("YYYY-MM-DD");
@@ -108,13 +113,9 @@ describe("CycleFormDialog", () => {
     await fill("2026-10-10", "2026-10-24");
     fireEvent.click(screen.getByRole("button", { name: "cycles.form.create" }));
     await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "cycles.form.start" }),
-      ).toBeDisabled(),
+      expect(getDateTrigger("cycles.form.start")).toBeDisabled(),
     );
-    expect(
-      screen.getByRole("button", { name: "cycles.form.end" }),
-    ).toBeDisabled();
+    expect(getDateTrigger("cycles.form.end")).toBeDisabled();
     expect(mocks.createCycle).toHaveBeenCalledTimes(1);
   });
 
@@ -162,7 +163,7 @@ describe("CycleFormDialog", () => {
     await fill("2024-02-29", "2024-02-29");
     expect(mocks.createCycle).not.toHaveBeenCalled();
     expect(submit).toBeEnabled();
-    fireEvent.click(screen.getByRole("button", { name: "cycles.form.start" }));
+    fireEvent.click(getDateTrigger("cycles.form.start"));
     fireEvent.click(
       within(
         screen.getByRole("dialog", { name: "cycles.form.start" }),
@@ -182,7 +183,7 @@ describe("CycleFormDialog", () => {
 
   it("keeps invalid typed dates local and leaves the cycle dialog open on picker Escape", async () => {
     renderDialog();
-    fireEvent.click(screen.getByRole("button", { name: "cycles.form.start" }));
+    fireEvent.click(getDateTrigger("cycles.form.start"));
     const popup = screen.getByRole("dialog", { name: "cycles.form.start" });
     await waitFor(() => expect(popup).toBeVisible());
     const entry = within(popup).getByPlaceholderText("YYYY-MM-DD");

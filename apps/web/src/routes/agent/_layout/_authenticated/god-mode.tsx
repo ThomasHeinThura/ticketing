@@ -22,7 +22,7 @@ function InstanceSettingsRoute() {
           <Outlet />
         </InstanceSettingsFrame>
       ) : (
-        <IdentityAccessDenied />
+        <IdentityAccessDenied asHeading />
       )}
     </SettingsShell>
   );

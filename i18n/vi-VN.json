@@ -3285,6 +3285,10 @@
 			"acceptSuccess": "Đã chấp nhận lời mời! Chào mừng bạn đến với nhóm.",
 			"rejectError": "Không thể từ chối lời mời",
 			"rejectSuccess": "Đã từ chối lời mời"
+		},
+		"actions": {
+			"acceptFor": "Accept invitation to {{workspace}}",
+			"rejectFor": "Decline invitation to {{workspace}}"
 		}
 	},
 	"workspace": {
@@ -4141,7 +4145,9 @@
 				"requester": "Người yêu cầu"
 			},
 			"noValue": "None",
-			"unassigned": "Unassigned"
+			"unassigned": "Unassigned",
+			"fieldColumn": "Field",
+			"valueColumn": "Value"
 		},
 		"move": {
 			"action": "Move to {{term_project_one}}...",

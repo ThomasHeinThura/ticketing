@@ -85,7 +85,7 @@ afterEach(() => {
 
 it("commits one complete datetime choice without relying on a trigger blur", () => {
   render(<WorkItemCustomFields item={item} onAccessLost={vi.fn()} />);
-  fireEvent.click(screen.getByRole("button", { name: "Review at" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Review at:/ }));
   fireEvent.click(screen.getByRole("combobox", { name: "Hour" }));
   const option = screen.getByRole("option", { name: "18" });
   fireEvent.pointerDown(option, { pointerType: "mouse", button: 0 });
@@ -99,10 +99,10 @@ it("commits one complete datetime choice without relying on a trigger blur", () 
 
 it("clears a datetime once and leaves a cancelled draft unsaved", () => {
   render(<WorkItemCustomFields item={item} onAccessLost={vi.fn()} />);
-  fireEvent.click(screen.getByRole("button", { name: "Review at" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Review at:/ }));
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(mocks.mutate).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Review at" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Review at:/ }));
   fireEvent.click(screen.getByRole("button", { name: "Clear" }));
   expect(mocks.mutate).toHaveBeenCalledExactlyOnceWith({
     customFields: { review_at: null },
@@ -112,6 +112,6 @@ it("clears a datetime once and leaves a cancelled draft unsaved", () => {
 it("does not expose the editor without update permission", () => {
   mocks.canEdit = false;
   render(<WorkItemCustomFields item={item} onAccessLost={vi.fn()} />);
-  expect(screen.queryByRole("button", { name: "Review at" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Review at/ })).toBeNull();
   expect(mocks.mutate).not.toHaveBeenCalled();
 });

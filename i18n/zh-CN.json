@@ -3275,6 +3275,10 @@
 			"acceptSuccess": "邀请已接受，欢迎加入团队！",
 			"rejectError": "拒绝邀请失败",
 			"rejectSuccess": "邀请已拒绝"
+		},
+		"actions": {
+			"acceptFor": "Accept invitation to {{workspace}}",
+			"rejectFor": "Decline invitation to {{workspace}}"
 		}
 	},
 	"workspace": {
@@ -4125,7 +4129,9 @@
 				"requester": "请求人"
 			},
 			"noValue": "None",
-			"unassigned": "Unassigned"
+			"unassigned": "Unassigned",
+			"fieldColumn": "Field",
+			"valueColumn": "Value"
 		},
 		"move": {
 			"action": "Move to {{term_project_one}}...",

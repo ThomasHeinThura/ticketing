@@ -30,7 +30,7 @@ describe("holiday calendar dates", () => {
         onRemove={vi.fn()}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Date" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Date: / }));
     await waitFor(() =>
       expect(screen.getByRole("dialog", { name: "Date" })).toBeVisible(),
     );

@@ -180,7 +180,7 @@ describe("God Mode Users action context", () => {
     );
     await waitFor(() => expect(mocks.search.action).toBe("suspend"));
     const expiry = screen.getByRole("button", {
-      name: "instanceUsers:copy.728bac665663",
+      name: "instanceUsers:copy.728bac665663: workItems:customFieldValue.notSet",
     });
     expiry.focus();
     fireEvent.click(expiry);
@@ -213,7 +213,9 @@ describe("God Mode Users action context", () => {
       );
       await waitFor(() => expect(mocks.search.action).toBe("suspend"));
       fireEvent.click(
-        screen.getByRole("button", { name: "instanceUsers:copy.728bac665663" }),
+        screen.getByRole("button", {
+          name: "instanceUsers:copy.728bac665663: workItems:customFieldValue.notSet",
+        }),
       );
       fireEvent.click(screen.getByRole("button", { name: /October 31.*2026/ }));
       for (const [part, value] of [

@@ -28,6 +28,7 @@ import {
   formatValue,
   isValueSet,
 } from "@/lib/custom-field";
+import { labeledTriggerName } from "@/lib/labeled-control";
 import { dayToIso, isoToDay } from "@/lib/work-item-date";
 
 export type CustomFieldPerson = { personId: string; name: string | null };
@@ -177,7 +178,7 @@ export function CustomFieldValueInput({
   people = [],
   inline = false,
 }: CustomFieldValueInputProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [dateOpen, setDateOpen] = useState(false);
   const peopleNames = new Map(
     people.map((person) => [person.personId, person.name ?? ""]),
@@ -276,6 +277,14 @@ export function CustomFieldValueInput({
     }
     case "date": {
       const day = typeof value === "string" ? isoToDay(value) : undefined;
+      const displayText = isValueSet(value)
+        ? formatValue({ ...field, format: "date" }, value)
+        : t("workItems:customFieldValue.notSet");
+      const triggerLabel = labeledTriggerName(
+        field.name,
+        displayText,
+        i18n?.resolvedLanguage || i18n?.language,
+      );
       return (
         <Popover open={dateOpen} onOpenChange={setDateOpen}>
           <PopoverTrigger asChild>
@@ -283,15 +292,15 @@ export function CustomFieldValueInput({
               id={id}
               variant="outline"
               size="sm"
+              aria-label={triggerLabel}
               className="w-full min-w-0 max-w-full justify-start font-normal"
               disabled={disabled}
             >
-              <CalendarDays className="size-4 text-muted-foreground" />
-              <span className="min-w-0 truncate">
-                {isValueSet(value)
-                  ? formatValue({ ...field, format: "date" }, value)
-                  : t("workItems:customFieldValue.notSet")}
-              </span>
+              <CalendarDays
+                className="size-4 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <span className="min-w-0 truncate">{displayText}</span>
             </Button>
           </PopoverTrigger>
           <PopoverContent className="p-0" align="start" aria-label={field.name}>

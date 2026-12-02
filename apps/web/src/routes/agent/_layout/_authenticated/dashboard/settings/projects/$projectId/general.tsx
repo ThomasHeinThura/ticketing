@@ -540,6 +540,7 @@ function ProjectGeneral() {
     return (
       <>
         <PageTitle title={t("settings:projectGeneral.pageTitle")} />
+        <h1 className="sr-only">{t("settings:projectGeneral.title")}</h1>
         <div
           aria-label={t("common:empty.loading")}
           className="max-w-4xl mx-auto"
@@ -556,6 +557,7 @@ function ProjectGeneral() {
     return (
       <>
         <PageTitle title={t("settings:projectGeneral.pageTitle")} />
+        <h1 className="sr-only">{t("settings:projectGeneral.title")}</h1>
         <div className="max-w-4xl mx-auto">
           <ErrorDisplay
             error={workspaceError}
@@ -585,6 +587,7 @@ function ProjectGeneral() {
     return (
       <>
         <PageTitle title={t("settings:projectGeneral.pageTitle")} />
+        <h1 className="sr-only">{t("settings:projectGeneral.title")}</h1>
         <div className="max-w-4xl mx-auto">
           <ErrorDisplay
             error={projectError}
@@ -599,6 +602,7 @@ function ProjectGeneral() {
     return (
       <>
         <PageTitle title={t("settings:projectGeneral.pageTitle")} />
+        <h1 className="sr-only">{t("settings:projectGeneral.title")}</h1>
         <ProjectNotFound className="max-w-4xl mx-auto" />
       </>
     );
@@ -680,7 +684,12 @@ function ProjectGeneral() {
                               ) as keyof typeof icons) || "Layout";
                             const SelectedIcon =
                               icons[selectedKey] || icons.Layout;
-                            return <SelectedIcon className="h-4 w-4" />;
+                            return (
+                              <SelectedIcon
+                                className="h-4 w-4"
+                                aria-hidden="true"
+                              />
+                            );
                           })()}
                           <span className="truncate text-xs">
                             {t("settings:projectGeneral.pickIconTitle")}
@@ -693,6 +702,9 @@ function ProjectGeneral() {
                         <Input
                           value={iconSearch}
                           onChange={(e) => setIconSearch(e.target.value)}
+                          aria-label={t(
+                            "settings:projectGeneral.searchIconsPlaceholder",
+                          )}
                           placeholder={t(
                             "settings:projectGeneral.searchIconsPlaceholder",
                           )}

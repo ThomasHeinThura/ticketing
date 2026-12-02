@@ -52,6 +52,8 @@ export function PortalAnnouncementDetail({
     return (
       <PageContainer scroll={false} gutter="responsive" width="4xl">
         <PortalPageTitle title={t("portal:announcements.title")} />
+        {/* The page keeps one h1 while loading. */}
+        <h1 className="sr-only">{t("portal:announcements.title")}</h1>
         <LoadingStatus
           visible={placeholderVisible}
           label={t("common:empty.loading")}

@@ -402,7 +402,9 @@ describe("portal catalogue route", () => {
     );
     mocks.submit.mockResolvedValue({ reference: "REQUEST-1" });
     const view = renderCatalogue();
-    const trigger = await screen.findByRole("button", { name: "Needed by *" });
+    const trigger = await screen.findByRole("button", {
+      name: /^Needed by \*: /,
+    });
     expect(view.container.querySelector('input[type="date"]')).toBeNull();
     expect(trigger).toHaveTextContent("Feb 29, 2028");
     fireEvent.click(trigger);
@@ -418,7 +420,7 @@ describe("portal catalogue route", () => {
     view.unmount();
     renderCatalogue();
     expect(
-      await screen.findByRole("button", { name: "Needed by *" }),
+      await screen.findByRole("button", { name: /^Needed by \*: / }),
     ).toHaveTextContent("Feb 28, 2028");
     const reloadedForm = screen
       .getByRole("textbox", { name: "Summary" })
@@ -444,7 +446,9 @@ describe("portal catalogue route", () => {
       },
     });
     renderCatalogue();
-    const trigger = await screen.findByRole("button", { name: "Needed by *" });
+    const trigger = await screen.findByRole("button", {
+      name: "Needed by *: common:empty.select",
+    });
     const requestForm = trigger.closest("form");
     if (!requestForm) throw new Error("The request form is missing");
     fireEvent.submit(requestForm);
