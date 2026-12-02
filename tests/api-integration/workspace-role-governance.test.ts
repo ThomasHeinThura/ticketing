@@ -1200,6 +1200,20 @@ describe("edit safety (RL-7, RL-9, RL-10, concurrency, self-edit)", () => {
       workspaceId,
       "reader",
     );
+    const beforeSessionRes = await app.request("/api/auth/get-session", {
+      method: "GET",
+      headers: { cookie: holder.cookie },
+    });
+    expect(beforeSessionRes.status, await beforeSessionRes.clone().text()).toBe(
+      200,
+    );
+    const beforeSession = (await beforeSessionRes.json()) as {
+      session: { id: string } | null;
+      user: { id: string } | null;
+    } | null;
+    expect(beforeSession?.session?.id).toBeTruthy();
+    expect(beforeSession?.user?.id).toBeTruthy();
+
     expect(
       (await listWorkspaceRolesNative(app, holder.cookie, workspaceId)).status,
     ).toBe(200);
@@ -1215,11 +1229,19 @@ describe("edit safety (RL-7, RL-9, RL-10, concurrency, self-edit)", () => {
       (await listWorkspaceRolesNative(app, holder.cookie, workspaceId)).status,
     ).toBe(403);
     // Ordinary role edits must not revoke the holder's active session (RL-9).
-    const session = await app.request("/api/auth/get-session", {
+    const afterSessionRes = await app.request("/api/auth/get-session", {
       method: "GET",
       headers: { cookie: holder.cookie },
     });
-    expect(session.status, await session.clone().text()).toBe(200);
+    expect(afterSessionRes.status, await afterSessionRes.clone().text()).toBe(
+      200,
+    );
+    const afterSession = (await afterSessionRes.json()) as {
+      session: { id: string } | null;
+      user: { id: string } | null;
+    } | null;
+    expect(afterSession?.session?.id).toBe(beforeSession?.session?.id);
+    expect(afterSession?.user?.id).toBe(beforeSession?.user?.id);
   });
 
   it("a stale expectedVersion is a 409 carrying the current role; the right one saves", async () => {

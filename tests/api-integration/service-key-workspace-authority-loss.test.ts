@@ -22,7 +22,7 @@ import {
   resolveRoleCaller,
   updateRole,
 } from "../../apps/api/src/workspace/role-service";
-import { mockAnonymousSession } from "./helpers/auth";
+import { mockAnonymousSession, mockAuthenticatedSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
 import { createWorkspaceMember } from "./helpers/fixtures";
 
@@ -106,17 +106,69 @@ describe("AK-7 workspace authority loss", () => {
       .from(apikeyTable)
       .where(eq(apikeyTable.id, key.id));
     expect(credentialAfter).toEqual(credentialBefore);
+  });
 
-    // AK-7: a demoted creator does not shrink an already-issued service key on HTTP use.
-    mockAnonymousSession();
-    const { app } = createApp();
-    const response = await app.request(
-      `/api/teams?workspaceId=${owner.workspace.id}`,
+  it("AK-7: retains stored creator-lost capabilities over HTTP after demotion without re-attestation", async () => {
+    const owner = await createWorkspaceMember({ role: "owner" });
+    const creator = await createWorkspaceMember({ role: "admin" });
+    await addWorkspaceMembership(owner.workspace.id, creator.user.id, "admin");
+    const key = await createServiceApiKey(
+      { userId: creator.user.id },
+      owner.workspace.id,
       {
-        headers: { "x-api-key": key.key },
+        name: "Team settings key",
+        capabilities: ["workspace:read", "workspace:manage_settings"],
       },
     );
-    expect(response.status, await response.clone().text()).toBe(200);
+
+    // Demote creator to member (loses workspace:manage_settings) without re-attesting the key.
+    await updateWorkspaceMemberRole(
+      owner.workspace.id,
+      creator.user.id,
+      "member",
+      owner.user.id,
+    );
+
+    const { app } = createApp();
+    mockAuthenticatedSession(creator.user);
+    const creatorAttempt = await app.request("/api/teams", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        workspaceId: owner.workspace.id,
+        name: "Creator denied after demotion",
+      }),
+    });
+    expect(creatorAttempt.status, await creatorAttempt.clone().text()).toBe(
+      403,
+    );
+
+    mockAnonymousSession();
+    const keyAttempt = await app.request("/api/teams", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-api-key": key.key,
+      },
+      body: JSON.stringify({
+        workspaceId: owner.workspace.id,
+        name: "Post-demotion key team",
+      }),
+    });
+    expect(keyAttempt.status, await keyAttempt.clone().text()).toBe(200);
+    const createdTeam = (await keyAttempt.json()) as {
+      id: string;
+      name: string;
+    };
+    expect(createdTeam.name).toBe("Post-demotion key team");
+    const [persistedTeam] = await db
+      .select({ id: schema.teamTable.id, name: schema.teamTable.name })
+      .from(schema.teamTable)
+      .where(eq(schema.teamTable.id, createdTeam.id));
+    expect(persistedTeam).toEqual({
+      id: createdTeam.id,
+      name: "Post-demotion key team",
+    });
   });
 
   it.each(["remove", "leave"] as const)(

@@ -8219,7 +8219,7 @@
 				{
 					"kind": "persisted-api-tests",
 					"path": "tests/api-integration/workspace-role-governance.test.ts::edit safety (RL-7, RL-9, RL-10, concurrency, self-edit)",
-					"result": "Passed (verified in local ephemeral PG run, 48/48 across 3 integration suites): asserts immediate effect on next request and active session validity (GET /api/auth/get-session returns 200) for narrowed holder.",
+					"result": "Passed in local ephemeral PG run: asserts immediate effect on next request and active session survival (GET /api/auth/get-session returns matching non-null session.id and user.id) for narrowed holder.",
 					"limit": "CI, browser and independent review pending for this slice."
 				},
 				{
@@ -8724,7 +8724,7 @@
 				{
 					"kind": "component-test",
 					"path": "apps/web/src/components/work-item/work-item-list-controls.test.tsx",
-					"result": "UI cf.<key> filter and column selection controls.",
+					"result": "UI column picker and list control interactions (with mocked filter editor).",
 					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
 				},
 				{
@@ -9978,7 +9978,7 @@
 				{
 					"kind": "persisted-api-tests",
 					"path": "tests/api-integration/portal-canonical-preferences.test.ts",
-					"result": "Canonical portal notification preference persistence across sessions and emails.",
+					"result": "Canonical portal notification preference DB persistence and routing across authenticated customer requests (using synthetic session context).",
 					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
 				},
 				{
@@ -10002,7 +10002,7 @@
 				{
 					"kind": "unit-test",
 					"path": "apps/web/src/routes/portal/account.test.tsx",
-					"result": "Portal account route preference state and updates.",
+					"result": "Portal account route wiring with PortalCanonicalPreferences stubbed to verify history/password props.",
 					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
 				}
 			],
@@ -10737,7 +10737,7 @@
 				{
 					"kind": "persisted-api-tests",
 					"path": "tests/api-integration/service-key-workspace-authority-loss.test.ts",
-					"result": "Passed (6/6 tests in ephemeral PG run): creator demotion preserves stored key capabilities and subsequent HTTP GET /api/teams?workspaceId=... succeeds with 200; ownership transfer and authority loss flags verified.",
+					"result": "Passed in local ephemeral PG run (7/7 tests): creator demotion preserves stored creator-lost capabilities (workspace:manage_settings) before re-attestation while demoted creator gets 403 and service key POST /api/teams returns 200 with persisted team row.",
 					"limit": "CI, browser and independent review pending for this slice."
 				},
 				{
@@ -10838,7 +10838,7 @@
 				{
 					"kind": "unit-test",
 					"path": "packages/permissions/src/evaluator.test.ts",
-					"result": "No wildcard capability expansion during permission evaluation.",
+					"result": "Refuses unrecognised wildcard-like capability strings such as workspace:* during permission evaluation.",
 					"limit": "Assertions audited in L-07 review; CI, browser and independent review pending."
 				},
 				{
