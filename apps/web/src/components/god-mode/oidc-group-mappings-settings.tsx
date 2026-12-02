@@ -82,9 +82,9 @@ function OidcMappingsLoaded(props: Props) {
   return (
     <section aria-labelledby="oidc-groups-heading" className="space-y-4">
       <header className="space-y-1">
-        <h3 className="font-semibold" id="oidc-groups-heading">
+        <h2 className="text-lg font-semibold" id="oidc-groups-heading">
           {t("oidcGroups.title")}
-        </h3>
+        </h2>
         <p className="text-sm text-muted-foreground">
           {t("oidcGroups.description")}
         </p>
@@ -279,9 +279,9 @@ function MappingForm({
       className="space-y-4 rounded-md border p-4"
       onSubmit={submit}
     >
-      <h4 className="font-medium" id="oidc-mapping-form-heading">
+      <h3 className="font-medium" id="oidc-mapping-form-heading">
         {existing ? t("scim.groups.editTitle") : t("scim.groups.addTitle")}
-      </h4>
+      </h3>
       {targets.isError ? (
         <Alert variant="error">
           <AlertTitle>{t("scim.groups.optionsUnavailable")}</AlertTitle>

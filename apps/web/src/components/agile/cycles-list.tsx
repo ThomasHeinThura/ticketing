@@ -89,19 +89,25 @@ export function CyclesList({ projectKey }: { projectKey: string }) {
     );
   if (!query.isError && (query.isLoading || placeholderVisible))
     return (
-      <div
-        className="mx-auto flex max-w-4xl flex-col gap-3 p-4"
-        role="status"
-        style={{ visibility: placeholderVisible ? "visible" : "hidden" }}
-        aria-label={t("common.loading")}
-      >
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-24 w-full" />
-      </div>
+      <>
+        <PageTitle title={t("cycles.pageTitle")} />
+        <h1 className="sr-only">{t("cycles.title")}</h1>
+        <div
+          className="mx-auto flex max-w-4xl flex-col gap-3 p-4"
+          role="status"
+          style={{ visibility: placeholderVisible ? "visible" : "hidden" }}
+          aria-label={t("common.loading")}
+        >
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-24 w-full" />
+        </div>
+      </>
     );
   if (query.isError || !query.data)
     return (
-      <div className="mx-auto max-w-4xl p-4">
+      <div className="mx-auto flex max-w-4xl flex-col gap-4 p-4">
+        <PageTitle title={t("cycles.pageTitle")} />
+        <h1 className="font-semibold text-lg">{t("cycles.title")}</h1>
         <Alert variant="error">
           <AlertDescription>{t("cycles.loadFailed")}</AlertDescription>
         </Alert>

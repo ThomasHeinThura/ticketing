@@ -69,7 +69,7 @@ function OrganisationIdentityRoute() {
         <PageTitle title={t("organisation.title")} />
         <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-6">
           <div>{back}</div>
-          <IdentityAccessDenied />
+          <IdentityAccessDenied asHeading />
         </div>
       </>
     );

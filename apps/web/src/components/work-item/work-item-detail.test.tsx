@@ -3,6 +3,7 @@ import { Button } from "@taskdesk/ui";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createInstance } from "i18next";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { headingLevels } from "@/test/headings";
 import type { WorkItemDetailRow } from "@/types/work-item";
 import { splitI18nNamespaces } from "../../../vite/i18n-namespace-groups";
 import WorkItemDetail, { type WorkItemDetailProps } from "./work-item-detail";
@@ -302,6 +303,7 @@ describe("WorkItemDetail", () => {
   it("renders the loading skeleton state", () => {
     render(<WorkItemDetail {...baseProps} isLoading={true} />);
     expect(screen.getByTestId("work-item-detail-loading")).toBeInTheDocument();
+    expect(headingLevels()).toEqual([1]);
   });
 
   it("renders the error state and retries on click", () => {
@@ -309,6 +311,10 @@ describe("WorkItemDetail", () => {
     render(<WorkItemDetail {...baseProps} isError={true} onRetry={onRetry} />);
 
     expect(screen.getByTestId("work-item-detail-error")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "PROJ-123", level: 1 }),
+    ).toBeInTheDocument();
+    expect(headingLevels()).toEqual([1]);
     fireEvent.click(screen.getByRole("button"));
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
@@ -319,9 +325,42 @@ describe("WorkItemDetail", () => {
     expect(
       screen.getByTestId("work-item-detail-not-found"),
     ).toBeInTheDocument();
-    expect(screen.getByText("PROJ-123")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "PROJ-123", level: 1 }),
+    ).toBeInTheDocument();
+    expect(headingLevels()).toEqual([1]);
     expect(
       screen.getByText("workItemExtras:detail.notFoundDescription"),
+    ).toBeInTheDocument();
+  });
+
+  it("omits page-level h1 headings in pane loading, not-found, error, and loaded states", () => {
+    const { rerender } = render(
+      <WorkItemDetail {...baseProps} isLoading={true} variant="pane" />,
+    );
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+
+    rerender(
+      <WorkItemDetail {...baseProps} isNotFound={true} variant="pane" />,
+    );
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+
+    rerender(
+      <WorkItemDetail
+        {...baseProps}
+        isError={true}
+        onRetry={vi.fn()}
+        variant="pane"
+      />,
+    );
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+
+    rerender(
+      <WorkItemDetail {...baseProps} item={makeItem()} variant="pane" />,
+    );
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+    expect(
+      screen.getByRole("heading", { name: "Fix the thing", level: 2 }),
     ).toBeInTheDocument();
   });
 

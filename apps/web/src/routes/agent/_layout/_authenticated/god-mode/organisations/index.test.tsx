@@ -1,10 +1,11 @@
 import { cleanup, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CustomerOrganisation } from "@/fetchers/god-mode/organisations";
+import { headingLevels } from "@/test/headings";
 import { renderWithQuery } from "@/test/identity-test-harness";
 import { Route } from "./index";
 
-const mocks = vi.hoisted(() => ({ read: vi.fn() }));
+const mocks = vi.hoisted(() => ({ admin: true, read: vi.fn() }));
 
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: { component: React.ComponentType }) => ({
@@ -28,7 +29,7 @@ vi.mock("@tanstack/react-router", () => ({
   ),
 }));
 vi.mock("@/hooks/use-instance-admin-signal", () => ({
-  useInstanceAdminSignal: () => true,
+  useInstanceAdminSignal: () => mocks.admin,
 }));
 vi.mock("@/components/god-mode/organisation-profile-editor", () => ({
   OrganisationProfileEditor: () => null,
@@ -88,6 +89,7 @@ function organisation(
 }
 
 beforeEach(() => {
+  mocks.admin = true;
   mocks.read.mockResolvedValue({
     data: [
       organisation({
@@ -114,5 +116,15 @@ describe("God Mode organisation directory", () => {
       await screen.findByText("Created by workspace: Support Desk"),
     ).toBeInTheDocument();
     expect(screen.getAllByText(/Created by workspace/)).toHaveLength(1);
+  });
+
+  it("denies a non-administrator with a level-1 heading without reading organisations", async () => {
+    mocks.admin = false;
+    renderWithQuery(<Component />);
+    expect(
+      await screen.findByRole("heading", { name: "Access denied", level: 1 }),
+    ).toBeInTheDocument();
+    expect(headingLevels()).toEqual([1]);
+    expect(mocks.read).not.toHaveBeenCalled();
   });
 });

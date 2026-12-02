@@ -80,7 +80,9 @@ function renderList() {
   return render(
     <QueryClientProvider
       client={
-        new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        new QueryClient({
+          defaultOptions: { queries: { retry: false, retryDelay: 0 } },
+        })
       }
     >
       <CyclesList projectKey="HELP" />
@@ -171,6 +173,25 @@ describe("CyclesList", () => {
     renderList();
     expect(await screen.findByTestId("feature-off-cycles")).toBeTruthy();
     // The off state is the whole page, so its title is the page's one h1.
+    expect(headingLevels()).toEqual([1]);
+  });
+
+  it("keeps one level-1 heading while the cycles list is loading", () => {
+    mocks.getCycles.mockReturnValue(new Promise(() => {}));
+    renderList();
+    expect(
+      screen.getByRole("heading", { name: "cycles.title", level: 1 }),
+    ).toBeTruthy();
+    expect(headingLevels()).toEqual([1]);
+  });
+
+  it("keeps one level-1 heading when the cycles list fails to load", async () => {
+    mocks.getCycles.mockRejectedValue(new Error("load error"));
+    renderList();
+    expect(await screen.findByText("cycles.loadFailed")).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { name: "cycles.title", level: 1 }),
+    ).toBeTruthy();
     expect(headingLevels()).toEqual([1]);
   });
 });

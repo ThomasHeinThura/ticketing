@@ -133,6 +133,9 @@ describe("OIDC group mappings", () => {
   it("lists persisted mapping facts", async () => {
     renderPanel();
     expect(await screen.findByText("Support group")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "OIDC group mappings", level: 2 }),
+    ).toBeInTheDocument();
     expect(screen.getByText(/Workspace: ws-1/)).toHaveTextContent("role-2");
     expect(screen.getByText(/Workspace: ws-1/)).toHaveTextContent(
       mapping.updatedAt,
@@ -151,6 +154,9 @@ describe("OIDC group mappings", () => {
     fireEvent.change(await screen.findByLabelText("External group ID"), {
       target: { value: "group-name" },
     });
+    expect(
+      screen.getByRole("heading", { name: "Add group mapping", level: 3 }),
+    ).toBeInTheDocument();
     await waitFor(() =>
       expect(
         screen.getByRole("button", { name: "Create mapping" }),

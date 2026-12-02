@@ -172,6 +172,7 @@ function WorkItemDetailRouteComponent() {
                 />
               }
             >
+              <h1 className="sr-only">{key}</h1>
               <div
                 style={{ visibility: detailPlaceholder ? "visible" : "hidden" }}
               >

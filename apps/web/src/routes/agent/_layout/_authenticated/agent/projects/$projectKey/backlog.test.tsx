@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
     assignee: { id: string; name: string } | null;
   }>,
   itemsLoading: false,
+  canRank: false,
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -77,7 +78,7 @@ vi.mock("@/hooks/queries/work-item/use-get-board-work-items", () => ({
 vi.mock("@/hooks/use-workspace-permission", () => ({
   useWorkspacePermission: () => ({
     canCreateTasks: () => false,
-    canRankTasks: () => false,
+    canRankTasks: () => mocks.canRank,
     canAssignTasks: () => true,
     canUpdateTasks: () => true,
     canSetPriorityTasks: () => true,
@@ -111,6 +112,7 @@ beforeEach(() => {
   mocks.projectsLoading = false;
   mocks.items = [];
   mocks.itemsLoading = false;
+  mocks.canRank = false;
 });
 afterEach(cleanup);
 
@@ -151,5 +153,30 @@ describe("Project backlog accessibility", () => {
     expect(
       screen.getByRole("columnheader", { name: "workItems:bulk.selectMode" }),
     ).toBeInTheDocument();
+  });
+
+  it("hides decorative icons on rank move buttons from assistive technology", async () => {
+    mocks.canRank = true;
+    mocks.items = [
+      {
+        id: "wi-1",
+        key: "SUP-1",
+        title: "First item",
+        priority: "medium",
+        stateId: "s-1",
+        stateName: "Backlog",
+        stateCategory: "backlog",
+        rank: "a0",
+        assignee: null,
+      },
+    ];
+    renderBacklog();
+    const moveUp = await screen.findByTestId("backlog-move-up-SUP-1");
+    const moveDown = screen.getByTestId("backlog-move-down-SUP-1");
+    expect(moveUp.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    expect(moveDown.querySelector("svg")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
   });
 });

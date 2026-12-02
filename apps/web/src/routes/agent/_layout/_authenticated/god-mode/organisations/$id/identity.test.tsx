@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IdentityAdminError } from "@/fetchers/god-mode/identity-admin-error";
+import { headingLevels } from "@/test/headings";
 import { renderWithQuery, staffConnection } from "@/test/identity-test-harness";
 import { Route } from "./identity";
 
@@ -168,7 +169,10 @@ describe("Organisation Identity tab (CP-17, IP-5)", () => {
   it("denies a non-administrator without reading anything", async () => {
     mocks.admin = false;
     renderWithQuery(<Component />);
-    expect(await screen.findByText("Access denied")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Access denied", level: 1 }),
+    ).toBeInTheDocument();
+    expect(headingLevels()).toEqual([1]);
     expect(mocks.read).not.toHaveBeenCalled();
     expect(mocks.visibilityRead).not.toHaveBeenCalled();
     expect(screen.queryByLabelText("Connection name")).toBeNull();
@@ -177,7 +181,11 @@ describe("Organisation Identity tab (CP-17, IP-5)", () => {
     mocks.search = { tab: "groups" };
     renderWithQuery(<Component />);
     expect(
-      await screen.findByRole("heading", { name: "OIDC group mappings" }),
+      await screen.findByRole("heading", {
+        name: "OIDC group mappings",
+        level: 2,
+      }),
     ).toBeInTheDocument();
+    expect(headingLevels()).toEqual([1, 2]);
   });
 });

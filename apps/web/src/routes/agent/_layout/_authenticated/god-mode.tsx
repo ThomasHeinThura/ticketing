@@ -1,6 +1,7 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router";
 import { IdentityAccessDenied } from "@/components/god-mode/identity-access-denied";
 import { InstanceSettingsFrame } from "@/components/settings/instance-settings-frame";
+import { SETTINGS_CONTENT_ID } from "@/components/settings/settings-content-id";
 import { SettingsShell } from "@/components/settings/settings-shell";
 import { useInstanceAdminSignal } from "@/hooks/use-instance-admin-signal";
 
@@ -16,13 +17,18 @@ export const Route = createFileRoute("/_layout/_authenticated/god-mode")({
 function InstanceSettingsRoute() {
   const isAdmin = useInstanceAdminSignal();
   return (
-    <SettingsShell scope="instance">
+    <SettingsShell scope="instance" hasSidebar={isAdmin}>
       {isAdmin ? (
         <InstanceSettingsFrame>
           <Outlet />
         </InstanceSettingsFrame>
       ) : (
-        <IdentityAccessDenied asHeading />
+        <div
+          id={SETTINGS_CONTENT_ID}
+          className="outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
+        >
+          <IdentityAccessDenied asHeading />
+        </div>
       )}
     </SettingsShell>
   );

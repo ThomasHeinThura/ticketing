@@ -70,11 +70,14 @@ function ListChoice({
       variant="ghost"
       size="sm"
       className="w-full justify-start gap-2"
+      aria-pressed={selected}
       disabled={disabled}
       onClick={onSelect}
     >
       <span className="truncate text-xs">{label}</span>
-      {selected ? <Check className="ml-auto size-3" /> : null}
+      {selected ? (
+        <Check className="ml-auto size-3" aria-hidden="true" />
+      ) : null}
     </Button>
   );
 }
@@ -328,7 +331,7 @@ export function CustomFieldValueInput({
                     setDateOpen(false);
                   }}
                 >
-                  <X className="h-4 w-4" />
+                  <X className="h-4 w-4" aria-hidden="true" />
                   {t("workItems:customFieldValue.clear")}
                 </Button>
               </div>

@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IdentityAdminError } from "@/fetchers/god-mode/identity-admin-error";
+import { headingLevels } from "@/test/headings";
 import { renderWithQuery, staffConnection } from "@/test/identity-test-harness";
 import { Route } from "./$id";
 
@@ -89,12 +90,14 @@ afterEach(() => {
 describe("Provider editor route", () => {
   it("shows a loading state and then the connection tabs with the connection tab open", async () => {
     renderWithQuery(<Component />);
+    expect(headingLevels()).toEqual([1]);
     expect(
       screen.queryByRole("status", { name: "Loading authentication provider" }),
     ).toBeNull();
     expect(
       await screen.findByRole("heading", { name: "Staff Entra", level: 1 }),
     ).toBeInTheDocument();
+    expect(headingLevels()).toEqual([1, 2]);
     expect(
       screen.getByRole("tab", { name: "Connection", selected: true }),
     ).toBeInTheDocument();
@@ -137,6 +140,10 @@ describe("Provider editor route", () => {
     expect(
       await screen.findByText("Managed from the organisation"),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Staff Entra", level: 1 }),
+    ).toBeInTheDocument();
+    expect(headingLevels()).toEqual([1]);
     expect(screen.queryByLabelText("Connection name")).toBeNull();
     expect(screen.queryByRole("tab")).toBeNull();
   });
@@ -145,6 +152,13 @@ describe("Provider editor route", () => {
     mocks.params = { id: "missing" };
     renderWithQuery(<Component />);
     expect(await screen.findByText("Connection not found")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", {
+        name: "Authentication provider",
+        level: 1,
+      }),
+    ).toBeInTheDocument();
+    expect(headingLevels()).toEqual([1]);
     expect(screen.queryByLabelText("Connection name")).toBeNull();
   });
 
@@ -154,6 +168,13 @@ describe("Provider editor route", () => {
     );
     renderWithQuery(<Component />);
     expect(await screen.findByText("Access denied")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", {
+        name: "Authentication provider",
+        level: 1,
+      }),
+    ).toBeInTheDocument();
+    expect(headingLevels()).toEqual([1]);
   });
 
   it("opens the create form for the id new without reading any connection", async () => {
@@ -176,7 +197,10 @@ describe("Provider editor route", () => {
     mocks.admin = false;
     mocks.params = { id: "new" };
     renderWithQuery(<Component />);
-    expect(await screen.findByText("Access denied")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Access denied", level: 1 }),
+    ).toBeInTheDocument();
+    expect(headingLevels()).toEqual([1]);
     expect(screen.queryByLabelText("Connection name")).toBeNull();
     expect(
       screen.queryByRole("button", { name: "Create disabled connection" }),
@@ -187,7 +211,10 @@ describe("Provider editor route", () => {
   it("does not show an existing connection to a non-administrator either", async () => {
     mocks.admin = false;
     renderWithQuery(<Component />);
-    expect(await screen.findByText("Access denied")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Access denied", level: 1 }),
+    ).toBeInTheDocument();
+    expect(headingLevels()).toEqual([1]);
     expect(screen.queryByLabelText("Connection name")).toBeNull();
     expect(mocks.list).not.toHaveBeenCalled();
   });
@@ -195,7 +222,11 @@ describe("Provider editor route", () => {
     mocks.search = { tab: "groups" };
     renderWithQuery(<Component />);
     expect(
-      await screen.findByRole("heading", { name: "OIDC group mappings" }),
+      await screen.findByRole("heading", {
+        name: "OIDC group mappings",
+        level: 2,
+      }),
     ).toBeInTheDocument();
+    expect(headingLevels()).toEqual([1, 2]);
   });
 });
