@@ -322,7 +322,7 @@ jobs:
           TRIVY_EXIT_ON_EOL: '1'
 
       - name: Generate CycloneDX SBOM for amd64
-        uses: anchore/sbom-action@d8a2c0130026bf585de5c176ab8f7ce62d75bf04 # v0.20.7
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           image: ${{ steps.release.outputs.image }}@${{ steps.manifest.outputs.amd64_digest }}
           format: cyclonedx-json
@@ -332,7 +332,7 @@ jobs:
           upload-release-assets: false
 
       - name: Generate CycloneDX SBOM for arm64
-        uses: anchore/sbom-action@d8a2c0130026bf585de5c176ab8f7ce62d75bf04 # v0.20.7
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           image: ${{ steps.release.outputs.image }}@${{ steps.manifest.outputs.arm64_digest }}
           format: cyclonedx-json
@@ -364,7 +364,7 @@ jobs:
       packages: write
     steps:
       - name: Install cosign
-        uses: sigstore/cosign-installer@ba7bc0a3fef59531c69a25acd34668d6d3fe6f22 # v4.1.0
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           cosign-release: v3.0.5
 
@@ -434,7 +434,7 @@ jobs:
           done
 
       - name: Publish signed build provenance for the image digest
-        uses: actions/attest@c32b4b8b198b65d0bd9d63490e847ff7b53989d4 # v4.0.0
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-name: ${{ needs.build-scan.outputs.image }}
           subject-digest: ${{ needs.build-scan.outputs.digest }}
@@ -461,7 +461,7 @@ jobs:
             > "$RUNNER_TEMP/taskdesk-release-source.json"
 
       - name: Attest selected source commit for the image digest
-        uses: actions/attest@c32b4b8b198b65d0bd9d63490e847ff7b53989d4 # v4.0.0
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-name: ${{ needs.build-scan.outputs.image }}
           subject-digest: ${{ needs.build-scan.outputs.digest }}
