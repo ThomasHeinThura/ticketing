@@ -240,7 +240,7 @@ async function addTaskNotifications(
 describe("notification inbox server filters and unread count", () => {
   beforeEach(async () => resetTestDatabase());
 
-  it("counts all reachable unread rows, filters before paging, and omits unreachable rows", async () => {
+  it("NO-13: counts all reachable unread rows, filters before paging, and omits unreachable rows", async () => {
     const member = await createWorkspaceMember({ role: "admin" });
     const projectFixture = await createProjectFixture({
       workspaceId: member.workspace.id,
@@ -350,7 +350,7 @@ describe("notification inbox server filters and unread count", () => {
     expect(stored?.isRead).toBe(true);
   });
 
-  it("counts, pages, and marks only the customer's own linked requests", async () => {
+  it("NO-18: counts, pages, and marks only the customer's own linked requests", async () => {
     const fixture = await createCustomerRequestFixture();
     const ownComment = requireRow(
       await db

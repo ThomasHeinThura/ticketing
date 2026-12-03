@@ -9543,8 +9543,15 @@
 			"line": 1575,
 			"summary": "Sensible defaults on account creation: in-app for everything, email for",
 			"text": "Sensible defaults on account creation: in-app for everything, email for\nassignment, mention, approval and SLA breach only.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-unit-test",
+					"path": "tests/api/notification/preferences.test.ts::NO-1: keeps in-app enabled for all kinds and defaults email only for assignment, mention, approval, and SLA breach",
+					"result": "Passed locally: asserts defaultExternalPreference returns in_app enabled for work_item.assigned, work_item.commented, and sla.at_risk, and notify.email enabled only for assignment, unassignment, mention, approval, and SLA breach.",
+					"limit": "Unit rule check only; end-to-end account signup default initialization and browser check not part of this test."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/notifications.md",
 			"originalLine": 97,
 			"anchor": "notifications"
@@ -9752,8 +9759,21 @@
 			"line": 1706,
 			"summary": "Provider delivery failure never fails the originating request. Failure to persist",
 			"text": "Provider delivery failure never fails the originating request. Failure to persist\nthe event, inbox, child or digest membership in the mutation transaction does roll back\nthe business mutation, so the system cannot silently lose the notification candidate.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/notification-immediate-mention.test.ts::NO-10: keeps independent children independent and originating comment committed when provider delivery fails",
+					"result": "Passed against ephemeral Postgres 18: synthetic provider failure records retry without rolling back either originating comment.",
+					"limit": "Uses synthetic provider mock; no real browser submit flow."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/notification-immediate-mention.test.ts::NO-10: rolls back the originating comment and outbox row when persisting notification fails in the transaction",
+					"result": "Passed against ephemeral Postgres 18: failing BEFORE INSERT notification trigger inside createComment transaction rejects and leaves zero rows in comment, outbox, and notification_delivery.",
+					"limit": "Injects DB trigger failure rather than arbitrary disk failure; digest membership failure uses separate transactional coverage."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/notifications.md",
 			"originalLine": 226,
 			"anchor": "notifications"
@@ -9785,8 +9805,21 @@
 			"line": 1796,
 			"summary": "A bell in the topbar with an unread count.",
 			"text": "A bell in the topbar with an unread count.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/notification/notification-dropdown-a11y.test.tsx::NO-12: renders the topbar bell trigger with an unread badge capped at 99+",
+					"result": "Passed locally: verifies NotificationDropdown button renders unread badge count 2 and caps 120 unread items at 99+.",
+					"limit": "Mocked query data in jsdom; no full shell visual check."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/portal/portal-notification-bell.test.tsx::NO-12: names the trigger with the capped badge text above 99 unread",
+					"result": "Passed locally: verifies portal bell trigger shows 99+ and accessible label at 150 unread.",
+					"limit": "Mocked fetcher in jsdom."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/notifications.md",
 			"originalLine": 315,
 			"anchor": "notifications"
@@ -9798,8 +9831,21 @@
 			"line": 1797,
 			"summary": "The inbox is a screen, not only a dropdown, with filters for unread, mentions",
 			"text": "The inbox is a screen, not only a dropdown, with filters for unread, mentions\nand assignments.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/notification-inbox-filter-count.test.ts::NO-13: counts all reachable unread rows, filters before paging, and omits unreachable rows",
+					"result": "Passed against ephemeral Postgres 18: verifies server inbox query filters mentions, assignments, and unread count across reachable rows while omitting unreachable projects.",
+					"limit": "Calls repository directly rather than HTTP route."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/notification/agent-page-titles.test.tsx::NO-13: renders the inbox screen with filters for unread, mentions, and assignments",
+					"result": "Passed locally: renders NotificationInbox full-page screen with all, unread, mentions, and assignments tabs.",
+					"limit": "Mocked query/translation hooks in jsdom."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/notifications.md",
 			"originalLine": 316,
 			"anchor": "notifications"
@@ -9811,8 +9857,27 @@
 			"line": 1799,
 			"summary": "Every notification deep-links to the exact thing — the comment, not the work",
 			"text": "Every notification deep-links to the exact thing — the comment, not the work\nitem.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/notification/notification-click.test.tsx::NO-14: navigates a comment notification to its work item with the exact comment target",
+					"result": "Passed locally: verifies clicking an agent comment notification navigates to /agent/work-items/HELP-7?comment=cmt-42.",
+					"limit": "Mocked router/mutations in jsdom."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/portal/portal-notification-inbox.test.tsx::NO-14: shows only customer filters and links to the exact public comment",
+					"result": "Passed locally: verifies portal comment notification links to /submissions/SUB-7#comment-comment-7.",
+					"limit": "Mocked fetcher in jsdom."
+				},
+				{
+					"kind": "api-unit-test",
+					"path": "tests/api/notification/notification-links.test.ts::NO-14: links an owner-scoped API key auto-disable notice to its resource",
+					"result": "Passed locally: verifies deep link resolver targets specific owner-scoped resources.",
+					"limit": "Unit check only."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/notifications.md",
 			"originalLine": 318,
 			"anchor": "notifications"
@@ -9844,8 +9909,33 @@
 			"line": 1802,
 			"summary": "Arrives live over WebSocket. No polling.",
 			"text": "Arrives live over WebSocket. No polling.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/inbox-postgres-realtime.test.ts::NO-16: publishes the exact recipient-only hint only after the insert commits",
+					"result": "Passed against ephemeral Postgres 18: verifies 0185 NOTIFY trigger publishes recipient-only hint after commit and not before.",
+					"limit": "Database NOTIFY listener level; full WebSocket frame delivery checked in unit/hook tests."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/hooks/use-user-websocket.reconnect.test.tsx::NO-16: reads the inbox once per load, refreshing it only on a reconnect or a new notification",
+					"result": "Passed locally: verifies agent inbox refreshes only on WebSocket NOTIFICATION_CREATED or reconnect without periodic polling.",
+					"limit": "MockWebSocket in jsdom."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/hooks/queries/notification/notification-inbox-options.test.ts::NO-16: shares the inbox filter key, forwards the cursor, and configures no polling",
+					"result": "Passed locally: verifies notificationInboxOptions configures no refetchInterval property.",
+					"limit": "Query options unit check."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/hooks/use-portal-notification-websocket.test.tsx::NO-16: refreshes persisted inbox after connecting and reconnecting without polling",
+					"result": "Passed locally: verifies portal inbox invalidates on WebSocket connect/reconnect without polling.",
+					"limit": "MockWebSocket in jsdom."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/notifications.md",
 			"originalLine": 321,
 			"anchor": "notifications"
@@ -9883,13 +9973,19 @@
 					"kind": "api-unit-test",
 					"path": "tests/api/notification-customer-matrix.test.ts::NO-18: only customer-visible event kinds on customer-visible resources can reach a customer, never staff-only activity",
 					"result": "Passed: the audience gate allows only customer-visible comment, mention, transition, submission and approval events and refuses staff-only events.",
-					"limit": "Event-kind gate only. The own-requests-only recipient check is in notification-immediate-customer-comment.test.ts (another customer who watches the item gets nothing) and notification-current-eligibility.test.ts, neither with the rule ID in its title."
+					"limit": "Event-kind gate only; see integration evidence below for own-requests-only recipient scope."
 				},
 				{
-					"kind": "api-unit-test",
-					"path": "tests/api/notification-customer-matrix.test.ts::NO-18: a customer approver is told only the approval kinds the portal inbox shows",
-					"result": "Passed: requested, expiring and withdrawn only.",
-					"limit": "Same limit. No browser journey."
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/notification-immediate-customer-comment.test.ts::NO-18: sends only the current public projection with a customer preference handoff",
+					"result": "Passed against ephemeral Postgres 18: confirms customer only receives public comment notifications on their own request, never unlinked peers.",
+					"limit": "No browser journey."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/notification-inbox-filter-count.test.ts::NO-18: counts, pages, and marks only the customer's own linked requests",
+					"result": "Passed against ephemeral Postgres 18: confirms portal inbox only lists and counts notifications for the customer's own requests.",
+					"limit": "Calls repository directly; no browser journey."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/notifications.md",
@@ -10391,8 +10487,21 @@
 			"line": 2383,
 			"summary": "Delivery history is visible per webhook: status code, duration, error, payload.",
 			"text": "Delivery history is visible per webhook: status code, duration, error, payload.\nAn administrator must be able to see that their endpoint has been returning 500 for two\ndays. **Payload bodies are shown only for deliveries whose referenced entity is in the\nreader's reach** — otherwise the row shows status, duration and error with the body\nredacted. Delivery history is not an export channel.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/webhook-destination-ownership.test.ts::WH-6: returns status, duration, error, and payload for in-reach deliveries while redacting out-of-reach payloads",
+					"result": "Passed against ephemeral Postgres 18: GET /api/webhooks/{id}/deliveries returns statusCode, durationMs, error, requestBody, responseBody, and bodyRedacted=false for reachable projects, and redacts requestBody/responseBody with bodyRedacted=true out of reach.",
+					"limit": "Seeded delivery rows in integration test app."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/webhook/delivery-history.test.tsx::WH-6: renders status, duration, error, and redacted notice when delivery payload is out of reach",
+					"result": "Passed locally: renders 500 status, 240 ms duration, http_500 error, and redaction notice without inspect toggle.",
+					"limit": "Mocked fetcher in jsdom."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/webhooks-and-api-keys.md",
 			"originalLine": 93,
 			"anchor": "webhooks-and-api-keys"
@@ -10568,8 +10677,15 @@
 			"line": 2425,
 			"summary": "Redirects are not followed to a different host.",
 			"text": "Redirects are not followed to a different host.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-unit-test",
+					"path": "tests/api/webhook/webhook-ssrf-guard.test.ts::WH-11: does not follow a redirect to a different host and records it as a failure",
+					"result": "Passed locally: 302 Location to another host fails immediately with statusCode 302 and error redirect_not_followed with zero extra requests.",
+					"limit": "Uses local development relaxation endpoint in unit suite."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/webhooks-and-api-keys.md",
 			"originalLine": 134,
 			"anchor": "webhooks-and-api-keys"
@@ -13374,8 +13490,15 @@
 			"line": 190,
 			"summary": "Adding a key is additive and needs a decision-log entry; renaming or removing one",
 			"text": "Adding a key is additive and needs a decision-log entry; renaming or removing one\nis a breaking change under [api-design.md](api-design.md)'s versioning policy, because\n`webhook.events[]` and `notification_preference.event_kind` store the key.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-unit-test",
+					"path": "tests/api/events/event-keys.test.ts::EV-4: matches events.md's Catalogue exactly, in both directions",
+					"result": "Passed locally: locks EVENT_KEYS against docs/01-architecture/events.md Catalogue in both directions.",
+					"limit": "Locks event key catalogue stability; requiring a decision-log entry for additive keys is a documented review policy rather than an automated test."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/01-architecture/events.md",
 			"originalLine": 254,
 			"anchor": "rules"

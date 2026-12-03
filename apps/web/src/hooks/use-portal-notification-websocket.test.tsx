@@ -102,7 +102,7 @@ describe("portal notification WebSocket", () => {
     expect(socket.closeArgs[0]?.[0]).toBe(1000);
   });
 
-  it("refreshes persisted inbox after connecting and reconnecting without polling", () => {
+  it("NO-16: refreshes persisted inbox after connecting and reconnecting without polling", () => {
     const { queryClient, wrapper } = setup();
     const invalidate = vi
       .spyOn(queryClient, "invalidateQueries")

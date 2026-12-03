@@ -57,7 +57,7 @@ describe("PortalNotificationBell (C8-3 / W5, DS-09)", () => {
 
   afterEach(() => cleanup());
 
-  it("names the trigger with the capped badge text above 99 unread", async () => {
+  it("NO-12: names the trigger with the capped badge text above 99 unread", async () => {
     mocks.get.mockResolvedValue({
       data: [],
       unreadCount: 150,

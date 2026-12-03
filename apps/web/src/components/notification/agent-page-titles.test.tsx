@@ -122,4 +122,21 @@ describe("agent page titles", () => {
     expect(headings[0]).toHaveClass("sr-only");
     expect(document.querySelector("[data-slot=page-header]")).toBeNull();
   });
+
+  it("NO-13: renders the inbox screen with filters for unread, mentions, and assignments", () => {
+    inboxState.loading = false;
+    render(<NotificationInbox filter="all" onFilterChange={() => undefined} />);
+    expect(
+      screen.getByRole("tab", { name: "navigation:inbox.all" }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("tab", { name: "navigation:inbox.unread" }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("tab", { name: "navigation:inbox.mentions" }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("tab", { name: "navigation:inbox.assignments" }),
+    ).toBeVisible();
+  });
 });

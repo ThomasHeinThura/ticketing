@@ -25,7 +25,12 @@ import { processNextWebhookDelivery } from "../../apps/api/src/webhook/delivery"
 import type { WebhookSendResult } from "../../apps/api/src/webhook/safe-http";
 import { csrfRequest } from "./helpers/csrf";
 import { resetTestDatabase } from "./helpers/database";
-import { createWorkspaceMember, requireRow } from "./helpers/fixtures";
+import {
+  createProjectFixture,
+  createWorkspaceMember,
+  grantProjectRole,
+  requireRow,
+} from "./helpers/fixtures";
 import { addMember } from "./helpers/reach-world";
 import { assignLimitedWebhookRole } from "./helpers/webhook-operator";
 
@@ -506,5 +511,102 @@ describe("webhook re-own (P4R1-L1, WH-14, WH-15)", () => {
     );
     expect(response.status, await response.clone().text()).toBe(200);
     expect((await urlOf(active.id)).createdBy).toBe(w.adminPersonId);
+  });
+
+  it("WH-6: returns status, duration, error, and payload for in-reach deliveries while redacting out-of-reach payloads", async () => {
+    const w = await world();
+    const { project: visibleProject } = await createProjectFixture({
+      workspaceId: w.workspace.id,
+    });
+    const { project: hiddenProject } = await createProjectFixture({
+      workspaceId: w.workspace.id,
+    });
+    await grantProjectRole(w.operator.user.id, visibleProject.id, [
+      "project:read",
+    ]);
+    const hook = await makeWebhook(w.workspace.id, w.operator.personId);
+    const now = new Date();
+    const [visibleRow, hiddenRow] = await db
+      .insert(webhookDeliveryTable)
+      .values([
+        {
+          webhookId: hook.id,
+          workspaceId: w.workspace.id,
+          eventId: "evt_visible",
+          eventKind: "work_item.created",
+          source: "event",
+          projectId: visibleProject.id,
+          attempt: 1,
+          state: "delivered",
+          statusCode: 200,
+          durationMs: 18,
+          requestBody: { key: "VIS-1" },
+          responseBody: "ok",
+          error: null,
+          attemptedAt: now,
+          createdAt: new Date(now.getTime() + 1000),
+        },
+        {
+          webhookId: hook.id,
+          workspaceId: w.workspace.id,
+          eventId: "evt_hidden",
+          eventKind: "work_item.created",
+          source: "event",
+          projectId: hiddenProject.id,
+          attempt: 1,
+          state: "dead",
+          statusCode: 500,
+          durationMs: 42,
+          requestBody: { key: "SEC-1", summary: "restricted" },
+          responseBody: "internal error payload",
+          error: "http_500",
+          attemptedAt: now,
+          createdAt: now,
+        },
+      ])
+      .returning();
+
+    const response = await w.app.request(
+      `/api/webhooks/${hook.id}/deliveries`,
+      {
+        method: "GET",
+        headers: {
+          cookie: w.operatorCookie,
+          "x-workspace-id": w.workspace.id,
+        },
+      },
+    );
+    expect(response.status, await response.clone().text()).toBe(200);
+    const body = (await response.json()) as {
+      data: Array<{
+        id: string;
+        statusCode: number | null;
+        durationMs: number | null;
+        error: string | null;
+        requestBody: unknown;
+        responseBody: string | null;
+        bodyRedacted: boolean;
+      }>;
+    };
+    if (!visibleRow || !hiddenRow) {
+      throw new Error("Expected seeded delivery rows");
+    }
+    const byId = new Map(body.data.map((row) => [row.id, row]));
+    expect(byId.get(visibleRow.id)).toMatchObject({
+      statusCode: 200,
+      durationMs: 18,
+      error: null,
+      requestBody: { key: "VIS-1" },
+      responseBody: "ok",
+      bodyRedacted: false,
+    });
+    expect(byId.get(hiddenRow.id)).toMatchObject({
+      statusCode: 500,
+      durationMs: 42,
+      error: "http_500",
+      requestBody: null,
+      responseBody: null,
+      bodyRedacted: true,
+    });
   });
 });

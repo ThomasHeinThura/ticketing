@@ -148,4 +148,28 @@ describe("legacy task notification (never opens an old task URL)", () => {
     expect(href).toContain("/agent/work-items/HELP-7");
     expect(href).not.toContain("/dashboard/workspace/");
   });
+
+  it("NO-14: navigates a comment notification to its work item with the exact comment target", async () => {
+    mocks.notifications = [
+      {
+        ...base,
+        id: "n-comment",
+        type: "task_comment",
+        resourceType: "comment",
+        resourceId: "cmt-42",
+        workItemKey: "HELP-7",
+        eventData: { workspaceId: "ws-1", projectId: "p-1" },
+      },
+    ];
+    const menu = await openMenu();
+    fireEvent.click(
+      within(menu).getByText("notifications:events.task_comment.title"),
+    );
+
+    expect(mocks.navigate).toHaveBeenCalledOnce();
+    expect(String(mocks.navigate.mock.calls[0]?.[0]?.href)).toBe(
+      "/agent/work-items/HELP-7?comment=cmt-42",
+    );
+    expect(mocks.markAsRead).toHaveBeenCalledExactlyOnceWith("n-comment");
+  });
 });

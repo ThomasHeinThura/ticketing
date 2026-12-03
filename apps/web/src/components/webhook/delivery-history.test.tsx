@@ -103,4 +103,39 @@ describe("delivery failures", () => {
       ),
     );
   });
+
+  it("WH-6: renders status, duration, error, and redacted notice when delivery payload is out of reach", async () => {
+    mocks.list.mockResolvedValue({
+      data: [
+        {
+          id: "delivery-redacted",
+          eventKind: "work_item.created",
+          state: "failed",
+          source: "event",
+          requestBody: null,
+          responseBody: null,
+          bodyRedacted: true,
+          attemptedAt: "2026-01-01T00:00:00.000Z",
+          createdAt: "2026-01-01T00:00:00.000Z",
+          statusCode: 500,
+          durationMs: 240,
+          attempt: 1,
+          error: "http_500",
+        },
+      ],
+      page: { hasMore: false, nextBefore: null },
+    });
+    setup();
+    expect(
+      await screen.findByText(translate("webhooks:deliveries.redacted")),
+    ).toBeVisible();
+    expect(screen.getByText(/500/)).toBeVisible();
+    expect(screen.getByText(/240 ms/)).toBeVisible();
+    expect(screen.getByText(/http_500/)).toBeVisible();
+    expect(
+      screen.queryByRole("button", {
+        name: translate("webhooks:deliveries.inspect"),
+      }),
+    ).not.toBeInTheDocument();
+  });
 });

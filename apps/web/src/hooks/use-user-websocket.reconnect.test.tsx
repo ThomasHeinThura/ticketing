@@ -87,7 +87,7 @@ describe("useUserWebSocket inbox refresh", () => {
     act(() => vi.advanceTimersByTime(60_000));
     expect(MockWebSocket.instances).toHaveLength(8);
   });
-  it("reads the inbox once per load, refreshing it only on a reconnect or a new notification", async () => {
+  it("NO-16: reads the inbox once per load, refreshing it only on a reconnect or a new notification", async () => {
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });

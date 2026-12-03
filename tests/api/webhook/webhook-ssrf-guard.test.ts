@@ -295,7 +295,7 @@ describe("sendWebhookRequest against a local endpoint (development relaxation)",
     expect(last?.headers["x-taskdesk-event"]).toBe("work_item.created");
   });
 
-  it("does not follow a redirect and records it as a failure", async (context) => {
+  it("WH-11: does not follow a redirect to a different host and records it as a failure", async (context) => {
     if (!listening) context.skip();
     const before = seen.length;
     const result = await sendWebhookRequest({
