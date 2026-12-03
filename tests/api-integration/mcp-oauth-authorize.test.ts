@@ -104,7 +104,7 @@ describe("mcp oauth authorize", () => {
     }
   });
 
-  it("valid request stores server-side and redirects with only the request id", async () => {
+  it("MC-3: valid request stores server-side and redirects with only the request id", async () => {
     const { challenge } = pkcePair();
     const response = await authorize({ code_challenge: challenge });
     expect(response.status).toBe(302);

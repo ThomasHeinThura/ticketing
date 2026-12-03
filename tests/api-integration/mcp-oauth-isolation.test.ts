@@ -19,7 +19,7 @@ beforeEach(async () => {
 });
 
 describe("mcp oauth isolation", () => {
-  it("authorize, token and revoke return 404 on the portal host", async () => {
+  it("MC-3: authorize, token and revoke return 404 on the portal host", async () => {
     const { client } = await registerClient();
     const { app } = createApp();
     const query = new URLSearchParams({

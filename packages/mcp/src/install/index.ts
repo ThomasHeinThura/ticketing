@@ -35,7 +35,6 @@ export function formatAuthSetupGuidance(): string {
 export type InstallRuntimeDeps = {
   isTTY?: boolean;
   env?: {
-    NODE_ENV?: string | undefined;
     TASKDESK_API_URL?: string | undefined;
   };
   promptTargetSelect?: typeof promptTargetSelect;
@@ -193,7 +192,6 @@ export async function runInstall(
 ): Promise<void> {
   const isTTY = deps.isTTY ?? Boolean(input.isTTY && output.isTTY);
   const env = deps.env ?? {
-    NODE_ENV: process.env.NODE_ENV,
     TASKDESK_API_URL: process.env.TASKDESK_API_URL,
   };
   const askTargets = deps.promptTargetSelect ?? promptTargetSelect;
@@ -234,7 +232,7 @@ export async function runInstall(
   const explicitUrl = parsed.apiUrl ?? env.TASKDESK_API_URL;
   if (explicitUrl !== undefined && explicitUrl.trim().length > 0) {
     try {
-      validatedApiUrl = validateApiUrl(explicitUrl, { NODE_ENV: env.NODE_ENV });
+      validatedApiUrl = validateApiUrl(explicitUrl);
     } catch (e) {
       error(e instanceof Error ? e.message : String(e));
       process.exitCode = 1;
@@ -284,15 +282,20 @@ export async function runInstall(
     }
   }
 
-  if (validatedApiUrl === undefined && interactive) {
-    validatedApiUrl = await askApiUrl({ NODE_ENV: env.NODE_ENV });
+  if (validatedApiUrl === undefined) {
+    if (interactive) {
+      validatedApiUrl = await askApiUrl();
+    } else {
+      error(
+        "Non-interactive mode requires --api-url <url> (or TASKDESK_API_URL).",
+      );
+      process.exitCode = 1;
+      return;
+    }
   }
 
   const entryPath = resolvePackageEntryPath();
-  const entryEnv =
-    validatedApiUrl !== undefined
-      ? { TASKDESK_API_URL: validatedApiUrl }
-      : undefined;
+  const entryEnv = { TASKDESK_API_URL: validatedApiUrl };
 
   const serverConfig: McpServerEntry = {
     command: process.execPath,
@@ -402,7 +405,7 @@ Options:
   --output <path>     Required for --target custom (absolute path to JSON file)
   --project-dir <dir> Base directory for cursor-project (default: current dir)
   --name <string>     MCP server key under mcpServers (default: taskdesk)
-  --api-url <url>     Set TASKDESK_API_URL (https:// required outside NODE_ENV=development)
+  --api-url <url>     Set TASKDESK_API_URL (https:// required for remote hosts; http:// allowed for local loopback)
   -y, --yes           Overwrite existing entry without prompting
   -h, --help          Show this help
 

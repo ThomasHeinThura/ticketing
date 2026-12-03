@@ -11101,20 +11101,14 @@
 			"evidence": [
 				{
 					"kind": "api-integration-test",
-					"path": "tests/api-integration/api-key-project-capabilities.test.ts::a key never exceeds its owner: a scope the owner lacks in the project is refused like the session",
+					"path": "tests/api-integration/api-key-project-capabilities.test.ts::MC-2: a key never exceeds its owner: a scope the owner lacks in the project is refused like the session",
 					"result": "Passed against ephemeral Postgres 18: full-scope key owned by a limited project member is refused with 403 matching the owner session.",
 					"limit": "In-process Hono app HTTP request with ephemeral Postgres 18."
 				},
 				{
 					"kind": "api-integration-test",
-					"path": "tests/api-integration/api-key-project-role-clamp.test.ts::PATCH, rank and delete with a full-scope key of a read-only project lead are 403 and write nothing",
-					"result": "Passed against ephemeral Postgres 18: full-scope key cannot mutate items when owner holds a read-only project role.",
-					"limit": "In-process Hono app HTTP request with ephemeral Postgres 18."
-				},
-				{
-					"kind": "api-integration-test",
-					"path": "tests/api-integration/api-key-project-role-clamp-strict.test.ts::refuses a read-only project lead's key every item write and keeps a member's key working",
-					"result": "Passed against ephemeral Postgres 18: enforces owner project-role clamp across write routes with strict policy enforcement on.",
+					"path": "tests/api-integration/api-key-project-role-clamp-strict.test.ts::MC-2: refuses a read-only project lead's key every item write and keeps a member's key working",
+					"result": "Passed against ephemeral Postgres 18 (policy enforcement off and on): enforces owner project-role clamp across write routes.",
 					"limit": "In-process Hono app HTTP request with ephemeral Postgres 18."
 				}
 			],
@@ -11133,26 +11127,20 @@
 			"evidence": [
 				{
 					"kind": "unit-test",
-					"path": "packages/mcp/src/auth/auth-service.test.ts::throws without an API key rather than reaching a removed endpoint",
+					"path": "packages/mcp/src/auth/auth-service.test.ts::MC-3: throws without an API key rather than reaching a removed endpoint",
 					"result": "Passed locally: AuthService requires TASKDESK_API_KEY and refuses removed OAuth device-flow credentials.",
 					"limit": "docs/requirements-index.json retains the pre-Remote-OAuth MC-3 summary snapshot, while docs/technical/feature-contracts-p4.md MC-3 now specifies Remote MCP OAuth 2.1 alongside taskdesk-mcp API-key setup; both surfaces are tested here."
 				},
 				{
 					"kind": "api-integration-test",
-					"path": "tests/api-integration/mcp-oauth-authorize.test.ts::valid request stores server-side and redirects with only the request id",
-					"result": "Passed against ephemeral Postgres 18: exercises PKCE S256 / exact redirect_uri / resource validation and server-side OAuth request storage.",
+					"path": "tests/api-integration/mcp-oauth-authorize.test.ts::MC-3: valid request stores server-side and redirects with only the request id",
+					"result": "Passed against ephemeral Postgres 18: exercises PKCE S256, exact redirect_uri, resource validation, and server-side OAuth request storage.",
 					"limit": "In-process Hono app HTTP request against ephemeral Postgres 18."
 				},
 				{
 					"kind": "api-integration-test",
-					"path": "tests/api-integration/mcp-oauth-verify.test.ts::accepts a fresh token for an active staff owner",
-					"result": "Passed against ephemeral Postgres 18: verifies Remote MCP OAuth tdo_ bearer token resolution against active grant and owner state.",
-					"limit": "In-process Hono app HTTP request against ephemeral Postgres 18."
-				},
-				{
-					"kind": "api-integration-test",
-					"path": "tests/api-integration/mcp-oauth-isolation.test.ts::authorize, token and revoke return 404 on the portal host",
-					"result": "Passed against ephemeral Postgres 18: verifies MCP OAuth routes are unavailable (404) on the portal host.",
+					"path": "tests/api-integration/mcp-oauth-isolation.test.ts::MC-3: authorize, token and revoke return 404 on the portal host",
+					"result": "Passed against ephemeral Postgres 18: verifies MCP OAuth routes return 404 on the portal host.",
 					"limit": "In-process Hono app HTTP request against ephemeral Postgres 18."
 				}
 			],
@@ -11171,32 +11159,20 @@
 			"evidence": [
 				{
 					"kind": "api-unit-test",
-					"path": "tests/api/audit/mcp-origin.test.ts::marks only a verified persisted MCP key",
+					"path": "tests/api/audit/mcp-origin.test.ts::MC-4: marks only a verified persisted MCP key",
 					"result": "Passed locally: verifies auditOriginForApiKey returns mcp only when persisted isMcp is true.",
 					"limit": "Unit check only."
 				},
 				{
 					"kind": "api-unit-test",
-					"path": "tests/api/utils/mcp-request-audit.test.ts::records only the fixed agent marker and verified key owner identity",
+					"path": "tests/api/utils/mcp-request-audit.test.ts::MC-4: records only the fixed agent marker and verified key owner identity",
 					"result": "Passed locally: verifies auditMcpRequest writes mcp.request with actorType api_key, key owner actorId, apiKeyId, and agentOriginated: true.",
 					"limit": "Mocked audit writer in unit test."
 				},
 				{
 					"kind": "api-integration-test",
-					"path": "tests/api-integration/mcp-write-audit-origin.test.ts::marks each retained write audit as MCP-originated and leaves session audit origin unset",
-					"result": "Passed against ephemeral Postgres 18: verifies persisted write audit rows mark MCP key origin while leaving session writes unset.",
-					"limit": "In-process Hono app HTTP request with ephemeral Postgres 18."
-				},
-				{
-					"kind": "api-integration-test",
-					"path": "tests/api-integration/approval-mcp-decision.test.ts::audits MCP requests before downstream capability and rate-limit refusals",
-					"result": "Passed against ephemeral Postgres 18: verifies MCP request audit row is recorded with key identity prior to downstream refusals.",
-					"limit": "In-process Hono app HTTP request with ephemeral Postgres 18."
-				},
-				{
-					"kind": "api-integration-test",
-					"path": "tests/api-integration/mcp-remote-endpoint.test.ts::the audit row has origin mcp, oauthGrantId and clientId",
-					"result": "Passed against ephemeral Postgres 18: verifies Remote MCP requests stamp audit origin mcp with oauthGrantId and clientId.",
+					"path": "tests/api-integration/approval-mcp-decision.test.ts::MC-4: audits MCP requests before downstream capability and rate-limit refusals",
+					"result": "Passed against ephemeral Postgres 18: verifies MCP request audit row is recorded with key identity prior to downstream 403/429 refusals.",
 					"limit": "In-process Hono app HTTP request with ephemeral Postgres 18."
 				}
 			],
@@ -11256,7 +11232,7 @@
 				{
 					"kind": "unit-test",
 					"path": "packages/mcp/src/tools/register.test.ts::MC-7: destructive tools omit confirm flags, return pending approval, and guide polling get_pending_action",
-					"result": "Passed locally: confirms delete_work_item, decide_approval, and bulk_create_work_items expose no confirm parameter, destructive tools yield pendingActionId, and get_pending_action polls GET /api/me/pending-actions/{id}.",
+					"result": "Passed locally: confirms delete_work_item, decide_approval, and bulk_create_work_items omit confirm fields, delete_work_item yields pendingActionId via DELETE /api/work-items/A-1, and get_pending_action polls GET /api/me/pending-actions/pending-2.",
 					"limit": "Mocked TaskDeskClient transport in unit test."
 				},
 				{
@@ -11268,19 +11244,31 @@
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/approval-mcp-decision.test.ts::returns 202, replays idempotently, then lets only the key owner's session execute the bound decision",
-					"result": "Passed against ephemeral Postgres 18: MCP decide_approval route returns 202 with pendingActionId and executes single-use only after key owner browser approval.",
-					"limit": "Exercises 15-minute expiry semantics separately in expiry tests; real browser UI click flow is outside this API integration test."
+					"result": "Passed against ephemeral Postgres 18: MCP decide_approval route returns 202 with pendingActionId and executes single-use only after key owner approval.",
+					"limit": "15-minute expiry semantics covered via direct expiry tests; real browser UI interaction is outside this API integration test."
 				},
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/pending-action-bulk-work-item-deletion.test.ts::returns202 without deleting and executes once through real browser approval with typed count",
-					"result": "Passed against ephemeral Postgres 18: bulk operations above threshold return 202 pending action and execute single-use after owner approval.",
+					"result": "Passed against ephemeral Postgres 18: 2-item bulk deletion request returns 202 without deleting and executes once after mocked-session owner approval.",
+					"limit": "Exercises 2 items and single approval attempt with mocked session in Hono; threshold (>50) and concurrent replay protection are verified in the next two cited tests."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/pending-action-bulk-work-item-deletion.test.ts::50 targets require count only;51 need actual bound password proof and cannot replay",
+					"result": "Passed against ephemeral Postgres 18: proves above-50 threshold enforcement (step-up binding) and non-replay.",
+					"limit": "In-process Hono app HTTP requests with mocked session and ephemeral Postgres 18."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/pending-action-bulk-work-item-deletion.test.ts::serializes concurrent approvals and rejects an exact-set retry",
+					"result": "Passed against ephemeral Postgres 18: proves single-use serialized approval execution under concurrency.",
 					"limit": "In-process Hono app HTTP requests against ephemeral Postgres 18."
 				},
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/pending-action-bulk-work-item-deletion.test.ts::expiry deletes nothing",
-					"result": "Passed against ephemeral Postgres 18: expired pending bulk actions execute nothing on expiry.",
+					"result": "Passed against ephemeral Postgres 18: expired pending bulk actions delete nothing on expiry.",
 					"limit": "Advances expiry timestamp directly in Postgres 18 rather than waiting 15 wall-clock minutes."
 				}
 			],
@@ -11497,27 +11485,27 @@
 			"evidence": [
 				{
 					"kind": "unit-test",
-					"path": "packages/mcp/src/server.test.ts::MC-12: refuses http:// or missing TASKDESK_API_URL outside development",
-					"result": "Passed locally: verifies resolveMcpServerBaseUrl and createMcpServer refuse http:// or missing TASKDESK_API_URL when NODE_ENV is not development, while accepting https:// everywhere.",
-					"limit": "Unit check of URL/env resolution; no live stdio client handshake."
+					"path": "packages/mcp/src/server.test.ts::MC-12: refuses non-loopback http:// or embedded-credential TASKDESK_API_URL",
+					"result": "Passed locally: verifies resolveMcpServerBaseUrl and createMcpServer refuse non-loopback http:// and embedded-credential TASKDESK_API_URL values, while accepting https:// hosts and local loopback defaults.",
+					"limit": "Allows http:// only on localhost/127.0.0.1/[::1] and defaults omitted TASKDESK_API_URL to http://localhost:1337 because the desktop stdio MCP client package cannot read application NODE_ENV under scripts/ci/check-env.mjs."
 				},
 				{
 					"kind": "unit-test",
-					"path": "packages/mcp/src/utils/normalize-base-url.test.ts::MC-12: refuses http:// and non-HTTPS schemes outside development",
-					"result": "Passed locally: verifies validateApiUrl rejects http://, ftp://, embedded URL credentials, malformed URLs outside NODE_ENV=development.",
-					"limit": "Unit check."
+					"path": "packages/mcp/src/utils/normalize-base-url.test.ts::MC-12: refuses http:// for non-loopback hosts, other schemes, credentials, and malformed URLs",
+					"result": "Passed locally: verifies validateApiUrl rejects remote http://, localhost.evil.com, RFC1918/0.0.0.0/metadata http://, non-HTTP schemes, and embedded credentials.",
+					"limit": "Loopback-only http:// exception covers localhost, 127.0.0.1, and [::1]."
 				},
 				{
 					"kind": "unit-test",
-					"path": "packages/mcp/src/install/install.test.ts::MC-12: refuses non-https --api-url and TASKDESK_API_URL outside development without writing config",
-					"result": "Passed locally: confirms taskdesk-mcp setup / install fails closed on non-https --api-url or TASKDESK_API_URL outside development without creating config files.",
-					"limit": "Injected CLI deps in temporary directory."
+					"path": "packages/mcp/src/install/install.test.ts::MC-12: refuses non-loopback http:// or missing URL in non-interactive setup without writing config",
+					"result": "Passed locally: confirms taskdesk-mcp setup / install exits non-zero (1) and writes no config file on non-loopback http:// --api-url, insecure TASKDESK_API_URL, or missing URL in non-interactive mode.",
+					"limit": "Injected runtime deps in temporary directory."
 				},
 				{
 					"kind": "unit-test",
 					"path": "packages/mcp/src/install/install.test.ts::MC-12: guidance states bearer clamped authority and recommends a dedicated read-only key per client",
-					"result": "Passed locally: confirms formatAuthSetupGuidance warns that TASKDESK_API_KEY is a bearer credential with clamped owner authority and recommends a dedicated read-only key per client.",
-					"limit": "Checks formatted CLI guidance output."
+					"result": "Passed locally: confirms formatAuthSetupGuidance warns that TASKDESK_API_KEY is a bearer credential with clamped owner authority and recommends a dedicated read-only key per MCP client.",
+					"limit": "Checks formatted CLI guidance text."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/mcp-server.md",
@@ -11535,9 +11523,9 @@
 			"evidence": [
 				{
 					"kind": "unit-test",
-					"path": "packages/mcp/src/install/install.test.ts::MC-13: interactive setup walks through target, custom path, and URL without writing secret keys to disk",
-					"result": "Passed locally: verifies interactive taskdesk-mcp setup walks through client target, destination path, and TASKDESK_API_URL validation, writes 0600 JSON config without persisting TASKDESK_API_KEY on disk, and prints key setup steps.",
-					"limit": "Uses mocked interactive prompt handlers and temporary directory instead of a real TTY."
+					"path": "packages/mcp/src/install/install.test.ts::MC-13: interactive setup validates URL input, walks through target and URL, and never writes secret keys to disk",
+					"result": "Passed locally: verifies validateApiUrlPromptInput rejects insecure remote URLs and accepts https:// or loopback, interactive setup walks through target, custom path, and URL, writes 0600 JSON config without persisting a seeded TASKDESK_API_KEY env value to disk, and prints key setup guidance.",
+					"limit": "Uses mocked interactive prompt callbacks and temporary directory instead of a real TTY."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/mcp-server.md",
@@ -11575,13 +11563,13 @@
 			"evidence": [
 				{
 					"kind": "api-integration-test",
-					"path": "tests/api-integration/api-key-project-capabilities.test.ts::intersects key scope with owner role and project reach on archive/restore and settings routes",
+					"path": "tests/api-integration/api-key-project-capabilities.test.ts::MC-19: intersects key scope with owner role and project reach on archive/restore and settings routes",
 					"result": "Passed against ephemeral Postgres 18: enforces effective intersection of owner RBAC, key capability subset, and current project reach.",
 					"limit": "In-process Hono app HTTP request with ephemeral Postgres 18."
 				},
 				{
 					"kind": "api-integration-test",
-					"path": "tests/api-integration/approval-mcp-decision.test.ts::rechecks the current key subset, key expiry, approver role, and project reach",
+					"path": "tests/api-integration/approval-mcp-decision.test.ts::MC-19: rechecks the current key subset, key expiry, approver role, and project reach",
 					"result": "Passed against ephemeral Postgres 18: re-evaluates owner RBAC, key capability subset, expiry, and project reach at execution time.",
 					"limit": "In-process Hono app HTTP request with ephemeral Postgres 18."
 				},
@@ -11607,21 +11595,21 @@
 			"evidence": [
 				{
 					"kind": "api-integration-test",
-					"path": "tests/api-integration/api-key-owner-state.test.ts::MC-20: immediately refuses an active key after its owner loses workspace membership",
-					"result": "Passed against ephemeral Postgres 18 (policy enforcement off and on): removing workspace membership immediately terminates active key access.",
-					"limit": "In-process Hono app HTTP request with ephemeral Postgres 18."
+					"path": "tests/api-integration/api-key-owner-state.test.ts::MC-20: immediately refuses an active personal MCP key after its owner loses workspace membership or revokes the key",
+					"result": "Passed against ephemeral Postgres 18 (policy enforcement off and on): personal isMcp keys fail closed immediately over HTTP on workspace membership removal (403/404) and on revokePersonalApiKey (401).",
+					"limit": "In-process Hono app HTTP request with ephemeral Postgres 18; membership removal uses direct DB row deletion matching membership revocation."
 				},
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/api-key-owner-state.test.ts::refuses a %s owner's still-enabled key with 401 on every route family",
-					"result": "Passed against ephemeral Postgres 18 (banned and inactive owners, enforcement off and on): deactivated/banned owner key is immediately refused across route families.",
+					"result": "Passed against ephemeral Postgres 18 (banned and inactive owners, enforcement off and on): deactivated/banned owner key is immediately refused with 401 across route families.",
 					"limit": "In-process Hono app HTTP request with ephemeral Postgres 18."
 				},
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/pending-action-credential-revocation.test.ts::terminally invalidates an API-key-bound request when its owner disables the key",
-					"result": "Passed against ephemeral Postgres 18: disabling/revoking an API key immediately invalidates key use and pending requests.",
-					"limit": "In-process Hono app HTTP request with ephemeral Postgres 18."
+					"result": "Passed against ephemeral Postgres 18: disabling an API key terminally invalidates pending actions requested by that key and marks disabledAt.",
+					"limit": "Verifies pending-action invalidation and disabled state; HTTP request refusal after revoke is tested directly in api-key-owner-state.test.ts."
 				},
 				{
 					"kind": "api-integration-test",

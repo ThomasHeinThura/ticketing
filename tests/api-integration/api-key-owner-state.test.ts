@@ -193,13 +193,57 @@ describe.each(["off", "on"] as const)(
       expect(response.status, await response.clone().text()).toBe(401);
     });
 
-    it("MC-20: immediately refuses an active key after its owner loses workspace membership", async () => {
+    it("MC-20: immediately refuses an active personal MCP key after its owner loses workspace membership or revokes the key", async () => {
       const owner = await createWorkspaceMember({ role: "member" });
-      const rawKey = await issueKey(owner.user.id);
       const app = await freshApp(enforcement);
-      const headers = { authorization: `Bearer ${rawKey}` };
+      await db
+        .insert(schema.instanceFeatureFlagTable)
+        .values({ featureKey: "feature.mcp", enabled: true })
+        .onConflictDoUpdate({
+          target: schema.instanceFeatureFlagTable.featureKey,
+          set: { enabled: true },
+        });
+      const { invalidateFeatureFlagCache } = await import(
+        "../../apps/api/src/feature-flag/enforce"
+      );
+      invalidateFeatureFlagCache();
+
+      const { createPersonalApiKey, revokePersonalApiKey } = await import(
+        "../../apps/api/src/api-key/service"
+      );
+      const membershipKey = await createPersonalApiKey(
+        { userId: owner.user.id },
+        {
+          name: "MC-20 membership check",
+          isMcp: true,
+          capabilities: ["project:read"],
+        },
+      );
+      const revokeKey = await createPersonalApiKey(
+        { userId: owner.user.id },
+        {
+          name: "MC-20 revoke check",
+          isMcp: true,
+          capabilities: ["project:read"],
+        },
+      );
+
       const path = `/api/project?workspaceId=${owner.workspace.id}`;
-      expect((await app.request(path, { headers })).status).toBe(200);
+      const membershipHeaders = {
+        authorization: `Bearer ${membershipKey.key}`,
+      };
+      const revokeHeaders = { authorization: `Bearer ${revokeKey.key}` };
+
+      expect(
+        (await app.request(path, { headers: membershipHeaders })).status,
+      ).toBe(200);
+      expect((await app.request(path, { headers: revokeHeaders })).status).toBe(
+        200,
+      );
+
+      await revokePersonalApiKey({ userId: owner.user.id }, revokeKey.id);
+      const afterRevoke = await app.request(path, { headers: revokeHeaders });
+      expect(afterRevoke.status).toBe(401);
 
       const [person] = await db
         .select({ id: schema.personTable.id })
@@ -227,8 +271,10 @@ describe.each(["off", "on"] as const)(
           );
       }
 
-      const response = await app.request(path, { headers });
-      expect([401, 403, 404]).toContain(response.status);
+      const afterMembershipRemoval = await app.request(path, {
+        headers: membershipHeaders,
+      });
+      expect([401, 403, 404]).toContain(afterMembershipRemoval.status);
     });
   },
 );

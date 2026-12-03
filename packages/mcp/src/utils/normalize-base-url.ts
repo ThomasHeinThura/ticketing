@@ -1,4 +1,12 @@
-export type McpUrlEnv = { NODE_ENV?: string | undefined };
+function isLocalLoopbackHost(hostname: string): boolean {
+  const normalized = hostname.toLowerCase();
+  return (
+    normalized === "localhost" ||
+    normalized === "127.0.0.1" ||
+    normalized === "[::1]" ||
+    normalized === "::1"
+  );
+}
 
 /**
  * TaskDesk API base URL without trailing slash and without `/api` suffix.
@@ -20,17 +28,15 @@ export function normalizeBaseUrl(raw: string): string {
 
 /**
  * Validates and normalizes `TASKDESK_API_URL` (`MC-12`):
- * requires `https://` outside development (`NODE_ENV=development`) and rejects
+ * allows `https://` for any host, allows `http://` only for local loopback
+ * development hosts (`localhost`, `127.0.0.1`, `[::1]`), and refuses
  * missing hostnames, embedded credentials, and non-HTTP schemes.
  */
-export function validateApiUrl(
-  raw: string,
-  env: McpUrlEnv = { NODE_ENV: process.env.NODE_ENV },
-): string {
+export function validateApiUrl(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) {
     throw new Error(
-      "TASKDESK_API_URL is required and must use https:// outside development.",
+      "TASKDESK_API_URL is required and must use https:// for remote hosts.",
     );
   }
   let url: URL;
@@ -50,10 +56,10 @@ export function validateApiUrl(
   if (url.protocol === "https:") {
     return normalizeBaseUrl(trimmed);
   }
-  if (url.protocol === "http:" && env.NODE_ENV === "development") {
+  if (url.protocol === "http:" && isLocalLoopbackHost(url.hostname)) {
     return normalizeBaseUrl(trimmed);
   }
   throw new Error(
-    "Refusing insecure TASKDESK_API_URL: https:// is required unless NODE_ENV=development.",
+    "Refusing insecure TASKDESK_API_URL: https:// is required for non-loopback hosts.",
   );
 }

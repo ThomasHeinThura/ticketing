@@ -851,7 +851,7 @@ describe("MC-5 Idempotency-Key", () => {
   });
 
   it("MC-7: destructive tools omit confirm flags, return pending approval, and guide polling get_pending_action", async () => {
-    const { tools, call } = harness((path) =>
+    const { tools, calls, call } = harness((path) =>
       path.startsWith("/api/me/pending-actions/")
         ? { id: "pending-2", action: "delete", status: "approved" }
         : { pendingActionId: "pending-2", action: "delete" },
@@ -884,12 +884,17 @@ describe("MC-5 Idempotency-Key", () => {
     expect(deletion.isError).toBe(false);
     expect(deletion.content[0]?.text).toContain("pending-2");
     expect(deletion.content[0]?.text).toContain("get_pending_action");
+    expect(calls[0]?.path).toBe("/api/work-items/A-1");
+    expect(calls[0]?.init?.method).toBe("DELETE");
 
     const polled = await call("get_pending_action", {
       pendingActionId: "pending-2",
     });
     expect(polled.isError).toBe(false);
     expect(polled.content[0]?.text).toContain("approved");
+    expect(calls).toHaveLength(2);
+    expect(calls[1]?.path).toBe("/api/me/pending-actions/pending-2");
+    expect(calls[1]?.init?.method ?? "GET").toBe("GET");
   });
 });
 
