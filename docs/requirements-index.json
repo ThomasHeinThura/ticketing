@@ -4985,8 +4985,27 @@
 			"line": 410,
 			"summary": "`dueAt` = the instant at which `target_minutes` of covered time have elapsed",
 			"text": "`dueAt` = the instant at which `target_minutes` of covered time have elapsed\nsince `sla_started_at` (copied from the accepted submission's `created_at`, otherwise the\nwork item's `created_at` — [data-model.md](../01-architecture/data-model.md)), per the\ncalendar, skipping pauses.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "unit-test",
+					"path": "packages/domain/src/sla/sla.test.ts::SLA-4 / SLA-5: 8×5 raised Friday late afternoon is due Monday (the spec's own example)",
+					"result": "Passed locally: a 4-hour target raised at Friday's closing boundary (17:00 local) is due Monday at 13:00 local.",
+					"limit": "Pure domain function."
+				},
+				{
+					"kind": "unit-test",
+					"path": "packages/domain/src/sla/sla.test.ts::SLA-4: a closed pause defers the due instant past its end",
+					"result": "Passed locally: a closed pause defers the due instant by the paused covered time.",
+					"limit": "Pure domain function."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/intake-atomic-conversion.test.ts::SLA-4: races acceptors and atomically transfers comments, attachments, watcher, and submission SLA time",
+					"result": "Passed locally: the work item created by accepting a submission has slaStartedAt equal to the submission's creation time.",
+					"limit": "Covers the accepted-submission source only; the work item's own created_at as the fallback is not cited."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/sla.md",
 			"originalLine": 74,
 			"anchor": "sla"
@@ -4998,8 +5017,27 @@
 			"line": 414,
 			"summary": "Covered time counts only inside the calendar's weekday windows, in the",
 			"text": "Covered time counts only inside the calendar's weekday windows, in the\ncalendar's timezone, excluding holidays.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "unit-test",
+					"path": "packages/domain/src/sla/sla.test.ts::SLA-5: counts covered minutes inside one 8×5 day",
+					"result": "Passed locally: four wall hours inside the Europe/London 09:00 to 17:00 window count as 240 covered minutes.",
+					"limit": "Pure domain function."
+				},
+				{
+					"kind": "unit-test",
+					"path": "packages/domain/src/sla/sla.test.ts::SLA-4 / SLA-5: 8×5 raised Friday late afternoon is due Monday (the spec's own example)",
+					"result": "Passed locally: covered time counts only inside weekday windows, skipping the weekend, for a target raised at Friday's closing boundary.",
+					"limit": "Pure domain function."
+				},
+				{
+					"kind": "unit-test",
+					"path": "packages/domain/src/sla/sla.test.ts::SLA-5: counts covered time in the calendar timezone and skips a holiday",
+					"result": "Passed locally: with Monday a holiday in Europe/London, a 60-minute target started Monday is due Tuesday 09:00 UTC, which is 10:00 BST; a UTC reading of the window would give 10:00 UTC.",
+					"limit": "Pure domain function with one dated holiday and one non-UTC zone."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/sla.md",
 			"originalLine": 78,
 			"anchor": "sla"
@@ -5335,8 +5373,21 @@
 			"line": 475,
 			"summary": "Colour is never the only signal — see [accessibility](../02-design/accessibility.md).",
 			"text": "Colour is never the only signal — see [accessibility](../02-design/accessibility.md).",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/work-item/work-item-sla-badge.test.tsx::SLA-20: shows the remaining time for an open item and names the metric in the title",
+					"result": "Passed locally: the badge shows a text label, a state attribute and an icon for an at-risk item.",
+					"limit": "Component test of the badge only."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/work-item/work-item-sla-badge.test.tsx::SLA-20: says the state in words when there is no clock to show",
+					"result": "Passed locally: breached, met and missed states are written in words.",
+					"limit": "Text assertions only; the icon is asserted in the entry above, and colour contrast is covered by the token checks, not here."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/sla.md",
 			"originalLine": 139,
 			"anchor": "sla"
@@ -6503,8 +6554,21 @@
 			"line": 1565,
 			"summary": "The approver must be a person with reach on the work item. Approvers outside",
 			"text": "The approver must be a person with reach on the work item. Approvers outside\nreach are not offered and are refused if submitted.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/approval-gate-semantics.test.ts::AP-3: the approver's reach on the work item is checked when the request is made",
+					"result": "Passed locally: with the approver's project membership revoked, the approval request returns 422 and writes no approval row.",
+					"limit": "Covers refusal at request time. The approver picker not offering out-of-reach people is not exercised here."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/approval-lifecycle.test.ts::AP-3 / AP-11: commits the request with its event, inbox, and audit rows; keeps the workflow gate while disabled; and flags then denies a no-longer-reachable approver",
+					"result": "Passed locally: per its title, the same scenario flags and then denies an approver who has lost reach.",
+					"limit": "One long scenario; other steps in it belong to AP-11 and the feature flag."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/approvals.md",
 			"originalLine": 59,
 			"anchor": "approvals"
@@ -6536,8 +6600,33 @@
 			"line": 1570,
 			"summary": "Multiple approvals may be pending on one work item. The gate is satisfied by the",
 			"text": "Multiple approvals may be pending on one work item. The gate is satisfied by the\npolicy set on the transition (`workflow_transition.approval_policy`): **any** approver,\nor **all** approvers. Only approvals whose `transition_id` names *that* transition count\ntoward it — an approval raised against a different transition, even the same `kind`, on\nthe same work item never satisfies this gate.\nOnly `pending`, `approved` and `rejected` approvals count. A `withdrawn` or `expired`\napproval is ignored entirely, so withdrawing can never block a gate\n([decision log](../07-planning/decision-log.md), 2026-10-10 \"single-use approvals,\nwithdrawn approvals ignored\"). Approvals are **single use**: an approval is consumed by a\nrun of its transition, so an approval raised before the transition last ran for this work\nitem no longer counts, and repeating the transition needs a new approval.\nWhen a transition runs it also **closes** the other approvals for that transition that are\nstill pending: they move to `expired` (the existing terminal state), are audited as\n`approval.closed`, leave inboxes and reminders, and a later decide is refused with 409.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "unit-test",
+					"path": "packages/domain/src/approvals/approvals.test.ts::AP-5 named test: two concurrent approvals of the same kind, raised against different transitions, where only the one matching transitionId satisfies its own gate",
+					"result": "Passed locally: of two approvals of the same kind raised against different transitions, only the one whose transitionId matches satisfies its own gate.",
+					"limit": "Pure domain function."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/approval-gate-semantics.test.ts::AP-5: an approved approval is consumed by the transition it unlocked; repeating the transition needs a new approval",
+					"result": "Passed locally: an approved approval is spent by the transition it unlocked and repeating the transition needs a new approval.",
+					"limit": "Real HTTP and Postgres."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/approval-gate-semantics.test.ts::AP-5: a withdrawn approval is ignored: it cannot block an `all` gate and cannot satisfy a gate",
+					"result": "Passed locally: a withdrawn approval neither blocks an all-approvers gate nor satisfies a gate.",
+					"limit": "Expired approvals are covered by a neighbouring test in the same file that is not cited here."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/approval-closure-and-clock.test.ts::AP-5 / AP-12: closes the other pending approvals of that transition: expired, audited, out of inboxes and reminders, decide refused",
+					"result": "Passed locally: running the transition moves its other pending approvals to expired, audits them, removes them from inboxes and reminders, and refuses a later decide.",
+					"limit": "Real HTTP and Postgres; the any-approver and all-approvers policy variants are not separately cited."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/approvals.md",
 			"originalLine": 64,
 			"anchor": "approvals"
@@ -6589,8 +6678,21 @@
 			"line": 1597,
 			"summary": "**Nobody may approve a request they raised.** Enforced in the domain layer,",
 			"text": "**Nobody may approve a request they raised.** Enforced in the domain layer,\nindependent of capabilities.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "unit-test",
+					"path": "packages/domain/src/approvals/approvals.test.ts::AP-8: requester-cannot-self-approve: refused at request time (edge case 422)",
+					"result": "Passed locally: a request naming the requester as approver is refused.",
+					"limit": "Pure domain function; the HTTP route's independence from capabilities is not cited here."
+				},
+				{
+					"kind": "unit-test",
+					"path": "packages/domain/src/approvals/approvals.test.ts::AP-8: requester-cannot-self-approve: refused even when named as the approver",
+					"result": "Passed locally: deciding is refused for the requester even when they are the named approver.",
+					"limit": "Pure domain function."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/approvals.md",
 			"originalLine": 91,
 			"anchor": "approvals"
@@ -6642,8 +6744,21 @@
 			"line": 1601,
 			"summary": "Deciding writes an activity entry, notifies the requester and watchers, and",
 			"text": "Deciding writes an activity entry, notifies the requester and watchers, and\nemits `approval.decided`.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/approval-lifecycle.test.ts::AP-3 / AP-11: commits the request with its event, inbox, and audit rows; keeps the workflow gate while disabled; and flags then denies a no-longer-reachable approver",
+					"result": "Passed locally: an approve decision writes one approval.decided outbox event, one approval.decided audit row and one internal activity row that carries no decision note.",
+					"limit": "The outbox row stands for emitting approval.decided. Notification recipients are covered by the next entry."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/p2-r2-lows.test.ts::AP-11: writes no approval.decided row for a customer approver who also watches the item",
+					"result": "Passed locally: the staff requester receives an approval.decided notification while a customer approver who also watches the item does not.",
+					"limit": "Asserts the requester and the customer-watcher exclusion; a staff watcher receiving the notification is not asserted."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/approvals.md",
 			"originalLine": 95,
 			"anchor": "approvals"
@@ -6655,8 +6770,33 @@
 			"line": 1606,
 			"summary": "`reminder-scan` compares the UTC wall-clock values in `created_at` and `expires_at`",
 			"text": "`reminder-scan` compares the UTC wall-clock values in `created_at` and `expires_at`\nwith the database's UTC wall clock, independent of the database session time zone. It expires\napprovals past `expires_at`, setting status `expired`. `expired`\nalso covers a pending approval **closed by a run of its transition** (`AP-5`, owner decision\n2026-10-10): its `expires_at` may then still be in the future; `decided_at` records the closure\nand the audit row `approval.closed` says why.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "unit-test",
+					"path": "packages/domain/src/approvals/approvals.test.ts::AP-12: overdue exactly at expiresAt",
+					"result": "Passed locally: a pending approval is overdue at exactly expiresAt.",
+					"limit": "Pure domain function."
+				},
+				{
+					"kind": "unit-test",
+					"path": "packages/domain/src/approvals/approvals.test.ts::AP-12: overdue after expiresAt",
+					"result": "Passed locally: a pending approval is overdue after expiresAt.",
+					"limit": "Pure domain function."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/helpers/approval-single-use-suite.ts::AP-12: expires only overdue approvals, stamps the 50% reminder once, and leaves fresh ones alone",
+					"result": "Passed locally: the scan expires only overdue approvals, stamps the 50% reminder once and leaves fresh approvals alone, with the test process set to a non-UTC zone.",
+					"limit": "Shared suite registered by approval-scan-ahead-utc and approval-scan-behind-utc under two time-zone labels. The API connection layer forces the database session to UTC, so database-session time-zone independence is not established by this test."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/approval-closure-and-clock.test.ts::AP-5 / AP-12: closes the other pending approvals of that transition: expired, audited, out of inboxes and reminders, decide refused",
+					"result": "Passed locally: a pending approval closed by a run of its transition becomes expired, is audited and can no longer be decided.",
+					"limit": "Does not assert the audit row's wording."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/approvals.md",
 			"originalLine": 100,
 			"anchor": "approvals"
@@ -6708,8 +6848,27 @@
 			"line": 1620,
 			"summary": "A workflow transition with `requires_approval` is blocked until a matching",
 			"text": "A workflow transition with `requires_approval` is blocked until a matching\napproval is `approved` — \"matching\" means `approval.transition_id` equals this\ntransition's id, per `AP-5`.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/approval-gate-semantics.test.ts::AP-15: a pending approval still blocks, and the block explains who is being waited on (AP-17)",
+					"result": "Passed locally: a transition requiring approval stays blocked while the approval is pending and the block names who is awaited.",
+					"limit": "Real HTTP and Postgres."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/approval-gate-semantics.test.ts::AP-15: a requires_cab-only transition is requestable, stays blocked until a CAB approval, then runs",
+					"result": "Passed locally: a requires_cab transition stays blocked until a CAB approval is approved, then runs.",
+					"limit": "Real HTTP and Postgres."
+				},
+				{
+					"kind": "unit-test",
+					"path": "packages/domain/src/approvals/approvals.test.ts::AP-5 named test: two concurrent approvals of the same kind, raised against different transitions, where only the one matching transitionId satisfies its own gate",
+					"result": "Passed locally: only an approval whose transitionId equals the gated transition satisfies the gate.",
+					"limit": "Pure domain function."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/approvals.md",
 			"originalLine": 114,
 			"anchor": "approvals"
@@ -6781,8 +6940,27 @@
 			"line": 1632,
 			"summary": "\"Waiting on my approval\" is a lens on My Work for staff, and the Approvals",
 			"text": "\"Waiting on my approval\" is a lens on My Work for staff, and the Approvals\nscreen in the portal for customers.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/work-item/my-work-approvals.test.tsx::AP-19: offers the approvals lens on My work and lists the approvals waiting on the viewer",
+					"result": "Passed locally: My work shows an Approvals tab, lists the approval addressed to the viewer with a link to its work item, and switching tabs calls onLensChange.",
+					"limit": "Component test with a mocked approvals hook and router link; no real API or browser."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/routes/portal/approvals.test.tsx::AP-19: requires a rejection note and sends the selected customer approval decision",
+					"result": "Passed locally: on the portal Approvals screen, opening an approval to reject it requires a note and then sends the selected decision.",
+					"limit": "Component test with a mocked portal fetcher and no browser. It does not assert the list row itself; the list content is covered by the API entry below."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/approval-closure-and-clock.test.ts::AP-19: /me/approvals excludes approvals the caller only requested, and /portal/approvals lists only addressed customer approvals",
+					"result": "Passed locally: /me/approvals leaves out approvals the caller only requested, and /portal/approvals returns exactly the approval addressed to the calling customer by id and not a second customer's approval.",
+					"limit": "Real HTTP and Postgres; a staff approval on the same item is also present and is not returned to the customer."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/approvals.md",
 			"originalLine": 126,
 			"anchor": "approvals"
@@ -6834,8 +7012,15 @@
 			"line": 1821,
 			"summary": "Rows record: actor id, actor IP, user agent, action, entity type, entity id,",
 			"text": "Rows record: actor id, actor IP, user agent, action, entity type, entity id,\nbefore, after, trace id, timestamp.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/audit-log.test.ts::AU-1: records actor id, actor IP, user agent, action, entity type, entity id, before, after, trace id and timestamp",
+					"result": "Passed locally: an appended row stores actor id, actor IP, user agent, action, entity type, entity id, before, after and trace id exactly, with a microsecond UTC timestamp.",
+					"limit": "Real Postgres via appendAuditLog; the row also stores other columns that this requirement does not list."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/audit-trail.md",
 			"originalLine": 67,
 			"anchor": "audit-trail"
@@ -6867,8 +7052,33 @@
 			"line": 1847,
 			"summary": "Append-only. No API can update, delete or truncate a row. It is enforced in",
 			"text": "Append-only. No API can update, delete or truncate a row. It is enforced in\nthree layers:\n- No endpoint exists that does any of the three.\n- **Grants are the primary control** (decision log, 2026-09-23, \"The API connects as a\n  non-owner, non-superuser role\", PR #308). The API connects as `taskdesk_app`, which is\n  not a superuser and owns no table. On `audit_log` and `activity` it holds only\n  `INSERT` and `SELECT`. `ensureApplicationRole` re-derives these grants from\n  `APPEND_ONLY_TABLES` on every run of the separate one-shot migrate process. The API\n  process never receives the owner credential, and refuses to start if it does. The\n  API refuses to start if the connected role, or\n  any role it can reach through membership or `SET ROLE`, holds any elevated attribute or\n  predefined role, or owns any object (`assertApplicationRoleIsNotPrivileged`; the full list is\n  in the decision log entry).\n- **Triggers are the second layer**, both from migration `0067`:\n  - `audit_log_append_only` (`BEFORE UPDATE OR DELETE ... FOR EACH ROW` /\n    `audit_log_reject_mutation()`) raises on every UPDATE or DELETE. It allows one\n    carve-out, `AU-7`'s `organisation_id`-to-NULL tombstone. Postgres implements that\n    as an `UPDATE` against this table, and the trigger permits it only when the\n    referenced organisation row no longer exists, never against a live organisation's\n    rows.\n  - `audit_log_append_only_truncate` (`BEFORE TRUNCATE ... FOR EACH STATEMENT` /\n    `audit_log_reject_truncate()`) raises unconditionally, because a row-level trigger\n    never fires for `TRUNCATE`.\n\n**What remains, stated plainly:** the migration/owner role (`TASKDESK_MIGRATION_DATABASE_URL`)\nis still the postgres image's init user, and so a superuser. Anyone holding that\ncredential can disable the triggers and rewrite the table, so it must stay\noperator-only. It reaches only the migrate process, never the serving API. There is no\nsingle-URL mode for the API: connected as the owner, it refuses to boot. **`activity`**\nrows are also removed by cascade when their work item, project or workspace is deleted\n(migration `0066`, the decided CASCADE). `taskdesk_app` cannot mutate `activity`\ndirectly, but it can delete the parent row.\n\n`audit-purge`, run as a separate maintenance role, is the only thing that deletes rows,\nand only the oldest-past-retention range.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/audit-log.test.ts::AU-3: refuses an UPDATE",
+					"result": "Passed locally: the append-only trigger refuses an UPDATE of an audit row.",
+					"limit": "Trigger layer, run on the test database connection."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/audit-log.test.ts::AU-3: refuses a DELETE",
+					"result": "Passed locally: the append-only trigger refuses a DELETE of an audit row.",
+					"limit": "Trigger layer, run on the test database connection."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/audit-log.test.ts::AU-3: refuses a TRUNCATE, and the rows survive",
+					"result": "Passed locally: the truncate trigger refuses TRUNCATE and the three rows survive.",
+					"limit": "Trigger layer, run on the test database connection."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/audit-purge-app-role.test.ts::AU-3: cannot delete from audit_log directly",
+					"result": "Passed locally: the application role cannot delete from audit_log directly.",
+					"limit": "Grant layer. The absence of any mutating endpoint is not tested here, and the owner-role caveat in the requirement remains true."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/audit-trail.md",
 			"originalLine": 93,
 			"anchor": "audit-trail"
@@ -6880,8 +7090,15 @@
 			"line": 1882,
 			"summary": "An impersonated action records **both** identities.",
 			"text": "An impersonated action records **both** identities.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/god-mode-p4-operations.test.ts::AU-4: starts audited and capped, records the impersonator on every action, and ends with a notification",
+					"result": "Passed locally: a comment written during an impersonation session has an audit row with the target as actor and the administrator as impersonator.",
+					"limit": "Shown for the work_item.commented audit row; not every action type is exercised."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/audit-trail.md",
 			"originalLine": 128,
 			"anchor": "audit-trail"
@@ -6893,8 +7110,21 @@
 			"line": 1883,
 			"summary": "System actions are attributed to the job or automation, never to a person.",
 			"text": "System actions are attributed to the job or automation, never to a person.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/p4-closeout-automation-actions.test.ts::AU-5: writes an internal comment attributed to the rule, with placeholders expanded",
+					"result": "Passed locally: an automation's comment has actorType automation, no author person and an audit row whose actor id is the rule id.",
+					"limit": "Covers the post-comment automation action only."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/p5-time-timer.test.ts::AU-5: the sweeper stops only timers older than the cap, as a system actor",
+					"result": "Passed locally: the timer sweeper's audit row has actorType system.",
+					"limit": "One system job; the other scheduled jobs are not cited."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/audit-trail.md",
 			"originalLine": 129,
 			"anchor": "audit-trail"
@@ -6906,8 +7136,15 @@
 			"line": 1884,
 			"summary": "Retention purge deletes rows past the configured age and writes its own audit row",
 			"text": "Retention purge deletes rows past the configured age and writes its own audit row\nsaying how many.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/audit-purge.test.ts::AU-6: purges the oldest prefix but keeps the head, anchors it, audits itself, and still verifies",
+					"result": "Passed locally: the purge removes the two oldest rows, writes one audit.purged row by a system actor with after.purgedCount 2, and the chain still verifies.",
+					"limit": "Retention age is the test fixture's; refusal cases are other tests in the same file."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/audit-trail.md",
 			"originalLine": 130,
 			"anchor": "audit-trail"
@@ -6939,8 +7176,21 @@
 			"line": 1911,
 			"summary": "Reconstruction is a domain function over activity rows, not a stored snapshot.",
 			"text": "Reconstruction is a domain function over activity rows, not a stored snapshot.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "unit-test",
+					"path": "packages/domain/src/audit/audit.test.ts::AU-8: folds multiple distinct fields correctly at a later instant",
+					"result": "Passed locally: reconstructAt folds several fields from activity rows at a later instant.",
+					"limit": "Pure domain function over rows; the API route that calls it is not cited."
+				},
+				{
+					"kind": "unit-test",
+					"path": "packages/domain/src/audit/audit.test.ts::AU-8: a field that goes back and forth reflects the last value at or before the instant",
+					"result": "Passed locally: a field changed back and forth reflects its last value at or before the queried instant.",
+					"limit": "Pure domain function."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/audit-trail.md",
 			"originalLine": 156,
 			"anchor": "audit-trail"
@@ -7090,8 +7340,69 @@
 			"line": 1942,
 			"summary": "Rows are **hash-chained**: `row_hash` is SHA-256 over the **canonical form defined",
 			"text": "Rows are **hash-chained**: `row_hash` is SHA-256 over the **canonical form defined\nonce in data-model.md §11** — the ordered column list (`prev_hash` **included**, as its\nfirst field, per §11's own \"Hash input\" list — corrected 2026-09-16: an earlier version\nof this sentence read ambiguously and could be misread as excluding it, which would defeat\nthe chain, since an intermediate row's chain pointer could then be altered without\nchanging that row's own `row_hash`), RFC 8785 canonical JSON for the `jsonb` columns,\nmicrosecond UTC ISO-8601 timestamps, lowercase hex; `organisation_id` and every other\npost-hoc-mutable column excluded from that list. Every insert takes\n`pg_advisory_xact_lock` on the audit constant, so the chain is strictly serial per instance\neven with many replicas; the first row chains from the zero hash, and `audit-purge` writes\nan `audit_chain_anchor` row that `audit-verify` starts from. `audit-verify` (on demand,\nand at every restore drill) walks the chain and detects a NAIVE edit — a row altered,\nor deleted, in place while the rest of the chain is left alone — which is the residual\nrisk left after `AU-3`'s grants and triggers already refuse an ordinary\n`UPDATE`/`DELETE`/`TRUNCATE`. Stated plainly, not overstated (Opus security review of PR\n#291, S5): the chain is an **unkeyed** SHA-256 with no head anchored outside the\ndatabase itself. An actor able to disable the trigger (the migration/owner credential\n`AU-3` names above) can recompute every row from the point of alteration forward — the\nchain verifies as intact either way, because it only proves internal self-consistency,\nnever that the current head matches some independently-held record of an earlier one —\nor delete the newest rows outright, which `audit-verify` also cannot see, since there\nis nothing after the new (shorter) chain's own head to contradict it. Closing this\nneeds either an externally-anchored head (checked against a copy the database role\ncannot itself alter — `audit_chain_anchor` narrows the *window* between anchors but\ndoes not by itself anchor OUTSIDE the database) or a hash keyed with a secret the\ndatabase role does not hold.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "unit-test",
+					"path": "packages/domain/src/audit/audit.test.ts::AU-15: produces the pinned golden hash for a fixed row",
+					"result": "Passed locally: canonicalRowHash produces the pinned golden hash for a fixed row.",
+					"limit": "Pure function."
+				},
+				{
+					"kind": "unit-test",
+					"path": "packages/domain/src/audit/audit.test.ts::AU-15: changing any single hashed column changes the hash",
+					"result": "Passed locally: changing any one of the twelve scalar columns the test varies changes the hash.",
+					"limit": "Pure function. The before and after payloads are not varied in this test and prev_hash has its own entry below; key-order and null handling are other tests in the same file that are not cited."
+				},
+				{
+					"kind": "unit-test",
+					"path": "packages/domain/src/audit/audit.test.ts::AU-15: changing prevHash changes the hash",
+					"result": "Passed locally: changing prevHash changes the row hash, so each row commits to its predecessor.",
+					"limit": "Pure function."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/audit-log.test.ts::AU-15: produces the row_hash canonicalRowHash independently computes over the stored row",
+					"result": "Passed locally: the stored row_hash equals an independent canonicalRowHash over the stored columns.",
+					"limit": "Real Postgres."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/audit-log.test.ts::AU-15: chains three rows: each prev_hash equals the previous row_hash, first is ZERO_HASH",
+					"result": "Passed locally: each row's prev_hash equals the previous row_hash and the first row chains from the zero hash.",
+					"limit": "Real Postgres."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/audit-log.test.ts::AU-15: N parallel appends produce one linear chain with no duplicate prev_hash",
+					"result": "Passed locally: parallel appends produce one linear chain with no duplicate prev_hash.",
+					"limit": "Shows serial behaviour on one instance; many replicas are not simulated."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/audit-log.test.ts::AU-15: reports ok for an untampered chain",
+					"result": "Passed locally: verifyAuditChain reports ok for an untampered chain.",
+					"limit": "Real Postgres."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/audit-log.test.ts::AU-15: detects a tampered `after` payload (DB-owner-level tamper, bypassing the API)",
+					"result": "Passed locally: verifyAuditChain detects an in-place edit of an after payload.",
+					"limit": "Detects only a naive edit. The requirement itself states that an owner-level actor who recomputes the chain, or deletes the newest rows, is not detected."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/audit-log.test.ts::AU-15: detects a tampered `before` payload",
+					"result": "Passed locally: verifyAuditChain detects an in-place edit of a before payload.",
+					"limit": "Same limit as the after-payload entry."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/audit-log.test.ts::AU-15: detects a deleted middle row (prev_hash pointer broken)",
+					"result": "Passed locally: verifyAuditChain detects a deleted middle row.",
+					"limit": "Same limit as the after-payload entry."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/audit-trail.md",
 			"originalLine": 186,
 			"anchor": "audit-trail"

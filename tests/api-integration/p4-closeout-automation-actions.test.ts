@@ -149,7 +149,7 @@ type Result = { type: string; ok: boolean; error?: string };
 describe("post_comment", () => {
   beforeEach(async () => resetTestDatabase());
 
-  it("writes an internal comment attributed to the rule, with placeholders expanded", async () => {
+  it("AU-5: writes an internal comment attributed to the rule, with placeholders expanded", async () => {
     const w = await world(["work_item:read", "comment:create_internal"]);
     const rule = await w.rule({
       name: "Note it",

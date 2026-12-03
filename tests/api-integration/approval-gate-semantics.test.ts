@@ -36,7 +36,7 @@ describe("approvals: gate semantics (owner decisions 2026-10-10)", () => {
     await resetTestDatabase();
   });
 
-  it("an approved approval is consumed by the transition it unlocked; repeating the transition needs a new approval", async () => {
+  it("AP-5: an approved approval is consumed by the transition it unlocked; repeating the transition needs a new approval", async () => {
     const t = await buildTenant("single-use", { executable: true });
     const first = await createApproval(t);
     await setApproval(t, first.id);
@@ -63,7 +63,7 @@ describe("approvals: gate semantics (owner decisions 2026-10-10)", () => {
     expect(run3.status, await run3.clone().text()).toBe(200);
   });
 
-  it("a withdrawn approval is ignored: it cannot block an `all` gate and cannot satisfy a gate", async () => {
+  it("AP-5: a withdrawn approval is ignored: it cannot block an `all` gate and cannot satisfy a gate", async () => {
     const t = await buildTenant("withdrawn", { executable: true });
     await db
       .update(schema.workflowTransitionTable)
@@ -102,7 +102,7 @@ describe("approvals: gate semantics (owner decisions 2026-10-10)", () => {
     expect(run.status, await run.clone().text()).toBe(200);
   });
 
-  it("a pending approval still blocks, and the block explains who is being waited on (AP-17)", async () => {
+  it("AP-15: a pending approval still blocks, and the block explains who is being waited on (AP-17)", async () => {
     const t = await buildTenant("explain", { executable: true });
     await db
       .update(schema.personTable)
@@ -132,7 +132,7 @@ describe("approvals: gate semantics (owner decisions 2026-10-10)", () => {
     ).toBe(false);
   });
 
-  it("a requires_cab-only transition is requestable, stays blocked until a CAB approval, then runs", async () => {
+  it("AP-15: a requires_cab-only transition is requestable, stays blocked until a CAB approval, then runs", async () => {
     const t = await buildTenant("cab-only", { executable: true });
     const blocked = await runTransition(t, t.review.id);
     expect(blocked.status).toBe(422);
@@ -170,7 +170,7 @@ describe("approvals: request-time and read-time validation", () => {
     await resetTestDatabase();
   });
 
-  it("the approver's reach on the work item is checked when the request is made", async () => {
+  it("AP-3: the approver's reach on the work item is checked when the request is made", async () => {
     const t = await buildTenant("reach", { projectLimitedApprover: true });
     const approverMembership = await revokeProjectMembership(
       t.approverPerson.id,

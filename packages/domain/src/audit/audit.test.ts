@@ -64,7 +64,7 @@ const SECOND_GOLDEN_HASH =
 // ---------------------------------------------------------------------------
 
 describe("canonicalRowHash", () => {
-  it("produces the pinned golden hash for a fixed row", () => {
+  it("AU-15: produces the pinned golden hash for a fixed row", () => {
     expect(canonicalRowHash(GOLDEN_ROW, ZERO_HASH)).toBe(GOLDEN_HASH);
   });
 
@@ -89,7 +89,7 @@ describe("canonicalRowHash", () => {
     expect(ZERO_HASH).toMatch(/^[0-9a-f]{64}$/);
   });
 
-  it("changing prevHash changes the hash", () => {
+  it("AU-15: changing prevHash changes the hash", () => {
     const withZero = canonicalRowHash(GOLDEN_ROW, ZERO_HASH);
     const withOther = canonicalRowHash(GOLDEN_ROW, "a".repeat(64));
     expect(withOther).not.toBe(withZero);
@@ -186,7 +186,7 @@ describe("canonicalRowHash", () => {
   });
 
   describe("field-order / field-separator sensitivity", () => {
-    it("changing any single hashed column changes the hash", () => {
+    it("AU-15: changing any single hashed column changes the hash", () => {
       const base = canonicalRowHash(GOLDEN_ROW, ZERO_HASH);
       const variants: Array<Partial<AuditLogRow>> = [
         { actorId: "person_other" },
@@ -467,7 +467,7 @@ describe("reconstructAt", () => {
     expect(reconstructAt(rows, utc(2026, 3, 3))).toEqual({ fields: {} });
   });
 
-  it("folds multiple distinct fields correctly at a later instant", () => {
+  it("AU-8: folds multiple distinct fields correctly at a later instant", () => {
     const rows: ActivityRow[] = [
       row(1, utc(2026, 3, 1), null, null),
       row(2, utc(2026, 3, 2), "priority", "high"),
@@ -483,7 +483,7 @@ describe("reconstructAt", () => {
     });
   });
 
-  it("a field that goes back and forth reflects the last value at or before the instant", () => {
+  it("AU-8: a field that goes back and forth reflects the last value at or before the instant", () => {
     const rows: ActivityRow[] = [
       row(1, utc(2026, 1, 1), null, null),
       row(2, utc(2026, 1, 2), "priority", "low"),

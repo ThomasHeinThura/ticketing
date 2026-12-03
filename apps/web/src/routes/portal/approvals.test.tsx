@@ -76,7 +76,7 @@ beforeEach(() => {
   fake.decide.mockReset().mockResolvedValue({});
 });
 afterEach(cleanup);
-it("requires a rejection note and sends the selected customer approval decision", async () => {
+it("AP-19: requires a rejection note and sends the selected customer approval decision", async () => {
   setup();
   await screen.findByRole("button", { name: "approvals.reject" });
   const reject = screen.getByRole("button", { name: "approvals.reject" });

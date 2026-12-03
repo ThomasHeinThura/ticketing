@@ -119,7 +119,7 @@ async function readRawRow(id: string) {
 }
 
 describe("appendAuditLog", () => {
-  it("produces the row_hash canonicalRowHash independently computes over the stored row", async () => {
+  it("AU-15: produces the row_hash canonicalRowHash independently computes over the stored row", async () => {
     const input = baseInput();
     const result = await appendAuditLog(db, input);
     const raw = await readRawRow(result.id);
@@ -150,7 +150,32 @@ describe("appendAuditLog", () => {
     expect(result.rowHash).toBe(independentlyComputed);
   });
 
-  it("chains three rows: each prev_hash equals the previous row_hash, first is ZERO_HASH", async () => {
+  it("AU-1: records actor id, actor IP, user agent, action, entity type, entity id, before, after, trace id and timestamp", async () => {
+    const input = baseInput({
+      actorIp: "203.0.113.7",
+      userAgent: "taskdesk-test/1.0",
+      traceId: `trace-${randomUUID()}`,
+      before: { name: "Old" },
+      after: { name: "New" },
+    });
+    const result = await appendAuditLog(db, input);
+    const raw = await readRawRow(result.id);
+
+    expect(raw.actor_id).toBe(input.actorId);
+    expect(raw.actor_ip).toBe("203.0.113.7");
+    expect(raw.user_agent).toBe("taskdesk-test/1.0");
+    expect(raw.action).toBe(input.action);
+    expect(raw.entity_type).toBe(input.entityType);
+    expect(raw.entity_id).toBe(input.entityId);
+    expect(raw.before).toEqual({ name: "Old" });
+    expect(raw.after).toEqual({ name: "New" });
+    expect(raw.trace_id).toBe(input.traceId);
+    expect(raw.created_at_iso).toMatch(
+      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/,
+    );
+  });
+
+  it("AU-15: chains three rows: each prev_hash equals the previous row_hash, first is ZERO_HASH", async () => {
     const r1 = await appendAuditLog(db, baseInput({ action: "role.created" }));
     const r2 = await appendAuditLog(db, baseInput({ action: "role.updated" }));
     const r3 = await appendAuditLog(db, baseInput({ action: "role.deleted" }));
@@ -323,7 +348,7 @@ describe("appendAuditLog", () => {
 });
 
 describe("audit_log append-only trigger", () => {
-  it("refuses an UPDATE", async () => {
+  it("AU-3: refuses an UPDATE", async () => {
     const result = await appendAuditLog(db, baseInput());
     await expectRejectionMatching(
       db.execute(
@@ -333,7 +358,7 @@ describe("audit_log append-only trigger", () => {
     );
   });
 
-  it("refuses a DELETE", async () => {
+  it("AU-3: refuses a DELETE", async () => {
     const result = await appendAuditLog(db, baseInput());
     await expectRejectionMatching(
       db.execute(sql`DELETE FROM audit_log WHERE id = ${result.id}`),
@@ -341,7 +366,7 @@ describe("audit_log append-only trigger", () => {
     );
   });
 
-  it("refuses a TRUNCATE, and the rows survive", async () => {
+  it("AU-3: refuses a TRUNCATE, and the rows survive", async () => {
     await appendAuditLog(db, baseInput());
     await appendAuditLog(db, baseInput());
     await appendAuditLog(db, baseInput());
@@ -359,7 +384,7 @@ describe("audit_log append-only trigger", () => {
 });
 
 describe("concurrent appendAuditLog calls stay linear", () => {
-  it("N parallel appends produce one linear chain with no duplicate prev_hash", async () => {
+  it("AU-15: N parallel appends produce one linear chain with no duplicate prev_hash", async () => {
     const concurrency = 10;
     const results = await Promise.all(
       Array.from({ length: concurrency }, (_, i) =>
@@ -392,7 +417,7 @@ describe("concurrent appendAuditLog calls stay linear", () => {
 });
 
 describe("verifyAuditChain", () => {
-  it("reports ok for an untampered chain", async () => {
+  it("AU-15: reports ok for an untampered chain", async () => {
     await appendAuditLog(db, baseInput());
     await appendAuditLog(db, baseInput());
     await appendAuditLog(db, baseInput());
@@ -403,7 +428,7 @@ describe("verifyAuditChain", () => {
     expect(result.firstBreak).toBeNull();
   });
 
-  it("detects a tampered `after` payload (DB-owner-level tamper, bypassing the API)", async () => {
+  it("AU-15: detects a tampered `after` payload (DB-owner-level tamper, bypassing the API)", async () => {
     const r1 = await appendAuditLog(db, baseInput());
     await appendAuditLog(db, baseInput());
     await appendAuditLog(db, baseInput());
@@ -430,7 +455,7 @@ describe("verifyAuditChain", () => {
     expect(result.firstBreak?.reason).toBe("row_hash_mismatch");
   });
 
-  it("detects a tampered `before` payload", async () => {
+  it("AU-15: detects a tampered `before` payload", async () => {
     const r1 = await appendAuditLog(db, baseInput({ before: { name: "Old" } }));
 
     await db.execute(
@@ -452,7 +477,7 @@ describe("verifyAuditChain", () => {
     expect(result.firstBreak?.reason).toBe("row_hash_mismatch");
   });
 
-  it("detects a deleted middle row (prev_hash pointer broken)", async () => {
+  it("AU-15: detects a deleted middle row (prev_hash pointer broken)", async () => {
     await appendAuditLog(db, baseInput());
     const r2 = await appendAuditLog(db, baseInput());
     const r3 = await appendAuditLog(db, baseInput());

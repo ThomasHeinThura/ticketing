@@ -246,7 +246,7 @@ describe("12 hour cap and the sweeper", () => {
     expect(row?.needsReview).toBe(false);
   });
 
-  it("the sweeper stops only timers older than the cap, as a system actor", async () => {
+  it("AU-5: the sweeper stops only timers older than the cap, as a system actor", async () => {
     await start();
     await setTimerStart(
       w.member.personId,

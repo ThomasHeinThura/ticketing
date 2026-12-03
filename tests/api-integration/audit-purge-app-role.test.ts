@@ -77,7 +77,7 @@ describe("audit purge hardening -- application role", () => {
     ).rejects.toThrow(/permission denied/i);
   });
 
-  it("cannot delete from audit_log directly", async () => {
+  it("AU-3: cannot delete from audit_log directly", async () => {
     await expect(appClient?.query("DELETE FROM audit_log")).rejects.toThrow(
       /permission denied/i,
     );

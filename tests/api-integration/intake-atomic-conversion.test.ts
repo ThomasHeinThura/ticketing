@@ -865,7 +865,7 @@ describe("intake atomic conversion", () => {
     }
   });
 
-  it("races acceptors and atomically transfers comments, attachments, watcher, and submission SLA time", async () => {
+  it("SLA-4: races acceptors and atomically transfers comments, attachments, watcher, and submission SLA time", async () => {
     const member = await createWorkspaceMember({ role: "admin" });
     const { workspace } = member;
     const staff = requireRow(

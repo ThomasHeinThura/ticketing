@@ -51,7 +51,7 @@ describe("audit-purge", () => {
     });
   });
 
-  it("purges the oldest prefix but keeps the head, anchors it, audits itself, and still verifies", async () => {
+  it("AU-6: purges the oldest prefix but keeps the head, anchors it, audits itself, and still verifies", async () => {
     await appendBackdatedAudit(OLD + 2);
     await appendBackdatedAudit(OLD + 1);
     await append();
@@ -67,6 +67,19 @@ describe("audit-purge", () => {
       "audit.purged",
     ]);
     expect((await verifyAuditChain(db)).ok).toBe(true);
+    const purgeRows = await db.execute<{
+      actor_id: string | null;
+      actor_type: string;
+      after: { purgedCount: number };
+    }>(
+      sql`SELECT actor_id, actor_type, after FROM audit_log WHERE action = 'audit.purged'`,
+    );
+    expect(purgeRows.rows).toHaveLength(1);
+    expect(purgeRows.rows[0]).toMatchObject({
+      actor_id: null,
+      actor_type: "system",
+      after: { purgedCount: 2 },
+    });
 
     // Idempotent: the remaining rows are inside retention.
     await expect(runAuditPurge()).resolves.toMatchObject({
