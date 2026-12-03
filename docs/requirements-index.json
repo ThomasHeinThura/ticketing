@@ -6951,8 +6951,8 @@
 				{
 					"kind": "component-test",
 					"path": "apps/web/src/routes/portal/approvals.test.tsx::AP-19: requires a rejection note and sends the selected customer approval decision",
-					"result": "Passed locally: the portal Approvals screen lists the customer's approval and sends the selected decision.",
-					"limit": "Component test with a mocked portal fetcher; no browser."
+					"result": "Passed locally: on the portal Approvals screen, opening an approval to reject it requires a note and then sends the selected decision.",
+					"limit": "Component test with a mocked portal fetcher and no browser. It does not assert the list row itself; the list content is covered by the API entry below."
 				},
 				{
 					"kind": "api-integration-test",
