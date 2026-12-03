@@ -703,7 +703,7 @@ describe("API integration: work item delete (#23 fourth slice)", () => {
     expect(hidden.targetIds).toEqual([]);
   });
 
-  it("WI-21a: emits work_item.deleted realtime hint only after approved soft-delete commits", async () => {
+  it("WI-21a: emits work_item.deleted realtime hint on approved soft deletion and not on request or cancellation", async () => {
     const spy = vi.spyOn(events, "publishEvent");
     try {
       const f = await pendingFixture();

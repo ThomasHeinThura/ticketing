@@ -353,35 +353,6 @@ describe("API integration: work item update (#23 second slice)", () => {
     expect(response.status).toBe(400);
   });
 
-  it("WI-9: rejects stateId on PATCH so state changes must go through workflow transitions", async () => {
-    const { creator, project, type } = await setupProjectWithDefaultState();
-    mockAuthenticatedSession(creator.user);
-    const { app } = createApp();
-
-    const created = await createWorkItemRequest(app, project.id, {
-      typeId: type.id,
-      title: "Reject direct stateId",
-    });
-    const createdBody = (await created.json()) as {
-      key: string;
-      version: number;
-      stateId: string;
-    };
-
-    const response = await updateWorkItemRequest(
-      app,
-      createdBody.key,
-      { stateId: "00000000-0000-0000-0000-000000000000" },
-      createdBody.version,
-    );
-    expect(response.status).toBe(400);
-    const [row] = await db
-      .select({ stateId: schema.workItemTable.stateId })
-      .from(schema.workItemTable)
-      .where(eq(schema.workItemTable.key, createdBody.key));
-    expect(row?.stateId).toBe(createdBody.stateId);
-  });
-
   it("F-B: an If-Match version above the Postgres integer max is a 400, not a 500", async () => {
     const { creator, project, type } = await setupProjectWithDefaultState();
     mockAuthenticatedSession(creator.user);
@@ -400,35 +371,6 @@ describe("API integration: work item update (#23 second slice)", () => {
       "99999999999999999999",
     );
     expect(response.status).toBe(400);
-  });
-
-  it("WI-9: rejects stateId on PATCH so state changes must go through workflow transitions", async () => {
-    const { creator, project, type } = await setupProjectWithDefaultState();
-    mockAuthenticatedSession(creator.user);
-    const { app } = createApp();
-
-    const created = await createWorkItemRequest(app, project.id, {
-      typeId: type.id,
-      title: "Reject direct stateId",
-    });
-    const createdBody = (await created.json()) as {
-      key: string;
-      version: number;
-      stateId: string;
-    };
-
-    const response = await updateWorkItemRequest(
-      app,
-      createdBody.key,
-      { stateId: "00000000-0000-0000-0000-000000000000" },
-      createdBody.version,
-    );
-    expect(response.status).toBe(400);
-    const [row] = await db
-      .select({ stateId: schema.workItemTable.stateId })
-      .from(schema.workItemTable)
-      .where(eq(schema.workItemTable.key, createdBody.key));
-    expect(row?.stateId).toBe(createdBody.stateId);
   });
 
   it("S1 (independent Opus security review of PR #271, BLOCKING): PATCH 404s once its project is soft-deleted, and the row is unchanged", async () => {

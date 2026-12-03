@@ -804,13 +804,13 @@
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/work-item-create-read-list.test.ts::WI-4: creates a work item with the right key format and shape",
-					"result": "Passed locally: POST /api/projects/{projectId}/work-items creates a work item in the project's default state.",
-					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+					"result": "Passed locally: POST /api/projects/{projectId}/work-items creates a work item returning the expected key format and shape.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Does not explicitly assert that the created stateId equals the project default state row; sibling test rejects creation when no default state is configured."
 				},
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/work-item-create-read-list.test.ts::WI-4: lists only types whose published workflow can leave this project's default state",
-					"result": "Passed locally: GET /api/projects/{projectId}/work-item-types filters to types whose published workflow can leave the project's default state.",
+					"result": "Passed locally: GET /api/projects/{projectId}/creatable-work-item-types filters to types whose published workflow can leave the project's default state.",
 					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
 				}
 			],
@@ -943,7 +943,7 @@
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/work-item-update.test.ts::WI-9: rejects stateId on PATCH so state changes must go through workflow transitions",
 					"result": "Passed locally: PATCH /api/work-items/{key} rejects stateId with 400 and leaves state_id unchanged.",
-					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Workflow transition path is exercised separately in work-item-transition.test.ts."
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Mocks events and extends the permissions role map in test setup; workflow transition path is exercised separately in work-item-transition.test.ts."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/work-items.md",
@@ -1023,7 +1023,7 @@
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/portal-backlog.test.ts::WI-13: ranks only visible neighbors in the same concrete backlog state",
 					"result": "Passed locally: customer backlog ranking reorders only visible items within the caller's own organisation and concrete backlog state.",
-					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Mocks realtime broadcasting."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/work-items.md",
@@ -1062,7 +1062,7 @@
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/work-item-hierarchy.test.ts::WI-15 / RH-6: rejects a parent from a different project at 400",
-					"result": "Passed locally: setting a parent in another project returns 400 and writes nothing.",
+					"result": "Passed locally: setting a parent in another project returns 400.",
 					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
 				},
 				{
@@ -1212,20 +1212,20 @@
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/work-item-delete.test.ts::WI-21: writes a work_item.deleted audit row",
-					"result": "Passed locally: approved work-item deletion soft-deletes the item and records work_item.deleted.",
-					"limit": "Calls approveWorkItemDeletion directly against disposable postgres:18-alpine rather than HTTP approval route."
+					"result": "Passed locally: approved work-item deletion records a work_item.deleted audit row.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Approves via POST /api/me/pending-actions/{id}/approve; does not assert deletedAt on work_item in this case."
 				},
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/hierarchy-purge.test.ts::WI-21 / P1-23: inside the 30-day window the child stays attached (restore keeps working)",
-					"result": "Passed locally: purge leaves soft-deleted work items inside the 30-day retention window intact.",
-					"limit": "Calls purgeExpiredSoftDeletes directly against disposable postgres:18-alpine."
+					"result": "Passed locally: purgeSoftDeletedRows leaves soft-deleted work items inside the 30-day retention window intact.",
+					"limit": "Calls purgeSoftDeletedRows directly against disposable postgres:18-alpine."
 				},
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/work-item-recovery.test.ts::WI-21: hides deleted rows by default, restores with version check, and retains archive state",
-					"result": "Passed locally: default reads exclude deleted rows, restore checks version, and archived_at remains independent of deleted_at.",
-					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+					"result": "Passed locally: default reads exclude deleted rows, restore succeeds with matching version, and archived_at remains independent of deleted_at.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Supplies a matching version; stale-version rejection is tested in the sibling work-item-recovery test."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/work-items.md",
@@ -1243,9 +1243,9 @@
 			"evidence": [
 				{
 					"kind": "api-integration-test",
-					"path": "tests/api-integration/work-item-delete.test.ts::WI-21a: emits work_item.deleted realtime hint only after approved soft-delete commits",
+					"path": "tests/api-integration/work-item-delete.test.ts::WI-21a: emits work_item.deleted realtime hint on approved soft deletion and not on request or cancellation",
 					"result": "Passed locally: requesting or cancelling a pending deletion calls publishEvent(\"work_item.deleted\") zero times, while approving it calls publishEvent once with { key, workItemId }.",
-					"limit": "Spies on publishEvent and calls approveWorkItemDeletion/decideOwnPendingAction directly against disposable postgres:18-alpine; live WebSocket fan-out is not exercised here."
+					"limit": "Spies on publishEvent and calls approveWorkItemDeletion/decideOwnPendingAction directly against disposable postgres:18-alpine; post-commit ordering, denied/expired/invalidated paths, and live WebSocket fan-out are not exercised here."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/work-items.md",
@@ -1265,7 +1265,7 @@
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/hierarchy-purge.test.ts::WI-22 / P1-23: purges a deleted parent work item, detaching its child and journaling it",
 					"result": "Passed locally: purging a soft-deleted parent detaches its child work item rather than cascading deletion.",
-					"limit": "Calls purgeExpiredSoftDeletes directly against disposable postgres:18-alpine; UI user notification on parent deletion is not exercised here."
+					"limit": "Calls purgeSoftDeletedRows directly against disposable postgres:18-alpine; UI user notification on parent deletion is not exercised here."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/work-items.md",
@@ -5091,7 +5091,7 @@
 				{
 					"kind": "unit-test",
 					"path": "packages/domain/src/workflow/workflow.test.ts::WF-7: returns the version matching activeVersionId",
-					"result": "Passed locally: activeWorkflowVersion resolves the workflow's activeVersionId.",
+					"result": "Passed locally: selectActiveVersion resolves the workflow's activeVersionId.",
 					"limit": "Pure domain unit test without database or HTTP execution."
 				}
 			],
@@ -5184,7 +5184,7 @@
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/work-item-transition.test.ts::WF-10 / WF-11 / WF-12: blocks with 422 when a required note is missing, then succeeds with one",
 					"result": "Passed locally: a transition with noteVisibility:\"public\" stores the transition note as a comment with visibility=\"public\".",
-					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Exercises noteVisibility:\"public\" only; internal visibility is not isolated in this test."
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Mocks publishEvent; exercises noteVisibility:\"public\" only (internal visibility is not isolated here)."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/workflows.md",
@@ -5204,7 +5204,7 @@
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/work-item-transition.test.ts::WF-10 / WF-11 / WF-12: blocks with 422 when a required note is missing, then succeeds with one",
 					"result": "Passed locally: the transition note comment is stored with comment.activityId equal to the transition's activity row ID.",
-					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Mocks publishEvent."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/workflows.md",
@@ -5288,7 +5288,7 @@
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/work-item-transition.test.ts::WF-15 / WF-16: B1 (Opus security review of PR #457): a concurrent write clearing the assignee cannot slip past an assignee_present guard",
 					"result": "Passed locally: server-side assignee_present guard blocks transition under concurrent assignee clear.",
-					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Mocks publishEvent; uses a 200ms race delay without asserting lock blocking before commit."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/workflows.md",
@@ -5314,7 +5314,7 @@
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/work-item-transition.test.ts::WF-15 / WF-16: D1 (Opus delta review of PR #457): a concurrent child reopen cannot slip past a children_closed guard",
 					"result": "Passed locally: server-side children_closed guard rejects transition under concurrent child reopen.",
-					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Mocks publishEvent; uses a 200ms race delay without asserting lock blocking before commit."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/workflows.md",
@@ -6385,8 +6385,8 @@
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/intake-rt6-snapshot.test.ts::RT-1: fails atomically for a work-item type outside the workspace",
-					"result": "Passed locally: request-type creation/acceptance enforces a single workspace-scoped workItemTypeId and rejects cross-workspace types.",
-					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+					"result": "Passed locally: intake conversion/acceptance rejects a missing/non-workspace workItemTypeId with 422.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Passes a missing type ID to acceptance rather than a foreign-workspace type ID or request-type creation endpoint."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/request-types-and-catalogue.md",
@@ -6406,7 +6406,7 @@
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/intake-rt6-snapshot.test.ts::RT-2: cannot reference an SLA policy of another workspace in a snapshot (database-enforced)",
 					"result": "Passed locally: database constraints prevent a request type from referencing an SLA policy outside its workspace.",
-					"limit": "Direct database constraint probe against disposable postgres:18-alpine; runtime SLA clock inheritance override is exercised in intake-atomic-conversion.test.ts."
+					"limit": "Direct database constraint probe against disposable postgres:18-alpine; runtime SLA policy inheritance override is not exercised here."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/request-types-and-catalogue.md",
@@ -6571,8 +6571,8 @@
 				{
 					"kind": "component-test",
 					"path": "apps/web/src/routes/portal/catalogue.test.tsx::RT-10: searches from a full-width search box and lays request types out as a card grid (CP-3)",
-					"result": "Passed locally: portal catalogue renders a search box that filters/searches request types in a card grid.",
-					"limit": "Component unit test using jsdom/Testing Library with mocked API fetchers and router. Joint KB article search is not exercised in this UI test."
+					"result": "Passed locally: portal catalogue renders a search box that navigates with q=\"vpn\" and displays request types in a card grid.",
+					"limit": "Component unit test using jsdom/Testing Library with mocked API fetchers and router. Asserts search navigation rather than live filtered results or joint KB article search."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/request-types-and-catalogue.md",
@@ -6591,8 +6591,8 @@
 				{
 					"kind": "component-test",
 					"path": "apps/web/src/components/kb/portal/portal-kb-deflection.test.tsx::RT-11 / RT-13: offers matching articles inline in a new tab, without asking anything",
-					"result": "Passed locally: typing a summary queries matching published KB articles and offers them inline in a new tab.",
-					"limit": "Component unit test using jsdom/Testing Library with mocked API fetchers and router."
+					"result": "Passed locally: given a summary prop, queries KB deflection suggestions and renders matching article links in a new tab.",
+					"limit": "Component unit test using jsdom/Testing Library with mocked API fetchers and router. Supplies a fixed query prop and mocked article fixtures (with publishedAt: null); typing integration and published-only filtering are not exercised here."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/request-types-and-catalogue.md",
@@ -6651,8 +6651,8 @@
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/intake-portal-response-shape.test.ts::RT-14: create submission and complete attachment return the declared shapes",
-					"result": "Passed locally: POST /api/portal/submissions returns a SUB-n reference and submission response shape rather than a work item.",
-					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+					"result": "Passed locally: POST /api/portal/submissions returns the declared submission response keys rather than a work item.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Asserts exact response keys rather than the SUB-n reference format."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/request-types-and-catalogue.md",
@@ -6672,7 +6672,7 @@
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/intake-atomic-conversion.test.ts::RT-15 / IQ-4: attributes auto-accept conversion to the system while retaining the customer requester",
 					"result": "Passed locally: auto-accept converts the submission directly and records system actor \"Request type auto-accept\" while keeping the customer requester.",
-					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+					"limit": "Calls publishRequestType and createSubmission directly against disposable postgres:18-alpine rather than HTTP app.request; mocks storage deletion/finalization/header inspection."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/request-types-and-catalogue.md",
@@ -6711,8 +6711,8 @@
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/intake-reach-negative.test.ts::IQ-1: refuses the durable page with no session, and for another requester or organisation",
-					"result": "Passed locally: portal submission routes refuse unauthenticated callers and other requesters/organisations.",
-					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Non-portal API-key rejection on portal routes is covered in portal-identity-boundary.test.ts; inbound email is out of scope."
+					"result": "Passed locally: portal submission reads refuse unauthenticated callers and other requesters/organisations on private submissions.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Exercises a private submission; non-portal API-key rejection and inbound email (out of scope) are not exercised here."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/intake-queue.md",
@@ -6772,13 +6772,13 @@
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/intake-atomic-conversion.test.ts::IQ-4: refuses to publish auto-accept to an organisation the pinned project cannot serve",
 					"result": "Passed locally: publishing an auto-accept request type fails if its pinned project cannot serve the target organisation.",
-					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+					"limit": "Calls publishRequestType directly against disposable postgres:18-alpine rather than HTTP app.request; mocks storage deletion/finalization/header inspection."
 				},
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/intake-atomic-conversion.test.ts::RT-15 / IQ-4: attributes auto-accept conversion to the system while retaining the customer requester",
 					"result": "Passed locally: auto-accept skips intake and attributes submission.accepted to the system actor while keeping the customer requester.",
-					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+					"limit": "Calls publishRequestType and createSubmission directly against disposable postgres:18-alpine rather than HTTP app.request; mocks storage deletion/finalization/header inspection."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/intake-queue.md",
@@ -6797,8 +6797,8 @@
 				{
 					"kind": "component-test",
 					"path": "apps/web/src/components/intake/submission-queue-table.test.tsx::IQ-5: keeps long customer and organisation names on one line with the full name as a title",
-					"result": "Passed locally: submission queue table renders reference, customer, organisation, request type, summary, and submitted age.",
-					"limit": "Component unit test using jsdom/Testing Library with mocked API fetchers and router. Duplicate suggestions rendering is not isolated in this table unit test."
+					"result": "Passed locally: submission queue table renders customer and organisation names on one line with full-name title attributes.",
+					"limit": "Component unit test using jsdom/Testing Library with mocked API fetchers and router. Asserts customer/organisation truncation only; all queue columns, submitted age, and duplicate suggestions are not asserted in this test."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/intake-queue.md",
@@ -6838,7 +6838,7 @@
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/intake-queue-duplicate-suggestions.test.ts::IQ-5a: filters inaccessible, foreign-organisation, archived and expired candidates before per-row limits",
 					"result": "Passed locally: duplicate suggestions exclude items from projects outside the triager's reach or from foreign organisations.",
-					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+					"limit": "Calls findDuplicateWorkItemCandidates directly with caller-supplied project IDs against disposable postgres:18-alpine rather than HTTP app.request."
 				},
 				{
 					"kind": "api-integration-test",
@@ -6909,8 +6909,14 @@
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/intake-attachment-duplicate-reach.test.ts::IQ-9: withdraws a hidden upload from portal access on acceptance while retaining staff access",
-					"result": "Passed locally: submission attachments transfer to the created work item on acceptance while preserving customer visibility rules.",
-					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+					"result": "Passed locally: an upload for a conditionally hidden field retains submissionId with workItemId: null on acceptance and remains accessible to staff while hidden from portal.",
+					"limit": "Calls acceptSubmission directly with a permissive storage callback (async () => true) against disposable postgres:18-alpine rather than HTTP app.request."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/intake-atomic-conversion.test.ts::IQ-10 / IQ-14 / SLA-4: races acceptors and atomically transfers comments, attachments, watcher, and submission SLA time",
+					"result": "Passed locally: visible submission attachments transfer to the created work item on acceptance.",
+					"limit": "Calls acceptSubmission directly with a permissive storage callback (async () => true) against disposable postgres:18-alpine; mocks storage deletion/finalization/header inspection."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/intake-queue.md",
@@ -6929,8 +6935,8 @@
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/intake-atomic-conversion.test.ts::IQ-10 / IQ-14 / SLA-4: races acceptors and atomically transfers comments, attachments, watcher, and submission SLA time",
-					"result": "Passed locally: acceptance atomically transfers the submission thread as public comments preserving original created_at timestamps.",
-					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+					"result": "Passed locally: acceptance atomically transfers submission comments to the work item preserving original created_at timestamps.",
+					"limit": "Calls acceptSubmission directly with a permissive storage callback (async () => true) against disposable postgres:18-alpine; mocks storage deletion/finalization/header inspection, and does not assert comment visibility."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/intake-queue.md",
@@ -6949,8 +6955,8 @@
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/intake-portal-response-shape.test.ts::IQ-11 / SLA-21: shows the owner only state and due time; nothing from the policy or pauses",
-					"result": "Passed locally: GET /api/portal/submissions/{ref} continues to resolve at the same SUB-n reference after acceptance and returns the converted workItem.",
-					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Verifies the portal API response at the same SUB-n path; browser URL navigation is not run here."
+					"result": "Passed locally: GET /api/portal/submissions/{ref} returns workItem metadata when submission.workItemId is linked.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Manually sets submission.workItemId on a fixture rather than running submission acceptance or comparing pre/post-conversion portal reads."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/intake-queue.md",
@@ -7016,7 +7022,7 @@
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/intake-atomic-conversion.test.ts::IQ-10 / IQ-14 / SLA-4: races acceptors and atomically transfers comments, attachments, watcher, and submission SLA time",
 					"result": "Passed locally: on acceptance, work_item.sla_started_at is copied from the submission's created_at.",
-					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+					"limit": "Calls acceptSubmission directly with a permissive storage callback (async () => true) against disposable postgres:18-alpine; mocks storage deletion/finalization/header inspection."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/intake-queue.md",
@@ -7179,8 +7185,8 @@
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/intake-queues.test.ts::IQ-20: shares a team pair only with current team members and lets them edit its queue definition",
-					"result": "Passed locally: a team-shared queue is accessible to current team members only.",
-					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+					"result": "Passed locally: a team-shared queue is accessible and editable by current team members.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Non-member or removed-member denial is not asserted in this case."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/intake-queue.md",
