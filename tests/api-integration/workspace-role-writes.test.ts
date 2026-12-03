@@ -584,7 +584,7 @@ describe("S7 create role (POST /api/workspace/{id}/roles)", () => {
 });
 
 describe("issue #156: role assignment and deletion share a fixed lock order", () => {
-  it("assignment wins the shared locks first, so deletion observes the holder and refuses", async () => {
+  it("RL-15: assignment wins the shared locks first, so deletion observes the holder and refuses", async () => {
     const { app } = createApp();
     const owner = await signUpUser(app);
     const workspaceId = await createWorkspace(
@@ -647,7 +647,7 @@ describe("issue #156: role assignment and deletion share a fixed lock order", ()
     expect(await roleRows(workspaceId, "serialized-role")).toHaveLength(1);
   }, 30_000);
 
-  it("deletion wins the shared locks first, so assignment rechecks and refuses the missing role", async () => {
+  it("RL-15: deletion wins the shared locks first, so assignment rechecks and refuses the missing role", async () => {
     const { app } = createApp();
     const owner = await signUpUser(app);
     const workspaceId = await createWorkspace(
@@ -715,7 +715,7 @@ describe("issue #156: role assignment and deletion share a fixed lock order", ()
     expect(await roleRows(workspaceId, "serialized-role")).toHaveLength(0);
   }, 30_000);
 
-  it("serializes an existing member's role change against deletion in both lock orders", async () => {
+  it("RL-15: serializes an existing member's role change against deletion in both lock orders", async () => {
     const { app } = createApp();
     const owner = await signUpUser(app);
     const workspaceId = await createWorkspace(
@@ -816,7 +816,7 @@ describe("issue #156: role assignment and deletion share a fixed lock order", ()
     expect(await roleRows(workspaceId, "serialized-role")).toHaveLength(0);
   }, 60_000);
 
-  it("serializes invitation acceptance against deletion and leaves a stale invitation pending", async () => {
+  it("RL-15: serializes invitation acceptance against deletion and leaves a stale invitation pending", async () => {
     const { app } = createApp();
     const owner = await signUpUser(app);
     const workspaceId = await createWorkspace(

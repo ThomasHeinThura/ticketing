@@ -316,7 +316,7 @@ describe("terminology resource overlays", () => {
     releaseSpy.mockRestore();
   });
 
-  it("keeps inherited instance terms visible while nested workspace clones load or change", async () => {
+  it("GM-T3: keeps inherited instance terms visible while nested workspace clones load or change", async () => {
     terminologyMocks.workspace
       .mockReset()
       .mockImplementation(async (workspaceId: string) => ({

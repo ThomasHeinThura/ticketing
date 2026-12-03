@@ -148,7 +148,7 @@ describe("God Mode settings, features and health routes", () => {
     ]);
   });
 
-  it("settings round-trip with optimistic concurrency and validation", async () => {
+  it("GM-3: settings round-trip with optimistic concurrency and validation", async () => {
     const admin = await seedAdmin();
     mockAuthenticatedSession(admin);
     const { app } = createApp();

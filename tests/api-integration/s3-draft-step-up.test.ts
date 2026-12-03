@@ -199,7 +199,7 @@ describe("S3 draft configuration-bound step-up HTTP API", () => {
     expect(network.calls).toBe(0);
   });
 
-  it("binds settings and secrets, saves encrypted state, preserves credentials on reload and denies replay", async () => {
+  it("GM-2: binds settings and secrets, saves encrypted state, preserves credentials on reload and denies replay", async () => {
     const { app } = createApp();
     const cookie = await actor(app);
     const token = await proof(app, cookie, "storage_config_save");

@@ -121,7 +121,7 @@ describe("runtime terminology APIs", () => {
     expect(denied.status).toBe(403);
   });
 
-  it("serves host-scoped instance overrides with ETag and strict public queries", async () => {
+  it("GM-T6: serves host-scoped instance overrides with ETag and strict public queries", async () => {
     const workspace = await createWorkspaceMember({ role: "admin" });
     const instanceForms = requestForms("Case", "Cases");
     await db.insert(schema.terminologyOverrideTable).values({
@@ -188,7 +188,7 @@ describe("runtime terminology APIs", () => {
     expect(broadening.status).toBe(400);
   });
 
-  it("enforces admin/workspace reach, compare-and-swap, CLDR forms and audit history", async () => {
+  it("GM-T1: enforces admin/workspace reach, compare-and-swap, CLDR forms and audit history", async () => {
     const admin = await instanceAdministrator();
     const instancePath = "/api/instance/terminology";
     const initial = await admin.app.request(
@@ -320,7 +320,7 @@ describe("runtime terminology APIs", () => {
     expect([403, 404]).toContain(denied.status);
   });
 
-  it("resolves customer overrides only through a currently reachable request type", async () => {
+  it("GM-T3: resolves customer overrides only through a currently reachable request type", async () => {
     const staff = await createWorkspaceMember({ role: "admin" });
     const customer = await createCustomerPrincipal();
     await db.insert(schema.instanceFeatureFlagTable).values({
