@@ -9507,8 +9507,8 @@
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/s3-draft-step-up.test.ts::GM-2: binds settings and secrets, saves encrypted state, preserves credentials on reload and denies replay",
-					"result": "Passed locally: elevated S3 draft save requires a bound step-up proof and rejects proof replay.",
-					"limit": "In-process app.request against disposable postgres:18-alpine."
+					"result": "Passed locally: elevated S3 draft save requires a settings- and version-bound step-up proof and rejects reusing a version-1 proof on a version-2 save.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; version mismatch in the reuse check does not isolate identical-request proof consumption."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/god-mode.md",
@@ -9527,14 +9527,14 @@
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/pending-action-credential-revocation.test.ts::GM-3: applies the credential wrapper to both portals after auth runtime refresh",
-					"result": "Passed locally: auth runtime refresh applies updated configuration to both agent and customer portals without restarting the process.",
-					"limit": "Single-process app.request; multi-replica propagation is not exercised here."
+					"result": "Passed locally: sign-out invalidation continues to apply to both agent and customer portals after an explicit auth runtime refresh.",
+					"limit": "Single-process app.request; does not vary live runtime config to demonstrate changed behavior or multi-replica propagation."
 				},
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/god-mode-settings-routes.test.ts::GM-3: settings round-trip with optimistic concurrency and validation",
-					"result": "Passed locally: instance settings PATCH updates take effect on subsequent reads without restart under optimistic concurrency.",
-					"limit": "Single-process app.request against disposable postgres:18-alpine."
+					"result": "Passed locally: instance settings PATCH validates optimistic concurrency, returns updated values, and persists to the database.",
+					"limit": "Single-process app.request against disposable postgres:18-alpine; performs no subsequent GET read and mocks session authentication via mockAuthenticatedSession."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/god-mode.md",
@@ -9632,7 +9632,7 @@
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/instance-users.test.ts::GM-15: executes deactivation only after current-email confirmation and action-bound step-up",
 					"result": "Passed locally: POST /api/instance/users/{id}/deactivate uses pending delete/user flow requiring typed current-email confirmation and action-bound step-up.",
-					"limit": "In-process app.request against disposable postgres:18-alpine."
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/god-mode.md",
@@ -10189,13 +10189,13 @@
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/user-preference.test.ts::ST-13: round-trips density, maps it to a global row and upserts idempotently",
 					"result": "Passed locally: GET and PATCH /api/me/settings round-trip { settings: { density } } and upsert the global user_preference row idempotently.",
-					"limit": "In-process app.request against disposable postgres:18-alpine."
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
 				},
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/user-preference.test.ts::ST-13: returns only the caller's own rows and never a non-whitelisted row",
-					"result": "Passed locally: GET /api/me/settings returns only the caller's whitelisted, valid, reachable preference keys.",
-					"limit": "In-process app.request against disposable postgres:18-alpine."
+					"result": "Passed locally: GET /api/me/settings returns only the caller's own whitelisted keys and excludes non-whitelisted rows (pinned_view_ids).",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/settings-hierarchy.md",
@@ -10215,7 +10215,7 @@
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/user-preference.test.ts::ST-14: validates every key before writing any",
 					"result": "Passed locally: PATCH /api/me/settings validates all keys atomically before persisting any row.",
-					"limit": "In-process app.request against disposable postgres:18-alpine."
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
 				},
 				{
 					"kind": "api-unit-test",
@@ -10241,7 +10241,7 @@
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/user-preference.test.ts::ST-15: stores layout.<projectId> as a project row and 404s for a project the caller cannot reach",
 					"result": "Passed locally: PATCH /api/me/settings stores layout.<projectId> for reachable projects and returns 404 without writing for unreachable projects.",
-					"limit": "In-process app.request against disposable postgres:18-alpine."
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/settings-hierarchy.md",
@@ -15518,8 +15518,8 @@
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/terminology.test.ts::GM-T1: enforces admin/workspace reach, compare-and-swap, CLDR forms and audit history",
-					"result": "Passed locally: terminology APIs enforce per-locale, per-audience storage and validation for overrideable term keys.",
-					"limit": "In-process app.request against disposable postgres:18-alpine."
+					"result": "Passed locally: terminology APIs enforce admin/workspace reach, compare-and-swap, CLDR forms, and audit history for customer/en-US/request overrides.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
 				}
 			],
 			"anchor": "god-mode",
@@ -15564,14 +15564,14 @@
 				{
 					"kind": "web-unit-test",
 					"path": "apps/web/src/lib/i18n/terminology-provider.test.tsx::GM-T3: keeps inherited instance terms visible while nested workspace clones load or change",
-					"result": "Passed locally: TerminologyProvider resolves workspace overrides over instance overrides over shipped locale strings.",
-					"limit": "Component test with mocked fetchers; work_item_type.name precedence is not exercised here."
+					"result": "Passed locally: TerminologyProvider keeps inherited instance terms visible while nested workspace clones load and applies workspace replacements.",
+					"limit": "Component test with mocked fetchers; shipped-string fallback and work_item_type.name precedence are not exercised here."
 				},
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/terminology.test.ts::GM-T3: resolves customer overrides only through a currently reachable request type",
-					"result": "Passed locally: portal runtime terminology resolves workspace and instance customer overrides per reachable scope.",
-					"limit": "In-process app.request against disposable postgres:18-alpine."
+					"result": "Passed locally: portal runtime terminology resolves workspace customer overrides only through a currently reachable request type.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; instance fallback is not exercised here and session authentication is mocked via mockAuthenticatedSession."
 				}
 			],
 			"anchor": "god-mode",
@@ -15616,7 +15616,7 @@
 				{
 					"kind": "web-unit-test",
 					"path": "apps/web/src/components/settings/terminology-editor.test.tsx::GM-T5: exposes term inputs via visible labels without aria-label overrides",
-					"result": "Passed locally: terminology form inputs rely on visible labels without aria-label overrides.",
+					"result": "Passed locally: terminology form inputs are associated with visible labels without aria-label overrides.",
 					"limit": "Component-level check on TerminologyEditor; title tooltips on default nouns elsewhere are not exercised here."
 				}
 			],
@@ -15636,8 +15636,8 @@
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/terminology.test.ts::GM-T6: serves host-scoped instance overrides with ETag and strict public queries",
-					"result": "Passed locally: GET /api/public/terminology?locale= serves host-scoped overrides with ETag, 304 If-None-Match handling, and save invalidation.",
-					"limit": "In-process app.request; packages/email send-time terminology resolution is not exercised here."
+					"result": "Passed locally: GET /api/public/terminology?locale= serves host-scoped overrides with ETag and 304 If-None-Match handling.",
+					"limit": "In-process app.request; save invalidation on the public ETag and packages/email send-time terminology resolution are not exercised here."
 				}
 			],
 			"anchor": "god-mode",
