@@ -8015,7 +8015,7 @@
 				{
 					"kind": "api-unit-test",
 					"path": "tests/api/identity/oidc-token.test.ts::refuses a bad signature, unsupported algorithm, and unknown key",
-					"result": "Passed locally: validateEntraIdToken refuses bad signatures, unsupported algorithms, and unknown key IDs.",
+					"result": "Passed locally: validateEntraIdToken refuses corrupted signatures and unknown key IDs.",
 					"limit": "Uses synthetic JWK/JWT fixture in unit test."
 				},
 				{
