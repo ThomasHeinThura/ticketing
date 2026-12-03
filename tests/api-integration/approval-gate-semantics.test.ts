@@ -132,7 +132,7 @@ describe("approvals: gate semantics (owner decisions 2026-10-10)", () => {
     ).toBe(false);
   });
 
-  it("AP-15: a requires_cab-only transition is requestable, stays blocked until a CAB approval, then runs", async () => {
+  it("TM-5 / AP-15: a requires_cab-only transition is requestable, stays blocked until a CAB approval, then runs", async () => {
     const t = await buildTenant("cab-only", { executable: true });
     const blocked = await runTransition(t, t.review.id);
     expect(blocked.status).toBe(422);
@@ -260,6 +260,59 @@ describe("approvals: request-time and read-time validation", () => {
     const response = await decide(t, other, approval.id);
     expect(response.status, await response.clone().text()).toBe(403);
     expect((await approvalRows(t.workItem.id))[0]?.state).toBe("pending");
+  });
+
+  it("TM-6: removing a CAB member leaves past decisions intact, blocks them on pending CAB approvals, and keeps them open for remaining members", async () => {
+    const t = await buildTenant("cab-remove");
+    const secondCab = await createWorkspaceMember({ role: "owner" });
+    const now = new Date();
+    await db.insert(schema.workspaceUserTable).values({
+      workspaceId: t.workspaceId,
+      userId: secondCab.user.id,
+      role: "owner",
+      joinedAt: now,
+    });
+    await grantProjectRole(secondCab.user.id, t.project.id, [
+      "project:read",
+      "work_item:read",
+      "approval:decide",
+      "approval:decide_cab",
+    ]);
+    await db.insert(schema.teamMemberTable).values({
+      id: `cabm-${randomUUID()}`,
+      teamId: t.cabTeam.id,
+      userId: secondCab.user.id,
+      createdAt: now,
+    });
+
+    const pastRes = await request(t, t.requester, {
+      transitionId: t.cabOnly.id,
+    });
+    expect(pastRes.status, await pastRes.clone().text()).toBe(200);
+    const pastId = ((await pastRes.json()) as { id: string }).id;
+    expect((await decide(t, t.approver, pastId)).status).toBe(200);
+
+    const pendingRes = await request(t, t.requester, {
+      transitionId: t.cabOnly.id,
+    });
+    expect(pendingRes.status, await pendingRes.clone().text()).toBe(200);
+    const pendingId = ((await pendingRes.json()) as { id: string }).id;
+
+    await db
+      .delete(schema.teamMemberTable)
+      .where(
+        and(
+          eq(schema.teamMemberTable.teamId, t.cabTeam.id),
+          eq(schema.teamMemberTable.userId, t.approver.user.id),
+        ),
+      );
+
+    expect((await decide(t, t.approver, pendingId)).status).toBe(403);
+    const remaining = await decide(t, secondCab, pendingId);
+    expect(remaining.status, await remaining.clone().text()).toBe(200);
+    const rows = await approvalRows(t.workItem.id);
+    expect(rows.find((row) => row.id === pastId)?.state).toBe("approved");
+    expect(rows.find((row) => row.id === pendingId)?.state).toBe("approved");
   });
 
   it("project-level flag: enabling one project does not enable a sibling project", async () => {

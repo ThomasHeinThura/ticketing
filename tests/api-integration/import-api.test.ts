@@ -499,7 +499,7 @@ describe("MCP import API contract", () => {
     }
   });
 
-  it("enforces project reach and the MCP key's stored capability subset", async () => {
+  it("IM-9: enforces project reach and the MCP key's stored capability subset", async () => {
     const { workspace, project, fullKey, limitedKey, noAdminKey } =
       await fixture();
     const other = await createWorkspaceMember({ role: "owner" });
@@ -565,7 +565,7 @@ describe("MCP import API contract", () => {
     expect(await db.select().from(schema.importRunTable)).toHaveLength(0);
   });
 
-  it("stages large record chunks without targets, then requires exact count and real step-up", async () => {
+  it("IM-10: stages large record chunks without targets, then requires exact count and real step-up", async () => {
     const { user, workspace, project, type, fullKey } = await fixture();
     const { app } = createApp();
     const run = await createRun(

@@ -143,7 +143,7 @@ describe("P6-R1-03: imported parents obey the hierarchy depth cap", () => {
 });
 
 describe("P6-R1-04: provenance and imported origin are readable", () => {
-  it("returns the item's import provenance and marks imported comments and history", async () => {
+  it("IM-5: returns the item's import provenance and marks imported comments and history", async () => {
     const f = await writerFixture();
     const { app } = createApp();
     const run = await createRun(app, f, "prov-read");

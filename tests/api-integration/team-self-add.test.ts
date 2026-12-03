@@ -130,4 +130,45 @@ describe("team self-add refusal", () => {
         .where(eq(schema.teamMemberTable.teamId, team.id)),
     ).toHaveLength(0);
   });
+
+  it("TM-1: scopes a team to one workspace while allowing one person to belong to multiple teams", async () => {
+    const workspaceA = await createWorkspaceMember({ role: "owner" });
+    const workspaceB = await createWorkspaceMember({ role: "owner" });
+    const member = await addMember(workspaceA.workspace.id, "member");
+    const teamA1 = await makeTeam(workspaceA.workspace.id, []);
+    const teamA2 = await makeTeam(workspaceA.workspace.id, []);
+    const teamB = await makeTeam(workspaceB.workspace.id, []);
+
+    const { app } = createApp();
+    mockAuthenticatedSession(workspaceA.user);
+    expect(
+      (
+        await json(app, "POST", `/api/teams/${teamA1.id}/members`, {
+          personId: member.personId,
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await json(app, "POST", `/api/teams/${teamA2.id}/members`, {
+          personId: member.personId,
+        })
+      ).status,
+    ).toBe(200);
+
+    mockAuthenticatedSession(workspaceB.user);
+    const crossWorkspace = await json(
+      app,
+      "POST",
+      `/api/teams/${teamB.id}/members`,
+      { personId: member.personId },
+    );
+    expect(crossWorkspace.status).toBe(400);
+    expect(
+      await db
+        .select()
+        .from(schema.teamMemberTable)
+        .where(eq(schema.teamMemberTable.teamId, teamB.id)),
+    ).toHaveLength(0);
+  });
 });

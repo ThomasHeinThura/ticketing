@@ -211,7 +211,7 @@ describe("PageDetail", () => {
     expect(screen.queryByText("delete.action")).toBeNull();
   });
 
-  it("edits inline for a caller who can edit: title and body, no Edit or Save button", async () => {
+  it("PG-3: edits inline for a caller who can edit: title and body, no Edit or Save button", async () => {
     setup(true);
     renderDetail();
     const title = await screen.findByRole("textbox", { name: "fields.title" });

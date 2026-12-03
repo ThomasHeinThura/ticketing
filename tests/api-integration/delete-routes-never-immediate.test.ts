@@ -253,7 +253,7 @@ describe("API integration: no DELETE route deletes immediately", () => {
     expect(documented.size).toBeGreaterThan(20);
   });
 
-  it("every DELETE route declares 202 or 410 and no immediate 2xx, unless allow-listed with a reason", () => {
+  it("PA-1a: every DELETE route declares 202 or 410 and no immediate 2xx, unless allow-listed with a reason", () => {
     const violations: string[] = [];
     for (const key of routerDeletes) {
       const entry = allowed(key);

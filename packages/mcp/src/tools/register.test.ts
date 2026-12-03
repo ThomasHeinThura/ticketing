@@ -184,7 +184,7 @@ describe("canonical tool set", () => {
     ]);
   });
 
-  it("previews imports by creating a run and a deterministic chunk without writing items", async () => {
+  it("IM-2: previews imports by creating a run and a deterministic chunk without writing items", async () => {
     const { call, calls } = harness((path, init) => {
       if (path === "/api/imports") return { id: "run-1", version: 1 };
       if (path === "/api/imports/run-1/dry-run")
@@ -315,7 +315,7 @@ describe("canonical tool set", () => {
     ).toThrow();
   });
 
-  it("creates import links with the required key and pages links through the canonical route", async () => {
+  it("IM-12: creates import links with the required key and pages links through the canonical route", async () => {
     const { call, calls } = harness((path) => {
       if (path === "/api/imports/run-1/links")
         return {
@@ -728,7 +728,7 @@ describe("MC-5 Idempotency-Key", () => {
       await expect(call(name, { key: "A-1" }), name).rejects.toThrow();
   });
 
-  it("sends the key as the Idempotency-Key header on every write", async () => {
+  it("IM-8 / MC-5: sends the key as the Idempotency-Key header on every write", async () => {
     const { calls, call } = harness((path) =>
       path.endsWith("/labels")
         ? [{ id: "l", assigned: false }]

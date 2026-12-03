@@ -102,7 +102,7 @@ describe("roleIsUsableForWorkspace", () => {
 describe("roleMayAct: the rule never exceeds its role", () => {
   const target = { workspaceId: "ws1", projectId: "p1" };
 
-  it("allows what the role holds and refuses what it does not", () => {
+  it("AM-3: allows what the role holds and refuses what it does not", () => {
     expect(roleMayAct(role(), "work_item:assign", target)).toBe(true);
     expect(roleMayAct(role(), "work_item:read", target)).toBe(true);
     expect(roleMayAct(role(), "work_item:set_priority", target)).toBe(false);

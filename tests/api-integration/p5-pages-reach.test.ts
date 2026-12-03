@@ -188,7 +188,7 @@ describe.each(CASES)("$key", (c) => {
     expect(await snapshot()).toBe(before);
   });
 
-  it("gives a customer identity the same constant 404, never a page, and writes nothing", async () => {
+  it("PG-2: gives a customer identity the same constant 404, never a page, and writes nothing", async () => {
     const ids = await seed(c);
     const before = await snapshot();
     mockAuthenticatedSession(w.editor.user);

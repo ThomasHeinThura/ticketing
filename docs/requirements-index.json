@@ -9044,8 +9044,15 @@
 			"line": 310,
 			"summary": "A team belongs to one workspace; a person may belong to many teams.",
 			"text": "A team belongs to one workspace; a person may belong to many teams.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/team-self-add.test.ts::TM-1: scopes a team to one workspace while allowing one person to belong to multiple teams",
+					"result": "Passed locally: one person can join multiple teams in the same workspace while adding that person to another workspace's team returns 400 and writes no member row.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/teams.md",
 			"originalLine": 33,
 			"anchor": "teams"
@@ -9117,8 +9124,21 @@
 			"line": 321,
 			"summary": "At most one team per workspace has `is_cab = true`. `approval:decide_cab` is",
 			"text": "At most one team per workspace has `is_cab = true`. `approval:decide_cab` is\nhonoured only for its current members, evaluated at decision time.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-unit-test",
+					"path": "tests/api/team/team-logic.test.ts::TM-5: refuses the CAB team and teams with shared views or projects",
+					"result": "Passed locally: team deletion guard refuses the CAB team.",
+					"limit": "Unit test; single-CAB-per-workspace DB uniqueness constraint is not exercised here."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/approval-gate-semantics.test.ts::TM-5 / AP-15: a requires_cab-only transition is requestable, stays blocked until a CAB approval, then runs",
+					"result": "Passed locally: requires_cab transition stays blocked until CAB member approval is recorded, then succeeds.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Single-CAB-per-workspace uniqueness is enforced at the DB level."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/teams.md",
 			"originalLine": 44,
 			"anchor": "teams"
@@ -9130,8 +9150,15 @@
 			"line": 323,
 			"summary": "Removing a person from the CAB team leaves their past decisions intact and makes",
 			"text": "Removing a person from the CAB team leaves their past decisions intact and makes\ntheir pending CAB approvals undecidable by them; the approval stays open for the rest.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/approval-gate-semantics.test.ts::TM-6: removing a CAB member leaves past decisions intact, blocks them on pending CAB approvals, and keeps them open for remaining members",
+					"result": "Passed locally: removing a CAB member leaves their past decision approved, returns 403 when they try to decide a pending CAB approval, and lets another CAB member approve it.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/teams.md",
 			"originalLine": 46,
 			"anchor": "teams"
@@ -10937,8 +10964,21 @@
 			"line": 2166,
 			"summary": "An automation acts as a **system actor** with an explicit effective role,",
 			"text": "An automation acts as a **system actor** with an explicit effective role,\nconfigured per rule. It cannot exceed that role. This prevents \"the automation can do\nanything\" — which is how privilege escalation happens through configuration.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-unit-test",
+					"path": "tests/api/automation/automation-effective-role.test.ts::AM-3: allows what the role holds and refuses what it does not",
+					"result": "Passed locally: roleMayAct allows only capabilities held by the rule's effective role.",
+					"limit": "Unit test of role capability helper."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/p4-fix1-automation-role-ceiling.test.ts::AM-3 / AM-10: refuses an editor below the stored role on every behaviour-changing call",
+					"result": "Passed locally: refuses rule edits, enabling, and dry-runs when the caller is below the stored effective role ceiling.",
+					"limit": "In-process app.request against disposable postgres:18-alpine."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/automations.md",
 			"originalLine": 91,
 			"anchor": "automations"
@@ -10950,8 +10990,15 @@
 			"line": 2169,
 			"summary": "Every action taken writes an `activity` and `audit_log` entry with",
 			"text": "Every action taken writes an `activity` and `audit_log` entry with\n`actor_type = 'automation'` and `actor_id = automation.id`, attributed to the automation\nby name, never to a person.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/p4-closeout-automation-actions.test.ts::AM-4 / AU-5: writes an internal comment attributed to the rule, with placeholders expanded",
+					"result": "Passed locally: automation post_comment writes activity/comment/audit rows with actorType=\"automation\" and the rule's ID.",
+					"limit": "In-process app.request against disposable postgres:18-alpine."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/automations.md",
 			"originalLine": 94,
 			"anchor": "automations"
@@ -11069,8 +11116,15 @@
 			"line": 2190,
 			"summary": "New rules default to disabled. Enabling is a deliberate act.",
 			"text": "New rules default to disabled. Enabling is a deliberate act.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/p4-fix1-automation-role-ceiling.test.ts::AM-3 / AM-10: refuses an editor below the stored role on every behaviour-changing call",
+					"result": "Passed locally: newly created automation rule is stored with enabled: false.",
+					"limit": "In-process app.request against disposable postgres:18-alpine."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/automations.md",
 			"originalLine": 114,
 			"anchor": "automations"
@@ -11108,8 +11162,15 @@
 			"line": 2199,
 			"summary": "\"Call a webhook\" delivers only what the webhook's owner may see — `WH-14` in",
 			"text": "\"Call a webhook\" delivers only what the webhook's owner may see — `WH-14` in\n[webhooks-and-api-keys.md](webhooks-and-api-keys.md) — evaluated against the rule's\n`effective_role_id`, never against the rule author's own reach.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/p4-closeout-automation-actions.test.ts::AM-12: refuses call_webhook when the webhook owner lacks reach on the target project",
+					"result": "Passed locally: call_webhook fails with webhook_owner_out_of_reach when the webhook owner cannot reach the work item's project.",
+					"limit": "In-process app.request against disposable postgres:18-alpine. Effective-role capability failure and delivery-worker recheck are not isolated in this test."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/automations.md",
 			"originalLine": 123,
 			"anchor": "automations"
@@ -13857,8 +13918,15 @@
 			"line": 616,
 			"summary": "Publishing creates an immutable version. History is browsable and restorable.",
 			"text": "Publishing creates an immutable version. History is browsable and restorable.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/p5-kb-articles.test.ts::KB-3: lets a writer draft, a publisher publish, and keeps versions immutable",
+					"result": "Passed locally: publishing creates immutable KB article versions while drafts update separately.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Version restore is not exercised in this test."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/knowledge-base.md",
 			"originalLine": 31,
 			"anchor": "knowledge-base"
@@ -13916,8 +13984,15 @@
 			"line": 621,
 			"summary": "Articles may embed a work item reference, rendering key, title and state live.",
 			"text": "Articles may embed a work item reference, rendering key, title and state live.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "web-unit-test",
+					"path": "apps/web/src/components/kb/kb-article-content.test.tsx::KB-6: renders a work item reference only through the staff renderer",
+					"result": "Passed locally: KbArticleContent renders an embedded work item reference through the staff renderer and omits it in customer view.",
+					"limit": "Component test with synthetic document nodes and mocked renderer/fetch."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/knowledge-base.md",
 			"originalLine": 36,
 			"anchor": "knowledge-base"
@@ -13969,8 +14044,15 @@
 			"line": 632,
 			"summary": "Matching uses the same full-text index as search, weighted to titles.",
 			"text": "Matching uses the same full-text index as search, weighted to titles.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/p5-kb-articles.test.ts::KB-9: weights titles above bodies and reports overdue reviews",
+					"result": "Passed locally: KB full-text search ranks title matches above body matches.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/knowledge-base.md",
 			"originalLine": 46,
 			"anchor": "knowledge-base"
@@ -14042,8 +14124,21 @@
 			"line": 644,
 			"summary": "Full-text search across title and body, scoped to what the viewer may see.",
 			"text": "Full-text search across title and body, scoped to what the viewer may see.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/p5-kb-articles.test.ts::KB-13: hides a project-scoped article from staff who do not reach the project",
+					"result": "Passed locally: project-scoped KB articles are hidden from staff lacking project reach.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/p5-kb-articles.test.ts::KB-13: finds persisted full-width and decomposed Unicode titles",
+					"result": "Passed locally: KB full-text search matches persisted full-width and decomposed Unicode titles.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/knowledge-base.md",
 			"originalLine": 57,
 			"anchor": "knowledge-base"
@@ -14055,8 +14150,15 @@
 			"line": 645,
 			"summary": "Browse by category.",
 			"text": "Browse by category.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/p5-kb-portal.test.ts::KB-14: lists only categories that hold visible articles",
+					"result": "Passed locally: portal KB category listing returns only categories containing visible articles.",
+					"limit": "In-process app.request against disposable postgres:18-alpine."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/knowledge-base.md",
 			"originalLine": 58,
 			"anchor": "knowledge-base"
@@ -14068,8 +14170,21 @@
 			"line": 646,
 			"summary": "\"Related articles\" from shared categories and text similarity.",
 			"text": "\"Related articles\" from shared categories and text similarity.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/p5-kb-portal.test.ts::KB-15: returns related articles from shared categories on portal article detail",
+					"result": "Passed locally: GET /api/portal/kb/:id returns related articles sharing the article's category.",
+					"limit": "In-process app.request against disposable postgres:18-alpine. Text-similarity ranking is not isolated here."
+				},
+				{
+					"kind": "web-unit-test",
+					"path": "apps/web/src/components/kb/portal/portal-kb-article.test.tsx::KB-15: shows the published article and related articles",
+					"result": "Passed locally: PortalKbArticle renders the related articles list.",
+					"limit": "Component test with mocked API fetcher data."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/knowledge-base.md",
 			"originalLine": 59,
 			"anchor": "knowledge-base"
@@ -14081,8 +14196,15 @@
 			"line": 647,
 			"summary": "Most-viewed and recently-updated lists.",
 			"text": "Most-viewed and recently-updated lists.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/p5-kb-portal.test.ts::KB-16: sorts portal browse by popular (most viewed) and recent (recently updated)",
+					"result": "Passed locally: GET /api/portal/kb orders results by viewCount for sort=popular and updatedAt for sort=recent.",
+					"limit": "In-process app.request against disposable postgres:18-alpine."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/knowledge-base.md",
 			"originalLine": 60,
 			"anchor": "knowledge-base"
@@ -14094,8 +14216,15 @@
 			"line": 648,
 			"summary": "\"Was this helpful?\" — a yes/no with an optional comment, feeding a report of",
 			"text": "\"Was this helpful?\" — a yes/no with an optional comment, feeding a report of\narticles that are read but do not help.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/p5-kb-portal.test.ts::KB-17: records one answer per customer, replaces it, and feeds the agent report",
+					"result": "Passed locally: portal feedback records and updates helpfulness per customer and surfaces totals on the agent report.",
+					"limit": "In-process app.request against disposable postgres:18-alpine."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/knowledge-base.md",
 			"originalLine": 61,
 			"anchor": "knowledge-base"
@@ -14593,8 +14722,15 @@
 			"line": 2466,
 			"summary": "**Any request to delete** — `DELETE` route, MCP tool, bulk action — first passes",
 			"text": "**Any request to delete** — `DELETE` route, MCP tool, bulk action — first passes\nthe route's normal policy (reach, capability, feature flag). If the caller may not even\n*request* deletion, the response is the ordinary 404/403 and no pending action exists.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/pending-action-project-workspace-deletion.test.ts::PA-1: an admin without project:delete is refused at request time",
+					"result": "Passed locally: DELETE project route refuses callers lacking project:delete with 403 and creates no pending action.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				}
+			],
 			"anchor": "pending-actions",
 			"originalSource": "archive/2026-10-22/docs/01-architecture/pending-actions.md",
 			"originalLine": 72
@@ -14672,8 +14808,21 @@
 			"line": 2490,
 			"summary": "**Two credential classes, two answers.** Deleting a **workspace, organisation,",
 			"text": "**Two credential classes, two answers.** Deleting a **workspace, organisation,\nproject, API key, webhook, identity connection or `auth.*` plugin** is on the elevated list\nand carries `sessionOnly: true` ([rbac.md](rbac.md#session-only-routes)). The credential\ncheck runs in the auth middleware **before** the route policy, so those requests are refused\n**`403 session_required`** when they arrive on an API key, an MCP key or an impersonation\nsession: no pending action is created and there is no 202 to poll. The elevated rows in the\nconfirmation table below are therefore **web-origin only**. Everything else keeps `PA-4`.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/pending-action-project-workspace-deletion.test.ts::PA-5: refuses an API-key origin at request time (session only)",
+					"result": "Passed locally: elevated project deletion rejects API-key callers at request time.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				},
+				{
+					"kind": "api-unit-test",
+					"path": "tests/api/webhook/webhook-automation-policies.test.ts::PA-5: registers only two delete routes, both as pending-action requests: the webhook one elevated and session-only, the automation one a plain click approval",
+					"result": "Passed locally: webhook delete is registered as elevated/session-only while automation delete uses plain approval.",
+					"limit": "Policy registry unit test."
+				}
+			],
 			"anchor": "pending-actions",
 			"originalSource": "archive/2026-10-22/docs/01-architecture/pending-actions.md",
 			"originalLine": 96
@@ -14949,8 +15098,15 @@
 			"line": 51,
 			"summary": "**Dry-run first.** Every import can be run without writing, producing a full",
 			"text": "**Dry-run first.** Every import can be run without writing, producing a full\nreport of what would be created, updated, skipped and rejected.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "mcp-unit-test",
+					"path": "packages/mcp/src/tools/register.test.ts::IM-2: previews imports by creating a run and a deterministic chunk without writing items",
+					"result": "Passed locally: bulk_create_work_items preview creates an import run and deterministic chunk without writing work items.",
+					"limit": "Unit test with mocked fetch transport."
+				}
+			],
 			"anchor": "import-strategy",
 			"originalSource": "archive/2026-10-22/docs/06-data-import/import-strategy.md",
 			"originalLine": 39
@@ -14962,8 +15118,15 @@
 			"line": 53,
 			"summary": "**Resumable.** Chunked, each chunk committed. A failure resumes from the last",
 			"text": "**Resumable.** Chunked, each chunk committed. A failure resumes from the last\ncommitted chunk.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/imports/engine-run.test.ts::IM-3: an interruption after chunk N resumes and commits only N+1 onward",
+					"result": "Passed locally: resuming an interrupted import run commits only chunks N+1 onward without duplicating prior chunks.",
+					"limit": "In-process app.request against disposable postgres:18-alpine."
+				}
+			],
 			"anchor": "import-strategy",
 			"originalSource": "archive/2026-10-22/docs/06-data-import/import-strategy.md",
 			"originalLine": 41
@@ -14995,8 +15158,15 @@
 			"line": 57,
 			"summary": "**Preserve provenance.** Every imported record keeps a link to its source system,",
 			"text": "**Preserve provenance.** Every imported record keeps a link to its source system,\nsource id and source URL, so anyone can check the original.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/imports/writer-p6-links-provenance.test.ts::IM-5: returns the item's import provenance and marks imported comments and history",
+					"result": "Passed locally: imported work items, comments, and history expose source system, source ID, and source URL provenance.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				}
+			],
 			"anchor": "import-strategy",
 			"originalSource": "archive/2026-10-22/docs/06-data-import/import-strategy.md",
 			"originalLine": 45
@@ -15048,8 +15218,15 @@
 			"line": 146,
 			"summary": "Every MCP write tool requires an `Idempotency-Key`. Agents retry; retries must not",
 			"text": "Every MCP write tool requires an `Idempotency-Key`. Agents retry; retries must not\nduplicate.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "mcp-unit-test",
+					"path": "packages/mcp/src/tools/register.test.ts::IM-8 / MC-5: sends the key as the Idempotency-Key header on every write",
+					"result": "Passed locally: every MCP write tool sends the Idempotency-Key header.",
+					"limit": "Unit test with mocked fetch transport."
+				}
+			],
 			"anchor": "import-strategy",
 			"originalSource": "archive/2026-10-22/docs/06-data-import/import-strategy.md",
 			"originalLine": 129
@@ -15061,8 +15238,15 @@
 			"line": 148,
 			"summary": "The agent uses an API key with an explicit capability subset. It cannot exceed the",
 			"text": "The agent uses an API key with an explicit capability subset. It cannot exceed the\nkey owner's authority.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/import-api.test.ts::IM-9: enforces project reach and the MCP key's stored capability subset",
+					"result": "Passed locally: import API enforces project reach and the API key's capability subset.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				}
+			],
 			"anchor": "import-strategy",
 			"originalSource": "archive/2026-10-22/docs/06-data-import/import-strategy.md",
 			"originalLine": 131
@@ -15074,8 +15258,15 @@
 			"line": 150,
 			"summary": "`bulk_create_work_items` is capped and rate-limited.",
 			"text": "`bulk_create_work_items` is capped and rate-limited.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/import-api.test.ts::IM-10: stages large record chunks without targets, then requires exact count and real step-up",
+					"result": "Passed locally: staged chunks above 50 records require pending approval, exact count confirmation, and step-up.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. HTTP rate-limiting (429) is not exercised in this test."
+				}
+			],
 			"anchor": "import-strategy",
 			"originalSource": "archive/2026-10-22/docs/06-data-import/import-strategy.md",
 			"originalLine": 133
@@ -15087,8 +15278,15 @@
 			"line": 151,
 			"summary": "Every agent-originated write is audited and marked as such.",
 			"text": "Every agent-originated write is audited and marked as such.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/imports/engine-p6-recovery.test.ts::IM-11: binds started_by at execute, writes as the executor and audits creator and executor",
+					"result": "Passed locally: import execution binds started_by, writes as the executor, and records creator and executor in the audit trail.",
+					"limit": "In-process app.request against disposable postgres:18-alpine."
+				}
+			],
 			"anchor": "import-strategy",
 			"originalSource": "archive/2026-10-22/docs/06-data-import/import-strategy.md",
 			"originalLine": 134
@@ -15100,8 +15298,15 @@
 			"line": 152,
 			"summary": "The agent writes `import_mapping` rows through `create_import_mapping`, so its",
 			"text": "The agent writes `import_mapping` rows through `create_import_mapping`, so its\nwork is as resumable as a structured import.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "mcp-unit-test",
+					"path": "packages/mcp/src/tools/register.test.ts::IM-12: creates import links with the required key and pages links through the canonical route",
+					"result": "Passed locally: create_import_mapping / import links tool sends Idempotency-Key and pages through the canonical route.",
+					"limit": "Unit test with mocked fetch transport."
+				}
+			],
 			"anchor": "import-strategy",
 			"originalSource": "archive/2026-10-22/docs/06-data-import/import-strategy.md",
 			"originalLine": 135
@@ -15390,8 +15595,21 @@
 			"anchor": "project-pages-behaviour",
 			"summary": "Pages are staff-only. No page, title, snippet, version or count appears in any portal response, portal search, deflection or notification; a portal session receives the constant-shape 404 on every page route. A page cannot be made customer-visible. `Contract-new`",
 			"text": "Pages are staff-only. No page, title, snippet, version or count appears in any portal response, portal search, deflection or notification; a portal session receives the constant-shape 404 on every page route. A page cannot be made customer-visible. `Contract-new`",
-			"verification": "unverified",
-			"evidence": []
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/p5-pages-reach.test.ts::PG-2: gives a customer identity the same constant 404, never a page, and writes nothing",
+					"result": "Passed locally: portal/customer identities receive a constant-shape 404 on every page route and write nothing.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/p5-pages-behaviour.test.ts::PG-2: never returns a page to a customer identity, and drops a deleted page",
+					"result": "Passed locally: canonical search never returns pages to a customer identity.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				}
+			]
 		},
 		{
 			"id": "PG-3",
@@ -15401,8 +15619,15 @@
 			"anchor": "project-pages-behaviour",
 			"summary": "The page editor is the knowledge-base Tiptap editor (`KB-5`) configured without KB publish controls: the same component, extensions and toolbar from Kaneo/`packages/ui`, not a second editor. `Contract-new`",
 			"text": "The page editor is the knowledge-base Tiptap editor (`KB-5`) configured without KB publish controls: the same component, extensions and toolbar from Kaneo/`packages/ui`, not a second editor. `Contract-new`",
-			"verification": "unverified",
-			"evidence": []
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "web-unit-test",
+					"path": "apps/web/src/components/pages/page-detail.test.tsx::PG-3: edits inline for a caller who can edit: title and body, no Edit or Save button",
+					"result": "Passed locally: PageDetail renders inline DocumentEditor without Edit, Save, or KB publish controls.",
+					"limit": "Component test with mocked DocumentEditor and API fetchers rather than a live browser."
+				}
+			]
 		},
 		{
 			"id": "PG-4",
@@ -15651,8 +15876,15 @@
 			"line": 2470,
 			"summary": "**Exemptions (accepted by Thomas, 23 Oct 2026).** Removals that are not \"deletes of",
 			"text": "**Exemptions (accepted by Thomas, 23 Oct 2026).** Removals that are not \"deletes of\nbusiness data\" may stay immediate, always behind the route's normal policy, and every one is\nlisted with its reason in `tests/api-integration/delete-routes-never-immediate.test.ts`\n(adding a route there is a contract change recorded here). The categories are:\n(1) **unlinks** that remove only a relationship and never the linked records or history\n(label detach from a task, assignee clear, own watch, parent clear, **workspace membership\nremoval** under its owner/last-owner guards, **team membership removal**); (2) **a person's own settings and inbox**\n(own avatar, own notification clear-all and per-workspace overrides); (3) **configuration\nrows with no history** managed by a session-only administrator in the Kaneo editor\n(workflow-rule deletion, `sessionOnly`, never reachable with an API/MCP key; deleting an **empty** custom-field section, refused while any field still belongs to it); (4)\n**revocation under another authenticator** — a person revoking their own session or own\nAPI key through better-auth (`/api/auth/*`; killing your own credential is the safe\ndirection and is not a data deletion) and **SCIM deprovision/group removal under the\nper-connection SCIM bearer token** (identity-connection guards apply; the directory\ndeactivates an identity, the person's work survives). Creating or rotating API keys stays\nelevated (PA-5). Everything else that deletes business data follows PA-1…PA-4.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/delete-routes-never-immediate.test.ts::PA-1a: every DELETE route declares 202 or 410 and no immediate 2xx, unless allow-listed with a reason",
+					"result": "Passed locally: OpenAPI/route policy check verifies every DELETE route declares 202/410 unless explicitly allow-listed with a reason.",
+					"limit": "Contract/policy inventory check against route declarations."
+				}
+			],
 			"anchor": "pending-actions"
 		}
 	]

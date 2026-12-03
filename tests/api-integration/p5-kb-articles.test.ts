@@ -94,7 +94,7 @@ describe("lifecycle, versions and concurrency", () => {
     expect(saved.status, await saved.clone().text()).toBe(200);
     expect((await saved.json()).ownerId).toBe(owner?.personId);
   });
-  it("lets a writer draft, a publisher publish, and keeps versions immutable", async () => {
+  it("KB-3: lets a writer draft, a publisher publish, and keeps versions immutable", async () => {
     const { response, article } = await createDraft(w.member.user);
     expect(response.status, await response.clone().text()).toBe(200);
     expect(article.state).toBe("draft");
@@ -316,7 +316,7 @@ describe("KB-4 review step", () => {
 });
 
 describe("KB-1 project scope and reach", () => {
-  it("hides a project-scoped article from staff who do not reach the project", async () => {
+  it("KB-13: hides a project-scoped article from staff who do not reach the project", async () => {
     const scoped = await insertArticle(w.workspaceId, {
       title: "Project A runbook",
       state: "published",
@@ -572,7 +572,7 @@ describe("gates", () => {
 });
 
 describe("search, report and feedback totals", () => {
-  it("finds persisted full-width and decomposed Unicode titles", async () => {
+  it("KB-13: finds persisted full-width and decomposed Unicode titles", async () => {
     const fullWidth = await insertArticle(w.workspaceId, {
       title: "Ａｌｐｈａ guide",
     });
@@ -622,7 +622,7 @@ describe("search, report and feedback totals", () => {
     }).toEqual({ fullWidth: true, decomposed: true });
   });
 
-  it("weights titles above bodies and reports overdue reviews", async () => {
+  it("KB-9: weights titles above bodies and reports overdue reviews", async () => {
     const body = await insertArticle(w.workspaceId, {
       title: "Unrelated heading",
       bodyText: "this explains the vpn certificate renewal",

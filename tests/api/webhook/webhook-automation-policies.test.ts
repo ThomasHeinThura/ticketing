@@ -54,7 +54,7 @@ describe("webhook and automation route policies", () => {
     ]);
   });
 
-  it("registers only two delete routes, both as pending-action requests: the webhook one elevated and session-only, the automation one a plain click approval", () => {
+  it("PA-5: registers only two delete routes, both as pending-action requests: the webhook one elevated and session-only, the automation one a plain click approval", () => {
     const deletes = registry.entries.filter((entry) =>
       entry.routeKey.startsWith("DELETE "),
     );
