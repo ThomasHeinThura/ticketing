@@ -4990,7 +4990,7 @@
 				{
 					"kind": "unit-test",
 					"path": "packages/domain/src/sla/sla.test.ts::SLA-4 / SLA-5: 8×5 raised Friday late afternoon is due Monday (the spec's own example)",
-					"result": "Passed locally: a 4-hour target raised in the last minute of Friday's window is due Monday at 13:00 local.",
+					"result": "Passed locally: a 4-hour target raised at Friday's closing boundary (17:00 local) is due Monday at 13:00 local.",
 					"limit": "Pure domain function."
 				},
 				{
@@ -5028,7 +5028,7 @@
 				{
 					"kind": "unit-test",
 					"path": "packages/domain/src/sla/sla.test.ts::SLA-4 / SLA-5: 8×5 raised Friday late afternoon is due Monday (the spec's own example)",
-					"result": "Passed locally: covered time counts only inside weekday windows, skipping the weekend.",
+					"result": "Passed locally: covered time counts only inside weekday windows, skipping the weekend, for a target raised at Friday's closing boundary.",
 					"limit": "Pure domain function."
 				},
 				{
@@ -6787,8 +6787,8 @@
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/helpers/approval-single-use-suite.ts::AP-12: expires only overdue approvals, stamps the 50% reminder once, and leaves fresh ones alone",
-					"result": "Passed locally: the scan expires only overdue approvals, stamps the 50% reminder once and leaves fresh approvals alone, with the process and database session in a non-UTC zone.",
-					"limit": "Shared suite registered by approval-scan-ahead-utc and approval-scan-behind-utc under two time-zone labels."
+					"result": "Passed locally: the scan expires only overdue approvals, stamps the 50% reminder once and leaves fresh approvals alone, with the test process set to a non-UTC zone.",
+					"limit": "Shared suite registered by approval-scan-ahead-utc and approval-scan-behind-utc under two time-zone labels. The API connection layer forces the database session to UTC, so database-session time-zone independence is not established by this test."
 				},
 				{
 					"kind": "api-integration-test",
@@ -6957,8 +6957,8 @@
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/approval-closure-and-clock.test.ts::AP-19: /me/approvals excludes approvals the caller only requested, and /portal/approvals lists only addressed customer approvals",
-					"result": "Passed locally: /me/approvals leaves out approvals the caller only requested and /portal/approvals lists only approvals addressed to the customer.",
-					"limit": "Real HTTP and Postgres."
+					"result": "Passed locally: /me/approvals leaves out approvals the caller only requested, and /portal/approvals returns exactly the approval addressed to the calling customer by id and not a second customer's approval.",
+					"limit": "Real HTTP and Postgres; a staff approval on the same item is also present and is not returned to the customer."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/approvals.md",
@@ -7351,7 +7351,13 @@
 				{
 					"kind": "unit-test",
 					"path": "packages/domain/src/audit/audit.test.ts::AU-15: changing any single hashed column changes the hash",
-					"result": "Passed locally: changing any single hashed column changes the hash.",
+					"result": "Passed locally: changing any one of the twelve scalar columns the test varies changes the hash.",
+					"limit": "Pure function. The before and after payloads are not varied in this test and prev_hash has its own entry below; key-order and null handling are other tests in the same file that are not cited."
+				},
+				{
+					"kind": "unit-test",
+					"path": "packages/domain/src/audit/audit.test.ts::AU-15: changing prevHash changes the hash",
+					"result": "Passed locally: changing prevHash changes the row hash, so each row commits to its predecessor.",
 					"limit": "Pure function."
 				},
 				{

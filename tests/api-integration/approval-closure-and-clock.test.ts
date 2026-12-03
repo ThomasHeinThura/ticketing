@@ -296,12 +296,21 @@ describe("approvals: scoping, sessions and notification rows", () => {
   it("AP-19: /me/approvals excludes approvals the caller only requested, and /portal/approvals lists only addressed customer approvals", async () => {
     const t = await buildTenant("lists");
     const customer = await addCustomer(t);
+    const otherCustomer = await addCustomer(t);
     await createApproval(t); // staff approver
     const forCustomer = await request(t, t.requester, {
       kind: "customer",
       approverId: customer.person.id,
     });
     expect(forCustomer.status).toBe(200);
+    const forCustomerId = ((await forCustomer.clone().json()) as { id: string })
+      .id;
+    const forOther = await request(t, t.requester, {
+      kind: "customer",
+      approverId: otherCustomer.person.id,
+    });
+    expect(forOther.status).toBe(200);
+    const forOtherId = ((await forOther.json()) as { id: string }).id;
 
     mockAuthenticatedSession(t.requester.user);
     const mine = await t.app.request("/api/me/approvals");
@@ -314,9 +323,11 @@ describe("approvals: scoping, sessions and notification rows", () => {
       ((await approver.json()) as { approvals: unknown[] }).approvals,
     ).toHaveLength(1);
     const portal = await portalRequest(t, customer, "/api/portal/approvals");
-    expect(
-      ((await portal.json()) as { approvals: unknown[] }).approvals,
-    ).toHaveLength(1);
+    const portalIds = (
+      (await portal.json()) as { approvals: { id: string }[] }
+    ).approvals.map((a) => a.id);
+    expect(portalIds).toEqual([forCustomerId]);
+    expect(portalIds).not.toContain(forOtherId);
   });
 
   it("a customer reading a work item's approvals sees only the ones addressed to them", async () => {

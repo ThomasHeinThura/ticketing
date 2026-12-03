@@ -89,7 +89,7 @@ describe("canonicalRowHash", () => {
     expect(ZERO_HASH).toMatch(/^[0-9a-f]{64}$/);
   });
 
-  it("changing prevHash changes the hash", () => {
+  it("AU-15: changing prevHash changes the hash", () => {
     const withZero = canonicalRowHash(GOLDEN_ROW, ZERO_HASH);
     const withOther = canonicalRowHash(GOLDEN_ROW, "a".repeat(64));
     expect(withOther).not.toBe(withZero);
