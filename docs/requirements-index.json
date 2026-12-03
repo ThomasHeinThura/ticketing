@@ -6672,7 +6672,7 @@
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/intake-atomic-conversion.test.ts::RT-15 / IQ-4: attributes auto-accept conversion to the system while retaining the customer requester",
 					"result": "Passed locally: auto-accept converts the submission directly and records system actor \"Request type auto-accept\" while keeping the customer requester.",
-					"limit": "Calls publishRequestType and createSubmission directly against disposable postgres:18-alpine rather than HTTP app.request; mocks storage deletion/finalization/header inspection."
+					"limit": "Calls publishRequestType and createSubmission directly against disposable postgres:18-alpine rather than HTTP app.request."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/request-types-and-catalogue.md",
@@ -6772,13 +6772,13 @@
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/intake-atomic-conversion.test.ts::IQ-4: refuses to publish auto-accept to an organisation the pinned project cannot serve",
 					"result": "Passed locally: publishing an auto-accept request type fails if its pinned project cannot serve the target organisation.",
-					"limit": "Calls publishRequestType directly against disposable postgres:18-alpine rather than HTTP app.request; mocks storage deletion/finalization/header inspection."
+					"limit": "Calls publishRequestType directly against disposable postgres:18-alpine rather than HTTP app.request."
 				},
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/intake-atomic-conversion.test.ts::RT-15 / IQ-4: attributes auto-accept conversion to the system while retaining the customer requester",
 					"result": "Passed locally: auto-accept skips intake and attributes submission.accepted to the system actor while keeping the customer requester.",
-					"limit": "Calls publishRequestType and createSubmission directly against disposable postgres:18-alpine rather than HTTP app.request; mocks storage deletion/finalization/header inspection."
+					"limit": "Calls publishRequestType and createSubmission directly against disposable postgres:18-alpine rather than HTTP app.request."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/intake-queue.md",
@@ -6797,7 +6797,7 @@
 				{
 					"kind": "component-test",
 					"path": "apps/web/src/components/intake/submission-queue-table.test.tsx::IQ-5: keeps long customer and organisation names on one line with the full name as a title",
-					"result": "Passed locally: submission queue table renders customer and organisation names on one line with full-name title attributes.",
+					"result": "Passed locally: submission queue table truncates long customer and organisation names to one line and sets the full-name title attribute on the organisation.",
 					"limit": "Component unit test using jsdom/Testing Library with mocked API fetchers and router. Asserts customer/organisation truncation only; all queue columns, submitted age, and duplicate suggestions are not asserted in this test."
 				}
 			],
@@ -6838,7 +6838,7 @@
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/intake-queue-duplicate-suggestions.test.ts::IQ-5a: filters inaccessible, foreign-organisation, archived and expired candidates before per-row limits",
 					"result": "Passed locally: duplicate suggestions exclude items from projects outside the triager's reach or from foreign organisations.",
-					"limit": "Calls findDuplicateWorkItemCandidates directly with caller-supplied project IDs against disposable postgres:18-alpine rather than HTTP app.request."
+					"limit": "Calls suggestDuplicatesForQueueRows directly with caller-supplied project IDs against disposable postgres:18-alpine rather than HTTP app.request."
 				},
 				{
 					"kind": "api-integration-test",
@@ -6916,7 +6916,7 @@
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/intake-atomic-conversion.test.ts::IQ-10 / IQ-14 / SLA-4: races acceptors and atomically transfers comments, attachments, watcher, and submission SLA time",
 					"result": "Passed locally: visible submission attachments transfer to the created work item on acceptance.",
-					"limit": "Calls acceptSubmission directly with a permissive storage callback (async () => true) against disposable postgres:18-alpine; mocks storage deletion/finalization/header inspection."
+					"limit": "Calls acceptSubmission directly with a permissive storage callback (async () => true) against disposable postgres:18-alpine."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/intake-queue.md",
@@ -6936,7 +6936,7 @@
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/intake-atomic-conversion.test.ts::IQ-10 / IQ-14 / SLA-4: races acceptors and atomically transfers comments, attachments, watcher, and submission SLA time",
 					"result": "Passed locally: acceptance atomically transfers submission comments to the work item preserving original created_at timestamps.",
-					"limit": "Calls acceptSubmission directly with a permissive storage callback (async () => true) against disposable postgres:18-alpine; mocks storage deletion/finalization/header inspection, and does not assert comment visibility."
+					"limit": "Calls acceptSubmission directly with a permissive storage callback (async () => true) against disposable postgres:18-alpine; does not assert comment visibility."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/intake-queue.md",
@@ -7022,7 +7022,7 @@
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/intake-atomic-conversion.test.ts::IQ-10 / IQ-14 / SLA-4: races acceptors and atomically transfers comments, attachments, watcher, and submission SLA time",
 					"result": "Passed locally: on acceptance, work_item.sla_started_at is copied from the submission's created_at.",
-					"limit": "Calls acceptSubmission directly with a permissive storage callback (async () => true) against disposable postgres:18-alpine; mocks storage deletion/finalization/header inspection."
+					"limit": "Calls acceptSubmission directly with a permissive storage callback (async () => true) against disposable postgres:18-alpine."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/intake-queue.md",
