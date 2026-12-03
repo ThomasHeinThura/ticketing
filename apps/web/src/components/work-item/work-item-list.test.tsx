@@ -420,7 +420,7 @@ describe("WorkItemList", () => {
     expect(screen.getByText("workItems:list.unassigned")).toBeInTheDocument();
   });
 
-  it("bounds the rendered rows for a large result while keeping the table data available", async () => {
+  it("VW-18: bounds the rendered rows for a large result while keeping the table data available", async () => {
     const workItems = Array.from({ length: 500 }, (_, index) => ({
       ...workItem,
       id: `wi_${index + 1}`,
@@ -467,6 +467,52 @@ describe("WorkItemList", () => {
       table.querySelector('[data-virtual-row-id="wi_1"]'),
     ).toBeInTheDocument();
     expect(table.querySelector('[data-virtual-row-id="wi_500"]')).toBeNull();
+  }, 15_000);
+
+  it("VW-24: virtualises both rows and columns when both counts exceed the window", async () => {
+    const workItems = Array.from({ length: 150 }, (_, index) => ({
+      ...workItem,
+      id: `wi_v24_${index + 1}`,
+      number: index + 1,
+      key: `PROJ-${index + 1}`,
+    }));
+    const manyColumns = [
+      "key" as const,
+      "title" as const,
+      ...Array.from({ length: 20 }, (_, i) => `cf.col_${i + 1}` as const),
+    ];
+
+    renderWithQueryClient(
+      <WorkItemList
+        {...baseProps}
+        columns={manyColumns}
+        // biome-ignore lint/suspicious/noExplicitAny: generated list uses the valid fixture shape
+        workItems={workItems as any}
+        isLoading={false}
+        isError={false}
+      />,
+    );
+
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId("work-item-list-populated")).toHaveAttribute(
+        "data-virtualized-table",
+        "true",
+      ),
+    );
+    const table = screen.getByTestId("work-item-list-populated");
+    const renderedRows = table.querySelectorAll(
+      "tbody tr[data-virtual-row-id]",
+    );
+    const renderedCols = table.querySelectorAll(
+      "thead th[data-virtual-column-index]",
+    );
+    expect(renderedRows.length).toBeGreaterThan(0);
+    expect(renderedRows.length).toBeLessThan(150);
+    expect(renderedCols.length).toBeGreaterThan(0);
+    expect(renderedCols.length).toBeLessThan(manyColumns.length);
   }, 15_000);
 
   it("#310: renders the resolved assignee name when present", () => {
@@ -675,7 +721,7 @@ describe("WorkItemList", () => {
       expect(screen.queryByText("Fix the thing")).toBeNull();
     });
 
-    it("only gives sortable columns a sort control and aria-sort", () => {
+    it("VW-20: only gives sortable columns a sort control and aria-sort", () => {
       renderWithQueryClient(
         <WorkItemList
           {...baseProps}
@@ -693,7 +739,7 @@ describe("WorkItemList", () => {
       expect(priority).toHaveAttribute("aria-sort", "descending");
     });
 
-    it("appends and toggles secondary sorts with a modifier click", () => {
+    it("VW-20: appends and toggles secondary sorts with a modifier click", () => {
       const onSortsChange = vi.fn();
       const { rerender } = renderWithQueryClient(
         <WorkItemList

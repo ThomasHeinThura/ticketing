@@ -609,7 +609,7 @@ async function keyOnActive(key: string, code: string) {
   });
 }
 
-it("moves through mounted virtual neighbors with real keyboard sensors and ranks the selected neighbor once", async () => {
+it("VW-14: moves through mounted virtual neighbors with real keyboard sensors and ranks the selected neighbor once", async () => {
   render(<KeyboardHarness />, { wrapper: Wrapper });
   const first = await screen.findByText("HELP-1");
   expect(screen.getAllByTestId("keyboard-sortable-row")).toHaveLength(10);

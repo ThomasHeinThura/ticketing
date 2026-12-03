@@ -1137,7 +1137,7 @@ describe("API integration: work item transition (#442, workflows.md)", () => {
     expect(finalRow?.stateId).toBe(backlog.state.id);
   });
 
-  it("B2 (Opus security review of PR #457): set_assignee refuses an off-roster/inactive target and leaves the whole transition unapplied", async () => {
+  it("AS-13: B2 (Opus security review of PR #457): set_assignee refuses an off-roster/inactive target and leaves the whole transition unapplied", async () => {
     const { creator, workspace, project } = await setupProject();
     const backlog = await makeState(workspace.id, project.id, {
       group: "backlog",
@@ -1184,7 +1184,7 @@ describe("API integration: work item transition (#442, workflows.md)", () => {
     expect(workItemRow?.stateId).toBe(backlog.state.id);
   });
 
-  it("set_assignee applies for an eligible target and publishes work_item.assigned", async () => {
+  it("AS-13: set_assignee applies for an eligible target and publishes work_item.assigned", async () => {
     const { creator, workspace, project } = await setupProject();
     const backlog = await makeState(workspace.id, project.id, {
       group: "backlog",

@@ -68,7 +68,7 @@ describe("API integration: global search scope and ranking", () => {
     await resetTestDatabase();
   });
 
-  it("never returns another tenant's rows, with or without a workspaceId filter", async () => {
+  it("SV-3: never returns another tenant's rows, with or without a workspaceId filter", async () => {
     const mine = await createSeesAllWorkspaceMember({ role: "admin" });
     const theirs = await createSeesAllWorkspaceMember({ role: "admin" });
     const myProject = await createProjectFixture({
@@ -166,7 +166,7 @@ describe("API integration: global search scope and ranking", () => {
     );
   });
 
-  it("ranks a title match above a description match, and filters by type", async () => {
+  it("SV-7: ranks a title match above a description match, and filters by type", async () => {
     const member = await createSeesAllWorkspaceMember({ role: "admin" });
     const { project, columns } = await createProjectFixture({
       workspaceId: member.workspace.id,

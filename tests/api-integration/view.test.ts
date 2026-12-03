@@ -868,7 +868,7 @@ describe("API integration: saved views", () => {
     expect(getResponse.status).toBe(404);
   });
 
-  it("hides team views from workspace managers but permits their approved deletion", async () => {
+  it("SV-17: hides team views from workspace managers but permits their approved deletion", async () => {
     const owner = await createWorkspaceMember({ role: "admin" });
     await addPerson(owner.user.id);
     const outsiderId = `user-view-team-outsider-${randomUUID()}`;
@@ -1152,7 +1152,7 @@ describe("API integration: saved views", () => {
     ).toBeUndefined();
   });
 
-  it("refuses an edit from a non-owner without workspace:manage_settings", async () => {
+  it("SV-17: refuses an edit from a non-owner without workspace:manage_settings", async () => {
     const owner = await createWorkspaceMember();
     await addPerson(owner.user.id);
     const editorUserId = "user-view-editor";
@@ -2442,7 +2442,7 @@ describe("API integration: saved views", () => {
     expect(persisted?.visibility).toBe("private");
   });
 
-  it("lets workspace administrators edit and request deletion of another member's view", async () => {
+  it("SV-17: lets workspace administrators edit and request deletion of another member's view", async () => {
     const owner = await createWorkspaceMember({ role: "member" });
     await addPerson(owner.user.id);
 

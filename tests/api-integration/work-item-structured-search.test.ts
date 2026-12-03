@@ -510,7 +510,7 @@ describe("POST /api/work-items/search", () => {
     });
   });
 
-  it("rejects unknown and unavailable fields and report clauses rather than ignoring them", async () => {
+  it("VW-31: rejects unknown and unavailable fields and report clauses rather than ignoring them", async () => {
     const member = await createWorkspaceMember({ role: "member" });
     const foreign = await createWorkspaceMember({ role: "member" });
     mockAuthenticatedSession(member.user);

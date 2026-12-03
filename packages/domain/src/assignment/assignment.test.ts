@@ -222,7 +222,7 @@ describe("resolveAssigneeDisplayStatus", () => {
     expected: ReturnType<typeof resolveAssigneeDisplayStatus>;
   }> = [
     {
-      name: "active and on the project",
+      name: "AS-7: active and on the project",
       active: true,
       onProject: true,
       expected: "active",
@@ -272,5 +272,26 @@ describe("resolveAssigneeDisplayStatus", () => {
       onProject: false,
     });
     expect(result).toBe("not_on_project");
+  });
+
+  it("AS-6: compares assignees by personId even when two people share a display name", () => {
+    const jSmith1 = "person_jsmith_1" as PersonId;
+    const jSmith2 = "person_jsmith_2" as PersonId;
+    const plan = planAssignment(jSmith1, jSmith2, jSmith2);
+    expect(plan.action).toBe("assign");
+    expect(plan.requiresConfirmation).toBe(true);
+    const noop = planAssignment(jSmith1, jSmith1, CAROL);
+    expect(noop.action).toBe("noop");
+  });
+
+  it("AS-15: domain assignment module exports no round-robin or load-balanced strategy", async () => {
+    const mod = await import("./assignment");
+    const keys = Object.keys(mod).map((k) => k.toLowerCase());
+    expect(
+      keys.some((k) => k.includes("roundrobin") || k.includes("round_robin")),
+    ).toBe(false);
+    expect(
+      keys.some((k) => k.includes("loadbalanc") || k.includes("load_balanc")),
+    ).toBe(false);
   });
 });

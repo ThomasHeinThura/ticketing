@@ -83,7 +83,7 @@ describe("POST /api/work-items/export", () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
-  it("requires work_item:export and records no audit row on denial", async () => {
+  it("VW-23: requires work_item:export and records no audit row on denial", async () => {
     const member = await createWorkspaceMember({
       role: "member",
     });
@@ -123,7 +123,7 @@ describe("POST /api/work-items/export", () => {
     expect(await db.select().from(schema.auditLogTable)).toHaveLength(0);
   });
 
-  it("exports only requested columns and audits the completed export", async () => {
+  it("VW-23: exports only requested columns and audits the completed export", async () => {
     const owner = await createWorkspaceMember({ role: "owner" });
     mockAuthenticatedSession(owner.user);
     const { app } = createApp();
@@ -529,7 +529,7 @@ describe("POST /api/work-items/export", () => {
     ).toHaveLength(0);
   });
 
-  it("rejects exports exceeding 10,000 rows with 422 export_limit_exceeded and records no audit row", async () => {
+  it("VW-23: rejects exports exceeding 10,000 rows with 422 export_limit_exceeded and records no audit row", async () => {
     const owner = await createWorkspaceMember({ role: "owner" });
     mockAuthenticatedSession(owner.user);
     vi.spyOn(searchWorkItemsModule, "searchWorkItems").mockResolvedValueOnce({
@@ -561,7 +561,7 @@ describe("POST /api/work-items/export", () => {
     expect(await db.select().from(schema.auditLogTable)).toHaveLength(0);
   });
 
-  it("enforces the 5 exports/min per-user rate limit with HTTP 429", async () => {
+  it("VW-23: enforces the 5 exports/min per-user rate limit with HTTP 429", async () => {
     const owner = await createWorkspaceMember({ role: "owner" });
     mockAuthenticatedSession(owner.user);
     const { app } = createApp();

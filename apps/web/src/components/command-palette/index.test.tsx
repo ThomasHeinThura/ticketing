@@ -403,7 +403,7 @@ async function openPalette() {
 }
 
 describe("CommandPalette (#407)", () => {
-  it("searches from Cmd+K while keeping the navigation and action commands available", async () => {
+  it("SV-1: searches from Cmd+K while keeping the navigation and action commands available", async () => {
     mocks.search.mockImplementation(({ q }) => ({
       data: {
         results: q

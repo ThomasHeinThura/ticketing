@@ -622,7 +622,7 @@ describe("Kaneo card-only capability composition", () => {
       combinedBoardCollisionDetection(keyboardArgs).map(({ id }) => id),
     ).toEqual(["nearby-card", "empty-column"]);
   });
-  it("cancels a Space-started keyboard drag on Escape", async () => {
+  it("VW-14: cancels a Space-started keyboard drag on Escape", async () => {
     board({ canRank: true }, new QueryClient(), true);
     useBulkSelectionStore.setState({
       availableTaskIds: ["selected-task"],
@@ -1467,7 +1467,7 @@ it("starts and cancels an actual keyboard sensor drag with only the Kaneo card i
   expect(transitionWorkItem).not.toHaveBeenCalled();
 });
 
-it("keeps large board columns bounded while preserving the full column item set", async () => {
+it("VW-11: keeps large board columns bounded while preserving the full column item set", async () => {
   const manyItems = Array.from({ length: 80 }, (_, index) =>
     item(`WLP-${index + 1}`, "s-open", String(index + 1)),
   );

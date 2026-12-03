@@ -487,7 +487,7 @@ describe("WorkItemInlineFields", () => {
     expect(screen.queryByTestId("work-item-inline-title-editor")).toBeNull();
   });
 
-  it("uses the existing Calendar date flow and clears due date with a nullable CAS patch", async () => {
+  it("VW-30: uses the existing Calendar date flow and clears due date with a nullable CAS patch", async () => {
     const first = renderInline(item(), false, "table");
     fireEvent.click(screen.getByTestId("work-item-inline-due-date"));
     fireEvent.click(await screen.findByTestId("inline-calendar-select"));
@@ -784,7 +784,7 @@ describe("WorkItemInlineFields", () => {
     expect(screen.queryByTestId("work-item-inline-assignee")).toBeNull();
   });
 
-  it("P1R2-1: choosing a state, priority or assignee in a Kaneo list row never opens the item", async () => {
+  it("VW-17: P1R2-1: choosing a state, priority or assignee in a Kaneo list row never opens the item", async () => {
     mocks.transitions = [
       {
         transitionId: "t-start",
