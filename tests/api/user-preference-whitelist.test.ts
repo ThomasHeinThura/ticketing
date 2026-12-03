@@ -27,7 +27,7 @@ describe("settings whitelist: list groups and columns (VW-15, VW-19)", () => {
     expect(projectSettingKey("pinned_view_ids", "p")).toBeUndefined();
   });
 
-  it("refuses an invalid project id and any unlisted key", () => {
+  it("ST-14: refuses an invalid project id and any unlisted key", () => {
     expect(parseSettingKey("columns.bad id")).toBeUndefined();
     expect(parseSettingKey(`listGroups.${"a".repeat(129)}`)).toBeUndefined();
     expect(parseSettingKey("columnWidths.bad id")).toBeUndefined();

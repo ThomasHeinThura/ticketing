@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildTerminologyPreviewExamples } from "../../../apps/api/src/terminology/preview";
 import { terminologyPreviewResponseSchema } from "../../../apps/api/src/terminology/schema";
+import { TERMINOLOGY_TERM_KEYS } from "../../../packages/domain/src/terminology";
 import { TERMINOLOGY_LOCALES } from "../../../packages/domain/src/terminology-defaults.generated";
 
 describe("terminology preview CLDR examples", () => {
@@ -24,7 +25,7 @@ describe("terminology preview CLDR examples", () => {
     },
   );
 
-  it("includes high and fractional samples where CLDR requires them", () => {
+  it("GM-T2: includes high and fractional samples where CLDR requires them", () => {
     const frenchCategories = new Intl.PluralRules("fr-FR").resolvedOptions()
       .pluralCategories;
     const french = buildTerminologyPreviewExamples({
@@ -72,5 +73,19 @@ describe("terminology preview CLDR examples", () => {
         examples: [{ category: "other", count: 0.1, label: "запрос" }],
       }).success,
     ).toBe(true);
+  });
+
+  it("GM-T1: enumerates the exact nine overridable term keys", () => {
+    expect(TERMINOLOGY_TERM_KEYS).toEqual([
+      "work_item",
+      "project",
+      "cycle",
+      "module",
+      "epic",
+      "request",
+      "submission",
+      "service",
+      "change",
+    ]);
   });
 });

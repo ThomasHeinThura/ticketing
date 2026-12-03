@@ -79,7 +79,7 @@ describe("API integration: GET/PATCH /api/me/settings (settings-hierarchy.md ST-
     expect((await patch(app, { density: "compact" })).status).toBe(401);
   });
 
-  it("round-trips density, maps it to a global row and upserts idempotently", async () => {
+  it("ST-13: round-trips density, maps it to a global row and upserts idempotently", async () => {
     const member = await createWorkspaceMember();
     mockAuthenticatedSession(member.user);
     const { app } = createApp();
@@ -118,7 +118,7 @@ describe("API integration: GET/PATCH /api/me/settings (settings-hierarchy.md ST-
     expect(await rowsFor(member.user.id)).toHaveLength(0);
   });
 
-  it("returns only the caller's own rows and never a non-whitelisted row", async () => {
+  it("ST-13: returns only the caller's own rows and never a non-whitelisted row", async () => {
     const alice = await createWorkspaceMember();
     const bob = await createWorkspaceMember();
     const { app } = createApp();
@@ -145,7 +145,7 @@ describe("API integration: GET/PATCH /api/me/settings (settings-hierarchy.md ST-
     expect(await get(app)).toEqual({ settings: { density: "compact" } });
   });
 
-  it("stores layout.<projectId> as a project row and 404s for a project the caller cannot reach", async () => {
+  it("ST-15: stores layout.<projectId> as a project row and 404s for a project the caller cannot reach", async () => {
     const owner = await createWorkspaceMember({ role: "owner" });
     const { project } = await createProjectFixture({
       workspaceId: owner.workspace.id,
@@ -382,7 +382,7 @@ describe("API integration: GET/PATCH /api/me/settings (settings-hierarchy.md ST-
     expect(await rowsFor(member.user.id)).toHaveLength(0);
   });
 
-  it("validates every key before writing any", async () => {
+  it("ST-14: validates every key before writing any", async () => {
     const member = await createWorkspaceMember();
     mockAuthenticatedSession(member.user);
     const { app } = createApp();

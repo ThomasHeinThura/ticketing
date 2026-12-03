@@ -1404,7 +1404,7 @@ describe("God Mode Users API", () => {
     ).toBeNull();
   });
 
-  it("executes deactivation only after current-email confirmation and action-bound step-up", async () => {
+  it("GM-15: executes deactivation only after current-email confirmation and action-bound step-up", async () => {
     const admin = await seedUser("users-deactivate-admin", "admin");
     await ensureStaffPersonForUser(admin.id);
     const adminSession = await seedSession(admin.id);

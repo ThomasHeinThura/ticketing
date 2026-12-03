@@ -562,7 +562,7 @@ describe("PA-9 explicit credential revocation", () => {
     );
   });
 
-  it("applies the credential wrapper to both portals after auth runtime refresh", async () => {
+  it("GM-3: applies the credential wrapper to both portals after auth runtime refresh", async () => {
     const { app } = createApp();
     const setup = await setupCredentialOwner(app);
     const agentPending = await insertPendingAction({

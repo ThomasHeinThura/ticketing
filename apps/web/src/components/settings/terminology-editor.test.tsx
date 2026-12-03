@@ -123,7 +123,7 @@ describe("TerminologyEditor live preview", () => {
     expect(Number.isInteger(russianOther)).toBe(false);
   });
 
-  it("renders draft CLDR forms as they are typed without calling preview or save APIs", async () => {
+  it("GM-T2 / GM-T4: renders draft CLDR forms as they are typed without calling preview or save APIs", async () => {
     await renderEditor();
     const one = await screen.findByLabelText("One");
     const other = screen.getByLabelText("Other");
@@ -184,7 +184,7 @@ describe("TerminologyEditor live preview", () => {
     expect(terminologyMocks.preview).not.toHaveBeenCalled();
   });
 
-  it("keeps the identical one/other warning and explicit save action", async () => {
+  it("GM-T4: keeps the identical one/other warning and explicit save action", async () => {
     await renderEditor();
     fireEvent.change(await screen.findByLabelText("One"), {
       target: { value: "Case" },
@@ -311,4 +311,12 @@ it("retains History after reset and keeps the screen usable after a failed save"
   });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await screen.findByRole("alert");
+});
+
+it("GM-T5: exposes term inputs via visible labels without aria-label overrides", async () => {
+  await renderEditor();
+  const oneInput = await screen.findByLabelText("One");
+  const otherInput = screen.getByLabelText("Other");
+  expect(oneInput).not.toHaveAttribute("aria-label");
+  expect(otherInput).not.toHaveAttribute("aria-label");
 });

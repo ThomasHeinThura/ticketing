@@ -105,7 +105,7 @@ async function consumedProofs() {
 }
 
 describe("POST /api/instance/audit/export step-up (P2R1-11)", () => {
-  it("refuses an administrator without a proof with 403 step_up_required and exports nothing", async () => {
+  it("GM-2: refuses an administrator without a proof with 403 step_up_required and exports nothing", async () => {
     const admin = await makeUser("audit-export-admin", "admin");
     const { app } = createApp();
     const cookie = await signIn(app, admin.email);
@@ -116,7 +116,7 @@ describe("POST /api/instance/audit/export step-up (P2R1-11)", () => {
     expect(await exportedRows()).toHaveLength(0);
   });
 
-  it("exports with a proof bound to the request, once, and audits the export", async () => {
+  it("GM-2: exports with a proof bound to the request, once, and audits the export", async () => {
     const admin = await makeUser("audit-export-admin-ok", "admin");
     const { app } = createApp();
     const cookie = await signIn(app, admin.email);
