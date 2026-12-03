@@ -508,6 +508,23 @@ describe("P-21 GET /scim/v2/Groups honours filter", () => {
   });
 
   it("IP-23: rejects nested Group members on SCIM /Groups creation and PATCH", async () => {
+    const validUserId = await createUser(
+      "flat-member-subject",
+      "flat-member@example.test",
+    );
+    const childGroup = await app.request("/scim/v2/Groups", {
+      method: "POST",
+      headers: headers(TOKEN),
+      body: JSON.stringify({
+        schemas: [GROUP_SCHEMA],
+        externalId: "nested-child",
+        displayName: "Nested Child",
+        members: [],
+      }),
+    });
+    expect(childGroup.status).toBe(201);
+    const childGroupId = ((await childGroup.json()) as { id: string }).id;
+
     const nestedCreate = await app.request("/scim/v2/Groups", {
       method: "POST",
       headers: headers(TOKEN),
@@ -515,7 +532,7 @@ describe("P-21 GET /scim/v2/Groups honours filter", () => {
         schemas: [GROUP_SCHEMA],
         externalId: "nested-parent",
         displayName: "Nested Parent",
-        members: [{ value: "child-group-id", type: "Group" }],
+        members: [{ value: childGroupId, type: "Group" }],
       }),
     });
     expect(nestedCreate.status).toBe(400);
@@ -527,7 +544,7 @@ describe("P-21 GET /scim/v2/Groups honours filter", () => {
         schemas: [GROUP_SCHEMA],
         externalId: "flat-parent",
         displayName: "Flat Parent",
-        members: [],
+        members: [{ value: validUserId, type: "User" }],
       }),
     });
     expect(created.status).toBe(201);
@@ -542,7 +559,7 @@ describe("P-21 GET /scim/v2/Groups honours filter", () => {
           {
             op: "add",
             path: "members",
-            value: [{ value: "child-group-id", type: "Group" }],
+            value: [{ value: childGroupId, type: "Group" }],
           },
         ],
       }),

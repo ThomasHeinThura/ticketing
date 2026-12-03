@@ -1792,6 +1792,10 @@ describe("first OIDC login of a SCIM-provisioned identity (IP-19, IP-30)", () =>
     const staffIdentity = identities.find(
       (row) => row.identityConnectionId === "ip33-agent-connection",
     );
+    const customerIdentity = identities.find(
+      (row) => row.identityConnectionId === "ip33-customer-connection",
+    );
+    expect(customerIdentity?.personId).toBe(customerSeed.person.id);
     expect(staffIdentity?.personId).toBeTruthy();
     expect(staffIdentity?.personId).not.toBe(customerSeed.person.id);
     const staffPerson = await personById(staffIdentity?.personId ?? "");
