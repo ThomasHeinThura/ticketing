@@ -5,7 +5,7 @@
  * strict identity resolver already did.
  */
 import { createHash, randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import type { createApp } from "../../apps/api/src/index";
@@ -191,6 +191,44 @@ describe.each(["off", "on"] as const)(
 
       const response = await app.request(path, { headers });
       expect(response.status, await response.clone().text()).toBe(401);
+    });
+
+    it("MC-20: immediately refuses an active key after its owner loses workspace membership", async () => {
+      const owner = await createWorkspaceMember({ role: "member" });
+      const rawKey = await issueKey(owner.user.id);
+      const app = await freshApp(enforcement);
+      const headers = { authorization: `Bearer ${rawKey}` };
+      const path = `/api/project?workspaceId=${owner.workspace.id}`;
+      expect((await app.request(path, { headers })).status).toBe(200);
+
+      const [person] = await db
+        .select({ id: schema.personTable.id })
+        .from(schema.personTable)
+        .where(eq(schema.personTable.userId, owner.user.id))
+        .limit(1);
+
+      await db
+        .delete(schema.workspaceUserTable)
+        .where(
+          and(
+            eq(schema.workspaceUserTable.userId, owner.user.id),
+            eq(schema.workspaceUserTable.workspaceId, owner.workspace.id),
+          ),
+        );
+      if (person) {
+        await db
+          .delete(schema.membershipTable)
+          .where(
+            and(
+              eq(schema.membershipTable.personId, person.id),
+              eq(schema.membershipTable.scope, "workspace"),
+              eq(schema.membershipTable.scopeId, owner.workspace.id),
+            ),
+          );
+      }
+
+      const response = await app.request(path, { headers });
+      expect([401, 403, 404]).toContain(response.status);
     });
   },
 );

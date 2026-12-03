@@ -1,10 +1,16 @@
 import { createHash, randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
+import { createPersonalApiKey } from "../../apps/api/src/api-key/service";
 import db, { schema } from "../../apps/api/src/database";
+import { apiKeyExtensionTable } from "../../apps/api/src/database/schema";
 import { createApp } from "../../apps/api/src/index";
+import { csrfRequest } from "./helpers/csrf";
 import { resetTestDatabase } from "./helpers/database";
 import { createWorkspaceMember } from "./helpers/fixtures";
+import { signUpUser } from "./helpers/organization-http";
+import { mintStepUpToken, STEP_UP_TOKEN_HEADER } from "./helpers/step-up";
+import { createWorkspaceNative } from "./helpers/workspace-write-http";
 
 /**
  * API keys presented as `Authorization: Bearer <key>`.
@@ -96,5 +102,172 @@ describe("API integration: API key bearer authentication", () => {
     );
 
     expect(res.status).toBe(401);
+  });
+
+  it("AK-8: issues a tdk_-prefixed API key and authenticates requests as Authorization: Bearer tdk_...", async () => {
+    const member = await createWorkspaceMember();
+    const created = await createPersonalApiKey(
+      { userId: member.user.id },
+      { name: "Bearer prefix check", capabilities: ["project:read"] },
+    );
+    expect(created.key.startsWith("tdk_")).toBe(true);
+
+    const { app } = createApp();
+    const res = await app.request(
+      `/api/project?workspaceId=${encodeURIComponent(member.workspace.id)}`,
+      { headers: { Authorization: `Bearer ${created.key}` } },
+    );
+    expect(res.status, await res.clone().text()).toBe(200);
+  });
+
+  it("AK-1 / MC-1: creates personal keys under /api/me/api-keys with an explicit subset and workspace service keys under /api/workspaces/{id}/api-keys", async () => {
+    const { app } = createApp();
+    const owner = await signUpUser(app);
+    const workspaceRes = await createWorkspaceNative(app, owner.cookie, {
+      name: "Key ownership workspace",
+    });
+    expect(workspaceRes.status).toBe(200);
+    const workspaceId = ((await workspaceRes.json()) as { id: string }).id;
+
+    const personalRes = await csrfRequest(
+      app,
+      "/api/me/api-keys",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: owner.cookie },
+        body: JSON.stringify({
+          name: "Agent MCP subset",
+          isMcp: true,
+          capabilities: ["project:read", "work_item:read"],
+        }),
+      },
+      owner.cookie,
+    );
+    expect(personalRes.status, await personalRes.clone().text()).toBe(201);
+    const personalBody = (await personalRes.json()) as {
+      id: string;
+      key: string;
+      kind: string;
+      isMcp: boolean;
+      capabilities: string[];
+    };
+    expect(personalBody.key.startsWith("tdk_")).toBe(true);
+    expect(personalBody.kind).toBe("personal");
+    expect(personalBody.isMcp).toBe(true);
+    expect(personalBody.capabilities).toEqual([
+      "project:read",
+      "work_item:read",
+    ]);
+
+    const [personalExt] = await db
+      .select()
+      .from(apiKeyExtensionTable)
+      .where(eq(apiKeyExtensionTable.apikeyId, personalBody.id));
+    expect(personalExt?.personId).toBeTruthy();
+    expect(personalExt?.workspaceId).toBeNull();
+    expect(personalExt?.isMcp).toBe(true);
+
+    const servicePayload = {
+      name: "Workspace CI",
+      capabilities: ["workspace:read"],
+    };
+    const stepUpToken = await mintStepUpToken(
+      app,
+      owner.cookie,
+      "service_key_create",
+      { workspaceId, ...servicePayload },
+    );
+    expect(stepUpToken).toBeTruthy();
+
+    const serviceRes = await csrfRequest(
+      app,
+      `/api/workspaces/${workspaceId}/api-keys`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: owner.cookie,
+          [STEP_UP_TOKEN_HEADER]: stepUpToken as string,
+        },
+        body: JSON.stringify(servicePayload),
+      },
+      owner.cookie,
+    );
+    expect(serviceRes.status, await serviceRes.clone().text()).toBe(201);
+    const serviceBody = (await serviceRes.json()) as {
+      id: string;
+      kind: string;
+      isMcp: boolean;
+    };
+    expect(serviceBody.kind).toBe("service");
+    expect(serviceBody.isMcp).toBe(false);
+
+    const [serviceExt] = await db
+      .select()
+      .from(apiKeyExtensionTable)
+      .where(eq(apiKeyExtensionTable.apikeyId, serviceBody.id));
+    expect(serviceExt?.workspaceId).toBe(workspaceId);
+    expect(serviceExt?.personId).toBeNull();
+    expect(serviceExt?.isMcp).toBe(false);
+  });
+
+  it("AK-10 / MC-21: enforces CHECK (NOT is_mcp OR person_id IS NOT NULL) in PostgreSQL and rejects isMcp on service key creation", async () => {
+    const { app } = createApp();
+    const owner = await signUpUser(app);
+    const workspaceRes = await createWorkspaceNative(app, owner.cookie, {
+      name: "Service MCP reject",
+    });
+    expect(workspaceRes.status).toBe(200);
+    const workspaceId = ((await workspaceRes.json()) as { id: string }).id;
+
+    const badServiceRes = await csrfRequest(
+      app,
+      `/api/workspaces/${workspaceId}/api-keys`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: owner.cookie },
+        body: JSON.stringify({
+          name: "Forbidden MCP service key",
+          capabilities: ["workspace:read"],
+          isMcp: true,
+        }),
+      },
+      owner.cookie,
+    );
+    expect(badServiceRes.status).toBe(400);
+
+    const rawApikeyId = `ak_${randomUUID()}`;
+    const now = new Date();
+    await db.insert(schema.apikeyTable).values({
+      id: rawApikeyId,
+      referenceId: workspaceId,
+      userId: owner.user.id,
+      key: hashApiKeyForTest(`tdk_check_${randomUUID()}`),
+      name: "Direct constraint check",
+      start: "tdk_check_db",
+      prefix: "tdk_",
+      permissions: JSON.stringify({ workspace: ["read"] }),
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    let caught: unknown;
+    try {
+      await db.insert(apiKeyExtensionTable).values({
+        apikeyId: rawApikeyId,
+        workspaceId,
+        personId: null,
+        isMcp: true,
+      });
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(caught).toBeTruthy();
+    const pgError =
+      (caught as { cause?: { code?: string; constraint?: string } })?.cause ??
+      (caught as { code?: string; constraint?: string });
+    expect(pgError.code).toBe("23514");
+    expect(pgError.constraint).toBe("api_key_mcp_requires_person");
   });
 });

@@ -33,6 +33,7 @@ import {
   effectiveLimit,
   rateLimitConstraints,
 } from "../../../apps/api/src/api-key/rate-limit";
+import { createServiceKeyBody } from "../../../apps/api/src/api-key/schema";
 import { toApiKeySummary } from "../../../apps/api/src/api-key/summary";
 import { apiKeyCapabilitySubset } from "../../../apps/api/src/utils/require-api-key-permission-scope";
 
@@ -385,6 +386,20 @@ describe("key summary", () => {
     expect(toApiKeySummary({ ...base, disabledAt: new Date() }).enabled).toBe(
       false,
     );
+  });
+  it("AK-10 / MC-21: service key request schema strictly forbids isMcp", () => {
+    const accepted = createServiceKeyBody.safeParse({
+      name: "CI worker",
+      capabilities: ["workspace:read"],
+    });
+    expect(accepted.success).toBe(true);
+
+    const rejected = createServiceKeyBody.safeParse({
+      name: "CI worker",
+      capabilities: ["workspace:read"],
+      isMcp: true,
+    });
+    expect(rejected.success).toBe(false);
   });
 });
 

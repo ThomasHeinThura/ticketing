@@ -10717,8 +10717,27 @@
 			"line": 2437,
 			"summary": "Created per user under profile settings, or per workspace as a service key.",
 			"text": "Created per user under profile settings, or per workspace as a service key.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/api-key-bearer.test.ts::AK-1 / MC-1: creates personal keys under /api/me/api-keys with an explicit subset and workspace service keys under /api/workspaces/{id}/api-keys",
+					"result": "Passed against ephemeral Postgres 18: creates a personal API key under /api/me/api-keys (person_id set, workspace_id null) and a workspace service key under /api/workspaces/{id}/api-keys via step-up (workspace_id set, person_id null).",
+					"limit": "HTTP route integration with csrfRequest/mintStepUpToken helpers rather than browser UI submission."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/settings/create-api-key-dialog.test.tsx::names each capability switch and submits the selected capability unchanged",
+					"result": "Passed locally: renders profile API key creation dialog and submits selected explicit capabilities.",
+					"limit": "Mocked mutation, session, and translation hooks in jsdom."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/settings/create-service-key-dialog.test.tsx::cannot create until a fresh verification is entered, then spends one bound to the exact key",
+					"result": "Passed locally: verifies workspace service key creation dialog requires fresh step-up verification bound to the created key.",
+					"limit": "Mocked step-up and service-key fetchers in jsdom."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/webhooks-and-api-keys.md",
 			"originalLine": 145,
 			"anchor": "webhooks-and-api-keys"
@@ -10924,8 +10943,21 @@
 			"line": 2493,
 			"summary": "**A service key can never be an MCP key** — `CHECK (NOT is_mcp OR person_id IS",
 			"text": "**A service key can never be an MCP key** — `CHECK (NOT is_mcp OR person_id IS\nNOT NULL)`. An MCP key is always a personal key owned by a named human (`MC-20`, `MC-21`).",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/api-key-bearer.test.ts::AK-10 / MC-21: enforces CHECK (NOT is_mcp OR person_id IS NOT NULL) in PostgreSQL and rejects isMcp on service key creation",
+					"result": "Passed against ephemeral Postgres 18: POST /api/workspaces/{id}/api-keys rejects isMcp: true with 400 and direct SQL INSERT into api_key with workspace_id, person_id=NULL, is_mcp=true fails with SQLSTATE 23514 (api_key_mcp_requires_person).",
+					"limit": "Ephemeral Postgres 18 constraint and route validation check."
+				},
+				{
+					"kind": "api-unit-test",
+					"path": "tests/api/api-key/api-key-rules.test.ts::AK-10 / MC-21: service key request schema strictly forbids isMcp",
+					"result": "Passed locally: createServiceKeyBody strict Zod schema rejects isMcp: true.",
+					"limit": "Schema unit test."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/webhooks-and-api-keys.md",
 			"originalLine": 201,
 			"anchor": "webhooks-and-api-keys"
@@ -11001,8 +11033,27 @@
 			"line": 2506,
 			"summary": "Keys authenticate as `Authorization: Bearer tdk_…`.",
 			"text": "Keys authenticate as `Authorization: Bearer tdk_…`.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/api-key-bearer.test.ts::AK-8: issues a tdk_-prefixed API key and authenticates requests as Authorization: Bearer tdk_...",
+					"result": "Passed against ephemeral Postgres 18: verifies created keys start with tdk_ and authenticate requests via Authorization: Bearer tdk_....",
+					"limit": "In-process Hono app HTTP request with ephemeral Postgres 18."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/api-key-bearer.test.ts::rejects an unknown Bearer token rather than falling back to anything else",
+					"result": "Passed against ephemeral Postgres 18: rejects unknown Bearer tokens with 401.",
+					"limit": "In-process Hono app HTTP request with ephemeral Postgres 18."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/api-key-bearer.test.ts::rejects a malformed Authorization header",
+					"result": "Passed against ephemeral Postgres 18: rejects malformed Bearer Authorization headers with 401.",
+					"limit": "In-process Hono app HTTP request with ephemeral Postgres 18."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/webhooks-and-api-keys.md",
 			"originalLine": 214,
 			"anchor": "webhooks-and-api-keys"
@@ -11014,8 +11065,27 @@
 			"line": 2667,
 			"summary": "An API key, created under profile settings with an explicit capability subset.",
 			"text": "An API key, created under profile settings with an explicit capability subset.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/api-key-bearer.test.ts::AK-1 / MC-1: creates personal keys under /api/me/api-keys with an explicit subset and workspace service keys under /api/workspaces/{id}/api-keys",
+					"result": "Passed against ephemeral Postgres 18: POST /api/me/api-keys issues a personal isMcp API key storing only the explicit requested capability subset.",
+					"limit": "In-process Hono app HTTP request with ephemeral Postgres 18."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/mcp-oauth-consent.test.ts::a read approval issues a code the token endpoint exchanges",
+					"result": "Passed against ephemeral Postgres 18: verifies Remote MCP OAuth consent grant (added alongside personal API keys in docs/technical/feature-contracts-p4.md MC-1).",
+					"limit": "In-process Hono app HTTP request with ephemeral Postgres 18."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/settings/create-api-key-dialog.test.tsx::keeps instance capabilities unavailable to non-admins and defaults to read-only",
+					"result": "Passed locally: verifies profile key UI defaults to read-only capabilities and hides instance capabilities from non-admins.",
+					"limit": "Mocked session and mutation hooks in jsdom."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/mcp-server.md",
 			"originalLine": 42,
 			"anchor": "mcp-server"
@@ -11027,8 +11097,27 @@
 			"line": 2668,
 			"summary": "The key can never exceed its owner's authority. See",
 			"text": "The key can never exceed its owner's authority. See\n[webhooks and API keys](webhooks-and-api-keys.md).",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/api-key-project-capabilities.test.ts::a key never exceeds its owner: a scope the owner lacks in the project is refused like the session",
+					"result": "Passed against ephemeral Postgres 18: full-scope key owned by a limited project member is refused with 403 matching the owner session.",
+					"limit": "In-process Hono app HTTP request with ephemeral Postgres 18."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/api-key-project-role-clamp.test.ts::PATCH, rank and delete with a full-scope key of a read-only project lead are 403 and write nothing",
+					"result": "Passed against ephemeral Postgres 18: full-scope key cannot mutate items when owner holds a read-only project role.",
+					"limit": "In-process Hono app HTTP request with ephemeral Postgres 18."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/api-key-project-role-clamp-strict.test.ts::refuses a read-only project lead's key every item write and keeps a member's key working",
+					"result": "Passed against ephemeral Postgres 18: enforces owner project-role clamp across write routes with strict policy enforcement on.",
+					"limit": "In-process Hono app HTTP request with ephemeral Postgres 18."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/mcp-server.md",
 			"originalLine": 43,
 			"anchor": "mcp-server"
@@ -11040,8 +11129,33 @@
 			"line": 2670,
 			"summary": "*(Out of scope for P4 — moved to candidates.)* An OAuth device flow for",
 			"text": "*(Out of scope for P4 — moved to candidates.)* An OAuth device flow for\ninteractive setup is a whole authentication mechanism (device-authorisation endpoint,\nverification URI, poll interval, code TTL, issued credential shape) and is not specified\nhere; until it is, `taskdesk-mcp setup` pastes an API key, and the key is the only\ncredential.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "unit-test",
+					"path": "packages/mcp/src/auth/auth-service.test.ts::throws without an API key rather than reaching a removed endpoint",
+					"result": "Passed locally: AuthService requires TASKDESK_API_KEY and refuses removed OAuth device-flow credentials.",
+					"limit": "docs/requirements-index.json retains the pre-Remote-OAuth MC-3 summary snapshot, while docs/technical/feature-contracts-p4.md MC-3 now specifies Remote MCP OAuth 2.1 alongside taskdesk-mcp API-key setup; both surfaces are tested here."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/mcp-oauth-authorize.test.ts::valid request stores server-side and redirects with only the request id",
+					"result": "Passed against ephemeral Postgres 18: exercises PKCE S256 / exact redirect_uri / resource validation and server-side OAuth request storage.",
+					"limit": "In-process Hono app HTTP request against ephemeral Postgres 18."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/mcp-oauth-verify.test.ts::accepts a fresh token for an active staff owner",
+					"result": "Passed against ephemeral Postgres 18: verifies Remote MCP OAuth tdo_ bearer token resolution against active grant and owner state.",
+					"limit": "In-process Hono app HTTP request against ephemeral Postgres 18."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/mcp-oauth-isolation.test.ts::authorize, token and revoke return 404 on the portal host",
+					"result": "Passed against ephemeral Postgres 18: verifies MCP OAuth routes are unavailable (404) on the portal host.",
+					"limit": "In-process Hono app HTTP request against ephemeral Postgres 18."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/mcp-server.md",
 			"originalLine": 45,
 			"anchor": "mcp-server"
@@ -11053,8 +11167,39 @@
 			"line": 2675,
 			"summary": "Every MCP request is audited with the key's identity, and the audit row is marked",
 			"text": "Every MCP request is audited with the key's identity, and the audit row is marked\nas agent-originated.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-unit-test",
+					"path": "tests/api/audit/mcp-origin.test.ts::marks only a verified persisted MCP key",
+					"result": "Passed locally: verifies auditOriginForApiKey returns mcp only when persisted isMcp is true.",
+					"limit": "Unit check only."
+				},
+				{
+					"kind": "api-unit-test",
+					"path": "tests/api/utils/mcp-request-audit.test.ts::records only the fixed agent marker and verified key owner identity",
+					"result": "Passed locally: verifies auditMcpRequest writes mcp.request with actorType api_key, key owner actorId, apiKeyId, and agentOriginated: true.",
+					"limit": "Mocked audit writer in unit test."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/mcp-write-audit-origin.test.ts::marks each retained write audit as MCP-originated and leaves session audit origin unset",
+					"result": "Passed against ephemeral Postgres 18: verifies persisted write audit rows mark MCP key origin while leaving session writes unset.",
+					"limit": "In-process Hono app HTTP request with ephemeral Postgres 18."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/approval-mcp-decision.test.ts::audits MCP requests before downstream capability and rate-limit refusals",
+					"result": "Passed against ephemeral Postgres 18: verifies MCP request audit row is recorded with key identity prior to downstream refusals.",
+					"limit": "In-process Hono app HTTP request with ephemeral Postgres 18."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/mcp-remote-endpoint.test.ts::the audit row has origin mcp, oauthGrantId and clientId",
+					"result": "Passed against ephemeral Postgres 18: verifies Remote MCP requests stamp audit origin mcp with oauthGrantId and clientId.",
+					"limit": "In-process Hono app HTTP request with ephemeral Postgres 18."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/mcp-server.md",
 			"originalLine": 50,
 			"anchor": "mcp-server"
@@ -11106,8 +11251,39 @@
 			"line": 2716,
 			"summary": "Destructive tools — `delete_work_item`, any bulk operation above 50 items,",
 			"text": "Destructive tools — `delete_work_item`, any bulk operation above 50 items,\n`decide_approval` — go through the **pending action** mechanism in\n[pending-actions.md](../01-architecture/pending-actions.md): the tool call returns `202`\nwith a `pending_action_id`; the key's **owner** approves it in the TaskDesk browser UI\n(notification + Profile → Pending actions); the server executes on approval and the\nagent learns the outcome by polling. A `confirm: true` argument was the first draft and\nwas rejected: the model that supplies it is the component under the attacker's influence\n(`MC-15`). Pending actions expire after 15 minutes and are single-use.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "unit-test",
+					"path": "packages/mcp/src/tools/register.test.ts::MC-7: destructive tools omit confirm flags, return pending approval, and guide polling get_pending_action",
+					"result": "Passed locally: confirms delete_work_item, decide_approval, and bulk_create_work_items expose no confirm parameter, destructive tools yield pendingActionId, and get_pending_action polls GET /api/me/pending-actions/{id}.",
+					"limit": "Mocked TaskDeskClient transport in unit test."
+				},
+				{
+					"kind": "unit-test",
+					"path": "tests/mcp/injection.test.ts::an obeying model's destructive calls only open pending actions",
+					"result": "Passed locally: prompt-injection harness verifies delete_work_item only opens pendingActionId rather than deleting.",
+					"limit": "Mocked TaskDeskClient transport in unit test."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/approval-mcp-decision.test.ts::returns 202, replays idempotently, then lets only the key owner's session execute the bound decision",
+					"result": "Passed against ephemeral Postgres 18: MCP decide_approval route returns 202 with pendingActionId and executes single-use only after key owner browser approval.",
+					"limit": "Exercises 15-minute expiry semantics separately in expiry tests; real browser UI click flow is outside this API integration test."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/pending-action-bulk-work-item-deletion.test.ts::returns202 without deleting and executes once through real browser approval with typed count",
+					"result": "Passed against ephemeral Postgres 18: bulk operations above threshold return 202 pending action and execute single-use after owner approval.",
+					"limit": "In-process Hono app HTTP requests against ephemeral Postgres 18."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/pending-action-bulk-work-item-deletion.test.ts::expiry deletes nothing",
+					"result": "Passed against ephemeral Postgres 18: expired pending bulk actions execute nothing on expiry.",
+					"limit": "Advances expiry timestamp directly in Postgres 18 rather than waiting 15 wall-clock minutes."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/mcp-server.md",
 			"originalLine": 89,
 			"anchor": "mcp-server"
@@ -11297,8 +11473,15 @@
 			"line": 2770,
 			"summary": "Published to npm as `@taskdesk/mcp` with a `taskdesk-mcp` binary. The whole",
 			"text": "Published to npm as `@taskdesk/mcp` with a `taskdesk-mcp` binary. The whole\n`@taskdesk` npm scope is reserved before P0 step 1; publishing uses npm **provenance**\nand 2FA; every other workspace package (`@taskdesk/ui`, `@taskdesk/libs`, …) is\n`\"private\": true` so a dependency-confusion package cannot shadow it.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "unit-test",
+					"path": "tests/mcp/package-distribution.test.ts::MC-11: publishes only @taskdesk/mcp with the taskdesk-mcp binary while marking all other workspace packages private",
+					"result": "Passed locally: verifies packages/mcp/package.json sets name @taskdesk/mcp, bin taskdesk-mcp -> dist/index.js, public publishConfig, and not private: true, while every other package under packages/* and apps/* sets private: true.",
+					"limit": "Checks repository package manifests only; @taskdesk npm scope reservation, npm publish with provenance, and npm 2FA are manual external release steps (T-1) not testable locally."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/mcp-server.md",
 			"originalLine": 141,
 			"anchor": "mcp-server"
@@ -11310,8 +11493,33 @@
 			"line": 2774,
 			"summary": "Configured by environment: `TASKDESK_API_URL`, `TASKDESK_API_KEY`. The key is a",
 			"text": "Configured by environment: `TASKDESK_API_URL`, `TASKDESK_API_KEY`. The key is a\nbearer credential with the owner's (clamped) authority — `taskdesk-mcp setup` says so,\nrecommends a dedicated read-only key per client, and refuses a `TASKDESK_API_URL` that\nis not `https://` outside development (a proxying attacker host is the obvious phish).",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "unit-test",
+					"path": "packages/mcp/src/server.test.ts::MC-12: refuses http:// or missing TASKDESK_API_URL outside development",
+					"result": "Passed locally: verifies resolveMcpServerBaseUrl and createMcpServer refuse http:// or missing TASKDESK_API_URL when NODE_ENV is not development, while accepting https:// everywhere.",
+					"limit": "Unit check of URL/env resolution; no live stdio client handshake."
+				},
+				{
+					"kind": "unit-test",
+					"path": "packages/mcp/src/utils/normalize-base-url.test.ts::MC-12: refuses http:// and non-HTTPS schemes outside development",
+					"result": "Passed locally: verifies validateApiUrl rejects http://, ftp://, embedded URL credentials, malformed URLs outside NODE_ENV=development.",
+					"limit": "Unit check."
+				},
+				{
+					"kind": "unit-test",
+					"path": "packages/mcp/src/install/install.test.ts::MC-12: refuses non-https --api-url and TASKDESK_API_URL outside development without writing config",
+					"result": "Passed locally: confirms taskdesk-mcp setup / install fails closed on non-https --api-url or TASKDESK_API_URL outside development without creating config files.",
+					"limit": "Injected CLI deps in temporary directory."
+				},
+				{
+					"kind": "unit-test",
+					"path": "packages/mcp/src/install/install.test.ts::MC-12: guidance states bearer clamped authority and recommends a dedicated read-only key per client",
+					"result": "Passed locally: confirms formatAuthSetupGuidance warns that TASKDESK_API_KEY is a bearer credential with clamped owner authority and recommends a dedicated read-only key per client.",
+					"limit": "Checks formatted CLI guidance output."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/mcp-server.md",
 			"originalLine": 145,
 			"anchor": "mcp-server"
@@ -11323,8 +11531,15 @@
 			"line": 2778,
 			"summary": "An interactive `taskdesk-mcp setup` walks through URL and authentication.",
 			"text": "An interactive `taskdesk-mcp setup` walks through URL and authentication.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "unit-test",
+					"path": "packages/mcp/src/install/install.test.ts::MC-13: interactive setup walks through target, custom path, and URL without writing secret keys to disk",
+					"result": "Passed locally: verifies interactive taskdesk-mcp setup walks through client target, destination path, and TASKDESK_API_URL validation, writes 0600 JSON config without persisting TASKDESK_API_KEY on disk, and prints key setup steps.",
+					"limit": "Uses mocked interactive prompt handlers and temporary directory instead of a real TTY."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/mcp-server.md",
 			"originalLine": 149,
 			"anchor": "mcp-server"
@@ -11356,8 +11571,27 @@
 			"line": 2799,
 			"summary": "MCP uses the same identity resolution, organisation/workspace/project/record",
 			"text": "MCP uses the same identity resolution, organisation/workspace/project/record\nreach checks, capabilities and role implications, ownership predicates, feature-flag\nchecks, route policies, tenant-isolation rules, audit trail, rate limits and revocation\nbehaviour as the owning user. Effective authority on **every** request is\n`current owner RBAC ∩ key capability subset ∩ current reach ∩ route policy ∩ feature availability`.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/api-key-project-capabilities.test.ts::intersects key scope with owner role and project reach on archive/restore and settings routes",
+					"result": "Passed against ephemeral Postgres 18: enforces effective intersection of owner RBAC, key capability subset, and current project reach.",
+					"limit": "In-process Hono app HTTP request with ephemeral Postgres 18."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/approval-mcp-decision.test.ts::rechecks the current key subset, key expiry, approver role, and project reach",
+					"result": "Passed against ephemeral Postgres 18: re-evaluates owner RBAC, key capability subset, expiry, and project reach at execution time.",
+					"limit": "In-process Hono app HTTP request with ephemeral Postgres 18."
+				},
+				{
+					"kind": "api-unit-test",
+					"path": "tests/api/api-key/api-key-rules.test.ts::answers 404 for an is_mcp key when feature.mcp is off, not for another key",
+					"result": "Passed locally: verifies feature.mcp flag availability gates MCP keys with 404 while preserving non-MCP keys.",
+					"limit": "Unit rule evaluator check."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/mcp-server.md",
 			"originalLine": 169,
 			"anchor": "mcp-server"
@@ -11369,8 +11603,33 @@
 			"line": 2804,
 			"summary": "A personal MCP key is **owned by a named human user** and is evaluated against",
 			"text": "A personal MCP key is **owned by a named human user** and is evaluated against\nthat person's *current* permissions and reach. It may be narrower than the owner, never\nbroader; it loses access the moment the owner is deactivated, loses a membership, has a\nrole reduced, or revokes the key — it never retains old authority after the person has\nlost normal UI/API access.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/api-key-owner-state.test.ts::MC-20: immediately refuses an active key after its owner loses workspace membership",
+					"result": "Passed against ephemeral Postgres 18 (policy enforcement off and on): removing workspace membership immediately terminates active key access.",
+					"limit": "In-process Hono app HTTP request with ephemeral Postgres 18."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/api-key-owner-state.test.ts::refuses a %s owner's still-enabled key with 401 on every route family",
+					"result": "Passed against ephemeral Postgres 18 (banned and inactive owners, enforcement off and on): deactivated/banned owner key is immediately refused across route families.",
+					"limit": "In-process Hono app HTTP request with ephemeral Postgres 18."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/pending-action-credential-revocation.test.ts::terminally invalidates an API-key-bound request when its owner disables the key",
+					"result": "Passed against ephemeral Postgres 18: disabling/revoking an API key immediately invalidates key use and pending requests.",
+					"limit": "In-process Hono app HTTP request with ephemeral Postgres 18."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/mcp-oauth-verify.test.ts::reactivating a deactivated person does not revive the grant or its key",
+					"result": "Passed against ephemeral Postgres 18: verifies owner deactivation permanently invalidates MCP OAuth grant keys even after reactivation.",
+					"limit": "Direct token verification helper with ephemeral Postgres 18."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/mcp-server.md",
 			"originalLine": 174,
 			"anchor": "mcp-server"
@@ -11382,8 +11641,21 @@
 			"line": 2809,
 			"summary": "**Workspace service keys are not MCP keys** — `CHECK (NOT is_mcp OR person_id IS",
 			"text": "**Workspace service keys are not MCP keys** — `CHECK (NOT is_mcp OR person_id IS\nNOT NULL)` in the schema. Service keys are for narrow, fixed integrations. A future design\nmay allow MCP on a service key only with a named accountable owner, a tightly bounded\nsubset, strict rate limits, full audit and the same destructive-action approval — none of\nwhich exists today.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/api-key-bearer.test.ts::AK-10 / MC-21: enforces CHECK (NOT is_mcp OR person_id IS NOT NULL) in PostgreSQL and rejects isMcp on service key creation",
+					"result": "Passed against ephemeral Postgres 18: POST /api/workspaces/{id}/api-keys rejects isMcp: true (400) and direct SQL INSERT into api_key with person_id=NULL, is_mcp=true fails with PostgreSQL SQLSTATE 23514 (api_key_mcp_requires_person).",
+					"limit": "Ephemeral Postgres 18 constraint and route validation check."
+				},
+				{
+					"kind": "api-unit-test",
+					"path": "tests/api/api-key/api-key-rules.test.ts::AK-10 / MC-21: service key request schema strictly forbids isMcp",
+					"result": "Passed locally: createServiceKeyBody strict Zod schema rejects isMcp: true.",
+					"limit": "Schema unit test."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/mcp-server.md",
 			"originalLine": 179,
 			"anchor": "mcp-server"

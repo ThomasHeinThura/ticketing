@@ -1,4 +1,5 @@
 import prompts from "prompts";
+import { type McpUrlEnv, validateApiUrl } from "../utils/normalize-base-url.js";
 import {
   INSTALL_TARGETS,
   type InstallTargetId,
@@ -61,6 +62,40 @@ export async function promptCustomConfigPath(): Promise<string> {
   }
 
   return String(answer.path).trim();
+}
+
+export async function promptApiUrl(
+  env: McpUrlEnv = { NODE_ENV: process.env.NODE_ENV },
+): Promise<string> {
+  const isDev = env.NODE_ENV === "development";
+  const answer = await prompts(
+    {
+      type: "text",
+      name: "apiUrl",
+      message: isDev
+        ? "TaskDesk agent URL (https://..., or http://localhost:1337 in development):"
+        : "TaskDesk agent URL (https:// required):",
+      ...(isDev ? { initial: "http://localhost:1337" } : {}),
+      validate: (v) => {
+        if (typeof v !== "string") {
+          return "URL is required";
+        }
+        try {
+          validateApiUrl(v, env);
+          return true;
+        } catch (err: unknown) {
+          return err instanceof Error ? err.message : "Invalid URL";
+        }
+      },
+    },
+    { onCancel },
+  );
+
+  if (answer.apiUrl === undefined) {
+    onCancel();
+  }
+
+  return validateApiUrl(String(answer.apiUrl), env);
 }
 
 export async function promptConfirmOverwrite(

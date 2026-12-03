@@ -41,10 +41,11 @@ async function startMcpServer(): Promise<void> {
 function printMainHelp(): void {
   console.log(`taskdesk-mcp: TaskDesk MCP server (stdio transport)
 
-Usage:
+  Usage:
   npx @taskdesk/mcp         Interactive installer (terminal only; no global install)
   taskdesk-mcp              Same: installer in a TTY; MCP server when stdin is piped
-  taskdesk-mcp install      Register in Cursor / Claude / a custom path (explicit)
+  taskdesk-mcp setup        Walk through URL, client registration, and key guidance
+  taskdesk-mcp install      Alias for setup (Cursor / Claude / custom path)
   taskdesk-mcp serve        Run the MCP server (use from a terminal to test stdio)
   taskdesk-mcp help
 

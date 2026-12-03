@@ -1,6 +1,7 @@
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { stdin as input, stdout as output } from "node:process";
+import { validateApiUrl } from "../utils/normalize-base-url.js";
 import { type McpServerEntry, mergeMcpServerEntry } from "./merge-config.js";
 import { resolvePackageEntryPath } from "./resolve-entry.js";
 import {
@@ -10,10 +11,40 @@ import {
   validateCustomConfigPathInput,
 } from "./targets.js";
 import {
+  promptApiUrl,
   promptConfirmOverwrite,
   promptCustomConfigPath,
   promptTargetSelect,
 } from "./wizard.js";
+
+/**
+ * Setup guidance printed when registering `@taskdesk/mcp` (`MC-12`, `MC-13`):
+ * explains bearer authority clamping, recommends a dedicated read-only key
+ * per client, and avoids writing secrets to disk during setup.
+ */
+export function formatAuthSetupGuidance(): string {
+  return [
+    "Authentication setup (TASKDESK_API_KEY):",
+    '  1. In TaskDesk, open Account -> Developer -> API keys and enable "Use with an AI agent".',
+    "  2. Create a dedicated read-only key per MCP client (recommended; opt into writes only when needed).",
+    "  3. Treat TASKDESK_API_KEY as a bearer credential with your owner's (clamped) authority; setup never writes the secret to disk.",
+    '  4. Add "TASKDESK_API_KEY": "tdk_..." to the generated entry\'s "env" object (or export it in your environment).',
+  ].join("\n");
+}
+
+export type InstallRuntimeDeps = {
+  isTTY?: boolean;
+  env?: {
+    NODE_ENV?: string | undefined;
+    TASKDESK_API_URL?: string | undefined;
+  };
+  promptTargetSelect?: typeof promptTargetSelect;
+  promptCustomConfigPath?: typeof promptCustomConfigPath;
+  promptApiUrl?: typeof promptApiUrl;
+  promptConfirmOverwrite?: typeof promptConfirmOverwrite;
+  log?: (message: string) => void;
+  error?: (message: string) => void;
+};
 
 /** True if `v` looks like a CLI flag (`--long` or single-letter `-y`), not a value like `-my-server`. */
 function isFlagLikeToken(v: string): boolean {
@@ -156,12 +187,27 @@ function isInstallTargetId(s: string): s is InstallTargetId {
   return (VALID_TARGETS as readonly string[]).includes(s);
 }
 
-export async function runInstall(argv: string[]): Promise<void> {
+export async function runInstall(
+  argv: string[],
+  deps: InstallRuntimeDeps = {},
+): Promise<void> {
+  const isTTY = deps.isTTY ?? Boolean(input.isTTY && output.isTTY);
+  const env = deps.env ?? {
+    NODE_ENV: process.env.NODE_ENV,
+    TASKDESK_API_URL: process.env.TASKDESK_API_URL,
+  };
+  const askTargets = deps.promptTargetSelect ?? promptTargetSelect;
+  const askCustomPath = deps.promptCustomConfigPath ?? promptCustomConfigPath;
+  const askApiUrl = deps.promptApiUrl ?? promptApiUrl;
+  const askOverwrite = deps.promptConfirmOverwrite ?? promptConfirmOverwrite;
+  const log = deps.log ?? console.log;
+  const error = deps.error ?? console.error;
+
   let parsed: ParsedInstallArgs;
   try {
     parsed = parseInstallArgs(argv);
   } catch (e) {
-    console.error(e instanceof Error ? e.message : String(e));
+    error(e instanceof Error ? e.message : String(e));
     printInstallHelp();
     process.exitCode = 1;
     return;
@@ -173,13 +219,29 @@ export async function runInstall(argv: string[]): Promise<void> {
   }
 
   if (parsed.target !== undefined && !isInstallTargetId(parsed.target)) {
-    console.error(`Invalid --target. Use one of: ${VALID_TARGETS.join(", ")}`);
+    error(`Invalid --target. Use one of: ${VALID_TARGETS.join(", ")}`);
     process.exitCode = 1;
     return;
   }
 
   if (!parsed.name.trim()) {
-    console.error("--name must be a non-empty string.");
+    error("--name must be a non-empty string.");
+    process.exitCode = 1;
+    return;
+  }
+
+  let validatedApiUrl: string | undefined;
+  const explicitUrl = parsed.apiUrl ?? env.TASKDESK_API_URL;
+  if (explicitUrl !== undefined && explicitUrl.trim().length > 0) {
+    try {
+      validatedApiUrl = validateApiUrl(explicitUrl, { NODE_ENV: env.NODE_ENV });
+    } catch (e) {
+      error(e instanceof Error ? e.message : String(e));
+      process.exitCode = 1;
+      return;
+    }
+  } else if (parsed.apiUrl !== undefined) {
+    error("--api-url must not be empty.");
     process.exitCode = 1;
     return;
   }
@@ -187,13 +249,13 @@ export async function runInstall(argv: string[]): Promise<void> {
   let targetIds = parsed.target
     ? [parsed.target as InstallTargetId]
     : undefined;
-  const needsInteractive =
-    input.isTTY && output.isTTY && !parsed.yes && targetIds === undefined;
+  const interactive = isTTY && !parsed.yes;
+  const needsTargetPrompt = interactive && targetIds === undefined;
 
-  if (needsInteractive) {
-    targetIds = await promptTargetSelect();
+  if (needsTargetPrompt) {
+    targetIds = await askTargets();
   } else if (targetIds === undefined) {
-    console.error(
+    error(
       "Non-interactive mode: specify --target (e.g. --target cursor-user) and use -y to confirm.",
     );
     printInstallHelp();
@@ -204,17 +266,17 @@ export async function runInstall(argv: string[]): Promise<void> {
   let customPath = parsed.output?.trim();
   if (targetIds.includes("custom")) {
     if (!customPath) {
-      if (input.isTTY && output.isTTY) {
-        customPath = await promptCustomConfigPath();
+      if (isTTY) {
+        customPath = await askCustomPath();
       } else {
-        console.error("Custom target requires --output <path>");
+        error("Custom target requires --output <path>");
         process.exitCode = 1;
         return;
       }
     } else {
       const validation = validateCustomConfigPathInput(customPath);
       if (!validation.ok) {
-        console.error(`Invalid --output: ${validation.message}`);
+        error(`Invalid --output: ${validation.message}`);
         process.exitCode = 1;
         return;
       }
@@ -222,16 +284,20 @@ export async function runInstall(argv: string[]): Promise<void> {
     }
   }
 
+  if (validatedApiUrl === undefined && interactive) {
+    validatedApiUrl = await askApiUrl({ NODE_ENV: env.NODE_ENV });
+  }
+
   const entryPath = resolvePackageEntryPath();
-  const env =
-    parsed.apiUrl !== undefined && parsed.apiUrl.length > 0
-      ? { TASKDESK_API_URL: parsed.apiUrl }
+  const entryEnv =
+    validatedApiUrl !== undefined
+      ? { TASKDESK_API_URL: validatedApiUrl }
       : undefined;
 
   const serverConfig: McpServerEntry = {
     command: process.execPath,
     args: [entryPath],
-    ...(env ? { env } : {}),
+    ...(entryEnv ? { env: entryEnv } : {}),
   };
 
   const writtenPaths: string[] = [];
@@ -265,16 +331,14 @@ export async function runInstall(argv: string[]): Promise<void> {
     const already = hasExistingServerEntry(existingText, parsed.name);
 
     if (already && !parsed.yes) {
-      if (input.isTTY && output.isTTY) {
-        const ok = await promptConfirmOverwrite(parsed.name, configPath);
+      if (isTTY) {
+        const ok = await askOverwrite(parsed.name, configPath);
         if (!ok) {
-          console.log(`Skipped:\n  ${configPath}`);
+          log(`Skipped:\n  ${configPath}`);
           continue;
         }
       } else {
-        console.error(
-          `Entry "${parsed.name}" already exists. Pass -y to overwrite.`,
-        );
+        error(`Entry "${parsed.name}" already exists. Pass -y to overwrite.`);
         process.exitCode = 1;
         return;
       }
@@ -291,7 +355,7 @@ export async function runInstall(argv: string[]): Promise<void> {
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       const stack = err instanceof Error ? err.stack : undefined;
-      console.error(
+      error(
         `Cannot update config at ${p.configPath}: ${message}${stack ? `\n${stack}` : ""}`,
       );
       process.exitCode = 1;
@@ -312,39 +376,41 @@ export async function runInstall(argv: string[]): Promise<void> {
   }
 
   if (writtenPaths.length === 0) {
-    console.log("No config files were updated.");
+    log("No config files were updated.");
     return;
   }
 
-  console.log(`Wrote MCP server "${parsed.name}" to:`);
+  log(`Wrote MCP server "${parsed.name}" to:`);
   for (const configPath of writtenPaths) {
-    console.log(`  ${configPath}`);
+    log(`  ${configPath}`);
   }
-  console.log("\nRestart your MCP client (or reload the window) if needed.");
+  log(`\n${formatAuthSetupGuidance()}`);
+  log("\nRestart your MCP client (or reload the window) if needed.");
 }
 
 function printInstallHelp(): void {
-  console.log(`taskdesk-mcp install: register TaskDesk in an MCP client config
+  console.log(`taskdesk-mcp setup / install: register TaskDesk in an MCP client config
 
 Usage:
+  taskdesk-mcp setup [options]
   taskdesk-mcp install [options]
 
-Without options, runs interactively (pick Cursor / Claude / custom path).
+Without options, runs interactively (URL, target client / custom path, and key guidance).
 
 Options:
   --target <id>       ${VALID_TARGETS.join(" | ")}
   --output <path>     Required for --target custom (absolute path to JSON file)
   --project-dir <dir> Base directory for cursor-project (default: current dir)
   --name <string>     MCP server key under mcpServers (default: taskdesk)
-  --api-url <url>     Set TASKDESK_API_URL in the generated entry (optional)
+  --api-url <url>     Set TASKDESK_API_URL (https:// required outside NODE_ENV=development)
   -y, --yes           Overwrite existing entry without prompting
   -h, --help          Show this help
 
 Examples:
   npm install -g @taskdesk/mcp
-  taskdesk-mcp install
+  taskdesk-mcp setup
 
-  taskdesk-mcp install --target cursor-user -y
-  taskdesk-mcp install --target custom --output /path/to/mcp.json -y
+  taskdesk-mcp setup --target cursor-user --api-url https://ticket.example.com -y
+  taskdesk-mcp install --target custom --output /path/to/mcp.json --api-url https://ticket.example.com -y
 `);
 }
