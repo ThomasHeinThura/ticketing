@@ -97,7 +97,7 @@ describe("CommentEditor lifecycle", () => {
     unmount();
   });
 
-  it("keeps legacy Markdown editable and emits text with its matching Tiptap document", async () => {
+  it("CA-11a: keeps legacy Markdown editable and emits text with its matching Tiptap document", async () => {
     const onContentChange = vi.fn();
     const { container } = render(
       <CommentEditor

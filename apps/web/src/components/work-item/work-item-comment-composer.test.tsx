@@ -1110,7 +1110,7 @@ describe("F-11 unmistakable customer reply vs internal note composer", () => {
     ).toBeDisabled();
   });
 
-  it("preserves mode on canned-response insertion for any in-progress draft (text or staged attachments) in both directions, announces empty-composer changes, and supports retry after insertion or send errors", async () => {
+  it("CA-20: preserves mode on canned-response insertion for any in-progress draft (text or staged attachments) in both directions, announces empty-composer changes, and supports retry after insertion or send errors", async () => {
     const doc = (text: string) => ({
       type: "doc",
       content: [{ type: "paragraph", content: [{ type: "text", text }] }],

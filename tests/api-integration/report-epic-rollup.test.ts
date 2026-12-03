@@ -18,7 +18,7 @@ beforeEach(async () => {
 });
 
 describe("RH-15 epic roll-up in custom reports", () => {
-  it("groups stable epic handles, counts the current filter/window, and rolls up the full live subtree", async () => {
+  it("RH-14 / RH-15: groups stable epic handles, counts the current filter/window, and rolls up the full live subtree", async () => {
     const now = new Date();
     const epicType = (
       await db

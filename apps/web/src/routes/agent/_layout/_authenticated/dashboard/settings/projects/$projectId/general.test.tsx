@@ -762,7 +762,7 @@ describe("project General settings load the project itself", () => {
     );
   });
 
-  it("accepts a 15-letter rename and rejects a 16-letter key", async () => {
+  it("PR-14: accepts a 15-letter rename and rejects a 16-letter key", async () => {
     renderPage();
     const key = screen.getByPlaceholderText(KEY_PLACEHOLDER);
     fireEvent.change(key, { target: { value: "ABCDEFGHIJKLMNOP" } });
@@ -776,6 +776,12 @@ describe("project General settings load the project itself", () => {
         name: "settings:projectGeneral.keyRenameAction",
       }),
     );
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("settings:projectGeneral.keyRenameTitle");
+    expect(dialog).toHaveTextContent(
+      "settings:projectGeneral.keyRenameDescription",
+    );
+    expect(mocks.updateProject).not.toHaveBeenCalled();
     fireEvent.click(
       screen.getByRole("button", {
         name: "settings:projectGeneral.keyRenameConfirm",

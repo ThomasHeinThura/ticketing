@@ -432,7 +432,7 @@ describe("TeamPage writes", () => {
     expect(mocks.standDownStakeholder).not.toHaveBeenCalled();
   });
 
-  it("stands the stakeholder down only on confirm", async () => {
+  it("PR-12: stands the stakeholder down only on confirm", async () => {
     mocks.standDownStakeholder.mockResolvedValue({ ...mia, active: false });
     renderWith(<TeamPage projectKey="HELP" />);
     const confirm = await openStandDown();

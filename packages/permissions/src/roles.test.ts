@@ -52,7 +52,7 @@ describe("the built-in roles", () => {
     }
   });
 
-  it("keeps the customer role off the ladder — and nothing else, ever", () => {
+  it("PR-8: keeps the customer role off the ladder — and nothing else, ever", () => {
     const customer = expandCapabilities(BUILT_IN_ROLES.customer.capabilities);
     // A customer may never comment internally, assign, or read a report.
     expect(customer.has("comment:create_internal")).toBe(false);
@@ -62,6 +62,15 @@ describe("the built-in roles", () => {
     expect(customer.has("work_item:escalate_priority")).toBe(true);
     expect(customer.has("work_item:set_priority")).toBe(false);
     expect(BUILT_IN_ROLES.customer.scope).toBe("organisation");
+    for (const key of BUILT_IN_ROLE_KEYS) {
+      if (key === "customer") {
+        expect(BUILT_IN_ROLES[key].scope).toBe("organisation");
+      } else if (key === "instance_admin") {
+        expect(BUILT_IN_ROLES[key].scope).toBe("instance");
+      } else {
+        expect(["workspace", "project"]).toContain(BUILT_IN_ROLES[key].scope);
+      }
+    }
   });
 
   it("keeps viewer read-only", () => {

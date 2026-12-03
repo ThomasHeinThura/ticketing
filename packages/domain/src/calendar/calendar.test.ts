@@ -527,7 +527,7 @@ describe("coveredMinutesBetween — holidays", () => {
     holidays: [{ date: "2026-06-01" }], // the Monday of the test week
   };
 
-  it("a span crossing a single holiday excludes it", () => {
+  it("CAL-4: a span crossing a single holiday excludes it", () => {
     // Monday (holiday) + Tuesday + Wednesday.
     const minutes = coveredMinutesBetween(
       calendarWithMondayHoliday,
@@ -861,7 +861,7 @@ describe("nextWindowOpening", () => {
     );
   });
 
-  it("skips a holiday that would otherwise be a working day", () => {
+  it("CAL-4: skips a holiday that would otherwise be a working day", () => {
     const calendar: ServiceCalendar = {
       ...PRESET_8X5,
       holidays: [{ date: "2026-06-01" }],

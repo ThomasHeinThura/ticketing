@@ -53,7 +53,7 @@ describe("feature flag administration (ST-1, ST-2, ST-4, ST-5)", () => {
     });
   });
 
-  it("resolves project over workspace over instance, and reports what is inherited", async () => {
+  it("PR-18: resolves project over workspace over instance, and reports what is inherited", async () => {
     const { workspace, project, actor } = await world();
     await patchInstanceFeatures(
       [{ key: "feature.cycles", enabled: true }],

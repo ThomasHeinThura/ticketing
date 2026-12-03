@@ -407,7 +407,7 @@ describe("CommentEditor Markdown paste", () => {
     },
   });
 
-  it("turns plain-text Markdown into structure", async () => {
+  it("CA-11a: turns plain-text Markdown into structure", async () => {
     const { dom, editor } = await renderEditor();
     await act(async () => {
       fireEvent.paste(dom, clipboard("# Plan\n\n- first\n- second\n\n---"));
@@ -494,7 +494,7 @@ describe("CommentEditor Markdown paste", () => {
     expect(editor.getText()).toContain("> npm install");
   });
 
-  it("drops javascript:, data: and vbscript: links from pasted Markdown and keeps safe ones", async () => {
+  it("CA-11a: drops javascript:, data: and vbscript: links from pasted Markdown and keeps safe ones", async () => {
     const { dom, editor } = await renderEditor();
     await act(async () => {
       fireEvent.paste(
