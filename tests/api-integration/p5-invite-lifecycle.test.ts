@@ -617,7 +617,7 @@ describe("create (CP-20, CP-23)", () => {
     expect(await db.select().from(schema.invitationTable)).toHaveLength(1);
   });
 
-  it("limits creates per inviter and answers 429", async () => {
+  it("CP-26: limits creates per inviter and answers 429", async () => {
     for (let i = 0; i < 20; i += 1) await w.invite(`bulk${i}@example.test`);
     const over = await w.call(w.owner.user, w.base(), {
       method: "POST",
@@ -659,7 +659,7 @@ describe("create (CP-20, CP-23)", () => {
     expect(lifetimeMs).toBeLessThanOrEqual(3 * 3_600_000);
   });
 
-  it("enforces the configured organisation quota independently of the inviter quota", async () => {
+  it("CP-26: enforces the configured organisation quota independently of the inviter quota", async () => {
     await db
       .update(schema.instanceSettingTable)
       .set({
@@ -815,7 +815,7 @@ describe("resend (CP-22)", () => {
     expect((await accept(customer.user, sent.id, fresh)).status).toBe(200);
   });
 
-  it("has a per-invitation cooldown", async () => {
+  it("CP-26: has a per-invitation cooldown", async () => {
     const sent = await w.invite("cool@example.test");
     const response = await w.call(
       w.owner.user,

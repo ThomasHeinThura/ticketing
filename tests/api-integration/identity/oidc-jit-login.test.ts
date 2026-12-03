@@ -634,7 +634,7 @@ describe("OIDC JIT first login (IP-9, IP-10)", () => {
     ).toBe(true);
   });
 
-  it("binds the customer organisation snapshot to single-use state and denies a changed connection scope", async () => {
+  it("IP-8: binds the customer organisation snapshot to single-use state and denies a changed connection scope", async () => {
     const connectionId = "jit-customer-scope-snapshot-connection";
     const target = await seedCustomer(connectionId);
     const otherOrganisationId = "jit-customer-scope-changed-org";
@@ -704,7 +704,7 @@ describe("OIDC JIT first login (IP-9, IP-10)", () => {
     expect(denial?.detail).toEqual({ reason: "connection_unavailable" });
   });
 
-  it("records a bounded auth failure when an ID token is invalid", async () => {
+  it("IP-7: records a bounded auth failure when an ID token is invalid", async () => {
     await seedCustomer("jit-customer-invalid-token-connection");
     vi.mocked(validateEntraIdToken).mockReturnValue({
       ok: false,
@@ -732,7 +732,7 @@ describe("OIDC JIT first login (IP-9, IP-10)", () => {
     expect(failure?.detail).toEqual({ reason: "token_invalid" });
   });
 
-  it("audits replayed, missing and browser-mismatched callback state generically", async () => {
+  it("IP-7: audits replayed, missing and browser-mismatched callback state generically", async () => {
     await seedCustomer("jit-customer-replayed-state", "replayed-state");
     const replayed = await beginSignIn(
       "jit-customer-replayed-state",
@@ -797,7 +797,7 @@ describe("OIDC JIT first login (IP-9, IP-10)", () => {
     );
   });
 
-  it("audits expired state and a disabled selected connection", async () => {
+  it("IP-7: audits expired state and a disabled selected connection", async () => {
     await seedCustomer("jit-customer-expired-state", "expired-state");
     const expired = await beginSignIn("jit-customer-expired-state", "customer");
     const identifier = `oidc-state:${createHash("sha256").update(expired.state, "utf8").digest("hex")}`;
@@ -1738,5 +1738,68 @@ describe("first OIDC login of a SCIM-provisioned identity (IP-19, IP-30)", () =>
       userId: null,
       isPlaceholder: true,
     });
+  });
+
+  it("IP-33: keeps staff and customer people separate across connections even with the same email", async () => {
+    await seedAgent("ip33-agent-connection");
+    await seedCustomer("ip33-customer-connection", "ip33");
+    const sharedEmail = "shared-identity@example.test";
+    const customerSeed = await scimIdentity({
+      connectionId: "ip33-customer-connection",
+      organisationId: `${CUSTOMER_ORG_ID}-ip33`,
+      side: "customer",
+      subject: "ip33-customer-subject",
+      email: sharedEmail,
+    });
+    vi.mocked(validateEntraIdToken).mockImplementation(
+      (_token, _jwks, expectation) => ({
+        ok: true,
+        claims: {
+          iss: expectation.issuer,
+          tid: expectation.tenantId,
+          oid: "ip33-agent-subject",
+          email: sharedEmail,
+          email_verified: true,
+          name: "Shared Email User",
+          acct: 0,
+          roles: ["TaskDesk.User"],
+        },
+      }),
+    );
+
+    const agentResponse = await signIn("ip33-agent-connection", "agent");
+    expect(agentResponse.headers.get("location")).toBe("/agent");
+
+    const identities = await db.select().from(schema.externalIdentityTable);
+    expect(identities).toHaveLength(2);
+    expect(
+      identities.map((row) => ({
+        connectionId: row.identityConnectionId,
+        subject: row.subject,
+      })),
+    ).toEqual(
+      expect.arrayContaining([
+        {
+          connectionId: "ip33-customer-connection",
+          subject: "ip33-customer-subject",
+        },
+        {
+          connectionId: "ip33-agent-connection",
+          subject: "ip33-agent-subject",
+        },
+      ]),
+    );
+    const staffIdentity = identities.find(
+      (row) => row.identityConnectionId === "ip33-agent-connection",
+    );
+    expect(staffIdentity?.personId).toBeTruthy();
+    expect(staffIdentity?.personId).not.toBe(customerSeed.person.id);
+    const staffPerson = await personById(staffIdentity?.personId ?? "");
+    const customerPerson = await personById(customerSeed.person.id);
+    expect(staffPerson?.side).toBe("staff");
+    expect(customerPerson?.side).toBe("customer");
+    expect(staffPerson?.organisationId).not.toBe(
+      customerPerson?.organisationId,
+    );
   });
 });

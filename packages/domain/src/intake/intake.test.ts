@@ -221,7 +221,7 @@ describe("transitionSubmission — customer actions", () => {
     ).toEqual({ ok: false, refusal: "not_your_action" });
   });
 
-  it("withdraw: allowed while untouched, refused the moment triage starts (IQ-16a)", () => {
+  it("CP-15: withdraw: allowed while untouched, refused the moment triage starts (IQ-16a)", () => {
     // Untouched new → withdraws.
     const ok = transition(record(), {
       action: "withdraw",

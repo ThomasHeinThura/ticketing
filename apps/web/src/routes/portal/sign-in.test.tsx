@@ -167,7 +167,7 @@ describe("portal sign-in", () => {
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
   });
 
-  it("keeps the email-first step local and moves the open stage into the URL", async () => {
+  it("CP-18: keeps the email-first step local and moves the open stage into the URL", async () => {
     renderSignIn();
     fireEvent.change(screen.getByLabelText("auth:forms.email"), {
       target: { value: "customer@example.test" },
@@ -370,7 +370,7 @@ describe("portal sign-in", () => {
     });
   });
 
-  it("shows the same localized failure after a failed SSO return", () => {
+  it("CP-29: shows the same localized failure after a failed SSO return", () => {
     window.history.replaceState(
       {},
       "",
