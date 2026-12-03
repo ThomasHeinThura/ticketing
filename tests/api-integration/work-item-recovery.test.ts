@@ -83,7 +83,7 @@ describe("API integration: work-item lifecycle recovery", () => {
     await resetTestDatabase();
   });
 
-  it("hides deleted rows by default, restores with version check, and retains archive state", async () => {
+  it("WI-21: hides deleted rows by default, restores with version check, and retains archive state", async () => {
     const f = await setup();
     const archivedAt = new Date(Date.now() - 60_000);
     const deletedAt = new Date();

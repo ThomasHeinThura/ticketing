@@ -379,7 +379,7 @@ describe("hierarchy child pagination and complete SQL roll-up", () => {
     ).toBe(200);
   });
 
-  it("RH-9: rolls up whole-subtree progress using mapped state_template.group completed and cancelled", async () => {
+  it("WI-19 / RH-9: rolls up whole-subtree progress using mapped state_template.group completed and cancelled", async () => {
     const { world, app, parent, row } = await arrange();
     const completedTemplate = requireRow(
       await db

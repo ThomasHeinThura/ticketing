@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { validateReparent } from "./hierarchy.js";
 
 describe("validateReparent", () => {
-  it("rejects a direct self-parent", () => {
+  it("WI-16: rejects a direct self-parent", () => {
     expect(validateReparent("A", "A", ["A"], 0)).toEqual({
       ok: false,
       reason: "self",
@@ -17,7 +17,7 @@ describe("validateReparent", () => {
     });
   });
 
-  it("rejects an indirect multi-hop cycle (A <- B <- C <- D, reparenting A under D)", () => {
+  it("WI-16: rejects an indirect multi-hop cycle (A <- B <- C <- D, reparenting A under D)", () => {
     expect(validateReparent("A", "D", ["D", "C", "B", "A"], 0)).toEqual({
       ok: false,
       reason: "cycle",
@@ -40,7 +40,7 @@ describe("validateReparent", () => {
     });
   });
 
-  it("accepts a chain landing exactly at the depth-5 cap", () => {
+  it("WI-17: accepts a chain landing exactly at the depth-5 cap", () => {
     // Parent chain length 3 (parent's own depth 3) + item (depth 4) + a 1-deep subtree
     // under the item (depth 5) == exactly 5, the cap itself.
     expect(validateReparent("A", "P", ["P", "G", "R"], 1)).toEqual({
@@ -48,7 +48,7 @@ describe("validateReparent", () => {
     });
   });
 
-  it("rejects a chain one level past the depth-5 cap via the ancestor side alone", () => {
+  it("WI-17: rejects a chain one level past the depth-5 cap via the ancestor side alone", () => {
     // Parent chain length 4 (depth 4) + item (depth 5) + no subtree == 5, still fine;
     // one more ancestor hop tips it to 6.
     expect(validateReparent("A", "P", ["P", "G", "R", "X"], 0)).toEqual({

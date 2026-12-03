@@ -54,7 +54,7 @@ describe("inline intake duplicate suggestions", () => {
   beforeEach(async () => {
     await resetTestDatabase();
   });
-  it("filters inaccessible, foreign-organisation, archived and expired candidates before per-row limits", async () => {
+  it("IQ-5a: filters inaccessible, foreign-organisation, archived and expired candidates before per-row limits", async () => {
     const s = await seedIntake("iq5-inline");
     await db
       .update(schema.workItemTable)
@@ -101,7 +101,7 @@ describe("inline intake duplicate suggestions", () => {
     expect(JSON.stringify([...grouped])).not.toContain(hidden.item.id);
     expect(grouped.get("SUB-2") ?? []).toEqual([]);
   });
-  it("enriches the normal paged queue and withholds suggestions from a triager without item read", async () => {
+  it("IQ-5a: enriches the normal paged queue and withholds suggestions from a triager without item read", async () => {
     const s = await seedIntake("iq5-route");
     await db
       .update(schema.workItemTable)

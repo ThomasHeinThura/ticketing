@@ -330,7 +330,7 @@ describe("API integration: work item assignment (#30, assignment.md)", () => {
     await resetTestDatabase();
   });
 
-  it("AS-1: a lead assigns a rostered member, writes the activity row and emits work_item.assigned", async () => {
+  it("WI-10 / AS-1: a lead assigns a rostered member, writes the activity row and emits work_item.assigned", async () => {
     const { creator, workspace, project, type } = await setupProject();
     const lead = await addWorkspaceMember(workspace.id, "lead");
     const target = await addPersonOnRoster({

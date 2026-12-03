@@ -216,7 +216,7 @@ describe("API integration: move work item across projects (RH-12)", () => {
     expect(new Set(rows.map((r) => r.number)).size).toBe(3);
   });
 
-  it("detaches direct children when asked not to move them, and always drops the item's own parent", async () => {
+  it("WI-15: detaches direct children when asked not to move them, and always drops the item's own parent", async () => {
     const top = await createItem(app, world, "Top");
     const middle = await createItem(app, world, "Middle");
     const leaf = await createItem(app, world, "Leaf");

@@ -23,7 +23,7 @@ const PNG_BYTES = Buffer.from([
 describe("RT-8a: a request type not assigned to the organisation", () => {
   beforeEach(async () => resetTestDatabase());
 
-  it("is absent from the catalogue and refused when named directly", async () => {
+  it("RT-7: is absent from the catalogue and refused when named directly", async () => {
     const s = await seedIntake("rt8a", { assignToOrganisation: false });
     const key = s.requestType.key;
 
@@ -92,7 +92,7 @@ describe("RT-8a: a request type not assigned to the organisation", () => {
 describe("IQ-3: a submission reference is not a credential", () => {
   beforeEach(async () => resetTestDatabase());
 
-  it("refuses the durable page with no session, and for another requester or organisation", async () => {
+  it("IQ-1: refuses the durable page with no session, and for another requester or organisation", async () => {
     const s = await seedIntake("iq3");
     const ref = await submitAs(s, s.customer);
     // CP-16: an organisation colleague may read an `organisation`-visible request (the

@@ -142,7 +142,7 @@ describe("submission attachment lists respect the duplicate link (CP-16)", () =>
   let t: Tenant;
   beforeEach(async () => resetTestDatabase());
 
-  it("withdraws a hidden upload from portal access on acceptance while retaining staff access", async () => {
+  it("IQ-9: withdraws a hidden upload from portal access on acceptance while retaining staff access", async () => {
     // biome-ignore lint/suspicious/noUndeclaredEnvVars: isolated filesystem fixture.
     const originalRoot = process.env.TASKDESK_STORAGE_FILESYSTEM_ROOT;
     // biome-ignore lint/suspicious/noUndeclaredEnvVars: isolated filesystem fixture.

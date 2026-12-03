@@ -676,7 +676,7 @@ describe("API integration: workflow persistence", () => {
     expect((await detailResponse.json()).id).toBe(workflow.id);
   });
 
-  it("creates a workflow, a version, and publishes it", async () => {
+  it("WF-1 / WF-6 / WF-7: creates a workflow, a version, and publishes it", async () => {
     const owner = await createWorkspaceMember({ role: "owner" });
     mockAuthenticatedSession(owner.user);
     const { backlog, done } = await seedStateTemplates(owner.workspace.id);

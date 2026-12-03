@@ -216,7 +216,7 @@ describe("API integration: work item create/read/list (#23)", () => {
     restoreDatabaseTimezone = undefined;
   });
 
-  it("lists only types whose published workflow can leave this project's default state", async () => {
+  it("WI-4: lists only types whose published workflow can leave this project's default state", async () => {
     const { creator, project, type } = await setupProjectWithDefaultState();
     const unusable = await makeWorkItemType(creator.workspace.id);
     const { project: otherProject } = await createProjectFixture({
@@ -290,7 +290,7 @@ describe("API integration: work item create/read/list (#23)", () => {
     });
   });
 
-  it("creates a work item with the right key format and shape", async () => {
+  it("WI-4: creates a work item with the right key format and shape", async () => {
     const { creator, project, type } = await setupProjectWithDefaultState();
     mockAuthenticatedSession(creator.user);
     const { app } = createApp();

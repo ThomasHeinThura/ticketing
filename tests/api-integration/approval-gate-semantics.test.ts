@@ -37,7 +37,7 @@ describe("approvals: gate semantics (owner decisions 2026-10-10)", () => {
     await resetTestDatabase();
   });
 
-  it("AP-5: an approved approval is consumed by the transition it unlocked; repeating the transition needs a new approval", async () => {
+  it("WF-13 / AP-5: an approved approval is consumed by the transition it unlocked; repeating the transition needs a new approval", async () => {
     const t = await buildTenant("single-use", { executable: true });
     const first = await createApproval(t);
     await setApproval(t, first.id);
@@ -103,7 +103,7 @@ describe("approvals: gate semantics (owner decisions 2026-10-10)", () => {
     expect(run.status, await run.clone().text()).toBe(200);
   });
 
-  it("AP-15: a pending approval still blocks, and the block explains who is being waited on (AP-17)", async () => {
+  it("WF-13 / AP-15: a pending approval still blocks, and the block explains who is being waited on (AP-17)", async () => {
     const t = await buildTenant("explain", { executable: true });
     await db
       .update(schema.personTable)

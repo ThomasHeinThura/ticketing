@@ -385,7 +385,7 @@ describe("portal catalogue route", () => {
     expect(trigger).not.toHaveTextContent(/^organisation$/u);
   });
 
-  it("uses a calendar, preserves a date-only draft on reload and submits its exact selected day", async () => {
+  it("RT-16: uses a calendar, preserves a date-only draft on reload and submits its exact selected day", async () => {
     mocks.getRequestType.mockResolvedValue({
       ...form,
       formSchema: {
@@ -744,7 +744,7 @@ describe("portal catalogue route", () => {
     fetchMock.mockRestore();
   });
 
-  it("searches from a full-width search box and lays request types out as a card grid (CP-3)", async () => {
+  it("RT-10: searches from a full-width search box and lays request types out as a card grid (CP-3)", async () => {
     mocks.search = { q: "", key: undefined };
     renderCatalogue();
     const card = await screen.findByRole("button", { name: /Access request/u });

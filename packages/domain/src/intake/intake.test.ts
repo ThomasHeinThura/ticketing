@@ -931,7 +931,7 @@ describe("validateSubmissionData — answer type checking (M2)", () => {
 // --- mapsTo translation (RT-4) ---------------------------------------------------
 
 describe("translateMapsTo — the spec's impact→priority example verbatim", () => {
-  it("translates customer wording into native values", () => {
+  it("RT-4: translates customer wording into native values", () => {
     expect(
       translateMapsTo(IMPACT_SCHEMA, { summary: "x", impact: "Everyone" }),
     ).toEqual({

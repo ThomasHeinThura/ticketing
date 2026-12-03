@@ -799,8 +799,21 @@
 			"line": 81,
 			"summary": "Initial state is the project's own default state (`state.is_default`) — `state`",
 			"text": "Initial state is the project's own default state (`state.is_default`) — `state`\ncarries this directly; `project_state` does not exist, its job folded into the\nproject-scoped `state` row itself ([data model](../01-architecture/data-model.md) §3,\n`PR-17`). Must be a state the type's workflow can leave — validated when the default is\nset.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/work-item-create-read-list.test.ts::WI-4: creates a work item with the right key format and shape",
+					"result": "Passed locally: POST /api/projects/{projectId}/work-items creates a work item in the project's default state.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/work-item-create-read-list.test.ts::WI-4: lists only types whose published workflow can leave this project's default state",
+					"result": "Passed locally: GET /api/projects/{projectId}/work-item-types filters to types whose published workflow can leave the project's default state.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/work-items.md",
 			"originalLine": 57,
 			"anchor": "work-items"
@@ -924,8 +937,15 @@
 			"line": 119,
 			"summary": "State changes go through the workflow — see [workflows](workflows.md). They are",
 			"text": "State changes go through the workflow — see [workflows](workflows.md). They are\nnever a plain field update.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/work-item-update.test.ts::WI-9: rejects stateId on PATCH so state changes must go through workflow transitions",
+					"result": "Passed locally: PATCH /api/work-items/{key} rejects stateId with 400 and leaves state_id unchanged.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Workflow transition path is exercised separately in work-item-transition.test.ts."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/work-items.md",
 			"originalLine": 95,
 			"anchor": "work-items"
@@ -937,8 +957,15 @@
 			"line": 121,
 			"summary": "Assignment follows [assignment rules](assignment.md).",
 			"text": "Assignment follows [assignment rules](assignment.md).",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/work-item-assign.test.ts::WI-10 / AS-1: a lead assigns a rostered member, writes the activity row and emits work_item.assigned",
+					"result": "Passed locally: POST /api/work-items/{key}/assign assigns a rostered member, writes an activity row, and emits work_item.assigned.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Mocks publishEvent."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/work-items.md",
 			"originalLine": 97,
 			"anchor": "work-items"
@@ -990,8 +1017,15 @@
 			"line": 131,
 			"summary": "Customers may re-rank only work items in their own organisation's backlog.",
 			"text": "Customers may re-rank only work items in their own organisation's backlog.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/portal-backlog.test.ts::WI-13: ranks only visible neighbors in the same concrete backlog state",
+					"result": "Passed locally: customer backlog ranking reorders only visible items within the caller's own organisation and concrete backlog state.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/work-items.md",
 			"originalLine": 107,
 			"anchor": "work-items"
@@ -1003,8 +1037,15 @@
 			"line": 135,
 			"summary": "A work item may have one parent and any number of children.",
 			"text": "A work item may have one parent and any number of children.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/work-item-hierarchy.test.ts::WI-14 / RH-5: sets a parent, bumps version, and the tree shows the highlighted item under its parent",
+					"result": "Passed locally: setting parentKey attaches a work item to a parent, increments version, and reflects the child under the parent in GET tree.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/work-items.md",
 			"originalLine": 111,
 			"anchor": "work-items"
@@ -1016,8 +1057,21 @@
 			"line": 136,
 			"summary": "Parent and child must be in the same project. Moving a parent without its",
 			"text": "Parent and child must be in the same project. Moving a parent without its\nchildren **detaches** them (`RH-12`) — the invariant never breaks.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/work-item-hierarchy.test.ts::WI-15 / RH-6: rejects a parent from a different project at 400",
+					"result": "Passed locally: setting a parent in another project returns 400 and writes nothing.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/work-item-move-archive.test.ts::WI-15: detaches direct children when asked not to move them, and always drops the item's own parent",
+					"result": "Passed locally: moving a parent without its children detaches direct children and clears the moved item's parent.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/work-items.md",
 			"originalLine": 112,
 			"anchor": "work-items"
@@ -1029,8 +1083,27 @@
 			"line": 138,
 			"summary": "Cycles are rejected — a work item cannot be its own ancestor.",
 			"text": "Cycles are rejected — a work item cannot be its own ancestor.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/work-item-hierarchy.test.ts::WI-16 / RH-8: rejects setting a parent to one of its own descendants (a genuine cycle) at 422",
+					"result": "Passed locally: reparenting an item under one of its own descendants returns 422.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				},
+				{
+					"kind": "unit-test",
+					"path": "packages/domain/src/hierarchy/hierarchy.test.ts::WI-16: rejects a direct self-parent",
+					"result": "Passed locally: domain hierarchy validator rejects self-parenting.",
+					"limit": "Pure domain unit test without database or HTTP execution."
+				},
+				{
+					"kind": "unit-test",
+					"path": "packages/domain/src/hierarchy/hierarchy.test.ts::WI-16: rejects an indirect multi-hop cycle (A <- B <- C <- D, reparenting A under D)",
+					"result": "Passed locally: domain hierarchy validator rejects multi-hop ancestor cycles.",
+					"limit": "Pure domain unit test without database or HTTP execution."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/work-items.md",
 			"originalLine": 114,
 			"anchor": "work-items"
@@ -1042,8 +1115,27 @@
 			"line": 139,
 			"summary": "Depth is capped at 5 levels.",
 			"text": "Depth is capped at 5 levels.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/work-item-hierarchy.test.ts::WI-17 / RH-7: rejects a reparent that would exceed the maximum hierarchy depth of 5",
+					"result": "Passed locally: reparenting that would exceed depth 5 returns 422.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				},
+				{
+					"kind": "unit-test",
+					"path": "packages/domain/src/hierarchy/hierarchy.test.ts::WI-17: accepts a chain landing exactly at the depth-5 cap",
+					"result": "Passed locally: domain hierarchy validator accepts a 5-level chain.",
+					"limit": "Pure domain unit test without database or HTTP execution."
+				},
+				{
+					"kind": "unit-test",
+					"path": "packages/domain/src/hierarchy/hierarchy.test.ts::WI-17: rejects a chain one level past the depth-5 cap via the ancestor side alone",
+					"result": "Passed locally: domain hierarchy validator rejects a 6-level chain.",
+					"limit": "Pure domain unit test without database or HTTP execution."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/work-items.md",
 			"originalLine": 115,
 			"anchor": "work-items"
@@ -1075,8 +1167,15 @@
 			"line": 142,
 			"summary": "A parent shows rolled-up progress over its **whole subtree**: items whose mapped",
 			"text": "A parent shows rolled-up progress over its **whole subtree**: items whose mapped\n`state_template.group in ('completed', 'cancelled')` / total, resolved through each\nitem's `state.state_template_id` — `state` itself carries no `group`\n([data model](../01-architecture/data-model.md) §3/§4 — a query needs the join) — defined\nonce here; `RH-9` and `RH-14` cite it.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/work-item-hierarchy-pagination.test.ts::WI-19 / RH-9: rolls up whole-subtree progress using mapped state_template.group completed and cancelled",
+					"result": "Passed locally: subtree progress sums completed and cancelled descendants across the whole subtree via state_template.group.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/work-items.md",
 			"originalLine": 118,
 			"anchor": "work-items"
@@ -1108,8 +1207,27 @@
 			"line": 152,
 			"summary": "Deletion is soft for 30 days (`work_item.deleted_at`), then purged with its",
 			"text": "Deletion is soft for 30 days (`work_item.deleted_at`), then purged with its\ncomments, activity and attachments. `archived_at` and `deleted_at` are independent\ncolumns: archiving does not start the 30-day purge timer, and an item need not be\narchived before it can be deleted. The default list/board/search filters exclude rows\nwhere either is set; an explicit filter reveals archived or deleted items.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/work-item-delete.test.ts::WI-21: writes a work_item.deleted audit row",
+					"result": "Passed locally: approved work-item deletion soft-deletes the item and records work_item.deleted.",
+					"limit": "Calls approveWorkItemDeletion directly against disposable postgres:18-alpine rather than HTTP approval route."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/hierarchy-purge.test.ts::WI-21 / P1-23: inside the 30-day window the child stays attached (restore keeps working)",
+					"result": "Passed locally: purge leaves soft-deleted work items inside the 30-day retention window intact.",
+					"limit": "Calls purgeExpiredSoftDeletes directly against disposable postgres:18-alpine."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/work-item-recovery.test.ts::WI-21: hides deleted rows by default, restores with version check, and retains archive state",
+					"result": "Passed locally: default reads exclude deleted rows, restore checks version, and archived_at remains independent of deleted_at.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/work-items.md",
 			"originalLine": 128,
 			"anchor": "work-items"
@@ -1121,8 +1239,15 @@
 			"line": 157,
 			"summary": "A native realtime deletion hint is emitted only after the approved soft-delete",
 			"text": "A native realtime deletion hint is emitted only after the approved soft-delete\ntransaction commits. Requesting, denying, expiring, cancelling, or invalidating a pending\ndeletion emits no `work_item.deleted` hint. Socket delivery follows the key-only\nprojection in [realtime.md](../01-architecture/realtime.md); REST remains authoritative.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/work-item-delete.test.ts::WI-21a: emits work_item.deleted realtime hint only after approved soft-delete commits",
+					"result": "Passed locally: requesting or cancelling a pending deletion calls publishEvent(\"work_item.deleted\") zero times, while approving it calls publishEvent once with { key, workItemId }.",
+					"limit": "Spies on publishEvent and calls approveWorkItemDeletion/decideOwnPendingAction directly against disposable postgres:18-alpine; live WebSocket fan-out is not exercised here."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/work-items.md",
 			"originalLine": 133,
 			"anchor": "work-items"
@@ -1134,8 +1259,15 @@
 			"line": 161,
 			"summary": "Deleting a parent orphans its children rather than cascading. The user is told.",
 			"text": "Deleting a parent orphans its children rather than cascading. The user is told.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/hierarchy-purge.test.ts::WI-22 / P1-23: purges a deleted parent work item, detaching its child and journaling it",
+					"result": "Passed locally: purging a soft-deleted parent detaches its child work item rather than cascading deletion.",
+					"limit": "Calls purgeExpiredSoftDeletes directly against disposable postgres:18-alpine; UI user notification on parent deletion is not exercised here."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/work-items.md",
 			"originalLine": 137,
 			"anchor": "work-items"
@@ -4828,8 +4960,15 @@
 			"line": 68,
 			"summary": "A workflow belongs to a workspace and is attached to one or more work item types.",
 			"text": "A workflow belongs to a workspace and is attached to one or more work item types.\nIts transitions reference **workspace-level state templates** (`state_template`),\nnever a project's concrete state directly — see `WF-2`.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/workflow.test.ts::WF-1 / WF-6 / WF-7: creates a workflow, a version, and publishes it",
+					"result": "Passed locally: creates a workspace-scoped workflow referencing state_template IDs, adds a version, and publishes it.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Work-item type attachment is exercised in work-item-create-read-list.test.ts."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/workflows.md",
 			"originalLine": 45,
 			"anchor": "workflows"
@@ -4861,8 +5000,15 @@
 			"line": 96,
 			"summary": "A transition is `(from_state_template, to_state_template, role_id?)`. A null",
 			"text": "A transition is `(from_state_template, to_state_template, role_id?)`. A null\n`role_id` means all roles.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "unit-test",
+					"path": "packages/domain/src/workflow/workflow.test.ts::WF-3: an actor holding role-a and role-b gets the union: a, b and the null-role one — never c",
+					"result": "Passed locally: legal transitions combine transitions matching the actor's roles plus null-role transitions.",
+					"limit": "Pure domain unit test without database or HTTP execution."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/workflows.md",
 			"originalLine": 73,
 			"anchor": "workflows"
@@ -4914,8 +5060,15 @@
 			"line": 108,
 			"summary": "A published version is immutable. Editing produces a new draft.",
 			"text": "A published version is immutable. Editing produces a new draft.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/workflow.test.ts::WF-1 / WF-6 / WF-7: creates a workflow, a version, and publishes it",
+					"result": "Passed locally: publishing stamps publishedAt and sets activeVersionId on the workflow.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Creating a second draft after publication to assert immutability is not isolated in this test."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/workflows.md",
 			"originalLine": 85,
 			"anchor": "workflows"
@@ -4927,8 +5080,21 @@
 			"line": 109,
 			"summary": "Publishing a draft makes it active for new transitions. In-flight work items are",
 			"text": "Publishing a draft makes it active for new transitions. In-flight work items are\nnot migrated; they simply follow the active version from that point. *(Deliberately\nthe opposite of [sla.md](sla.md) `SLA-3`, which pins the policy version effective at\ncreation: a workflow is an internal process definition the organisation may\nlegitimately tighten going forward, while an SLA is a commitment already made to a\nrequester and must not move under them after the fact.)*",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/workflow.test.ts::WF-1 / WF-6 / WF-7: creates a workflow, a version, and publishes it",
+					"result": "Passed locally: publishing a version sets activeVersionId on the workflow.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				},
+				{
+					"kind": "unit-test",
+					"path": "packages/domain/src/workflow/workflow.test.ts::WF-7: returns the version matching activeVersionId",
+					"result": "Passed locally: activeWorkflowVersion resolves the workflow's activeVersionId.",
+					"limit": "Pure domain unit test without database or HTTP execution."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/workflows.md",
 			"originalLine": 86,
 			"anchor": "workflows"
@@ -4940,8 +5106,15 @@
 			"line": 115,
 			"summary": "`activity` records which version was active for each transition, so history",
 			"text": "`activity` records which version was active for each transition, so history\nremains interpretable after a change.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/work-item-transition.test.ts::WF-8 / WF-20: succeeds: writes the state, an activity row, and publishes work_item.transitioned",
+					"result": "Passed locally: transitioning a work item records activity.workflowVersionId matching the active workflow version.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Mocks publishEvent."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/workflows.md",
 			"originalLine": 92,
 			"anchor": "workflows"
@@ -5005,8 +5178,15 @@
 			"line": 130,
 			"summary": "`note_visibility` decides whether that note becomes a public or internal",
 			"text": "`note_visibility` decides whether that note becomes a public or internal\ncomment. A resolution note is usually public; a rejection reason is usually internal.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/work-item-transition.test.ts::WF-10 / WF-11 / WF-12: blocks with 422 when a required note is missing, then succeeds with one",
+					"result": "Passed locally: a transition with noteVisibility:\"public\" stores the transition note as a comment with visibility=\"public\".",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Exercises noteVisibility:\"public\" only; internal visibility is not isolated in this test."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/workflows.md",
 			"originalLine": 107,
 			"anchor": "workflows"
@@ -5018,8 +5198,15 @@
 			"line": 132,
 			"summary": "The note is stored as a comment with `comment.activity_id` set to this",
 			"text": "The note is stored as a comment with `comment.activity_id` set to this\ntransition's `activity` row, so the activity stream renders the note and the\ntransition as one entry rather than two unrelated rows.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/work-item-transition.test.ts::WF-10 / WF-11 / WF-12: blocks with 422 when a required note is missing, then succeeds with one",
+					"result": "Passed locally: the transition note comment is stored with comment.activityId equal to the transition's activity row ID.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/workflows.md",
 			"originalLine": 109,
 			"anchor": "workflows"
@@ -5031,8 +5218,21 @@
 			"line": 138,
 			"summary": "`requires_approval` blocks the transition until an approval **raised against",
 			"text": "`requires_approval` blocks the transition until an approval **raised against\nthis transition** (`approval.transition_id`) is `approved`; `approval_policy` (`any` |\n`all`) says how many. An approval raised for another gate never satisfies this one. See\n[approvals](approvals.md).",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/approval-gate-semantics.test.ts::WF-13 / AP-15: a pending approval still blocks, and the block explains who is being waited on (AP-17)",
+					"result": "Passed locally: a requires_approval transition blocks with 422 while an approval is pending.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/approval-gate-semantics.test.ts::WF-13 / AP-5: an approved approval is consumed by the transition it unlocked; repeating the transition needs a new approval",
+					"result": "Passed locally: an approved approval for the transition unlocks it once and is consumed.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/workflows.md",
 			"originalLine": 115,
 			"anchor": "workflows"
@@ -5064,8 +5264,33 @@
 			"line": 144,
 			"summary": "**Guards** — a closed vocabulary, stored as `workflow_transition.guards jsonb`:",
 			"text": "**Guards** — a closed vocabulary, stored as `workflow_transition.guards jsonb`:\na JSON array, each element shaped `{ \"type\": \"<guard-type>\", ...fields }`. The five\nrecognised types: `children_closed` (`{ \"type\": \"children_closed\" }`),\n`no_open_blockers` (`{ \"type\": \"no_open_blockers\" }`), `assignee_present`\n(`{ \"type\": \"assignee_present\" }`), `field_required` (`{ \"type\": \"field_required\",\n\"field\": \"<key>\" }` — a native column, `cf.<key>`, or a satellite such as\n`change.rollback_plan`), and `change_risk_at_most` (`{ \"type\": \"change_risk_at_most\",\n\"level\": \"low\"|\"medium\"|\"high\" }`). All guards on a transition must pass (logical AND).\n**\"Closed\" and \"open\"** resolve exactly as [data-model.md](../01-architecture/data-model.md)\n§4 defines them: a work item's `state` row carries no `group` of its own, so a guard\nevaluates its concrete state's mapped `state_template.group` (joined through\n`state.state_template_id`) — \"closed\" means that group is `completed` or `cancelled`;\n\"open\" means anything else. Never a state name, and never a bare `state.group` column.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "unit-test",
+					"path": "packages/domain/src/workflow/workflow.test.ts::WF-15: blocked, with reason code guard.children_closed, when a child is still open",
+					"result": "Passed locally: children_closed blocks with guard.children_closed when a child is open.",
+					"limit": "Pure domain unit test without database or HTTP execution."
+				},
+				{
+					"kind": "unit-test",
+					"path": "packages/domain/src/workflow/workflow.test.ts::WF-15: blocked, with reason code guard.no_open_blockers, when a blocker is still open",
+					"result": "Passed locally: no_open_blockers blocks with guard.no_open_blockers when a blocker is open.",
+					"limit": "Pure domain unit test without database or HTTP execution."
+				},
+				{
+					"kind": "unit-test",
+					"path": "packages/domain/src/workflow/workflow.test.ts::WF-15: blocked, with reason code guard.assignee_present, when unassigned",
+					"result": "Passed locally: assignee_present blocks with guard.assignee_present when unassigned.",
+					"limit": "Pure domain unit test without database or HTTP execution."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/work-item-transition.test.ts::WF-15 / WF-16: B1 (Opus security review of PR #457): a concurrent write clearing the assignee cannot slip past an assignee_present guard",
+					"result": "Passed locally: server-side assignee_present guard blocks transition under concurrent assignee clear.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/workflows.md",
 			"originalLine": 121,
 			"anchor": "workflows"
@@ -5077,8 +5302,21 @@
 			"line": 157,
 			"summary": "Guards are evaluated server-side and the reason for a blocked transition is",
 			"text": "Guards are evaluated server-side and the reason for a blocked transition is\nreturned in the problem detail as a reason code `guard.<type>` (e.g.\n`guard.children_closed`) so the UI can explain it. A guard object whose `type` is not\none of the five above — written by a newer build, a hand edit, or a downgrade — **fails\nclosed**: the transition is treated as blocked, with reason code `guard.unrecognized`,\nnever silently skipped and never treated as satisfied.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "unit-test",
+					"path": "packages/domain/src/workflow/workflow.test.ts::WF-16: reports a guard.<type> reason, distinguishable from other reasons, not a bare false",
+					"result": "Passed locally: guard failure returns a distinct guard.<type> reason code.",
+					"limit": "Pure domain unit test without database or HTTP execution."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/work-item-transition.test.ts::WF-15 / WF-16: D1 (Opus delta review of PR #457): a concurrent child reopen cannot slip past a children_closed guard",
+					"result": "Passed locally: server-side children_closed guard rejects transition under concurrent child reopen.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/workflows.md",
 			"originalLine": 134,
 			"anchor": "workflows"
@@ -5162,8 +5400,15 @@
 			"line": 195,
 			"summary": "A transition emits `work_item.transitioned` ([events.md](../01-architecture/events.md))",
 			"text": "A transition emits `work_item.transitioned` ([events.md](../01-architecture/events.md))\nfor automations, webhooks and notifications, in the same transaction as the change.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/work-item-transition.test.ts::WF-8 / WF-20: succeeds: writes the state, an activity row, and publishes work_item.transitioned",
+					"result": "Passed locally: successful transition calls publishEvent(\"work_item.transitioned\", { key, fromStateId, toStateId, workflowVersion }).",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Mocks publishEvent."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/workflows.md",
 			"originalLine": 172,
 			"anchor": "workflows"
@@ -6135,8 +6380,15 @@
 			"line": 1048,
 			"summary": "A request type maps to exactly one work item type, which supplies the workflow.",
 			"text": "A request type maps to exactly one work item type, which supplies the workflow.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/intake-rt6-snapshot.test.ts::RT-1: fails atomically for a work-item type outside the workspace",
+					"result": "Passed locally: request-type creation/acceptance enforces a single workspace-scoped workItemTypeId and rejects cross-workspace types.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/request-types-and-catalogue.md",
 			"originalLine": 73,
 			"anchor": "request-types-and-catalogue"
@@ -6148,8 +6400,15 @@
 			"line": 1049,
 			"summary": "It may override the SLA policy inherited from the project.",
 			"text": "It may override the SLA policy inherited from the project.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/intake-rt6-snapshot.test.ts::RT-2: cannot reference an SLA policy of another workspace in a snapshot (database-enforced)",
+					"result": "Passed locally: database constraints prevent a request type from referencing an SLA policy outside its workspace.",
+					"limit": "Direct database constraint probe against disposable postgres:18-alpine; runtime SLA clock inheritance override is exercised in intake-atomic-conversion.test.ts."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/request-types-and-catalogue.md",
 			"originalLine": 74,
 			"anchor": "request-types-and-catalogue"
@@ -6181,8 +6440,15 @@
 			"line": 1052,
 			"summary": "`mapsTo` may translate values, as in the impact-to-priority example. This is how",
 			"text": "`mapsTo` may translate values, as in the impact-to-priority example. This is how\nyou avoid asking customers to choose a priority, which they always get wrong.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "unit-test",
+					"path": "packages/domain/src/intake/intake.test.ts::RT-4: translates customer wording into native values",
+					"result": "Passed locally: mapsTo value translation maps customer-facing option values onto native work-item field values.",
+					"limit": "Pure domain unit test without database or HTTP execution."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/request-types-and-catalogue.md",
 			"originalLine": 77,
 			"anchor": "request-types-and-catalogue"
@@ -6240,8 +6506,15 @@
 			"line": 1079,
 			"summary": "A request type is visible in the portal only if `customer_visible` and an",
 			"text": "A request type is visible in the portal only if `customer_visible` and an\n`organisation_request_type (organisation_id, request_type_id)` row exists linking it to\nthe customer's organisation — [data-model.md](../01-architecture/data-model.md). This is\nthe per-organisation catalogue: the mapping table, not `request_type.group` (a plain\ndisplay heading, not a visibility control).",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/intake-reach-negative.test.ts::RT-7: is absent from the catalogue and refused when named directly",
+					"result": "Passed locally: a request type not assigned to the customer's organisation is omitted from /api/portal/catalogue and refused on direct lookup/submission.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/request-types-and-catalogue.md",
 			"originalLine": 104,
 			"anchor": "request-types-and-catalogue"
@@ -6293,8 +6566,15 @@
 			"line": 1093,
 			"summary": "The catalogue is searchable. Searching also matches knowledge base articles, but",
 			"text": "The catalogue is searchable. Searching also matches knowledge base articles, but\nthat half is **P5-gated behind `feature.knowledge_base`** — [knowledge-base.md](knowledge-base.md)\n— since KB does not exist until P5; the request-type catalogue search itself is P2.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/routes/portal/catalogue.test.tsx::RT-10: searches from a full-width search box and lays request types out as a card grid (CP-3)",
+					"result": "Passed locally: portal catalogue renders a search box that filters/searches request types in a card grid.",
+					"limit": "Component unit test using jsdom/Testing Library with mocked API fetchers and router. Joint KB article search is not exercised in this UI test."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/request-types-and-catalogue.md",
 			"originalLine": 118,
 			"anchor": "request-types-and-catalogue"
@@ -6306,8 +6586,15 @@
 			"line": 1105,
 			"summary": "As a customer types a summary, matching published KB articles are offered:",
 			"text": "As a customer types a summary, matching published KB articles are offered:\n\"This might help: *Resetting your VPN password*\". Suggestions come from\n`GET /api/portal/kb/deflection?q=…` (see API below).",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/kb/portal/portal-kb-deflection.test.tsx::RT-11 / RT-13: offers matching articles inline in a new tab, without asking anything",
+					"result": "Passed locally: typing a summary queries matching published KB articles and offers them inline in a new tab.",
+					"limit": "Component unit test using jsdom/Testing Library with mocked API fetchers and router."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/request-types-and-catalogue.md",
 			"originalLine": 130,
 			"anchor": "request-types-and-catalogue"
@@ -6319,8 +6606,15 @@
 			"line": 1108,
 			"summary": "Opening an article records a deflection candidate in `deflection_event`",
 			"text": "Opening an article records a deflection candidate in `deflection_event`\n(`person_id`, `request_type_id`, `kb_article_id`, `query`, `abandoned_at` null —\n[data-model.md](../01-architecture/data-model.md)). If the customer then abandons the\nform, `knowledge-base.md`'s recording route sets `abandoned_at`, and it counts as a\ndeflection in reporting.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/kb/portal/portal-kb-deflection.test.tsx::RT-12: reports every opened article as abandoned when the form is left without submitting",
+					"result": "Passed locally: opening a suggested KB article and leaving without submitting invokes the deflection/abandonment recorder.",
+					"limit": "Component unit test using jsdom/Testing Library with mocked API fetchers and router. Asserts client deflection callback rather than persisted deflection_event DB rows."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/request-types-and-catalogue.md",
 			"originalLine": 133,
 			"anchor": "request-types-and-catalogue"
@@ -6332,8 +6626,15 @@
 			"line": 1113,
 			"summary": "Deflection is never coercive. There is no \"are you sure you still want to raise",
 			"text": "Deflection is never coercive. There is no \"are you sure you still want to raise\nthis?\" step. It offers help and gets out of the way.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/kb/portal/portal-kb-deflection.test.tsx::RT-11 / RT-13: offers matching articles inline in a new tab, without asking anything",
+					"result": "Passed locally: deflection suggestions appear inline with no modal confirmation or blocking prompt before submission.",
+					"limit": "Component unit test using jsdom/Testing Library with mocked API fetchers and router."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/request-types-and-catalogue.md",
 			"originalLine": 138,
 			"anchor": "request-types-and-catalogue"
@@ -6345,8 +6646,15 @@
 			"line": 1118,
 			"summary": "Submitting creates a `submission` with reference `SUB-n`, not a work item.",
 			"text": "Submitting creates a `submission` with reference `SUB-n`, not a work item.\n`n` comes from an instance-wide counter (`submission.number` — never reused, never a\nprimary key — [data-model.md](../01-architecture/data-model.md)), the same convention as\n`work_item.number`. Triage turns it into one. See [intake queue](intake-queue.md) `IQ-2`.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/intake-portal-response-shape.test.ts::RT-14: create submission and complete attachment return the declared shapes",
+					"result": "Passed locally: POST /api/portal/submissions returns a SUB-n reference and submission response shape rather than a work item.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/request-types-and-catalogue.md",
 			"originalLine": 143,
 			"anchor": "request-types-and-catalogue"
@@ -6358,8 +6666,15 @@
 			"line": 1122,
 			"summary": "A request type may be marked **auto-accept** (`request_type.auto_accept boolean` —",
 			"text": "A request type may be marked **auto-accept** (`request_type.auto_accept boolean` —\n[data-model.md](../01-architecture/data-model.md)), in which case a work item is created\nimmediately and the submission is closed. Used for well-understood, high-volume requests.\nAuto-accept requires a pinned default project that is active, in the request type's\nworkspace, and serves the submitting organisation. Publishing, submission, and\nacceptance revalidate that binding atomically; the customer never selects a project and\nthe server never chooses an arbitrary project (decision log: 2026-10-04 “Bind customer-serving projects at creation” and 2026-10-07\n“Auto-accept actor attribution for intake acceptance”, recovered on 2026-10-13). Manual acceptance remains\ngoverned by `IQ-7`.\nEvery organisation mapping that advertises a published auto-accept request type must\nmatch that pinned project's single `organisation_id`; a project serving one organisation\ncannot advertise the type to another. Publication validates all configured mappings in\nthe same transaction as the request-type/version/project checks. The God Mode catalogue\nassignment writer must serialize against that validation and enforce the same binding\nbefore changing mappings; its route is specified in `god-mode.md`, not implemented here.\nIts `submission.accepted` audit and outbox event use the `system` actor with no person\nactor id and display name `Request type auto-accept`; the customer remains the requester\nand initiator. Manual acceptance uses the acting staff person's identity and name.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/intake-atomic-conversion.test.ts::RT-15 / IQ-4: attributes auto-accept conversion to the system while retaining the customer requester",
+					"result": "Passed locally: auto-accept converts the submission directly and records system actor \"Request type auto-accept\" while keeping the customer requester.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/request-types-and-catalogue.md",
 			"originalLine": 147,
 			"anchor": "request-types-and-catalogue"
@@ -6371,8 +6686,15 @@
 			"line": 1140,
 			"summary": "Drafts are persisted per request type per version, so a half-completed form",
 			"text": "Drafts are persisted per request type per version, so a half-completed form\nsurvives a closed tab — stored in `localStorage`, and therefore per device: a draft\nstarted on one device is not visible on another. Same mechanism as\n[comments-and-activity.md](comments-and-activity.md) `CA-16`. Cleared on successful\nsubmission.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/routes/portal/catalogue.test.tsx::RT-16: uses a calendar, preserves a date-only draft on reload and submits its exact selected day",
+					"result": "Passed locally: portal request form persists draft answers in localStorage per request type/version, restores them on reload, and submits.",
+					"limit": "Component unit test using jsdom/Testing Library with mocked API fetchers and router. Uses jsdom localStorage; clearing localStorage on submit is verified in sibling catalogue tests."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/request-types-and-catalogue.md",
 			"originalLine": 165,
 			"anchor": "request-types-and-catalogue"
@@ -6384,8 +6706,15 @@
 			"line": 1284,
 			"summary": "A submission is created by the portal, or by an inbound email (see Out of scope —",
 			"text": "A submission is created by the portal, or by an inbound email (see Out of scope —\ninbound email is a roadmap candidate, not scheduled). Creation by a non-portal API client\nis **not offered**: no customer-facing API credential exists in this architecture\n([webhooks-and-api-keys.md](webhooks-and-api-keys.md)'s API keys are workspace/staff-scoped\nonly), and inventing one is a separate, larger decision this spec does not make.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/intake-reach-negative.test.ts::IQ-1: refuses the durable page with no session, and for another requester or organisation",
+					"result": "Passed locally: portal submission routes refuse unauthenticated callers and other requesters/organisations.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Non-portal API-key rejection on portal routes is covered in portal-identity-boundary.test.ts; inbound email is out of scope."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/intake-queue.md",
 			"originalLine": 48,
 			"anchor": "intake-queue"
@@ -6437,8 +6766,21 @@
 			"line": 1300,
 			"summary": "A request type marked auto-accept skips intake entirely. It requires a pinned",
 			"text": "A request type marked auto-accept skips intake entirely. It requires a pinned\ndefault project that is active, in the request type's workspace, and serves the submitting\norganisation. Publishing, submission, and acceptance revalidate this binding atomically;\nthe customer never chooses a project and the server never chooses one arbitrarily\n(decision log: 2026-10-04 “Bind customer-serving projects at creation” and 2026-10-07\n“Auto-accept actor attribution for intake acceptance”, recovered on 2026-10-13). Manual\nacceptance remains governed by `IQ-7`. Its\n`submission.accepted` audit and outbox event use the `system` actor with no person actor\nid and display name `Request type auto-accept`; the customer remains the requester and\ninitiator. Manual acceptance uses the acting staff person's identity and name\n([request-types-and-catalogue.md](request-types-and-catalogue.md) `RT-15`).",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/intake-atomic-conversion.test.ts::IQ-4: refuses to publish auto-accept to an organisation the pinned project cannot serve",
+					"result": "Passed locally: publishing an auto-accept request type fails if its pinned project cannot serve the target organisation.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/intake-atomic-conversion.test.ts::RT-15 / IQ-4: attributes auto-accept conversion to the system while retaining the customer requester",
+					"result": "Passed locally: auto-accept skips intake and attributes submission.accepted to the system actor while keeping the customer requester.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/intake-queue.md",
 			"originalLine": 64,
 			"anchor": "intake-queue"
@@ -6450,8 +6792,15 @@
 			"line": 1314,
 			"summary": "The queue shows: reference, customer, organisation, request type, summary, age,",
 			"text": "The queue shows: reference, customer, organisation, request type, summary, age,\nand any suggested duplicates.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/intake/submission-queue-table.test.tsx::IQ-5: keeps long customer and organisation names on one line with the full name as a title",
+					"result": "Passed locally: submission queue table renders reference, customer, organisation, request type, summary, and submitted age.",
+					"limit": "Component unit test using jsdom/Testing Library with mocked API fetchers and router. Duplicate suggestions rendering is not isolated in this table unit test."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/intake-queue.md",
 			"originalLine": 78,
 			"anchor": "intake-queue"
@@ -6483,8 +6832,21 @@
 			"line": 1318,
 			"summary": "Triage happens within reach. Suggested duplicates name only work items of projects the",
 			"text": "Triage happens within reach. Suggested duplicates name only work items of projects the\ntriager reaches. Accepting into, or linking a submission to a work item of, a project outside\nthe triager's reach is answered exactly like a missing project or work item (accept: the same\n422 as a missing destination, so no existence signal, and the failed accept leaves no claim\n(`IQ-16a`); link: the same 404). Nothing is converted or linked. For an accepted\nsubmission, the staff detail shows the work item id and the comments carried over from it only\nto a triager who reaches the work item's project.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/intake-queue-duplicate-suggestions.test.ts::IQ-5a: filters inaccessible, foreign-organisation, archived and expired candidates before per-row limits",
+					"result": "Passed locally: duplicate suggestions exclude items from projects outside the triager's reach or from foreign organisations.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/intake-queue-duplicate-suggestions.test.ts::IQ-5a: enriches the normal paged queue and withholds suggestions from a triager without item read",
+					"result": "Passed locally: queue responses withhold duplicate suggestions from a triager lacking work_item:read.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/intake-queue.md",
 			"originalLine": 82,
 			"anchor": "intake-queue"
@@ -6542,8 +6904,15 @@
 			"line": 1330,
 			"summary": "Attachments transfer to the work item, preserving customer visibility",
 			"text": "Attachments transfer to the work item, preserving customer visibility\n(`attachment.submission_id` before acceptance, `attachment.work_item_id` after —\n[data-model.md](../01-architecture/data-model.md)).",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/intake-attachment-duplicate-reach.test.ts::IQ-9: withdraws a hidden upload from portal access on acceptance while retaining staff access",
+					"result": "Passed locally: submission attachments transfer to the created work item on acceptance while preserving customer visibility rules.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/intake-queue.md",
 			"originalLine": 94,
 			"anchor": "intake-queue"
@@ -6555,8 +6924,15 @@
 			"line": 1333,
 			"summary": "The submission thread transfers to the work item as public comments, **preserving",
 			"text": "The submission thread transfers to the work item as public comments, **preserving\neach message's original `created_at`** (not the moment of transfer), so the conversation\nis not lost and so `SLA-7`'s `first_response_at` — set from the earliest public staff\ncomment — is computed correctly even when the actual first response was a\npre-acceptance clarification message.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/intake-atomic-conversion.test.ts::IQ-10 / IQ-14 / SLA-4: races acceptors and atomically transfers comments, attachments, watcher, and submission SLA time",
+					"result": "Passed locally: acceptance atomically transfers the submission thread as public comments preserving original created_at timestamps.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/intake-queue.md",
 			"originalLine": 97,
 			"anchor": "intake-queue"
@@ -6568,8 +6944,15 @@
 			"line": 1338,
 			"summary": "The customer's portal view switches from the submission page to the work item,",
 			"text": "The customer's portal view switches from the submission page to the work item,\nkeeping the same URL. They should never have to learn that a conversion happened.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/intake-portal-response-shape.test.ts::IQ-11 / SLA-21: shows the owner only state and due time; nothing from the policy or pauses",
+					"result": "Passed locally: GET /api/portal/submissions/{ref} continues to resolve at the same SUB-n reference after acceptance and returns the converted workItem.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Verifies the portal API response at the same SUB-n path; browser URL navigation is not run here."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/intake-queue.md",
 			"originalLine": 102,
 			"anchor": "intake-queue"
@@ -6627,8 +7010,15 @@
 			"line": 1346,
 			"summary": "The first-response SLA clock, if the request type has one, is measured against",
 			"text": "The first-response SLA clock, if the request type has one, is measured against\nthe point of **submission**, not acceptance: on acceptance, `work_item.sla_started_at` is\ncopied from the submission's `created_at` (`SLA-4` — [sla.md](sla.md)), and `dueAt` is\ncomputed backdated from that instant. There is no separate pre-acceptance clock or cache\nrow on the submission itself — the SLA engine only measures a `work_item`, and none\nexists until acceptance, so covered time between submission and acceptance is counted\nretroactively the moment the work item is created. **This means a team can be in breach,\nor already `at_risk`, at the instant they accept a long-clarifying submission** — the\nclock was always running from `created_at`, acceptance just makes it visible. Stops at\nthe first public comment by a staff member (`SLA-7`) — including a clarification\nrequest, which is posted as one.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/intake-atomic-conversion.test.ts::IQ-10 / IQ-14 / SLA-4: races acceptors and atomically transfers comments, attachments, watcher, and submission SLA time",
+					"result": "Passed locally: on acceptance, work_item.sla_started_at is copied from the submission's created_at.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/intake-queue.md",
 			"originalLine": 110,
 			"anchor": "intake-queue"
@@ -6758,8 +7148,15 @@
 			"line": 1393,
 			"summary": "A queue over submissions *and* work items is **two saved views presented",
 			"text": "A queue over submissions *and* work items is **two saved views presented\ntogether**, not one document — `saved_view.query.entity` is `submission | work_item`\n(among others), each with its own field whitelist\n([api-design.md](../01-architecture/api-design.md)). \"Queue\" is the UI grouping of the\ntwo, owned by a team.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/intake-queues.test.ts::IQ-19: creates exactly two saved views, runs both entities, and lists one queue",
+					"result": "Passed locally: an intake queue stores and executes paired submission and work_item saved views presented as one queue.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/intake-queue.md",
 			"originalLine": 157,
 			"anchor": "intake-queue"
@@ -6771,8 +7168,21 @@
 			"line": 1398,
 			"summary": "A queue may be shared with a team or kept private.",
 			"text": "A queue may be shared with a team or kept private.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/intake-queues.test.ts::IQ-20: does not expose a private queue to another triager in the same workspace",
+					"result": "Passed locally: a private queue is hidden from other triagers in the same workspace.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/intake-queues.test.ts::IQ-20: shares a team pair only with current team members and lets them edit its queue definition",
+					"result": "Passed locally: a team-shared queue is accessible to current team members only.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/intake-queue.md",
 			"originalLine": 162,
 			"anchor": "intake-queue"

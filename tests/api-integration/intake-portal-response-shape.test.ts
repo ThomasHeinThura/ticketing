@@ -123,7 +123,7 @@ describe("customer-facing intake responses expose only declared fields", () => {
     await rm(root, { recursive: true, force: true });
   });
 
-  it("create submission and complete attachment return the declared shapes", async () => {
+  it("RT-14: create submission and complete attachment return the declared shapes", async () => {
     const { t, customer, requestType } = await seed();
 
     const created = await portalRequest(
@@ -647,7 +647,7 @@ describe("customer-facing intake responses expose only declared fields", () => {
     },
   );
 
-  it("SLA-21: shows the owner only state and due time; nothing from the policy or pauses", async () => {
+  it("IQ-11 / SLA-21: shows the owner only state and due time; nothing from the policy or pauses", async () => {
     const { t, customer, requestType } = await seed();
     // CP-16: a colleague of the SAME organisation may read an organisation-visible request;
     // a customer of ANOTHER organisation never can.
