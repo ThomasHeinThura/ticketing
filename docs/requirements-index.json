@@ -9770,8 +9770,8 @@
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/notification-immediate-mention.test.ts::NO-10: rolls back the originating comment and outbox row when persisting notification fails in the transaction",
-					"result": "Passed against ephemeral Postgres 18: failing BEFORE INSERT notification trigger inside createComment transaction rejects and leaves zero rows in comment, outbox, and notification_delivery.",
-					"limit": "Injects DB trigger failure rather than arbitrary disk failure; digest membership failure uses separate transactional coverage."
+					"result": "Passed against ephemeral Postgres 18: failing BEFORE INSERT ON notification trigger inside createComment transaction rejects and leaves zero rows in comment, outbox (work_item.mentioned), and notification_delivery.",
+					"limit": "Injects a DB BEFORE INSERT trigger failure on notification only; parent event or child row failures separately, digest membership rollback, and real browser submit flow are outside this test."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/notifications.md",
@@ -9836,8 +9836,8 @@
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/notification-inbox-filter-count.test.ts::NO-13: counts all reachable unread rows, filters before paging, and omits unreachable rows",
-					"result": "Passed against ephemeral Postgres 18: verifies server inbox query filters mentions, assignments, and unread count across reachable rows while omitting unreachable projects.",
-					"limit": "Calls repository directly rather than HTTP route."
+					"result": "Passed against ephemeral Postgres 18: verifies listVisibleNotificationInbox filters all, mentions, and assignments, counts reachable unread rows across pagination, and omits unreachable projects.",
+					"limit": "Calls repository directly rather than HTTP route; tests all, mentions, and assignments filters on the agent repository (server unread filter branch is tested separately from UI tabs)."
 				},
 				{
 					"kind": "component-test",
@@ -9863,7 +9863,7 @@
 					"kind": "component-test",
 					"path": "apps/web/src/components/notification/notification-click.test.tsx::NO-14: navigates a comment notification to its work item with the exact comment target",
 					"result": "Passed locally: verifies clicking an agent comment notification navigates to /agent/work-items/HELP-7?comment=cmt-42.",
-					"limit": "Mocked router/mutations in jsdom."
+					"limit": "Mocked router, mutations, and query hooks in jsdom; scroll and focus restoration on arrival are outside this unit test."
 				},
 				{
 					"kind": "component-test",
@@ -9914,26 +9914,26 @@
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/inbox-postgres-realtime.test.ts::NO-16: publishes the exact recipient-only hint only after the insert commits",
-					"result": "Passed against ephemeral Postgres 18: verifies 0185 NOTIFY trigger publishes recipient-only hint after commit and not before.",
-					"limit": "Database NOTIFY listener level; full WebSocket frame delivery checked in unit/hook tests."
+					"result": "Passed against ephemeral Postgres 18: verifies 0185 NOTIFY trigger publishes recipient-only hint after insert commit and suppresses it on rollback.",
+					"limit": "Database NOTIFY listener level only; live API WebSocket server relay from Postgres NOTIFY to client sockets is not exercised in this suite."
 				},
 				{
 					"kind": "component-test",
 					"path": "apps/web/src/hooks/use-user-websocket.reconnect.test.tsx::NO-16: reads the inbox once per load, refreshing it only on a reconnect or a new notification",
-					"result": "Passed locally: verifies agent inbox refreshes only on WebSocket NOTIFICATION_CREATED or reconnect without periodic polling.",
-					"limit": "MockWebSocket in jsdom."
+					"result": "Passed locally: mounts real useGetNotifications alongside useUserWebSocket with MockWebSocket and fake timers, verifying one initial load, zero fetches across 90s connected idle time, and refreshes only on NOTIFICATION_CREATED or reconnect.",
+					"limit": "MockWebSocket and mocked fetcher in jsdom; live server WebSocket transport is outside this unit test."
 				},
 				{
 					"kind": "component-test",
 					"path": "apps/web/src/hooks/queries/notification/notification-inbox-options.test.ts::NO-16: shares the inbox filter key, forwards the cursor, and configures no polling",
-					"result": "Passed locally: verifies notificationInboxOptions configures no refetchInterval property.",
+					"result": "Passed locally: verifies notificationInboxOptions configures the inbox filter key, cursor forwarding, and leaves refetchInterval disabled (undefined or false).",
 					"limit": "Query options unit check."
 				},
 				{
 					"kind": "component-test",
 					"path": "apps/web/src/hooks/use-portal-notification-websocket.test.tsx::NO-16: refreshes persisted inbox after connecting and reconnecting without polling",
-					"result": "Passed locally: verifies portal inbox invalidates on WebSocket connect/reconnect without polling.",
-					"limit": "MockWebSocket in jsdom."
+					"result": "Passed locally: verifies portal WebSocket hook invalidates [\"portal\", \"notifications\"] on connect and reconnect with zero invalidations across a 90s idle window.",
+					"limit": "MockWebSocket in jsdom; live server WS transport is untested here and pairs with PortalNotificationInbox using useInfiniteQuery without refetchInterval."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/notifications.md",
@@ -10681,9 +10681,9 @@
 			"evidence": [
 				{
 					"kind": "api-unit-test",
-					"path": "tests/api/webhook/webhook-ssrf-guard.test.ts::WH-11: does not follow a redirect to a different host and records it as a failure",
-					"result": "Passed locally: 302 Location to another host fails immediately with statusCode 302 and error redirect_not_followed with zero extra requests.",
-					"limit": "Uses local development relaxation endpoint in unit suite."
+					"path": "tests/api/webhook/webhook-ssrf-guard.test.ts::WH-11: does not follow a redirect to a different endpoint and records it as a failure",
+					"result": "Passed locally: 302 Location pointing to a second controlled local HTTP server fails closed immediately with statusCode 302 and error redirect_not_followed while the redirect target receives 0 requests.",
+					"limit": "Uses NODE_ENV=development loopback endpoints on two ports, and skips via context.skip() if a sandbox forbids binding loopback sockets; external network redirects are not performed."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/webhooks-and-api-keys.md",
@@ -13495,8 +13495,8 @@
 				{
 					"kind": "api-unit-test",
 					"path": "tests/api/events/event-keys.test.ts::EV-4: matches events.md's Catalogue exactly, in both directions",
-					"result": "Passed locally: locks EVENT_KEYS against docs/01-architecture/events.md Catalogue in both directions.",
-					"limit": "Locks event key catalogue stability; requiring a decision-log entry for additive keys is a documented review policy rather than an automated test."
+					"result": "Passed locally: verifies bidirectional equality between EVENT_KEYS in apps/api/src/events/event-keys.ts and the ## Catalogue table in docs/technical/events.md.",
+					"limit": "Checks doc-to-code catalogue synchronization only; additive decision-log entries, rename/removal compatibility, and versioning policy are unverified by automated tests."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/01-architecture/events.md",

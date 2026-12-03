@@ -10,7 +10,9 @@ describe("notification loader options", () => {
   it("NO-16: shares the inbox filter key, forwards the cursor, and configures no polling", async () => {
     const options = notificationInboxOptions("unread");
     expect(options.queryKey).toEqual(["notifications", "inbox", "unread"]);
-    expect("refetchInterval" in options).toBe(false);
+    expect([undefined, false]).toContain(
+      (options as { refetchInterval?: unknown }).refetchInterval,
+    );
     expect(options.initialPageParam).toBeUndefined();
     await options.queryFn({ pageParam: "next-page" });
     expect(getNotifications).toHaveBeenCalledWith("unread", "next-page");
