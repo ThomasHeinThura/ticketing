@@ -157,7 +157,7 @@ describe("matchGoal", () => {
 // ---------------------------------------------------------------------------
 
 describe("coveredMinutesMinusPauses", () => {
-  it("counts covered minutes inside one 8×5 day", () => {
+  it("SLA-5: counts covered minutes inside one 8×5 day", () => {
     const p = policy(CALENDAR_8X5, 480);
     const from = new Date("2026-09-14T09:00:00Z"); // Mon 09:00 UTC = 10:00 BST
     const to = new Date("2026-09-14T13:00:00Z"); // Mon 13:00 UTC = 14:00 BST
@@ -249,7 +249,7 @@ describe("dueAtFor", () => {
     );
   });
 
-  it("8×5 raised Friday late afternoon is due Monday (the spec's own example)", () => {
+  it("SLA-4 / SLA-5: 8×5 raised Friday late afternoon is due Monday (the spec's own example)", () => {
     const p = policy(CALENDAR_8X5, 240); // 4-hour target
     // Friday 2026-09-18 16:00 UTC = 17:00 BST — the window's final minute.
     const from = new Date("2026-09-18T16:00:00Z");
@@ -269,7 +269,7 @@ describe("dueAtFor", () => {
     );
   });
 
-  it("a closed pause defers the due instant past its end", () => {
+  it("SLA-4: a closed pause defers the due instant past its end", () => {
     const p = policy(CALENDAR_8X5, 120);
     const from = new Date("2026-09-14T09:00:00Z"); // Mon 10:00 BST
     const pauses: SlaPause[] = [
@@ -283,6 +283,20 @@ describe("dueAtFor", () => {
     // 2 covered hours from 10:00 BST with 1 hour paused → 13:00 BST = 12:00 UTC.
     expect(dueAtFor(p, from, 120, pauses)?.getTime()).toBe(
       new Date("2026-09-14T12:00:00Z").getTime(),
+    );
+  });
+
+  it("SLA-5: counts covered time in the calendar timezone and skips a holiday", () => {
+    const calendar: ServiceCalendar = {
+      ...CALENDAR_8X5,
+      holidays: [{ date: "2026-09-14" }], // Monday
+    };
+    const p = policy(calendar, 60);
+    const from = new Date("2026-09-14T09:00:00Z"); // Monday 10:00 BST, a holiday
+    // Tuesday opens at 09:00 Europe/London (BST) = 08:00 UTC, so 60 covered minutes end
+    // at 09:00 UTC. A UTC reading of the window would give 10:00 UTC instead.
+    expect(dueAtFor(p, from, 60, [])?.getTime()).toBe(
+      new Date("2026-09-15T09:00:00Z").getTime(),
     );
   });
 

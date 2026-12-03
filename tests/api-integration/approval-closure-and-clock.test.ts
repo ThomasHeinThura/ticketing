@@ -33,7 +33,7 @@ describe("approvals: closing pending approvals when a transition runs", () => {
     await resetTestDatabase();
   });
 
-  it("closes the other pending approvals of that transition: expired, audited, out of inboxes and reminders, decide refused", async () => {
+  it("AP-5 / AP-12: closes the other pending approvals of that transition: expired, audited, out of inboxes and reminders, decide refused", async () => {
     const t = await buildTenant("close", { executable: true });
     const winner = await createApproval(t);
     const loser = await createApproval(t);
@@ -293,7 +293,7 @@ describe("approvals: scoping, sessions and notification rows", () => {
     await resetTestDatabase();
   });
 
-  it("/me/approvals excludes approvals the caller only requested, and /portal/approvals lists only addressed customer approvals", async () => {
+  it("AP-19: /me/approvals excludes approvals the caller only requested, and /portal/approvals lists only addressed customer approvals", async () => {
     const t = await buildTenant("lists");
     const customer = await addCustomer(t);
     await createApproval(t); // staff approver

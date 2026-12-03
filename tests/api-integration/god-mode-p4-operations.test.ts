@@ -374,7 +374,7 @@ describe("impersonation (GM-7..GM-11)", () => {
     }
   });
 
-  it("starts audited and capped, records the impersonator on every action, and ends with a notification", async () => {
+  it("AU-4: starts audited and capped, records the impersonator on every action, and ends with a notification", async () => {
     const { admin, target, workspace, app, cookie } = await world();
     const token = await stepUp(app, cookie, "impersonation_start", {
       targetUserId: target.id,

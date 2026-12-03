@@ -395,7 +395,7 @@ describe("P2R2-02: a customer reply notifies whoever last handled the submission
 });
 
 describe("P2R2-04: customer approvers only get the portal inbox's approval kinds", () => {
-  it("writes no approval.decided row for a customer approver who also watches the item", async () => {
+  it("AP-11: writes no approval.decided row for a customer approver who also watches the item", async () => {
     const t = await buildTenant("p2r2-customer-decided");
     const approver = await addCustomer(t);
     const created = await requestApproval(t, t.requester, {

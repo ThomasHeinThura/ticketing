@@ -31,7 +31,7 @@ describe("WorkItemSlaBadge (VW-16)", () => {
     expect(second.container).toBeEmptyDOMElement();
   });
 
-  it("shows the remaining time for an open item and names the metric in the title", () => {
+  it("SLA-20: shows the remaining time for an open item and names the metric in the title", () => {
     render(
       <WorkItemSlaBadge
         sla={{ metric: "resolution", state: "at_risk", remainingMinutes: 90 }}
@@ -44,7 +44,7 @@ describe("WorkItemSlaBadge (VW-16)", () => {
     expect(badge.querySelector("svg")).not.toBeNull();
   });
 
-  it("says the state in words when there is no clock to show", () => {
+  it("SLA-20: says the state in words when there is no clock to show", () => {
     for (const [state, text] of [
       ["breached", "Breached"],
       ["met", "Met"],

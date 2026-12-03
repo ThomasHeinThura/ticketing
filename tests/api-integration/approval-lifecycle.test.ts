@@ -100,7 +100,7 @@ describe("API integration: approval lifecycle", () => {
       );
   });
 
-  it("commits the request with its event, inbox, and audit rows; keeps the workflow gate while disabled; and flags then denies a no-longer-reachable approver", async () => {
+  it("AP-3 / AP-11: commits the request with its event, inbox, and audit rows; keeps the workflow gate while disabled; and flags then denies a no-longer-reachable approver", async () => {
     const requester = await createWorkspaceMember({
       role: "owner",
     });

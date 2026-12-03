@@ -174,49 +174,45 @@ describe("isGateSatisfied", () => {
     expect(isGateSatisfied(cabApproved, gate)).toBe(true);
   });
 
-  it(
-    "AP-5 named test: two concurrent approvals of the same kind, raised against " +
-      "different transitions, where only the one matching transitionId satisfies its own gate",
-    () => {
-      const approvals = [
-        approval({
-          id: "a",
-          kind: "cab",
-          transitionId: "transition-A",
-          state: "approved",
-        }),
-        approval({
-          id: "b",
-          kind: "cab",
-          transitionId: "transition-B",
-          state: "approved",
-        }),
-      ];
-      const gateA: ApprovalGate = {
+  it("AP-5 named test: two concurrent approvals of the same kind, raised against different transitions, where only the one matching transitionId satisfies its own gate", () => {
+    const approvals = [
+      approval({
+        id: "a",
+        kind: "cab",
         transitionId: "transition-A",
-        policy: "any",
+        state: "approved",
+      }),
+      approval({
+        id: "b",
         kind: "cab",
-      };
-      const gateB: ApprovalGate = {
         transitionId: "transition-B",
-        policy: "any",
-        kind: "cab",
-      };
-      expect(approvalsMatchingGate(approvals, gateA)).toEqual([approvals[0]]);
-      expect(approvalsMatchingGate(approvals, gateB)).toEqual([approvals[1]]);
-      expect(isGateSatisfied(approvals, gateA)).toBe(true);
-      expect(isGateSatisfied(approvals, gateB)).toBe(true);
+        state: "approved",
+      }),
+    ];
+    const gateA: ApprovalGate = {
+      transitionId: "transition-A",
+      policy: "any",
+      kind: "cab",
+    };
+    const gateB: ApprovalGate = {
+      transitionId: "transition-B",
+      policy: "any",
+      kind: "cab",
+    };
+    expect(approvalsMatchingGate(approvals, gateA)).toEqual([approvals[0]]);
+    expect(approvalsMatchingGate(approvals, gateB)).toEqual([approvals[1]]);
+    expect(isGateSatisfied(approvals, gateA)).toBe(true);
+    expect(isGateSatisfied(approvals, gateB)).toBe(true);
 
-      // And a gate for a transition neither approval was raised against is unsatisfied,
-      // even though both approvals are approved and of the matching kind.
-      const gateC: ApprovalGate = {
-        transitionId: "transition-C",
-        policy: "any",
-        kind: "cab",
-      };
-      expect(isGateSatisfied(approvals, gateC)).toBe(false);
-    },
-  );
+    // And a gate for a transition neither approval was raised against is unsatisfied,
+    // even though both approvals are approved and of the matching kind.
+    const gateC: ApprovalGate = {
+      transitionId: "transition-C",
+      policy: "any",
+      kind: "cab",
+    };
+    expect(isGateSatisfied(approvals, gateC)).toBe(false);
+  });
 
   it(
     "edge case: gating transition changed in a new workflow version — an approval " +
@@ -291,7 +287,7 @@ describe("validateApprovalRequest", () => {
     expect(result).toEqual({ ok: true });
   });
 
-  it("requester-cannot-self-approve: refused at request time (edge case 422)", () => {
+  it("AP-8: requester-cannot-self-approve: refused at request time (edge case 422)", () => {
     const result = validateApprovalRequest(
       baseInput({ approverId: "requester" }),
     );
@@ -436,7 +432,7 @@ describe("evaluateApprovalDecision", () => {
     expect(result).toEqual({ ok: true, nextState: "rejected" });
   });
 
-  it("requester-cannot-self-approve: refused even when named as the approver", () => {
+  it("AP-8: requester-cannot-self-approve: refused even when named as the approver", () => {
     const selfApproval = approval({
       requestedBy: "person-x",
       approverId: "person-x",
@@ -671,12 +667,12 @@ describe("isApprovalOverdue", () => {
     );
   });
 
-  it("overdue exactly at expiresAt", () => {
+  it("AP-12: overdue exactly at expiresAt", () => {
     const a = approval({ createdAt: created, expiresAt: expires });
     expect(isApprovalOverdue(a, expires)).toBe(true);
   });
 
-  it("overdue after expiresAt", () => {
+  it("AP-12: overdue after expiresAt", () => {
     const a = approval({ createdAt: created, expiresAt: expires });
     expect(isApprovalOverdue(a, new Date("2026-01-09T00:00:00.000Z"))).toBe(
       true,

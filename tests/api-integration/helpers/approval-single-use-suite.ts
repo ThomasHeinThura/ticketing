@@ -66,7 +66,7 @@ export function defineApprovalScanTimeZoneSuite(label: string) {
       await resetTestDatabase();
     });
 
-    it("expires only overdue approvals, stamps the 50% reminder once, and leaves fresh ones alone", async () => {
+    it("AP-12: expires only overdue approvals, stamps the 50% reminder once, and leaves fresh ones alone", async () => {
       const t = await buildTenant(`scan-${label}`);
       const overdue = await createApproval(t);
       const halfway = await createApproval(t);
