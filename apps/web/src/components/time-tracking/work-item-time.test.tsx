@@ -157,7 +157,7 @@ describe("WorkItemTime", () => {
     expect(screen.getByText("Reproduced it")).toBeTruthy();
   });
 
-  it("logs time from a typed duration against this work item", async () => {
+  it("TC-6: logs time from a typed duration against this work item", async () => {
     mocks.createTimeEntry.mockResolvedValue(entry());
     renderSection();
     const duration = await screen.findByLabelText(
@@ -196,7 +196,7 @@ describe("WorkItemTime", () => {
     expect(add.disabled).toBe(true);
   });
 
-  it("starts the timer on this item", async () => {
+  it("TC-6: starts the timer on this item", async () => {
     mocks.startTimer.mockResolvedValue({
       timer: null,
       serverNow: "",

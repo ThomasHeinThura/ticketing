@@ -214,7 +214,7 @@ describe("setting an estimate and the roll-up (ES-2, ES-4, ES-5)", () => {
     ).toBe(4);
   });
 
-  it("rolls a parent up from its children only when it has no estimate; the discrepancy is shown", async () => {
+  it("RH-9: rolls a parent up from its children only when it has no estimate; the discrepancy is shown", async () => {
     const config = await configurePoints();
     const parent = await w.items.makeItem("Parent");
     await w.items.makeItem("Child A", {

@@ -239,7 +239,7 @@ describe("API integration: work-item activity wiring (#23 third slice, WI-6)", (
     });
   });
 
-  it("an update of two fields writes exactly two rows with the correct old/new values and visibility", async () => {
+  it("CA-6: an update of two fields writes exactly two rows with the correct old/new values and visibility", async () => {
     const { creator, project, type } = await setupProjectWithDefaultState();
     mockAuthenticatedSession(creator.user);
     const { app } = createApp();
@@ -277,6 +277,7 @@ describe("API integration: work-item activity wiring (#23 third slice, WI-6)", (
 
     const dueDateRow = updates.find((row) => row.field === "due_date");
     expect(dueDateRow).toBeDefined();
+    expect(dueDateRow?.oldValue).toBeNull();
     expect(new Date(dueDateRow?.newValue as string).toISOString()).toBe(
       "2026-02-01T00:00:00.000Z",
     );

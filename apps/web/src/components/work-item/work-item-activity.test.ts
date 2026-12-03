@@ -33,7 +33,7 @@ function row(
 }
 
 describe("groupConsecutiveActivity", () => {
-  it("groups adjacent same-actor field changes within five minutes in display order", () => {
+  it("CA-8: groups adjacent same-actor field changes within five minutes in display order", () => {
     const rows = [
       row("newest", "person-a", "2026-10-08T10:04:00Z"),
       row("older", "person-a", "2026-10-08T10:00:00Z"),
@@ -46,7 +46,7 @@ describe("groupConsecutiveActivity", () => {
     ).toEqual([["other"], ["older", "newest"]]);
   });
 
-  it("keeps comments, different actors, and changes beyond five minutes separate", () => {
+  it("CA-8: keeps comments, different actors, and changes beyond five minutes separate", () => {
     const rows = [
       row("newest", "person-a", "2026-10-08T10:06:00Z"),
       row("old", "person-a", "2026-10-08T10:00:00Z"),

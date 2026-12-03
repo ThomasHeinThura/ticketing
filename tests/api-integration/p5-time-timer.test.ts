@@ -70,7 +70,7 @@ async function setTimerStart(personId: string, startedAt: Date) {
 }
 
 describe("start, reload, stop", () => {
-  it("survives a reload: the timer is read back from the server with its start instant", async () => {
+  it("TC-6: survives a reload: the timer is read back from the server with its start instant", async () => {
     const response = await start({ description: "investigating" });
     expect(response.status, await response.clone().text()).toBe(200);
     const first = (await response.json()) as TimerState;
@@ -93,7 +93,7 @@ describe("start, reload, stop", () => {
     expect(await timerRows(w.workspaceId)).toHaveLength(1);
   });
 
-  it("stops into one entry of whole minutes and clears the timer", async () => {
+  it("TC-6: stops into one entry of whole minutes and clears the timer", async () => {
     await start({ description: "start note" });
     await setTimerStart(w.member.personId, new Date(Date.now() - 47 * 60_000));
     const response = await stop(w.member.user, { description: "what I did" });

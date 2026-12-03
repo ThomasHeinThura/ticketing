@@ -153,7 +153,7 @@ describe("API integration: project.slug claims are permanent (#23 D1)", () => {
     await resetTestDatabase();
   });
 
-  it("keeps a 15-letter old work-item key after project rename and claims both prefixes", async () => {
+  it("PR-14: keeps a 15-letter old work-item key after project rename and claims both prefixes", async () => {
     const actor = await createWorkspaceMember({ role: "admin" });
     mockAuthenticatedSession(actor.user);
     const { app } = createApp();

@@ -692,7 +692,7 @@ describe("work item comment editor lifecycle and CA-16 drafts", () => {
     );
   });
 
-  it("persists canned inserts only after text and document match", async () => {
+  it("CA-20: persists canned inserts only after text and document match", async () => {
     const cannedDocument = {
       type: "doc",
       content: [
@@ -748,6 +748,8 @@ describe("work item comment editor lifecycle and CA-16 drafts", () => {
           JSON.stringify(snapshot.document).includes("Canned response body"),
       ),
     ).toBe(true);
+    expect(mocks.createComment).not.toHaveBeenCalled();
+    expect(mocks.enqueue).not.toHaveBeenCalled();
     view.unmount();
   });
 
@@ -1090,7 +1092,7 @@ describe("work item comment editor lifecycle and CA-16 drafts", () => {
     );
   });
 
-  it("renders grouped relation additions and removals as human labels without endpoint details", () => {
+  it("CA-8: renders grouped relation additions and removals as human labels without endpoint details", () => {
     const common = {
       workItemId: "work-item-1",
       actorId: "user-1",

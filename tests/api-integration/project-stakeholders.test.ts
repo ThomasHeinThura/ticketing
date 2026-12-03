@@ -109,7 +109,7 @@ describe("API integration: project stakeholders", () => {
     expect(response.status).toBe(404);
   });
 
-  it("adds, lists, stands down (never deletes) a stakeholder", async () => {
+  it("PR-12: adds, lists, stands down (never deletes) a stakeholder", async () => {
     const member = await createWorkspaceMember({ role: "admin" });
     const { project } = await createProjectFixture({
       workspaceId: member.workspace.id,

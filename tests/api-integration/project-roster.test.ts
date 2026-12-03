@@ -15,6 +15,7 @@ import { createApp } from "../../apps/api/src/index";
 import { setProjectParent } from "../../apps/api/src/project/hierarchy.repository";
 import { resolveAssigneeEligibility } from "../../apps/api/src/work-item/assignee-eligibility";
 import { mockAuthenticatedSession } from "./helpers/auth";
+import { createCustomerPrincipal } from "./helpers/customer-principal";
 import { resetTestDatabase } from "./helpers/database";
 import {
   createProjectFixture,
@@ -444,6 +445,64 @@ describe("API integration: roster grants need the capabilities too (P4R1-M1)", (
     );
     expect(response.status, await response.clone().text()).toBe(403);
     expect(await response.text()).toMatch(/cannot_grant_to_self/u);
+  });
+
+  it("PR-8: enforces organisation-only customer role scope via membership_role_scope_fk and refuses a customer person on a project roster", async () => {
+    const w = await world();
+    const customer = await createCustomerPrincipal();
+    const staff = await addMember(w.workspaceId, "member");
+    const [customerRole] = await db
+      .select({ id: schema.roleTable.id, scope: schema.roleTable.scope })
+      .from(schema.roleTable)
+      .where(
+        and(
+          eq(schema.roleTable.key, "customer"),
+          isNull(schema.roleTable.workspaceId),
+        ),
+      )
+      .limit(1);
+    if (!customerRole) throw new Error("built-in customer role missing");
+    expect(customerRole.scope).toBe("organisation");
+
+    let fkError: unknown;
+    try {
+      await db.insert(schema.membershipTable).values({
+        personId: customer.person.id,
+        scope: "project",
+        scopeId: w.parent.id,
+        roleId: customerRole.id,
+      });
+    } catch (error) {
+      fkError = error;
+    }
+    const pgError = fkError as
+      | {
+          cause?: { code?: string; constraint?: string };
+          code?: string;
+          constraint?: string;
+        }
+      | undefined;
+    const code = pgError?.code ?? pgError?.cause?.code;
+    const constraint = pgError?.constraint ?? pgError?.cause?.constraint;
+    expect(code).toBe("23503");
+    expect(constraint).toBe("membership_role_scope_fk");
+
+    const addCustomerRes = await json(
+      w.app,
+      "POST",
+      `/api/projects/${w.parent.id}/members`,
+      { personId: customer.person.id, roleKey: "project-member" },
+    );
+    expect(addCustomerRes.status).toBe(422);
+    expect(await addCustomerRes.text()).toContain("person_not_eligible");
+
+    const assignCustomerRoleRes = await json(
+      w.app,
+      "POST",
+      `/api/projects/${w.parent.id}/members`,
+      { personId: staff.personId, roleKey: "customer" },
+    );
+    expect([400, 404, 422]).toContain(assignCustomerRoleRes.status);
   });
 });
 

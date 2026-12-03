@@ -226,7 +226,7 @@ describe("resolution parity: settings view equals enforcement (P4R2-M2)", () => 
     await resetTestDatabase();
   });
 
-  it("resolveProjectFeatures and the enforce helpers agree across instance, workspace and project rows", async () => {
+  it("PR-18: resolveProjectFeatures and the enforce helpers agree across instance, workspace and project rows", async () => {
     const { workspace } = await createSeesAllWorkspaceMember({
       role: "owner",
     });

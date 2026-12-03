@@ -52,7 +52,7 @@ describe("useShikiHighlighterForCode", () => {
     mocks.load.mockReset();
   });
 
-  it("waits until an editor has a code block before loading Shiki", async () => {
+  it("CA-11a: waits until an editor has a code block before loading Shiki", async () => {
     const instance = { codeToTokens: vi.fn() };
     mocks.load.mockResolvedValue(instance);
     const { editor, insertCodeBlock } = makeEditor();

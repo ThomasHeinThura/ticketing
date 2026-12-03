@@ -83,7 +83,7 @@ afterEach(() => {
 });
 
 describe("MermaidBlock shared render lifecycle", () => {
-  it("initialises Mermaid with strict security and the pinned dagre classic layout", async () => {
+  it("CA-11a: initialises Mermaid with strict security and the pinned dagre classic layout", async () => {
     mountEditor([diagram("init options")]);
     await vi.waitFor(() => expect(mocks.initialize).toHaveBeenCalled());
 

@@ -378,4 +378,116 @@ describe("hierarchy child pagination and complete SQL roll-up", () => {
       (await json(app, "GET", `/api/work-items/${parent.key}/children`)).status,
     ).toBe(200);
   });
+
+  it("RH-9: rolls up whole-subtree progress using mapped state_template.group completed and cancelled", async () => {
+    const { world, app, parent, row } = await arrange();
+    const completedTemplate = requireRow(
+      await db
+        .insert(schema.stateTemplateTable)
+        .values({
+          workspaceId: world.workspaceId,
+          key: `completed-${randomUUID()}`,
+          name: "Done",
+          group: "completed",
+        })
+        .returning(),
+      "completedTemplate",
+    );
+    const completedState = requireRow(
+      await db
+        .insert(schema.stateTable)
+        .values({
+          projectId: world.project.id,
+          stateTemplateId: completedTemplate.id,
+        })
+        .returning(),
+      "completedState",
+    );
+    const cancelledTemplate = requireRow(
+      await db
+        .insert(schema.stateTemplateTable)
+        .values({
+          workspaceId: world.workspaceId,
+          key: `cancelled-${randomUUID()}`,
+          name: "Won't Do",
+          group: "cancelled",
+        })
+        .returning(),
+      "cancelledTemplate",
+    );
+    const cancelledState = requireRow(
+      await db
+        .insert(schema.stateTable)
+        .values({
+          projectId: world.project.id,
+          stateTemplateId: cancelledTemplate.id,
+        })
+        .returning(),
+      "cancelledState",
+    );
+
+    const openChild = requireRow(
+      await db
+        .insert(schema.workItemTable)
+        .values({
+          workspaceId: world.workspaceId,
+          projectId: world.project.id,
+          typeId: world.type.id,
+          stateId: row.stateId,
+          number: 3001,
+          key: `${world.project.slug}-3001`,
+          title: "Open child",
+          parentId: parent.id,
+          position: "1",
+        })
+        .returning(),
+      "openChild",
+    );
+    await db.insert(schema.workItemTable).values([
+      {
+        workspaceId: world.workspaceId,
+        projectId: world.project.id,
+        typeId: world.type.id,
+        stateId: cancelledState.id,
+        number: 3002,
+        key: `${world.project.slug}-3002`,
+        title: "Cancelled child",
+        parentId: parent.id,
+        position: "2",
+      },
+      {
+        workspaceId: world.workspaceId,
+        projectId: world.project.id,
+        typeId: world.type.id,
+        stateId: completedState.id,
+        number: 3003,
+        key: `${world.project.slug}-3003`,
+        title: "Completed grandchild",
+        parentId: openChild.id,
+        position: "1",
+      },
+      {
+        workspaceId: world.workspaceId,
+        projectId: world.project.id,
+        typeId: world.type.id,
+        stateId: row.stateId,
+        number: 3004,
+        key: `${world.project.slug}-3004`,
+        title: "Open grandchild",
+        parentId: openChild.id,
+        position: "2",
+      },
+    ]);
+
+    mockAuthenticatedSession(world.readerLead.user);
+    const response = await json(
+      app,
+      "GET",
+      `/api/work-items/${parent.key}/children`,
+    );
+    expect(response.status, await response.clone().text()).toBe(200);
+    const body = (await response.json()) as Page;
+    expect(body.meta.total).toBe(2);
+    expect(body.progress).toEqual({ total: 4, completed: 2 });
+  });
 });

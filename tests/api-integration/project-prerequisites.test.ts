@@ -3,9 +3,12 @@
  * prerequisite routes ("title, owner (us / customer / both), due date, blocking flag,
  * completed").
  */
+import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
+import db, { schema } from "../../apps/api/src/database";
 import { createApp } from "../../apps/api/src/index";
 import { mockAuthenticatedSession } from "./helpers/auth";
+import { createCustomerPrincipal } from "./helpers/customer-principal";
 import { resetTestDatabase } from "./helpers/database";
 import {
   createProjectFixture,
@@ -226,5 +229,68 @@ describe("API integration: project prerequisites", () => {
     );
 
     expect(response.status).toBe(400);
+  });
+
+  it("PR-11: refuses a customer session trying to tick off a prerequisite and leaves completedAt null", async () => {
+    const member = await createWorkspaceMember({ role: "admin" });
+    const { project } = await createProjectFixture({
+      workspaceId: member.workspace.id,
+    });
+    await grantProjectManageAccess(member.user.id, project.id);
+    const [staffPerson] = await db
+      .select({ id: schema.personTable.id })
+      .from(schema.personTable)
+      .where(eq(schema.personTable.userId, member.user.id))
+      .limit(1);
+    if (!staffPerson) throw new Error("staff person missing");
+    const customer = await createCustomerPrincipal();
+    await db
+      .update(schema.projectTable)
+      .set({ organisationId: customer.orgId })
+      .where(eq(schema.projectTable.id, project.id));
+    await db.insert(schema.customerProjectAccessTable).values({
+      personId: customer.person.id,
+      projectId: project.id,
+      grantedBy: staffPerson.id,
+    });
+    mockAuthenticatedSession(member.user);
+    const createdResponse = await createPrerequisite(project.id, {
+      title: "Customer signs off go-live",
+      ownerSide: "customer",
+      isBlocking: true,
+    });
+    expect(createdResponse.status).toBe(200);
+    const created = (await createdResponse.json()) as {
+      id: string;
+      completedAt: string | null;
+    };
+    expect(created.completedAt).toBeNull();
+
+    mockAuthenticatedSession(customer.user, { portal: "customer" });
+    const agentAttempt = await updatePrerequisite(project.id, created.id, {
+      completed: true,
+    });
+    expect([401, 403]).toContain(agentAttempt.status);
+
+    const { app } = createApp();
+    const portalAttempt = await app.request(
+      `/api/portal/projects/${project.slug}/prerequisites/${created.id}`,
+      {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          "x-forwarded-host": "portal.localhost",
+          host: "portal.localhost",
+        },
+        body: JSON.stringify({ completed: true }),
+      },
+    );
+    expect(portalAttempt.status).toBe(404);
+
+    const [persisted] = await db
+      .select({ completedAt: schema.prerequisiteTable.completedAt })
+      .from(schema.prerequisiteTable)
+      .where(eq(schema.prerequisiteTable.id, created.id));
+    expect(persisted?.completedAt).toBeNull();
   });
 });

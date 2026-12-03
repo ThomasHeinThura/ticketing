@@ -209,7 +209,7 @@ async function fixture() {
 }
 beforeEach(resetTestDatabase);
 describe("real canonical blockers and unblocked notifications", () => {
-  it("offers and enforces no_open_blockers from persisted mapped state groups", async () => {
+  it("RH-16: offers and enforces no_open_blockers from persisted mapped state groups", async () => {
     const f = await fixture();
     await f.link();
     const offers = (await (
@@ -229,7 +229,7 @@ describe("real canonical blockers and unblocked notifications", () => {
     expect(await f.events()).toHaveLength(1);
     expect(await db.select().from(schema.notificationTable)).toHaveLength(0);
   });
-  it("concurrent final blockers close once and notify only the current eligible assignee", async () => {
+  it("RH-18: concurrent final blockers close once and notify only the current eligible assignee", async () => {
     const f = await fixture();
     const recipient = await f.recipient();
     await f.link();

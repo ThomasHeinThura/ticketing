@@ -494,7 +494,7 @@ describe("WorkItemDetail", () => {
     expect(call.replace).toBe(true);
   });
 
-  it("offers the Time section only where feature.time_tracking is on, collapsed until opened", () => {
+  it("PR-18: offers the Time section only where feature.time_tracking is on, collapsed until opened", () => {
     render(<WorkItemDetail {...baseProps} item={makeItem()} variant="pane" />);
     expect(
       screen.queryByRole("button", {
