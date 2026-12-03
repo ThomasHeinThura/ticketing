@@ -11608,8 +11608,8 @@
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/pending-action-credential-revocation.test.ts::terminally invalidates an API-key-bound request when its owner disables the key",
-					"result": "Passed against ephemeral Postgres 18: disabling an API key terminally invalidates pending actions requested by that key and marks disabledAt.",
-					"limit": "Verifies pending-action invalidation and disabled state; HTTP request refusal after revoke is tested directly in api-key-owner-state.test.ts."
+					"result": "Passed against ephemeral Postgres 18: disabling an API key terminally invalidates pending actions requested by that key (invalidationReason credential_revoked) and sets apikeyTable.enabled to false.",
+					"limit": "Asserts pending-action invalidation and apikeyTable.enabled === false without checking disabledAt or sending a follow-up HTTP request; HTTP 401 refusal after revoke is tested directly in api-key-owner-state.test.ts."
 				},
 				{
 					"kind": "api-integration-test",
