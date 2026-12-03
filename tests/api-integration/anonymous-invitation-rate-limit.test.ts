@@ -13,7 +13,7 @@ beforeEach(async () => {
 });
 
 describe("shared anonymous invitation request limiter", () => {
-  it("atomically enforces the configured ceiling and stores only an HMAC digest", async () => {
+  it("CP-26: atomically enforces the configured ceiling and stores only an HMAC digest", async () => {
     await db
       .update(schema.instanceSettingTable)
       .set({ anonymousRateLimitWindowMs: 60_000, anonymousRateLimitMax: 2 })

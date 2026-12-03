@@ -28,7 +28,7 @@ const workItemCount = async () =>
 describe("IQ-16a: withdrawal paths", () => {
   beforeEach(async () => resetTestDatabase());
 
-  it("withdraws an unclaimed submission and keeps it as a record", async () => {
+  it("CP-15: withdraws an unclaimed submission and keeps it as a record", async () => {
     const s = await seedIntake("wd-ok");
     const ref = await submitAs(s, s.customer);
     const response = await portalRequest(
@@ -57,7 +57,7 @@ describe("IQ-16a: withdrawal paths", () => {
     expect(reply.status).toBe(409);
   });
 
-  it("refuses withdrawal after a claim, after a staff message, and after a successful accept", async () => {
+  it("CP-15: refuses withdrawal after a claim, after a staff message, and after a successful accept", async () => {
     const s = await seedIntake("wd-refused");
     const claimed = await submitAs(s, s.customer, "Claimed");
     const messaged = await submitAs(s, s.customer, "Messaged");

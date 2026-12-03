@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { describe, expect, it, vi } from "vitest";
+import { identityConnectionCreateRequestSchema } from "../../../apps/api/src/identity/connection-contract";
 import { createAgentSignInConnectionsApi } from "../../../apps/api/src/identity/sign-in-connections";
 
 const row = {
@@ -76,5 +77,66 @@ describe("agent sign-in connections list", () => {
       "portal.example.invalid",
     );
     expect(response.status).toBe(404);
+  });
+
+  it("IP-1: rejects portalScope 'both', agent with organisationId, and customer without organisationId", () => {
+    const base = {
+      displayName: "Microsoft",
+      tenantId: "12345678-1234-4234-8234-123456789012",
+      clientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      clientSecret: "secret",
+      scopes: ["openid"],
+      domainBindings: [],
+      jitPolicy: {
+        enabled: false,
+        default_role_id: null,
+        required_entra_app_role: "TaskDesk.User",
+      },
+    };
+    expect(
+      identityConnectionCreateRequestSchema.safeParse({
+        ...base,
+        portalScope: "both",
+        organisationId: null,
+        defaultWorkspaceId: null,
+        maxRoleRank: 10,
+      }).success,
+    ).toBe(false);
+    expect(
+      identityConnectionCreateRequestSchema.safeParse({
+        ...base,
+        portalScope: "agent",
+        organisationId: "org-1",
+        defaultWorkspaceId: null,
+        maxRoleRank: 10,
+      }).success,
+    ).toBe(false);
+    expect(
+      identityConnectionCreateRequestSchema.safeParse({
+        ...base,
+        portalScope: "customer",
+        organisationId: null,
+        defaultWorkspaceId: null,
+        maxRoleRank: null,
+      }).success,
+    ).toBe(false);
+    expect(
+      identityConnectionCreateRequestSchema.safeParse({
+        ...base,
+        portalScope: "agent",
+        organisationId: null,
+        defaultWorkspaceId: null,
+        maxRoleRank: 10,
+      }).success,
+    ).toBe(true);
+    expect(
+      identityConnectionCreateRequestSchema.safeParse({
+        ...base,
+        portalScope: "customer",
+        organisationId: "org-1",
+        defaultWorkspaceId: null,
+        maxRoleRank: null,
+      }).success,
+    ).toBe(true);
   });
 });

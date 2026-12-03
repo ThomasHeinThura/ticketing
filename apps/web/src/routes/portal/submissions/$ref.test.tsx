@@ -336,7 +336,7 @@ describe("portal submission route", () => {
     await waitFor(() => expect(document.activeElement).toBe(trigger));
   });
 
-  it("withdraws only on confirmation, keeps the dialog while sending and then focuses the heading", async () => {
+  it("CP-15: withdraws only on confirmation, keeps the dialog while sending and then focuses the heading", async () => {
     let finish: (value: unknown) => void = () => {};
     mocks.withdraw.mockReset().mockReturnValue(
       new Promise((resolve) => {

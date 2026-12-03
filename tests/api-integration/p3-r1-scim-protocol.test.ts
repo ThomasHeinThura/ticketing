@@ -226,7 +226,7 @@ describe("P3-R1-07 PATCH /Users email change runs the cross-organisation conflic
 });
 
 describe("P3-R1-05 concurrent group PATCH is serialised on the group row", () => {
-  it("applies remove-M and add-N together and keeps M's mapped grant retired", async () => {
+  it("IP-20: applies remove-M and add-N together and keeps M's mapped grant retired", async () => {
     const internalOrg = await ensureInternalOrganisation();
     await db.insert(schema.workspaceTable).values({
       id: "p3r1-group-workspace",
@@ -505,5 +505,89 @@ describe("P-21 GET /scim/v2/Groups honours filter", () => {
     expect(await oversizedUserFilter.json()).toMatchObject({
       scimType: "invalidFilter",
     });
+  });
+
+  it("IP-23: rejects nested Group members on SCIM /Groups creation and PATCH", async () => {
+    const validUserId = await createUser(
+      "flat-member-subject",
+      "flat-member@example.test",
+    );
+    const childGroup = await app.request("/scim/v2/Groups", {
+      method: "POST",
+      headers: headers(TOKEN),
+      body: JSON.stringify({
+        schemas: [GROUP_SCHEMA],
+        externalId: "nested-child",
+        displayName: "Nested Child",
+        members: [],
+      }),
+    });
+    expect(childGroup.status).toBe(201);
+    const childGroupId = ((await childGroup.json()) as { id: string }).id;
+
+    const nestedCreate = await app.request("/scim/v2/Groups", {
+      method: "POST",
+      headers: headers(TOKEN),
+      body: JSON.stringify({
+        schemas: [GROUP_SCHEMA],
+        externalId: "nested-parent",
+        displayName: "Nested Parent",
+        members: [{ value: childGroupId, type: "Group" }],
+      }),
+    });
+    expect(nestedCreate.status).toBe(400);
+
+    const created = await app.request("/scim/v2/Groups", {
+      method: "POST",
+      headers: headers(TOKEN),
+      body: JSON.stringify({
+        schemas: [GROUP_SCHEMA],
+        externalId: "flat-parent",
+        displayName: "Flat Parent",
+        members: [{ value: validUserId, type: "User" }],
+      }),
+    });
+    expect(created.status).toBe(201);
+    const groupId = ((await created.json()) as { id: string }).id;
+
+    const nestedPatch = await app.request(`/scim/v2/Groups/${groupId}`, {
+      method: "PATCH",
+      headers: headers(TOKEN),
+      body: JSON.stringify({
+        schemas: [PATCH_SCHEMA],
+        Operations: [
+          {
+            op: "add",
+            path: "members",
+            value: [{ value: childGroupId, type: "Group" }],
+          },
+        ],
+      }),
+    });
+    expect(nestedPatch.status).toBe(400);
+  });
+
+  it("IP-32: returns generic 409 uniqueness with no resource id on duplicate POST /scim/v2/Users within the same connection", async () => {
+    const firstId = await createUser("dup-subject", "dup@example.test");
+    const duplicate = await app.request("/scim/v2/Users", {
+      method: "POST",
+      headers: headers(TOKEN),
+      body: JSON.stringify({
+        schemas: [USER_SCHEMA],
+        externalId: "dup-subject",
+        userName: "dup@example.test",
+        displayName: "Duplicate User",
+        emails: [{ value: "dup@example.test", primary: true }],
+      }),
+    });
+    expect(duplicate.status).toBe(409);
+    const body = (await duplicate.json()) as Record<string, unknown>;
+    expect(body).toMatchObject({
+      schemas: ["urn:ietf:params:scim:api:messages:2.0:Error"],
+      status: "409",
+      scimType: "uniqueness",
+    });
+    expect(body.id).toBeUndefined();
+    expect(JSON.stringify(body)).not.toContain(firstId);
   });
 });

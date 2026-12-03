@@ -1811,7 +1811,7 @@ describe("SCIM administration API", () => {
     });
   });
 
-  it("authenticates the delegated discovery mount with only its enabled connection bearer", async () => {
+  it("IP-11: authenticates the delegated discovery mount with only its enabled connection bearer", async () => {
     const token = "A".repeat(43);
     await db.insert(schema.identityConnectionTable).values({
       id: CONNECTION_ID,
@@ -2816,7 +2816,7 @@ describe("SCIM administration API", () => {
     expect(disabledConnection.status).toBe(401);
   });
 
-  it("returns safe settings and atomically consumes operation proof on a CAS mutation", async () => {
+  it("IP-12: returns safe settings and atomically consumes operation proof on a CAS mutation", async () => {
     const now = new Date();
     const [admin] = await db
       .insert(schema.userTable)

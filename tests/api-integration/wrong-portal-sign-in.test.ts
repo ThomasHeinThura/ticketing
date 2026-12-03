@@ -183,7 +183,7 @@ afterAll(async () => {
 });
 
 describe("A-05 password sign-in on the wrong host", () => {
-  it("refuses a customer on the agent host and names the customer portal", async () => {
+  it("IP-8: refuses a customer on the agent host and names the customer portal", async () => {
     const { user, password } = await admittedCustomer();
     await expectRefused(
       await passwordSignIn("agent", user.email, password),
@@ -193,7 +193,7 @@ describe("A-05 password sign-in on the wrong host", () => {
     );
   });
 
-  it("refuses a staff member on the portal host and names the agent sign-in", async () => {
+  it("IP-8: refuses a staff member on the portal host and names the agent sign-in", async () => {
     const { user, password } = await staffUser();
     await expectRefused(
       await passwordSignIn("portal", user.email, password),

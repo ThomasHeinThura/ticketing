@@ -118,7 +118,7 @@ describe("home-realm continuation cookie envelope", () => {
 });
 
 describe("home-realm anonymous rate limit", () => {
-  it("enforces the instance count per trusted client key and fails closed on Valkey errors", async () => {
+  it("IP-29: enforces the instance count per trusted client key and fails closed on Valkey errors", async () => {
     const clientIp = `home-realm-rate-test-${randomUUID()}`;
     const config = async () => ({ windowMs: 60_000, max: 1 });
     const localDependencies = {

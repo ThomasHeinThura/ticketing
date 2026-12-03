@@ -91,7 +91,7 @@ beforeEach(async () => {
 });
 
 describe("portal typed-domain home realm", () => {
-  it("routes only a uniquely bound customer domain and performs no identity writes", async () => {
+  it("CP-27/CP-28: routes only a uniquely bound customer domain and performs no identity writes", async () => {
     const { app } = createApp();
     const logSpy = vi.spyOn(observabilityRuntime, "logTaskDesk");
     await db.insert(schema.userTable).values({
@@ -148,7 +148,7 @@ describe("portal typed-domain home realm", () => {
     );
   });
 
-  it("returns only the local-method shape for malformed, unbound, disabled, or ambiguous domains", async () => {
+  it("CP-27/IP-35: returns only the local-method shape for malformed, unbound, disabled, or ambiguous domains", async () => {
     const { app } = createApp();
     for (const email of [
       "bad-address",
@@ -200,7 +200,7 @@ describe("portal typed-domain home realm", () => {
     expect(await ambiguous.json()).toEqual({ next: "local" });
   });
 
-  it("rejects the route on the agent host and consumes the fixed start cookie", async () => {
+  it("CP-27: rejects the route on the agent host and consumes the fixed start cookie", async () => {
     const { app } = createApp();
     const agentResponse = await app.request(
       `https://${AGENT_HOST}/api/portal/sign-in/home-realm`,
@@ -288,7 +288,7 @@ describe("portal typed-domain home realm", () => {
     expect(await db.select().from(schema.verificationTable)).toHaveLength(0);
   });
 
-  it("does not accept an arbitrary connection id or domain at the fixed start route", async () => {
+  it("IP-35: does not accept an arbitrary connection id or domain at the fixed start route", async () => {
     const { app } = createApp();
     const discovered = await app.request(
       `https://${PORTAL_HOST}/api/portal/sign-in/home-realm`,

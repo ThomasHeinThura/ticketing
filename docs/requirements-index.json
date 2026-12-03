@@ -7794,8 +7794,15 @@
 			"line": 157,
 			"summary": "**The login page does not publish a provider list.** It asks for an email address",
 			"text": "**The login page does not publish a provider list.** It asks for an email address\nand may use its typed domain to route login initiation to a configured customer OIDC flow.\nThe complete bound and unbound flows are intentionally distinguishable and may disclose\nthat a supplied domain has an SSO binding and the IdP's public redirect destination. The\nlimited disclosure and prohibited inventory/account disclosures are defined once in\n[identity-provisioning.md](identity-provisioning.md) `IP-29`; state scope and callback\ncollision behavior follow `IP-9`. The agent login page may list its instance-level\nproviders ([auth-and-identity.md](../01-architecture/auth-and-identity.md#per-portal-binding)).\n\n**Frozen-release local sign-in scope (Thomas, 2026-10-12):** `/sign-in` asks for email\nfirst, then password. The email step stays local; it does not discover or list providers,\nidentities or typed-domain SSO bindings. Submit through the existing portal-scoped auth\nendpoints for an already admitted active customer, under the stored customer-scope\npassword-provider admission checks. Complete any existing TOTP or backup-code challenge\nthrough those existing portal endpoints before treating sign-in as successful. Credentials,\ncustomer admission and password-provider availability failures share one generic UI\nfailure. Successful sign-in goes to `/catalogue`; this release does not add a continuation\nredirect contract. The page does not create or admit accounts. Public registration,\ninvitation acceptance and typed-domain SSO discovery/routing remain unavailable under\ntheir existing contract holds. This bounded local method does not claim the complete\nCP-18/IP-29 SSO flow, change portal cookie/session/Host/Origin authority, add an endpoint\nor enable a provider by default.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "web-unit-test",
+					"path": "apps/web/src/routes/portal/sign-in.test.tsx::CP-18: keeps the email-first step local and moves the open stage into the URL",
+					"result": "Passed locally: portal sign-in keeps the email-first step local, submits to /api/portal/sign-in/home-realm, and navigates to the password stage.",
+					"limit": "Component test with mocked fetch and router navigation rather than a live browser."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/customer-portal.md",
 			"originalLine": 137,
 			"anchor": "customer-portal"
@@ -7807,8 +7814,33 @@
 			"line": 179,
 			"summary": "A customer may **withdraw their own submission** at any point before it is",
 			"text": "A customer may **withdraw their own submission** at any point before it is\ntriaged — raised in error, no longer needed, or superseded by another request. Withdrawal\nis a submission status (`withdrawn`), not a deletion: it remains visible in \"My requests\"\nfor their own reference, and a triager sees why it is no longer in the queue. Once a\nsubmission is accepted into a work item, withdrawal is no longer offered — the customer's\nown recourse from that point on is `CP-7` (escalate) or a public comment, the same as any\nother in-flight request. This is the complete self-service lifecycle a customer holds\nover their own request: raise it (`request-types-and-catalogue.md`), withdraw it before\nit is picked up, comment on it, escalate its priority, approve what is addressed to them,\nreopen it within the window, and rate the resolution. *(Numbered `CP-15` for citation\nstability — `events.md`, `decision-log.md` and `status.md` already cite it by that number\n— and placed here, last, rather than renumbered: the 2026-09-05 review flagged the\noriginal mid-`CP-1`…`CP-10` placement as a citation hazard because it read as if inserted\ninto the sequence unannounced; appending it after the highest-numbered rule makes it\nlegible as exactly that — a later addition — without invalidating every existing\ncitation.)*",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "unit-test",
+					"path": "packages/domain/src/intake/intake.test.ts::CP-15: withdraw: allowed while untouched, refused the moment triage starts (IQ-16a)",
+					"result": "Passed locally: pure transition allows customer withdraw on untouched submission and refuses once triage starts.",
+					"limit": "Domain state transition only; HTTP persistence and UI confirmation checked in sibling tests."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/intake-triage-negative.test.ts::CP-15: withdraws an unclaimed submission and keeps it as a record",
+					"result": "Passed locally: POST /api/portal/submissions/:ref/withdraw transitions state to withdrawn without deleting the row.",
+					"limit": "In-process app.request against disposable postgres:18-alpine."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/intake-triage-negative.test.ts::CP-15: refuses withdrawal after a claim, after a staff message, and after a successful accept",
+					"result": "Passed locally: refuses withdrawal once claimed, replied to by staff, or accepted.",
+					"limit": "In-process app.request against disposable postgres:18-alpine."
+				},
+				{
+					"kind": "web-unit-test",
+					"path": "apps/web/src/routes/portal/submissions/$ref.test.tsx::CP-15: withdraws only on confirmation, keeps the dialog while sending and then focuses the heading",
+					"result": "Passed locally: confirmation dialog guards withdrawPortalSubmission and moves focus to the heading after withdrawal.",
+					"limit": "Component test with mocked API client rather than a live browser."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/customer-portal.md",
 			"originalLine": 159,
 			"anchor": "customer-portal"
@@ -7846,8 +7878,15 @@
 			"line": 508,
 			"summary": "An identity connection has a **portal scope** of exactly `agent` or `customer`.",
 			"text": "An identity connection has a **portal scope** of exactly `agent` or `customer`.\nAn `agent` connection has no organisation; a `customer` connection is bound to **exactly\none** customer organisation. A connection can never serve both portals — `both` is not a\nvalue ([ADR 0003](../01-architecture/adr/0003-better-auth-primary.md),\n[plugin-architecture.md](../01-architecture/plugin-architecture.md)).",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-unit-test",
+					"path": "tests/api/identity/sign-in-connections.test.ts::IP-1: rejects portalScope 'both', agent with organisationId, and customer without organisationId",
+					"result": "Passed locally: connection create schema rejects portalScope 'both', agent with organisationId, and customer without organisationId while accepting valid agent and customer shapes.",
+					"limit": "Exercises identityConnectionCreateRequestSchema directly rather than HTTP POST /api/instance/identity-connections."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/identity-provisioning.md",
 			"originalLine": 80,
 			"anchor": "identity-provisioning"
@@ -7965,8 +8004,45 @@
 			"line": 612,
 			"summary": "Every connection enforces the protocol floor in",
 			"text": "Every connection enforces the protocol floor in\n[auth-and-identity.md](../01-architecture/auth-and-identity.md#what-every-authoidc-plugin-must-do--the-protocol-floor):\nPKCE `S256`; single-use random `state` bound to the initiating session and portal; the\nserver-side state context binds the selected connection id, portal and persisted\norganisation id; `nonce` validated; exact redirect-URI match; ID-token signature, `iss`,\n`aud`, `exp` validated before any claim is read. A callback must consume and honor that\ncontext; no callback claim may replace its connection or scope. Any failure ⇒ sign-in\nfails, audited.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-unit-test",
+					"path": "tests/api/identity/oidc-token.test.ts::verifies signature and binds issuer, tenant, audience, nonce and time",
+					"result": "Passed locally: validateEntraIdToken accepts a valid RS256 token matching expected issuer, tenant, audience, nonce, and time.",
+					"limit": "Uses synthetic JWK/JWT fixture in unit test."
+				},
+				{
+					"kind": "api-unit-test",
+					"path": "tests/api/identity/oidc-token.test.ts::refuses a bad signature, unsupported algorithm, and unknown key",
+					"result": "Passed locally: validateEntraIdToken refuses corrupted signatures and unknown key IDs.",
+					"limit": "Uses synthetic JWK/JWT fixture in unit test."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/portal-home-realm.test.ts::CP-27: rejects the route on the agent host and consumes the fixed start cookie",
+					"result": "Passed locally: OIDC authorization redirect includes code_challenge_method=S256.",
+					"limit": "In-process app.request with mocked OIDC discovery metadata against disposable postgres:18-alpine."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/identity/oidc-jit-login.test.ts::IP-7: records a bounded auth failure when an ID token is invalid",
+					"result": "Passed locally: invalid ID token redirects to generic failure and writes bounded auth.failed provisioning event.",
+					"limit": "Mocks validateEntraIdToken; live Entra discovery and token exchange are not hit in unit/integration tests."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/identity/oidc-jit-login.test.ts::IP-7: audits replayed, missing and browser-mismatched callback state generically",
+					"result": "Passed locally: replayed, missing, and browser-mismatched state fail generically and record bounded auth.failed events.",
+					"limit": "Mocks validateEntraIdToken; live Entra discovery and token exchange are not hit."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/identity/oidc-jit-login.test.ts::IP-7: audits expired state and a disabled selected connection",
+					"result": "Passed locally: expired state records auth.failed and disabled selected connection records request.denied, both redirecting generically.",
+					"limit": "Mocks validateEntraIdToken; live Entra discovery and token exchange are not hit."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/identity-provisioning.md",
 			"originalLine": 183,
 			"anchor": "identity-provisioning"
@@ -7978,8 +8054,27 @@
 			"line": 620,
 			"summary": "A customer connection's callback is accepted **only on the portal origin**, an",
 			"text": "A customer connection's callback is accepted **only on the portal origin**, an\nagent connection's only on the agent origin; the resulting session carries the matching\n`session.portal` and is unusable on the other host.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/identity/oidc-jit-login.test.ts::IP-8: binds the customer organisation snapshot to single-use state and denies a changed connection scope",
+					"result": "Passed locally: OIDC state binds customer organisation snapshot and denies changed connection scope.",
+					"limit": "In-process app.request with mocked validateEntraIdToken."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/wrong-portal-sign-in.test.ts::IP-8: refuses a customer on the agent host and names the customer portal",
+					"result": "Passed locally: agent host refuses customer sign-in.",
+					"limit": "In-process app.request against disposable postgres:18-alpine."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/wrong-portal-sign-in.test.ts::IP-8: refuses a staff member on the portal host and names the agent sign-in",
+					"result": "Passed locally: portal host refuses staff sign-in.",
+					"limit": "In-process app.request against disposable postgres:18-alpine."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/identity-provisioning.md",
 			"originalLine": 191,
 			"anchor": "identity-provisioning"
@@ -8077,8 +8172,21 @@
 			"line": 718,
 			"summary": "**The portal login page has a limited domain-specific SSO disclosure.** See",
 			"text": "**The portal login page has a limited domain-specific SSO disclosure.** See\n[ADR 0014](../01-architecture/adr/0014-limited-home-realm-disclosure.md) for the rationale\nand alternatives. It does\nnot list customer organisations or connections. A visitor supplies an email address;\nits domain may select one configured customer SSO connection for login initiation. A\nbound domain may lead to that connection's IdP; an unbound domain follows available\nnon-SSO methods. These complete unauthenticated flows are intentionally distinguishable:\nan observer who submits a domain may infer that it has an SSO binding and see the IdP's\npublic redirect destination, including its public host or tenant path. TaskDesk does not\npublish an organisation or connection inventory, organisation names, connection ids,\ndiscovery configuration, claim mappings, secrets, or whether a TaskDesk user account\nexists. Anonymous rate limits apply; they reduce bulk probing but do not hide\nthis domain-specific disclosure. Identical initial response body, status, or timing is\nnot a non-enumeration guarantee for the full flow. `IP-9` governs connection/state\nbinding and `IP-27` governs JIT admission; typed or callback email domains do not grant access or\nchange scope. The agent login page may list its instance-level providers\n([customer-portal.md](customer-portal.md) `CP-18`,\n[auth-and-identity.md](../01-architecture/auth-and-identity.md#per-portal-binding)).",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/portal-home-realm.test.ts::CP-27/CP-28: routes only a uniquely bound customer domain and performs no identity writes",
+					"result": "Passed locally: portal home-realm route discloses only { next: \"sso\" } without exposing connection id, org inventory, or account existence.",
+					"limit": "In-process app.request with mocked OIDC discovery metadata against disposable postgres:18-alpine."
+				},
+				{
+					"kind": "api-unit-test",
+					"path": "tests/api/identity/home-realm-continuation.test.ts::IP-29: enforces the instance count per trusted client key and fails closed on Valkey errors",
+					"result": "Passed locally: anonymous home-realm limiter enforces per-client count and fails closed on Valkey errors.",
+					"limit": "Unit test with mocked Valkey client."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/identity-provisioning.md",
 			"originalLine": 289,
 			"anchor": "identity-provisioning"
@@ -8090,8 +8198,21 @@
 			"line": 745,
 			"summary": "One SCIM 2.0 endpoint family on the agent origin: `/scim/v2/Users`,",
 			"text": "One SCIM 2.0 endpoint family on the agent origin: `/scim/v2/Users`,\n`/scim/v2/Users/{id}`, `/scim/v2/Groups`, `/scim/v2/Groups/{id}`,\n`/scim/v2/ServiceProviderConfig`, `/scim/v2/ResourceTypes`, `/scim/v2/Schemas`.\nMedia type `application/scim+json`. HTTPS only.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/scim-admin.test.ts::IP-11: authenticates the delegated discovery mount with only its enabled connection bearer",
+					"result": "Passed locally: serves /scim/v2/ServiceProviderConfig, /ResourceTypes, and /Schemas with application/scim+json on agent host and returns 404 on portal host.",
+					"limit": "HTTPS-only transport is enforced at the TLS/reverse-proxy edge outside in-process app.request."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/p3-r1-scim-protocol.test.ts::IP-20: applies remove-M and add-N together and keeps M's mapped grant retired",
+					"result": "Passed locally: exercises /scim/v2/Users and /scim/v2/Groups on the agent host with application/scim+json.",
+					"limit": "HTTPS-only transport is enforced at the TLS/reverse-proxy edge outside in-process app.request."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/identity-provisioning.md",
 			"originalLine": 315,
 			"anchor": "identity-provisioning"
@@ -8103,8 +8224,21 @@
 			"line": 749,
 			"summary": "Authentication is a **bearer token per SCIM connection**: shown once at creation,",
 			"text": "Authentication is a **bearer token per SCIM connection**: shown once at creation,\nstored as a hash, rotatable and revocable. **Rotation invalidates the old token\nimmediately** — there is no grace window; the God Mode flow rotates, shows the new token\nonce, and tells the administrator to update Entra before re-enabling. The token\ndetermines the connection, therefore the organisation, portal scope, allowed resource\ntypes and allowed mappings. Raw token values never appear in logs, responses, exports or\naudit detail.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/scim-admin.test.ts::IP-12: returns safe settings and atomically consumes operation proof on a CAS mutation",
+					"result": "Passed locally: SCIM bearer token is shown once on rotate, stored as sha256 hash, omitted from safe GET, and revocable.",
+					"limit": "In-process app.request against disposable postgres:18-alpine."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/identity/scim-limits-and-auth-events.test.ts::records unknown and rotated tokens without inventing a connection",
+					"result": "Passed locally: rotated prior SCIM token is immediately rejected without leaking the secret into audit/event logs.",
+					"limit": "In-process app.request against disposable postgres:18-alpine."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/identity-provisioning.md",
 			"originalLine": 319,
 			"anchor": "identity-provisioning"
@@ -8242,8 +8376,15 @@
 			"line": 858,
 			"summary": "**A same-connection duplicate is not something to retry.** Entra's provisioning",
 			"text": "**A same-connection duplicate is not something to retry.** Entra's provisioning\nagent retries on 5xx and on timeouts, so `POST /Users` is re-delivered. A create whose\n`externalId` or `userName` already exists **on the same connection** returns the generic\n`409` with `scimType: \"uniqueness\"` and no resource id. The response body and status are\nidentical to IP-18's cross-connection or cross-organisation conflict; only the internal\nprovisioning event records which conflict occurred. The agent can reconcile with its\nnext list/filter request without receiving another identity's resource id.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/p3-r1-scim-protocol.test.ts::IP-32: returns generic 409 uniqueness with no resource id on duplicate POST /scim/v2/Users within the same connection",
+					"result": "Passed locally: duplicate POST /scim/v2/Users on the same connection returns 409 scimType:\"uniqueness\" with no resource id.",
+					"limit": "In-process app.request against disposable postgres:18-alpine."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/identity-provisioning.md",
 			"originalLine": 428,
 			"anchor": "identity-provisioning"
@@ -8321,8 +8462,21 @@
 			"line": 903,
 			"summary": "SCIM `/Groups` is supported **only for allowlisted group → role mapping**. A",
 			"text": "SCIM `/Groups` is supported **only for allowlisted group → role mapping**. A\n`scim_group_mapping` row names one external group and **one existing TaskDesk role**\ninside the connection's organisation (customer) or a workspace eligible under `IP-3`\n(agent). The instance administrator selects the agent workspace; each create, target\nchange, enable and reconciliation revalidates that it is a non-deleted workspace owned\nby the unique active, non-deleted internal organisation. Provider Groups are stored\nseparately from role mappings in connection-scoped `scim_group` rows keyed by the\nprovider `externalId`; `displayName` is opaque directory metadata. Membership uses\n`scim_group_directory_member` rows that reference only the same connection's\n`external_identity` ids, never email. Unmapped groups are stored and grant nothing.\nA mapping may predate observation, but creating it grants nothing until an authenticated\nSCIM reconciliation observes the same-connection group membership. Group/member removal\nand deactivation are soft, retain directory history, and use the IP-22 writer to retire\nonly grants derived from that SCIM mapping with `scim_group_removed`; no resource is\nhard-deleted. Authorization history remains in the distinct `scim_group_member` table.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/p3-r1-scim-protocol.test.ts::IP-20: applies remove-M and add-N together and keeps M's mapped grant retired",
+					"result": "Passed locally: SCIM /Groups creation and PATCH project allowlisted group-to-role grants and retire removed members' mapped grants.",
+					"limit": "In-process app.request against disposable postgres:18-alpine."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/identity/mapping-role-guards.test.ts::refuses a SCIM agent mapping to the admin or owner role",
+					"result": "Passed locally: SCIM agent group mappings reject admin or owner role targets.",
+					"limit": "Exercises role mapping guard against disposable postgres:18-alpine."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/identity-provisioning.md",
 			"originalLine": 471,
 			"anchor": "identity-provisioning"
@@ -8374,8 +8528,15 @@
 			"line": 1047,
 			"summary": "Nested-group resolution beyond what Entra sends directly is out of scope.",
 			"text": "Nested-group resolution beyond what Entra sends directly is out of scope.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/p3-r1-scim-protocol.test.ts::IP-23: rejects nested Group members on SCIM /Groups creation and PATCH",
+					"result": "Passed locally: POST and PATCH /scim/v2/Groups reject nested type:\"Group\" members with 400.",
+					"limit": "In-process app.request against disposable postgres:18-alpine."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/identity-provisioning.md",
 			"originalLine": 615,
 			"anchor": "identity-provisioning"
@@ -8473,8 +8634,21 @@
 			"line": 1227,
 			"summary": "**A person belongs to exactly one organisation, and email is not an identity",
 			"text": "**A person belongs to exactly one organisation, and email is not an identity\nkey.** The agent portal serves the internal staff organisation; a customer connection\nserves exactly one customer organisation (`IP-1`). A human who is both a staff member and\na customer contact has **two `person` rows** and may use **the same address for both** —\nthey are keyed `(identity_connection_id, subject)` and are never linked, which is `IP-18`\napplied rather than contradicted. Staff who need the customer's view use God Mode\nimpersonation, not a second account. A contact at two customer organisations is a\nrecorded limitation, not a schema to redesign\n([multi-tenancy.md](../01-architecture/multi-tenancy.md#identity-across-tenants)).",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/identity/oidc-jit-login.test.ts::IP-33: keeps staff and customer people separate across connections even with the same email",
+					"result": "Passed locally: staff and customer external identities sharing the same email remain distinct (connectionId, subject) rows pointing to separate staff and customer person rows.",
+					"limit": "Uses SCIM placeholder + OIDC JIT sign-in with mocked Entra discovery, JWKS loading, token exchange, and validateEntraIdToken (Better Auth user.email is unique across interactive user rows)."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/p1-identity-schema-seed.test.ts::rejects a second person row for the same user_id in a different organisation (the exact ambiguity multi-tenancy.md forbids)",
+					"result": "Passed locally: database constraint rejects a second person row for the same user_id in a different organisation.",
+					"limit": "Schema-level constraint test against disposable postgres:18-alpine."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/identity-provisioning.md",
 			"originalLine": 789,
 			"anchor": "identity-provisioning"
@@ -14962,8 +15136,33 @@
 			"anchor": "customer-portal-onboarding",
 			"summary": "Rate limits. Create is limited per inviter and per organisation, resend has a per-invitation cooldown, and anonymous accept/lookup attempts fall under the anonymous limit class (`IP-29`); a limited response is the same shape as any other failure on that page. Exact values are instance configuration, not hard-coded. `Contract-new`",
 			"text": "Rate limits. Create is limited per inviter and per organisation, resend has a per-invitation cooldown, and anonymous accept/lookup attempts fall under the anonymous limit class (`IP-29`); a limited response is the same shape as any other failure on that page. Exact values are instance configuration, not hard-coded. `Contract-new`",
-			"verification": "unverified",
-			"evidence": []
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/p5-invite-lifecycle.test.ts::CP-26: limits creates per inviter and answers 429",
+					"result": "Passed locally: per-inviter invitation create limit enforces ceiling and returns 429.",
+					"limit": "In-process app.request against disposable postgres:18-alpine."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/p5-invite-lifecycle.test.ts::CP-26: enforces the configured organisation quota independently of the inviter quota",
+					"result": "Passed locally: per-organisation invitation quota is enforced independently of inviter quota.",
+					"limit": "In-process app.request against disposable postgres:18-alpine."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/p5-invite-lifecycle.test.ts::CP-26: has a per-invitation cooldown",
+					"result": "Passed locally: resend enforces the per-invitation cooldown window.",
+					"limit": "In-process app.request against disposable postgres:18-alpine."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/anonymous-invitation-rate-limit.test.ts::CP-26: atomically enforces the configured ceiling and stores only an HMAC digest",
+					"result": "Passed locally: anonymous invitation rate limiter atomically enforces ceiling and stores a 64-char hex digest rather than raw IP.",
+					"limit": "Exercises shared anonymous rate-limiter against disposable postgres:18-alpine."
+				}
+			]
 		},
 		{
 			"id": "CP-27",
@@ -14973,8 +15172,27 @@
 			"anchor": "customer-portal-onboarding",
 			"summary": "**Typed-domain route.** The portal sign-in email step may call one anonymous route, `POST /api/portal/sign-in/home-realm`, admitted on the portal host only. It reads the **domain part only** of the typed address, resolves at most one customer connection through `domain_bindings` (`IP-9`), and returns either \"start this organisation's OIDC flow\" (the existing initiation path with single-use state per `IP-9`) or \"continue with local methods\". It never returns a list, an organisation name, a connection id, discovery configuration or claim mapping. Anything else, including a malformed address, returns the \"continue with local methods\" shape. `Contract-new`",
 			"text": "**Typed-domain route.** The portal sign-in email step may call one anonymous route, `POST /api/portal/sign-in/home-realm`, admitted on the portal host only. It reads the **domain part only** of the typed address, resolves at most one customer connection through `domain_bindings` (`IP-9`), and returns either \"start this organisation's OIDC flow\" (the existing initiation path with single-use state per `IP-9`) or \"continue with local methods\". It never returns a list, an organisation name, a connection id, discovery configuration or claim mapping. Anything else, including a malformed address, returns the \"continue with local methods\" shape. `Contract-new`",
-			"verification": "unverified",
-			"evidence": []
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/portal-home-realm.test.ts::CP-27/CP-28: routes only a uniquely bound customer domain and performs no identity writes",
+					"result": "Passed locally: POST /api/portal/sign-in/home-realm on portal host routes uniquely bound customer domain to { next: \"sso\" } with continuation cookie.",
+					"limit": "In-process app.request with mocked OIDC discovery metadata against disposable postgres:18-alpine."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/portal-home-realm.test.ts::CP-27/IP-35: returns only the local-method shape for malformed, unbound, disabled, or ambiguous domains",
+					"result": "Passed locally: malformed, unbound, disabled, and ambiguous domains all return { next: \"local\" }.",
+					"limit": "In-process app.request with mocked OIDC discovery metadata against disposable postgres:18-alpine."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/portal-home-realm.test.ts::CP-27: rejects the route on the agent host and consumes the fixed start cookie",
+					"result": "Passed locally: agent host rejects home-realm route and fixed start route consumes the continuation cookie.",
+					"limit": "In-process app.request with mocked OIDC discovery metadata against disposable postgres:18-alpine."
+				}
+			]
 		},
 		{
 			"id": "CP-28",
@@ -14984,8 +15202,15 @@
 			"anchor": "customer-portal-onboarding",
 			"summary": "**No account enumeration.** The local part of the address is discarded: it is not looked up, stored, logged or audited, and the response never depends on whether a person or account exists for the address. The route performs no write and creates no person, membership or session. Disclosure is limited to what [ADR 0014](design-and-decisions.md#0014-limited-home-realm-disclosure) accepts (whether the domain has an SSO binding and the IdP's public redirect destination); no stronger non-enumeration claim is made and none is tested. Anonymous rate limits apply to the route. `Contract-new`",
 			"text": "**No account enumeration.** The local part of the address is discarded: it is not looked up, stored, logged or audited, and the response never depends on whether a person or account exists for the address. The route performs no write and creates no person, membership or session. Disclosure is limited to what [ADR 0014](design-and-decisions.md#0014-limited-home-realm-disclosure) accepts (whether the domain has an SSO binding and the IdP's public redirect destination); no stronger non-enumeration claim is made and none is tested. Anonymous rate limits apply to the route. `Contract-new`",
-			"verification": "unverified",
-			"evidence": []
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/portal-home-realm.test.ts::CP-27/CP-28: routes only a uniquely bound customer domain and performs no identity writes",
+					"result": "Passed locally: registered and unregistered local parts return identical { next: \"sso\" }, write zero user/person/session/verification rows, and registered-address cookies and logs omit the local part.",
+					"limit": "In-process app.request with mocked OIDC discovery metadata against disposable postgres:18-alpine."
+				}
+			]
 		},
 		{
 			"id": "CP-29",
@@ -14995,8 +15220,21 @@
 			"anchor": "customer-portal-onboarding",
 			"summary": "**Failure copy.** Every SSO failure on the portal (callback error, collision denial under `IP-9`, JIT refusal, inactive person, state expired or replayed) shows one generic localized notice with a way back to the sign-in page; it does not say which check failed, whether an account exists, or which organisation was selected. Detail goes to the audit trail. `Contract-new`",
 			"text": "**Failure copy.** Every SSO failure on the portal (callback error, collision denial under `IP-9`, JIT refusal, inactive person, state expired or replayed) shows one generic localized notice with a way back to the sign-in page; it does not say which check failed, whether an account exists, or which organisation was selected. Detail goes to the audit trail. `Contract-new`",
-			"verification": "unverified",
-			"evidence": []
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "web-unit-test",
+					"path": "apps/web/src/routes/portal/sign-in.test.tsx::CP-29: shows the same localized failure after a failed SSO return",
+					"result": "Passed locally: failed SSO return renders generic localized failure notice and returns to email input.",
+					"limit": "Component test with mocked router state rather than a live browser."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/identity/oidc-jit-login.test.ts::IP-7: audits replayed, missing and browser-mismatched callback state generically",
+					"result": "Passed locally: replayed, missing, and mismatched OIDC callback failures redirect identically to /sign-in?identity_error=sign_in_failed.",
+					"limit": "In-process app.request with mocked validateEntraIdToken."
+				}
+			]
 		},
 		{
 			"id": "IP-35",
@@ -15006,8 +15244,21 @@
 			"anchor": "identity-provisioning-oidc-login",
 			"summary": "The typed-domain route of `CP-27` is the only unauthenticated home-realm entry point. Its state binding follows `IP-9`, its disclosure follows `IP-29` and ADR 0014, and its audit rows carry the selected connection id server-side only. A typed address never grants admission, creates a person or changes scope, and the route is closed while no customer connection with a domain binding is enabled (it then returns the \"continue with local methods\" shape). `Contract-new`",
 			"text": "The typed-domain route of `CP-27` is the only unauthenticated home-realm entry point. Its state binding follows `IP-9`, its disclosure follows `IP-29` and ADR 0014, and its audit rows carry the selected connection id server-side only. A typed address never grants admission, creates a person or changes scope, and the route is closed while no customer connection with a domain binding is enabled (it then returns the \"continue with local methods\" shape). `Contract-new`",
-			"verification": "unverified",
-			"evidence": []
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/portal-home-realm.test.ts::CP-27/IP-35: returns only the local-method shape for malformed, unbound, disabled, or ambiguous domains",
+					"result": "Passed locally: closes typed-domain discovery to { next: \"local\" } when no enabled customer connection binds the domain.",
+					"limit": "In-process app.request with mocked OIDC discovery metadata against disposable postgres:18-alpine."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/portal-home-realm.test.ts::IP-35: does not accept an arbitrary connection id or domain at the fixed start route",
+					"result": "Passed locally: fixed start route rejects arbitrary connection id or domain query parameters with a generic failure and zero OIDC state rows.",
+					"limit": "In-process app.request with mocked OIDC discovery metadata against disposable postgres:18-alpine."
+				}
+			]
 		},
 		{
 			"id": "PG-1",
