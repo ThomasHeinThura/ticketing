@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { Client } from "pg";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -10,11 +11,14 @@ import {
 } from "../../apps/api/src/custom-field/repository";
 import db from "../../apps/api/src/database";
 import {
+  customFieldSectionTable,
   customFieldTable,
   customFieldTypeVisibilityTable,
   customFieldValueTable,
 } from "../../apps/api/src/database/migration-schema";
+import { createApp } from "../../apps/api/src/index";
 import { buildTenant } from "./helpers/approval-fixtures";
+import { mockAuthenticatedSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
 import { makeCustomField } from "./helpers/p4-closeout";
 import { waitForLockBlocker } from "./helpers/race-soft-delete";
@@ -236,4 +240,65 @@ describe("custom field definition validation locks", () => {
       });
     },
   );
+
+  it("CF-1: scopes a custom field to one workspace and one section, and rejects a foreign section", async () => {
+    const t = await buildTenant("cf-scope");
+    const other = await buildTenant("cf-other");
+    const [ownSection] = await db
+      .insert(customFieldSectionTable)
+      .values({
+        id: `sec-${randomUUID()}`,
+        workspaceId: t.workspaceId,
+        name: "Own section",
+        position: 0,
+      })
+      .returning();
+    const [foreignSection] = await db
+      .insert(customFieldSectionTable)
+      .values({
+        id: `sec-${randomUUID()}`,
+        workspaceId: other.workspaceId,
+        name: "Foreign section",
+        position: 0,
+      })
+      .returning();
+    if (!ownSection || !foreignSection) throw new Error("sections missing");
+
+    mockAuthenticatedSession(t.requester.user);
+    const { app } = createApp();
+    const created = await app.request("/api/custom-fields", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        workspaceId: t.workspaceId,
+        sectionId: ownSection.id,
+        key: "cf_scoped_one",
+        name: "Scoped one",
+        format: "text",
+        options: [],
+      }),
+    });
+    expect(created.status, await created.clone().text()).toBe(200);
+    const createdBody = (await created.json()) as {
+      id: string;
+      workspaceId: string;
+      sectionId: string;
+    };
+    expect(createdBody.workspaceId).toBe(t.workspaceId);
+    expect(createdBody.sectionId).toBe(ownSection.id);
+
+    const rejected = await app.request("/api/custom-fields", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        workspaceId: t.workspaceId,
+        sectionId: foreignSection.id,
+        key: "cf_foreign_sec",
+        name: "Foreign sec",
+        format: "text",
+        options: [],
+      }),
+    });
+    expect([400, 404]).toContain(rejected.status);
+  });
 });

@@ -745,7 +745,7 @@ describe("API integration: work item unassignment (#30, assignment.md)", () => {
     ).toHaveLength(0);
     expect(publishEventMock).not.toHaveBeenCalled();
   });
-  describe("#723: expected-holder precondition", () => {
+  describe("AS-19 / #723: expected-holder precondition", () => {
     async function setupHeld() {
       const { creator, workspace, project, type } = await setupProject();
       const lead = await addWorkspaceMember(workspace.id, "lead");

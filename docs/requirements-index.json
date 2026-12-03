@@ -1523,8 +1523,15 @@
 			"line": 413,
 			"summary": "Cards virtualise above 50 per column.",
 			"text": "Cards virtualise above 50 per column.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/work-item/work-item-board.test.tsx::VW-11: keeps large board columns bounded while preserving the full column item set",
+					"result": "Passed locally: an 80-item board column mounts with data-virtualized-list=\"true\", height 12000px, and renders fewer than 80 cards.",
+					"limit": "Component unit test using jsdom/Testing Library with mocked API fetchers and mocked @tanstack/react-virtual (endIndex capped at 10). Does not assert the exact 50 vs 51 threshold boundary."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/views.md",
 			"originalLine": 87,
 			"anchor": "views"
@@ -1600,8 +1607,21 @@
 			"line": 419,
 			"summary": "Full keyboard drag: focus a card, `Space` to lift, arrows to move, `Space` to",
 			"text": "Full keyboard drag: focus a card, `Space` to lift, arrows to move, `Space` to\ndrop, `Escape` to cancel, with live-region announcements.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/work-item/use-work-item-drag-drop.keyboard.test.tsx::VW-14: moves through mounted virtual neighbors with real keyboard sensors and ranks the selected neighbor once",
+					"result": "Passed locally: Space lift, arrow movement across mounted virtual neighbors, and Space drop rank the selected neighbor once.",
+					"limit": "Hook/component unit test using real DnD keyboard sensors with mocked API fetchers and a virtual container; live-region announcement text is not asserted in this test."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/work-item/work-item-board.test.tsx::VW-14: cancels a Space-started keyboard drag on Escape",
+					"result": "Passed locally: pressing Space on a board card opens the drag overlay and pressing Escape closes it.",
+					"limit": "Component unit test using jsdom/Testing Library with mocked API fetchers and mocked @tanstack/react-virtual (endIndex capped at 10). Does not assert rank/transition non-invocation or live-region announcement text."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/views.md",
 			"originalLine": 93,
 			"anchor": "views"
@@ -1659,8 +1679,15 @@
 			"line": 426,
 			"summary": "Inline editing of state, assignee and priority without leaving the row.",
 			"text": "Inline editing of state, assignee and priority without leaving the row.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/work-item/work-item-inline-fields.test.tsx::VW-17: P1R2-1: choosing a state, priority or assignee in a Kaneo list row never opens the item",
+					"result": "Passed locally: inline editing of state, priority, and assignee in a list row completes without triggering row navigation.",
+					"limit": "Component unit test using jsdom/Testing Library with mocked work-item mutation handlers."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/views.md",
 			"originalLine": 100,
 			"anchor": "views"
@@ -1672,8 +1699,15 @@
 			"line": 427,
 			"summary": "Virtualised above 100 rows.",
 			"text": "Virtualised above 100 rows.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/work-item/work-item-list.test.tsx::VW-18: bounds the rendered rows for a large result while keeping the table data available",
+					"result": "Passed locally: 500 work items render data-virtualized-table=\"true\" with fewer than 100 tr[data-virtual-row-id] rows in the DOM.",
+					"limit": "Component unit test using jsdom/Testing Library with mocked API fetchers and mocked @tanstack/react-virtual (endIndex capped at 10). Does not assert the exact 100 vs 101 row threshold boundary."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/views.md",
 			"originalLine": 101,
 			"anchor": "views"
@@ -1735,8 +1769,21 @@
 			"line": 433,
 			"summary": "Sortable by any column. Multi-column sort with modifier-click.",
 			"text": "Sortable by any column. Multi-column sort with modifier-click.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/work-item/work-item-list.test.tsx::VW-20: only gives sortable columns a sort control and aria-sort",
+					"result": "Passed locally: sortable columns expose sort buttons and aria-sort attributes.",
+					"limit": "Component unit test with mocked router and translation hooks."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/work-item/work-item-list.test.tsx::VW-20: appends and toggles secondary sorts with a modifier click",
+					"result": "Passed locally: shift/meta modifier-click appends and toggles secondary sort entries via onSortsChange.",
+					"limit": "Component unit test verifying onSortsChange payload rather than server-side multi-column SQL ordering."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/views.md",
 			"originalLine": 107,
 			"anchor": "views"
@@ -1800,8 +1847,33 @@
 			"line": 436,
 			"summary": "Export the current view to CSV, respecting filters and column choice,",
 			"text": "Export the current view to CSV, respecting filters and column choice,\nthrough `POST /api/work-items/export` with `work_item:export` — a server-side route with a\npolicy, because a bulk-egress path with no declared capability is the class of hole the\nroute-coverage test exists to prevent. Exports are audited (`work_item.exported`).\n`work_item:export` is the capability [rbac.md](../01-architecture/rbac.md) defines for\nexporting \"a view or list\"; `report:export` guards report exports and does not apply.\nPer owner decision D1 (2026-10-19; [decision log](../07-planning/decision-log.md)), the\nresponse streams CSV (`text/csv; charset=utf-8`) in paginated cursor batches without\nbuffering the full dataset in memory, with a hard cap of **10,000 rows** per export (if\nthe filtered match count exceeds 10,000, the route returns `422` with code\n`export_limit_exceeded` and the total count so the user narrows their filter), a **30-second**\nquery timeout, and a rate limit of **5 exports per minute per user**.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/work-item-export.test.ts::VW-23: requires work_item:export and records no audit row on denial",
+					"result": "Passed locally: POST /api/work-items/export denies callers without work_item:export and writes no audit row.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/work-item-export.test.ts::VW-23: exports only requested columns and audits the completed export",
+					"result": "Passed locally: POST /api/work-items/export returns empty CSV headers for requested columns and records work_item.exported.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Exports an empty dataset, so row streaming and bounded memory buffering are not exercised here."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/work-item-export.test.ts::VW-23: rejects exports exceeding 10,000 rows with 422 export_limit_exceeded and records no audit row",
+					"result": "Passed locally: exports exceeding 10,000 matching rows return 422 export_limit_exceeded with no audit row.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Mocks searchWorkItems to report total: 10001; the 30-second query timeout is not forced to expire here."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/work-item-export.test.ts::VW-23: enforces the 5 exports/min per-user rate limit with HTTP 429",
+					"result": "Passed locally: exceeding 5 exports per minute per user returns HTTP 429.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/views.md",
 			"originalLine": 110,
 			"anchor": "views"
@@ -1813,8 +1885,15 @@
 			"line": 448,
 			"summary": "Virtualised rows and columns.",
 			"text": "Virtualised rows and columns.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/work-item/work-item-list.test.tsx::VW-24: virtualises both rows and columns when both counts exceed the window",
+					"result": "Passed locally: 150 rows and 22 columns render data-virtualized-table=\"true\" with fewer than 150 tr[data-virtual-row-id] rows and fewer than 22 th[data-virtual-column-index] headers.",
+					"limit": "Component unit test using jsdom/Testing Library with mocked API fetchers and mocked @tanstack/react-virtual (endIndex capped at 10)."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/views.md",
 			"originalLine": 122,
 			"anchor": "views"
@@ -1956,8 +2035,15 @@
 			"line": 462,
 			"summary": "A form-based date editor is the accessible alternative to dragging.",
 			"text": "A form-based date editor is the accessible alternative to dragging.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/work-item/work-item-inline-fields.test.tsx::VW-30: uses the existing Calendar date flow and clears due date with a nullable CAS patch",
+					"result": "Passed locally: selecting a date in the Calendar popover patches dueDate with the current version, and clearing sends dueDate: null.",
+					"limit": "Component unit test using mocked Calendar and mutation handlers; does not run against live calendar/timeline drag surfaces."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/views.md",
 			"originalLine": 136,
 			"anchor": "views"
@@ -1969,8 +2055,21 @@
 			"line": 470,
 			"summary": "Filters available, by phase. The P1 whitelist, operators and value types are the",
 			"text": "Filters available, by phase. The P1 whitelist, operators and value types are the\ntable in [API design](../01-architecture/api-design.md#work-item-search-v1-post-api-work-itemssearch):\nstate group, type, assignee, priority, due date, created date, watcher and project. The\nrest are part of this rule but unavailable until their owning stage — a recognised\nfield that is not yet backed returns `422` naming it, never an empty or unfiltered result:\n- **No backing store yet:** label (needs the `work_item_label` join), requester, any\n  custom field (`cf.<key>`, P4).\n- **P2:** SLA state — see [SLA filtering](#sla-filtering).\n- **P5:** cycle, module, epic ([agile.md](agile.md)).\n- **`organisation`** is not a `work_item` column. It resolves through the project join,\n  `work_item.project_id → project.organisation_id` (API design, \"Fields are whitelisted per\n  entity\"); an internal project has a null organisation and matches no organisation value.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/work-item-structured-search.test.ts::VW-31: rejects unknown and unavailable fields and report clauses rather than ignoring them",
+					"result": "Passed locally: POST /api/work-items/search rejects unknown/unavailable fields and report clauses with 400/422 instead of returning unfiltered results.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				},
+				{
+					"kind": "api-unit-test",
+					"path": "tests/api/work-item-search-query.test.ts::VW-31: rejects arbitrary entities, unknown fields, and unavailable backing fields",
+					"result": "Passed locally: search query parser rejects arbitrary entities, unknown fields, and unavailable backing fields.",
+					"limit": "Pure parser unit test without database or HTTP execution."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/views.md",
 			"originalLine": 143,
 			"anchor": "views"
@@ -2002,8 +2101,21 @@
 			"line": 484,
 			"summary": "Filters combine with AND by default; an advanced editor exposes OR and nesting.",
 			"text": "Filters combine with AND by default; an advanced editor exposes OR and nesting.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/work-item/work-item-filter-editor.test.tsx::VW-33 / SV-11: adds a nested OR group and submits the matching AST",
+					"result": "Passed locally: filter editor adds a nested OR group and submits the matching filter AST.",
+					"limit": "Component unit test with mocked handlers."
+				},
+				{
+					"kind": "api-unit-test",
+					"path": "tests/api/work-item-search-query.test.ts::VW-33: round-trips nested in/OR terms through the canonical AST",
+					"result": "Passed locally: search query parser round-trips nested in/OR filter terms through the canonical AST.",
+					"limit": "Pure parser unit test."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/views.md",
 			"originalLine": 157,
 			"anchor": "views"
@@ -2595,8 +2707,15 @@
 			"line": 977,
 			"summary": "A customer may never assign. The control does not exist in the portal and the API",
 			"text": "A customer may never assign. The control does not exist in the portal and the API\nrefuses it.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/work-item-assign.test.ts::AS-4: refuses assignment requests from a customer principal and leaves assignee unset",
+					"result": "Passed locally: POST /api/work-items/{key}/assign refuses a customer principal with 403 or 404 and leaves assigneeId null.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Portal UI absence of an assign control is not asserted in this API test."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/assignment.md",
 			"originalLine": 35,
 			"anchor": "assignment"
@@ -2628,8 +2747,15 @@
 			"line": 988,
 			"summary": "Assignment stores a person id. Comparisons are by id.",
 			"text": "Assignment stores a person id. Comparisons are by id.\n\nv1 compared display names, so two people called \"J. Smith\" could collide. This is called\nout because it is an easy and invisible mistake.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "unit-test",
+					"path": "packages/domain/src/assignment/assignment.test.ts::resolveAssigneeDisplayStatus > AS-6: compares assignees by personId even when two people share a display name",
+					"result": "Passed locally: planAssignment treats distinct personIds as a reassignment and identical personIds as a no-op.",
+					"limit": "Pure domain unit test; persisted assigneeId column storage is exercised in work-item-assign.test.ts."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/assignment.md",
 			"originalLine": 46,
 			"anchor": "assignment"
@@ -2641,8 +2767,21 @@
 			"line": 993,
 			"summary": "The assignee is rendered from the directory at read time, so a rename propagates.",
 			"text": "The assignee is rendered from the directory at read time, so a rename propagates.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/work-item-assign.test.ts::AS-7: renders the assignee display name from the directory at read time after a rename",
+					"result": "Passed locally: updating user/person display names is reflected immediately on GET /api/work-items/{key}.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				},
+				{
+					"kind": "unit-test",
+					"path": "packages/domain/src/assignment/assignment.test.ts::resolveAssigneeDisplayStatus > AS-7: active and on the project",
+					"result": "Passed locally: resolveAssigneeDisplayStatus computes display status dynamically from current directory/roster facts.",
+					"limit": "Pure domain unit test."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/assignment.md",
 			"originalLine": 51,
 			"anchor": "assignment"
@@ -2766,8 +2905,21 @@
 			"line": 1014,
 			"summary": "A workflow transition may set or clear the assignee via the `set_assignee` /",
 			"text": "A workflow transition may set or clear the assignee via the `set_assignee` /\n`clear_assignee` **effects** defined in [workflows.md](workflows.md) `WF-19` — for\nexample, moving to \"Waiting on customer\" may unassign. This spec defines no effects of\nits own.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/work-item-transition.test.ts::AS-13: set_assignee applies for an eligible target and publishes work_item.assigned",
+					"result": "Passed locally: workflow transition set_assignee effect assigns an eligible rostered person and emits work_item.assigned.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Mocks publishEvent; clear_assignee execution is not demonstrated in this test."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/work-item-transition.test.ts::AS-13: B2 (Opus security review of PR #457): set_assignee refuses an off-roster/inactive target and leaves the whole transition unapplied",
+					"result": "Passed locally: set_assignee targeting an off-roster person returns 422 and leaves state and assignee unchanged.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Exercises an active off-roster target; inactive-person refusal is not exercised in this test."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/assignment.md",
 			"originalLine": 72,
 			"anchor": "assignment"
@@ -2779,8 +2931,15 @@
 			"line": 1018,
 			"summary": "Automations may assign, subject to the same roster constraint.",
 			"text": "Automations may assign, subject to the same roster constraint.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/p4-closeout-automation-actions.test.ts::AS-14: refuses automation assign when the target person is not on the project roster",
+					"result": "Passed locally: automation assign targeting an off-roster person fails the run and leaves work_item.assigneeId null.",
+					"limit": "Drives enqueueAutomationRuns and processNextAutomationEvent directly against disposable postgres:18-alpine rather than HTTP app.request."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/assignment.md",
 			"originalLine": 76,
 			"anchor": "assignment"
@@ -2792,8 +2951,15 @@
 			"line": 1019,
 			"summary": "Round-robin and load-balanced assignment are **out of scope for v2**. They",
 			"text": "Round-robin and load-balanced assignment are **out of scope for v2**. They\nreward gaming and produce worse outcomes than a person looking at a queue.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "unit-test",
+					"path": "packages/domain/src/assignment/assignment.test.ts::resolveAssigneeDisplayStatus > AS-15: domain assignment module exports no round-robin or load-balanced strategy",
+					"result": "Passed locally: export-name check on packages/domain/src/assignment/assignment.ts finds no export matching roundrobin, round_robin, loadbalanc, or load_balanc.",
+					"limit": "Export-name substring check on assignment.ts only; differently named strategies or modules outside assignment.ts are not inspected."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/assignment.md",
 			"originalLine": 77,
 			"anchor": "assignment"
@@ -2883,8 +3049,39 @@
 			"line": 1033,
 			"summary": "Assignment and unassignment are conditional on the holder the caller saw",
 			"text": "Assignment and unassignment are conditional on the holder the caller saw\n(optimistic concurrency, #723). Assign already requires it: an unconditional `POST`\nsucceeds only while the item is unassigned, and replacing a holder names that holder in\n`expectedCurrentAssigneeId`. Unassign accepts `expectedAssigneeId`; a mismatch is 409 and\nwrites nothing. The precondition is optional on unassign so existing API-key and MCP\ncallers keep working, but the web detail page always sends it, and on a 409 shows \"the\nassignee changed\", refreshes, and never retries silently. **Bulk assign needs no\nseparate precondition:** it sends no expected holder, so it only ever assigns items that\nare unassigned and reports the rest as per-item failures; it cannot overwrite a holder.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/work-item-assign.test.ts::AS-19 / AS-3: an unconditional assign onto an already-assigned item is a 409 carrying the current assignee",
+					"result": "Passed locally: unconditional assign onto an assigned item returns 409 with currentAssigneeId and leaves assignee unchanged.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Web detail-page 409 toast/refresh and bulk-assign are not exercised in this API test."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/work-item-assign.test.ts::AS-19 / AS-3: a targeted reassign succeeds only while the expected holder still holds it",
+					"result": "Passed locally: expectedCurrentAssigneeId succeeds when matching and returns 409 on stale holder.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/work-item-unassign.test.ts::AS-19 / #723: expected-holder precondition > a matching expected holder clears the assignment (session)",
+					"result": "Passed locally: unassign clears the assignee when expectedAssigneeId matches the current holder.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/work-item-unassign.test.ts::AS-19 / #723: expected-holder precondition > a mismatched expected holder is 409 naming the current holder, and nothing is written",
+					"result": "Passed locally: unassign returns 409 with the current holder and writes nothing when expectedAssigneeId mismatches.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/work-item-unassign.test.ts::AS-19 / #723: expected-holder precondition > an absent precondition keeps the legacy behaviour (clears whoever holds it)",
+					"result": "Passed locally: unassign without expectedAssigneeId clears the current holder.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/assignment.md",
 			"originalLine": 91,
 			"anchor": "assignment"
@@ -4130,8 +4327,27 @@
 			"line": 1835,
 			"summary": "`⌘K` opens the command palette. It searches work items, projects, people, saved",
 			"text": "`⌘K` opens the command palette. It searches work items, projects, people, saved\nviews, knowledge base articles — and also offers navigation destinations and actions.\nAgent-side only: the portal has no command palette, and `GET /api/search` is not exposed\nthrough `/api/portal/*` ([rbac.md](../01-architecture/rbac.md)).",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/command-palette/index.test.tsx::SV-1: searches from Cmd+K while keeping the navigation and action commands available",
+					"result": "Passed locally: pressing Ctrl+K opens the command palette, queries search, and keeps navigation and action commands available.",
+					"limit": "Component unit test with mocked search queries and router using Ctrl+K rather than Cmd+K; portal UI absence of Cmd+K is not tested here."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/global-search-canonical.test.ts::SV-1: returns the caller's own saved views and workspace members by name",
+					"result": "Passed locally: GET /api/search returns the caller's own saved views and workspace members by name.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Asserts saved views and workspace members only (not work items); /api/portal/* exclusion is not tested here."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/global-search-canonical.test.ts::SV-1: a customer principal gets no staff work items from global search",
+					"result": "Passed locally: a customer principal receives no staff work items from GET /api/search.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Calls /api/search directly rather than /api/portal/*."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/search-and-saved-views.md",
 			"originalLine": 23,
 			"anchor": "search-and-saved-views"
@@ -4163,8 +4379,21 @@
 			"line": 1841,
 			"summary": "Search is scoped to the actor's reach. Out-of-reach records simply do not appear.",
 			"text": "Search is scoped to the actor's reach. Out-of-reach records simply do not appear.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/global-search-canonical.test.ts::SV-3: never returns work items from a project the caller cannot reach",
+					"result": "Passed locally: GET /api/search omits work items from projects outside the caller's reach.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/global-search-scope.test.ts::SV-3: never returns another tenant's rows, with or without a workspaceId filter",
+					"result": "Passed locally: GET /api/search never returns rows from another workspace.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/search-and-saved-views.md",
 			"originalLine": 29,
 			"anchor": "search-and-saved-views"
@@ -4176,8 +4405,15 @@
 			"line": 1842,
 			"summary": "Typing a work item key jumps straight to it.",
 			"text": "Typing a work item key jumps straight to it.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/global-search-canonical.test.ts::SV-4 / SV-7: finds work items by key first, weights title above description, and drops deleted items",
+					"result": "Passed locally: GET /api/search ranks exact work-item key matches first.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. UI direct-jump navigation on Enter is not exercised in this API test."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/search-and-saved-views.md",
 			"originalLine": 30,
 			"anchor": "search-and-saved-views"
@@ -4189,8 +4425,15 @@
 			"line": 1843,
 			"summary": "Results appear within 100 ms for typical queries. This is a hard requirement — a",
 			"text": "Results appear within 100 ms for typical queries. This is a hard requirement — a\nslow palette stops being used, and then the navigation depth becomes a real problem.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "persisted-api-tests",
+					"path": "scripts/perf/search-sv5-bench.ts",
+					"result": "Measured repository-path timings (10,000 items, 40,000 comments, 20 iterations after 20 warmup): pangolinmarker p95=13.3ms, router logs p95=32.7ms, restarted p95=28.2ms, firmware p95=8.8ms, vpn p95=11.0ms, switchover p95=26.2ms, zq (0 rows fuzzy fallback) p95=27.8ms.",
+					"limit": "Directly times searchCanonicalWorkItems and searchCanonicalWorkItemsFuzzy with supplied reach against a local disposable postgres:18-alpine container; excludes authentication, reach resolution, other search categories, HTTP transport, and browser rendering, and contains no automated 100ms pass/fail assertion."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/search-and-saved-views.md",
 			"originalLine": 31,
 			"anchor": "search-and-saved-views"
@@ -4222,8 +4465,21 @@
 			"line": 1853,
 			"summary": "Title matches weight above description matches.",
 			"text": "Title matches weight above description matches.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/global-search-canonical.test.ts::SV-4 / SV-7: finds work items by key first, weights title above description, and drops deleted items",
+					"result": "Passed locally: canonical GET /api/search ranks title matches above description matches.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/global-search-scope.test.ts::SV-7: ranks a title match above a description match, and filters by type",
+					"result": "Passed locally: scoped global search ranks title matches above description matches.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/search-and-saved-views.md",
 			"originalLine": 40,
 			"anchor": "search-and-saved-views"
@@ -4235,8 +4491,15 @@
 			"line": 1854,
 			"summary": "Prefix matching so results update as you type.",
 			"text": "Prefix matching so results update as you type.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/global-search-canonical.test.ts::SV-8: matches a two-character CJK title prefix",
+					"result": "Passed locally: GET /api/search matches a two-character CJK title prefix.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Exercises a two-character CJK prefix; Latin prefix ranking is covered in the sibling branched-search equivalence test."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/search-and-saved-views.md",
 			"originalLine": 41,
 			"anchor": "search-and-saved-views"
@@ -4248,8 +4511,15 @@
 			"line": 1855,
 			"summary": "Trigram similarity as a fallback for typos.",
 			"text": "Trigram similarity as a fallback for typos.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/global-search-canonical.test.ts::SV-9: falls back to trigram similarity for a typo",
+					"result": "Passed locally: GET /api/search returns the matching work item via pg_trgm similarity fallback on a typo.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/search-and-saved-views.md",
 			"originalLine": 42,
 			"anchor": "search-and-saved-views"
@@ -4400,8 +4670,27 @@
 			"line": 1910,
 			"summary": "A team view is visible to team members. Team-lead editing is held for a later",
 			"text": "A team view is visible to team members. Team-lead editing is held for a later\nrelease; this release preserves the current owner and workspace-manager editing rules.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/view.test.ts::SV-17: hides team views from workspace managers but permits their approved deletion",
+					"result": "Passed locally: team views are hidden from non-member workspace managers while preserving approved deletion.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/view.test.ts::SV-17: refuses an edit from a non-owner without workspace:manage_settings",
+					"result": "Passed locally: a non-owner workspace member without workspace:manage_settings cannot edit another member's view.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Exercises an ordinary workspace member rather than a team lead."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/view.test.ts::SV-17: lets workspace administrators edit and request deletion of another member's view",
+					"result": "Passed locally: workspace administrators with workspace:manage_settings can edit another member's view.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/search-and-saved-views.md",
 			"originalLine": 95,
 			"anchor": "search-and-saved-views"
@@ -4519,8 +4808,15 @@
 			"line": 1933,
 			"summary": "Counts are cached for 30 seconds, in Valkey when configured. When Valkey is",
 			"text": "Counts are cached for 30 seconds, in Valkey when configured. When Valkey is\nabsent, the count is computed per request instead of cached — correct, just not fast\n([api-design.md](../01-architecture/api-design.md)'s rate-limit note makes the same call).",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-unit-test",
+					"path": "tests/api/saved-view-count-cache.test.ts::SV-23: expires within the documented Valkey window",
+					"result": "Passed locally: saved-view count cache TTL equals the documented 30-second window.",
+					"limit": "Unit test of cache key/TTL constants; live Valkey cache hit/miss and Valkey-absent per-request fallback are not exercised against a Valkey server."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/search-and-saved-views.md",
 			"originalLine": 117,
 			"anchor": "search-and-saved-views"
@@ -9236,8 +9532,15 @@
 			"line": 466,
 			"summary": "A field belongs to a workspace and to one section.",
 			"text": "A field belongs to a workspace and to one section.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/custom-field-definition-race.test.ts::CF-1: scopes a custom field to one workspace and one section, and rejects a foreign section",
+					"result": "Passed locally: POST /api/custom-fields persists workspaceId and sectionId on the created field and rejects a foreign-workspace sectionId with 400 or 404.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/custom-fields.md",
 			"originalLine": 64,
 			"anchor": "custom-fields"

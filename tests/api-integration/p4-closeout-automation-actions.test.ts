@@ -482,4 +482,33 @@ describe("sla_state condition", () => {
       error: "webhook_owner_out_of_reach",
     });
   });
+
+  it("AS-14: refuses automation assign when the target person is not on the project roster", async () => {
+    const w = await world(["work_item:read", "work_item:assign"]);
+    const outsider = await createWorkspaceMember();
+    const [outsiderPerson] = await db
+      .select()
+      .from(schema.personTable)
+      .where(eq(schema.personTable.userId, outsider.user.id))
+      .limit(1);
+    if (!outsiderPerson) throw new Error("outsider person missing");
+
+    await w.rule({
+      name: "assign off-roster target",
+      actions: [{ type: "assign", assigneeId: outsiderPerson.id }],
+    });
+
+    await w.runOnce(await w.emit());
+    const run = await w.lastRun();
+    expect(run.state).toBe("failed");
+    expect((run.results as Result[])[0]).toMatchObject({
+      type: "assign",
+      ok: false,
+    });
+    const [item] = await db
+      .select({ assigneeId: schema.workItemTable.assigneeId })
+      .from(schema.workItemTable)
+      .where(eq(schema.workItemTable.id, w.item.id));
+    expect(item?.assigneeId).toBeNull();
+  });
 });

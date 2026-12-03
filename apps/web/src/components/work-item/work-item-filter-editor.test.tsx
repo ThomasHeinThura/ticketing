@@ -84,7 +84,7 @@ describe("work-item filter editor", () => {
     ).toEqual(parseWorkItemFilterText("assignee:@me AND due:>=7d"));
   });
 
-  it("SV-11: adds a nested OR group and submits the matching AST", async () => {
+  it("VW-33 / SV-11: adds a nested OR group and submits the matching AST", async () => {
     const onApply = vi.fn();
     render(
       <WorkItemFilterEditor

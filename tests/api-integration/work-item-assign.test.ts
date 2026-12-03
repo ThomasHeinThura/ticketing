@@ -23,6 +23,7 @@ import {
 } from "../../apps/api/src/work-item/controllers/assign-work-item";
 import { unassignWorkItem } from "../../apps/api/src/work-item/controllers/unassign-work-item";
 import { mockAnonymousSession, mockAuthenticatedSession } from "./helpers/auth";
+import { createCustomerPrincipal } from "./helpers/customer-principal";
 import { resetTestDatabase } from "./helpers/database";
 import {
   createProjectFixture,
@@ -520,7 +521,7 @@ describe("API integration: work item assignment (#30, assignment.md)", () => {
     expect(await response.text()).toContain("deactivated");
   });
 
-  it("AS-3: an unconditional assign onto an already-assigned item is a 409 carrying the current assignee", async () => {
+  it("AS-19 / AS-3: an unconditional assign onto an already-assigned item is a 409 carrying the current assignee", async () => {
     const { creator, project, type } = await setupProject();
     const first = await addPersonOnRoster({
       projectId: project.id,
@@ -556,7 +557,7 @@ describe("API integration: work item assignment (#30, assignment.md)", () => {
     expect(row?.assigneeId).toBe(first.id);
   });
 
-  it("AS-3: a targeted reassign succeeds only while the expected holder still holds it", async () => {
+  it("AS-19 / AS-3: a targeted reassign succeeds only while the expected holder still holds it", async () => {
     const { creator, project, type } = await setupProject();
     const first = await addPersonOnRoster({
       projectId: project.id,
@@ -1150,5 +1151,57 @@ describe("API integration: work item assignment (#30, assignment.md)", () => {
     });
     await scanWorkItemReminders();
     expect(await reminders()).toHaveLength(1);
+  });
+
+  it("AS-4: refuses assignment requests from a customer principal and leaves assignee unset", async () => {
+    const { creator, project, type } = await setupProject();
+    const rostered = await addPersonOnRoster({ projectId: project.id });
+    mockAuthenticatedSession(creator);
+    const { app } = createApp();
+    const { key } = await createWorkItem(app, project.id, type.id);
+
+    const customer = await createCustomerPrincipal();
+    mockAuthenticatedSession(customer.user);
+    const response = await assignRequest(app, key, { assigneeId: rostered.id });
+    expect([403, 404]).toContain(response.status);
+
+    const [row] = await db
+      .select({ assigneeId: schema.workItemTable.assigneeId })
+      .from(schema.workItemTable)
+      .where(eq(schema.workItemTable.key, key));
+    expect(row?.assigneeId).toBeNull();
+  });
+
+  it("AS-7: renders the assignee display name from the directory at read time after a rename", async () => {
+    const { creator, project, type } = await setupProject();
+    const rostered = await addPersonOnRoster({
+      userId: creator.id,
+      projectId: project.id,
+    });
+    mockAuthenticatedSession(creator);
+    const { app } = createApp();
+    const { key } = await createWorkItem(app, project.id, type.id);
+
+    expect(
+      (await assignRequest(app, key, { assigneeId: rostered.id })).status,
+    ).toBe(200);
+
+    await db
+      .update(schema.userTable)
+      .set({ name: "Renamed Roster Member" })
+      .where(eq(schema.userTable.id, creator.id));
+    await db
+      .update(schema.personTable)
+      .set({ displayName: "Renamed Roster Member" })
+      .where(eq(schema.personTable.id, rostered.id));
+
+    const detail = await app.request(`/api/work-items/${key}`);
+    expect(detail.status).toBe(200);
+    const body = (await detail.json()) as {
+      assigneeId?: string | null;
+      assigneeName?: string | null;
+    };
+    expect(body.assigneeId).toBe(rostered.id);
+    expect(body.assigneeName).toBe("Renamed Roster Member");
   });
 });

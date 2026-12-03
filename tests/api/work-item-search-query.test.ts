@@ -22,7 +22,7 @@ describe("bounded work-item search query", () => {
       ).toThrow(/requester supports eq @me only/);
     }
   });
-  it("round-trips nested in/OR terms through the canonical AST", () => {
+  it("VW-33: round-trips nested in/OR terms through the canonical AST", () => {
     const text =
       'state:in(started,completed) OR (assignee:@me AND project:"SUP:Service")';
     const ast = parseFilterText(text);
@@ -38,7 +38,7 @@ describe("bounded work-item search query", () => {
     ).toEqual([{ field: "position", order: "desc" }]);
   });
 
-  it("rejects arbitrary entities, unknown fields, and unavailable backing fields", () => {
+  it("VW-31: rejects arbitrary entities, unknown fields, and unavailable backing fields", () => {
     expect(() =>
       validateWorkItemSearchQuery({ entity: "submission" }),
     ).toThrowError(/P1 search supports/);

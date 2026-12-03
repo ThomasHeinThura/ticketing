@@ -20,7 +20,7 @@ const base = {
 };
 
 describe("saved-view count cache partition", () => {
-  it("expires within the documented Valkey window", () => {
+  it("SV-23: expires within the documented Valkey window", () => {
     expect(SAVED_VIEW_COUNT_TTL_SECONDS).toBe(30);
   });
 

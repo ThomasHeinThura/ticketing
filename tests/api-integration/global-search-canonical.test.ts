@@ -259,7 +259,7 @@ describe("API integration: canonical global search", () => {
     await resetTestDatabase();
   });
 
-  it("finds work items by key first, weights title above description, and drops deleted items", async () => {
+  it("SV-4 / SV-7: finds work items by key first, weights title above description, and drops deleted items", async () => {
     const { project, create, search } = await seedWorld();
     const target = await create("Quokka onboarding checklist");
     const other = await create("Unrelated");
@@ -491,7 +491,7 @@ describe("API integration: canonical global search", () => {
     ).toEqual([]);
   });
 
-  it("falls back to trigram similarity for a typo", async () => {
+  it("SV-9: falls back to trigram similarity for a typo", async () => {
     const { create, search } = await seedWorld();
     const item = await create("Quarterly planning review");
     const similar = await create("Quarterly plan review");
@@ -509,7 +509,7 @@ describe("API integration: canonical global search", () => {
     expect(fuzzy.map((r) => r.id)).toContain(similar.id);
   });
 
-  it("matches a two-character CJK title prefix", async () => {
+  it("SV-8: matches a two-character CJK title prefix", async () => {
     const { create, search } = await seedWorld();
     const item = await create("性能測試項目");
     const results = await search("性能");
@@ -687,7 +687,7 @@ describe("API integration: canonical global search", () => {
     expect(body.results.map((result) => result.id)).not.toContain(item.id);
   });
 
-  it("never returns work items from a project the caller cannot reach", async () => {
+  it("SV-3: never returns work items from a project the caller cannot reach", async () => {
     const { member, type, template, app, create, search } = await seedWorld();
     const visible = await create("Walrus visible");
     // The hidden project holds a real, matching item created by someone who DOES reach it.
@@ -788,7 +788,7 @@ describe("API integration: canonical global search", () => {
     expect(await scopedToForeign.text()).not.toContain(foreignItem.id);
   });
 
-  it("a customer principal gets no staff work items from global search", async () => {
+  it("SV-1: a customer principal gets no staff work items from global search", async () => {
     const { member, create } = await seedWorld();
     const item = await create("Okapi internal");
     const customer = await createCustomerPrincipal();
@@ -808,7 +808,7 @@ describe("API integration: canonical global search", () => {
     expect(body).not.toContain(item.id);
   });
 
-  it("returns the caller's own saved views and workspace members by name", async () => {
+  it("SV-1: returns the caller's own saved views and workspace members by name", async () => {
     const { member, search } = await seedWorld();
     const [person] = await db
       .select()
