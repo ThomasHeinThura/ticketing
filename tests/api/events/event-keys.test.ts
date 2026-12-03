@@ -42,7 +42,7 @@ function catalogueKeys(): string[] {
 }
 
 describe("EVENT_KEYS", () => {
-  it("matches events.md's Catalogue exactly, in both directions", () => {
+  it("EV-4: matches events.md's Catalogue exactly, in both directions", () => {
     const documented = catalogueKeys();
     expect(documented.length).toBeGreaterThan(30);
 

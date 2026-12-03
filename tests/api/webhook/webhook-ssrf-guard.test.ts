@@ -236,11 +236,28 @@ describe("sendWebhookRequest outcomes", () => {
 
 describe("sendWebhookRequest against a local endpoint (development relaxation)", () => {
   let server: http.Server;
+  let redirectTargetServer: http.Server;
   let base = "";
+  let redirectTargetBase = "";
   const seen: { headers: http.IncomingHttpHeaders; body: string }[] = [];
+  let redirectTargetHits = 0;
   let listening = false;
+  let redirectTargetListening = false;
 
   beforeAll(async () => {
+    redirectTargetServer = http.createServer((_request, response) => {
+      redirectTargetHits += 1;
+      response.statusCode = 204;
+      response.end();
+    });
+    redirectTargetListening = await new Promise<boolean>((resolve) => {
+      redirectTargetServer.once("error", () => resolve(false));
+      redirectTargetServer.listen(0, "127.0.0.1", () => resolve(true));
+    });
+    if (redirectTargetListening) {
+      redirectTargetBase = `http://127.0.0.1:${(redirectTargetServer.address() as AddressInfo).port}`;
+    }
+
     server = http.createServer((request, response) => {
       const chunks: Buffer[] = [];
       request.on("data", (chunk: Buffer) => chunks.push(chunk));
@@ -254,7 +271,7 @@ describe("sendWebhookRequest against a local endpoint (development relaxation)",
           response.end();
         } else if (request.url === "/redirect") {
           response.statusCode = 302;
-          response.setHeader("Location", "http://169.254.169.254/latest");
+          response.setHeader("Location", `${redirectTargetBase}/target`);
           response.end();
         } else if (request.url === "/slow") {
           // never answers within the test deadline
@@ -275,9 +292,16 @@ describe("sendWebhookRequest against a local endpoint (development relaxation)",
   });
 
   afterAll(async () => {
-    if (!listening) return;
-    server.closeAllConnections();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    if (listening) {
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+    if (redirectTargetListening) {
+      redirectTargetServer.closeAllConnections();
+      await new Promise<void>((resolve) =>
+        redirectTargetServer.close(() => resolve()),
+      );
+    }
   });
 
   it("delivers the raw body and headers, and treats 2xx as success", async (context) => {
@@ -295,9 +319,10 @@ describe("sendWebhookRequest against a local endpoint (development relaxation)",
     expect(last?.headers["x-taskdesk-event"]).toBe("work_item.created");
   });
 
-  it("does not follow a redirect and records it as a failure", async (context) => {
-    if (!listening) context.skip();
+  it("WH-11: does not follow a redirect to a different endpoint and records it as a failure", async (context) => {
+    if (!listening || !redirectTargetListening) context.skip();
     const before = seen.length;
+    const beforeTargetHits = redirectTargetHits;
     const result = await sendWebhookRequest({
       url: `${base}/redirect`,
       headers: {},
@@ -310,6 +335,7 @@ describe("sendWebhookRequest against a local endpoint (development relaxation)",
       error: "redirect_not_followed",
     });
     expect(seen.length).toBe(before + 1);
+    expect(redirectTargetHits).toBe(beforeTargetHits);
   });
 
   it("only treats 2xx as success", async (context) => {

@@ -20,7 +20,7 @@ import {
 beforeEach(resetTestDatabase);
 
 describe("customer immediate comment email", () => {
-  it("sends only the current public projection with a customer preference handoff", async () => {
+  it("NO-18: sends only the current public projection with a customer preference handoff", async () => {
     const actor = await createWorkspaceMember({ role: "admin" });
     const actorPerson = requireRow(
       await db

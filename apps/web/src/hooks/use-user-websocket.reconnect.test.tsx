@@ -7,6 +7,10 @@ import { act, cleanup, render, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const getNotificationsMock = vi.fn();
+vi.mock("@/fetchers/notification/get-notifications", () => ({
+  default: (...args: unknown[]) => getNotificationsMock(...args),
+}));
 vi.mock("@taskdesk/libs", () => ({ windowId: "test-window-id" }));
 vi.mock("@/lib/auth-client", () => ({
   authClient: {
@@ -14,6 +18,7 @@ vi.mock("@/lib/auth-client", () => ({
   },
 }));
 
+import useGetNotifications from "./queries/notification/use-get-notifications";
 import { useUserWebSocket } from "./use-user-websocket";
 
 class MockWebSocket {
@@ -87,42 +92,54 @@ describe("useUserWebSocket inbox refresh", () => {
     act(() => vi.advanceTimersByTime(60_000));
     expect(MockWebSocket.instances).toHaveLength(8);
   });
-  it("reads the inbox once per load, refreshing it only on a reconnect or a new notification", async () => {
+  it("NO-16: reads the inbox once per load, refreshing it only on a reconnect or a new notification", async () => {
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
-    const inbox = vi.fn(async () => ({ items: [] }));
+    getNotificationsMock.mockReset().mockResolvedValue({
+      data: [],
+      nextCursor: null,
+      unreadCount: 0,
+    });
     function Inbox() {
-      useQuery({
-        queryKey: ["notifications", "inbox", "all"],
-        queryFn: inbox,
-      });
+      useGetNotifications("all");
       useUserWebSocket();
       return null;
     }
+    vi.useFakeTimers();
     render(<Inbox />, { wrapper: wrapperFor(client) });
-    await waitFor(() => expect(inbox).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(getNotificationsMock).toHaveBeenCalledTimes(1);
     const first = MockWebSocket.instances[0];
     if (!first) throw new Error("Expected the user socket");
 
     act(() => first.open());
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(inbox).toHaveBeenCalledTimes(1);
+    // Advancing 90s while connected fires heartbeats without polling the inbox.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(90_000);
+    });
+    expect(getNotificationsMock).toHaveBeenCalledTimes(1);
 
     act(() => first.frame({ type: "NOTIFICATION_CREATED" }));
-    await waitFor(() => expect(inbox).toHaveBeenCalledTimes(2));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(getNotificationsMock).toHaveBeenCalledTimes(2);
 
-    vi.useFakeTimers();
     act(() => first.close());
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1_000);
     });
-    vi.useRealTimers();
     const second = MockWebSocket.instances[1];
     if (!second) throw new Error("Expected the reconnected user socket");
     act(() => second.open());
     // Notifications missed while disconnected are recovered once.
-    await waitFor(() => expect(inbox).toHaveBeenCalledTimes(3));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(getNotificationsMock).toHaveBeenCalledTimes(3);
   });
 
   it("refreshes an inbox served from an old cache once on first connect", async () => {

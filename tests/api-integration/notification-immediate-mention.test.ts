@@ -441,7 +441,7 @@ describe("native persisted comment mention to immediate SMTP delivery", () => {
       await smtp.close();
     }
   });
-  it("keeps independent children independent when one recipient fails", async () => {
+  it("NO-10: keeps independent children independent and originating comment committed when provider delivery fails", async () => {
     const f = await fixture();
     await mention(f);
     // A second genuine mention creates a second parent and delivery, rather than cloning a row.
@@ -462,6 +462,66 @@ describe("native persisted comment mention to immediate SMTP delivery", () => {
       "delivered",
       "pending",
     ]);
+    expect(
+      await db
+        .select({ id: schema.commentTable.id })
+        .from(schema.commentTable)
+        .where(eq(schema.commentTable.workItemId, f.item.id)),
+    ).toHaveLength(2);
     expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("NO-10: rolls back the originating comment and outbox row when persisting notification fails in the transaction", async () => {
+    const f = await fixture();
+    await db.execute(sql`
+      CREATE OR REPLACE FUNCTION fail_no10_notification_insert()
+      RETURNS trigger AS $$
+      BEGIN
+        RAISE EXCEPTION 'synthetic notification persistence failure';
+      END;
+      $$ LANGUAGE plpgsql;
+    `);
+    await db.execute(sql`
+      CREATE TRIGGER no10_fail_notification_insert
+      BEFORE INSERT ON notification
+      FOR EACH ROW
+      EXECUTE FUNCTION fail_no10_notification_insert();
+    `);
+    try {
+      let caught: unknown;
+      try {
+        await mention(f);
+      } catch (err) {
+        caught = err;
+      }
+      expect(caught).toBeInstanceOf(Error);
+      const causeMsg =
+        caught && typeof caught === "object" && "cause" in caught
+          ? String((caught.cause as { message?: unknown })?.message ?? "")
+          : "";
+      expect(`${String(caught)} ${causeMsg}`).toContain(
+        "synthetic notification persistence failure",
+      );
+      expect(
+        await db
+          .select({ id: schema.commentTable.id })
+          .from(schema.commentTable)
+          .where(eq(schema.commentTable.workItemId, f.item.id)),
+      ).toHaveLength(0);
+      expect(
+        await db
+          .select({ id: schema.outboxTable.eventId })
+          .from(schema.outboxTable)
+          .where(eq(schema.outboxTable.kind, "work_item.mentioned")),
+      ).toHaveLength(0);
+      expect(await deliveryRows()).toHaveLength(0);
+    } finally {
+      await db.execute(
+        sql`DROP TRIGGER IF EXISTS no10_fail_notification_insert ON notification;`,
+      );
+      await db.execute(
+        sql`DROP FUNCTION IF EXISTS fail_no10_notification_insert();`,
+      );
+    }
   });
 });

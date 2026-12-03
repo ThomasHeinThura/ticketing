@@ -132,4 +132,34 @@ describe("NotificationDropdown menu semantics (axe aria-required-children)", () 
     for (const role of ownedRoles(group))
       expect(["menuitem", "separator", "group"]).toContain(role);
   });
+
+  it("NO-12: renders the topbar bell trigger with an unread badge capped at 99+", () => {
+    mocks.notifications = Array.from({ length: 2 }, (_, idx) => ({
+      id: `n-${idx}`,
+      type: "task_assigned",
+      isRead: false,
+      createdAt: "2026-11-01T00:00:00.000Z",
+      eventData: { taskTitle: `Task ${idx}` },
+    }));
+    const first = render(<NotificationDropdown />);
+    const trigger = screen.getByRole("button", {
+      name: /navigation:notifications/,
+    });
+    expect(within(trigger).getByText("2")).toBeVisible();
+    first.unmount();
+
+    mocks.notifications = Array.from({ length: 120 }, (_, idx) => ({
+      id: `n-cap-${idx}`,
+      type: "task_assigned",
+      isRead: false,
+      createdAt: "2026-11-01T00:00:00.000Z",
+      eventData: { taskTitle: `Task ${idx}` },
+    }));
+    render(<NotificationDropdown />);
+    expect(
+      within(
+        screen.getByRole("button", { name: /navigation:notifications/ }),
+      ).getByText("99+"),
+    ).toBeVisible();
+  });
 });

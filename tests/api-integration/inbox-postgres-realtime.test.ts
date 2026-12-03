@@ -58,7 +58,7 @@ describe("0185 notification inbox realtime trigger", () => {
     }
   });
 
-  it("publishes the exact recipient-only hint only after the insert commits", async () => {
+  it("NO-16: publishes the exact recipient-only hint only after the insert commits", async () => {
     const { user } = await createWorkspaceMember();
     const inserted = deferred();
     const commit = deferred();

@@ -179,7 +179,7 @@ describe("portal notification inbox", () => {
     ).toHaveAttribute("href", "/requests/HELP-8#comment-comment-8");
   });
 
-  it("shows only customer filters and links to the exact public comment", async () => {
+  it("NO-14: shows only customer filters and links to the exact public comment", async () => {
     renderInbox();
 
     expect(

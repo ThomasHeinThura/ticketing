@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { resolveNotificationDeepLinks } from "../../../apps/api/src/notification/links";
 
 describe("notification deep links", () => {
-  it("links an owner-scoped API key auto-disable notice to its resource", () => {
+  it("NO-14: links an owner-scoped API key auto-disable notice to its resource", () => {
     expect(
       resolveNotificationDeepLinks([
         {
