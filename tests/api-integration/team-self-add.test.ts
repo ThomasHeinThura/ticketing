@@ -155,6 +155,13 @@ describe("team self-add refusal", () => {
         })
       ).status,
     ).toBe(200);
+    const memberships = await db
+      .select({ teamId: schema.teamMemberTable.teamId })
+      .from(schema.teamMemberTable)
+      .where(eq(schema.teamMemberTable.userId, member.user.id));
+    expect(memberships.map((row) => row.teamId).sort()).toEqual(
+      [teamA1.id, teamA2.id].sort(),
+    );
 
     mockAuthenticatedSession(workspaceB.user);
     const crossWorkspace = await json(

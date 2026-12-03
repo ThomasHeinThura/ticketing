@@ -9049,7 +9049,7 @@
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/team-self-add.test.ts::TM-1: scopes a team to one workspace while allowing one person to belong to multiple teams",
-					"result": "Passed locally: one person can join multiple teams in the same workspace while adding that person to another workspace's team returns 400 and writes no member row.",
+					"result": "Passed locally: one person persists simultaneous memberships across two teams in the same workspace while adding them to another workspace's team returns 400 and writes no member row.",
 					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
 				}
 			],
@@ -9155,7 +9155,7 @@
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/approval-gate-semantics.test.ts::TM-6: removing a CAB member leaves past decisions intact, blocks them on pending CAB approvals, and keeps them open for remaining members",
-					"result": "Passed locally: removing a CAB member leaves their past decision approved, returns 403 when they try to decide a pending CAB approval, and lets another CAB member approve it.",
+					"result": "Passed locally: removing a CAB member leaves their past decision approved, returns 403 when they try to decide a pending CAB approval assigned to them, and lets another CAB member approve a separate pending CAB approval.",
 					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
 				}
 			],
@@ -10995,8 +10995,8 @@
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/p4-closeout-automation-actions.test.ts::AM-4 / AU-5: writes an internal comment attributed to the rule, with placeholders expanded",
-					"result": "Passed locally: automation post_comment writes activity/comment/audit rows with actorType=\"automation\" and the rule's ID.",
-					"limit": "In-process app.request against disposable postgres:18-alpine."
+					"result": "Passed locally: automation post_comment writes comment and audit_log rows with actorType=\"automation\" and the rule's ID.",
+					"limit": "Calls automation outbox/executor directly against disposable postgres:18-alpine rather than through HTTP app.request; activity table is not queried here."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/automations.md",
@@ -11168,7 +11168,7 @@
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/p4-closeout-automation-actions.test.ts::AM-12: refuses call_webhook when the webhook owner lacks reach on the target project",
 					"result": "Passed locally: call_webhook fails with webhook_owner_out_of_reach when the webhook owner cannot reach the work item's project.",
-					"limit": "In-process app.request against disposable postgres:18-alpine. Effective-role capability failure and delivery-worker recheck are not isolated in this test."
+					"limit": "Calls automation outbox/executor directly against disposable postgres:18-alpine rather than through HTTP app.request; effective-role capability failure and delivery-worker recheck are not isolated in this test."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/automations.md",
@@ -13923,8 +13923,8 @@
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/p5-kb-articles.test.ts::KB-3: lets a writer draft, a publisher publish, and keeps versions immutable",
-					"result": "Passed locally: publishing creates immutable KB article versions while drafts update separately.",
-					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Version restore is not exercised in this test."
+					"result": "Passed locally: publishing creates immutable KB article versions while drafts update separately and prior versions can be restored.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/knowledge-base.md",
@@ -14156,7 +14156,7 @@
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/p5-kb-portal.test.ts::KB-14: lists only categories that hold visible articles",
 					"result": "Passed locally: portal KB category listing returns only categories containing visible articles.",
-					"limit": "In-process app.request against disposable postgres:18-alpine."
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/knowledge-base.md",
@@ -14176,7 +14176,7 @@
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/p5-kb-portal.test.ts::KB-15: returns related articles from shared categories on portal article detail",
 					"result": "Passed locally: GET /api/portal/kb/:id returns related articles sharing the article's category.",
-					"limit": "In-process app.request against disposable postgres:18-alpine. Text-similarity ranking is not isolated here."
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Text-similarity ranking is not isolated here."
 				},
 				{
 					"kind": "web-unit-test",
@@ -14201,8 +14201,8 @@
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/p5-kb-portal.test.ts::KB-16: sorts portal browse by popular (most viewed) and recent (recently updated)",
-					"result": "Passed locally: GET /api/portal/kb orders results by viewCount for sort=popular and updatedAt for sort=recent.",
-					"limit": "In-process app.request against disposable postgres:18-alpine."
+					"result": "Passed locally: GET /api/portal/kb orders results by viewCount for sort=popular and publishedAt for sort=recent.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Agent-side sort=updated (updatedAt) is not exercised here."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/knowledge-base.md",
@@ -14221,8 +14221,8 @@
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/p5-kb-portal.test.ts::KB-17: records one answer per customer, replaces it, and feeds the agent report",
-					"result": "Passed locally: portal feedback records and updates helpfulness per customer and surfaces totals on the agent report.",
-					"limit": "In-process app.request against disposable postgres:18-alpine."
+					"result": "Passed locally: portal feedback records and updates helpfulness per customer, surfaces totals on feedback summary, and feeds article IDs on the agent report.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/knowledge-base.md",
@@ -14727,7 +14727,7 @@
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/pending-action-project-workspace-deletion.test.ts::PA-1: an admin without project:delete is refused at request time",
-					"result": "Passed locally: DELETE project route refuses callers lacking project:delete with 403 and creates no pending action.",
+					"result": "Passed locally: DELETE project route refuses callers lacking project:delete with 403 or 404 and leaves the project undeleted.",
 					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
 				}
 			],
@@ -14814,12 +14814,12 @@
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/pending-action-project-workspace-deletion.test.ts::PA-5: refuses an API-key origin at request time (session only)",
 					"result": "Passed locally: elevated project deletion rejects API-key callers at request time.",
-					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Also calls createPendingAction directly in test setup."
 				},
 				{
 					"kind": "api-unit-test",
 					"path": "tests/api/webhook/webhook-automation-policies.test.ts::PA-5: registers only two delete routes, both as pending-action requests: the webhook one elevated and session-only, the automation one a plain click approval",
-					"result": "Passed locally: webhook delete is registered as elevated/session-only while automation delete uses plain approval.",
+					"result": "Passed locally: policy registry verifies only two delete routes exist (webhook and automation) and automation delete is not elevated.",
 					"limit": "Policy registry unit test."
 				}
 			],
@@ -15104,7 +15104,7 @@
 					"kind": "mcp-unit-test",
 					"path": "packages/mcp/src/tools/register.test.ts::IM-2: previews imports by creating a run and a deterministic chunk without writing items",
 					"result": "Passed locally: bulk_create_work_items preview creates an import run and deterministic chunk without writing work items.",
-					"limit": "Unit test with mocked fetch transport."
+					"limit": "Unit test replacing client.json rather than HTTP transport."
 				}
 			],
 			"anchor": "import-strategy",
@@ -15124,7 +15124,7 @@
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/imports/engine-run.test.ts::IM-3: an interruption after chunk N resumes and commits only N+1 onward",
 					"result": "Passed locally: resuming an interrupted import run commits only chunks N+1 onward without duplicating prior chunks.",
-					"limit": "In-process app.request against disposable postgres:18-alpine."
+					"limit": "Calls import engine runner directly with a fake source adapter against disposable postgres:18-alpine."
 				}
 			],
 			"anchor": "import-strategy",
@@ -15163,7 +15163,7 @@
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/imports/writer-p6-links-provenance.test.ts::IM-5: returns the item's import provenance and marks imported comments and history",
-					"result": "Passed locally: imported work items, comments, and history expose source system, source ID, and source URL provenance.",
+					"result": "Passed locally: imported work items expose provenance (sourceSystem, sourceUrl) and imported comments and history expose origin: \"imported\" and importedAt.",
 					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
 				}
 			],
@@ -15223,8 +15223,8 @@
 				{
 					"kind": "mcp-unit-test",
 					"path": "packages/mcp/src/tools/register.test.ts::IM-8 / MC-5: sends the key as the Idempotency-Key header on every write",
-					"result": "Passed locally: every MCP write tool sends the Idempotency-Key header.",
-					"limit": "Unit test with mocked fetch transport."
+					"result": "Passed locally: 10 exercised MCP write tools send the Idempotency-Key header.",
+					"limit": "Unit test replacing client.json rather than HTTP transport."
 				}
 			],
 			"anchor": "import-strategy",
@@ -15243,8 +15243,8 @@
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/import-api.test.ts::IM-9: enforces project reach and the MCP key's stored capability subset",
-					"result": "Passed locally: import API enforces project reach and the API key's capability subset.",
-					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+					"result": "Passed locally: import API enforces the API key's capability subset on foreign-workspace requests (403) and returns 404 for mismatched workspace/project bindings.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Uses global-reach key fixture."
 				}
 			],
 			"anchor": "import-strategy",
@@ -15263,8 +15263,8 @@
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/import-api.test.ts::IM-10: stages large record chunks without targets, then requires exact count and real step-up",
-					"result": "Passed locally: staged chunks above 50 records require pending approval, exact count confirmation, and step-up.",
-					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. HTTP rate-limiting (429) is not exercised in this test."
+					"result": "Passed locally: chunks above 50 records stage without targets and execute when given exact count and valid step-up proof.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Missing/invalid step-up rejection and HTTP rate-limiting (429) are not exercised here."
 				}
 			],
 			"anchor": "import-strategy",
@@ -15284,7 +15284,7 @@
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/imports/engine-p6-recovery.test.ts::IM-11: binds started_by at execute, writes as the executor and audits creator and executor",
 					"result": "Passed locally: import execution binds started_by, writes as the executor, and records creator and executor in the audit trail.",
-					"limit": "In-process app.request against disposable postgres:18-alpine."
+					"limit": "Calls import execution helper directly with a fake source adapter against disposable postgres:18-alpine."
 				}
 			],
 			"anchor": "import-strategy",
@@ -15303,8 +15303,8 @@
 				{
 					"kind": "mcp-unit-test",
 					"path": "packages/mcp/src/tools/register.test.ts::IM-12: creates import links with the required key and pages links through the canonical route",
-					"result": "Passed locally: create_import_mapping / import links tool sends Idempotency-Key and pages through the canonical route.",
-					"limit": "Unit test with mocked fetch transport."
+					"result": "Passed locally: create_import_link and get_import_link send Idempotency-Key and page through the canonical route.",
+					"limit": "Unit test replacing client.json rather than HTTP transport."
 				}
 			],
 			"anchor": "import-strategy",
@@ -15624,8 +15624,8 @@
 				{
 					"kind": "web-unit-test",
 					"path": "apps/web/src/components/pages/page-detail.test.tsx::PG-3: edits inline for a caller who can edit: title and body, no Edit or Save button",
-					"result": "Passed locally: PageDetail renders inline DocumentEditor without Edit, Save, or KB publish controls.",
-					"limit": "Component test with mocked DocumentEditor and API fetchers rather than a live browser."
+					"result": "Passed locally: PageDetail renders inline DocumentEditor without Edit or Save buttons.",
+					"limit": "Component test with mocked DocumentEditor and API fetchers rather than a live browser; absence of KB publish controls is not explicitly asserted."
 				}
 			]
 		},

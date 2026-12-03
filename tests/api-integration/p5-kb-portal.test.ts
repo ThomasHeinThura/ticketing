@@ -574,14 +574,14 @@ describe("categories, feedback and deflection", () => {
       .update(kbArticleTable)
       .set({
         viewCount: 50,
-        updatedAt: new Date(Date.now() - 60_000),
+        publishedAt: new Date(Date.now() - 60_000),
       })
       .where(eq(kbArticleTable.id, popular.id));
     await db
       .update(kbArticleTable)
       .set({
         viewCount: 1,
-        updatedAt: new Date(),
+        publishedAt: new Date(),
       })
       .where(eq(kbArticleTable.id, recent.id));
 

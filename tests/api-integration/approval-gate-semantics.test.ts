@@ -15,6 +15,7 @@ import {
   buildTenant,
   createApproval,
   decide,
+  personOf,
   request,
   restoreProjectMembership,
   revokeProjectMembership,
@@ -298,6 +299,17 @@ describe("approvals: request-time and read-time validation", () => {
     expect(pendingRes.status, await pendingRes.clone().text()).toBe(200);
     const pendingId = ((await pendingRes.json()) as { id: string }).id;
 
+    const secondCabPerson = await personOf(secondCab.user.id);
+    const secondPendingRes = await request(t, t.requester, {
+      transitionId: t.cabOnly.id,
+      approverId: secondCabPerson.id,
+    });
+    expect(secondPendingRes.status, await secondPendingRes.clone().text()).toBe(
+      200,
+    );
+    const secondPendingId = ((await secondPendingRes.json()) as { id: string })
+      .id;
+
     await db
       .delete(schema.teamMemberTable)
       .where(
@@ -308,11 +320,14 @@ describe("approvals: request-time and read-time validation", () => {
       );
 
     expect((await decide(t, t.approver, pendingId)).status).toBe(403);
-    const remaining = await decide(t, secondCab, pendingId);
+    const remaining = await decide(t, secondCab, secondPendingId);
     expect(remaining.status, await remaining.clone().text()).toBe(200);
     const rows = await approvalRows(t.workItem.id);
     expect(rows.find((row) => row.id === pastId)?.state).toBe("approved");
-    expect(rows.find((row) => row.id === pendingId)?.state).toBe("approved");
+    expect(rows.find((row) => row.id === pendingId)?.state).toBe("pending");
+    expect(rows.find((row) => row.id === secondPendingId)?.state).toBe(
+      "approved",
+    );
   });
 
   it("project-level flag: enabling one project does not enable a sibling project", async () => {
