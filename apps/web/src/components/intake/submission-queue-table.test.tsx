@@ -95,7 +95,7 @@ describe("SubmissionQueueTable", () => {
     );
   });
 
-  it("keeps long customer and organisation names on one line with the full name as a title", () => {
+  it("IQ-5: keeps long customer and organisation names on one line with the full name as a title", () => {
     renderTable();
     const organisation = screen.getByText("Northstar Logistics International");
     expect(organisation).toHaveClass("truncate");

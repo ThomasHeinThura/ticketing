@@ -254,7 +254,7 @@ describe("legalTransitions — union of transitions for a multi-role actor", () 
     }),
   ];
 
-  it("an actor holding role-a and role-b gets the union: a, b and the null-role one — never c", () => {
+  it("WF-3: an actor holding role-a and role-b gets the union: a, b and the null-role one — never c", () => {
     const legal = legalTransitions(roleGated, S, ["role-a", "role-b"]);
     expect(legal.map((t) => t.id).sort()).toEqual(["a", "b", "n"]);
   });
@@ -501,7 +501,7 @@ describe("evaluateGuard — children_closed", () => {
     });
   });
 
-  it("blocked, with reason code guard.children_closed, when a child is still open", () => {
+  it("WF-15: blocked, with reason code guard.children_closed, when a child is still open", () => {
     const result = evaluateGuard(
       { type: "children_closed" },
       guardContext({ allChildrenClosed: false }),
@@ -521,7 +521,7 @@ describe("evaluateGuard — no_open_blockers", () => {
     ).toBe(true);
   });
 
-  it("blocked, with reason code guard.no_open_blockers, when a blocker is still open", () => {
+  it("WF-15: blocked, with reason code guard.no_open_blockers, when a blocker is still open", () => {
     const result = evaluateGuard(
       { type: "no_open_blockers" },
       guardContext({ hasOpenBlockers: true }),
@@ -541,7 +541,7 @@ describe("evaluateGuard — assignee_present", () => {
     ).toBe(true);
   });
 
-  it("blocked, with reason code guard.assignee_present, when unassigned", () => {
+  it("WF-15: blocked, with reason code guard.assignee_present, when unassigned", () => {
     const result = evaluateGuard(
       { type: "assignee_present" },
       guardContext({ assigneePresent: false }),
@@ -829,7 +829,7 @@ describe("offerTransition", () => {
     expect(offer.blockedBy).toEqual([]);
   });
 
-  it("reports a guard.<type> reason, distinguishable from other reasons, not a bare false", () => {
+  it("WF-16: reports a guard.<type> reason, distinguishable from other reasons, not a bare false", () => {
     const offer = offerTransition(
       T_PROGRESS_TO_RESOLVED,
       offerContext({ allChildrenClosed: false }),
@@ -1135,7 +1135,7 @@ describe("selectActiveVersion", () => {
   const v1: WorkflowVersion = { id: "v1", transitions: [] };
   const v2: WorkflowVersion = { id: "v2", transitions: SEEDED_TRANSITIONS };
 
-  it("returns the version matching activeVersionId", () => {
+  it("WF-7: returns the version matching activeVersionId", () => {
     const workflow: Workflow = { id: "wf1", activeVersionId: "v2" };
     expect(selectActiveVersion(workflow, [v1, v2])).toBe(v2);
   });

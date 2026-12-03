@@ -68,7 +68,7 @@ describe("PortalKbSuggestions (KB-8, KB-11)", () => {
     expect(screen.queryByText("kb:portal.suggestionsTitle")).toBeNull();
   });
 
-  it("offers matching articles inline in a new tab, without asking anything", async () => {
+  it("RT-11 / RT-13: offers matching articles inline in a new tab, without asking anything", async () => {
     const onOpen = vi.fn();
     render(
       wrap(
@@ -105,7 +105,7 @@ describe("PortalKbSuggestions (KB-8, KB-11)", () => {
 });
 
 describe("usePortalKbDeflection (KB-10)", () => {
-  it("reports every opened article as abandoned when the form is left without submitting", async () => {
+  it("RT-12: reports every opened article as abandoned when the form is left without submitting", async () => {
     const { result, unmount } = renderHook(() =>
       usePortalKbDeflection("access"),
     );

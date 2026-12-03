@@ -359,7 +359,7 @@ describe("API integration: work item hierarchy (#26 third slice)", () => {
     expect([parentA.key, parentB.key]).toContain(parent?.key);
   });
 
-  it("RH-5: sets a parent, bumps version, and the tree shows the highlighted item under its parent", async () => {
+  it("WI-14 / RH-5: sets a parent, bumps version, and the tree shows the highlighted item under its parent", async () => {
     const { creator, project, type } = await setupProjectWithDefaultState();
     mockAuthenticatedSession(creator.user);
     const { app } = createApp();
@@ -472,7 +472,7 @@ describe("API integration: work item hierarchy (#26 third slice)", () => {
     expect(row?.version).toBe(1);
   });
 
-  it("RH-8: rejects setting a parent to one of its own descendants (a genuine cycle) at 422", async () => {
+  it("WI-16 / RH-8: rejects setting a parent to one of its own descendants (a genuine cycle) at 422", async () => {
     const { creator, project, type } = await setupProjectWithDefaultState();
     mockAuthenticatedSession(creator.user);
     const { app } = createApp();
@@ -511,7 +511,7 @@ describe("API integration: work item hierarchy (#26 third slice)", () => {
     expect(row?.parentId).toBeNull();
   });
 
-  it("RH-7: rejects a reparent that would exceed the maximum hierarchy depth of 5", async () => {
+  it("WI-17 / RH-7: rejects a reparent that would exceed the maximum hierarchy depth of 5", async () => {
     const { creator, project, type } = await setupProjectWithDefaultState();
     mockAuthenticatedSession(creator.user);
     const { app } = createApp();
@@ -622,7 +622,7 @@ describe("API integration: work item hierarchy (#26 third slice)", () => {
     expect(otherNode?.isCurrent).toBe(false);
   });
 
-  it("RH-6: rejects a parent from a different project at 400", async () => {
+  it("WI-15 / RH-6: rejects a parent from a different project at 400", async () => {
     const { creator, project, type } = await setupProjectWithDefaultState();
     mockAuthenticatedSession(creator.user);
     const { app } = createApp();

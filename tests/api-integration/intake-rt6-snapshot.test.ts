@@ -234,7 +234,7 @@ describe("RT-6 / IQ-7 acceptance (#761)", () => {
     expect(item?.assigneeId).toBe(member.personId);
   });
 
-  it("fails atomically for a work-item type outside the workspace", async () => {
+  it("RT-1: fails atomically for a work-item type outside the workspace", async () => {
     const s = await seedIntake("rt6-stale-type");
     const ref = await submitAs(s, s.customer);
     const before = await workItems();
@@ -247,7 +247,7 @@ describe("RT-6 / IQ-7 acceptance (#761)", () => {
     expect(await acceptedAudit()).toHaveLength(0);
   });
 
-  it("cannot reference an SLA policy of another workspace in a snapshot (database-enforced)", async () => {
+  it("RT-2: cannot reference an SLA policy of another workspace in a snapshot (database-enforced)", async () => {
     const s = await seedIntake("rt6-stale-policy");
     const other = await seedIntake("rt6-stale-policy-other");
     const policy = requireRow(

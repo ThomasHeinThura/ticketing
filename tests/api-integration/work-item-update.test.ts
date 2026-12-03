@@ -305,6 +305,35 @@ describe("API integration: work item update (#23 second slice)", () => {
     expect(response.status).toBe(400);
   });
 
+  it("WI-9: rejects stateId on PATCH so state changes must go through workflow transitions", async () => {
+    const { creator, project, type } = await setupProjectWithDefaultState();
+    mockAuthenticatedSession(creator.user);
+    const { app } = createApp();
+
+    const created = await createWorkItemRequest(app, project.id, {
+      typeId: type.id,
+      title: "Reject direct stateId",
+    });
+    const createdBody = (await created.json()) as {
+      key: string;
+      version: number;
+      stateId: string;
+    };
+
+    const response = await updateWorkItemRequest(
+      app,
+      createdBody.key,
+      { stateId: "00000000-0000-0000-0000-000000000000" },
+      createdBody.version,
+    );
+    expect(response.status).toBe(400);
+    const [row] = await db
+      .select({ stateId: schema.workItemTable.stateId })
+      .from(schema.workItemTable)
+      .where(eq(schema.workItemTable.key, createdBody.key));
+    expect(row?.stateId).toBe(createdBody.stateId);
+  });
+
   it("rejects a request with no If-Match header", async () => {
     const { creator, project, type } = await setupProjectWithDefaultState();
     mockAuthenticatedSession(creator.user);

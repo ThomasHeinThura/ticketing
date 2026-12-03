@@ -43,7 +43,7 @@ function queueBody(workspaceId: string) {
 describe("API integration: paired intake queues", () => {
   beforeEach(async () => resetTestDatabase());
 
-  it("creates exactly two saved views, runs both entities, and lists one queue", async () => {
+  it("IQ-19: creates exactly two saved views, runs both entities, and lists one queue", async () => {
     const member = await createWorkspaceMember({ role: "owner" });
     await enableIntake(member.workspace.id);
     mockAuthenticatedSession(member.user);
@@ -320,7 +320,7 @@ describe("API integration: paired intake queues", () => {
     expect(response.status).toBe(404);
   });
 
-  it("does not expose a private queue to another triager in the same workspace", async () => {
+  it("IQ-20: does not expose a private queue to another triager in the same workspace", async () => {
     const owner = await createWorkspaceMember({ role: "owner" });
     await enableIntake(owner.workspace.id);
     mockAuthenticatedSession(owner.user);
@@ -354,7 +354,7 @@ describe("API integration: paired intake queues", () => {
     expect(getResponse.status).toBe(404);
   });
 
-  it("shares a team pair only with current team members and lets them edit its queue definition", async () => {
+  it("IQ-20: shares a team pair only with current team members and lets them edit its queue definition", async () => {
     const owner = await createWorkspaceMember({ role: "owner" });
     await enableIntake(owner.workspace.id);
     const teamId = `queue-team-${owner.workspace.id}`;

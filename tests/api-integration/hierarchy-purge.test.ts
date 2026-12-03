@@ -65,7 +65,7 @@ async function projectRow(id: string) {
 describe("hierarchy-aware soft-delete purge", () => {
   beforeEach(async () => resetTestDatabase());
 
-  it("P1-23: purges a deleted parent work item, detaching its child and journaling it", async () => {
+  it("WI-22 / P1-23: purges a deleted parent work item, detaching its child and journaling it", async () => {
     const t = await buildTenant("purge-parent-item");
     const child = await createChildItem(t, t.workItem.id);
     await db
@@ -98,7 +98,7 @@ describe("hierarchy-aware soft-delete purge", () => {
     });
   });
 
-  it("P1-23: inside the 30-day window the child stays attached (restore keeps working)", async () => {
+  it("WI-21 / P1-23: inside the 30-day window the child stays attached (restore keeps working)", async () => {
     const t = await buildTenant("purge-parent-window");
     const child = await createChildItem(t, t.workItem.id);
     await db

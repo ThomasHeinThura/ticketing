@@ -340,7 +340,7 @@ describe("portal organisation backlog", () => {
     expect(switched.status).toBe(400);
   });
 
-  it("ranks only visible neighbors in the same concrete backlog state", async () => {
+  it("WI-13: ranks only visible neighbors in the same concrete backlog state", async () => {
     const tenant = await buildTenant("portal-backlog-rank");
     const customer = await addCustomer(tenant);
     await enableIntake(tenant);

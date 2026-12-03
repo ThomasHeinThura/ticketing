@@ -641,7 +641,7 @@ describe("API integration: work item transition (#442, workflows.md)", () => {
     expect(response.status).toBe(409);
   });
 
-  it("succeeds: writes the state, an activity row, and publishes work_item.transitioned", async () => {
+  it("WF-8 / WF-20: succeeds: writes the state, an activity row, and publishes work_item.transitioned", async () => {
     const { creator, workspace, project } = await setupProject();
     const backlog = await makeState(workspace.id, project.id, {
       group: "backlog",
@@ -876,7 +876,7 @@ describe("API integration: work item transition (#442, workflows.md)", () => {
     );
   });
 
-  it("WF-10: blocks with 422 when a required note is missing, then succeeds with one", async () => {
+  it("WF-10 / WF-11 / WF-12: blocks with 422 when a required note is missing, then succeeds with one", async () => {
     const { creator, workspace, project } = await setupProject();
     const backlog = await makeState(workspace.id, project.id, {
       group: "backlog",
@@ -930,6 +930,17 @@ describe("API integration: work item transition (#442, workflows.md)", () => {
       .where(eq(schema.commentTable.workItemId, workItemRow?.id ?? ""));
     expect(comments).toHaveLength(1);
     expect(comments[0]?.visibility).toBe("public");
+    const activities = await db
+      .select()
+      .from(schema.activityTable)
+      .where(
+        and(
+          eq(schema.activityTable.workItemId, workItemRow?.id ?? ""),
+          eq(schema.activityTable.verb, "transitioned"),
+        ),
+      );
+    expect(activities).toHaveLength(1);
+    expect(comments[0]?.activityId).toBe(activities[0]?.id);
     const author = await makePerson(creator.id);
     expect(comments[0]?.authorId).toBe(author.id);
     expect(comments[0]?.authorId).not.toBe(creator.id);
@@ -1060,7 +1071,7 @@ describe("API integration: work item transition (#442, workflows.md)", () => {
     expect(withRole.status).toBe(200);
   });
 
-  it("B1 (Opus security review of PR #457): a concurrent write clearing the assignee cannot slip past an assignee_present guard", async () => {
+  it("WF-15 / WF-16: B1 (Opus security review of PR #457): a concurrent write clearing the assignee cannot slip past an assignee_present guard", async () => {
     const { creator, workspace, project } = await setupProject();
     const backlog = await makeState(workspace.id, project.id, {
       group: "backlog",
@@ -1345,7 +1356,7 @@ describe("API integration: work item transition (#442, workflows.md)", () => {
     expect(workItemRow?.resolvedAt).toBeNull();
   });
 
-  it("D1 (Opus delta review of PR #457): a concurrent child reopen cannot slip past a children_closed guard", async () => {
+  it("WF-15 / WF-16: D1 (Opus delta review of PR #457): a concurrent child reopen cannot slip past a children_closed guard", async () => {
     const { creator, workspace, project } = await setupProject();
     const backlog = await makeState(workspace.id, project.id, {
       group: "backlog",

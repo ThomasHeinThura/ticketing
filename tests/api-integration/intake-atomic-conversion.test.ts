@@ -241,7 +241,7 @@ describe("intake atomic conversion", () => {
   beforeEach(async () => resetTestDatabase());
   afterEach(() => vi.restoreAllMocks());
 
-  it("refuses to publish auto-accept to an organisation the pinned project cannot serve", async () => {
+  it("IQ-4: refuses to publish auto-accept to an organisation the pinned project cannot serve", async () => {
     const { workspace } = await createWorkspaceMember({ role: "admin" });
     const organisations = await db
       .insert(schema.organisationTable)
@@ -865,7 +865,7 @@ describe("intake atomic conversion", () => {
     }
   });
 
-  it("SLA-4: races acceptors and atomically transfers comments, attachments, watcher, and submission SLA time", async () => {
+  it("IQ-10 / IQ-14 / SLA-4: races acceptors and atomically transfers comments, attachments, watcher, and submission SLA time", async () => {
     const member = await createWorkspaceMember({ role: "admin" });
     const { workspace } = member;
     const staff = requireRow(
@@ -1171,7 +1171,7 @@ describe("intake atomic conversion", () => {
     expect(notConverted?.workItemId).toBeNull();
   });
 
-  it("attributes auto-accept conversion to the system while retaining the customer requester", async () => {
+  it("RT-15 / IQ-4: attributes auto-accept conversion to the system while retaining the customer requester", async () => {
     const { user: staffUser, workspace } = await createWorkspaceMember({
       role: "admin",
     });

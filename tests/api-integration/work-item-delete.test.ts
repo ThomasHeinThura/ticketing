@@ -1,8 +1,9 @@
 /** Durable single-item deletion: request, persisted session approval, then soft delete. */
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
+import * as events from "../../apps/api/src/events";
 import { createApp } from "../../apps/api/src/index";
 import {
   createPendingAction,
@@ -378,7 +379,7 @@ describe("API integration: work item delete (#23 fourth slice)", () => {
     expect(row?.deletedAt).toBeNull();
   });
 
-  it("writes a work_item.deleted audit row", async () => {
+  it("WI-21: writes a work_item.deleted audit row", async () => {
     const { creator, project, type } = await setupProjectWithDefaultState();
     mockAuthenticatedSession(creator.user);
     const { app } = createApp();
@@ -700,5 +701,38 @@ describe("API integration: work item delete (#23 fourth slice)", () => {
     );
     expect(hidden.summary).toEqual({ redacted: true, targetCount: 1 });
     expect(hidden.targetIds).toEqual([]);
+  });
+
+  it("WI-21a: emits work_item.deleted realtime hint on approved soft deletion and not on request or cancellation", async () => {
+    const spy = vi.spyOn(events, "publishEvent");
+    try {
+      const f = await pendingFixture();
+      expect(
+        spy.mock.calls.filter(([kind]) => kind === "work_item.deleted"),
+      ).toHaveLength(0);
+
+      await decideOwnPendingAction({
+        id: f.pending.pendingActionId,
+        requesterPersonId: f.person.id,
+        outcome: "cancelled",
+        sessionId: f.approval.sessionId,
+      });
+      expect(
+        spy.mock.calls.filter(([kind]) => kind === "work_item.deleted"),
+      ).toHaveLength(0);
+
+      const f2 = await pendingFixture();
+      await approveWorkItemDeletion(f2.approval);
+      const deletedCalls = spy.mock.calls.filter(
+        ([kind]) => kind === "work_item.deleted",
+      );
+      expect(deletedCalls).toHaveLength(1);
+      expect(deletedCalls[0]?.[1]).toMatchObject({
+        key: f2.item.key,
+        workItemId: f2.item.id,
+      });
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
