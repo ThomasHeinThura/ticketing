@@ -277,6 +277,7 @@ describe("API integration: work-item activity wiring (#23 third slice, WI-6)", (
 
     const dueDateRow = updates.find((row) => row.field === "due_date");
     expect(dueDateRow).toBeDefined();
+    expect(dueDateRow?.oldValue).toBeNull();
     expect(new Date(dueDateRow?.newValue as string).toISOString()).toBe(
       "2026-02-01T00:00:00.000Z",
     );

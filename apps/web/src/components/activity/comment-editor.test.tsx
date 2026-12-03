@@ -124,6 +124,9 @@ describe("CommentEditor lifecycle", () => {
         }),
       ),
     );
+    expect(
+      JSON.stringify(onContentChange.mock.calls.at(-1)?.[0]?.document),
+    ).toContain("workflow transition note");
 
     editor.querySelector("p")?.append(" updated");
     fireEvent.input(editor, {
@@ -138,6 +141,9 @@ describe("CommentEditor lifecycle", () => {
         }),
       ),
     );
+    expect(
+      JSON.stringify(onContentChange.mock.calls.at(-1)?.[0]?.document),
+    ).toContain("updated");
   });
 
   it("keeps the programmatic file picker out of the tab order and the accessibility tree", async () => {

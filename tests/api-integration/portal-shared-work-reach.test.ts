@@ -584,23 +584,32 @@ describe("portal reach of shared work items", () => {
 
   it("CA-3 / CP-19: internal comments and staff-internal attachments never appear on a shared item, and files stay requester-only", async () => {
     const s = await seed();
-    for (const [text, visibility] of [
-      ["Public update for customers", "public"],
-      ["INTERNAL-ONLY-NOTE", "internal"],
-    ] as const)
-      await db.insert(schema.commentTable).values({
-        workspaceId: s.contoso.workspaceId,
-        workItemId: s.shared.id,
-        authorId: s.contoso.requesterPerson.id,
-        actorType: "person",
-        body: doc(text),
-        visibility,
-      });
-    for (const caller of [s.alice, s.bob]) {
+    const owned = await workItem(s.contoso, "Alice own request", {
+      requesterId: s.alice.person.id,
+      customerVisibility: "organisation",
+    });
+    for (const itemId of [s.shared.id, owned.id]) {
+      for (const [text, visibility] of [
+        ["Public update for customers", "public"],
+        ["INTERNAL-ONLY-NOTE", "internal"],
+      ] as const)
+        await db.insert(schema.commentTable).values({
+          workspaceId: s.contoso.workspaceId,
+          workItemId: itemId,
+          authorId: s.contoso.requesterPerson.id,
+          actorType: "person",
+          body: doc(text),
+          visibility,
+        });
+    }
+    for (const [caller, key] of [
+      [s.alice, owned.key],
+      [s.bob, s.shared.key],
+    ] as const) {
       const callerRes = await portalRequest(
         s.contoso,
         caller,
-        `/api/portal/requests/${s.shared.key}`,
+        `/api/portal/requests/${key}`,
       );
       expect(callerRes.status, await callerRes.clone().text()).toBe(200);
       const callerRaw = await callerRes.text();

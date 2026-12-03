@@ -2953,7 +2953,7 @@
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/portal-shared-work-reach.test.ts::CA-3 / CP-19: internal comments and staff-internal attachments never appear on a shared item, and files stay requester-only",
-					"result": "Passed locally: verifies GET /api/portal/requests/{key} returns public comments while server-side SQL filtering omits visibility=internal comments for both the requester and colleague.",
+					"result": "Passed locally: verifies GET /api/portal/requests/{key} returns public comments while server-side SQL filtering omits visibility=internal comments for both the requester (requester-owned item) and shared colleague.",
 					"limit": "HTTP portal router + Postgres check; does not test live browser DOM."
 				}
 			],
@@ -3021,7 +3021,7 @@
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/work-item-activity-wiring.test.ts::CA-6: an update of two fields writes exactly two rows with the correct old/new values and visibility",
-					"result": "Passed locally: verifies PATCH /api/work-items/{key} writes one activity row (verb updated) per changed field with exact field name, oldValue, newValue, and visibility.",
+					"result": "Passed locally: verifies PATCH /api/work-items/{key} writes one activity row (verb updated) per changed field with exact field name, oldValue (low/null), newValue, and visibility.",
 					"limit": "Tests priority and due_date updates plus emitted work_item.updated event; other fields share DIFFABLE_FIELDS wiring."
 				}
 			],

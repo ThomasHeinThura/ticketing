@@ -1150,6 +1150,7 @@ describe("F-11 unmistakable customer reply vs internal note composer", () => {
         "comment-canned-visibility-notice",
       ),
     ).toBeNull();
+    expect(mocks.createComment).not.toHaveBeenCalled();
     cleanup();
     window.localStorage.clear();
 
@@ -1174,6 +1175,7 @@ describe("F-11 unmistakable customer reply vs internal note composer", () => {
         "comment-canned-visibility-notice",
       ),
     ).toBeNull();
+    expect(mocks.createComment).not.toHaveBeenCalled();
     cleanup();
     window.localStorage.clear();
 
@@ -1192,6 +1194,7 @@ describe("F-11 unmistakable customer reply vs internal note composer", () => {
       "data-visibility",
       "public",
     );
+    expect(mocks.createComment).not.toHaveBeenCalled();
     cleanup();
     window.localStorage.clear();
 
@@ -1224,6 +1227,7 @@ describe("F-11 unmistakable customer reply vs internal note composer", () => {
       "data-visibility",
       "internal",
     );
+    expect(mocks.createComment).not.toHaveBeenCalled();
 
     // Send fails once -> draft and internal mode stay intact -> retry succeeds.
     mocks.createComment
@@ -1268,6 +1272,7 @@ describe("F-11 unmistakable customer reply vs internal note composer", () => {
     expect(downgradeNotice).toHaveTextContent(
       "activity:timeline.cannedResponseSwitchedToInternal",
     );
+    expect(mocks.createComment).toHaveBeenCalledTimes(2);
     cleanup();
     window.localStorage.clear();
 
@@ -1305,6 +1310,7 @@ describe("F-11 unmistakable customer reply vs internal note composer", () => {
         "comment-canned-visibility-notice",
       ),
     ).toBeNull();
+    expect(mocks.createComment).toHaveBeenCalledTimes(2);
   });
 
   it("stays hidden across permission-loading and customer-visibility-loading transitions and supports keyboard/focus navigation on the audience segmented control", async () => {
