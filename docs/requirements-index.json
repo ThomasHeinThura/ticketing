@@ -14813,8 +14813,8 @@
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/pending-action-project-workspace-deletion.test.ts::PA-5: refuses an API-key origin at request time (session only)",
-					"result": "Passed locally: elevated project deletion rejects API-key callers at request time.",
-					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Also calls createPendingAction directly in test setup."
+					"result": "Passed locally: createPendingAction rejects API-key origin on elevated project deletion with status 403.",
+					"limit": "Calls createPendingAction directly against disposable postgres:18-alpine; sends no API-key HTTP DELETE request, so HTTP auth middleware and route enforcement are untested here."
 				},
 				{
 					"kind": "api-unit-test",
