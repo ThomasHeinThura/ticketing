@@ -17,6 +17,7 @@ import { validateRuleDefinition } from "../../apps/api/src/automation/validation
 import db, { schema } from "../../apps/api/src/database";
 import {
   automationRunTable,
+  webhookTable,
   workspaceFeatureFlagTable,
 } from "../../apps/api/src/database/schema";
 import { enqueueOutboxEvent } from "../../apps/api/src/events/outbox";
@@ -149,7 +150,7 @@ type Result = { type: string; ok: boolean; error?: string };
 describe("post_comment", () => {
   beforeEach(async () => resetTestDatabase());
 
-  it("AU-5: writes an internal comment attributed to the rule, with placeholders expanded", async () => {
+  it("AM-4 / AU-5: writes an internal comment attributed to the rule, with placeholders expanded", async () => {
     const w = await world(["work_item:read", "comment:create_internal"]);
     const rule = await w.rule({
       name: "Note it",
@@ -450,5 +451,35 @@ describe("sla_state condition", () => {
         actions: [{ type: "assign", assigneeId: "p" }],
       }).ok,
     ).toBe(false);
+  });
+
+  it("AM-12: refuses call_webhook when the webhook owner lacks reach on the target project", async () => {
+    const w = await world(["work_item:read", "comment:create_internal"]);
+    const [webhook] = await db
+      .insert(webhookTable)
+      .values({
+        workspaceId: w.workspace.id,
+        name: "Automation hook",
+        url: "https://hooks.example.test/automation",
+        secret: "whsec_test_secret",
+        events: ["work_item.created"],
+        active: true,
+        createdBy: w.person.id,
+      })
+      .returning();
+    if (!webhook) throw new Error("webhook not created");
+    await w.rule({
+      name: "hook without owner reach",
+      actions: [{ type: "call_webhook", webhookId: webhook.id }],
+    });
+
+    await w.runOnce(await w.emit());
+    const run = await w.lastRun();
+    expect(run.state).toBe("failed");
+    expect((run.results as Result[])[0]).toMatchObject({
+      type: "call_webhook",
+      ok: false,
+      error: "webhook_owner_out_of_reach",
+    });
   });
 });

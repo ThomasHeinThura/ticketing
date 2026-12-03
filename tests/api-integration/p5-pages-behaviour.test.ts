@@ -433,7 +433,7 @@ describe("canonical search (PG-6)", () => {
     }
   });
 
-  it("never returns a page to a customer identity, and drops a deleted page", async () => {
+  it("PG-2: never returns a page to a customer identity, and drops a deleted page", async () => {
     const page = await w.json<PageBody>(
       await create("Hidden narwhal plan", { body: doc("narwhal") }),
       201,

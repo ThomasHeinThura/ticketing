@@ -311,7 +311,7 @@ describe("recovery from a pause (P6-R1-02)", () => {
 });
 
 describe("the executing administrator is the acting identity (P6-R1-14)", () => {
-  it("binds started_by at execute, writes as the executor and audits creator and executor", async () => {
+  it("IM-11: binds started_by at execute, writes as the executor and audits creator and executor", async () => {
     const f = await engineFixture();
     const b = await secondAdmin(f);
     const a = await personOf(f.user.id);

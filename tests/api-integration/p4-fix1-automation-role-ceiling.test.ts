@@ -104,7 +104,7 @@ async function world() {
 }
 
 describe("effective role ceiling on edit, enable and dry-run (M2)", () => {
-  it("refuses an editor below the stored role on every behaviour-changing call", async () => {
+  it("AM-3 / AM-10: refuses an editor below the stored role on every behaviour-changing call", async () => {
     const { app, owner, editor, ruleId } = await world();
     const rewrite = await call(
       app,

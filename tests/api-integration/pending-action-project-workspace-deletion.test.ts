@@ -255,7 +255,7 @@ describe("project deletion through a typed-key pending action", () => {
     expect((await project(f.project.id)).deletedAt).toBeInstanceOf(Date);
   });
 
-  it("refuses an API-key origin at request time (session only)", async () => {
+  it("PA-5: refuses an API-key origin at request time (session only)", async () => {
     const f = await fixture();
     await expect(
       createPendingAction({
@@ -422,7 +422,7 @@ describe("project deletion through a typed-key pending action", () => {
     ).toHaveLength(0);
   });
 
-  it("an admin without project:delete is refused at request time", async () => {
+  it("PA-1: an admin without project:delete is refused at request time", async () => {
     const f = await fixture("admin");
     const viewer = await createWorkspaceMember({ role: "viewer" });
     await db.insert(schema.workspaceUserTable).values({

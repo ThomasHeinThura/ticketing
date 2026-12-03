@@ -93,7 +93,7 @@ describe("KbArticleContent", () => {
     expect(link?.getAttribute("rel")).toContain("noopener");
   });
 
-  it("renders a work item reference only through the staff renderer", () => {
+  it("KB-6: renders a work item reference only through the staff renderer", () => {
     const body = doc({
       type: "paragraph",
       content: [{ type: "taskdeskIssueLink", attrs: { issueKey: "OPS-1" } }],

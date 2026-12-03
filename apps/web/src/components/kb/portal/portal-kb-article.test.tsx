@@ -72,7 +72,7 @@ afterEach(() => {
 });
 
 describe("PortalKbArticleView", () => {
-  it("shows the published article and related articles", async () => {
+  it("KB-15: shows the published article and related articles", async () => {
     renderView();
     expect(await screen.findByRole("heading", { level: 1 })).toBeTruthy();
     expect(screen.getByText("Open the portal.")).toBeTruthy();

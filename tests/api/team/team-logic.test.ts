@@ -62,7 +62,7 @@ describe("member eligibility (TM-2)", () => {
 });
 
 describe("team deletion (TM-7)", () => {
-  it("refuses the CAB team and teams with shared views or projects", () => {
+  it("TM-5: refuses the CAB team and teams with shared views or projects", () => {
     expect(
       teamDeletionBlockers({
         isCab: false,

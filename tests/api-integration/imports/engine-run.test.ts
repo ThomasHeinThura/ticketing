@@ -111,7 +111,7 @@ describe("import engine runner", () => {
     });
   });
 
-  it("an interruption after chunk N resumes and commits only N+1 onward", async () => {
+  it("IM-3: an interruption after chunk N resumes and commits only N+1 onward", async () => {
     const f = await engineFixture();
     setFakeFixture("resume", { records: makeRecords(f.type.key, 40) });
     const { app, run, dry } = await prepared(f, "resume", 40);

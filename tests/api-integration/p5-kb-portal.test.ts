@@ -10,6 +10,7 @@ import db, { schema } from "../../apps/api/src/database";
 import {
   deflectionEventTable,
   kbArticleFeedbackTable,
+  kbArticleTable,
 } from "../../apps/api/src/database/schema-p5-kb";
 import { resetTestDatabase } from "./helpers/database";
 import {
@@ -350,7 +351,7 @@ describe("tenant and project isolation", () => {
 });
 
 describe("categories, feedback and deflection", () => {
-  it("lists only categories that hold visible articles", async () => {
+  it("KB-14: lists only categories that hold visible articles", async () => {
     const used = await w.agent(w.owner.user, "/api/kb/categories", {
       method: "POST",
       body: { workspaceId: w.workspaceId, name: "Billing" },
@@ -383,7 +384,7 @@ describe("categories, feedback and deflection", () => {
     expect(await ids(`/api/portal/kb?categoryId=${unusedId}`)).toHaveLength(0);
   });
 
-  it("records one answer per customer, replaces it, and feeds the agent report", async () => {
+  it("KB-17: records one answer per customer, replaces it, and feeds the agent report", async () => {
     const article = await insertArticle(w.workspaceId, {
       title: "Invoice helpfulness",
       state: "published",
@@ -525,5 +526,72 @@ describe("categories, feedback and deflection", () => {
     const after = await articleRow(article.id);
     expect(after?.viewCount).toBe((before?.viewCount ?? 0) + 2);
     expect(after?.updatedAt.getTime()).toBe(before?.updatedAt.getTime());
+  });
+
+  it("KB-15: returns related articles from shared categories on portal article detail", async () => {
+    const categoryRes = await w.agent(w.owner.user, "/api/kb/categories", {
+      method: "POST",
+      body: { workspaceId: w.workspaceId, name: "Billing" },
+    });
+    expect(categoryRes.status).toBe(200);
+    const category = (await categoryRes.json()) as { id: string };
+    const primary = await insertArticle(w.workspaceId, {
+      title: "Billing overview",
+      state: "published",
+      customerVisible: true,
+      categoryId: category.id,
+    });
+    const sibling = await insertArticle(w.workspaceId, {
+      title: "Invoice payment methods",
+      state: "published",
+      customerVisible: true,
+      categoryId: category.id,
+    });
+
+    const res = await w.portal(
+      w.customerA.user,
+      `/api/portal/kb/${primary.id}`,
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      related: Array<{ id: string }>;
+    };
+    expect(body.related.map((item) => item.id)).toContain(sibling.id);
+  });
+
+  it("KB-16: sorts portal browse by popular (most viewed) and recent (recently updated)", async () => {
+    const popular = await insertArticle(w.workspaceId, {
+      title: "Popular guide",
+      state: "published",
+      customerVisible: true,
+    });
+    const recent = await insertArticle(w.workspaceId, {
+      title: "Recent guide",
+      state: "published",
+      customerVisible: true,
+    });
+    await db
+      .update(kbArticleTable)
+      .set({
+        viewCount: 50,
+        publishedAt: new Date(Date.now() - 60_000),
+      })
+      .where(eq(kbArticleTable.id, popular.id));
+    await db
+      .update(kbArticleTable)
+      .set({
+        viewCount: 1,
+        publishedAt: new Date(),
+      })
+      .where(eq(kbArticleTable.id, recent.id));
+
+    expect(await ids("/api/portal/kb?sort=popular")).toEqual([
+      popular.id,
+      recent.id,
+    ]);
+    expect(await ids("/api/portal/kb?sort=recent")).toEqual([
+      recent.id,
+      popular.id,
+    ]);
   });
 });
