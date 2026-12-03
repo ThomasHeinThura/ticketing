@@ -2229,8 +2229,21 @@
 			"line": 739,
 			"summary": "**(structural — not a save-time check)** Staff and customer access can never be",
 			"text": "**(structural — not a save-time check)** Staff and customer access can never be\nmixed on one project's roster. This needs no validation because it cannot occur: the\n`customer` role is the one system role scoped to `organisation`\n([rbac.md](../01-architecture/rbac.md)); every other built-in role is scoped to\n`workspace` or `project`; and a `membership` row carries exactly one `role_id`. A\nproject-scoped `membership` can therefore never hold the `customer` role, and there is\nnothing for this rule to warn about or block.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "unit-test",
+					"path": "packages/permissions/src/roles.test.ts::PR-8: keeps the customer role off the ladder — and nothing else, ever",
+					"result": "Passed locally: asserts built-in customer role has scope organisation while every other non-instance built-in role has scope workspace or project.",
+					"limit": "Pure static role-definition check over BUILT_IN_ROLES."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/project-roster.test.ts::PR-8: enforces organisation-only customer role scope via membership_role_scope_fk and refuses a customer person on a project roster",
+					"result": "Passed locally: verifies Postgres rejects inserting a project-scoped membership with the customer role (23503 membership_role_scope_fk), POST /api/projects/{id}/members returns 422 person_not_eligible for a customer person, and rejects assigning roleKey customer.",
+					"limit": "Covers schema composite FK and HTTP roster write path; does not test direct SQL custom-role creation or browser UI."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/projects-and-engagements.md",
 			"originalLine": 77,
 			"anchor": "projects-and-engagements"
@@ -2300,8 +2313,15 @@
 			"line": 798,
 			"summary": "A customer cannot tick off a prerequisite. This is deliberate: the point of the",
 			"text": "A customer cannot tick off a prerequisite. This is deliberate: the point of the\nlist is that a named person is chasing it. *(v1's reasoning, and it is sound.)*",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/project-prerequisites.test.ts::PR-11: refuses a customer session trying to tick off a prerequisite and leaves completedAt null",
+					"result": "Passed locally: verifies a customer portal session linked via customer_project_access receives 401/403 on PATCH /api/project/{id}/prerequisites/{prerequisiteId}, 404 on PATCH /api/portal/projects/{slug}/prerequisites/{prerequisiteId}, and leaves prerequisite.completed_at null.",
+					"limit": "HTTP API + Postgres check using mockAuthenticatedSession; portal UI read-only rendering is covered separately in portal-projects tests."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/projects-and-engagements.md",
 			"originalLine": 135,
 			"anchor": "projects-and-engagements"
@@ -2313,8 +2333,21 @@
 			"line": 805,
 			"summary": "A stakeholder may be stood down without deletion, removing them from counts and",
 			"text": "A stakeholder may be stood down without deletion, removing them from counts and\npickers while preserving history.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/project-stakeholders.test.ts::PR-12: adds, lists, stands down (never deletes) a stakeholder",
+					"result": "Passed locally: verifies POST /api/project/{id}/stakeholders/{stakeholderId}/stand-down sets active=false and preserves the database row rather than deleting it.",
+					"limit": "Portal contacts (portal-projects.ts) filter active=true and escalation logic skips inactive rows; overview picker/count UI exclusion is not exercised end-to-end in browser here."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/project/overview/overview-writes.test.tsx::PR-12: stands the stakeholder down only on confirm",
+					"result": "Passed locally: verifies TeamPage stand-down confirmation invokes standDownStakeholder(projectId, stakeholderId) only after confirming the AlertDialog.",
+					"limit": "Component test with mocked fetchers, i18n keys, and toast notifications."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/projects-and-engagements.md",
 			"originalLine": 142,
 			"anchor": "projects-and-engagements"
@@ -2352,8 +2385,21 @@
 			"line": 817,
 			"summary": "Renaming a key is allowed but discouraged; existing work items keep the old",
 			"text": "Renaming a key is allowed but discouraged; existing work items keep the old\nprefix and a warning explains this before confirming.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/project-slug-claim-permanence.test.ts::PR-14: keeps a 15-letter old work-item key after project rename and claims both prefixes",
+					"result": "Passed locally: verifies updating project.slug keeps pre-rename work items accessible at ORIGINAL-1, assigns RENAMED-2 to new items, and retains both claims in project_slug_claim.",
+					"limit": "HTTP API + Postgres check for key persistence across rename."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.test.tsx::PR-14: accepts a 15-letter rename and rejects a 16-letter key",
+					"result": "Passed locally: verifies clicking keyRenameAction opens the AlertDialog warning (keyRenameTitle and keyRenameDescription) without calling updateProject until keyRenameConfirm is clicked.",
+					"limit": "Route component test with mocked project fetchers/mutations and literal i18n keys."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/projects-and-engagements.md",
 			"originalLine": 153,
 			"anchor": "projects-and-engagements"
@@ -2431,8 +2477,27 @@
 			"line": 833,
 			"summary": "Feature flags are per project, so a simple project shows a simple interface.",
 			"text": "Feature flags are per project, so a simple project shows a simple interface.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/feature-flag-repository.test.ts::PR-18: resolves project over workspace over instance, and reports what is inherited",
+					"result": "Passed locally: verifies per-project feature overrides take precedence over workspace and instance rows in Postgres while recording inheritance metadata.",
+					"limit": "Repository/Postgres resolution check; UI navigation hiding per flag is verified per feature in component tests."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/p4-r2-feature-flag-enforcement.test.ts::PR-18: resolveProjectFeatures and the enforce helpers agree across instance, workspace and project rows",
+					"result": "Passed locally: verifies resolveProjectFeatures and runtime enforce helpers return identical boolean results across instance, workspace, and project flag combinations.",
+					"limit": "Server-side flag resolution and enforcement parity check."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/work-item/work-item-detail.test.tsx::PR-18: offers the Time section only where feature.time_tracking is on, collapsed until opened",
+					"result": "Passed locally: verifies WorkItemDetail omits the Time section when per-project feature.time_tracking is off and renders it collapsed when enabled.",
+					"limit": "Component test with mocked feature-flag hooks and router navigation."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/projects-and-engagements.md",
 			"originalLine": 169,
 			"anchor": "projects-and-engagements"
@@ -2883,8 +2948,15 @@
 			"line": 1192,
 			"summary": "Internal comments are filtered **server-side in the portal router**. Never in the",
 			"text": "Internal comments are filtered **server-side in the portal router**. Never in the\nclient, never by a CSS class, never by a conditional render.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/portal-shared-work-reach.test.ts::CA-3 / CP-19: internal comments and staff-internal attachments never appear on a shared item, and files stay requester-only",
+					"result": "Passed locally: verifies GET /api/portal/requests/{key} returns public comments while server-side SQL filtering omits visibility=internal comments for both the requester and colleague.",
+					"limit": "HTTP portal router + Postgres check; does not test live browser DOM."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/comments-and-activity.md",
 			"originalLine": 54,
 			"anchor": "comments-and-activity"
@@ -2944,8 +3016,15 @@
 			"line": 1203,
 			"summary": "Every field change writes an `activity` row with the field, old value and new",
 			"text": "Every field change writes an `activity` row with the field, old value and new\nvalue. This is the journal, and it is what makes point-in-time reconstruction possible.\nA plain field edit is recorded as verb `updated` with `field` set to the field name —\nmatching [`events.md`](../01-architecture/events.md)'s own resolution of the\nautomation-picker label `work_item.field_changed` to the real event key\n`work_item.updated` — and its visibility resolves by that field name, per `CA-7`'s table\nbelow.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/work-item-activity-wiring.test.ts::CA-6: an update of two fields writes exactly two rows with the correct old/new values and visibility",
+					"result": "Passed locally: verifies PATCH /api/work-items/{key} writes one activity row (verb updated) per changed field with exact field name, oldValue, newValue, and visibility.",
+					"limit": "Tests priority and due_date updates plus emitted work_item.updated event; other fields share DIFFABLE_FIELDS wiring."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/comments-and-activity.md",
 			"originalLine": 64,
 			"anchor": "comments-and-activity"
@@ -2977,8 +3056,27 @@
 			"line": 1220,
 			"summary": "Consecutive changes by the same actor within five minutes are grouped in the UI",
 			"text": "Consecutive changes by the same actor within five minutes are grouped in the UI\ninto one entry — \"Jane changed priority, due date and 2 labels\" — expandable.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "unit-test",
+					"path": "apps/web/src/components/work-item/work-item-activity.test.ts::CA-8: groups adjacent same-actor field changes within five minutes in display order",
+					"result": "Passed locally: verifies groupConsecutiveActivity combines adjacent same-actor field changes within 5 minutes and keeps different actors separate.",
+					"limit": "Pure grouping function unit test."
+				},
+				{
+					"kind": "unit-test",
+					"path": "apps/web/src/components/work-item/work-item-activity.test.ts::CA-8: keeps comments, different actors, and changes beyond five minutes separate",
+					"result": "Passed locally: verifies changes more than 5 minutes apart or separated by a comment stay ungrouped.",
+					"limit": "Pure grouping function unit test."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/work-item/work-item-activity.ui.test.tsx::CA-8: renders grouped relation additions and removals as human labels without endpoint details",
+					"result": "Passed locally: verifies WorkItemActivity renders grouped consecutive rows collapsed behind a details toggle button and reveals individual rows when clicked.",
+					"limit": "Component test with mocked timeline rows and i18n keys; checks relation labels rather than priority/dueDate prose summary."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/comments-and-activity.md",
 			"originalLine": 81,
 			"anchor": "comments-and-activity"
@@ -3202,8 +3300,39 @@
 			"line": 1278,
 			"summary": "Inherited from kaneo and kept inside the Tiptap document: Markdown paste/import",
 			"text": "Inherited from kaneo and kept inside the Tiptap document: Markdown paste/import\nand export (`turndown`, `react-markdown`), Mermaid diagrams and code highlighting\n(`mermaid`, `shiki`) — sanitised on render, Mermaid rendered client-side only\n([inherited-features.md](../01-architecture/inherited-features.md)).",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/activity/comment-editor.authoring.test.tsx::CA-11a: turns plain-text Markdown into structure",
+					"result": "Passed locally: verifies pasting Markdown headings, bullet lists, and horizontal rules into CommentEditor parses them into structured Tiptap document nodes.",
+					"limit": "Uses @tiptap/markdown inside Tiptap (rather than standalone turndown/react-markdown) in jsdom."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/activity/comment-editor.authoring.test.tsx::CA-11a: drops javascript:, data: and vbscript: links from pasted Markdown and keeps safe ones",
+					"result": "Passed locally: verifies unsafe javascript:, data:, and vbscript: URIs are stripped from pasted Markdown links while https:// links are preserved.",
+					"limit": "Client-side Tiptap paste sanitization test in jsdom."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/activity/comment-editor.test.tsx::CA-11a: keeps legacy Markdown editable and emits text with its matching Tiptap document",
+					"result": "Passed locally: verifies legacy Markdown input hydrates into editable Tiptap content and emits matching text plus document JSON.",
+					"limit": "Jsdom editor test for CommentEditor; standalone TaskDescription editor behavior is tested separately."
+				},
+				{
+					"kind": "unit-test",
+					"path": "apps/web/src/components/task/extensions/mermaid-block.test.ts::CA-11a: initialises Mermaid with strict security and the pinned dagre classic layout",
+					"result": "Passed locally: verifies MermaidBlock initializes Mermaid client-side with securityLevel=strict, htmlLabels=false, layout=dagre, look=classic.",
+					"limit": "Mocks the mermaid package rather than executing Chromium SVG layout."
+				},
+				{
+					"kind": "unit-test",
+					"path": "apps/web/src/hooks/use-shiki-highlighter-for-code.test.tsx::CA-11a: waits until an editor has a code block before loading Shiki",
+					"result": "Passed locally: verifies Shiki highlighter loading is deferred until a codeBlock node exists in the Tiptap document.",
+					"limit": "Mocks getSharedShikiHighlighter instead of loading Shiki WASM grammars."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/comments-and-activity.md",
 			"originalLine": 138,
 			"anchor": "comments-and-activity"
@@ -3267,8 +3396,21 @@
 			"line": 1308,
 			"summary": "Inserted from the composer, then editable before sending. Never sent",
 			"text": "Inserted from the composer, then editable before sending. Never sent\nautomatically.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/work-item/work-item-activity.ui.test.tsx::CA-20: persists canned inserts only after text and document match",
+					"result": "Passed locally: verifies picking a canned response inserts its Tiptap document into the composer draft in localStorage without calling createComment or enqueue.",
+					"limit": "Component test with mocked fetchers, createComment/enqueue spies, and jsdom localStorage."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/work-item/work-item-comment-composer.test.tsx::CA-20: preserves mode on canned-response insertion for any in-progress draft (text or staged attachments) in both directions, announces empty-composer changes, and supports retry after insertion or send errors",
+					"result": "Passed locally: verifies canned-response insertion into an empty or edited composer updates the editable draft and never sends automatically before user submit.",
+					"limit": "Component test with mocked canned-response fetcher and comment submission handlers."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/comments-and-activity.md",
 			"originalLine": 167,
 			"anchor": "comments-and-activity"
@@ -3750,8 +3892,21 @@
 			"line": 1649,
 			"summary": "A parent displays rolled-up progress as defined once in `WI-19` — whole subtree,",
 			"text": "A parent displays rolled-up progress as defined once in `WI-19` — whole subtree,\n\"completed\" meaning a child's mapped `state_template.group in ('completed',\n'cancelled')`, resolved through its `state.state_template_id` (`state` itself carries no\n`group` — [data model](../01-architecture/data-model.md) §3/§4) — plus rolled-up estimate\nand logged time where those features are enabled. `RH-14` uses the same definition.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/work-item-hierarchy-pagination.test.ts::RH-9: rolls up whole-subtree progress using mapped state_template.group completed and cancelled",
+					"result": "Passed locally: verifies GET /api/work-items/{key}/children rolls up total and completed counts across children and grandchildren via state.state_template_id -> state_template.group in (completed, cancelled).",
+					"limit": "Parent-level rolled-up estimate is verified separately in p5-agile-estimates.test.ts; parent-level rolled-up logged time is not exposed on the hierarchy progress endpoint (loggedMinutes is aggregated only in forecast tasks)."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/p5-agile-estimates.test.ts::RH-9: rolls a parent up from its children only when it has no estimate; the discrepancy is shown",
+					"result": "Passed locally: verifies GET /api/work-items/{key}/estimate rolls up estimates across children and grandchildren when feature.estimates is enabled.",
+					"limit": "API + Postgres integration check without browser UI rendering."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/relations-and-hierarchy.md",
 			"originalLine": 48,
 			"anchor": "relations-and-hierarchy"
@@ -3843,8 +3998,15 @@
 			"line": 1668,
 			"summary": "An epic shows aggregate progress across its whole subtree, not just direct",
 			"text": "An epic shows aggregate progress across its whole subtree, not just direct\nchildren.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/report-epic-rollup.test.ts::RH-14 / RH-15: groups stable epic handles, counts the current filter/window, and rolls up the full live subtree",
+					"result": "Passed locally: verifies runCustomReport rolls up total and completed (completed/cancelled) progress across the epic full live subtree including grandchildren.",
+					"limit": "Custom report engine integration check against Postgres; UI epic rollup rendering in browser is separate."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/relations-and-hierarchy.md",
 			"originalLine": 66,
 			"anchor": "relations-and-hierarchy"
@@ -3882,8 +4044,15 @@
 			"line": 1675,
 			"summary": "A workflow guard (`no_open_blockers`, [workflows.md](workflows.md) `WF-15`) may",
 			"text": "A workflow guard (`no_open_blockers`, [workflows.md](workflows.md) `WF-15`) may\nrequire that no `blocked_by` relation points at an open work item — \"open\" meaning its\nmapped `state_template.group not in ('completed', 'cancelled')`, resolved through\n`state.state_template_id`, never a state name and never a bare `state.group` column.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/work-item-blockers.test.ts::RH-16: offers and enforces no_open_blockers from persisted mapped state groups",
+					"result": "Passed locally: verifies transition offers and POST transition execution enforce no_open_blockers from persisted state.state_template_id -> state_template.group (422 while open, 200 once closed).",
+					"limit": "Real HTTP/Postgres transition guard check across custom state templates."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/relations-and-hierarchy.md",
 			"originalLine": 72,
 			"anchor": "relations-and-hierarchy"
@@ -3921,8 +4090,15 @@
 			"line": 1680,
 			"summary": "When the last blocker closes, the assignee of the blocked item is notified via",
 			"text": "When the last blocker closes, the assignee of the blocked item is notified via\nthe `work_item.unblocked` event ([events.md](../01-architecture/events.md)).",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/work-item-blockers.test.ts::RH-18: concurrent final blockers close once and notify only the current eligible assignee",
+					"result": "Passed locally: verifies concurrent closure of two remaining blockers emits one work_item.unblocked outbox event and creates one notification for the blocked item eligible assignee.",
+					"limit": "Verifies inbox delivery and event emission in Postgres with real HTTP API."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/relations-and-hierarchy.md",
 			"originalLine": 77,
 			"anchor": "relations-and-hierarchy"
@@ -5258,8 +5434,21 @@
 			"line": 738,
 			"summary": "A holiday removes all cover for that date, regardless of windows.",
 			"text": "A holiday removes all cover for that date, regardless of windows.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "unit-test",
+					"path": "packages/domain/src/calendar/calendar.test.ts::CAL-4: a span crossing a single holiday excludes it",
+					"result": "Passed locally: verifies coveredMinutesBetween excludes all cover on a dated holiday even when weekday windows otherwise cover the day.",
+					"limit": "Pure domain calculation on PRESET_8X5; ranges, recurring holidays, and nextWindowOpening also covered in the same suite."
+				},
+				{
+					"kind": "unit-test",
+					"path": "packages/domain/src/calendar/calendar.test.ts::CAL-4: skips a holiday that would otherwise be a working day",
+					"result": "Passed locally: verifies nextWindowOpening skips a holiday falling on a covered weekday.",
+					"limit": "Pure domain calculation check."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/service-calendars.md",
 			"originalLine": 73,
 			"anchor": "service-calendars"
@@ -12213,8 +12402,33 @@
 			"line": 203,
 			"summary": "A timer is offered — start, stop, and it survives a page reload — but manual entry",
 			"text": "A timer is offered — start, stop, and it survives a page reload — but manual entry\nis always available, because most people log time at the end of the day.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/p5-time-timer.test.ts::TC-6: survives a reload: the timer is read back from the server with its start instant",
+					"result": "Passed locally: verifies GET /api/time-entries/timer returns the persisted startedAt and workItemId across fresh reads.",
+					"limit": "API + Postgres persistence check for server-backed timer state."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/p5-time-timer.test.ts::TC-6: stops into one entry of whole minutes and clears the timer",
+					"result": "Passed locally: verifies stopping the running timer creates a persisted whole-minute time_entry (source=timer) and clears running_timer.",
+					"limit": "API + Postgres persistence check with backdated startedAt."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/time-tracking/work-item-time.test.tsx::TC-6: logs time from a typed duration against this work item",
+					"result": "Passed locally: verifies manual time entry submits parsed minutes and date via createTimeEntry from WorkItemTime.",
+					"limit": "Component test with mocked time-tracking fetchers."
+				},
+				{
+					"kind": "component-test",
+					"path": "apps/web/src/components/time-tracking/work-item-time.test.tsx::TC-6: starts the timer on this item",
+					"result": "Passed locally: verifies starting a timer from WorkItemTime invokes startTimer for the work item.",
+					"limit": "Component test with mocked timer fetchers; full browser page reload test is separate from component/API tests."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/time-and-cost.md",
 			"originalLine": 36,
 			"anchor": "time-and-cost"
