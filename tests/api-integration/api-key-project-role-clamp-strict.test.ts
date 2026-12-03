@@ -60,7 +60,7 @@ afterEach(() => {
 describe.each(["off", "on"] as const)(
   "API key clamped by the owner's project role, strict enforcement %s",
   (enforcement) => {
-    it("refuses a read-only project lead's key every item write and keeps a member's key working", async () => {
+    it("MC-2: refuses a read-only project lead's key every item write and keeps a member's key working", async () => {
       const { setupWorld, makeApiKey } = await import("./helpers/reach-world");
       const world = await setupWorld();
       const app = await freshApp(enforcement);

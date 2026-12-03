@@ -115,7 +115,7 @@ describe("API integration: API-key identity carries its stored capability scope 
     }
   });
 
-  it("a key never exceeds its owner: a scope the owner lacks in the project is refused like the session", async () => {
+  it("MC-2: a key never exceeds its owner: a scope the owner lacks in the project is refused like the session", async () => {
     const { world, app } = await arrange();
     const owner = await addProjectLimitedMember(world.workspaceId);
     // The owner reaches the project but holds no project:read through its role.
@@ -623,7 +623,7 @@ describe("API integration: canonical API-key scopes & archive/settings/label rou
     },
   );
 
-  it("intersects key scope with owner role and project reach on archive/restore and settings routes", async () => {
+  it("MC-19: intersects key scope with owner role and project reach on archive/restore and settings routes", async () => {
     const admin = await createWorkspaceMember({ role: "admin" });
     const workspaceId = admin.workspace.id;
     await seedWorkspaceDefaults(workspaceId);

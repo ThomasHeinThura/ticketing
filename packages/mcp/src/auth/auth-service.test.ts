@@ -31,7 +31,7 @@ describe("AuthService", () => {
     expect(auth.usingApiKey).toBe(true);
   });
 
-  it("throws without an API key rather than reaching a removed endpoint", async () => {
+  it("MC-3: throws without an API key rather than reaching a removed endpoint", async () => {
     // Previously this started the device flow. Those endpoints return 404, so the
     // only honest outcomes are an API key or a clear error naming the variable.
     const auth = new AuthService({

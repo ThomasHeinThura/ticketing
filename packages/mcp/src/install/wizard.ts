@@ -1,4 +1,5 @@
 import prompts from "prompts";
+import { validateApiUrl } from "../utils/normalize-base-url.js";
 import {
   INSTALL_TARGETS,
   type InstallTargetId,
@@ -61,6 +62,37 @@ export async function promptCustomConfigPath(): Promise<string> {
   }
 
   return String(answer.path).trim();
+}
+
+export function validateApiUrlPromptInput(value: unknown): true | string {
+  if (typeof value !== "string") {
+    return "URL is required";
+  }
+  try {
+    validateApiUrl(value);
+    return true;
+  } catch (err: unknown) {
+    return err instanceof Error ? err.message : "Invalid URL";
+  }
+}
+
+export async function promptApiUrl(): Promise<string> {
+  const answer = await prompts(
+    {
+      type: "text",
+      name: "apiUrl",
+      message:
+        "TaskDesk agent URL (https://..., or local loopback http://localhost:1337):",
+      validate: validateApiUrlPromptInput,
+    },
+    { onCancel },
+  );
+
+  if (answer.apiUrl === undefined) {
+    onCancel();
+  }
+
+  return validateApiUrl(String(answer.apiUrl));
 }
 
 export async function promptConfirmOverwrite(

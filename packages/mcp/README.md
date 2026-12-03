@@ -46,7 +46,7 @@ You can also write the entry by hand:
 | Variable | Meaning |
 | --- | --- |
 | `TASKDESK_API_KEY` | Required. An API key is the only supported way to authenticate. |
-| `TASKDESK_API_URL` | Origin of the agent host. Defaults to `http://localhost:1337`. |
+| `TASKDESK_API_URL` | Origin of the agent host (`https://` required for remote hosts; `http://` allowed for local loopback `localhost`, `127.0.0.1`, `[::1]`; defaults to `http://localhost:1337`). |
 | `TASKDESK_IMPORT_DIR` | Optional. The directory the import bundle tools may read bundle files from. Without it they refuse every path. |
 
 ## Commands

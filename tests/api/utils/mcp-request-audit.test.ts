@@ -29,7 +29,7 @@ describe("MCP request audit", () => {
     mocks.notifyAdmins.mockResolvedValue(undefined);
   });
 
-  it("records only the fixed agent marker and verified key owner identity", async () => {
+  it("MC-4: records only the fixed agent marker and verified key owner identity", async () => {
     await auditMcpRequest({ apiKeyId: "key-id", ownerUserId: "owner-id" });
 
     expect(mocks.appendAuditLog).toHaveBeenCalledWith(

@@ -849,6 +849,53 @@ describe("MC-5 Idempotency-Key", () => {
     expect(response.isError).toBe(true);
     expect(response.content[0]?.text).toContain("did not confirm a pending");
   });
+
+  it("MC-7: destructive tools omit confirm flags, return pending approval, and guide polling get_pending_action", async () => {
+    const { tools, calls, call } = harness((path) =>
+      path.startsWith("/api/me/pending-actions/")
+        ? { id: "pending-2", action: "delete", status: "approved" }
+        : { pendingActionId: "pending-2", action: "delete" },
+    );
+
+    for (const name of [
+      "delete_work_item",
+      "decide_approval",
+      "bulk_create_work_items",
+    ]) {
+      const schema = tools.get(name)?.config.inputSchema as
+        | {
+            shape?: Record<string, unknown>;
+            options?: Array<{ shape?: Record<string, unknown> }>;
+          }
+        | undefined;
+      const shapes = schema?.options
+        ? schema.options.map((option) => option.shape ?? {})
+        : [schema?.shape ?? {}];
+      expect(
+        shapes.some((shape) => Object.hasOwn(shape, "confirm")),
+        name,
+      ).toBe(false);
+    }
+
+    const deletion = await call("delete_work_item", {
+      idempotencyKey: FIXTURE_ID,
+      key: "A-1",
+    });
+    expect(deletion.isError).toBe(false);
+    expect(deletion.content[0]?.text).toContain("pending-2");
+    expect(deletion.content[0]?.text).toContain("get_pending_action");
+    expect(calls[0]?.path).toBe("/api/work-items/A-1");
+    expect(calls[0]?.init?.method).toBe("DELETE");
+
+    const polled = await call("get_pending_action", {
+      pendingActionId: "pending-2",
+    });
+    expect(polled.isError).toBe(false);
+    expect(polled.content[0]?.text).toContain("approved");
+    expect(calls).toHaveLength(2);
+    expect(calls[1]?.path).toBe("/api/me/pending-actions/pending-2");
+    expect(calls[1]?.init?.method ?? "GET").toBe("GET");
+  });
 });
 
 describe("write tools call the canonical route", () => {

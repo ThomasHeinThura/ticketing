@@ -367,7 +367,7 @@ describe("API integration: MCP approval decisions (PA-14)", () => {
     expect((await approvalRows(tenant.workItem.id))[0]?.state).toBe("pending");
   });
 
-  it("audits MCP requests before downstream capability and rate-limit refusals", async () => {
+  it("MC-4: audits MCP requests before downstream capability and rate-limit refusals", async () => {
     const tenant = await buildTenant("mcp-request-audit-refusals");
     const key = await createMcpKey(
       tenant.requester.user.id,
@@ -454,7 +454,7 @@ describe("API integration: MCP approval decisions (PA-14)", () => {
     }
   });
 
-  it("rechecks the current key subset, key expiry, approver role, and project reach", async () => {
+  it("MC-19: rechecks the current key subset, key expiry, approver role, and project reach", async () => {
     const tenant = await buildTenant("mcp-decision-current-authority", {
       projectLimitedApprover: true,
     });
