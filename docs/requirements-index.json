@@ -1613,13 +1613,13 @@
 					"kind": "component-test",
 					"path": "apps/web/src/components/work-item/use-work-item-drag-drop.keyboard.test.tsx::VW-14: moves through mounted virtual neighbors with real keyboard sensors and ranks the selected neighbor once",
 					"result": "Passed locally: Space lift, arrow movement across mounted virtual neighbors, and Space drop rank the selected neighbor once.",
-					"limit": "Hook/component unit test with mocked @dnd-kit/core/sortable callbacks and virtual container; live-region announcement text is not asserted in this test."
+					"limit": "Hook/component unit test using real DnD keyboard sensors with mocked API fetchers and a virtual container; live-region announcement text is not asserted in this test."
 				},
 				{
 					"kind": "component-test",
 					"path": "apps/web/src/components/work-item/work-item-board.test.tsx::VW-14: cancels a Space-started keyboard drag on Escape",
-					"result": "Passed locally: pressing Space on a board card opens the drag overlay and pressing Escape closes it without calling rank or transition.",
-					"limit": "Component unit test using jsdom/Testing Library with mocked API fetchers and mocked @tanstack/react-virtual (endIndex capped at 10). Live-region announcement text is not asserted in this test."
+					"result": "Passed locally: pressing Space on a board card opens the drag overlay and pressing Escape closes it.",
+					"limit": "Component unit test using jsdom/Testing Library with mocked API fetchers and mocked @tanstack/react-virtual (endIndex capped at 10). Does not assert rank/transition non-invocation or live-region announcement text."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/views.md",
@@ -1858,14 +1858,14 @@
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/work-item-export.test.ts::VW-23: exports only requested columns and audits the completed export",
-					"result": "Passed locally: POST /api/work-items/export streams requested CSV columns and records work_item.exported.",
-					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+					"result": "Passed locally: POST /api/work-items/export returns empty CSV headers for requested columns and records work_item.exported.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Exports an empty dataset, so row streaming and bounded memory buffering are not exercised here."
 				},
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/work-item-export.test.ts::VW-23: rejects exports exceeding 10,000 rows with 422 export_limit_exceeded and records no audit row",
 					"result": "Passed locally: exports exceeding 10,000 matching rows return 422 export_limit_exceeded with no audit row.",
-					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. The 30-second query timeout is not forced to expire here."
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Mocks searchWorkItems to report total: 10001; the 30-second query timeout is not forced to expire here."
 				},
 				{
 					"kind": "api-integration-test",
@@ -2911,13 +2911,13 @@
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/work-item-transition.test.ts::AS-13: set_assignee applies for an eligible target and publishes work_item.assigned",
 					"result": "Passed locally: workflow transition set_assignee effect assigns an eligible rostered person and emits work_item.assigned.",
-					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Mocks publishEvent; clear_assignee effect is exercised in the sibling held-edge test."
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Mocks publishEvent; clear_assignee execution is not demonstrated in this test."
 				},
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/work-item-transition.test.ts::AS-13: B2 (Opus security review of PR #457): set_assignee refuses an off-roster/inactive target and leaves the whole transition unapplied",
-					"result": "Passed locally: set_assignee targeting an off-roster/inactive person returns 422 and leaves state and assignee unchanged.",
-					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+					"result": "Passed locally: set_assignee targeting an off-roster person returns 422 and leaves state and assignee unchanged.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Exercises an active off-roster target; inactive-person refusal is not exercised in this test."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/assignment.md",
@@ -2956,8 +2956,8 @@
 				{
 					"kind": "unit-test",
 					"path": "packages/domain/src/assignment/assignment.test.ts::resolveAssigneeDisplayStatus > AS-15: domain assignment module exports no round-robin or load-balanced strategy",
-					"result": "Passed locally: packages/domain/src/assignment/assignment.ts exports no round-robin or load-balanced assignment function.",
-					"limit": "Guards domain assignment module exports only; does not scan the entire codebase."
+					"result": "Passed locally: export-name check on packages/domain/src/assignment/assignment.ts finds no export matching roundrobin, round_robin, loadbalanc, or load_balanc.",
+					"limit": "Export-name substring check on assignment.ts only; differently named strategies or modules outside assignment.ts are not inspected."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/assignment.md",
@@ -3065,8 +3065,20 @@
 				},
 				{
 					"kind": "api-integration-test",
-					"path": "tests/api-integration/work-item-unassign.test.ts::AS-19 / #723: expected-holder precondition",
-					"result": "Passed locally: unassign honors expectedAssigneeId (200 on match, 409 on mismatch or already-unassigned, optional when omitted).",
+					"path": "tests/api-integration/work-item-unassign.test.ts::AS-19 / #723: expected-holder precondition > a matching expected holder clears the assignment (session)",
+					"result": "Passed locally: unassign clears the assignee when expectedAssigneeId matches the current holder.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/work-item-unassign.test.ts::AS-19 / #723: expected-holder precondition > a mismatched expected holder is 409 naming the current holder, and nothing is written",
+					"result": "Passed locally: unassign returns 409 with the current holder and writes nothing when expectedAssigneeId mismatches.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/work-item-unassign.test.ts::AS-19 / #723: expected-holder precondition > an absent precondition keeps the legacy behaviour (clears whoever holds it)",
+					"result": "Passed locally: unassign without expectedAssigneeId clears the current holder.",
 					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
 				}
 			],
@@ -4320,20 +4332,20 @@
 				{
 					"kind": "component-test",
 					"path": "apps/web/src/components/command-palette/index.test.tsx::SV-1: searches from Cmd+K while keeping the navigation and action commands available",
-					"result": "Passed locally: pressing Cmd+K opens the command palette, queries search, and keeps navigation and action commands available.",
-					"limit": "Component unit test with mocked search queries and router; portal UI absence of Cmd+K is not tested here."
+					"result": "Passed locally: pressing Ctrl+K opens the command palette, queries search, and keeps navigation and action commands available.",
+					"limit": "Component unit test with mocked search queries and router using Ctrl+K rather than Cmd+K; portal UI absence of Cmd+K is not tested here."
 				},
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/global-search-canonical.test.ts::SV-1: returns the caller's own saved views and workspace members by name",
-					"result": "Passed locally: GET /api/search returns reachable work items, saved views, and workspace members.",
-					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Portal /api/portal/* exclusion of global search is tested in the sibling customer-principal case."
+					"result": "Passed locally: GET /api/search returns the caller's own saved views and workspace members by name.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Asserts saved views and workspace members only (not work items); /api/portal/* exclusion is not tested here."
 				},
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/global-search-canonical.test.ts::SV-1: a customer principal gets no staff work items from global search",
 					"result": "Passed locally: a customer principal receives no staff work items from GET /api/search.",
-					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Calls /api/search directly rather than /api/portal/*."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/search-and-saved-views.md",
@@ -4418,8 +4430,8 @@
 				{
 					"kind": "persisted-api-tests",
 					"path": "scripts/perf/search-sv5-bench.ts",
-					"result": "Passed locally (10,000 items, 40,000 comments, 20 iterations after 20 warmup): pangolinmarker p95=13.3ms, router logs p95=32.7ms, restarted p95=28.2ms, firmware p95=8.8ms, vpn p95=11.0ms, switchover p95=26.2ms, zq (0 rows fuzzy fallback) p95=27.8ms.",
-					"limit": "Local benchmark against single disposable postgres:18-alpine container rather than production or CI hardware."
+					"result": "Measured repository-path timings (10,000 items, 40,000 comments, 20 iterations after 20 warmup): pangolinmarker p95=13.3ms, router logs p95=32.7ms, restarted p95=28.2ms, firmware p95=8.8ms, vpn p95=11.0ms, switchover p95=26.2ms, zq (0 rows fuzzy fallback) p95=27.8ms.",
+					"limit": "Directly times searchCanonicalWorkItems and searchCanonicalWorkItemsFuzzy with supplied reach against a local disposable postgres:18-alpine container; excludes authentication, reach resolution, other search categories, HTTP transport, and browser rendering, and contains no automated 100ms pass/fail assertion."
 				}
 			],
 			"originalSource": "archive/2026-10-22/docs/03-features/search-and-saved-views.md",
@@ -4669,8 +4681,8 @@
 				{
 					"kind": "api-integration-test",
 					"path": "tests/api-integration/view.test.ts::SV-17: refuses an edit from a non-owner without workspace:manage_settings",
-					"result": "Passed locally: non-owners without workspace:manage_settings (including team leads without workspace manage capability) cannot edit another's view.",
-					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession."
+					"result": "Passed locally: a non-owner workspace member without workspace:manage_settings cannot edit another member's view.",
+					"limit": "In-process app.request against disposable postgres:18-alpine; mocks session authentication via mockAuthenticatedSession. Exercises an ordinary workspace member rather than a team lead."
 				},
 				{
 					"kind": "api-integration-test",
