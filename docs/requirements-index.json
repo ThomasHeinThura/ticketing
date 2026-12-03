@@ -8940,8 +8940,33 @@
 			"line": 122,
 			"summary": "A native member role reference must always name a role row in the same workspace.",
 			"text": "A native member role reference must always name a role row in the same workspace.\nRole deletion and every native operation that materializes a member role (direct add or\nrole change, and invitation acceptance) serialize on the workspace membership lock\n(`4_002`) followed by the workspace-role lock (`4_003`). Assignment rechecks the role\nwhile holding both locks before writing; deletion checks all member references and deletes\nwhile holding both. The winner either commits the reference first, making deletion refuse,\nor deletes first, making assignment refuse. Invitation creation also validates its role\nunder this pair; a pending invitation does not block deletion, so acceptance must revalidate\nand leave the invitation pending if that role no longer exists. Role create/update paths\ntake only `4_003` and never acquire `4_002`, preserving the lock order. This invariant\ndescribes the current native routes; the Better Auth organization plugin is not registered\nin `apps/api/src/auth.ts`.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/workspace-role-writes.test.ts::RL-15: assignment wins the shared locks first, so deletion observes the holder and refuses",
+					"result": "Passed locally: when assignment acquires the workspace membership and role locks first, concurrent role deletion observes the holder and refuses.",
+					"limit": "In-process app.request against disposable postgres:18-alpine."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/workspace-role-writes.test.ts::RL-15: deletion wins the shared locks first, so assignment rechecks and refuses the missing role",
+					"result": "Passed locally: when role deletion acquires the shared locks first, concurrent assignment rechecks and refuses the deleted role.",
+					"limit": "In-process app.request against disposable postgres:18-alpine."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/workspace-role-writes.test.ts::RL-15: serializes an existing member's role change against deletion in both lock orders",
+					"result": "Passed locally: member role change and role deletion serialize cleanly in both lock acquisition orders.",
+					"limit": "In-process app.request against disposable postgres:18-alpine."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/workspace-role-writes.test.ts::RL-15: serializes invitation acceptance against deletion and leaves a stale invitation pending",
+					"result": "Passed locally: invitation acceptance and role deletion serialize on the shared locks and refuse acceptance of a deleted role.",
+					"limit": "In-process app.request against disposable postgres:18-alpine."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/roles-and-permissions-ui.md",
 			"originalLine": 98,
 			"anchor": "roles-and-permissions-ui"
@@ -9465,8 +9490,27 @@
 			"line": 989,
 			"summary": "Elevated actions require re-authentication within the last five minutes. **The",
 			"text": "Elevated actions require re-authentication within the last five minutes. **The\nlist lives in [rbac.md](../01-architecture/rbac.md)** and is not restated here.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/audit-export-step-up.test.ts::GM-2: refuses an administrator without a proof with 403 step_up_required and exports nothing",
+					"result": "Passed locally: elevated audit export without step-up proof returns 403 step_up_required and writes no export.",
+					"limit": "Route-specific step-up check; 5-minute TTL expiry and full rbac.md matrix are not varied here."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/audit-export-step-up.test.ts::GM-2: exports with a proof bound to the request, once, and audits the export",
+					"result": "Passed locally: elevated audit export succeeds once with a request-bound step-up proof and writes an audit row.",
+					"limit": "In-process app.request against disposable postgres:18-alpine."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/s3-draft-step-up.test.ts::GM-2: binds settings and secrets, saves encrypted state, preserves credentials on reload and denies replay",
+					"result": "Passed locally: elevated S3 draft save requires a bound step-up proof and rejects proof replay.",
+					"limit": "In-process app.request against disposable postgres:18-alpine."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/god-mode.md",
 			"originalLine": 385,
 			"anchor": "god-mode"
@@ -9478,8 +9522,21 @@
 			"line": 991,
 			"summary": "Configuration changes take effect within seconds without a restart. Where a",
 			"text": "Configuration changes take effect within seconds without a restart. Where a\nrebuild of an internal component is needed — as for better-auth — it happens\ntransparently and is propagated to every replica ([auth runtime reconfiguration](../01-architecture/auth-runtime-reconfiguration.md)).",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/pending-action-credential-revocation.test.ts::GM-3: applies the credential wrapper to both portals after auth runtime refresh",
+					"result": "Passed locally: auth runtime refresh applies updated configuration to both agent and customer portals without restarting the process.",
+					"limit": "Single-process app.request; multi-replica propagation is not exercised here."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/god-mode-settings-routes.test.ts::GM-3: settings round-trip with optimistic concurrency and validation",
+					"result": "Passed locally: instance settings PATCH updates take effect on subsequent reads without restart under optimistic concurrency.",
+					"limit": "Single-process app.request against disposable postgres:18-alpine."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/god-mode.md",
 			"originalLine": 387,
 			"anchor": "god-mode"
@@ -9569,8 +9626,15 @@
 			"line": 1004,
 			"summary": "God Mode user deactivation uses the canonical `delete` action with the",
 			"text": "God Mode user deactivation uses the canonical `delete` action with the\nfixed target type `user` (the account id). The route is\n`POST /api/instance/users/{id}/deactivate`, and the one confirmation is\n`typed_name_step_up`: the requester types the target's exact current account email and\nsupplies the pending-action-bound PA-15 token. The server revalidates current email,\nactive state, instance-admin authority, target id, and proof while executing the action.\nIt selects `end_memberships` for the administrative IP-15 lifecycle transition. Durable\nlegacy `user_deactivation`/`person` rows are never rewritten or approved; list, detail,\ncancel and deny responses normalize their public action and target only after resolving\nthe person id to its linked user id. Missing resolution returns the existing\n`pending_action_target_changed` conflict.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/instance-users.test.ts::GM-15: executes deactivation only after current-email confirmation and action-bound step-up",
+					"result": "Passed locally: POST /api/instance/users/{id}/deactivate uses pending delete/user flow requiring typed current-email confirmation and action-bound step-up.",
+					"limit": "In-process app.request against disposable postgres:18-alpine."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/god-mode.md",
 			"originalLine": 400,
 			"anchor": "god-mode"
@@ -9602,8 +9666,15 @@
 			"line": 1022,
 			"summary": "Every request made during impersonation writes its normal audit row with",
 			"text": "Every request made during impersonation writes its normal audit row with\n`audit_log.impersonator_id` set — \"doubly audited\" means exactly this: one row for the\nact, one per action.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/god-mode-p4-operations.test.ts::GM-8 / AU-4: starts audited and capped, records the impersonator on every action, and ends with a notification",
+					"result": "Passed locally: impersonation writes impersonation.started and sets audit_log.impersonator_id on actions performed during the session.",
+					"limit": "In-process app.request against disposable postgres:18-alpine."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/god-mode.md",
 			"originalLine": 418,
 			"anchor": "god-mode"
@@ -10112,8 +10183,21 @@
 			"line": 1393,
 			"summary": "**Shape.** Both routes carry a flat object keyed by settings key. `GET` returns",
 			"text": "**Shape.** Both routes carry a flat object keyed by settings key. `GET` returns\n`{ \"settings\": { \"density\": \"compact\", \"layout.<projectId>\": \"list\" } }` containing only keys\nthat are set, whitelisted, still valid and reachable. `PATCH` takes a partial object of the same\nkeys, for example `{ \"density\": \"compact\", \"layout.<projectId>\": \"list\" }`, validates every key\nbefore writing any, applies them in one transaction and returns the same body as `GET`. A key\nset to `null` clears that row. An empty object, or more than 20 keys, is `422`.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/user-preference.test.ts::ST-13: round-trips density, maps it to a global row and upserts idempotently",
+					"result": "Passed locally: GET and PATCH /api/me/settings round-trip { settings: { density } } and upsert the global user_preference row idempotently.",
+					"limit": "In-process app.request against disposable postgres:18-alpine."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/user-preference.test.ts::ST-13: returns only the caller's own rows and never a non-whitelisted row",
+					"result": "Passed locally: GET /api/me/settings returns only the caller's whitelisted, valid, reachable preference keys.",
+					"limit": "In-process app.request against disposable postgres:18-alpine."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/settings-hierarchy.md",
 			"originalLine": 187,
 			"anchor": "settings-hierarchy"
@@ -10125,8 +10209,21 @@
 			"line": 1399,
 			"summary": "**Closed whitelist, per-key value schema, row mapping.** Anything else is `422`. Each",
 			"text": "**Closed whitelist, per-key value schema, row mapping.** Anything else is `422`. Each\nsettings key is one `user_preference` row ([data model](../01-architecture/data-model.md)):\n\n| Settings key | `scope` | `scope_id` | `key` | Value |\n| --- | --- | --- | --- | --- |\n| `density` | `global` | null | `density` | `\"comfortable\"` or `\"compact\"` |\n| `layout.<projectId>` | `project` | the project id | `layout` | `\"board\"`, `\"list\"` or `\"table\"` |\n\n`theme` and `sidebar` are named in the Profile table above but have no specified value\ndomain yet, so they are **not** whitelisted and a write of either is `422`. They are added by\nspecifying the domain here first. Writes are upserts on the table's unique indexes, so\nrepeating a request is idempotent.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/user-preference.test.ts::ST-14: validates every key before writing any",
+					"result": "Passed locally: PATCH /api/me/settings validates all keys atomically before persisting any row.",
+					"limit": "In-process app.request against disposable postgres:18-alpine."
+				},
+				{
+					"kind": "api-unit-test",
+					"path": "tests/api/user-preference-whitelist.test.ts::ST-14: refuses an invalid project id and any unlisted key",
+					"result": "Passed locally: settings whitelist parser rejects invalid project IDs and unlisted keys.",
+					"limit": "Unit test of whitelist parser."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/settings-hierarchy.md",
 			"originalLine": 193,
 			"anchor": "settings-hierarchy"
@@ -10138,8 +10235,15 @@
 			"line": 1411,
 			"summary": "**Reach.** Setting a `layout.<projectId>` key requires the caller to reach that",
 			"text": "**Reach.** Setting a `layout.<projectId>` key requires the caller to reach that\nproject. A `PATCH` that sets a layout for an unreachable, missing or soft-deleted project is\n`404` and writes nothing, so reach cannot be probed. `GET` omits layouts for projects the\ncaller can no longer reach; their rows stay inert. **Clearing** a layout (`null`) needs no\nreach: it only ever deletes the caller's own row, so a stale row for a project the person lost\ncannot get stuck, and the result (`200` with the current settings) is the same whether or not\nthe row or the project existed. No setting is ever written for a project the person cannot\nreach.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/user-preference.test.ts::ST-15: stores layout.<projectId> as a project row and 404s for a project the caller cannot reach",
+					"result": "Passed locally: PATCH /api/me/settings stores layout.<projectId> for reachable projects and returns 404 without writing for unreachable projects.",
+					"limit": "In-process app.request against disposable postgres:18-alpine."
+				}
+			],
 			"originalSource": "archive/2026-10-22/docs/03-features/settings-hierarchy.md",
 			"originalLine": 205,
 			"anchor": "settings-hierarchy"
@@ -15403,8 +15507,21 @@
 			"line": 694,
 			"summary": "The overridable term keys are exactly those enumerated in",
 			"text": "The overridable term keys are exactly those enumerated in\n[ADR 0012](#pending-01-architectureadr0012-terminology-overlay) — `work_item`, `project`,\n`cycle`, `module`, `epic`, `request`, `submission`, `service`, `change` — per locale and\nper audience (`agent` | `customer` | `both`).",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-unit-test",
+					"path": "tests/api/terminology/preview.test.ts::GM-T1: enumerates the exact nine overridable term keys",
+					"result": "Passed locally: TERMINOLOGY_TERM_KEYS matches the nine contract term keys.",
+					"limit": "Unit check of domain constant."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/terminology.test.ts::GM-T1: enforces admin/workspace reach, compare-and-swap, CLDR forms and audit history",
+					"result": "Passed locally: terminology APIs enforce per-locale, per-audience storage and validation for overrideable term keys.",
+					"limit": "In-process app.request against disposable postgres:18-alpine."
+				}
+			],
 			"anchor": "god-mode",
 			"originalSource": "archive/2026-10-22/docs/03-features/god-mode.md",
 			"originalLine": 92
@@ -15416,8 +15533,21 @@
 			"line": 698,
 			"summary": "Forms are stored per CLDR plural category (`forms jsonb`); the editor shows the",
 			"text": "Forms are stored per CLDR plural category (`forms jsonb`); the editor shows the\ncategories the chosen locale actually has.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-unit-test",
+					"path": "tests/api/terminology/preview.test.ts::GM-T2: includes high and fractional samples where CLDR requires them",
+					"result": "Passed locally: CLDR preview generator produces representative counts per locale plural category.",
+					"limit": "Unit test of preview helper."
+				},
+				{
+					"kind": "web-unit-test",
+					"path": "apps/web/src/components/settings/terminology-editor.test.tsx::GM-T2 / GM-T4: renders draft CLDR forms as they are typed without calling preview or save APIs",
+					"result": "Passed locally: TerminologyEditor renders CLDR plural category inputs and updates draft forms.",
+					"limit": "Component test with mocked fetchers rather than a live browser."
+				}
+			],
 			"anchor": "god-mode",
 			"originalSource": "archive/2026-10-22/docs/03-features/god-mode.md",
 			"originalLine": 96
@@ -15429,8 +15559,21 @@
 			"line": 700,
 			"summary": "Resolution: `work_item_type.name` (when a specific typed item is being named) →",
 			"text": "Resolution: `work_item_type.name` (when a specific typed item is being named) →\nworkspace override → instance override → shipped locale string, with the audience\nselected first. The same rule governs the workspace-level screen in\n[settings-hierarchy.md](feature-contracts-p4.md#settings-hierarchy).",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "web-unit-test",
+					"path": "apps/web/src/lib/i18n/terminology-provider.test.tsx::GM-T3: keeps inherited instance terms visible while nested workspace clones load or change",
+					"result": "Passed locally: TerminologyProvider resolves workspace overrides over instance overrides over shipped locale strings.",
+					"limit": "Component test with mocked fetchers; work_item_type.name precedence is not exercised here."
+				},
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/terminology.test.ts::GM-T3: resolves customer overrides only through a currently reachable request type",
+					"result": "Passed locally: portal runtime terminology resolves workspace and instance customer overrides per reachable scope.",
+					"limit": "In-process app.request against disposable postgres:18-alpine."
+				}
+			],
 			"anchor": "god-mode",
 			"originalSource": "archive/2026-10-22/docs/03-features/god-mode.md",
 			"originalLine": 98
@@ -15442,8 +15585,21 @@
 			"line": 704,
 			"summary": "Saving warns when `one` and `other` are identical, and the live preview",
 			"text": "Saving warns when `one` and `other` are identical, and the live preview\nre-renders a sample screen before save.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "web-unit-test",
+					"path": "apps/web/src/components/settings/terminology-editor.test.tsx::GM-T4: keeps the identical one/other warning and explicit save action",
+					"result": "Passed locally: warns when one and other forms are identical while keeping explicit save enabled.",
+					"limit": "Component test with mocked fetchers rather than a live browser."
+				},
+				{
+					"kind": "web-unit-test",
+					"path": "apps/web/src/components/settings/terminology-editor.test.tsx::GM-T2 / GM-T4: renders draft CLDR forms as they are typed without calling preview or save APIs",
+					"result": "Passed locally: live screen preview re-renders draft forms before save without extra network calls.",
+					"limit": "Component test with mocked fetchers rather than a live browser."
+				}
+			],
 			"anchor": "god-mode",
 			"originalSource": "archive/2026-10-22/docs/03-features/god-mode.md",
 			"originalLine": 102
@@ -15455,8 +15611,15 @@
 			"line": 706,
 			"summary": "The default noun is exposed to assistive tech via `title`, never `aria-label`",
 			"text": "The default noun is exposed to assistive tech via `title`, never `aria-label`\n([accessibility.md](#pending-02-designaccessibility)).",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "web-unit-test",
+					"path": "apps/web/src/components/settings/terminology-editor.test.tsx::GM-T5: exposes term inputs via visible labels without aria-label overrides",
+					"result": "Passed locally: terminology form inputs rely on visible labels without aria-label overrides.",
+					"limit": "Component-level check on TerminologyEditor; title tooltips on default nouns elsewhere are not exercised here."
+				}
+			],
 			"anchor": "god-mode",
 			"originalSource": "archive/2026-10-22/docs/03-features/god-mode.md",
 			"originalLine": 104
@@ -15468,8 +15631,15 @@
 			"line": 708,
 			"summary": "Overrides are served to the browser from `GET /api/public/terminology?locale=`",
 			"text": "Overrides are served to the browser from `GET /api/public/terminology?locale=`\nwith an ETag and invalidated on save; `packages/email` resolves them at send time.",
-			"verification": "unverified",
-			"evidence": [],
+			"verification": "partial_local_evidence",
+			"evidence": [
+				{
+					"kind": "api-integration-test",
+					"path": "tests/api-integration/terminology.test.ts::GM-T6: serves host-scoped instance overrides with ETag and strict public queries",
+					"result": "Passed locally: GET /api/public/terminology?locale= serves host-scoped overrides with ETag, 304 If-None-Match handling, and save invalidation.",
+					"limit": "In-process app.request; packages/email send-time terminology resolution is not exercised here."
+				}
+			],
 			"anchor": "god-mode",
 			"originalSource": "archive/2026-10-22/docs/03-features/god-mode.md",
 			"originalLine": 106
