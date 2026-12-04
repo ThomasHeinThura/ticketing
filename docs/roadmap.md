@@ -8,7 +8,7 @@
 
 **Direction (Thomas, 28 Oct 2026):** phases ended after P6. P0–P6 are implemented, independently AI-reviewed and accepted by Thomas (27 Oct, with open lows) and merged to `main` (28 Oct). All further work is one ordered backlog of fixes, bugs and features, worked top to bottom under [AGENTS.md](../AGENTS.md). Original Kaneo (`42bb8011`) stays the interface; real persisted data only; status counts come from the requirement index and evidence, never invented percentages. Progress is shown in the [report](archive/reports/report.html) and [status](status.md).
 
-The requirement index holds `673` rows: `671` `partial_local_evidence` and `2` `unverified` (`SV-10` optional `search.meilisearch` not built because Postgres meets `SV-5`'s 100 ms budget at 8.8–32.7 ms p95; `ST-10` descoped under `SIMP-6` / `P-19`), recorded on 3–4 Dec 2026 after `#1361`–`#1369` (`#1392`–`#1400`) completed `#1329`. Historical browser findings `#1059` (agent recovery), `#1060` (keyboard-clear focus), and `#1061` (mobile Calendar toolbar) are fixed and closed; bounded calendar checks do not close the full L-08 sweep.
+The requirement index holds `673` rows: `671` `partial_local_evidence` and `2` `unverified` (`SV-10` optional `search.meilisearch` not built, with Postgres repository-path benchmark measuring 8.8–32.7 ms p95 while end-to-end `SV-5` compliance remains unverified; `ST-10` descoped under `SIMP-6` / `P-19`), recorded on 3–4 Dec 2026 after `#1361`–`#1369` (`#1392`–`#1400`) completed `#1329`. Historical browser findings `#1059` (agent recovery), `#1060` (keyboard-clear focus), and `#1061` (mobile Calendar toolbar) are fixed and closed; bounded calendar checks do not close the full L-08 sweep.
 
 ---
 
