@@ -1,5 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import * as auditWriter from "../../../apps/api/src/audit/audit-writer";
 import { refreshStaffRegistration } from "../../../apps/api/src/auth/staff-registration";
 import db, { schema } from "../../../apps/api/src/database";
 import * as auditSavepoint from "../../../apps/api/src/events/audit-savepoint";
@@ -676,5 +677,98 @@ describe("OIDC staff first-time login via pending workspace invitation (JIT off)
     expect(accepted?.status).toBe("accepted");
     savepointSpy.mockRestore();
     notifySpy.mockRestore();
+  });
+
+  it("preserves admin onboarding, sees_all reach, and notifies instance admins when reach audit fails (AU-14)", async () => {
+    const connectionId = "staff-invite-admin-au14";
+    await seedConnectionAndWorkspace(connectionId);
+    const [invitation] = await db
+      .insert(schema.invitationTable)
+      .values({
+        workspaceId: WORKSPACE_ID,
+        inviterId: INVITER_USER_ID,
+        email: INVITEE_EMAIL,
+        role: "admin",
+        scope: "staff",
+        status: "pending",
+        expiresAt: new Date(Date.now() + 86_400_000),
+      })
+      .returning();
+
+    const realAppendAuditLog = auditWriter.appendAuditLog;
+    const appendSpy = vi
+      .spyOn(auditWriter, "appendAuditLog")
+      .mockImplementation(async (tx, input) => {
+        if (input.action === "membership.sees_all_granted") {
+          throw new Error("simulated reach audit outage");
+        }
+        return realAppendAuditLog(tx, input);
+      });
+    const notifySpy = vi
+      .spyOn(auditFailureNotifier, "notifyCurrentInstanceAdminsOfAuditFailure")
+      .mockResolvedValue(undefined);
+
+    try {
+      const resp = await signIn(connectionId);
+      expect(resp.status).toBe(302);
+      expect(resp.headers.get("location")).toBe("/agent");
+      expect(notifySpy).toHaveBeenCalledWith("mutation");
+
+      const [accepted] = await db
+        .select()
+        .from(schema.invitationTable)
+        .where(eq(schema.invitationTable.id, invitation?.id ?? ""));
+      expect(accepted?.status).toBe("accepted");
+
+      const [user] = await db
+        .select()
+        .from(schema.userTable)
+        .where(eq(schema.userTable.email, INVITEE_EMAIL));
+      expect(user).toBeDefined();
+
+      const [member] = await db
+        .select()
+        .from(schema.workspaceUserTable)
+        .where(
+          and(
+            eq(schema.workspaceUserTable.workspaceId, WORKSPACE_ID),
+            eq(schema.workspaceUserTable.userId, user?.id ?? ""),
+          ),
+        );
+      expect(member?.role).toBe("admin");
+
+      const [person] = await db
+        .select()
+        .from(schema.personTable)
+        .where(eq(schema.personTable.userId, user?.id ?? ""));
+      expect(person).toBeDefined();
+
+      const [membership] = await db
+        .select()
+        .from(schema.membershipTable)
+        .where(
+          and(
+            eq(schema.membershipTable.personId, person?.id ?? ""),
+            eq(schema.membershipTable.scope, "workspace"),
+            eq(schema.membershipTable.scopeId, WORKSPACE_ID),
+          ),
+        );
+      expect(membership?.seesAll).toBe(true);
+
+      const redeemedAudits = await db
+        .select({ action: schema.auditLogTable.action })
+        .from(schema.auditLogTable)
+        .where(
+          and(
+            eq(schema.auditLogTable.entityType, "invitation"),
+            eq(schema.auditLogTable.entityId, invitation?.id ?? ""),
+            eq(schema.auditLogTable.action, "invitation.redeemed"),
+          ),
+        );
+      expect(redeemedAudits).toHaveLength(1);
+    } finally {
+      appendSpy.mockRestore();
+      notifySpy.mockRestore();
+    }
   });
 });

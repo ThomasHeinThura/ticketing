@@ -1,5 +1,6 @@
 import { appendAuditLog } from "../audit/audit-writer";
 import db from "../database";
+import { appendAuditSavepoint } from "../events/audit-savepoint";
 import { projectMembershipKeys } from "../identity/membership-projection";
 import { revokeProjectCreatorGrantsOnSeesAll } from "../project/project-creator-grant";
 import {
@@ -73,10 +74,11 @@ export async function syncWorkspaceAdminReach(
   tx: Tx,
   workspaceId: string,
   userId: string,
-): Promise<void> {
+  options?: { auditSavepoint?: boolean },
+): Promise<{ auditFailed: boolean }> {
   const person = await findWorkspaceAdminReachPersonForUpdate(tx, userId);
   // No provisioned staff person: there is nothing to hold a grant.
-  if (person?.side !== "staff") return;
+  if (person?.side !== "staff") return { auditFailed: false };
 
   // #737: a deactivated person has no desired reach, so any grant they hold is revoked.
   const desired = person.active
@@ -100,12 +102,14 @@ export async function syncWorkspaceAdminReach(
   );
 
   // An explicit admin-made direct grant is not ours to change, in either direction.
-  if (existing && existing.directOrigin !== "system_backfill") return;
+  if (existing && existing.directOrigin !== "system_backfill") {
+    return { auditFailed: false };
+  }
 
   const now = new Date();
   let change: "granted" | "revoked" | null = null;
   if (roleId === null) {
-    if (!existing) return;
+    if (!existing) return { auditFailed: false };
     change = "revoked";
     await revokeWorkspaceAdminReachGrant(tx, existing.id, now);
   } else if (!existing) {
@@ -135,17 +139,18 @@ export async function syncWorkspaceAdminReach(
   // cannot write hash-chained audit rows from SQL, so it writes none and is recorded by the
   // decision log and the migration itself; the boot reconcile runs this function and does
   // audit.
+  let auditFailed = false;
   if (change !== null) {
-    await appendAuditLog(tx, {
+    const auditInput = {
       actorId: null,
-      actorType: "system",
+      actorType: "system" as const,
       organisationId: person.organisationId,
       workspaceId,
       action:
         change === "granted"
-          ? "membership.sees_all_granted"
-          : "membership.changed",
-      entityType: "membership",
+          ? ("membership.sees_all_granted" as const)
+          : ("membership.changed" as const),
+      entityType: "membership" as const,
       entityId: person.id,
       after: {
         source: "workspace_role",
@@ -154,8 +159,14 @@ export async function syncWorkspaceAdminReach(
         seesAll: change === "granted",
         ...(desired === null ? {} : { role: desired }),
       },
-    });
+    };
+    if (options?.auditSavepoint) {
+      auditFailed = await appendAuditSavepoint(tx, auditInput);
+    } else {
+      await appendAuditLog(tx, auditInput);
+    }
   }
+  return { auditFailed };
 }
 
 /**

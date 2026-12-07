@@ -1567,7 +1567,15 @@ async function signInAdmittedIdentity(input: {
               role: inv.role,
               joinedAt: now,
             });
-            await syncWorkspaceAdminReach(tx, inv.workspaceId, userId);
+            const reachSync = await syncWorkspaceAdminReach(
+              tx,
+              inv.workspaceId,
+              userId,
+              { auditSavepoint: true },
+            );
+            if (reachSync.auditFailed) {
+              staffInvitationAuditFailed = true;
+            }
           }
           for (const inv of validatedStaffInvitations) {
             if (
