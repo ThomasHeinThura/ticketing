@@ -46,6 +46,11 @@ describe("closed Entra JIT policy", () => {
       default_role_id: "role-1",
       required_entra_app_role: "",
     },
+    {
+      enabled: true,
+      default_role_id: "role-1",
+      required_entra_app_role: null,
+    },
     null,
     [true, null, "role"],
   ])("refuses malformed or extra-field policy %#", (value) => {
@@ -73,5 +78,26 @@ describe("closed Entra JIT policy", () => {
     expect(
       validateEntraAdmission({ roles: ["taskdesk.staff"] }, policy),
     ).toEqual({ ok: false, reason: "guest_account" });
+  });
+
+  it("allows null required_entra_app_role when JIT is disabled and still enforces acct=0", () => {
+    const policy = {
+      enabled: false,
+      default_role_id: null,
+      required_entra_app_role: null,
+    };
+    expect(parseIdentityJitPolicy(policy)).toEqual({
+      ok: true,
+      value: policy,
+    });
+    expect(validateEntraAdmission({ acct: 0 }, policy)).toEqual({ ok: true });
+    expect(validateEntraAdmission({ acct: 1 }, policy)).toEqual({
+      ok: false,
+      reason: "guest_account",
+    });
+    expect(validateEntraAdmission({}, policy)).toEqual({
+      ok: false,
+      reason: "guest_account",
+    });
   });
 });

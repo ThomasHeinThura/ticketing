@@ -894,5 +894,53 @@
 		"pr": 1352,
 		"reason": "Additive: adds the list_workspaces MCP tool name to the usage response enum. Existing clients tolerate unknown enum values in these responses. The response also gains serverObservedTools, so server-observed calls are never labelled client-reported.",
 		"decision": "Owner decision 30 Nov 2026 (Thomas, remote MCP slice 2 signed off: telemetry source column and list_workspaces name)."
+	},
+	{
+		"operation": "GET /instance/identity-connections",
+		"rule": "response-property-became-nullable",
+		"fingerprint": "89ec6a6da913",
+		"pr": 1416,
+		"reason": "required_entra_app_role in jitPolicy is now nullable when jitPolicy.enabled is false so login-only / invitation-only Entra apps without App Roles can be configured.",
+		"decision": "Owner-approved 7 Dec 2026 — optional required_entra_app_role when JIT is off (login-only / invitation-only Entra apps)"
+	},
+	{
+		"operation": "POST /instance/identity-connections",
+		"rule": "response-property-became-nullable",
+		"fingerprint": "7ebbf3e85654",
+		"pr": 1416,
+		"reason": "required_entra_app_role in jitPolicy is now nullable when jitPolicy.enabled is false so login-only / invitation-only Entra apps without App Roles can be configured.",
+		"decision": "Owner-approved 7 Dec 2026 — optional required_entra_app_role when JIT is off (login-only / invitation-only Entra apps)"
+	},
+	{
+		"operation": "PATCH /instance/identity-connections/{id}",
+		"rule": "response-property-became-nullable",
+		"fingerprint": "28fe0fb75027",
+		"pr": 1416,
+		"reason": "required_entra_app_role in jitPolicy is now nullable when jitPolicy.enabled is false so login-only / invitation-only Entra apps without App Roles can be configured.",
+		"decision": "Owner-approved 7 Dec 2026 — optional required_entra_app_role when JIT is off (login-only / invitation-only Entra apps)"
+	},
+	{
+		"operation": "GET /instance/organisations/{id}/identity",
+		"rule": "response-property-became-nullable",
+		"fingerprint": "d0db31be5e03",
+		"pr": 1416,
+		"reason": "required_entra_app_role in jitPolicy is now nullable when jitPolicy.enabled is false so login-only / invitation-only Entra apps without App Roles can be configured.",
+		"decision": "Owner-approved 7 Dec 2026 — optional required_entra_app_role when JIT is off (login-only / invitation-only Entra apps)"
+	},
+	{
+		"operation": "POST /me/step-up",
+		"rule": "request-body-any-of-removed",
+		"fingerprint": "f663a729e91c",
+		"pr": 1416,
+		"reason": "Step-up proof request union reflects nullable required_entra_app_role in identityJitPolicySchema when jitPolicy.enabled is false (additive loosening for login-only Entra connections).",
+		"decision": "Owner-approved 7 Dec 2026 — optional required_entra_app_role when JIT is off (login-only / invitation-only Entra apps)"
+	},
+	{
+		"operation": "POST /me/step-up/challenges",
+		"rule": "request-body-one-of-removed",
+		"fingerprint": "9878ed7e0aa8",
+		"pr": 1416,
+		"reason": "Step-up challenge request union reflects nullable required_entra_app_role in identityJitPolicySchema when jitPolicy.enabled is false (additive loosening for login-only Entra connections).",
+		"decision": "Owner-approved 7 Dec 2026 — optional required_entra_app_role when JIT is off (login-only / invitation-only Entra apps)"
 	}
 ]

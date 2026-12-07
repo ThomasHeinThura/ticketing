@@ -11,7 +11,7 @@ import { ensureIdentityAdminOk } from "./identity-admin-error";
 export type IdentityJitPolicy = {
   enabled: boolean;
   default_role_id: string | null;
-  required_entra_app_role: string;
+  required_entra_app_role: string | null;
 };
 
 export type IdentityConnection = {

@@ -25,7 +25,7 @@ Read this first. It saves a wasted afternoon.
 
 | Item | State |
 | --- | --- |
-| Staff sign-in button for an Entra connection on the agent sign-in page | Not built. Staff start from a direct link, shown in [Staff sign-in link](#staff-sign-in-link) |
+| Staff sign-in button for an Entra connection on the agent sign-in page | Built. Enabled staff connections appear as `Sign in with <name>` buttons on `/auth/sign-in`; the direct start link also works |
 | Customer sign-in through Entra | Built. The portal sign-in page asks for an email address and routes by its domain |
 | "Test connection" and "Test SCIM" buttons | Not built. Use the checks in [Check it works](#check-it-works) |
 | SCIM last-sync time on the SCIM tab | Not shown. The tab shows only "A bearer token is issued." or "No bearer token is issued." |
@@ -98,9 +98,9 @@ Do this once per connection. Use a separate registration for staff and for each 
 
 Put a reminder in your calendar for the secret's expiry date. TaskDesk does not warn you. When the secret expires, sign-in fails at the token step.
 
-### Define the app role that admits people
+### Define the app role that admits people (optional when JIT is off)
 
-TaskDesk refuses every sign-in, including repeat sign-ins, unless the ID token carries one exact app role. This applies even when just-in-time access is off.
+When **Enable just-in-time provisioning** is **on**, TaskDesk requires every sign-in (including repeat sign-ins) to carry one exact Entra app role so arbitrary tenant users cannot auto-create accounts. When **Enable just-in-time provisioning** is **off** (login-only / invitation-only / SCIM), **Required Entra app role** is optional — leave it blank if your Entra app has no App Roles, or set a role value if you still want Entra-side app-role gating.
 
 1. In the app registration, open App roles and choose Create app role.
 2. Display name: `TaskDesk user`. Allowed member types: Users/Groups. Value: a fixed string such as `taskdesk.user`. Enable it.
@@ -148,7 +148,7 @@ You do not need to add any. The default delegated `User.Read` permission is harm
 | Requested OIDC scopes | Leave empty. `openid`, `profile` and `email` are always requested |
 | Email domains (one per line) | Optional for staff. A domain can belong to one connection only. See the warning below |
 | Enable just-in-time provisioning | Off to start with. See [Just-in-time access](#just-in-time-access) |
-| Required Entra app role | The exact value from Entra, for example `taskdesk.user`. Always required |
+| Required Entra app role | Optional when JIT is off (leave blank for login-only / invitation-only). Required when JIT is on, matching the exact value from Entra (for example `taskdesk.user`) |
 | Default workspace ID | Required when just-in-time is on. An internal workspace |
 | Default role ID | Required when just-in-time is on. A role in that workspace |
 | Maximum role rank | A whole number from 0 to 10000. The highest rank this connection may ever grant |
@@ -191,7 +191,7 @@ Saving sends only the fields you changed. If someone else saved first, TaskDesk 
 
 ### Staff sign-in link
 
-The agent sign-in page has no button for Entra connections. Staff start sign-in from this link on the agent host:
+Enabled staff connections appear as a `Sign in with <name>` button on `/auth/sign-in`. Staff can also start sign-in from this direct link on the agent host:
 
 ```
 https://agent.example.com/api/auth/identity/<connection-id>/start
@@ -199,9 +199,18 @@ https://agent.example.com/api/auth/identity/<connection-id>/start
 
 Take `<connection-id>` from the Redirect URI. It is the segment between `identity/` and `/callback`. Give staff the link as a bookmark or a link on your intranet. After a good sign-in they land on `/agent`.
 
-The start link also accepts optional `returnTo` and `invitationId` query parameters. This guide does not describe an invitation walk-through for staff, because that flow is not documented here yet. Use the other ways below to connect people.
+The start link also accepts optional `returnTo` and `invitationId` query parameters.
 
 The sign-in is rejected on the portal host. Staff connections work on the agent host only.
+
+### Entra for login only (roles from TaskDesk invitations)
+
+If you want Entra solely for authentication while keeping all workspace roles managed by TaskDesk invitations (no Entra groups, no group mappings, and no default JIT role):
+
+- **Entra side:** Use a single-tenant app registration with the Web redirect URI (`https://agent.example.com/api/auth/identity/<connection-id>/callback`), a client secret Value, and optional ID token claims `acct` (required, `acct=0`) and `email`. No Entra App Roles, no `groups` claim, and no Microsoft Graph permissions are needed (you can still set **Assignment required?** to **Yes** under **Enterprise applications → Properties** to restrict who can sign in).
+- **TaskDesk side:** Leave **Enable just-in-time provisioning** off, leave **Required Entra app role** blank, leave **Default workspace ID** and **Default role ID** empty, set **Maximum role rank** to `0`, leave **OIDC group mappings** empty, leave **SCIM** off, and turn **Connection enabled** on.
+- **Onboarding staff:** A workspace administrator invites the person by their Entra email with the desired TaskDesk workspace role. On first Entra sign-in (from `/auth/sign-in` or via the invite link), TaskDesk creates the account, binds the Entra `oid`, and automatically consumes the pending staff invitation(s) to apply the invited workspace role(s). Subsequent sign-ins keep the TaskDesk roles untouched.
+- **Existing local accounts:** Email alone never auto-links an existing local account (`IP-18`). An existing local user signs in once locally and links Entra under **Account → Security**.
 
 ### Just-in-time access
 
@@ -451,7 +460,7 @@ When all 25 pass, record the date and the tenant (by its placeholder name, not i
 | "This configuration changed in another session" | Someone saved first | Choose Reload latest settings and repeat your edit |
 | Entra says the redirect URI does not match (AADSTS50011) | The Entra Web redirect URI differs from TaskDesk's. Or `TASKDESK_AGENT_URL` or `TASKDESK_PORTAL_URL` changed after creation | Copy the Redirect URI from TaskDesk again. If the environment URL changed, follow [Replacing a connection](#replacing-a-connection) |
 | Entra says the client secret is invalid (AADSTS7000215) | You copied the Secret ID, the secret expired, or it was replaced | Create a new secret in Entra. In TaskDesk use "Replace client secret (optional)" and save |
-| Sign-in returns to the sign-in page with a generic failure | Several causes share this one message: missing app role, guest account, missing `acct` claim, no usable email address in the token, wrong tenant, expired or reused sign-in link, a person who does not exist while JIT is off, an email domain bound to another connection, a deactivated person | Work down the next rows. Check the Entra sign-in logs, which show more than TaskDesk does |
+| Sign-in returns to the sign-in page with a generic failure (`identity_error=sign_in_failed`) | Several causes share this one message: JIT is off and no valid pending staff invitation exists for the email, missing `acct` claim or guest account (`acct=1`), missing or mismatched `Required Entra app role`, no usable email address in the token, wrong tenant, expired or reused sign-in link, an existing local account with that email not yet linked under **Account → Security**, an email domain bound to another connection, or a deactivated person | Work down the next rows. Check the Entra sign-in logs and TaskDesk's Provisioning history tab. If the user already has a local account, link Entra under **Account → Security** |
 | The app role is missing from the token | The user or group is not assigned to the role. The role value in TaskDesk differs by a character or case | Assign the user in Enterprise applications, Users and groups. Make "Required Entra app role" match the Entra value exactly |
 | Every user is refused as a guest | The `acct` optional claim is not added, or the user really is a guest | Add `acct` as an optional ID token claim. Guests are never admitted |
 | The connection shows "Configuration invalid" | The stored settings fail checks, such as a malformed JIT policy or claim mapping, or the stored redirect URI no longer matches | Open the connection, correct the fields and save. If it is the redirect URI, replace the connection |

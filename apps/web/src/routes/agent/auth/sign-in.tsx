@@ -38,6 +38,7 @@ const signInSearchSchema = (search: Record<string, unknown>) =>
     "email",
     "redirect",
     "error",
+    "identity_error",
   ]);
 
 export const Route = createFileRoute("/auth/sign-in")({
@@ -190,22 +191,23 @@ function SignIn() {
   };
 
   useEffect(() => {
-    if (search.error) {
+    if (search.error || search.identity_error) {
       setAutoLoginFailed(true);
     }
-  }, [search.error]);
+  }, [search.error, search.identity_error]);
 
   useEffect(() => {
     if (
       config?.customOAuthAutoLogin &&
       config?.hasCustomOAuth &&
       !autoLoginTriggered.current &&
-      !search.error
+      !search.error &&
+      !search.identity_error
     ) {
       autoLoginTriggered.current = true;
       handleCustomOAuth();
     }
-  }, [config, handleCustomOAuth, search.error]);
+  }, [config, handleCustomOAuth, search.error, search.identity_error]);
 
   if (configPending || (placeholderVisible && !autoLoginFailed)) {
     return (
@@ -256,6 +258,11 @@ function SignIn() {
               </AlertDescription>
             </Alert>
           )}
+          {!search.error && search.identity_error === "sign_in_failed" && (
+            <Alert variant="error" className="mb-4">
+              <AlertDescription>{t("auth:signIn.oidcError")}</AlertDescription>
+            </Alert>
+          )}
 
           {invitationId && (
             <Alert className="mb-4">
@@ -276,7 +283,13 @@ function SignIn() {
                   <Button
                     key={connection.id}
                     variant="outline"
-                    render={<a href={agentSignInStartUrl(connection.id)} />}
+                    render={
+                      <a
+                        href={agentSignInStartUrl(connection.id, {
+                          invitationId,
+                        })}
+                      />
+                    }
                     className="w-full"
                   >
                     <KeyRound className="w-5 h-5 mr-2" />

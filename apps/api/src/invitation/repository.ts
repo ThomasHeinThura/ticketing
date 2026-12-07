@@ -1,5 +1,5 @@
 import type { ResolvedIdentity } from "@taskdesk/permissions";
-import { and, eq, exists, type SQL, sql } from "drizzle-orm";
+import { and, asc, eq, exists, gt, isNull, type SQL, sql } from "drizzle-orm";
 import { schema } from "../database";
 import { type Executor, executorOrDefault } from "../database/executor";
 import { currentWorkspaceReachPredicate } from "../database/repositories/identity-scope.repository";
@@ -215,6 +215,70 @@ export async function markInvitationAccepted(
         eq(schema.invitationTable.scope, "staff"),
         eq(schema.invitationTable.status, "pending"),
         recipientMatchesCurrentUser(identity, executor),
+      ),
+    )
+    .returning({ id: schema.invitationTable.id });
+  return updated;
+}
+
+/**
+ * Pending, unexpired staff invitations addressed to `email` for non-deleted workspaces,
+ * ordered oldest first.
+ */
+export async function listPendingStaffInvitationsForEmail(
+  executor: Executor,
+  email: string,
+  now: Date,
+) {
+  return executor
+    .select({
+      id: schema.invitationTable.id,
+      workspaceId: schema.invitationTable.workspaceId,
+      email: schema.invitationTable.email,
+      role: schema.invitationTable.role,
+      inviterId: schema.invitationTable.inviterId,
+      status: schema.invitationTable.status,
+      expiresAt: schema.invitationTable.expiresAt,
+    })
+    .from(schema.invitationTable)
+    .innerJoin(
+      schema.workspaceTable,
+      eq(schema.invitationTable.workspaceId, schema.workspaceTable.id),
+    )
+    .where(
+      and(
+        eq(schema.invitationTable.scope, "staff"),
+        eq(schema.invitationTable.status, "pending"),
+        gt(schema.invitationTable.expiresAt, now),
+        sql`lower(${schema.invitationTable.email}) = lower(${email})`,
+        isNull(schema.workspaceTable.deletedAt),
+      ),
+    )
+    .orderBy(asc(schema.invitationTable.createdAt));
+}
+
+/**
+ * Mark a pending, unexpired staff invitation accepted for `email` during OIDC first login.
+ */
+export async function markStaffInvitationAcceptedByEmail(
+  executor: Executor,
+  invitationId: string,
+  email: string,
+  expected: { role: string; inviterId: string },
+  now: Date,
+) {
+  const [updated] = await executor
+    .update(schema.invitationTable)
+    .set({ status: "accepted" })
+    .where(
+      and(
+        eq(schema.invitationTable.id, invitationId),
+        eq(schema.invitationTable.scope, "staff"),
+        eq(schema.invitationTable.status, "pending"),
+        eq(schema.invitationTable.role, expected.role),
+        eq(schema.invitationTable.inviterId, expected.inviterId),
+        gt(schema.invitationTable.expiresAt, now),
+        sql`lower(${schema.invitationTable.email}) = lower(${email})`,
       ),
     )
     .returning({ id: schema.invitationTable.id });
