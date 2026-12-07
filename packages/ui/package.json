@@ -39,7 +39,7 @@
 		"tailwind-merge": "^3.6.0"
 	},
 	"devDependencies": {
-		"@storybook/react-vite": "10.6.2",
+		"@storybook/react-vite": "11.0.2",
 		"@tailwindcss/vite": "4.3.3",
 		"@taskdesk/typescript-config": "workspace:*",
 		"@testing-library/jest-dom": "^7.0.0",
