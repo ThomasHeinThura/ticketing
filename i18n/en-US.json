@@ -6513,7 +6513,7 @@
 			"jitAccess": "Just-in-time access",
 			"enableJit": "Enable just-in-time provisioning",
 			"requiredAppRole": "Required Entra app role",
-			"requiredAppRoleHelp": "The exact app-role value an account must carry to be admitted. It admits only; it never grants a TaskDesk role.",
+			"requiredAppRoleHelp": "Optional when just-in-time provisioning is off (leave blank for login-only / invitation-only apps). Required when just-in-time provisioning is on. It admits only; it never grants a TaskDesk role.",
 			"workspaceId": "Default workspace ID",
 			"defaultRole": "Default role ID",
 			"idHelp": "Enter the identifier of an existing internal workspace or role.",

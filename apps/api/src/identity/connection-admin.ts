@@ -89,7 +89,7 @@ const connectionShape = z.object({
   jitPolicy: z.object({
     enabled: z.boolean(),
     default_role_id: z.string().nullable(),
-    required_entra_app_role: z.string().min(1),
+    required_entra_app_role: z.string().min(1).nullable(),
   }),
   maxRoleRank: z.number().nullable(),
   mfaUpstreamMode: z.enum(["claim", "static", "off"]),

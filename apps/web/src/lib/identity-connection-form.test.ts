@@ -164,6 +164,26 @@ describe("identity connection create body", () => {
       ]),
     );
   });
+
+  it("allows an empty requiredAppRole when JIT is off and emits null", () => {
+    const built = buildCreateBody({
+      ...emptyConnectionDraft(),
+      displayName: "Login-only Entra",
+      tenantId: TENANT,
+      clientId: CLIENT,
+      clientSecret: "not-a-real-secret",
+      maxRoleRank: "0",
+      jitEnabled: false,
+      requiredAppRole: "",
+    });
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+    expect(built.body.jitPolicy).toEqual({
+      enabled: false,
+      default_role_id: null,
+      required_entra_app_role: null,
+    });
+  });
 });
 
 describe("identity connection configure body", () => {

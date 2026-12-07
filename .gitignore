@@ -114,3 +114,4 @@ backups/
 
 # Qodo review session context
 .qodo/
+*.env

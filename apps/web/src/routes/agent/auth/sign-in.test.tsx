@@ -32,17 +32,21 @@ const mocks = vi.hoisted(() => ({
     disablePasswordRegistration: false,
   },
   getConnections: vi.fn().mockResolvedValue([]),
+  search: {} as Record<string, string | undefined>,
 }));
 
 vi.mock("@/fetchers/identity-sign-in-connections", () => ({
   getAgentSignInConnections: mocks.getConnections,
-  agentSignInStartUrl: (id: string) => `/api/auth/identity/${id}/start`,
+  agentSignInStartUrl: (id: string, options?: { invitationId?: string }) =>
+    options?.invitationId
+      ? `/api/auth/identity/${id}/start?invitationId=${encodeURIComponent(options.invitationId)}`
+      : `/api/auth/identity/${id}/start`,
 }));
 
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: unknown) => ({ options }),
   useNavigate: () => vi.fn(),
-  useSearch: () => ({}),
+  useSearch: () => mocks.search,
   Link: ({ children }: { children: ReactNode }) => <a href="/">{children}</a>,
 }));
 
@@ -99,6 +103,7 @@ afterEach(() => {
   mocks.getConnections.mockResolvedValue([]);
   mocks.config.disableEmailOtpSignIn = false;
   mocks.config.hasSmtp = true;
+  mocks.search = {};
 });
 
 describe("staff sign-in page", () => {
@@ -216,5 +221,26 @@ describe("staff sign-in page", () => {
     expect(
       screen.getByRole("form", { name: "password sign-in" }),
     ).toBeInTheDocument();
+  });
+
+  it("shows an error alert when redirected with identity_error=sign_in_failed", () => {
+    mocks.search = { identity_error: "sign_in_failed" };
+    renderPage();
+    expect(screen.getByText("auth:signIn.oidcError")).toBeInTheDocument();
+  });
+
+  it("forwards invitationId on the SSO start link when present in search", async () => {
+    mocks.search = { invitationId: "inv_123" };
+    mocks.getConnections.mockResolvedValue([
+      { id: "conn-1", displayName: "Microsoft", kind: "entra" },
+    ]);
+    renderPage();
+    const link = await screen.findByRole("link", {
+      name: "auth:signIn.continueWithConnection",
+    });
+    expect(link).toHaveAttribute(
+      "href",
+      "/api/auth/identity/conn-1/start?invitationId=inv_123",
+    );
   });
 });

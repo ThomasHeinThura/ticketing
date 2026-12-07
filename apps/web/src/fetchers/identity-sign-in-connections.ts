@@ -19,6 +19,14 @@ export async function getAgentSignInConnections(): Promise<
   return body.connections;
 }
 
-export function agentSignInStartUrl(connectionId: string) {
-  return getApiUrl(`/auth/identity/${encodeURIComponent(connectionId)}/start`);
+export function agentSignInStartUrl(
+  connectionId: string,
+  options?: { invitationId?: string },
+) {
+  const query = options?.invitationId
+    ? `?invitationId=${encodeURIComponent(options.invitationId)}`
+    : "";
+  return getApiUrl(
+    `/auth/identity/${encodeURIComponent(connectionId)}/start${query}`,
+  );
 }

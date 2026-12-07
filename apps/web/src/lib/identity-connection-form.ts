@@ -80,7 +80,7 @@ export function draftFromConnection(
     defaultWorkspaceId: connection.defaultWorkspaceId ?? "",
     jitEnabled: connection.jitPolicy.enabled,
     defaultRoleId: connection.jitPolicy.default_role_id ?? "",
-    requiredAppRole: connection.jitPolicy.required_entra_app_role,
+    requiredAppRole: connection.jitPolicy.required_entra_app_role ?? "",
     maxRoleRank: connection.maxRoleRank?.toString() ?? "",
     enabled: connection.enabled,
     repairClaimMapping: false,
@@ -117,7 +117,8 @@ function validateCommon(draft: ConnectionDraft, agent: boolean) {
   if (!draft.displayName.trim() || draft.displayName.trim().length > 128)
     errors.push("displayName");
   if (!UUID_PATTERN.test(draft.clientId.trim())) errors.push("clientId");
-  if (!draft.requiredAppRole.trim()) errors.push("requiredAppRole");
+  if (draft.jitEnabled && !draft.requiredAppRole.trim())
+    errors.push("requiredAppRole");
   const domains = parseDomains(draft.domains);
   if (domains.some((domain) => !DOMAIN_PATTERN.test(domain)))
     errors.push("domains");
@@ -168,7 +169,7 @@ export function buildCreateBody(
       jitPolicy: {
         enabled: draft.jitEnabled,
         default_role_id: draft.defaultRoleId.trim() || null,
-        required_entra_app_role: draft.requiredAppRole.trim(),
+        required_entra_app_role: draft.requiredAppRole.trim() || null,
       },
       maxRoleRank: agent ? common.rank : null,
     },
@@ -210,7 +211,7 @@ export function buildConfigureBody(
   const jit = {
     enabled: draft.jitEnabled,
     default_role_id: draft.defaultRoleId.trim() || null,
-    required_entra_app_role: draft.requiredAppRole.trim(),
+    required_entra_app_role: draft.requiredAppRole.trim() || null,
   };
   if (JSON.stringify(jit) !== JSON.stringify(connection.jitPolicy))
     body.jitPolicy = jit;

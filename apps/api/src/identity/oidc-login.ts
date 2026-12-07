@@ -37,6 +37,12 @@ import {
 } from "../events/outbox";
 import { logTaskDesk } from "../instance/observability/runtime";
 import {
+  findWorkspaceRoleId,
+  insertWorkspaceMember,
+  listPendingStaffInvitationsForEmail,
+  markStaffInvitationAcceptedByEmail,
+} from "../invitation/repository";
+import {
   lockPendingActionLifecycle,
   reportPendingActionAuditFailures,
 } from "../pending-action/lifecycle-invalidation";
@@ -47,6 +53,14 @@ import {
 import { dbNowUtc } from "../utils/db-time";
 import { findPendingInvitation } from "../utils/registration.repository";
 import { ensureInternalOrganisation } from "../utils/seed-internal-organisation";
+import { roleGrantsOwner } from "../utils/workspace-member-roles";
+import {
+  InsufficientPermissionToGrantError,
+  RoleRankError,
+} from "../workspace/controllers/workspace-role-errors";
+import { assertMayAssignRole } from "../workspace/role-assignment-guard";
+import { syncWorkspaceAdminReach } from "../workspace/workspace-admin-reach";
+import { lockWorkspaceRoleAssignment } from "../workspace/workspace-role-assignment.repository";
 import { invalidateNativeAuthorization } from "../ws";
 import {
   type AccountLinkOidcContext,
@@ -597,6 +611,9 @@ export function identityOidcPlugin(
       const start = await createOidcAuthorizationStart({
         connection,
         portal,
+        ...(ctx.query.invitationId
+          ? { invitationId: ctx.query.invitationId }
+          : {}),
       });
       if (!start) return safeFailure(ctx, portal);
       ctx.setCookie(
@@ -911,6 +928,9 @@ export function identityOidcPlugin(
           claims: verified.claims as VerifiedEntraClaims,
           initiatedOrganisationId: consumed.organisationId,
           ...(invitationContext ? { invitationContext } : {}),
+          ...(portal === "agent" && consumed.invitationId
+            ? { staffInvitationId: consumed.invitationId }
+            : {}),
         });
         if (signedIn.kind === "denied")
           return safeFailure(ctx, portal, {
@@ -1001,6 +1021,7 @@ async function signInAdmittedIdentity(input: {
   claims: VerifiedEntraClaims;
   initiatedOrganisationId: string | null;
   invitationContext?: { invitationId: string; nonce: string };
+  staffInvitationId?: string;
 }) {
   const { ctx, portal, connection, identity, claims, initiatedOrganisationId } =
     input;
@@ -1218,6 +1239,8 @@ async function signInAdmittedIdentity(input: {
       let userId = existing?.userId ?? existing?.personUserId ?? null;
       let externalIdentityId = existing?.id;
       let invitationAccepted = false;
+      let staffInvitationAccepted = false;
+      let acceptedStaffWorkspaceIds: string[] = [];
       let acceptedDeliveries: string[] = [];
       const invitedCustomer =
         portal === "customer" && input.invitationContext !== undefined;
@@ -1286,7 +1309,8 @@ async function signInAdmittedIdentity(input: {
             .where(eq(schema.personTable.id, existing.personId));
         }
       } else {
-        if (!jitPolicy.enabled && !invitedCustomer)
+        const staffInviteCandidate = portal === "agent" && !jitPolicy.enabled;
+        if (!jitPolicy.enabled && !invitedCustomer && !staffInviteCandidate)
           throw new APIError("UNAUTHORIZED", {
             message: "Identity sign-in failed",
           });
@@ -1295,7 +1319,85 @@ async function signInAdmittedIdentity(input: {
           throw new APIError("UNAUTHORIZED", {
             message: "Identity sign-in failed",
           });
-        if (!invitedCustomer) {
+        const validatedStaffInvitations: Array<{
+          id: string;
+          workspaceId: string;
+          role: string;
+        }> = [];
+        if (staffInviteCandidate) {
+          const candidates = await listPendingStaffInvitationsForEmail(
+            tx,
+            identity.address,
+            now,
+          );
+          if (
+            candidates.length === 0 ||
+            (input.staffInvitationId &&
+              !candidates.some((inv) => inv.id === input.staffInvitationId))
+          )
+            throw new APIError("UNAUTHORIZED", {
+              message: "Identity sign-in failed",
+            });
+          const workspaceIdsToLock = [
+            ...new Set(candidates.map((inv) => inv.workspaceId)),
+          ].sort();
+          for (const workspaceId of workspaceIdsToLock) {
+            await lockWorkspaceRoleAssignment(tx, workspaceId);
+          }
+          const locked = await listPendingStaffInvitationsForEmail(
+            tx,
+            identity.address,
+            now,
+          );
+          const ordered = input.staffInvitationId
+            ? [
+                ...locked.filter((inv) => inv.id === input.staffInvitationId),
+                ...locked.filter((inv) => inv.id !== input.staffInvitationId),
+              ]
+            : locked;
+          const seenWorkspaces = new Set<string>();
+          for (const inv of ordered) {
+            if (seenWorkspaces.has(inv.workspaceId)) continue;
+            const role = inv.role;
+            if (!role || roleGrantsOwner(role)) continue;
+            const roleRow = await findWorkspaceRoleId(
+              tx,
+              inv.workspaceId,
+              role,
+            );
+            if (!roleRow) continue;
+            try {
+              await assertMayAssignRole(tx, {
+                workspaceId: inv.workspaceId,
+                actorUserId: inv.inviterId,
+                targetRoleKey: role,
+              });
+            } catch (error) {
+              if (
+                error instanceof RoleRankError ||
+                error instanceof InsufficientPermissionToGrantError
+              )
+                continue;
+              throw error;
+            }
+            seenWorkspaces.add(inv.workspaceId);
+            validatedStaffInvitations.push({
+              id: inv.id,
+              workspaceId: inv.workspaceId,
+              role,
+            });
+          }
+          if (
+            validatedStaffInvitations.length === 0 ||
+            (input.staffInvitationId &&
+              !validatedStaffInvitations.some(
+                (inv) => inv.id === input.staffInvitationId,
+              ))
+          )
+            throw new APIError("UNAUTHORIZED", {
+              message: "Identity sign-in failed",
+            });
+        } else if (!invitedCustomer) {
           const [role] = await lockOidcDefaultRole(
             tx,
             jitPolicy.default_role_id ?? "",
@@ -1330,7 +1432,7 @@ async function signInAdmittedIdentity(input: {
           throw new APIError("UNAUTHORIZED", {
             message: "Identity sign-in failed",
           });
-        if (!invitedCustomer) {
+        if (!invitedCustomer && !staffInviteCandidate) {
           const roleScope = portal === "agent" ? "workspace" : "organisation";
           const scopeId =
             roleScope === "workspace"
@@ -1423,17 +1525,58 @@ async function signInAdmittedIdentity(input: {
           userNameSnapshot: identity.address,
           emailSnapshot: identity.address,
           active: true,
-          provisionedVia: "jit",
+          provisionedVia: staffInviteCandidate ? "invite" : "jit",
           firstSeenAt: now,
           lastLoginAt: now,
         });
+        if (staffInviteCandidate) {
+          for (const inv of validatedStaffInvitations) {
+            const marked = await markStaffInvitationAcceptedByEmail(
+              tx,
+              inv.id,
+              identity.address,
+              now,
+            );
+            if (!marked)
+              throw new APIError("UNAUTHORIZED", {
+                message: "Identity sign-in failed",
+              });
+            await insertWorkspaceMember(tx, {
+              workspaceId: inv.workspaceId,
+              userId,
+              role: inv.role,
+              joinedAt: now,
+            });
+            await syncWorkspaceAdminReach(tx, inv.workspaceId, userId);
+          }
+          for (const inv of validatedStaffInvitations) {
+            await appendAuditLog(tx, {
+              action: "invitation.redeemed",
+              actorId: userId,
+              actorType: "person",
+              organisationId,
+              workspaceId: inv.workspaceId,
+              entityType: "invitation",
+              entityId: inv.id,
+              after: { role: inv.role, via: "oidc" },
+            });
+          }
+          staffInvitationAccepted = true;
+          acceptedStaffWorkspaceIds = validatedStaffInvitations.map(
+            (inv) => inv.workspaceId,
+          );
+        }
         await tx.insert(schema.provisioningEventTable).values({
           identityConnectionId: connection.id,
           externalIdentityId,
           kind: "user.created",
           outcome: "success",
           detail: {
-            source: invitationAccepted ? "customer_invitation" : "jit",
+            source: invitationAccepted
+              ? "customer_invitation"
+              : staffInvitationAccepted
+                ? "staff_invitation"
+                : "jit",
             portal,
           },
           actorType: "oidc",
@@ -1447,7 +1590,9 @@ async function signInAdmittedIdentity(input: {
           scope: eventScope({
             workspaceId:
               currentConnection.portalScope === "agent"
-                ? currentConnection.defaultWorkspaceId
+                ? (currentConnection.defaultWorkspaceId ??
+                  acceptedStaffWorkspaceIds[0] ??
+                  null)
                 : null,
             organisationId: null,
             projectId: null,
@@ -1455,7 +1600,7 @@ async function signInAdmittedIdentity(input: {
           payload: {
             identityConnectionId: connection.id,
             personId,
-            via: "jit",
+            via: staffInvitationAccepted ? "invite" : "jit",
             organisationId,
           },
           causationId: null,
@@ -1537,9 +1682,10 @@ async function signInAdmittedIdentity(input: {
         externalIdentityId,
       });
 
-      const mappings = invitationAccepted
-        ? []
-        : await listOidcMappingsForReconciliation(tx, connection.id);
+      const mappings =
+        invitationAccepted || staffInvitationAccepted
+          ? []
+          : await listOidcMappingsForReconciliation(tx, connection.id);
       const validMappings = [] as typeof mappings;
       const eligibleMappings = [] as typeof mappings;
       const groupIds = new Set(
@@ -1578,7 +1724,10 @@ async function signInAdmittedIdentity(input: {
         eligibleMappings.map((mapping) => mapping.id),
       );
       const wantedJit =
-        !invitationAccepted && currentJit.value.enabled && Boolean(roleScopeId);
+        !invitationAccepted &&
+        !staffInvitationAccepted &&
+        currentJit.value.enabled &&
+        Boolean(roleScopeId);
       const [jitRole] = wantedJit
         ? await lockOidcDefaultRole(tx, currentJit.value.default_role_id ?? "")
         : [];
@@ -1787,13 +1936,14 @@ async function signInAdmittedIdentity(input: {
           currentJit.value.enabled &&
           !validJit,
         userId,
-        changed: projectionKeys.length > 0,
+        changed: projectionKeys.length > 0 || staffInvitationAccepted,
         workspaceIds: [
-          ...new Set(
-            projectionKeys
+          ...new Set([
+            ...projectionKeys
               .filter((key) => key.scope === "workspace")
               .map((key) => key.scopeId),
-          ),
+            ...acceptedStaffWorkspaceIds,
+          ]),
         ],
         pendingActionAuditFailures,
         invitationAccepted,

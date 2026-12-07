@@ -1,7 +1,7 @@
 export type IdentityJitPolicy = {
   enabled: boolean;
   default_role_id: string | null;
-  required_entra_app_role: string;
+  required_entra_app_role: string | null;
 };
 
 export type IdentityJitPolicyResult =
@@ -36,8 +36,10 @@ export function parseIdentityJitPolicy(raw: unknown): IdentityJitPolicyResult {
     (value.default_role_id !== null &&
       (typeof value.default_role_id !== "string" ||
         value.default_role_id.length === 0)) ||
-    typeof value.required_entra_app_role !== "string" ||
-    value.required_entra_app_role.length === 0
+    (value.required_entra_app_role === null
+      ? value.enabled !== false
+      : typeof value.required_entra_app_role !== "string" ||
+        value.required_entra_app_role.length === 0)
   )
     return { ok: false, reason: "invalid_shape" };
   return {
@@ -45,7 +47,7 @@ export function parseIdentityJitPolicy(raw: unknown): IdentityJitPolicyResult {
     value: {
       enabled: value.enabled,
       default_role_id: value.default_role_id as string | null,
-      required_entra_app_role: value.required_entra_app_role,
+      required_entra_app_role: value.required_entra_app_role as string | null,
     },
   };
 }
@@ -58,9 +60,10 @@ export function validateEntraAdmission(
   const policy = parseIdentityJitPolicy(rawPolicy);
   if (!policy.ok) return { ok: false, reason: "invalid_policy" };
   if (
-    !Array.isArray(claims.roles) ||
-    !claims.roles.every((role) => typeof role === "string") ||
-    !claims.roles.includes(policy.value.required_entra_app_role)
+    policy.value.required_entra_app_role !== null &&
+    (!Array.isArray(claims.roles) ||
+      !claims.roles.every((role) => typeof role === "string") ||
+      !claims.roles.includes(policy.value.required_entra_app_role))
   )
     return { ok: false, reason: "missing_app_role" };
   if (claims.acct !== 0) return { ok: false, reason: "guest_account" };

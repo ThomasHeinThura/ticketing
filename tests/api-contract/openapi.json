@@ -70964,7 +70964,10 @@
                                 "maxLength": 128
                               },
                               "required_entra_app_role": {
-                                "type": "string",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
                                 "minLength": 1,
                                 "maxLength": 256
                               }
@@ -71116,7 +71119,10 @@
                                 "maxLength": 128
                               },
                               "required_entra_app_role": {
-                                "type": "string",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
                                 "minLength": 1,
                                 "maxLength": 256
                               }
@@ -74239,7 +74245,10 @@
                                 "maxLength": 128
                               },
                               "required_entra_app_role": {
-                                "type": "string",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
                                 "minLength": 1,
                                 "maxLength": 256
                               }
@@ -74424,7 +74433,10 @@
                                 "maxLength": 128
                               },
                               "required_entra_app_role": {
-                                "type": "string",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
                                 "minLength": 1,
                                 "maxLength": 256
                               }
@@ -74608,7 +74620,10 @@
                                 "maxLength": 128
                               },
                               "required_entra_app_role": {
-                                "type": "string",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
                                 "minLength": 1,
                                 "maxLength": 256
                               }
@@ -74783,7 +74798,10 @@
                                 "maxLength": 128
                               },
                               "required_entra_app_role": {
-                                "type": "string",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
                                 "minLength": 1,
                                 "maxLength": 256
                               }
@@ -74952,7 +74970,10 @@
                                 "maxLength": 128
                               },
                               "required_entra_app_role": {
-                                "type": "string",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
                                 "minLength": 1,
                                 "maxLength": 256
                               }
@@ -75120,7 +75141,10 @@
                                 "maxLength": 128
                               },
                               "required_entra_app_role": {
-                                "type": "string",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
                                 "minLength": 1,
                                 "maxLength": 256
                               }
@@ -82961,7 +82985,10 @@
                                 "maxLength": 128
                               },
                               "required_entra_app_role": {
-                                "type": "string",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
                                 "minLength": 1,
                                 "maxLength": 256
                               }
@@ -83130,7 +83157,10 @@
                                 "maxLength": 128
                               },
                               "required_entra_app_role": {
-                                "type": "string",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
                                 "minLength": 1,
                                 "maxLength": 256
                               }
@@ -87490,7 +87520,10 @@
                                 ]
                               },
                               "required_entra_app_role": {
-                                "type": "string",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
                                 "minLength": 1
                               }
                             },
@@ -87737,7 +87770,10 @@
                         "maxLength": 128
                       },
                       "required_entra_app_role": {
-                        "type": "string",
+                        "type": [
+                          "string",
+                          "null"
+                        ],
                         "minLength": 1,
                         "maxLength": 256
                       }
@@ -87893,7 +87929,10 @@
                               ]
                             },
                             "required_entra_app_role": {
-                              "type": "string",
+                              "type": [
+                                "string",
+                                "null"
+                              ],
                               "minLength": 1
                             }
                           },
@@ -88357,7 +88396,10 @@
                               ]
                             },
                             "required_entra_app_role": {
-                              "type": "string",
+                              "type": [
+                                "string",
+                                "null"
+                              ],
                               "minLength": 1
                             }
                           },
@@ -88618,7 +88660,10 @@
                         "maxLength": 128
                       },
                       "required_entra_app_role": {
-                        "type": "string",
+                        "type": [
+                          "string",
+                          "null"
+                        ],
                         "minLength": 1,
                         "maxLength": 256
                       }
@@ -88767,7 +88812,10 @@
                               ]
                             },
                             "required_entra_app_role": {
-                              "type": "string",
+                              "type": [
+                                "string",
+                                "null"
+                              ],
                               "minLength": 1
                             }
                           },

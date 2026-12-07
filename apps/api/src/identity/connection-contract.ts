@@ -13,9 +13,18 @@ export const identityJitPolicySchema = z
   .object({
     enabled: z.boolean(),
     default_role_id: z.string().min(1).max(128).nullable(),
-    required_entra_app_role: z.string().min(1).max(256),
+    required_entra_app_role: z.string().min(1).max(256).nullable(),
   })
-  .strict();
+  .strict()
+  .superRefine((value, ctx) => {
+    if (value.enabled && !value.required_entra_app_role) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["required_entra_app_role"],
+        message: "Enabled JIT provisioning requires an Entra app role",
+      });
+    }
+  });
 
 const domainBindingSchema = z
   .string()
