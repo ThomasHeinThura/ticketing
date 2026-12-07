@@ -807,17 +807,17 @@ has not been granted. These are target contracts, not implemented tables.
   `tid` claim; either mismatch fails sign-in, audited. This is the rule
   `05-no-user-controlled-tenant-selection.test.ts` asserts.
 - `IP-27` **Entra admission is checked at every login, including repeat login, whether or
-  not JIT is enabled.** Every Entra connection must store one exact, nonempty
-  `required_entra_app_role` in its existing `identity_connection.jit_policy` at creation and
-  configuration save, and before enable; changing `jit_policy.enabled` cannot remove or
-  bypass this admission setting. The closed `jit_policy` object contains exactly
+  not JIT is enabled.** The closed `jit_policy` object contains exactly
   `enabled: boolean`, `default_role_id: string | null` (an existing canonical TaskDesk role
-  id), and `required_entra_app_role: string` (the exact nonempty Entra app-role value).
+  id), and `required_entra_app_role: string | null`. When `jit_policy.enabled` is `true`,
+  `required_entra_app_role` must be a nonempty string; when `jit_policy.enabled` is `false`
+  (login-only / invitation-only / SCIM / linked connections), `required_entra_app_role` may
+  be `null` (waiving the Entra app-role claim check) or a nonempty string.
   Agent JIT additionally requires the connection's `default_workspace_id` and a role scoped
   to that workspace; the target is connection configuration, never an IdP selector.
   Unknown keys and malformed values are refused at save and fail login closed when found in
-  persisted configuration. The required app-role value is preserved byte-for-byte; it is not
-  a TaskDesk role id, wildcard or selector. A customer connection has only its canonical
+  persisted configuration. When non-null, the required app-role value is preserved byte-for-byte;
+  it is not a TaskDesk role id, wildcard or selector. A customer connection has only its canonical
   Customer default role. Enabled JIT requires a usable default role under IP-3/IP-10/IP-22;
   a default role left above a subsequently lowered ceiling is retained as dormant policy
   and grants nothing until made eligible again. Reserved non-Entra provider types cannot be
@@ -826,10 +826,11 @@ has not been granted. These are target contracts, not implemented tables.
   protocol floor (`IP-7`) and exact selected-connection `iss`, `tid` and `aud` validation
   (`IP-26`), resolve the immutable `oid` under that connection. Before creating a person or
   membership, and before issuing a session for an existing identity, require the signed ID
-  token's `roles` claim to contain the exact configured app-role value and its `acct` claim
-  to equal `0`. This applies to existing invite- or SCIM-provisioned identities on a
-  JIT-disabled connection as well as JIT-created identities. The Entra app registration
-  must assign the app role and request the signed optional `acct` claim. This value is an
+  token's `acct` claim to equal `0`, and—whenever `required_entra_app_role` is non-null—its
+  `roles` claim to contain that exact configured app-role value. This applies to existing
+  invite- or SCIM-provisioned identities on a JIT-disabled connection as well as JIT-created
+  identities. When an app role is configured, the Entra app registration must assign it;
+  every connection must request the signed optional `acct` claim. This value is an
   IdP admission signal only; it is never a TaskDesk role, capability, organisation,
   workspace, portal scope, `instance:admin` or `sees_all` authority source.
 

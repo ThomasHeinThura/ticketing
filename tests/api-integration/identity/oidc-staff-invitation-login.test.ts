@@ -2,14 +2,18 @@ import { and, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { refreshStaffRegistration } from "../../../apps/api/src/auth/staff-registration";
 import db, { schema } from "../../../apps/api/src/database";
+import * as auditSavepoint from "../../../apps/api/src/events/audit-savepoint";
 import { encryptIdentityClientSecret } from "../../../apps/api/src/identity/client-secret";
 import { validateEntraIdToken } from "../../../apps/api/src/identity/oidc-token";
 import { createApp } from "../../../apps/api/src/index";
+import * as auditFailureNotifier from "../../../apps/api/src/instance/observability/audit-failure-notifier";
+import * as invitationRepo from "../../../apps/api/src/invitation/repository";
 import {
   seedCanonicalWorkspaceRoles,
   seedDefaultWorkspaceRoles,
 } from "../../../apps/api/src/utils/seed-default-workspace-roles";
 import { ensureInternalOrganisation } from "../../../apps/api/src/utils/seed-internal-organisation";
+import inviteWorkspaceMember from "../../../apps/api/src/workspace/controllers/invite-workspace-member";
 import { resetTestDatabase } from "../helpers/database";
 
 vi.mock("../../../apps/api/src/identity/oidc-provider", async (original) => {
@@ -267,6 +271,17 @@ describe("OIDC staff first-time login via pending workspace invitation (JIT off)
       actorId: identity?.userId,
     });
 
+    // Finding 4: unbound provisioning events stay instance-scoped (never routed to workspace webhooks).
+    const outboxEvents = await db
+      .select({ payload: schema.outboxTable.payload })
+      .from(schema.outboxTable)
+      .where(eq(schema.outboxTable.kind, "identity.provisioned"));
+    expect(outboxEvents).toHaveLength(1);
+    expect(outboxEvents[0]?.payload).toMatchObject({
+      kind: "identity.provisioned",
+      scope: {},
+    });
+
     // Repeat sign-in succeeds and preserves the TaskDesk-assigned role.
     const second = await signIn(connectionId);
     expect(second.status).toBe(302);
@@ -490,5 +505,176 @@ describe("OIDC staff first-time login via pending workspace invitation (JIT off)
       .from(schema.invitationTable)
       .where(eq(schema.invitationTable.id, invitation?.id ?? ""));
     expect(accepted?.status).toBe("accepted");
+  });
+
+  it("retries when the pending-invitation workspace set expands after pre-lock and refuses stale-role acceptance", async () => {
+    const connectionId = "staff-invite-closure-retry";
+    const { internal } = await seedConnectionAndWorkspace(connectionId);
+    const secondWorkspaceId = "invite-login-workspace-2";
+    await db.insert(schema.workspaceTable).values({
+      id: secondWorkspaceId,
+      organisationId: internal.id,
+      name: "Second Invite Workspace",
+      slug: "invite-login-workspace-2",
+      createdAt: new Date(),
+    });
+    await seedDefaultWorkspaceRoles();
+    await seedCanonicalWorkspaceRoles();
+    await db.insert(schema.workspaceUserTable).values({
+      workspaceId: secondWorkspaceId,
+      userId: INVITER_USER_ID,
+      role: "owner",
+      joinedAt: new Date(),
+    });
+
+    const [invA] = await db
+      .insert(schema.invitationTable)
+      .values({
+        workspaceId: WORKSPACE_ID,
+        inviterId: INVITER_USER_ID,
+        email: INVITEE_EMAIL,
+        role: "member",
+        scope: "staff",
+        status: "pending",
+        expiresAt: new Date(Date.now() + 86_400_000),
+      })
+      .returning();
+    const [invB] = await db
+      .insert(schema.invitationTable)
+      .values({
+        workspaceId: secondWorkspaceId,
+        inviterId: INVITER_USER_ID,
+        email: INVITEE_EMAIL,
+        role: "member",
+        scope: "staff",
+        status: "pending",
+        expiresAt: new Date(Date.now() + 86_400_000),
+      })
+      .returning();
+
+    // Simulate workspace B committing after the first pre-lock read and before the post-lock read.
+    const realList = invitationRepo.listPendingStaffInvitationsForEmail;
+    let calls = 0;
+    const listSpy = vi
+      .spyOn(invitationRepo, "listPendingStaffInvitationsForEmail")
+      .mockImplementation(async (executor, email, now) => {
+        calls += 1;
+        const rows = await realList(executor, email, now);
+        if (calls === 1) {
+          return rows.filter((row) => row.workspaceId === WORKSPACE_ID);
+        }
+        return rows;
+      });
+
+    const resp = await signIn(connectionId);
+    expect(resp.status).toBe(302);
+    expect(resp.headers.get("location")).toBe("/agent");
+    expect(calls).toBeGreaterThanOrEqual(4);
+    listSpy.mockRestore();
+
+    const [acceptedA] = await db
+      .select()
+      .from(schema.invitationTable)
+      .where(eq(schema.invitationTable.id, invA?.id ?? ""));
+    const [acceptedB] = await db
+      .select()
+      .from(schema.invitationTable)
+      .where(eq(schema.invitationTable.id, invB?.id ?? ""));
+    expect(acceptedA?.status).toBe("accepted");
+    expect(acceptedB?.status).toBe("accepted");
+
+    // Defense-in-depth: markStaffInvitationAcceptedByEmail refuses if the role changed concurrently.
+    const [invStale] = await db
+      .insert(schema.invitationTable)
+      .values({
+        workspaceId: WORKSPACE_ID,
+        inviterId: INVITER_USER_ID,
+        email: "stale-role@example.test",
+        role: "member",
+        scope: "staff",
+        status: "pending",
+        expiresAt: new Date(Date.now() + 86_400_000),
+      })
+      .returning();
+    const staleAttempt =
+      await invitationRepo.markStaffInvitationAcceptedByEmail(
+        db,
+        invStale?.id ?? "",
+        "stale-role@example.test",
+        { role: "admin", inviterId: INVITER_USER_ID },
+        new Date(),
+      );
+    expect(staleAttempt).toBeUndefined();
+  });
+
+  it("avoids deadlocks when running concurrently with native inviteWorkspaceMember on a shared defaultWorkspaceId", async () => {
+    const connectionId = "staff-invite-concurrent-lock";
+    await seedConnectionAndWorkspace(connectionId);
+    await db
+      .update(schema.identityConnectionTable)
+      .set({ defaultWorkspaceId: WORKSPACE_ID })
+      .where(eq(schema.identityConnectionTable.id, connectionId));
+
+    await db.insert(schema.invitationTable).values({
+      workspaceId: WORKSPACE_ID,
+      inviterId: INVITER_USER_ID,
+      email: INVITEE_EMAIL,
+      role: "member",
+      scope: "staff",
+      status: "pending",
+      expiresAt: new Date(Date.now() + 86_400_000),
+    });
+
+    const [oidcResp, nativeInvite] = await Promise.all([
+      signIn(connectionId),
+      inviteWorkspaceMember({
+        workspaceId: WORKSPACE_ID,
+        email: "other-invitee@example.test",
+        role: "member",
+        inviterId: INVITER_USER_ID,
+      }),
+    ]);
+
+    expect(oidcResp.status).toBe(302);
+    expect(oidcResp.headers.get("location")).toBe("/agent");
+    expect(nativeInvite.email).toBe("other-invitee@example.test");
+  });
+
+  it("preserves onboarding and notifies instance admins when invitation.redeemed audit fails (AU-14)", async () => {
+    const connectionId = "staff-invite-au14";
+    await seedConnectionAndWorkspace(connectionId);
+    const [invitation] = await db
+      .insert(schema.invitationTable)
+      .values({
+        workspaceId: WORKSPACE_ID,
+        inviterId: INVITER_USER_ID,
+        email: INVITEE_EMAIL,
+        role: "member",
+        scope: "staff",
+        status: "pending",
+        expiresAt: new Date(Date.now() + 86_400_000),
+      })
+      .returning();
+
+    const savepointSpy = vi
+      .spyOn(auditSavepoint, "appendAuditSavepoint")
+      .mockResolvedValue(true);
+    const notifySpy = vi
+      .spyOn(auditFailureNotifier, "notifyCurrentInstanceAdminsOfAuditFailure")
+      .mockResolvedValue(undefined);
+
+    const resp = await signIn(connectionId);
+    expect(resp.status).toBe(302);
+    expect(resp.headers.get("location")).toBe("/agent");
+    expect(savepointSpy).toHaveBeenCalledTimes(1);
+    expect(notifySpy).toHaveBeenCalledWith("mutation");
+
+    const [accepted] = await db
+      .select()
+      .from(schema.invitationTable)
+      .where(eq(schema.invitationTable.id, invitation?.id ?? ""));
+    expect(accepted?.status).toBe("accepted");
+    savepointSpy.mockRestore();
+    notifySpy.mockRestore();
   });
 });

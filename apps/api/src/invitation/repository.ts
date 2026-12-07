@@ -264,6 +264,7 @@ export async function markStaffInvitationAcceptedByEmail(
   executor: Executor,
   invitationId: string,
   email: string,
+  expected: { role: string; inviterId: string },
   now: Date,
 ) {
   const [updated] = await executor
@@ -274,6 +275,8 @@ export async function markStaffInvitationAcceptedByEmail(
         eq(schema.invitationTable.id, invitationId),
         eq(schema.invitationTable.scope, "staff"),
         eq(schema.invitationTable.status, "pending"),
+        eq(schema.invitationTable.role, expected.role),
+        eq(schema.invitationTable.inviterId, expected.inviterId),
         gt(schema.invitationTable.expiresAt, now),
         sql`lower(${schema.invitationTable.email}) = lower(${email})`,
       ),

@@ -30,11 +30,13 @@ import {
   validateCustomerInvitationContinuation,
 } from "../customer-invitation/service";
 import db, { schema } from "../database";
+import { appendAuditSavepoint } from "../events/audit-savepoint";
 import {
   type DbTransaction,
   enqueueOutboxEvent,
   eventScope,
 } from "../events/outbox";
+import { notifyCurrentInstanceAdminsOfAuditFailure } from "../instance/observability/audit-failure-notifier";
 import { logTaskDesk } from "../instance/observability/runtime";
 import {
   findWorkspaceRoleId,
@@ -1056,6 +1058,25 @@ async function signInAdmittedIdentity(input: {
         throw new APIError("UNAUTHORIZED", {
           message: "Identity sign-in failed",
         });
+      // Acquire workspace membership/role advisory locks before lockScimGrantClosure takes any
+      // workspace row locks, matching native invitation writers' lock order.
+      const preLockStaffInvite =
+        portal === "agent" && !observedIdentity && !observedJit.value.enabled;
+      const lockedStaffWorkspaceIds = new Set<string>();
+      if (preLockStaffInvite) {
+        const preLockCandidates = await listPendingStaffInvitationsForEmail(
+          tx,
+          identity.address,
+          now,
+        );
+        const workspaceIdsToLock = [
+          ...new Set(preLockCandidates.map((inv) => inv.workspaceId)),
+        ].sort();
+        for (const workspaceId of workspaceIdsToLock) {
+          await lockWorkspaceRoleAssignment(tx, workspaceId);
+          lockedStaffWorkspaceIds.add(workspaceId);
+        }
+      }
       const projectionClosure = await lockScimGrantClosure(tx, {
         connectionId: connection.id,
         sourceKinds: ["jit_default", "oidc_group"],
@@ -1229,6 +1250,7 @@ async function signInAdmittedIdentity(input: {
           ],
           pendingActionAuditFailures,
           invitationAccepted: false,
+          staffInvitationAuditFailed: false,
           acceptedDeliveries: [],
         };
       }
@@ -1240,6 +1262,7 @@ async function signInAdmittedIdentity(input: {
       let externalIdentityId = existing?.id;
       let invitationAccepted = false;
       let staffInvitationAccepted = false;
+      let staffInvitationAuditFailed = false;
       let acceptedStaffWorkspaceIds: string[] = [];
       let acceptedDeliveries: string[] = [];
       const invitedCustomer =
@@ -1323,32 +1346,27 @@ async function signInAdmittedIdentity(input: {
           id: string;
           workspaceId: string;
           role: string;
+          inviterId: string;
         }> = [];
         if (staffInviteCandidate) {
-          const candidates = await listPendingStaffInvitationsForEmail(
-            tx,
-            identity.address,
-            now,
-          );
-          if (
-            candidates.length === 0 ||
-            (input.staffInvitationId &&
-              !candidates.some((inv) => inv.id === input.staffInvitationId))
-          )
-            throw new APIError("UNAUTHORIZED", {
-              message: "Identity sign-in failed",
-            });
-          const workspaceIdsToLock = [
-            ...new Set(candidates.map((inv) => inv.workspaceId)),
-          ].sort();
-          for (const workspaceId of workspaceIdsToLock) {
-            await lockWorkspaceRoleAssignment(tx, workspaceId);
-          }
+          if (!preLockStaffInvite) throw new IdentityGrantClosureChangedError();
           const locked = await listPendingStaffInvitationsForEmail(
             tx,
             identity.address,
             now,
           );
+          if (
+            locked.some((inv) => !lockedStaffWorkspaceIds.has(inv.workspaceId))
+          )
+            throw new IdentityGrantClosureChangedError();
+          if (
+            locked.length === 0 ||
+            (input.staffInvitationId &&
+              !locked.some((inv) => inv.id === input.staffInvitationId))
+          )
+            throw new APIError("UNAUTHORIZED", {
+              message: "Identity sign-in failed",
+            });
           const ordered = input.staffInvitationId
             ? [
                 ...locked.filter((inv) => inv.id === input.staffInvitationId),
@@ -1385,6 +1403,7 @@ async function signInAdmittedIdentity(input: {
               id: inv.id,
               workspaceId: inv.workspaceId,
               role,
+              inviterId: inv.inviterId,
             });
           }
           if (
@@ -1535,6 +1554,7 @@ async function signInAdmittedIdentity(input: {
               tx,
               inv.id,
               identity.address,
+              { role: inv.role, inviterId: inv.inviterId },
               now,
             );
             if (!marked)
@@ -1550,16 +1570,20 @@ async function signInAdmittedIdentity(input: {
             await syncWorkspaceAdminReach(tx, inv.workspaceId, userId);
           }
           for (const inv of validatedStaffInvitations) {
-            await appendAuditLog(tx, {
-              action: "invitation.redeemed",
-              actorId: userId,
-              actorType: "person",
-              organisationId,
-              workspaceId: inv.workspaceId,
-              entityType: "invitation",
-              entityId: inv.id,
-              after: { role: inv.role, via: "oidc" },
-            });
+            if (
+              await appendAuditSavepoint(tx, {
+                action: "invitation.redeemed",
+                actorId: userId,
+                actorType: "person",
+                organisationId,
+                workspaceId: inv.workspaceId,
+                entityType: "invitation",
+                entityId: inv.id,
+                after: { role: inv.role, via: "oidc" },
+              })
+            ) {
+              staffInvitationAuditFailed = true;
+            }
           }
           staffInvitationAccepted = true;
           acceptedStaffWorkspaceIds = validatedStaffInvitations.map(
@@ -1590,9 +1614,7 @@ async function signInAdmittedIdentity(input: {
           scope: eventScope({
             workspaceId:
               currentConnection.portalScope === "agent"
-                ? (currentConnection.defaultWorkspaceId ??
-                  acceptedStaffWorkspaceIds[0] ??
-                  null)
+                ? currentConnection.defaultWorkspaceId
                 : null,
             organisationId: null,
             projectId: null,
@@ -1947,6 +1969,7 @@ async function signInAdmittedIdentity(input: {
         ],
         pendingActionAuditFailures,
         invitationAccepted,
+        staffInvitationAuditFailed,
         acceptedDeliveries,
       };
     }),
@@ -1954,6 +1977,9 @@ async function signInAdmittedIdentity(input: {
   if (result.acceptedDeliveries.length)
     finalizeCustomerInvitationAcceptance(result.acceptedDeliveries);
   await reportPendingActionAuditFailures(result.pendingActionAuditFailures);
+  if (result.staffInvitationAuditFailed) {
+    await notifyCurrentInstanceAdminsOfAuditFailure("mutation");
+  }
   if (result.denied) {
     if (result.changed) {
       if (result.userId)
