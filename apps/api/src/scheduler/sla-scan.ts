@@ -9,7 +9,10 @@ import {
 } from "../database/schema";
 import { projectFeatureEnabled } from "../feature-flag/enforce";
 import { logTaskDesk } from "../instance/observability/runtime";
-import { evaluateStoredWorkItemSla } from "../sla-policy/evaluation";
+import {
+  evaluateStoredWorkItemSla,
+  type SlaEvaluationPolicyCache,
+} from "../sla-policy/evaluation";
 import { assertJobExecutionOwned, withJobLease } from "./leader-lock";
 import { enqueueSlaEvent } from "./sla-escalation";
 
@@ -21,7 +24,10 @@ export type SlaScanOutcome = {
 };
 
 /** Item UPDATE → project SHARE follows every item writer's lock order. Re-read after waits. */
-export async function scanWorkItemSla(itemId: string): Promise<number> {
+export async function scanWorkItemSla(
+  itemId: string,
+  policyCache?: SlaEvaluationPolicyCache,
+): Promise<number> {
   return db.transaction(async (tx) => {
     const [item] = await tx
       .select()
@@ -51,7 +57,13 @@ export async function scanWorkItemSla(itemId: string): Promise<number> {
     const row = clock.rows[0];
     if (!row) throw new Error("Database clock unavailable");
     const now = new Date(row.now);
-    const { metrics } = await evaluateStoredWorkItemSla(tx, item.id, now, item);
+    const { metrics } = await evaluateStoredWorkItemSla(
+      tx,
+      item.id,
+      now,
+      item,
+      policyCache,
+    );
     const cached = await tx
       .select()
       .from(workItemSlaCacheTable)
@@ -153,6 +165,7 @@ export async function scanSla(): Promise<SlaScanOutcome> {
         degraded: false,
       };
       let cursor: string | undefined;
+      const policyCache: SlaEvaluationPolicyCache = new Map();
       while (true) {
         const candidates = await db
           .select({ id: workItemTable.id })
@@ -177,7 +190,7 @@ export async function scanSla(): Promise<SlaScanOutcome> {
           cursor = candidate.id;
           outcome.scanned++;
           try {
-            outcome.emitted += await scanWorkItemSla(candidate.id);
+            outcome.emitted += await scanWorkItemSla(candidate.id, policyCache);
           } catch {
             outcome.degraded = true;
             logTaskDesk({

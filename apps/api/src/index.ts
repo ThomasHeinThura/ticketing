@@ -2717,6 +2717,9 @@ export function createApp(
                 return false;
               }
             });
+            if (!conn) {
+              ws.close(1008, "Too many connections");
+            }
           }
         },
         onMessage(evt) {

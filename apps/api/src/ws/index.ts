@@ -62,8 +62,12 @@ export function addUserConnection(
   userId: string,
   ws: WSContext,
   authorize: () => Promise<boolean> = async () => false,
-) {
-  if (!userConnections.has(userId)) {
+): UserConnection | null {
+  const existing = userConnections.get(userId);
+  if (existing && existing.size >= MAX_REALTIME_CONNECTIONS_PER_PERSON) {
+    return null;
+  }
+  if (!existing) {
     userConnections.set(userId, new Set());
   }
   const conn: UserConnection = {

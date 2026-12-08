@@ -301,7 +301,7 @@ describe("portal shell", () => {
     await screen.findByRole("link", { name: "shell.getHelp" });
     await waitFor(() => expect(getPortalProjects).toHaveBeenCalled());
     expect(
-      screen.queryByRole("button", { name: "shell.projectSelector.label" }),
+      screen.queryByRole("button", { name: /shell\.projectSelector\.label/ }),
     ).toBeNull();
     single.unmount();
     getPortalProjects.mockResolvedValue({
@@ -310,7 +310,7 @@ describe("portal shell", () => {
     renderShell();
     expect(
       await screen.findByRole("button", {
-        name: "shell.projectSelector.label",
+        name: /shell\.projectSelector\.label/,
       }),
     ).toBeInTheDocument();
   });

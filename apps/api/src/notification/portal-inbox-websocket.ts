@@ -39,9 +39,18 @@ function customerNotificationSocket(ws: WSContext, userId: string): WSContext {
           if (!safe) return;
           // P4R2-M2: an invalidation caused only by a project or workspace with the customer
           // portal off is not pushed (the inbox would show nothing new anyway).
-          void portalRealtimeAdmitted(userId).then((admitted) => {
-            if (admitted) target.send(safe);
-          });
+          void portalRealtimeAdmitted(userId)
+            .then((admitted) => {
+              if (!admitted || target.readyState !== 1) return;
+              try {
+                target.send(safe);
+              } catch {
+                // Socket closed while admission was resolving.
+              }
+            })
+            .catch(() => {
+              // Admission lookup failed; skip push rather than crashing the process.
+            });
         };
       const value = Reflect.get(target, property, receiver) as unknown;
       return typeof value === "function" ? value.bind(target) : value;
@@ -105,6 +114,9 @@ export function createPortalNotificationWebSocket() {
             }
           },
         );
+        if (!conn) {
+          ws.close(1008, "Too many connections");
+        }
       },
       onMessage(event) {
         try {

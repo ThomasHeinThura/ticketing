@@ -153,6 +153,9 @@ async function scanRule(
             .onConflictDoUpdate({
               target: automationRunTable.id,
               set: {
+                state: "done",
+                error: null,
+                eventId: `schedule:${rule.id}:${rule.version}:${window.toISOString()}`,
                 triggeredAt: window,
                 finishedAt: now,
                 results: [

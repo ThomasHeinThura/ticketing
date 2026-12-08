@@ -28,13 +28,26 @@ export type BundleView = {
   items: BundleItem[];
 };
 
-// One entry: the engine reads pages of the same text one after another.
+// One entry: the engine reads pages of the same text one after another, then evicts on idle.
 let last: { text: string; bundle: ParsedBundle } | null = null;
+let lastEvictTimer: ReturnType<typeof setTimeout> | null = null;
 
 function parseCached(text: string): ParsedBundle {
-  if (last?.text === text) return last.bundle;
+  if (lastEvictTimer) clearTimeout(lastEvictTimer);
+  const scheduleEviction = () => {
+    lastEvictTimer = setTimeout(() => {
+      last = null;
+      lastEvictTimer = null;
+    }, 60_000);
+    lastEvictTimer.unref?.();
+  };
+  if (last?.text === text) {
+    scheduleEviction();
+    return last.bundle;
+  }
   const bundle = parseBundleText(text, { maxIssues: 1 });
   last = { text, bundle };
+  scheduleEviction();
   return bundle;
 }
 

@@ -23,6 +23,11 @@ type SlaCalendarEvaluationInput = {
   holidays: unknown;
 };
 
+export type SlaEvaluationPolicyCache = Map<
+  string,
+  { policy: SlaPolicy; effectiveFrom: Date }
+>;
+
 /** Evaluate the version persisted on the work item, against its live calendar. */
 export async function evaluatePinnedWorkItemSla(
   input: {
@@ -34,6 +39,7 @@ export async function evaluatePinnedWorkItemSla(
     now: Date;
   },
   executor: Pick<typeof db, "select"> = db,
+  policyCache?: SlaEvaluationPolicyCache,
 ): Promise<SlaMetricState[]> {
   if (!input.policyVersionId) {
     return SLA_METRICS.map((metric) => ({
@@ -45,6 +51,23 @@ export async function evaluatePinnedWorkItemSla(
       consumedPct: 0,
       remainingMinutes: null,
     }));
+  }
+
+  const cacheKey = `${input.workspaceId}:${input.policyVersionId}`;
+  const cached = policyCache?.get(cacheKey);
+  if (cached) {
+    if (cached.effectiveFrom.getTime() > input.facts.startedAt.getTime()) {
+      throw new Error(
+        "Work item references a missing or unpublished SLA version",
+      );
+    }
+    return computeSlaState(
+      cached.policy,
+      input.facts,
+      input.now,
+      input.workItemTypeId,
+      input.priority,
+    );
   }
 
   const [version] = await getPinnedVersionForEvaluation(
@@ -91,6 +114,10 @@ export async function evaluatePinnedWorkItemSla(
     atRiskThresholdPct: version.atRiskThresholdPct,
     goals,
   };
+  policyCache?.set(cacheKey, {
+    policy,
+    effectiveFrom: version.effectiveFrom,
+  });
 
   return computeSlaState(
     policy,
@@ -107,6 +134,7 @@ export async function evaluateStoredWorkItemSla(
   itemId: string,
   now: Date,
   existingItem?: typeof workItemTable.$inferSelect,
+  policyCache?: SlaEvaluationPolicyCache,
 ) {
   const item =
     existingItem ??
@@ -134,6 +162,7 @@ export async function evaluateStoredWorkItemSla(
       now,
     },
     tx,
+    policyCache,
   );
   return { item, metrics };
 }

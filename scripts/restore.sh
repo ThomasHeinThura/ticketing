@@ -243,7 +243,7 @@ printf '==> Step 3: Restoring attachment volume (%s)\n' "$DATA_VOLUME"
 docker run --rm -i \
   -v "$DATA_VOLUME:/data" \
   --entrypoint sh "$HELPER_IMAGE" \
-  -c 'undo="$1"; mkdir "/data/$undo" && tar -C /data --exclude="./$undo" -cf "/data/$undo/attachments.tar" . && tar -C /data --exclude="./$undo" --exclude="./$undo/*" -xf - && chown -R 10001:10001 /data' sh "$UNDO_DIR" < "$ATTACHMENTS_TAR"
+  -c 'undo="$1"; mkdir "/data/$undo" && tar -C /data --exclude="./$undo" -cf "/data/$undo/attachments.tar" . && find /data -mindepth 1 -maxdepth 1 ! -name "$undo" -exec rm -rf -- {} + && tar -C /data --exclude="./$undo" --exclude="./$undo/*" -xf - && chown -R 10001:10001 /data' sh "$UNDO_DIR" < "$ATTACHMENTS_TAR"
 
 # The database is replaced: from here the requested image may run (it must not before, or a
 # failed restore would restart it on the live database that was never replaced).

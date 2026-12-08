@@ -118,7 +118,7 @@ export default function PortalProjectSelector({
             variant="outline"
             size="sm"
             className="max-w-48 justify-between gap-1.5"
-            aria-label={t("shell.projectSelector.label")}
+            aria-label={`${t("shell.projectSelector.label")}: ${current?.name ?? t("shell.projectSelector.all")}`}
           />
         }
       >
