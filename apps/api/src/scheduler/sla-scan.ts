@@ -165,8 +165,8 @@ export async function scanSla(): Promise<SlaScanOutcome> {
         degraded: false,
       };
       let cursor: string | undefined;
-      const policyCache: SlaEvaluationPolicyCache = new Map();
       while (true) {
+        const policyCache: SlaEvaluationPolicyCache = new Map();
         const candidates = await db
           .select({ id: workItemTable.id })
           .from(workItemTable)

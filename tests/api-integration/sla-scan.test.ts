@@ -9,6 +9,7 @@ import {
   scanSla,
   scanWorkItemSla,
 } from "../../apps/api/src/scheduler/sla-scan";
+import type { SlaEvaluationPolicyCache } from "../../apps/api/src/sla-policy/evaluation";
 import { getWorkItemSla } from "../../apps/api/src/work-item/controllers/get-work-item-sla";
 import { transitionWorkItem } from "../../apps/api/src/work-item/controllers/transition-work-item";
 import { resetTestDatabase } from "./helpers/database";
@@ -448,5 +449,42 @@ describe("persisted SLA scan and completion", () => {
       await db.execute(sql`DROP FUNCTION sla_completion_gate()`);
       await raw.end();
     }
+  });
+
+  it("reloads live calendar updates even when policyCache is shared across items", async () => {
+    const f = await fixture(85);
+    const policyCache: SlaEvaluationPolicyCache = new Map();
+
+    // First item evaluates with 24x7 windows -> emits sla.at_risk for response & resolution and populates policyCache.
+    expect(await scanWorkItemSla(f.item.id, policyCache)).toBe(2);
+    expect(policyCache.size).toBe(1);
+
+    // Admin updates the calendar to have no working windows; second item shares the same cache.
+    await db
+      .update(schema.serviceCalendarTable)
+      .set({ windows: {} })
+      .where(eq(schema.serviceCalendarTable.workspaceId, f.owner.workspace.id));
+
+    const item2 = requireRow(
+      await db
+        .insert(schema.workItemTable)
+        .values({
+          workspaceId: f.owner.workspace.id,
+          projectId: f.project.id,
+          number: 2,
+          key: `${f.project.slug}-2`,
+          title: "Live calendar check",
+          stateId: f.item.stateId,
+          typeId: f.item.typeId,
+          priority: "high",
+          slaPolicyVersionId: f.item.slaPolicyVersionId,
+          slaStartedAt: ago(85),
+        })
+        .returning(),
+      "item2",
+    );
+
+    expect(await scanWorkItemSla(item2.id, policyCache)).toBe(0);
+    expect(await events()).toHaveLength(2);
   });
 });

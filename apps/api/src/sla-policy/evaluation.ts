@@ -25,7 +25,12 @@ type SlaCalendarEvaluationInput = {
 
 export type SlaEvaluationPolicyCache = Map<
   string,
-  { policy: SlaPolicy; effectiveFrom: Date }
+  {
+    calendarId: string;
+    atRiskThresholdPct: number;
+    effectiveFrom: Date;
+    goals: SlaPolicy["goals"];
+  }
 >;
 
 /** Evaluate the version persisted on the work item, against its live calendar. */
@@ -54,40 +59,47 @@ export async function evaluatePinnedWorkItemSla(
   }
 
   const cacheKey = `${input.workspaceId}:${input.policyVersionId}`;
-  const cached = policyCache?.get(cacheKey);
-  if (cached) {
-    if (cached.effectiveFrom.getTime() > input.facts.startedAt.getTime()) {
+  let pinned = policyCache?.get(cacheKey);
+  if (pinned) {
+    if (pinned.effectiveFrom.getTime() > input.facts.startedAt.getTime()) {
       throw new Error(
         "Work item references a missing or unpublished SLA version",
       );
     }
-    return computeSlaState(
-      cached.policy,
-      input.facts,
-      input.now,
-      input.workItemTypeId,
-      input.priority,
+  } else {
+    const [version] = await getPinnedVersionForEvaluation(
+      input.policyVersionId,
+      input.workspaceId,
+      executor,
     );
+
+    if (
+      !version?.effectiveFrom ||
+      version.effectiveFrom.getTime() > input.facts.startedAt.getTime()
+    ) {
+      throw new Error(
+        "Work item references a missing or unpublished SLA version",
+      );
+    }
+
+    const goals = await listGoalsForEvaluation(
+      input.workspaceId,
+      version.id,
+      executor,
+    );
+    pinned = {
+      calendarId: version.calendarId,
+      atRiskThresholdPct: version.atRiskThresholdPct,
+      effectiveFrom: version.effectiveFrom,
+      goals,
+    };
+    policyCache?.set(cacheKey, pinned);
   }
 
-  const [version] = await getPinnedVersionForEvaluation(
-    input.policyVersionId,
-    input.workspaceId,
-    executor,
-  );
-
-  if (
-    !version?.effectiveFrom ||
-    version.effectiveFrom.getTime() > input.facts.startedAt.getTime()
-  ) {
-    throw new Error(
-      "Work item references a missing or unpublished SLA version",
-    );
-  }
-
+  // Always reload the live service calendar on every evaluation (feature-contracts-p2.md).
   const calendars: SlaCalendarEvaluationInput[] =
     await getCalendarForEvaluation(
-      version.calendarId,
+      pinned.calendarId,
       input.workspaceId,
       executor,
     );
@@ -99,25 +111,15 @@ export async function evaluatePinnedWorkItemSla(
     );
   }
 
-  const goals = await listGoalsForEvaluation(
-    input.workspaceId,
-    version.id,
-    executor,
-  );
-
   const policy: SlaPolicy = {
     calendar: {
       timezone: calendar.timezone,
       windows: calendar.windows as CalendarWindows,
       holidays: calendar.holidays as Holiday[],
     },
-    atRiskThresholdPct: version.atRiskThresholdPct,
-    goals,
+    atRiskThresholdPct: pinned.atRiskThresholdPct,
+    goals: pinned.goals,
   };
-  policyCache?.set(cacheKey, {
-    policy,
-    effectiveFrom: version.effectiveFrom,
-  });
 
   return computeSlaState(
     policy,
