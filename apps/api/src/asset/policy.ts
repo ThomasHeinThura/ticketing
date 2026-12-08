@@ -11,9 +11,9 @@ import type { PolicyMap } from "@taskdesk/permissions";
  * the guard in `index.ts` (see that file's comment at the route), so the declaration below
  * now describes what the runtime actually enforces, not an aspiration.
  *
- * **Not actually public.** `loadReachableAsset` (`apps/api/src/utils/
- * authorize-asset-access.ts`) calls `resolveAssetBearerOrCookie`, which throws 401 when the
- * caller presents no credential at all (session, personal API key, or MCP key all count),
+ * **Not actually public.** `authGuard` authenticates every caller (session, personal
+ * API key, MCP key, or OAuth bearer) and populates `userId` / `apiKey`; `loadReachableAsset`
+ * (`apps/api/src/utils/authorize-asset-access.ts`) fails closed with 401 if `userId` is missing,
  * then folds `reachableWorkspacePredicate(asset.workspaceId, userId, apiKeyId)`
  * (`apps/api/src/utils/workspace-access-middleware.ts`) into the same query that loads the
  * asset row -- a 404 covers both "no such asset" and "not a platform admin or member of the

@@ -464,6 +464,51 @@ describe("OIDC staff first-time login via pending workspace invitation (JIT off)
     expect(accepted?.status).toBe("accepted");
   });
 
+  it("redirects existing Entra staff signing in with invitationId to /invitation/accept/:id", async () => {
+    const connectionId = "staff-invite-existing-user";
+    await seedConnectionAndWorkspace(connectionId);
+    await db.insert(schema.invitationTable).values({
+      workspaceId: WORKSPACE_ID,
+      inviterId: INVITER_USER_ID,
+      email: INVITEE_EMAIL,
+      role: "member",
+      scope: "staff",
+      status: "pending",
+      expiresAt: new Date(Date.now() + 86_400_000),
+    });
+
+    const firstSignIn = await signIn(connectionId);
+    expect(firstSignIn.status).toBe(302);
+    expect(firstSignIn.headers.get("location")).toBe("/agent");
+
+    const internal = await ensureInternalOrganisation();
+    await db.insert(schema.workspaceTable).values({
+      id: "ws-invite-second",
+      organisationId: internal.id,
+      name: "Second Workspace",
+      slug: "second-invite-workspace",
+      createdAt: new Date(),
+    });
+    const [secondInvite] = await db
+      .insert(schema.invitationTable)
+      .values({
+        workspaceId: "ws-invite-second",
+        inviterId: INVITER_USER_ID,
+        email: INVITEE_EMAIL,
+        role: "member",
+        scope: "staff",
+        status: "pending",
+        expiresAt: new Date(Date.now() + 86_400_000),
+      })
+      .returning();
+
+    const secondSignIn = await signIn(connectionId, secondInvite?.id);
+    expect(secondSignIn.status).toBe(302);
+    expect(secondSignIn.headers.get("location")).toBe(
+      `/invitation/accept/${encodeURIComponent(secondInvite?.id ?? "")}`,
+    );
+  });
+
   it("admits login-only Entra (required_entra_app_role: null, no roles claim) for an invited user while still refusing guests", async () => {
     const connectionId = "staff-invite-no-app-role";
     await seedConnectionAndWorkspace(connectionId);

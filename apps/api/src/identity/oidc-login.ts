@@ -961,7 +961,9 @@ export function identityOidcPlugin(
         }
         return ctx.redirect(
           portal === "agent"
-            ? "/agent"
+            ? !signedIn.staffInvitationAccepted && consumed.invitationId
+              ? `/invitation/accept/${encodeURIComponent(consumed.invitationId)}`
+              : "/agent"
             : signedIn.invitationAccepted
               ? "/catalogue"
               : consumed.invitationId
@@ -1250,6 +1252,7 @@ async function signInAdmittedIdentity(input: {
           ],
           pendingActionAuditFailures,
           invitationAccepted: false,
+          staffInvitationAccepted: false,
           staffInvitationAuditFailed: false,
           acceptedDeliveries: [],
         };
@@ -1977,6 +1980,7 @@ async function signInAdmittedIdentity(input: {
         ],
         pendingActionAuditFailures,
         invitationAccepted,
+        staffInvitationAccepted,
         staffInvitationAuditFailed,
         acceptedDeliveries,
       };
@@ -2076,5 +2080,6 @@ async function signInAdmittedIdentity(input: {
     session,
     user,
     invitationAccepted: result.invitationAccepted,
+    staffInvitationAccepted: result.staffInvitationAccepted,
   };
 }

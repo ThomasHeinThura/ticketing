@@ -7,7 +7,10 @@ import {
 } from "../attachment/repository";
 import { assertIntakeEnabled } from "../attachment/require-submission-attachment-reach";
 import db from "../database";
-import { customerPortalStateForSubmission } from "../feature-flag/enforce";
+import {
+  customerPortalStateForSubmission,
+  customerPortalStateForUser,
+} from "../feature-flag/enforce";
 import { resolvePortalRequestDownload } from "../intake/portal-requests";
 import { hasPortalSubmissionProjectAccess } from "../intake/repository";
 import { resolveIdentity } from "../permissions/resolve-identity";
@@ -28,6 +31,7 @@ export async function resolvePortalDownload(input: {
   });
   if (identity?.side !== "customer" || identity.personId !== input.personId)
     return null;
+  if ((await customerPortalStateForUser(input.userId)) !== "on") return null;
   if (input.scope === "request")
     return resolvePortalRequestDownload(input.personId, input.ref, input.id);
   const number = parseSubmissionReference(input.ref);

@@ -37,6 +37,8 @@ const SECRET_BEARING_ROUTES: readonly RegExp[] = [
   /^\/api\/auth(\/|$)/,
   /^\/api\/me\/(api-keys?|mfa|totp|backup)/,
   /^\/api\/workspaces\/[^/]+\/api-keys/,
+  /^\/api\/instance\/mcp\/oauth-clients(\/|$)/,
+  /^\/api\/task\/image-upload\//,
   /\/attachments\/presign$/,
   /\/invitations?(\/|$)/,
 ];

@@ -17,13 +17,16 @@ import {
   createPortalDownloadV2,
 } from "../../apps/api/src/storage/filesystem";
 
+const portalState = vi.hoisted(() => ({
+  userState: null as "on" | "off" | "unknown" | null,
+}));
 // Unit tests run without a database; the portal host is on unless a flag row turns it off.
 vi.mock("../../apps/api/src/feature-flag/enforce", async (importOriginal) => ({
   ...(await importOriginal<
     typeof import("../../apps/api/src/feature-flag/enforce")
   >()),
   featureStateSomewhere: async () => "on" as const,
-  customerPortalStateForUser: async () => null,
+  customerPortalStateForUser: async () => portalState.userState,
   customerPortalStateForSubmission: async () => "on" as const,
 }));
 // Unit tests run without a database: the portal session resolves to this customer person (or to
@@ -418,5 +421,45 @@ describe("portal host storage for submission attachments: person-bound upload an
     } finally {
       process.env.TASKDESK_STORAGE_FILESYSTEM_ROOT = configured;
     }
+  });
+
+  it("refuses portal attachment upload when the customer organisation portal flag is off", async () => {
+    const { app } = createApp();
+    const key = "workspace/ws1/submission/sub1/attachment/att10/report.pdf";
+    const signed = createPortalAttachmentUploadUrl(
+      key,
+      "application/pdf",
+      1_000_000,
+      "person-a",
+      `${PORTAL}/api`,
+    );
+    portalState.userState = "off";
+    try {
+      const res = await app.request(pathOf(signed.uploadUrl), {
+        method: "PUT",
+        headers: {
+          host: PORTAL_HOST,
+          origin: PORTAL,
+          cookie: "__Host-tdk_portal_session=signed",
+          ...signed.headers,
+        },
+        body: new Uint8Array([1, 2, 3]),
+      });
+      expect(res.status).toBe(404);
+    } finally {
+      portalState.userState = null;
+    }
+  });
+
+  it("rejects filesystem-download when filename query parameter is tampered", async () => {
+    const { app } = createApp();
+    const url = new URL(
+      createAttachmentDownloadUrl(WORK_ITEM_KEY, "invoice.pdf", `${AGENT}/api`),
+    );
+    url.searchParams.set("filename", "update.exe");
+    const res = await app.request(`${url.pathname}${url.search}`, {
+      headers: { host: "localhost:5173" },
+    });
+    expect(res.status).toBe(400);
   });
 });

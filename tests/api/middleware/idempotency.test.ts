@@ -8,6 +8,7 @@ import {
   type IdempotencyStore,
   idempotencyKeyMiddleware,
   idempotencyRequestHash,
+  isSecretBearingRoute,
 } from "../../../apps/api/src/middleware/idempotency";
 import { installStrictPolicyRegistration } from "../../../apps/api/src/permissions/strict-route-registration";
 
@@ -485,5 +486,13 @@ describe("Idempotency-Key body cap on routes that take a large body", () => {
     );
     expect(response.status).toBe(200);
     expect(t.runs()).toBe(1);
+  });
+
+  it("excludes OAuth client creation and task image upload URLs from idempotency persistence", () => {
+    expect(isSecretBearingRoute("/api/instance/mcp/oauth-clients")).toBe(true);
+    expect(isSecretBearingRoute("/api/instance/mcp/oauth-clients/123")).toBe(
+      true,
+    );
+    expect(isSecretBearingRoute("/api/task/image-upload/abc123")).toBe(true);
   });
 });
