@@ -12,6 +12,7 @@ import {
   removeUserConnection,
   shutdownWebSocketAdapter,
 } from "../../../apps/api/src/ws/index";
+import { MAX_REALTIME_CONNECTIONS_PER_PERSON } from "../../../apps/api/src/ws/limits";
 
 function makeFakeWs() {
   return {
@@ -103,7 +104,41 @@ describe("broadcastToUser", () => {
 
     expect(sendMock(ws)).toHaveBeenCalled();
 
-    removeUserConnection("user-1", conn);
+    if (conn) removeUserConnection("user-1", conn);
     await initializeWebSocketAdapter();
+  });
+
+  it("caps per-user connections at MAX_REALTIME_CONNECTIONS_PER_PERSON", () => {
+    const conns: NonNullable<ReturnType<typeof addUserConnection>>[] = [];
+    for (let i = 0; i < MAX_REALTIME_CONNECTIONS_PER_PERSON; i += 1) {
+      const conn = addUserConnection(
+        "user-cap",
+        makeFakeWs(),
+        async () => true,
+      );
+      expect(conn).not.toBeNull();
+      if (conn) conns.push(conn);
+    }
+    const refused = addUserConnection(
+      "user-cap",
+      makeFakeWs(),
+      async () => true,
+    );
+    expect(refused).toBeNull();
+
+    const first = conns.shift();
+    if (first) removeUserConnection("user-cap", first);
+
+    const reopened = addUserConnection(
+      "user-cap",
+      makeFakeWs(),
+      async () => true,
+    );
+    expect(reopened).not.toBeNull();
+    if (reopened) conns.push(reopened);
+
+    for (const conn of conns) {
+      removeUserConnection("user-cap", conn);
+    }
   });
 });

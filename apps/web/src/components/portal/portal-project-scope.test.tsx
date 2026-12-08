@@ -148,7 +148,9 @@ async function choose(name: string) {
   // The previous choice's menu finishes closing before the trigger is pressed again.
   await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
   fireEvent.click(
-    await screen.findByRole("button", { name: "shell.projectSelector.label" }),
+    await screen.findByRole("button", {
+      name: /shell\.projectSelector\.label/,
+    }),
   );
   fireEvent.click(await screen.findByRole("menuitemradio", { name }));
 }
@@ -174,7 +176,7 @@ describe("portal project selector", () => {
     expect(router.state.location.pathname).toBe("/requests");
     expect(
       await screen.findByRole("button", {
-        name: "shell.projectSelector.label",
+        name: /shell\.projectSelector\.label/,
       }),
     ).toHaveTextContent("Beta");
 
@@ -273,7 +275,7 @@ describe("portal project selector", () => {
     await screen.findByText("/projects/$projectKey");
     expect(
       await screen.findByRole("button", {
-        name: "shell.projectSelector.label",
+        name: /shell\.projectSelector\.label/,
       }),
     ).toHaveTextContent("Alpha");
 
@@ -283,7 +285,7 @@ describe("portal project selector", () => {
     );
     expect(router.state.location.search).toEqual({ project: "BETA" });
     expect(
-      screen.getByRole("button", { name: "shell.projectSelector.label" }),
+      screen.getByRole("button", { name: /shell\.projectSelector\.label/ }),
     ).toHaveTextContent("Beta");
 
     // "All projects" returns to the organisation's Dashboard, unscoped.
@@ -342,7 +344,7 @@ it("keeps keyboard access and focus in the project selector", async () => {
   });
   renderPortal("/requests");
   const trigger = await screen.findByRole("button", {
-    name: "shell.projectSelector.label",
+    name: /shell\.projectSelector\.label/,
   });
   trigger.focus();
   expect(trigger).toHaveFocus();

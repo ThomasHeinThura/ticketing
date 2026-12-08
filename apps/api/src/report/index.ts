@@ -855,9 +855,13 @@ async function exportVisible(
   c: Parameters<typeof actorOf>[0],
   row: ExportRow,
   identity: Awaited<ReturnType<typeof identityOf>>,
+  canReadAll?: boolean,
 ) {
   const stored = row.caps as { readAll?: boolean };
-  if (stored.readAll === true && !(await holds(c, "report:read_all")))
+  if (
+    stored.readAll === true &&
+    !(canReadAll ?? (await holds(c, "report:read_all")))
+  )
     return false;
   return !(await exportReachLost(row, identity));
 }
@@ -1201,15 +1205,21 @@ router
   })
   .openapi(listExportsRoute, async (c) => {
     const identity = await identityOf(c);
+    const canReadAll = await holds(c, "report:read_all");
+    const MAX_EXPORT_SCAN_PAGES = 10;
     const visible: ExportRow[] = [];
-    for (let offset = 0; visible.length < 20; offset += 20) {
+    for (
+      let page = 0;
+      page < MAX_EXPORT_SCAN_PAGES && visible.length < 20;
+      page += 1
+    ) {
       const rows = await listExports(
         c.get("workspaceId"),
         identity.personId,
-        offset,
+        page * 20,
       );
       const checks = await Promise.all(
-        rows.map((row) => exportVisible(c, row, identity)),
+        rows.map((row) => exportVisible(c, row, identity, canReadAll)),
       );
       visible.push(...rows.filter((_row, index) => checks[index]));
       if (rows.length < 20) break;

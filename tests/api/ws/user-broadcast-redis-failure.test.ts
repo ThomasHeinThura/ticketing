@@ -227,6 +227,9 @@ describe("broadcastToUser with the redis adapter", () => {
   it("ignores its own echo so the socket is written once", async () => {
     const ws = makeFakeWs();
     const conn = addUserConnection("user-1", ws, async () => true);
+    if (!conn) {
+      throw new Error("expected connection to be admitted");
+    }
 
     broadcastToUser("user-1", { type: "NOTIFICATION_CREATED" });
     expect(publish).toHaveBeenCalledTimes(1);

@@ -591,7 +591,12 @@ persist_image_selection() {
 case "$MODE" in
 
   sit)
+    [ -n "${DOMAIN:-}" ] || die "DOMAIN is not set in .env — every Traefik router rule needs it"
+    resolve_and_verify_image
+    say "pulling"
+    dc pull
     wait_for_deps
+    create_bucket
     say "running migrations under the advisory lock"
     dc run --rm migrate
     say "creating the application containers (not started) to check their port configuration"
@@ -601,6 +606,7 @@ case "$MODE" in
     dc up -d --wait taskdesk
     assert_port_unpublished
     probe_api
+    persist_image_selection "${TASKDESK_IMAGE_TAG:-v2.0.0-beta.2}" "$TASKDESK_IMAGE_DIGEST"
     seed_if_permitted
     print_urls
     ;;
@@ -634,11 +640,13 @@ case "$MODE" in
     dc pull
     wait_for_deps
     create_bucket
+    say "running migrations under the advisory lock"
+    dc run --rm migrate
     say "creating the application containers (not started) to check their port configuration"
     dc up --no-start
     assert_port_unpublished
     say "starting the application"
-    dc up -d --wait
+    dc up -d --wait taskdesk
     assert_port_unpublished
     probe_api
     persist_image_selection "${TASKDESK_IMAGE_TAG:-v2.0.0-beta.2}" "$TASKDESK_IMAGE_DIGEST"

@@ -311,6 +311,18 @@ async function resolveNotificationContext(notification: {
   return null;
 }
 
+/**
+ * Strip CR/LF and RFC-2047 UTF-8 Base64-encode non-ASCII ntfy titles so `new Headers(...)`
+ * never throws `TypeError: Cannot convert argument to a ByteString`.
+ */
+export function encodeNtfyTitleHeader(title: string): string {
+  const clean = title.replace(/[\r\n]+/g, " ").trim();
+  if (/[^\x20-\x7e]/.test(clean)) {
+    return `=?UTF-8?B?${Buffer.from(clean, "utf8").toString("base64")}?=`;
+  }
+  return clean;
+}
+
 async function sendNtfyNotification(input: {
   serverUrl: string;
   topic: string;
@@ -334,7 +346,7 @@ async function sendNtfyNotification(input: {
         ...(input.idempotencyKey
           ? { "Idempotency-Key": input.idempotencyKey }
           : {}),
-        Title: input.title,
+        Title: encodeNtfyTitleHeader(input.title),
       },
       body: input.body,
     },
