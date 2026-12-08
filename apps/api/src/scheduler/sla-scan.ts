@@ -57,13 +57,9 @@ export async function scanWorkItemSla(
     const row = clock.rows[0];
     if (!row) throw new Error("Database clock unavailable");
     const now = new Date(row.now);
-    const { metrics } = await evaluateStoredWorkItemSla(
-      tx,
-      item.id,
-      now,
-      item,
-      policyCache,
-    );
+    const { metrics } = policyCache
+      ? await evaluateStoredWorkItemSla(tx, item.id, now, item, policyCache)
+      : await evaluateStoredWorkItemSla(tx, item.id, now, item);
     const cached = await tx
       .select()
       .from(workItemSlaCacheTable)

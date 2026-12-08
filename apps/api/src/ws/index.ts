@@ -80,7 +80,11 @@ export function addUserConnection(
   return conn;
 }
 
-export function removeUserConnection(userId: string, conn: UserConnection) {
+export function removeUserConnection(
+  userId: string,
+  conn: UserConnection | null,
+) {
+  if (!conn) return;
   conn.authorization.dispose();
   const connections = userConnections.get(userId);
   if (connections) {
