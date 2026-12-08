@@ -283,11 +283,12 @@ export function idempotencyKeyMiddleware(
     if (!KEY_PATTERN.test(key))
       throw new HTTPException(400, { message: "idempotency_key_invalid" });
     // Before the store: excluded read-only and secret-bearing routes never reserve or replay,
-    // even a response stored earlier.
+    // even a response stored earlier. Use Hono's decoded `c.req.path` so percent-encoded
+    // segments cannot bypass route exclusions.
     const requestUrl = new URL(c.req.url);
     if (
-      isSecretBearingRoute(requestUrl.pathname) ||
-      isReadOnlyPostRoute(requestUrl.pathname, requestUrl.search)
+      isSecretBearingRoute(c.req.path) ||
+      isReadOnlyPostRoute(c.req.path, requestUrl.search)
     )
       return next();
     const actor = idempotencyActor(c);
@@ -349,8 +350,8 @@ export function idempotencyKeyMiddleware(
     if (
       response.status < 200 ||
       response.status > 299 ||
-      isSecretBearingRoute(url.pathname) ||
-      isReadOnlyPostRoute(url.pathname, url.search) ||
+      isSecretBearingRoute(c.req.path) ||
+      isReadOnlyPostRoute(c.req.path, url.search) ||
       !contentType.toLowerCase().startsWith("application/json")
     ) {
       await release();
