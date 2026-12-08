@@ -92,6 +92,43 @@ describe("Entra ID-token validation", () => {
     });
   });
 
+  it("accepts an RSA signing JWK that omits alg (matching live Entra JWKS)", () => {
+    const fixture = signedToken();
+    const firstKey = fixture.jwks.keys[0];
+    if (!firstKey) throw new Error("expected JWK fixture");
+    const { alg: _omitted, ...jwkWithoutAlg } = firstKey;
+    expect(
+      validateEntraIdToken(
+        fixture.token,
+        { keys: [jwkWithoutAlg] },
+        expectation,
+      ),
+    ).toMatchObject({ ok: true });
+  });
+
+  it.each([
+    { alg: "RS384", use: "sig" },
+    { alg: "PS256", use: "sig" },
+    { alg: "HS256", use: "sig" },
+    { alg: null, use: "sig" },
+    { alg: 123, use: "sig" },
+    { alg: "RS256", use: "enc" },
+  ] as const)(
+    "refuses a matching kid JWK with incompatible alg or use %#",
+    (overrides) => {
+      const fixture = signedToken();
+      const baseKey = fixture.jwks.keys[0];
+      if (!baseKey) throw new Error("expected JWK fixture");
+      expect(
+        validateEntraIdToken(
+          fixture.token,
+          { keys: [{ ...baseKey, ...overrides }] },
+          expectation,
+        ),
+      ).toEqual({ ok: false, reason: "unknown_signing_key" });
+    },
+  );
+
   it("rejects malformed and oversized input without echoing token material", () => {
     expect(validateEntraIdToken("not-a-jwt", {}, expectation)).toEqual({
       ok: false,

@@ -748,6 +748,10 @@ router.openapi(createConnectionRoute, async (c) => {
       createdBy: actor.id,
       updatedBy: actor.id,
     });
+    await tx
+      .insert(schema.scimConnectionTable)
+      .values({ identityConnectionId: connectionId })
+      .onConflictDoNothing();
     const auditOk = await writeConnectionAudit(tx, {
       actorId: userId,
       personId: actor.id,
