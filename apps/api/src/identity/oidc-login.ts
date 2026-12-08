@@ -940,8 +940,13 @@ export function identityOidcPlugin(
             kind: "request.denied",
             reason: "identity_denied",
           });
-        if (signedIn.kind === "two_factor")
-          return ctx.redirect("/auth/two-factor");
+        if (signedIn.kind === "two_factor") {
+          return ctx.redirect(
+            portal === "agent" && consumed.invitationId
+              ? `/auth/two-factor?redirect=${encodeURIComponent(`/invitation/accept/${encodeURIComponent(consumed.invitationId)}`)}`
+              : "/auth/two-factor",
+          );
+        }
         await setSessionCookie(ctx, {
           session: signedIn.session,
           user: signedIn.user,

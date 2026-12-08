@@ -507,6 +507,17 @@ describe("OIDC staff first-time login via pending workspace invitation (JIT off)
     expect(secondSignIn.headers.get("location")).toBe(
       `/invitation/accept/${encodeURIComponent(secondInvite?.id ?? "")}`,
     );
+
+    await db
+      .update(schema.userTable)
+      .set({ twoFactorEnabled: true })
+      .where(eq(schema.userTable.email, INVITEE_EMAIL));
+
+    const mfaSignIn = await signIn(connectionId, secondInvite?.id);
+    expect(mfaSignIn.status).toBe(302);
+    expect(mfaSignIn.headers.get("location")).toBe(
+      `/auth/two-factor?redirect=${encodeURIComponent(`/invitation/accept/${encodeURIComponent(secondInvite?.id ?? "")}`)}`,
+    );
   });
 
   it("admits login-only Entra (required_entra_app_role: null, no roles claim) for an invited user while still refusing guests", async () => {

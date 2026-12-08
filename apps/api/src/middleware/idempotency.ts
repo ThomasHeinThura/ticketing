@@ -282,9 +282,13 @@ export function idempotencyKeyMiddleware(
     if (key === undefined) return next();
     if (!KEY_PATTERN.test(key))
       throw new HTTPException(400, { message: "idempotency_key_invalid" });
-    // Before the store: an excluded read never replays, even a response stored earlier.
+    // Before the store: excluded read-only and secret-bearing routes never reserve or replay,
+    // even a response stored earlier.
     const requestUrl = new URL(c.req.url);
-    if (isReadOnlyPostRoute(requestUrl.pathname, requestUrl.search))
+    if (
+      isSecretBearingRoute(requestUrl.pathname) ||
+      isReadOnlyPostRoute(requestUrl.pathname, requestUrl.search)
+    )
       return next();
     const actor = idempotencyActor(c);
     // The app-wide auth guard runs first; with no caller there is nothing to scope a key to.
