@@ -279,7 +279,7 @@ async function expectHeaderAccessible(page: Page, mobile: boolean) {
   await expect(header).toHaveCSS("position", "sticky");
   const controls = [
     header.getByRole("button", { name: "Toggle sidebar" }),
-    header.getByRole("button", { name: "Project", exact: true }),
+    header.getByRole("button", { name: /^Project: / }),
     mobile
       ? header.getByRole("button", { name: "Search", exact: true })
       : header.getByRole("searchbox", { name: "Search", exact: true }),
@@ -411,7 +411,7 @@ async function runJourney(
     const alpha = page.getByText("Alpha backlog request");
     const beta = page.getByText("Beta backlog request");
     const foreign = page.getByText("Foreign backlog request");
-    const selector = page.getByRole("button", { name: "Project", exact: true });
+    const selector = page.getByRole("button", { name: /^Project: / });
     async function choose(name: string) {
       await selector.click();
       await page.getByRole("menuitemradio", { name, exact: true }).click();
@@ -461,7 +461,7 @@ async function runJourney(
     await page.setViewportSize({ width: 390, height: 844 });
     const firstProjectGeometry = await page.evaluate(() => {
       const header = document.querySelector("header");
-      const project = header?.querySelector('button[aria-label="Project"]');
+      const project = header?.querySelector('button[aria-label^="Project: "]');
       const elements: Record<string, Element | null | undefined> = {
         html: document.documentElement,
         body: document.body,
