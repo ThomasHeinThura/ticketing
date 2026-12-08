@@ -7291,7 +7291,7 @@ test("portal catalogue selected form @visual", async ({ page }) => {
   await expect(page.getByText("Get help", { exact: true })).toBeVisible();
   // The fixture lists two projects, so the lazy top-bar project selector (named by its
   // aria-label) shows; wait for it so the screenshot never races its projects read.
-  await expect(page.getByRole("button", { name: /^Project: / })).toBeVisible();
+  await expect(page.locator('button[aria-label^="Project: "]')).toBeVisible();
   await expect(page).toHaveScreenshot("portal-catalogue-selected-form.png", {
     animations: "disabled",
     caret: "hide",
