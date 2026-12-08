@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { state } = vi.hoisted(() => ({
   state: {
-    resolveCalls: 0,
     queryCalls: 0,
     caller: "anonymous" as "anonymous" | "member" | "outsider",
     /** Whether the caller reaches the asset's PROJECT (#720). */
@@ -20,18 +19,6 @@ vi.mock("../../../apps/api/src/utils/caller-reach", () => ({
     reaches: async () => state.projectReach,
     can: async () => true,
   }),
-}));
-
-vi.mock("../../../apps/api/src/utils/authenticate-api-request", () => ({
-  // Mirrors the real helper: every unauthenticated path throws, so it never
-  // returns a falsy userId.
-  resolveAssetBearerOrCookie: async () => {
-    state.resolveCalls += 1;
-    if (state.caller === "anonymous") {
-      throw new HTTPException(401, { message: "Unauthorized" });
-    }
-    return { userId: `user-${state.caller}` };
-  },
 }));
 
 // #317 S1/S4: `loadReachableAsset` folds the existence lookup and the
@@ -76,7 +63,14 @@ const { loadReachableAsset } = await import(
   "../../../apps/api/src/utils/authorize-asset-access"
 );
 
-const context = {} as Context;
+const context = {
+  get: (key: string) => {
+    if (key === "userId") {
+      return state.caller === "anonymous" ? undefined : `user-${state.caller}`;
+    }
+    return undefined;
+  },
+} as unknown as Context;
 
 async function statusOf(promise: Promise<unknown>) {
   try {
@@ -89,7 +83,6 @@ async function statusOf(promise: Promise<unknown>) {
 
 describe("loadReachableAsset", () => {
   beforeEach(() => {
-    state.resolveCalls = 0;
     state.queryCalls = 0;
     state.caller = "anonymous";
     state.projectReach = true;
@@ -99,8 +92,6 @@ describe("loadReachableAsset", () => {
     const status = await statusOf(loadReachableAsset(context, "asset-1"));
 
     expect(status).toBe(401);
-    // The credential check must actually run — it is no longer skippable.
-    expect(state.resolveCalls).toBe(1);
     expect(state.queryCalls).toBe(0);
   });
 
@@ -146,7 +137,8 @@ describe("loadReachableAsset", () => {
     const hiddenBefore = state.queryCalls;
     // A real denial records the legacy decision on the request context for shadow evidence.
     const recordingContext = {
-      get: () => undefined,
+      get: (key: string) =>
+        key === "userId" ? `user-${state.caller}` : undefined,
       set: () => undefined,
     } as unknown as Context;
     const hiddenStatus = await statusOf(

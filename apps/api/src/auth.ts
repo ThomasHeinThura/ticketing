@@ -20,7 +20,6 @@ import {
   magicLink,
   twoFactor as twoFactorPlugin,
 } from "better-auth/plugins";
-import type { UserWithAnonymous } from "better-auth/plugins/anonymous";
 import { config } from "dotenv-mono";
 import { and, eq, gt } from "drizzle-orm";
 import { appendAuditLog } from "./audit/audit-writer";
@@ -882,16 +881,6 @@ function createAuth(
             // server-side; drop the URL before insert (mutated so every return path keeps it).
             user.image = dropExternalImage(user.image);
 
-            // The anonymous() plugin creates ephemeral users for guest
-            // access; registration limits don't apply to them (guest
-            // availability is governed by DISABLE_GUEST_ACCESS instead).
-            // `isAnonymous` is `input: false` in the plugin schema, so a
-            // regular signup request cannot spoof it.
-            const userWithAnonymous = user as Partial<UserWithAnonymous>;
-            if (userWithAnonymous.isAnonymous) {
-              return;
-            }
-
             if (portal === "customer") {
               // Customer invitation and provider creation are available only
               // after the local first administrator finishes verified setup.
@@ -1087,16 +1076,6 @@ function createAuth(
             }
           },
           after: async (user, context) => {
-            // The anonymous() plugin creates ephemeral users for guest
-            // access; never promote one to instance admin even if no
-            // real admin exists yet. `isAnonymous` is contributed by the
-            // anonymous plugin's `additionalFields` and isn't part of the
-            // base User type, so we narrow through `UserWithAnonymous`.
-            const userWithAnonymous = user as Partial<UserWithAnonymous>;
-            if (userWithAnonymous.isAnonymous) {
-              return;
-            }
-
             if (portal === "customer") return;
 
             // The local signup handler owns the promotion lock and transaction.

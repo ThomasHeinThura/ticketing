@@ -8,6 +8,7 @@ import {
   type IdempotencyStore,
   idempotencyKeyMiddleware,
   idempotencyRequestHash,
+  isSecretBearingRoute,
 } from "../../../apps/api/src/middleware/idempotency";
 import { installStrictPolicyRegistration } from "../../../apps/api/src/permissions/strict-route-registration";
 
@@ -485,5 +486,36 @@ describe("Idempotency-Key body cap on routes that take a large body", () => {
     );
     expect(response.status).toBe(200);
     expect(t.runs()).toBe(1);
+  });
+
+  it("excludes OAuth client creation and task image upload URLs from idempotency persistence", async () => {
+    expect(isSecretBearingRoute("/api/instance/mcp/oauth-clients")).toBe(true);
+    expect(isSecretBearingRoute("/api/instance/mcp/oauth-clients/123")).toBe(
+      true,
+    );
+    expect(isSecretBearingRoute("/api/task/image-upload/abc123")).toBe(true);
+
+    const encodedRouter = new Hono<{ Variables: Vars }>();
+    encodedRouter.use("*", async (c, next) => {
+      c.set("userId", "user-1");
+      await next();
+    });
+    encodedRouter.use("*", idempotencyKeyMiddleware({ store }));
+    let calls = 0;
+    encodedRouter.post("/api/instance/mcp/oauth-clients", (c) => {
+      calls += 1;
+      return c.json({ secret: `sec-${calls}` }, 201);
+    });
+    const send = () =>
+      encodedRouter.request(
+        "http://localhost/api/instance/mcp/%6fauth-clients",
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": "k-enc-1" },
+        },
+      );
+    expect(await (await send()).json()).toEqual({ secret: "sec-1" });
+    expect(await (await send()).json()).toEqual({ secret: "sec-2" });
+    expect(store.size()).toBe(0);
   });
 });

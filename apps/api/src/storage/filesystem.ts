@@ -671,23 +671,28 @@ function verifyAttachmentUploadToken(
   return crypto.timingSafeEqual(expectedBuf, providedBuf);
 }
 
-function signDownloadToken(key: string, expires: number): string {
+function signDownloadToken(
+  key: string,
+  expires: number,
+  filename: string,
+): string {
   const hmac = crypto.createHmac(
     "sha256",
     deriveTokenKey(ATTACHMENT_DOWNLOAD_TOKEN_INFO),
   );
-  hmac.update(`${key}\n${expires}`);
+  hmac.update(`${key}\0${expires}\0${filename}`);
   return hmac.digest("base64url");
 }
 
 function verifyDownloadToken(
   key: string,
   expires: number,
+  filename: string,
   token: string,
 ): boolean {
   let expected: string;
   try {
-    expected = signDownloadToken(key, expires);
+    expected = signDownloadToken(key, expires, filename);
   } catch {
     return false;
   }
@@ -807,10 +812,9 @@ export async function putAttachmentObject(params: {
 
 /**
  * The local equivalent of a presigned S3 GET (`attachments.md` AT-5): a short-lived,
- * key-scoped download token, verified the same way the upload token is. `filename` is
- * carried through only to name the download when it is served (`GET
- * /storage/filesystem-download`'s handler sets `Content-Disposition` from it) -- it is
- * NOT part of the signed payload, so it does not need to match anything at read time.
+ * key- and filename-scoped download token, verified the same way the upload token is.
+ * `filename` is bound into the HMAC payload so a caller cannot tamper with
+ * `Content-Disposition` after the URL is minted.
  */
 export function createAttachmentDownloadUrl(
   key: string,
@@ -819,7 +823,7 @@ export function createAttachmentDownloadUrl(
 ): string {
   const expires =
     Math.floor(Date.now() / 1000) + DEFAULT_DOWNLOAD_URL_TTL_SECONDS;
-  const token = signDownloadToken(key, expires);
+  const token = signDownloadToken(key, expires, filename);
   const base = normalizeApiServerUrl(apiBaseUrl || "http://localhost:1337");
 
   const query = new URLSearchParams({
@@ -841,6 +845,7 @@ export async function readAttachmentDownloadObject(params: {
   key: string;
   expires: string;
   token: string;
+  filename: string;
 }): Promise<AssetObject> {
   const expiresNum = Number.parseInt(params.expires, 10);
   if (!Number.isFinite(expiresNum)) {
@@ -849,7 +854,9 @@ export async function readAttachmentDownloadObject(params: {
   if (Math.floor(Date.now() / 1000) > expiresNum) {
     throw new StoragePathError("Download URL has expired.");
   }
-  if (!verifyDownloadToken(params.key, expiresNum, params.token)) {
+  if (
+    !verifyDownloadToken(params.key, expiresNum, params.filename, params.token)
+  ) {
     throw new StoragePathError("Invalid or missing download token.");
   }
   return getPrivateObject(params.key);

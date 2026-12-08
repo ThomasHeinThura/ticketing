@@ -9,7 +9,6 @@ import {
   findWorkspaceDeniedAsset,
   findWorkspaceReachableAsset,
 } from "./access-lookups.repository";
-import { resolveAssetBearerOrCookie } from "./authenticate-api-request";
 import { callerReach } from "./caller-reach";
 import { markReach } from "./reach-mark";
 import { rejectNulByte } from "./reject-nul-byte";
@@ -31,7 +30,8 @@ export type ReachableAsset = {
  * Every caller must present a credential. TaskDesk has no anonymous asset
  * read path: the inherited kaneo branch that returned early for assets of a
  * public project was removed with `project.is_public` in issue #6.
- * `resolveAssetBearerOrCookie` throws 401 before any row is read.
+ * `authGuard` populates `userId` (and `apiKey` for key callers); if `userId` is missing,
+ * `loadReachableAsset` throws 401 before any row is read.
  *
  * #317 S1/S4 (follow-up to #307's S3/S4): this used to run as two steps --
  * fetch the asset row by id alone, then a separate `validateWorkspaceAccess`
@@ -49,7 +49,11 @@ export async function loadReachableAsset(
   c: Context,
   id: string,
 ): Promise<ReachableAsset> {
-  const { userId, apiKeyId } = await resolveAssetBearerOrCookie(c);
+  const userId = c.get("userId") as string | undefined;
+  if (!userId) {
+    throw new HTTPException(401, { message: "Unauthorized" });
+  }
+  const apiKeyId = (c.get("apiKey") as { id?: string } | undefined)?.id;
   // Resolved before the row lookup so a missing asset and an unreachable one do the same
   // identity work (`rbac.md`: the reach check is always executed, never short-circuited).
   const reach = await callerReach(c, userId);

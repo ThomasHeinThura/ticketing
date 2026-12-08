@@ -1711,6 +1711,7 @@ export function createApp(
           key,
           expires,
           token,
+          filename,
         });
         const body = object.body as ReadableStream<Uint8Array> | null;
         try {
@@ -1804,7 +1805,13 @@ export function createApp(
       if (!isPortalUploadKey(key))
         throw new HTTPException(400, { message: "Invalid upload key." });
       const personId = await portalSessionPersonId(c.req.raw.headers);
-      if (!personId) throw new HTTPException(401, { message: "Unauthorized" });
+      const session = await resolveOptionalCookieSession(c.req.raw.headers);
+      const userId = session?.user?.id;
+      if (!personId || !userId)
+        throw new HTTPException(401, { message: "Unauthorized" });
+      const portalState = await customerPortalStateForUser(userId);
+      if (portalState !== null && portalState !== "on")
+        throw new HTTPException(404, { message: "Not found" });
       try {
         await writePortalAttachmentUploadedObject({
           key,
@@ -2286,7 +2293,7 @@ export function createApp(
 
   // Registered below the app-wide auth guard (issue #8, H2 fix, `docs/07-planning/
   // security-reviews/21-policy-registry.md`): `loadReachableAsset` requires a real
-  // bearer/API-key/session credential (`resolveAssetBearerOrCookie` throws 401 on none)
+  // `authGuard` has already verified the bearer/API-key/OAuth/session credential.
   // and then checks workspace reach in the same query, so this route was never actually
   // public -- it just sat above the guard, where H2's `isWithinAuthGuardScope()` correctly
   // refuses a `capability` policy rather than let registration position launder an

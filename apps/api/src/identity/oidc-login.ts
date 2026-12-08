@@ -940,8 +940,13 @@ export function identityOidcPlugin(
             kind: "request.denied",
             reason: "identity_denied",
           });
-        if (signedIn.kind === "two_factor")
-          return ctx.redirect("/auth/two-factor");
+        if (signedIn.kind === "two_factor") {
+          return ctx.redirect(
+            portal === "agent" && consumed.invitationId
+              ? `/auth/two-factor?redirect=${encodeURIComponent(`/invitation/accept/${encodeURIComponent(consumed.invitationId)}`)}`
+              : "/auth/two-factor",
+          );
+        }
         await setSessionCookie(ctx, {
           session: signedIn.session,
           user: signedIn.user,
@@ -961,7 +966,9 @@ export function identityOidcPlugin(
         }
         return ctx.redirect(
           portal === "agent"
-            ? "/agent"
+            ? !signedIn.staffInvitationAccepted && consumed.invitationId
+              ? `/invitation/accept/${encodeURIComponent(consumed.invitationId)}`
+              : "/agent"
             : signedIn.invitationAccepted
               ? "/catalogue"
               : consumed.invitationId
@@ -1250,6 +1257,7 @@ async function signInAdmittedIdentity(input: {
           ],
           pendingActionAuditFailures,
           invitationAccepted: false,
+          staffInvitationAccepted: false,
           staffInvitationAuditFailed: false,
           acceptedDeliveries: [],
         };
@@ -1977,6 +1985,7 @@ async function signInAdmittedIdentity(input: {
         ],
         pendingActionAuditFailures,
         invitationAccepted,
+        staffInvitationAccepted,
         staffInvitationAuditFailed,
         acceptedDeliveries,
       };
@@ -2076,5 +2085,6 @@ async function signInAdmittedIdentity(input: {
     session,
     user,
     invitationAccepted: result.invitationAccepted,
+    staffInvitationAccepted: result.staffInvitationAccepted,
   };
 }
