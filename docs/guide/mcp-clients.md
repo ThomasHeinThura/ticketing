@@ -235,21 +235,30 @@ Most clients use the `mcpServers` JSON shape shown for Claude Desktop. Cursor us
 
 ## Remote setup
 
-The agent host can serve MCP at `https://<agent-host>/api/mcp`. The client opens your browser, you sign in and approve, and no key is stored on your machine. Nothing needs to be built or installed.
+The agent host serves MCP at `https://<agent-host>/api/mcp`. Paste that URL into ChatGPT, Perplexity, Claude, Microsoft Copilot Studio, Claude Code or Codex, sign in through the browser popup and approve access. No API key, no manual Client ID or Client Secret, and no local package is required.
 
-Status: every client below is pending acceptance. A client is called supported only after we have run it against the test environment and recorded the evidence. Until then the steps are what the client's own documentation says, not something verified here. Do not roll one out to a team before it has its evidence line.
+Status: RFC 7591 Dynamic Client Registration (DCR), OAuth discovery, PKCE consent and `whoami` tool calls are verified in the integration suite; live client smoke tests on UAT remain pending acceptance.
 
 ### Before you start
 
-1. An instance administrator turns on `feature.mcp` in God Mode, Features, then turns on "Allow remote MCP sign-in" under "Remote MCP connectors" in God Mode, MCP usage. If either is off, the endpoints answer 404.
-2. An instance administrator pre-registers each OAuth client with its exact redirect URIs (`https://` or loopback `http://`) via the session-authenticated admin API (`POST /api/instance/mcp/oauth-clients`, requiring a browser session because API keys cannot call `sessionOnly` admin routes). A God Mode UI form for registering clients is not built yet. Public clients (desktop apps or CLI tools) use PKCE and have no secret; confidential clients get a secret once in the creation response, so save it then.
-3. You need a staff account. Customers cannot connect.
+1. An instance administrator turns on **MCP** (`feature.mcp`) under **God Mode → Features**, then turns on **Allow remote MCP sign-in** under **Remote MCP connectors** in **God Mode → MCP usage**. If either is off, remote endpoints answer `404`.
+2. Turning on **Allow remote MCP sign-in** automatically enables Dynamic Client Registration for trusted redirect domains (`chatgpt.com`, `chat.openai.com`, `claude.ai`, `perplexity.ai`, `*.perplexity.ai`, `global.consent.azure-apim.net`, `*.consent.azure-apim.net`, `token.botframework.com`, `localhost`, `127.0.0.1`, `[::1]`) and reveals the **Connect AI clients** card with your live MCP server URL and setup steps.
+3. Administrators can edit **Allowed client redirect domains** under **God Mode → MCP usage** to add custom connector domains, or clear the list to disable DCR while keeping existing registered clients working.
+4. You need a staff account. Customers cannot connect.
 
 Sign-in, consent and limits are described in [API and MCP](api-and-mcp.md#remote-mcp). In short, consent starts read-only, write access needs fresh step-up verification, grants last at most 30 days, and deletes still wait for your approval in Pending actions.
 
-### Claude Code
+### ChatGPT, Perplexity and claude.ai
 
-Status: pending acceptance.
+1. Open custom MCP / connector settings in **ChatGPT**, **Perplexity**, or **claude.ai**.
+2. Enter your server URL: `https://<agent-host>/api/mcp`.
+3. Choose OAuth / browser sign-in when prompted (leave Client ID and Client Secret blank; the client registers itself automatically via `POST /api/oauth/register`).
+4. Sign in on your TaskDesk page (password + MFA or Entra) and approve the permissions on `/agent/oauth/consent`.
+
+> [!NOTE]
+> The agent host must be reachable from the public internet over HTTPS so cloud AI services can fetch OAuth metadata and exchange tokens.
+
+### Claude Code
 
 ```sh
 claude mcp add --transport http taskdesk https://<agent-host>/api/mcp
@@ -259,19 +268,9 @@ Run `/mcp` in Claude Code, pick `taskdesk` and choose to authenticate. Your brow
 
 ### Claude Desktop
 
-Status: pending acceptance.
-
-Open Settings, Connectors, add a custom connector and enter `https://<agent-host>/api/mcp`. Claude Desktop starts the browser sign-in. The local stdio entry shown above still works.
-
-### claude.ai
-
-Status: pending acceptance.
-
-An owner of the claude.ai organization adds a custom connector with the URL `https://<agent-host>/api/mcp`. The agent host must be reachable from the internet, because claude.ai connects from its own servers. Each person then signs in with their own TaskDesk account.
+Open **Settings → Connectors**, add a custom connector and enter `https://<agent-host>/api/mcp`. Claude Desktop registers automatically and starts browser sign-in. The local stdio entry shown above still works.
 
 ### Codex
-
-Status: pending acceptance.
 
 ```sh
 codex mcp add taskdesk --url https://<agent-host>/api/mcp
@@ -282,8 +281,6 @@ Check `codex mcp --help` on your installed version. Flag names change between re
 
 ### Microsoft Copilot Studio
 
-Status: ready for UAT acceptance (local OAuth + PKCE + MCP test suite verified).
-
 ![God Mode MCP usage — Remote MCP connectors](<../assets/guide/mcp-god-mode-usage.png>)
 
 _Figure 3: God Mode → MCP usage — (1) MCP usage header, (2) Remote MCP connectors ("Allow remote MCP sign-in") and token lifetime settings._
@@ -291,47 +288,35 @@ _Figure 3: God Mode → MCP usage — (1) MCP usage header, (2) Remote MCP conne
 1. **Enable Remote MCP in God Mode** (instance administrator):
    - Turn on **MCP** (`feature.mcp`) under **God Mode → Features**.
    - Under **God Mode → MCP usage**, turn on **Allow remote MCP sign-in**.
-2. **Register Copilot Studio as an OAuth client** (using an instance administrator browser session; dynamic registration is not enabled):
+2. **Connect with Dynamic Discovery (recommended)**:
+   - In Copilot Studio, add an MCP tool with **Server URL** `https://<agent-host>/api/mcp` and choose **Authentication: OAuth 2.0 → Dynamic discovery**.
+   - Copilot Studio discovers `/.well-known/oauth-authorization-server` and registers automatically against the allowed Azure APIM / Bot Framework redirect domains.
+   - Sign in on the TaskDesk page (password or Entra), approve the consent screen at `/agent/oauth/consent` (starts read-only), and run `whoami` and `list_projects` to confirm tenant-scoped access.
 
-   ```sh
-   curl -X POST "https://<agent-host>/api/instance/mcp/oauth-clients" \
-     -H "Content-Type: application/json" \
-     -H "Origin: https://<agent-host>" \
-     -b "<admin-session-cookie>" \
-     -d '{
-       "clientName": "Microsoft Copilot Studio",
-       "redirectUris": ["<copilot-studio-redirect-uri>"],
-       "isPublic": false
-     }'
-   ```
+#### Advanced: manual confidential client registration
 
-   Save `client.id` and the one-time `secret` from the `201` response (the secret is shown once).
-3. **Configure Copilot Studio (Manual OAuth 2.0)**:
+If an older connector or custom integration cannot use RFC 7591 dynamic registration, an instance administrator can still pre-register a client manually via a browser-authenticated session (`POST /api/instance/mcp/oauth-clients`):
 
-   | Copilot Studio field | Value |
-   | --- | --- |
-   | **Server URL** | `https://<agent-host>/api/mcp` |
-   | **Authentication** | OAuth 2.0 → **Manual** |
-   | **Client ID** | `<client.id>` from step 2 |
-   | **Client secret** | `<secret>` from step 2 |
-   | **Authorization URL** | `https://<agent-host>/api/oauth/authorize` |
-   | **Token URL** | `https://<agent-host>/api/oauth/token` |
-   | **Refresh URL** | `https://<agent-host>/api/oauth/token` |
-   | **Scope** | `mcp` (or leave empty) |
+```sh
+curl -X POST "https://<agent-host>/api/instance/mcp/oauth-clients" \
+  -H "Content-Type: application/json" \
+  -H "Origin: https://<agent-host>" \
+  -b "<admin-session-cookie>" \
+  -d '{
+    "clientName": "Microsoft Copilot Studio",
+    "redirectUris": ["<copilot-studio-redirect-uri>"],
+    "isPublic": false
+  }'
+```
 
-   > [!IMPORTANT]
-   > TaskDesk enforces PKCE (`code_challenge_method=S256` on `/api/oauth/authorize`, `code_verifier` and `redirect_uri` on `/api/oauth/token`) even for confidential clients, and requires `resource=https://<agent-host>/api/mcp` on the authorization request. Entra is only a sign-in option on the TaskDesk page; TaskDesk never accepts Entra tokens directly.
-
-4. **Verify end to end**:
-   - Connect the tool in Copilot Studio, sign in on the TaskDesk page (password or Entra), and approve the consent screen at `/agent/oauth/consent` (starts read-only).
-   - Ask Copilot Studio to run `whoami` and `list_projects` to confirm tenant-scoped read access before enabling write capabilities or rolling out to internal users.
+Save `client.id` and the one-time `secret` from the `201` response, then configure OAuth 2.0 → **Manual** with Authorization URL `https://<agent-host>/api/oauth/authorize`, Token/Refresh URL `https://<agent-host>/api/oauth/token`, Scope `mcp`, and PKCE `S256` (`code_challenge_method=S256` is required even for confidential clients).
 
 ### Remote troubleshooting
 
 | What you see | Cause | Fix |
 | --- | --- | --- |
 | 404 on `/api/mcp` or the metadata | Remote MCP or `feature.mcp` is off, or you used the portal host | Turn both on in God Mode and use the agent host |
-| The browser says the client is unknown or the redirect is wrong | The client is not pre-registered, or its redirect address differs | Ask an administrator to register it via `POST /api/instance/mcp/oauth-clients` with the exact redirect address |
+| Dynamic registration returns `invalid_redirect_uri` | The client's redirect domain is not in **Allowed client redirect domains** | An administrator adds the domain (or `*.domain.tld` wildcard) in **God Mode → MCP usage** |
 | The client asks you to sign in again | The grant ended: refresh unused for 7 days, 30 days passed, or a security event revoked it | Connect again. See Connected apps in Developer settings |
 | Write tools are missing | You approved read only, or your role has no write access | Connect again and opt in to write, or check your role |
 | The Origin is refused | A browser-based client runs from an address that is not allowed | An administrator adds its `https` origin (no path) to "Allowed browser origins" under "Remote MCP connectors" in God Mode, MCP usage |

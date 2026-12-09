@@ -5,6 +5,7 @@ import { getApiUrl } from "../get-api-url";
 export type McpOAuthSettings = {
   enabled: boolean;
   allowedOrigins: string[];
+  dcrAllowedHosts: string[];
   accessTtlSec: number;
   refreshIdleSec: number;
   absoluteSec: number;
@@ -21,6 +22,7 @@ export type McpOAuthSettingsPatch = Partial<
     McpOAuthSettings,
     | "enabled"
     | "allowedOrigins"
+    | "dcrAllowedHosts"
     | "accessTtlSec"
     | "refreshIdleSec"
     | "absoluteSec"
@@ -59,6 +61,7 @@ function parseSettings(body: unknown): McpOAuthSettings {
     typeof s.enabled !== "boolean" ||
     typeof s.featureMcpEnabled !== "boolean" ||
     !Array.isArray(s.allowedOrigins) ||
+    !Array.isArray(s.dcrAllowedHosts) ||
     !isNumber(s.accessTtlSec) ||
     !isNumber(s.refreshIdleSec) ||
     !isNumber(s.absoluteSec) ||

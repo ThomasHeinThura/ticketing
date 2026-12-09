@@ -56,8 +56,33 @@ const CAP_KEYS = Object.keys(UNITS) as CapKey[];
 
 type Draft = {
   origins: string;
+  dcrHosts: string;
   caps: Record<CapKey, string>;
 };
+
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+const DNS_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u;
+const IPV4_LITERAL = /^\d{1,3}(?:\.\d{1,3}){3}$/u;
+
+function isValidPublicDnsSuffix(host: string): boolean {
+  if (host.length === 0 || host.length > 253 || IPV4_LITERAL.test(host)) {
+    return false;
+  }
+  const labels = host.split(".");
+  if (labels.length < 2) return false;
+  const tld = labels[labels.length - 1] ?? "";
+  if (!/^[a-z]{2,63}$/u.test(tld)) return false;
+  return labels.every((label) => DNS_LABEL.test(label));
+}
+
+function isValidDcrHostPattern(value: string): boolean {
+  const trimmed = value.trim().toLowerCase();
+  if (trimmed.length === 0 || trimmed.length > 253) return false;
+  if (LOOPBACK_HOSTS.has(trimmed)) return true;
+  if (/[\s/?#@:[\]]/u.test(trimmed)) return false;
+  if (trimmed.startsWith("*.")) return isValidPublicDnsSuffix(trimmed.slice(2));
+  return isValidPublicDnsSuffix(trimmed);
+}
 
 /** The API stores whole seconds, so a cap need not be a whole unit; show two decimals. */
 function displayCap(seconds: number, key: CapKey): string {
@@ -67,6 +92,7 @@ function displayCap(seconds: number, key: CapKey): string {
 function toDraft(settings: McpOAuthSettings): Draft {
   return {
     origins: settings.allowedOrigins.join("\n"),
+    dcrHosts: settings.dcrAllowedHosts.join("\n"),
     caps: {
       accessTtlSec: displayCap(settings.accessTtlSec, "accessTtlSec"),
       refreshIdleSec: displayCap(settings.refreshIdleSec, "refreshIdleSec"),
@@ -141,7 +167,10 @@ export function McpConnectors() {
       toast.success(t("connectors.saved"));
       // The limits form takes the server's normalised values, so it is not left dirty. The
       // switch sends only `enabled` and must keep unsaved edits.
-      if (variables.allowedOrigins !== undefined) {
+      if (
+        variables.allowedOrigins !== undefined ||
+        variables.dcrAllowedHosts !== undefined
+      ) {
         const next = toDraft(saved);
         baseline.current = JSON.stringify(next);
         setDraft(next);
@@ -191,8 +220,14 @@ export function McpConnectors() {
       return false;
     }
   });
+  const dcrHosts = parseOrigins(draft.dcrHosts);
+  const dcrHostsValid = dcrHosts.every(isValidDcrHostPattern);
   const dirty = JSON.stringify(toDraft(settings)) !== JSON.stringify(draft);
   const grants = grantsQuery.data ?? [];
+  const mcpServerUrl =
+    typeof window !== "undefined"
+      ? `${window.location.origin}/api/mcp`
+      : "/api/mcp";
 
   return (
     <div className="min-w-0 space-y-6">
@@ -237,6 +272,78 @@ export function McpConnectors() {
         </CardContent>
       </Card>
 
+      {settings.enabled ? (
+        <Card>
+          <CardHeader>
+            <CardTitle render={(props) => <h2 {...props} />}>
+              {t("connectors.guide.title")}
+            </CardTitle>
+            <CardDescription>
+              {t("connectors.guide.description")}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="mcp-server-url-copy">
+                {t("connectors.guide.urlLabel")}
+              </Label>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Input id="mcp-server-url-copy" readOnly value={mcpServerUrl} />
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(mcpServerUrl);
+                      toast.success(t("connectors.guide.copied"));
+                    } catch {
+                      toast.error(t("connectors.guide.copyFailed"));
+                    }
+                  }}
+                >
+                  {t("connectors.guide.copy")}
+                </Button>
+              </div>
+            </div>
+            <ul className="space-y-2 text-muted-foreground text-sm">
+              <li>
+                <span className="font-medium text-foreground">
+                  {t("connectors.guide.clients.chatgptLabel")}
+                </span>{" "}
+                {t("connectors.guide.clients.chatgptSteps")}
+              </li>
+              <li>
+                <span className="font-medium text-foreground">
+                  {t("connectors.guide.clients.perplexityLabel")}
+                </span>{" "}
+                {t("connectors.guide.clients.perplexitySteps")}
+              </li>
+              <li>
+                <span className="font-medium text-foreground">
+                  {t("connectors.guide.clients.claudeLabel")}
+                </span>{" "}
+                {t("connectors.guide.clients.claudeSteps")}
+              </li>
+              <li>
+                <span className="font-medium text-foreground">
+                  {t("connectors.guide.clients.copilotLabel")}
+                </span>{" "}
+                {t("connectors.guide.clients.copilotSteps")}
+              </li>
+              <li>
+                <span className="font-medium text-foreground">
+                  {t("connectors.guide.clients.cliLabel")}
+                </span>{" "}
+                {t("connectors.guide.clients.cliSteps")}
+              </li>
+            </ul>
+            <p className="text-muted-foreground text-xs">
+              {t("connectors.guide.note")}
+            </p>
+          </CardContent>
+        </Card>
+      ) : null}
+
       <Card>
         <CardHeader>
           <CardTitle render={(props) => <h2 {...props} />}>
@@ -252,10 +359,17 @@ export function McpConnectors() {
             className="space-y-4"
             onSubmit={(event) => {
               event.preventDefault();
-              if (!dirty || !capsValid || !originsValid || save.isPending)
+              if (
+                !dirty ||
+                !capsValid ||
+                !originsValid ||
+                !dcrHostsValid ||
+                save.isPending
+              )
                 return;
               save.mutate({
                 allowedOrigins: origins,
+                dcrAllowedHosts: dcrHosts,
                 accessTtlSec: caps[0]?.seconds ?? undefined,
                 refreshIdleSec: caps[1]?.seconds ?? undefined,
                 absoluteSec: caps[2]?.seconds ?? undefined,
@@ -286,6 +400,32 @@ export function McpConnectors() {
                 {originsValid
                   ? t("connectors.origins.help")
                   : t("connectors.origins.invalid")}
+              </p>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="mcp-dcr-allowed-hosts">
+                {t("connectors.dcrHosts.label")}
+              </Label>
+              <Textarea
+                id="mcp-dcr-allowed-hosts"
+                rows={4}
+                value={draft.dcrHosts}
+                disabled={save.isPending}
+                aria-invalid={!dcrHostsValid}
+                onChange={(event) =>
+                  setDraft({ ...draft, dcrHosts: event.target.value })
+                }
+              />
+              <p
+                className={
+                  dcrHostsValid
+                    ? "text-muted-foreground text-xs"
+                    : "text-destructive-foreground text-xs"
+                }
+              >
+                {dcrHostsValid
+                  ? t("connectors.dcrHosts.help")
+                  : t("connectors.dcrHosts.invalid")}
               </p>
             </div>
             <div className="grid gap-4 sm:grid-cols-3">
@@ -329,7 +469,13 @@ export function McpConnectors() {
             </div>
             <Button
               type="submit"
-              disabled={!dirty || !capsValid || !originsValid || save.isPending}
+              disabled={
+                !dirty ||
+                !capsValid ||
+                !originsValid ||
+                !dcrHostsValid ||
+                save.isPending
+              }
             >
               {t("connectors.save")}
             </Button>

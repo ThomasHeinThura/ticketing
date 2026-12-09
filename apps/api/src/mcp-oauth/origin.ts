@@ -17,6 +17,8 @@ export function isMcpCorsPath(path: string): boolean {
   return (
     path === "/api/mcp" ||
     path === "/api/oauth/token" ||
+    path === "/api/oauth/register" ||
+    path === "/.well-known/oauth-protected-resource" ||
     path === "/.well-known/oauth-protected-resource/api/mcp" ||
     path === "/.well-known/oauth-authorization-server"
   );

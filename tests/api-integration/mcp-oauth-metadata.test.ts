@@ -87,13 +87,15 @@ describe("mcp oauth discovery metadata", () => {
     expect(await direct.text()).not.toContain("evil.example.com");
   });
 
-  it("metadata has no registration_endpoint and only S256", async () => {
+  it("metadata advertises registration_endpoint and only S256", async () => {
     await enableRemoteMcp();
     const { app } = createApp();
     const body = (await (
       await app.request(AUTHORIZATION_SERVER)
     ).json()) as Record<string, unknown>;
-    expect(body).not.toHaveProperty("registration_endpoint");
+    expect(body.registration_endpoint).toBe(
+      "http://localhost:1337/api/oauth/register",
+    );
     expect(body.code_challenge_methods_supported).toEqual(["S256"]);
     expect(body.grant_types_supported).toEqual([
       "authorization_code",

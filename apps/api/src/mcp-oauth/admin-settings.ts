@@ -7,6 +7,7 @@ import { requireAdmin } from "./admin";
 import { auditMcpOAuth, notifyAuditFailure } from "./audit";
 import { MCP_OAUTH_DEFAULTS } from "./config";
 import { listActiveGrantsForAdmin } from "./grant.repository";
+import { normalizeDcrHostPattern } from "./redirect-uri";
 import { revokeAllGrantsForInstanceIn } from "./revoke-all";
 import { lockMcpOAuthSettings, readMcpOAuthSettings } from "./settings";
 import { updateMcpOAuthSettingsRow } from "./settings.repository";
@@ -17,6 +18,7 @@ const errorSchema = z.object({ message: z.string() });
 const settingsSchema = z.object({
   enabled: z.boolean(),
   allowedOrigins: z.array(z.string()),
+  dcrAllowedHosts: z.array(z.string()),
   accessTtlSec: z.number().int(),
   refreshIdleSec: z.number().int(),
   absoluteSec: z.number().int(),
@@ -94,6 +96,7 @@ const patchSettingsRoute = createRoute({
             .object({
               enabled: z.boolean(),
               allowedOrigins: z.array(z.string().max(2048)).max(50),
+              dcrAllowedHosts: z.array(z.string().max(253)).max(50),
               accessTtlSec: z.number().int().min(1),
               refreshIdleSec: z.number().int().min(1),
               absoluteSec: z.number().int().min(1),
@@ -171,6 +174,19 @@ export const mcpOAuthSettingsApi = apiRouter()
         if (!allowedOrigins.includes(origin)) allowedOrigins.push(origin);
       }
     }
+    let dcrAllowedHosts: string[] | undefined;
+    if (body.dcrAllowedHosts) {
+      dcrAllowedHosts = [];
+      for (const value of body.dcrAllowedHosts) {
+        const host = normalizeDcrHostPattern(value);
+        if (!host)
+          throw new HTTPException(422, {
+            message:
+              "Allowed redirect domains must be valid hostnames, *.domain.tld wildcards, or loopback hosts",
+          });
+        if (!dcrAllowedHosts.includes(host)) dcrAllowedHosts.push(host);
+      }
+    }
     if (body.enabled === true && !(await mcpFeatureEnabled()))
       throw new HTTPException(409, { message: "feature.mcp is off" });
     const actor = requestAuditActor(c);
@@ -179,7 +195,11 @@ export const mcpOAuthSettingsApi = apiRouter()
     const result = await db.transaction(async (tx) => {
       // Read under the exclusive lock so the audit before-snapshot cannot be stale.
       const previous = await lockMcpOAuthSettings(tx, "update");
-      await updateMcpOAuthSettingsRow(tx, { ...body, allowedOrigins });
+      await updateMcpOAuthSettingsRow(tx, {
+        ...body,
+        allowedOrigins,
+        dcrAllowedHosts,
+      });
       const revoked =
         body.enabled === false
           ? await revokeAllGrantsForInstanceIn(tx, "kill_switch", actor)
@@ -190,7 +210,11 @@ export const mcpOAuthSettingsApi = apiRouter()
         entityId: "singleton",
         after: {
           previous,
-          changes: { ...body, ...(allowedOrigins ? { allowedOrigins } : {}) },
+          changes: {
+            ...body,
+            ...(allowedOrigins ? { allowedOrigins } : {}),
+            ...(dcrAllowedHosts ? { dcrAllowedHosts } : {}),
+          },
           grantsRevoked: revoked.count,
         },
       });

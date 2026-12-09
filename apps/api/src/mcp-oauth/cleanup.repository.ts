@@ -1,10 +1,20 @@
-import { inArray, lte, or, type SQL } from "drizzle-orm";
+import {
+  and,
+  eq,
+  inArray,
+  isNull,
+  lte,
+  notInArray,
+  or,
+  type SQL,
+} from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import db from "../database";
 import {
   oauthAccessTokenTable,
   oauthAuthCodeTable,
   oauthAuthorizationRequestTable,
+  oauthClientTable,
   oauthGrantTable,
   oauthRefreshTokenTable,
   oauthStepUpTable,
@@ -53,6 +63,8 @@ export async function purgeExpiredOAuthState(
         or(lte(G.absoluteExpiresAt, now), lte(G.refreshIdleExpiresAt, now)),
       ),
   );
+  const staleDcrCutoff = new Date(now.getTime() - 24 * 60 * 60_000);
+  const clientsWithGrants = db.select({ clientId: G.clientId }).from(G);
   return (
     (await deleteInBatches(
       oauthAuthorizationRequestTable,
@@ -74,6 +86,16 @@ export async function purgeExpiredOAuthState(
       oauthAccessTokenTable.hash,
       lte(oauthAccessTokenTable.expiresAt, now),
     )) +
-    (await deleteInBatches(R, R.hash, deadGrant))
+    (await deleteInBatches(R, R.hash, deadGrant)) +
+    (await deleteInBatches(
+      oauthClientTable,
+      oauthClientTable.id,
+      and(
+        eq(oauthClientTable.createdVia, "dcr"),
+        isNull(oauthClientTable.lastUsedAt),
+        lte(oauthClientTable.createdAt, staleDcrCutoff),
+        notInArray(oauthClientTable.id, clientsWithGrants),
+      ),
+    ))
   );
 }

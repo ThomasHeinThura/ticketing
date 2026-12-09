@@ -6,7 +6,8 @@ import {
   buildAuthorizationServerMetadata,
   buildProtectedResourceMetadata,
 } from "./metadata";
-import { oauthIpRateLimit } from "./rate-limit";
+import { oauthDcrIpRateLimit, oauthIpRateLimit } from "./rate-limit";
+import { dynamicRegisterSchema, handleDynamicRegister } from "./register";
 
 /**
  * The public authorization-server routes of remote MCP (spec 6.2): discovery metadata,
@@ -126,11 +127,59 @@ const revokeRoute = createRoute({
   },
 });
 
+const registerResponseSchema = z.object({
+  client_id: z.string(),
+  client_name: z.string(),
+  redirect_uris: z.array(z.string()),
+  grant_types: z.array(z.string()),
+  response_types: z.array(z.string()),
+  token_endpoint_auth_method: z.literal("none"),
+  client_id_issued_at: z.number().int(),
+});
+
+const registerRoute = createRoute({
+  method: "post",
+  path: "/register",
+  operationId: "mcpOAuthRegister",
+  tags: ["MCP OAuth"],
+  summary: "Register a public PKCE remote MCP OAuth client (RFC 7591)",
+  security: [],
+  middleware: [mcpOAuthEnabledGuard, oauthDcrIpRateLimit] as const,
+  request: {
+    body: {
+      required: true,
+      content: { "application/json": { schema: dynamicRegisterSchema } },
+    },
+  },
+  responses: {
+    201: jsonResponse("Registered public client", registerResponseSchema),
+    400: jsonResponse("OAuth registration error", oauthErrorSchema),
+    404: jsonResponse("Remote MCP is off", notFoundSchema),
+    429: jsonResponse("Rate limited", notFoundSchema),
+    503: jsonResponse("Registration limit reached", oauthErrorSchema),
+  },
+});
+
 /** Mounted on `api` at `/oauth`, above `authGuard`. */
 export const mcpOAuthPublicApi = apiRouter()
   .openapi(authorizeRoute, (c) => handleAuthorize(c, c.req.valid("query")))
   .openapi(tokenRoute, (c) => handleToken(c, c.req.valid("form")))
-  .openapi(revokeRoute, (c) => handleRevoke(c, c.req.valid("form")));
+  .openapi(revokeRoute, (c) => handleRevoke(c, c.req.valid("form")))
+  .openapi(registerRoute, (c) => handleDynamicRegister(c, c.req.valid("json")));
+
+const protectedResourceRootRoute = createRoute({
+  method: "get",
+  path: "/.well-known/oauth-protected-resource",
+  operationId: "mcpOAuthProtectedResourceRootMetadata",
+  tags: ["MCP OAuth"],
+  summary: "OAuth protected resource metadata root alias (RFC 9728)",
+  security: [],
+  middleware: [mcpOAuthEnabledGuard] as const,
+  responses: {
+    200: jsonResponse("Metadata", z.record(z.string(), z.unknown())),
+    404: jsonResponse("Remote MCP is off", notFoundSchema),
+  },
+});
 
 const protectedResourceRoute = createRoute({
   method: "get",
@@ -162,6 +211,10 @@ const authorizationServerRoute = createRoute({
 
 /** Mounted on `app` at `/`, after the host-routing guard and before the SPA fallback. */
 export const mcpOAuthWellKnownApi = apiRouter()
+  .openapi(protectedResourceRootRoute, (c) => {
+    c.header("Cache-Control", "no-store");
+    return c.json(buildProtectedResourceMetadata(), 200);
+  })
   .openapi(protectedResourceRoute, (c) => {
     c.header("Cache-Control", "no-store");
     return c.json(buildProtectedResourceMetadata(), 200);

@@ -10301,7 +10301,33 @@
 			"save": "Save changes",
 			"saved": "Connector settings saved",
 			"saveFailed": "Connector settings could not be saved",
-			"title": "Remote MCP connectors"
+			"title": "Remote MCP connectors",
+			"guide": {
+				"title": "Connect AI clients",
+				"description": "Paste the MCP server URL into a supported client and sign in with TaskDesk or Microsoft Entra in the browser popup. No API key or manual Client ID is needed.",
+				"urlLabel": "MCP server URL",
+				"copy": "Copy URL",
+				"copied": "MCP server URL copied",
+				"copyFailed": "Could not copy URL",
+				"note": "Every client starts read-only. Write actions require explicit consent with fresh verification, and deletions still require approval in Pending actions.",
+				"clients": {
+					"chatgptLabel": "ChatGPT:",
+					"chatgptSteps": "Settings -> Apps / Connectors -> Create custom connector -> paste the MCP server URL -> choose OAuth and complete the TaskDesk sign-in popup.",
+					"perplexityLabel": "Perplexity:",
+					"perplexitySteps": "Settings -> Connectors -> Add custom MCP -> enter the MCP server URL -> sign in via the TaskDesk browser popup.",
+					"claudeLabel": "Claude (claude.ai / Claude Desktop):",
+					"claudeSteps": "Settings -> Connectors -> Add custom connector -> enter the MCP server URL -> sign in via the browser popup.",
+					"copilotLabel": "Microsoft Copilot Studio:",
+					"copilotSteps": "Tools -> Add tool -> Model Context Protocol -> enter the MCP server URL -> use Dynamic Discovery (or Manual OAuth if prompted) and sign in via TaskDesk.",
+					"cliLabel": "Claude Code & Codex CLI:",
+					"cliSteps": "Add the remote URL (--transport http / --url https://<host>/api/mcp) and run /mcp or mcp login to authenticate in your browser."
+				}
+			},
+			"dcrHosts": {
+				"label": "Allowed client redirect domains",
+				"help": "One hostname or *.domain.tld wildcard per line (plus localhost, 127.0.0.1, [::1]). Dynamic client registration is active while remote MCP sign-in is on; leave empty to block new dynamic clients.",
+				"invalid": "Each line must be a valid hostname (e.g. chatgpt.com), *.domain.tld wildcard, or loopback host."
+			}
 		}
 	},
 	"godModeOrganisations": {
