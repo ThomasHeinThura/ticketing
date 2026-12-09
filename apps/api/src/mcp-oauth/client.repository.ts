@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { and, count, desc, eq } from "drizzle-orm";
 import db from "../database";
 import type { Executor } from "../database/executor";
 import { oauthClientTable } from "../database/schema";
@@ -32,15 +32,52 @@ export async function lockClient(
   return row ?? null;
 }
 
-export async function insertClient(input: {
-  clientName: string;
-  redirectUris: string[];
-  isPublic: boolean;
-  secretHash: string | null;
-}): Promise<OauthClient> {
-  const [row] = await db.insert(oauthClientTable).values(input).returning();
+export async function insertClient(
+  input: {
+    clientName: string;
+    redirectUris: string[];
+    isPublic: boolean;
+    secretHash: string | null;
+    createdVia?: "admin" | "dcr";
+  },
+  executor: Executor = db,
+): Promise<OauthClient> {
+  const [row] = await executor
+    .insert(oauthClientTable)
+    .values(input)
+    .returning();
   if (!row) throw new Error("oauth client insert returned no row");
   return row;
+}
+
+/** Finds an existing enabled DCR client with the exact same name and redirect URIs. */
+export async function findReusableDcrClient(
+  executor: Executor,
+  clientName: string,
+  redirectUris: string[],
+): Promise<OauthClient | null> {
+  const [row] = await executor
+    .select()
+    .from(oauthClientTable)
+    .where(
+      and(
+        eq(oauthClientTable.createdVia, "dcr"),
+        eq(oauthClientTable.enabled, true),
+        eq(oauthClientTable.clientName, clientName),
+        eq(oauthClientTable.redirectUris, redirectUris),
+      ),
+    )
+    .limit(1);
+  return row ?? null;
+}
+
+/** Counts active + disabled DCR clients to bound table growth. */
+export async function countDcrClients(executor: Executor): Promise<number> {
+  const [row] = await executor
+    .select({ value: count() })
+    .from(oauthClientTable)
+    .where(eq(oauthClientTable.createdVia, "dcr"));
+  return Number(row?.value ?? 0);
 }
 
 export async function listClients(): Promise<OauthClient[]> {

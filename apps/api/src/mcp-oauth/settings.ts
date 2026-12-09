@@ -1,6 +1,7 @@
 import type { Executor } from "../database/executor";
 import { mcpFeatureEnabled } from "../utils/mcp-feature-enabled";
 import { MCP_OAUTH_DEFAULTS } from "./config";
+import { DEFAULT_DCR_ALLOWED_HOSTS } from "./redirect-uri";
 import {
   lockMcpOAuthSettingsRow,
   type McpOAuthSettingsRow,
@@ -10,6 +11,7 @@ import {
 export type McpOAuthSettings = {
   enabled: boolean;
   allowedOrigins: string[];
+  dcrAllowedHosts: string[];
   accessTtlSec: number;
   refreshIdleSec: number;
   absoluteSec: number;
@@ -26,6 +28,7 @@ function toSettings(row: McpOAuthSettingsRow): McpOAuthSettings {
   return {
     enabled: row.enabled === true,
     allowedOrigins: row.allowedOrigins ?? [],
+    dcrAllowedHosts: row.dcrAllowedHosts ?? [...DEFAULT_DCR_ALLOWED_HOSTS],
     accessTtlSec: clampCap(row.accessTtlSec, MCP_OAUTH_DEFAULTS.accessTtlSec),
     refreshIdleSec: clampCap(
       row.refreshIdleSec,
@@ -47,7 +50,12 @@ export async function getMcpOAuthSettings(): Promise<McpOAuthSettings> {
   try {
     return await readMcpOAuthSettings();
   } catch {
-    return { enabled: false, allowedOrigins: [], ...MCP_OAUTH_DEFAULTS };
+    return {
+      enabled: false,
+      allowedOrigins: [],
+      dcrAllowedHosts: [],
+      ...MCP_OAUTH_DEFAULTS,
+    };
   }
 }
 
@@ -62,7 +70,12 @@ export async function lockMcpOAuthSettings(
   const row = await lockMcpOAuthSettingsRow(tx, mode);
   return row
     ? toSettings(row)
-    : { enabled: false, allowedOrigins: [], ...MCP_OAUTH_DEFAULTS };
+    : {
+        enabled: false,
+        allowedOrigins: [],
+        dcrAllowedHosts: [],
+        ...MCP_OAUTH_DEFAULTS,
+      };
 }
 
 /** Remote MCP is served only when `feature.mcp` and the remote setting are both on. */

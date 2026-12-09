@@ -6,6 +6,7 @@ import { instanceSettingTable } from "../database/schema";
 export type McpOAuthSettingsRow = {
   enabled: boolean;
   allowedOrigins: string[];
+  dcrAllowedHosts: string[];
   accessTtlSec: number;
   refreshIdleSec: number;
   absoluteSec: number;
@@ -14,6 +15,7 @@ export type McpOAuthSettingsRow = {
 const settingsColumns = () => ({
   enabled: instanceSettingTable.mcpRemoteEnabled,
   allowedOrigins: instanceSettingTable.mcpOauthAllowedOrigins,
+  dcrAllowedHosts: instanceSettingTable.mcpOauthDcrAllowedHosts,
   accessTtlSec: instanceSettingTable.mcpOauthAccessTtlSec,
   refreshIdleSec: instanceSettingTable.mcpOauthRefreshIdleSec,
   absoluteSec: instanceSettingTable.mcpOauthAbsoluteSec,
@@ -40,13 +42,7 @@ export async function readMcpOAuthSettingsRow(): Promise<
   McpOAuthSettingsRow | undefined
 > {
   const [row] = await db
-    .select({
-      enabled: instanceSettingTable.mcpRemoteEnabled,
-      allowedOrigins: instanceSettingTable.mcpOauthAllowedOrigins,
-      accessTtlSec: instanceSettingTable.mcpOauthAccessTtlSec,
-      refreshIdleSec: instanceSettingTable.mcpOauthRefreshIdleSec,
-      absoluteSec: instanceSettingTable.mcpOauthAbsoluteSec,
-    })
+    .select(settingsColumns())
     .from(instanceSettingTable)
     .where(eq(instanceSettingTable.id, "singleton"))
     .limit(1);
@@ -69,6 +65,9 @@ export async function updateMcpOAuthSettingsRow(
       ...(patch.allowedOrigins === undefined
         ? {}
         : { mcpOauthAllowedOrigins: patch.allowedOrigins }),
+      ...(patch.dcrAllowedHosts === undefined
+        ? {}
+        : { mcpOauthDcrAllowedHosts: patch.dcrAllowedHosts }),
       ...(patch.accessTtlSec === undefined
         ? {}
         : { mcpOauthAccessTtlSec: patch.accessTtlSec }),

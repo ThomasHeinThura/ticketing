@@ -34,6 +34,11 @@ const mcpTransportPolicy = {
  * the remote setting are on, and on the portal host.
  */
 export const mcpOAuthPolicies = {
+  "GET /.well-known/oauth-protected-resource": {
+    public: true,
+    reason:
+      "RFC 9728 discovery document (root alias), derived from configured TASKDESK_AGENT_URL only; reveals nothing but public endpoint URLs and is 404 while remote MCP is off",
+  },
   "GET /.well-known/oauth-protected-resource/api/mcp": {
     public: true,
     reason:
@@ -43,6 +48,11 @@ export const mcpOAuthPolicies = {
     public: true,
     reason:
       "RFC 8414 discovery document, derived from configured TASKDESK_AGENT_URL only; reveals nothing but public endpoint URLs and is 404 while remote MCP is off",
+  },
+  "POST /api/oauth/register": {
+    public: true,
+    reason:
+      "RFC 7591 dynamic client registration for public PKCE-only MCP clients; gated by Remote MCP enabled, admin-editable redirect host allowlist, strict per-IP hourly limit, and client count cap. Grants zero authority until a user signs in and approves consent",
   },
   "GET /api/oauth/authorize": {
     public: true,

@@ -90,9 +90,15 @@ describe("mcp oauth authorize", () => {
     expect(location.searchParams.get("error")).toBe("invalid_request");
   });
 
-  it("rejects resource other than the MCP URL", async () => {
+  it("defaults omitted resource to the MCP URL and rejects any other resource", async () => {
+    const omitted = await authorize({ resource: undefined });
+    expect(omitted.status).toBe(302);
+    expect(omitted.headers.get("location")).toContain(
+      "/agent/oauth/consent?request=",
+    );
+
     for (const resource of [
-      undefined,
+      "",
       "https://elsewhere.example.com/api/mcp",
       `${RESOURCE}/`,
     ]) {

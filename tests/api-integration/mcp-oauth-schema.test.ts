@@ -9,6 +9,7 @@ import {
   oauthGrantTable,
   oauthRefreshTokenTable,
 } from "../../apps/api/src/database/schema";
+import { DEFAULT_DCR_ALLOWED_HOSTS } from "../../apps/api/src/mcp-oauth/redirect-uri";
 import { getMcpOAuthSettings } from "../../apps/api/src/mcp-oauth/settings";
 import { resetTestDatabase } from "./helpers/database";
 import { createWorkspaceMember } from "./helpers/fixtures";
@@ -178,6 +179,7 @@ describe("mcp oauth schema", () => {
     expect(await getMcpOAuthSettings()).toEqual({
       enabled: false,
       allowedOrigins: [],
+      dcrAllowedHosts: [...DEFAULT_DCR_ALLOWED_HOSTS],
       accessTtlSec: 900,
       refreshIdleSec: 604_800,
       absoluteSec: 2_592_000,
@@ -228,6 +230,7 @@ describe("mcp oauth schema", () => {
     expect(await getMcpOAuthSettings()).toEqual({
       enabled: true,
       allowedOrigins: ["https://claude.ai"],
+      dcrAllowedHosts: [...DEFAULT_DCR_ALLOWED_HOSTS],
       accessTtlSec: 900,
       refreshIdleSec: 3_600,
       absoluteSec: 2_592_000,

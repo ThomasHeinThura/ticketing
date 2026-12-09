@@ -8,6 +8,8 @@ import { hitFixedWindow } from "./rate-limit.repository";
 
 /** The 10 per minute per address class every OAuth endpoint shares. */
 export const OAUTH_IP_LIMIT = { windowMs: 60_000, max: 10 } as const;
+/** Strict per-hour per-address bound on RFC 7591 dynamic client registration. */
+export const OAUTH_DCR_IP_LIMIT = { windowMs: 3_600_000, max: 10 } as const;
 /** The remote endpoint's own bound per access-token grant; charges no key read or write budget. */
 export const MCP_TRANSPORT_LIMIT = { windowMs: 60_000, max: 600 } as const;
 /** A client id is unauthenticated input, so this is only a coarse second bound. */
@@ -48,6 +50,25 @@ export const oauthIpRateLimit: MiddlewareHandler = async (
     });
     if (!decision.allowed) refuse(c, decision.retryAfterSeconds);
   }
+  await next();
+};
+
+/** Per-address limit for dynamic client registration (10/hour/IP, with shared fallback when IP is unknown). */
+export const oauthDcrIpRateLimit: MiddlewareHandler = async (
+  c: Context,
+  next: Next,
+) => {
+  const ip = clientIpForContext(c);
+  const key = ip ? rateLimitClientAddress(ip) : "unknown";
+  const decision = await hitFixedWindow(
+    "mcp_oauth_ip",
+    digest("mcp_oauth_dcr_ip", key),
+    OAUTH_DCR_IP_LIMIT.windowMs,
+    OAUTH_DCR_IP_LIMIT.max,
+  ).catch(() => {
+    throw new HTTPException(503, { message: "Service unavailable" });
+  });
+  if (!decision.allowed) refuse(c, decision.retryAfterSeconds);
   await next();
 };
 

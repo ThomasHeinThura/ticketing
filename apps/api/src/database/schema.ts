@@ -1434,6 +1434,14 @@ export const instanceSettingTable = pgTable(
     mcpOauthAbsoluteSec: integer("mcp_oauth_absolute_sec")
       .notNull()
       .default(2_592_000),
+    mcpOauthDcrAllowedHosts: text("mcp_oauth_dcr_allowed_hosts")
+      .array()
+      .notNull()
+      .default(
+        sql.raw(
+          "ARRAY['chatgpt.com','chat.openai.com','claude.ai','perplexity.ai','*.perplexity.ai','global.consent.azure-apim.net','*.consent.azure-apim.net','token.botframework.com','localhost','127.0.0.1','[::1]']::text[]",
+        ),
+      ),
     createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { mode: "date" })
       .defaultNow()
@@ -7773,7 +7781,7 @@ export const oauthClientTable = pgTable(
     ),
     check(
       "oauth_client_created_via_allowed",
-      sql`${table.createdVia} = 'admin'`,
+      sql`${table.createdVia} IN ('admin', 'dcr')`,
     ),
     check(
       "oauth_client_name_bounded",

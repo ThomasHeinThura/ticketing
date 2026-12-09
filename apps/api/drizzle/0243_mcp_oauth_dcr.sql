@@ -1,0 +1,3 @@
+ALTER TABLE "oauth_client" DROP CONSTRAINT "oauth_client_created_via_allowed";--> statement-breakpoint
+ALTER TABLE "instance_setting" ADD COLUMN "mcp_oauth_dcr_allowed_hosts" text[] DEFAULT ARRAY['chatgpt.com','chat.openai.com','claude.ai','perplexity.ai','*.perplexity.ai','global.consent.azure-apim.net','*.consent.azure-apim.net','token.botframework.com','localhost','127.0.0.1','[::1]']::text[] NOT NULL;--> statement-breakpoint
+ALTER TABLE "oauth_client" ADD CONSTRAINT "oauth_client_created_via_allowed" CHECK ("oauth_client"."created_via" IN ('admin', 'dcr'));

@@ -39,6 +39,7 @@ import { McpConnectors } from "./mcp-connectors";
 const settings = {
   enabled: true,
   allowedOrigins: ["https://claude.ai"],
+  dcrAllowedHosts: ["chatgpt.com", "perplexity.ai", "localhost"],
   accessTtlSec: 900,
   refreshIdleSec: 604_800,
   absoluteSec: 2_592_000,
@@ -164,6 +165,7 @@ describe("McpConnectors", () => {
     await waitFor(() =>
       expect(mocks.patch).toHaveBeenCalledWith({
         allowedOrigins: ["https://claude.ai"],
+        dcrAllowedHosts: ["chatgpt.com", "perplexity.ai", "localhost"],
         accessTtlSec: 300,
         refreshIdleSec: 604_800,
         absoluteSec: 2_592_000,
@@ -224,5 +226,45 @@ describe("McpConnectors", () => {
     expect(
       screen.getByRole("button", { name: "connectors.grants.revokeAll" }),
     ).toBeDisabled();
+  });
+
+  it("shows the Connect AI clients guide card only when enabled and validates DCR hosts", async () => {
+    renderPanel();
+    expect(
+      await screen.findByText("connectors.guide.title"),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("connectors.guide.urlLabel")).toHaveValue(
+      `${window.location.origin}/api/mcp`,
+    );
+
+    const dcrField = screen.getByLabelText("connectors.dcrHosts.label");
+    fireEvent.change(dcrField, { target: { value: "*.com" } });
+    expect(screen.getByText("connectors.dcrHosts.invalid")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "connectors.save" }),
+    ).toBeDisabled();
+
+    fireEvent.change(dcrField, {
+      target: { value: "chatgpt.com\n*.perplexity.ai" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "connectors.save" }));
+    await waitFor(() =>
+      expect(mocks.patch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          dcrAllowedHosts: ["chatgpt.com", "*.perplexity.ai"],
+        }),
+      ),
+    );
+  });
+
+  it("hides the Connect AI clients guide card when remote MCP is off", async () => {
+    mocks.settings.mockResolvedValue({ ...settings, enabled: false });
+    renderPanel();
+    expect(
+      await screen.findByText("connectors.enabled.label"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("connectors.guide.title"),
+    ).not.toBeInTheDocument();
   });
 });

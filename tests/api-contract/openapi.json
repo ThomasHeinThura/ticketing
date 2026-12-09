@@ -11065,6 +11065,202 @@
         }
       }
     },
+    "/oauth/register": {
+      "post": {
+        "operationId": "mcpOAuthRegister",
+        "tags": [
+          "MCP OAuth"
+        ],
+        "summary": "Register a public PKCE remote MCP OAuth client (RFC 7591)",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "redirect_uris": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2048
+                    },
+                    "minItems": 1,
+                    "maxItems": 5
+                  },
+                  "client_name": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "token_endpoint_auth_method": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "grant_types": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "minItems": 1,
+                    "maxItems": 10
+                  },
+                  "response_types": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "minItems": 1,
+                    "maxItems": 10
+                  }
+                },
+                "required": [
+                  "redirect_uris"
+                ],
+                "additionalProperties": {}
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Registered public client",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "client_id": {
+                      "type": "string"
+                    },
+                    "client_name": {
+                      "type": "string"
+                    },
+                    "redirect_uris": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "grant_types": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "response_types": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "token_endpoint_auth_method": {
+                      "type": "string",
+                      "enum": [
+                        "none"
+                      ]
+                    },
+                    "client_id_issued_at": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "client_id",
+                    "client_name",
+                    "redirect_uris",
+                    "grant_types",
+                    "response_types",
+                    "token_endpoint_auth_method",
+                    "client_id_issued_at"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OAuth registration error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "error_description": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Remote MCP is off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Registration limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "error_description": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/mcp": {
       "post": {
         "operationId": "mcpTransportPost",
@@ -11997,6 +12193,12 @@
                         "type": "string"
                       }
                     },
+                    "dcrAllowedHosts": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
                     "accessTtlSec": {
                       "type": "integer"
                     },
@@ -12032,6 +12234,7 @@
                   "required": [
                     "enabled",
                     "allowedOrigins",
+                    "dcrAllowedHosts",
                     "accessTtlSec",
                     "refreshIdleSec",
                     "absoluteSec",
@@ -12108,6 +12311,14 @@
                     },
                     "maxItems": 50
                   },
+                  "dcrAllowedHosts": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 253
+                    },
+                    "maxItems": 50
+                  },
                   "accessTtlSec": {
                     "type": "integer",
                     "minimum": 1
@@ -12138,6 +12349,12 @@
                       "type": "boolean"
                     },
                     "allowedOrigins": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "dcrAllowedHosts": {
                       "type": "array",
                       "items": {
                         "type": "string"
@@ -12178,6 +12395,7 @@
                   "required": [
                     "enabled",
                     "allowedOrigins",
+                    "dcrAllowedHosts",
                     "accessTtlSec",
                     "refreshIdleSec",
                     "absoluteSec",

@@ -10,13 +10,14 @@ export function buildProtectedResourceMetadata(base: string = agentUrl()) {
   };
 }
 
-/** RFC 8414 authorization server metadata. There is no registration endpoint (spec 6.2). */
+/** RFC 8414 authorization server metadata with RFC 7591 registration endpoint. */
 export function buildAuthorizationServerMetadata(base: string = agentUrl()) {
   return {
     issuer: base,
     authorization_endpoint: `${base}/api/oauth/authorize`,
     token_endpoint: `${base}/api/oauth/token`,
     revocation_endpoint: `${base}/api/oauth/revoke`,
+    registration_endpoint: `${base}/api/oauth/register`,
     response_types_supported: ["code"],
     grant_types_supported: ["authorization_code", "refresh_token"],
     code_challenge_methods_supported: ["S256"],

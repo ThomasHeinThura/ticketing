@@ -76,19 +76,24 @@ export async function handleAuthorize(c: Context, query: AuthorizeQuery) {
       "invalid_request",
       "PKCE with code_challenge_method S256 is required",
     );
-  if (query.resource !== mcpResourceUrl())
+  const resource = query.resource ?? mcpResourceUrl();
+  if (resource !== mcpResourceUrl())
     return redirectBack(
       "invalid_target",
       "resource must be the TaskDesk MCP URL",
     );
-  if (query.scope !== undefined && query.scope !== MCP_OAUTH_SCOPE)
+  if (
+    query.scope !== undefined &&
+    query.scope !== "" &&
+    query.scope !== MCP_OAUTH_SCOPE
+  )
     return redirectBack("invalid_scope", "the only scope is mcp");
 
   const { id } = await insertAuthorizationRequest({
     clientId: client.id,
     redirectUri: query.redirect_uri,
     codeChallenge: query.code_challenge,
-    resource: query.resource,
+    resource,
     state: query.state ?? null,
   });
   return c.redirect(`${CONSENT_PATH}?request=${id}`, 302);
