@@ -18,7 +18,10 @@ import { setSessionCookie } from "better-auth/cookies";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { appendAuditLog } from "../audit/audit-writer";
-import { getSetupCompletionMarker } from "../auth/repository";
+import {
+  getFirstActiveUserWorkspaceMembership,
+  getSetupCompletionMarker,
+} from "../auth/repository";
 import { staffSelfRegistrationEnabled } from "../auth/staff-registration";
 import {
   customerInvitationContinuationCookieName,
@@ -2059,10 +2062,20 @@ async function signInAdmittedIdentity(input: {
     );
     return { kind: "two_factor" as const };
   }
+  const activeOrganizationId =
+    portal === "agent"
+      ? await getFirstActiveUserWorkspaceMembership(
+          user.id,
+          result.workspaceIds,
+        )
+      : null;
   const session = await ctx.context.internalAdapter.createSession(
     user.id,
     false,
-    { portal },
+    {
+      portal,
+      ...(activeOrganizationId ? { activeOrganizationId } : {}),
+    },
   );
   if (
     !session ||

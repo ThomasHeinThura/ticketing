@@ -228,6 +228,15 @@ describe("OIDC staff first-time login via pending workspace invitation (JIT off)
       active: true,
     });
 
+    const firstSessions = await db
+      .select({
+        activeOrganizationId: schema.sessionTable.activeOrganizationId,
+      })
+      .from(schema.sessionTable)
+      .where(eq(schema.sessionTable.userId, identity?.userId ?? ""));
+    expect(firstSessions).toHaveLength(1);
+    expect(firstSessions[0]?.activeOrganizationId).toBe(WORKSPACE_ID);
+
     const [acceptedInvitation] = await db
       .select()
       .from(schema.invitationTable)
@@ -287,6 +296,18 @@ describe("OIDC staff first-time login via pending workspace invitation (JIT off)
     const second = await signIn(connectionId);
     expect(second.status).toBe(302);
     expect(second.headers.get("location")).toBe("/agent");
+    const repeatSessions = await db
+      .select({
+        activeOrganizationId: schema.sessionTable.activeOrganizationId,
+      })
+      .from(schema.sessionTable)
+      .where(eq(schema.sessionTable.userId, identity?.userId ?? ""));
+    expect(repeatSessions).toHaveLength(2);
+    expect(
+      repeatSessions.every(
+        (session) => session.activeOrganizationId === WORKSPACE_ID,
+      ),
+    ).toBe(true);
     const [memberAfter] = await db
       .select()
       .from(schema.workspaceUserTable)
