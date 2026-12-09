@@ -6337,6 +6337,7 @@ async function installAuthenticatedFixture(page: Page) {
       body = {
         enabled: false,
         allowedOrigins: [],
+        dcrAllowedHosts: [],
         accessTtlSec: 900,
         refreshIdleSec: 604_800,
         absoluteSec: 2_592_000,
