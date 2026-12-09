@@ -58,6 +58,7 @@ import {
   getIdentityPersonForUser,
   getOrganisationPresence,
   getWorkspaceOrganisation,
+  insertDefaultScimConnection,
   listIdentityConnectionEvents,
   listIdentityConnections,
   listIdentityDomainBindings,
@@ -748,6 +749,7 @@ router.openapi(createConnectionRoute, async (c) => {
       createdBy: actor.id,
       updatedBy: actor.id,
     });
+    await insertDefaultScimConnection(tx, connectionId);
     const auditOk = await writeConnectionAudit(tx, {
       actorId: userId,
       personId: actor.id,

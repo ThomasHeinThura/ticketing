@@ -2130,6 +2130,138 @@ describe("identity connection administration", () => {
       ].sort((left, right) => left.id.localeCompare(right.id)),
     );
   });
+
+  it("initializes disabled SCIM settings on connection creation while preserving the missing-child 404 contract", async () => {
+    const { sessionCookie } = await setupAdmin();
+    const app = appForTest();
+    const createRequest = {
+      portalScope: "agent",
+      organisationId: null,
+      defaultWorkspaceId: null,
+      displayName: "Entra SCIM init test",
+      tenantId: TENANT_ID,
+      clientId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      clientSecret: "one-time-sensitive-client-secret",
+      scopes: ["openid", "profile", "email"],
+      claimMapping: { version: 1, displayName: "name" },
+      domainBindings: [],
+      jitPolicy: {
+        enabled: false,
+        default_role_id: null,
+        required_entra_app_role: null,
+      },
+      maxRoleRank: 10,
+    } as const;
+    const createProof = await stepUp(app, sessionCookie, {
+      kind: "operation",
+      operation: "identity_connection_create",
+      request: createRequest,
+    });
+    const createdResponse = await csrfRequest(
+      app,
+      "/api/instance/identity-connections",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-taskdesk-step-up-token": createProof.token,
+        },
+        body: JSON.stringify(createRequest),
+      },
+      sessionCookie,
+    );
+    expect(createdResponse.status).toBe(201);
+    rebindMockAuthenticatedSession();
+    const createdBody = (await createdResponse.json()) as {
+      data: { id: string };
+    };
+    const connectionId = createdBody.data.id;
+
+    // Case A: connection creation persisted the companion disabled scim_connection row directly.
+    const [createdScimRow] = await db
+      .select({
+        identityConnectionId: schema.scimConnectionTable.identityConnectionId,
+        enabled: schema.scimConnectionTable.enabled,
+        tokenHash: schema.scimConnectionTable.tokenHash,
+      })
+      .from(schema.scimConnectionTable)
+      .where(eq(schema.scimConnectionTable.identityConnectionId, connectionId))
+      .limit(1);
+    expect(createdScimRow).toEqual({
+      identityConnectionId: connectionId,
+      enabled: false,
+      tokenHash: null,
+    });
+
+    const agentOrigin = getConfiguredAgentOrigin();
+    const adminHeaders = {
+      cookie: sessionCookie,
+      host: new URL(agentOrigin).host,
+    };
+    const scimGet1 = await app.request(
+      new URL(
+        `/api/instance/identity-connections/${connectionId}/scim`,
+        agentOrigin,
+      ),
+      { headers: adminHeaders },
+    );
+    expect(scimGet1.status).toBe(200);
+    expect(await scimGet1.json()).toMatchObject({
+      configVersion: 1,
+      data: { enabled: false, tokenStatus: { present: false } },
+    });
+    const optionsGet1 = await app.request(
+      new URL(
+        `/api/instance/identity-connections/${connectionId}/scim/mapping-options`,
+        agentOrigin,
+      ),
+      { headers: adminHeaders },
+    );
+    expect(optionsGet1.status).toBe(200);
+
+    // Case B: deleting the scim_connection child row restores the retained missing-child 404 contract.
+    await db
+      .delete(schema.scimConnectionTable)
+      .where(eq(schema.scimConnectionTable.identityConnectionId, connectionId));
+    expect(
+      (
+        await app.request(
+          new URL(
+            `/api/instance/identity-connections/${connectionId}/scim`,
+            agentOrigin,
+          ),
+          { headers: adminHeaders },
+        )
+      ).status,
+    ).toBe(404);
+    expect(
+      (
+        await app.request(
+          new URL(
+            `/api/instance/identity-connections/${connectionId}/scim/mapping-options`,
+            agentOrigin,
+          ),
+          { headers: adminHeaders },
+        )
+      ).status,
+    ).toBe(404);
+    const missingChildChallenge = await csrfRequest(
+      app,
+      "/api/me/step-up/challenges",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          kind: "operation",
+          operation: "scim_token_rotate",
+          connectionId,
+          version: 1,
+        }),
+      },
+      sessionCookie,
+    );
+    expect(missingChildChallenge.status).toBe(404);
+  });
 });
 
 function appForTest() {

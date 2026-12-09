@@ -80,7 +80,7 @@ export function validateEntraIdToken(
       candidate.kid === header.kid &&
       candidate.kty === "RSA" &&
       candidate.use === "sig" &&
-      candidate.alg === "RS256",
+      (candidate.alg === undefined || candidate.alg === "RS256"),
   );
   if (!record(key)) return { ok: false, reason: "unknown_signing_key" };
   let signatureValid = false;

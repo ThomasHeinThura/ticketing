@@ -427,6 +427,16 @@ export async function lockFullScimConnection(
   );
 }
 
+export async function insertDefaultScimConnection(
+  tx: IdentityTransaction,
+  identityConnectionId: string,
+) {
+  await tx
+    .insert(schema.scimConnectionTable)
+    .values({ identityConnectionId })
+    .onConflictDoNothing();
+}
+
 export async function findScimGroupMapping(
   tx: IdentityTransaction,
   connectionId: string,
