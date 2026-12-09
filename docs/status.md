@@ -15,7 +15,12 @@
 - **L-05 performance (G11):** `CI - full/performance - budgets (G11)` (report-only) passed across `#1382`–`#1385`, `#1387`, and `#1388`.
 - **Owner decisions ratified (2 Dec):** `#1322` keeps the account-wide sign-in throttle for beta with the `#1333` lockout runbook; `#1327` keeps Docker Compose + filesystem supported, Helm experimental, and S3 paired backup + restore drill required.
 - **Merged since `v2.0.0-beta.2` (`aa8d71716`):** `#1416` (`463ce2df5`, closing `#1415`) adds Entra login-only staff invitation acceptance, optional `required_entra_app_role` when JIT is off, `/auth/sign-in` `identity_error` alert without redirect looping, `*.env` gitignore, and `engine.io >=6.6.13 <7` (`GHSA-c8pq-854x-25q2`); `#1418` (`618a0ae79`) records the `463ce2df5` rollout; `#1419` (`f821b0ff6`) hardens idempotency secret-route exclusions, portal attachment reach checks, download token filename binding, MFA/portal OIDC redirect handling, and auth cleanup; `#1420` (`24e256d2d`) hardens portal WebSocket limits/error handling, `ntfy` header encoding, bounded report export scans, live-calendar SLA batching, bundle parse cache idle eviction, `PortalProjectSelector` WCAG 2.5.3 `aria-label`, and `deploy.sh`/`restore.sh` safety.
-- **Next:** Manual Entra login-only verification on UAT (`Required Entra app role` left blank with JIT off); `#626` remains open for remaining manual GA gates.
+- **UAT sign-off & pre-production readiness (9 Dec 2026):**
+  - **All-screens sign-off:** Thomas formally signed off on all agent and portal screens on UAT (9 Dec 2026).
+  - **Email & Entra SSO:** Live SMTP verification delivery and Entra SSO sign-in (both newly invited staff and existing local accounts linked via **Account → Security**) verified on UAT. `#1425` (open for review) fixes the empty `/agent` sidebar right after Entra SSO login by setting `activeOrganizationId` on OIDC callback sessions and activating the first workspace on `/agent` when missing.
+  - **MCP verification:** `@taskdesk/mcp` unit suite (`14/14` files, `112/112` tests) and all remote MCP OAuth/PKCE/consent integration tests (`23/23` files, `214/214` tests) passed locally. On UAT, `feature.mcp` remains `false` pending Thomas's approval to enable remote MCP and verify Microsoft Copilot Studio.
+  - **Guides:** All 10 guides in `docs/guide/` finalized with 15 red-box annotated screenshots (`docs/assets/guide/`), including existing-DB local-to-Entra linking and step-by-step Microsoft Copilot Studio MCP setup.
+- **Next:** Merge `#1425` and the docs PR, roll out `#1425` across SIT 1 → SIT 2 → UAT, enable and verify MCP + Microsoft Copilot Studio on UAT, then begin the internal BIM pre-production run (`#626` remains open for remaining GA rehearsal gates).
 
 ---
 

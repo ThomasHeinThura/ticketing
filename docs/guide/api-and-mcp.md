@@ -20,6 +20,10 @@ There are two kinds:
 - Personal keys act as you. Create one in the agent app under Account, Developer. You must be signed in as staff in a browser session, because a key cannot create keys. A personal key is read-only unless you request write capabilities. It can never do more than you can do right now, even if your role shrinks later.
 - Service keys belong to a workspace and carry an explicit capability list. They are managed through `/api/workspaces/{id}/api-keys`.
 
+![Account Developer Settings — API Keys](<../assets/guide/mcp-account-api-keys.png>)
+
+_Figure 1: Account → Developer Settings — (1) Create API Key button, (2) Developer Settings & Connected apps._
+
 The full key is shown once, at creation. Both kinds accept an expiry, an IP allowlist and a per-minute rate limit. Revoking a key takes effect immediately and keeps its row for the audit log. Deleting a key opens a pending action that you approve in the browser. God Mode, API keys lists every key on the instance.
 
 Deleting data with a key never happens in one step. A delete request returns `202` with a pending action id, and the key's owner approves it in the web app.
@@ -67,9 +71,13 @@ Two areas follow the same pattern as deletion. Approvals are requested with `POS
 
 The agent host can serve MCP itself at `https://<agent-host>/api/mcp`, so a client needs only that URL and a browser sign-in, with no local package or pasted key. It is off by default. An instance administrator turns it on under "Remote MCP connectors" in God Mode, MCP usage, after turning on `feature.mcp`. While either switch is off, every remote endpoint answers 404.
 
+![God Mode MCP usage — Remote MCP connectors](<../assets/guide/mcp-god-mode-usage.png>)
+
+_Figure 2: God Mode → MCP usage — (1) MCP usage header, (2) Remote MCP connectors toggle._
+
 How it works:
 
-- The client finds the authorization server from metadata under `/.well-known/` and uses a client pre-registered by an administrator (`POST /api/instance/mcp/oauth-clients`, using a browser session; no dynamic client registration or God Mode form yet).
+- The client finds the authorization server from metadata under `/.well-known/` and uses a client pre-registered by an administrator (`POST /api/instance/mcp/oauth-clients`, using a browser session; no dynamic client registration or God Mode form yet). For Microsoft Copilot Studio, use Manual OAuth 2.0 with `https://<agent-host>/api/oauth/authorize`, `https://<agent-host>/api/oauth/token`, `scope=mcp`, PKCE `S256`, and `resource=https://<agent-host>/api/mcp` — see [Connect AI clients](mcp-clients.md#microsoft-copilot-studio).
 - You sign in on the usual agent sign-in page, with your password and second factor or with Entra. The consent screen at `/agent/oauth/consent` shows the client and offers only workspace capabilities you already hold. It starts read-only; write access is an opt-in that asks for fresh step-up verification.
 - A grant behaves like a hidden personal key. It never exceeds your current access, and tools you lack permissions for are hidden. Deletes and approval decisions still wait for you in Pending actions.
 - Access tokens last 15 minutes. A refresh token expires after 7 days without use, and every grant ends after 30 days. An administrator can lower these caps in God Mode, MCP usage, but cannot raise them.

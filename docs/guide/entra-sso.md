@@ -137,7 +137,16 @@ You do not need to add any. The default delegated `User.Read` permission is harm
 1. Sign in to TaskDesk as an instance administrator and open God Mode from the workspace switcher.
 2. Open Authentication providers.
 3. Choose Add Entra connection.
+
+![God Mode Authentication providers](<../assets/guide/entra-god-mode-auth.png>)
+
+_Figure 1: God Mode → Authentication providers — (1) Add Entra connection, (2) local sign-in methods._
+
 4. Fill in the form:
+
+![Create Microsoft Entra connection](<../assets/guide/entra-god-mode-new.png>)
+
+_Figure 2: New Entra connection form — (1) connection details, (2) optional Required Entra app role._
 
 | Field | Enter |
 | --- | --- |
@@ -193,6 +202,10 @@ Saving sends only the fields you changed. If someone else saved first, TaskDesk 
 
 Enabled staff connections appear as a `Sign in with <name>` button on `/auth/sign-in`. Staff can also start sign-in from this direct link on the agent host:
 
+![Agent sign-in page](<../assets/guide/entra-sign-in-page.png>)
+
+_Figure 3: Agent sign-in page (`/auth/sign-in`) — (1) email, (2) password, (3) Sign In (enabled Entra connections appear as `Sign in with <name>` above)._
+
 ```
 https://agent.example.com/api/auth/identity/<connection-id>/start
 ```
@@ -210,7 +223,36 @@ If you want Entra solely for authentication while keeping all workspace roles ma
 - **Entra side:** Use a single-tenant app registration with the Web redirect URI (`https://agent.example.com/api/auth/identity/<connection-id>/callback`), a client secret Value, and optional ID token claims `acct` (required, `acct=0`) and `email`. No Entra App Roles, no `groups` claim, and no Microsoft Graph permissions are needed (you can still set **Assignment required?** to **Yes** under **Enterprise applications → Properties** to restrict who can sign in).
 - **TaskDesk side:** Leave **Enable just-in-time provisioning** off, leave **Required Entra app role** blank, leave **Default workspace ID** and **Default role ID** empty, set **Maximum role rank** to `0`, leave **OIDC group mappings** empty, leave **SCIM** off, and turn **Connection enabled** on.
 - **Onboarding staff:** A workspace administrator invites the person by their Entra email with the desired TaskDesk workspace role. On first Entra sign-in (from `/auth/sign-in` or via the invite link), TaskDesk creates the account, binds the Entra `oid`, and automatically consumes the pending staff invitation(s) to apply the invited workspace role(s). Subsequent sign-ins keep the TaskDesk roles untouched.
+
+![Workspace members and invitations](<../assets/guide/entra-workspace-invite.png>)
+
+_Figure 4: Workspace Settings → Members — (1) Invite staff member, (2) workspace member directory and roles._
+
 - **Existing local accounts:** Email alone never auto-links an existing local account (`IP-18`). An existing local user signs in once locally and links Entra under **Account → Security**.
+
+### Linking an existing local account (already in TaskDesk, no SSO yet)
+
+If your database already has staff accounts created with a local password or email code (before Entra SSO was turned on), clicking **Sign in with \<name\>** straight away fails closed with `identity_error=account_exists_requires_linking`. TaskDesk never merges an Entra login onto an existing local account by email alone.
+
+To link an existing local account once:
+
+1. Sign in on `/auth/sign-in` using your **existing local password** (or email code).
+2. Open **Account → Security** (`/dashboard/settings/account/security`).
+3. Scroll to **Connected sign-in methods** and click **Link** beside your Entra provider.
+4. Complete the Microsoft Entra sign-in prompt and confirm the one-time link back in TaskDesk.
+5. From then on, sign in directly with **Sign in with \<name\>** — your existing workspaces, projects, and roles stay intact.
+
+![Account security — Connected sign-in methods](<../assets/guide/entra-existing-account-security.png>)
+
+_Figure 5: Account → Security — (1) Connected sign-in methods card for linking Entra to an existing local account, (2) two-factor authenticator setup._
+
+| Scenario | How the person connects Entra | Role & workspace result |
+| --- | --- | --- |
+| **New invited user** (no local account yet) | Admin invites them under **Settings → Members**; user clicks **Sign in with \<name\>** on `/auth/sign-in` | Account is created, Entra `oid` is bound, and pending workspace invite(s) apply automatically |
+| **Existing local user** (already in DB, no SSO yet) | User signs in once with local password/email code, then links Entra under **Account → Security → Connected sign-in methods** | Entra `oid` is linked to the existing account; existing workspace memberships and roles are preserved |
+
+> [!NOTE]
+> Administrator impersonation sessions cannot start identity linking, and Entra never grants instance administrator privileges or overrides workspace roles when just-in-time provisioning is off.
 
 ### Just-in-time access
 

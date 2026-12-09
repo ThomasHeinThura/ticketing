@@ -43,6 +43,10 @@ scripts/deploy.sh production
 
 The script generates any missing secret and never replaces one that already has a value. It then verifies the image signature, pulls the images, runs migrations, starts the application, probes `/api/public/health/ready` and prints the URLs. Add `--profile s3` to start the bundled SeaweedFS object store.
 
+![God Mode Health check](<../assets/guide/troubleshooting-health.png>)
+
+_Figure 1: God Mode → Health — (1) Health page, (2) overall database, encryption key rotation, and event delivery status._
+
 On a first start the log prints a one-time setup URL. Open it to create the first administrator. See [Administration](administration.md).
 
 `install.sh` at the repository root wraps the same steps. It resolves the latest stable GitHub release (pass `--version <tag>` to pick a pre-release), verifies the cosign bundles and checksum, unpacks into `~/taskdesk` (or `--dir`) and runs `scripts/deploy.sh`. Use `./install.sh --env production --domain example.com --dry-run` to see what it would do.

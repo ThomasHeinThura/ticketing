@@ -18,6 +18,10 @@ The agent app is where staff work. It lives on the agent host and opens at `/age
 
 Projects are listed under `/agent/projects`. Each project has a short key, and its work items are numbered with it, such as `PROJ-12`. A project page has these tabs:
 
+![Agent workspace and projects](<../assets/guide/agent-projects-workspace.png>)
+
+_Figure 1: Agent Projects view — (2) Create Project, (3) global Search and command palette._
+
 | Tab | Purpose |
 | --- | --- |
 | Work | The main list, with list, board and table layouts over the same records |
@@ -29,6 +33,10 @@ Projects are listed under `/agent/projects`. Each project has a short key, and i
 | Settings | Members, states, labels, estimates, budget, features, automations and the danger zone |
 
 Filters, sorting and grouping are kept in the URL, so you can share a link to a filtered view.
+
+![Project work board and list](<../assets/guide/agent-work-board.png>)
+
+_Figure 2: Project Work view — (1) project header and breadcrumbs, (2) Create work item._
 
 ## Work items
 
