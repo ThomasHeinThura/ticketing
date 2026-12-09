@@ -48,6 +48,18 @@ describe("isRedirectUriAllowedByHosts", () => {
     ).toBe(true);
     expect(
       isRedirectUriAllowedByHosts(
+        "https://www.perplexity.com/rest/connections/oauth_callback",
+        DEFAULT_DCR_ALLOWED_HOSTS,
+      ),
+    ).toBe(true);
+    expect(
+      isRedirectUriAllowedByHosts(
+        "https://app.pplx.ai/oauth/callback",
+        DEFAULT_DCR_ALLOWED_HOSTS,
+      ),
+    ).toBe(true);
+    expect(
+      isRedirectUriAllowedByHosts(
         "https://global.consent.azure-apim.net/redirect",
         DEFAULT_DCR_ALLOWED_HOSTS,
       ),
