@@ -305,15 +305,15 @@ _Figure 3: God Mode → MCP usage — (1) MCP usage header, (2) Remote MCP conne
      }'
    ```
 
-   Save the `client_id` and one-time `client_secret` from the `201` response (the secret is shown once).
+   Save `client.id` and the one-time `secret` from the `201` response (the secret is shown once).
 3. **Configure Copilot Studio (Manual OAuth 2.0)**:
 
    | Copilot Studio field | Value |
    | --- | --- |
    | **Server URL** | `https://<agent-host>/api/mcp` |
    | **Authentication** | OAuth 2.0 → **Manual** |
-   | **Client ID** | `<client_id>` from step 2 |
-   | **Client secret** | `<client_secret>` from step 2 |
+   | **Client ID** | `<client.id>` from step 2 |
+   | **Client secret** | `<secret>` from step 2 |
    | **Authorization URL** | `https://<agent-host>/api/oauth/authorize` |
    | **Token URL** | `https://<agent-host>/api/oauth/token` |
    | **Refresh URL** | `https://<agent-host>/api/oauth/token` |
