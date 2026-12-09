@@ -191,6 +191,40 @@ describe("mcp oauth dynamic client registration (RFC 7591)", () => {
     expect(mcpText).toContain(admin.user.id);
   });
 
+  it("accepts Perplexity multi-redirect registration up to 20 URIs and rejects >20", async () => {
+    await enableRemoteMcp();
+    const { app } = createApp();
+    const eightUris = Array.from(
+      { length: 8 },
+      (_, i) => `https://www.perplexity.ai/oauth/callback/${i}`,
+    );
+    const okRes = await app.request("/api/oauth/register", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        client_name: "Perplexity Multi",
+        redirect_uris: eightUris,
+      }),
+    });
+    expect(okRes.status).toBe(201);
+    const okBody = (await okRes.json()) as { redirect_uris: string[] };
+    expect(okBody.redirect_uris).toHaveLength(8);
+
+    const tooMany = Array.from(
+      { length: 21 },
+      (_, i) => `https://www.perplexity.ai/oauth/callback/${i}`,
+    );
+    const failRes = await app.request("/api/oauth/register", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        client_name: "Perplexity Too Many",
+        redirect_uris: tooMany,
+      }),
+    });
+    expect(failRes.status).toBe(400);
+  });
+
   it("rejects untrusted redirect hosts, suffix spoofing, confidential registration, and respects admin allowlist edits", async () => {
     await enableRemoteMcp();
     const { app } = createApp();

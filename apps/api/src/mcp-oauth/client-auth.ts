@@ -26,8 +26,8 @@ export async function createClient(input: {
   isPublic: boolean;
 }): Promise<{ client: OauthClient; secret?: string }> {
   const redirectUris = [...new Set(input.redirectUris)];
-  if (redirectUris.length === 0 || redirectUris.length > 10)
-    throw new ClientInputError("redirect_uris: between 1 and 10 are required");
+  if (redirectUris.length === 0 || redirectUris.length > 20)
+    throw new ClientInputError("redirect_uris: between 1 and 20 are required");
   if (!redirectUris.every(isAllowedRedirectUri))
     throw new ClientInputError(
       "redirect_uris: https or loopback http only, no userinfo or fragment",

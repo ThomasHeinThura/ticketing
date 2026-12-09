@@ -11088,7 +11088,7 @@
                       "maxLength": 2048
                     },
                     "minItems": 1,
-                    "maxItems": 5
+                    "maxItems": 20
                   },
                   "client_name": {
                     "type": "string",
@@ -11763,7 +11763,7 @@
                       "maxLength": 2048
                     },
                     "minItems": 1,
-                    "maxItems": 10
+                    "maxItems": 20
                   },
                   "isPublic": {
                     "type": "boolean"

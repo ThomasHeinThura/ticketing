@@ -28,7 +28,7 @@ const SUPPORTED_RESPONSE_TYPES = new Set(["code"]);
  */
 export const dynamicRegisterSchema = z
   .object({
-    redirect_uris: z.array(z.string().min(1).max(2048)).min(1).max(5),
+    redirect_uris: z.array(z.string().min(1).max(2048)).min(1).max(20),
     client_name: z
       .string()
       .max(100)

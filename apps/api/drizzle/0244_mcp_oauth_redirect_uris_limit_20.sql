@@ -1,0 +1,2 @@
+ALTER TABLE "oauth_client" DROP CONSTRAINT "oauth_client_redirect_uris_present";--> statement-breakpoint
+ALTER TABLE "oauth_client" ADD CONSTRAINT "oauth_client_redirect_uris_present" CHECK (cardinality("oauth_client"."redirect_uris") BETWEEN 1 AND 20);

@@ -72,7 +72,7 @@ const createRouteDef = createRoute({
           schema: z
             .object({
               clientName: z.string().trim().min(1).max(100),
-              redirectUris: z.array(z.string().max(2048)).min(1).max(10),
+              redirectUris: z.array(z.string().max(2048)).min(1).max(20),
               isPublic: z.boolean(),
             })
             .strict(),
