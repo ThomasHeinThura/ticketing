@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import type { JsonValue } from "@taskdesk/domain";
-import { and, count, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, isNull, sql } from "drizzle-orm";
 import db, { schema } from "../database";
 import type { Executor } from "../database/executor";
 import { dbClockUtc } from "../utils/db-time";
@@ -177,8 +177,51 @@ export async function getFirstUserWorkspaceMembership(userId: string) {
   return await db
     .select({ workspaceId: schema.workspaceUserTable.workspaceId })
     .from(schema.workspaceUserTable)
-    .where(eq(schema.workspaceUserTable.userId, userId))
+    .innerJoin(
+      schema.workspaceTable,
+      eq(schema.workspaceTable.id, schema.workspaceUserTable.workspaceId),
+    )
+    .where(
+      and(
+        eq(schema.workspaceUserTable.userId, userId),
+        isNull(schema.workspaceTable.deletedAt),
+      ),
+    )
+    .orderBy(
+      asc(schema.workspaceUserTable.joinedAt),
+      asc(schema.workspaceTable.id),
+    )
     .limit(1);
+}
+
+export async function getFirstActiveUserWorkspaceMembership(
+  userId: string,
+  preferredWorkspaceIds?: readonly string[],
+): Promise<string | null> {
+  const rows = await db
+    .select({ workspaceId: schema.workspaceUserTable.workspaceId })
+    .from(schema.workspaceUserTable)
+    .innerJoin(
+      schema.workspaceTable,
+      eq(schema.workspaceTable.id, schema.workspaceUserTable.workspaceId),
+    )
+    .where(
+      and(
+        eq(schema.workspaceUserTable.userId, userId),
+        isNull(schema.workspaceTable.deletedAt),
+      ),
+    )
+    .orderBy(
+      asc(schema.workspaceUserTable.joinedAt),
+      asc(schema.workspaceTable.id),
+    );
+  if (!rows.length) return null;
+  if (preferredWorkspaceIds?.length) {
+    const activeSet = new Set(rows.map((row) => row.workspaceId));
+    const preferred = preferredWorkspaceIds.find((id) => activeSet.has(id));
+    if (preferred) return preferred;
+  }
+  return rows[0]?.workspaceId ?? null;
 }
 
 export async function updateSessionPortal(
