@@ -32,6 +32,10 @@ The independent check of the one-use verification proofs on S3 save and test is 
 3. Run "Run storage probe" in God Mode, Storage.
 4. Optional: use the draft panel to try other values.
 
+![God Mode Storage](<../assets/guide/admin-storage-s3.png>)
+
+_Figure 1: God Mode → Storage — (1) Storage header, (2) active storage configuration and probe._
+
 Do all of this before anyone uploads a file.
 
 ## Before you start

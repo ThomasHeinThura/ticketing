@@ -33,6 +33,10 @@ Each person sets their own notification mail, digest choice and quiet hours unde
 
 Open God Mode on the agent host, then Notifications (the page is at `/god-mode/notifications`). The page is titled "Notification delivery" and the card is "Email provider". Only instance administrators can open it. A banner at the top says where the current settings come from:
 
+![God Mode Notification delivery](<../assets/guide/email-god-mode-delivery.png>)
+
+_Figure 1: God Mode → Notification delivery — (1) Email provider configuration card (Custom SMTP or Amazon SES)._
+
 - "Using saved instance configuration." The settings below are stored in the database. This is the normal state.
 - "Using initial server configuration. Saving here creates instance configuration." The server found SMTP values in its environment and no saved settings yet.
 - "No email provider is configured."

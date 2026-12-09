@@ -34,6 +34,10 @@ docker compose exec taskdesk node /app/apps/api/dist/cli.js grant-instance-admin
 
 God Mode has one page for each area:
 
+![God Mode General settings](<../assets/guide/admin-god-mode-overview.png>)
+
+_Figure 1: God Mode — (1) God Mode navigation sidebar, (2) active instance settings section._
+
 | Page | What it controls |
 | --- | --- |
 | General | Time zone, notification retention, anonymous rate limits, approval expiry, clarification and reopen windows, attachment limits, invitation lifetime, MCP write limits, content security policy mode (report only or enforce) |
@@ -76,6 +80,10 @@ Projects also have a `project-lead` role. Owners, admins and managers reach ever
 
 Invite staff from Settings, Members. Invitations expire after the lifetime set in God Mode, General.
 
+![Workspace Settings — Members](<../assets/guide/entra-workspace-invite.png>)
+
+_Figure 2: Workspace Settings → Members — (1) Invite staff member, (2) workspace members and roles._
+
 ## Customer portal
 
 1. Turn on `feature.customer_portal`.
@@ -95,7 +103,7 @@ God Mode, Authentication holds a table of sign-in methods for staff and for cust
 
 Add an Entra connection in God Mode, Authentication. You enter the tenant ID, application (client) ID and client secret, the OIDC scopes, and the email domains. Choose the staff portal, or the customer portal for one organisation. The connection is created disabled. The editor shows the issuer and the redirect URI to register in Entra. Enable it when the configuration is healthy.
 
-Just-in-time access creates accounts at first sign-in with a default role and an optional required Entra app role. Group mappings turn Entra group claims into roles. Email domains are stored for discovery and collision checks, and typed-domain routing at sign-in is not active.
+Just-in-time access creates accounts at first sign-in with a default role and an optional required Entra app role. Group mappings turn Entra group claims into roles. Email domains are stored for discovery and collision checks, and the customer portal routes sign-in by typed email domain.
 
 ### SCIM
 

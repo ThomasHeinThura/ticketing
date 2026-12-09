@@ -74,6 +74,10 @@ You should see the help text. If Node says it cannot find the file, the build di
 3. Find the flag named MCP (`feature.mcp`). Its description reads "API keys flagged for the MCP server. Off refuses them."
 4. Switch it on.
 
+![God Mode Features — MCP flag](<../assets/guide/mcp-god-mode-features.png>)
+
+_Figure 1: God Mode → Features — (1) MCP (`feature.mcp`) flag._
+
 The flag is off by default. It exists at instance level only. While it is off, TaskDesk answers every call from a key flagged for MCP with 404.
 
 The person who switches the flag on may not be the person who owns the key. Only the key's owner can approve that key's pending actions (see "Safety model"), and an administrator cannot approve them for the owner.
@@ -95,6 +99,10 @@ Leave the defaults for UAT unless a test needs a different value.
 
 1. In the agent app, open Account, then Developer. The page is titled "Developer Settings".
 2. Choose Create API Key.
+
+![Account Developer Settings — API Keys and Connected apps](<../assets/guide/mcp-account-api-keys.png>)
+
+_Figure 2: Account → Developer Settings — (1) Create API Key button, (2) Developer Settings & Connected apps._
 3. Fill in the dialog:
    - Name. At least 3 characters, for example `claude-code-uat`.
    - Expiration. Choose 1 day, 7 days, 30 days, 90 days or Never. Pick the shortest that fits.
@@ -274,9 +282,49 @@ Check `codex mcp --help` on your installed version. Flag names change between re
 
 ### Microsoft Copilot Studio
 
-Status: pending acceptance.
+Status: ready for UAT acceptance (local OAuth + PKCE + MCP test suite verified).
 
-Copilot Studio is registered as a confidential client (`isPublic: false`) with the redirect URI Copilot Studio provides, via `POST /api/instance/mcp/oauth-clients`, saving the returned client ID and secret. In Copilot Studio, add an MCP tool with the server URL `https://<agent-host>/api/mcp`, choose OAuth 2.0 with manual setup, and enter the client ID, the secret, the authorization URL `https://<agent-host>/api/oauth/authorize` and the token URL `https://<agent-host>/api/oauth/token`. TaskDesk enforces PKCE (`code_challenge_method=S256` on authorize; `code_verifier` and `redirect_uri` on token) even for confidential clients, requires `resource=https://<agent-host>/api/mcp` on the authorization request, and accepts only `scope=mcp` or an omitted scope; verify during acceptance that Copilot Studio's manual OAuth flow sends those parameters. Entra is only a sign-in option on the TaskDesk page; TaskDesk does not accept Entra tokens directly.
+![God Mode MCP usage — Remote MCP connectors](<../assets/guide/mcp-god-mode-usage.png>)
+
+_Figure 3: God Mode → MCP usage — (1) MCP usage header, (2) Remote MCP connectors ("Allow remote MCP sign-in") and token lifetime settings._
+
+1. **Enable Remote MCP in God Mode** (instance administrator):
+   - Turn on **MCP** (`feature.mcp`) under **God Mode → Features**.
+   - Under **God Mode → MCP usage**, turn on **Allow remote MCP sign-in**.
+2. **Register Copilot Studio as an OAuth client** (using an instance administrator browser session; dynamic registration is not enabled):
+
+   ```sh
+   curl -X POST "https://<agent-host>/api/instance/mcp/oauth-clients" \
+     -H "Content-Type: application/json" \
+     -H "Origin: https://<agent-host>" \
+     -b "<admin-session-cookie>" \
+     -d '{
+       "clientName": "Microsoft Copilot Studio",
+       "redirectUris": ["<copilot-studio-redirect-uri>"],
+       "isPublic": false
+     }'
+   ```
+
+   Save `client.id` and the one-time `secret` from the `201` response (the secret is shown once).
+3. **Configure Copilot Studio (Manual OAuth 2.0)**:
+
+   | Copilot Studio field | Value |
+   | --- | --- |
+   | **Server URL** | `https://<agent-host>/api/mcp` |
+   | **Authentication** | OAuth 2.0 → **Manual** |
+   | **Client ID** | `<client.id>` from step 2 |
+   | **Client secret** | `<secret>` from step 2 |
+   | **Authorization URL** | `https://<agent-host>/api/oauth/authorize` |
+   | **Token URL** | `https://<agent-host>/api/oauth/token` |
+   | **Refresh URL** | `https://<agent-host>/api/oauth/token` |
+   | **Scope** | `mcp` (or leave empty) |
+
+   > [!IMPORTANT]
+   > TaskDesk enforces PKCE (`code_challenge_method=S256` on `/api/oauth/authorize`, `code_verifier` and `redirect_uri` on `/api/oauth/token`) even for confidential clients, and requires `resource=https://<agent-host>/api/mcp` on the authorization request. Entra is only a sign-in option on the TaskDesk page; TaskDesk never accepts Entra tokens directly.
+
+4. **Verify end to end**:
+   - Connect the tool in Copilot Studio, sign in on the TaskDesk page (password or Entra), and approve the consent screen at `/agent/oauth/consent` (starts read-only).
+   - Ask Copilot Studio to run `whoami` and `list_projects` to confirm tenant-scoped read access before enabling write capabilities or rolling out to internal users.
 
 ### Remote troubleshooting
 

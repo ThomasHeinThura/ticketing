@@ -14,6 +14,10 @@ An administrator invites you by email. The invitation link opens `/invite/<id>`,
 
 The home page shows your outstanding requests and counts. The sidebar links to Support (requests, catalogue, approvals, knowledge base), Announcements (with release notes as a second tab), Projects and Settings.
 
+![Customer portal dashboard](<../assets/guide/portal-catalogue-requests.png>)
+
+_Figure 1: Customer portal — (1) Get help, (2) Dashboard and outstanding requests overview._
+
 ## Submit a request
 
 1. Open the catalogue at `/catalogue`. It lists the request types your organisation can use.
