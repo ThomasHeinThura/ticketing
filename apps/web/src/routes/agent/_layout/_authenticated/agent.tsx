@@ -6,12 +6,13 @@ import {
   useNavigate,
 } from "@tanstack/react-router";
 import { LoadingStatus, Skeleton, useDelayedPending } from "@taskdesk/ui";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import Layout from "@/components/common/layout";
 import WorkspaceLayout from "@/components/common/workspace-layout";
 import { ErrorDisplay } from "@/components/errors/error-display";
 import { loadedModuleThenable } from "@/components/work-item/loaded-module-thenable";
+import activateWorkspace from "@/fetchers/workspace/activate-workspace";
 import useGetProjects from "@/hooks/queries/project/use-get-projects";
 import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
 import useGetWorkspaces from "@/hooks/queries/workspace/use-get-workspaces";
@@ -115,6 +116,19 @@ function AgentHome() {
     refetch: refetchWorkspaces,
   } = useGetWorkspaces();
   const workspace = activeWorkspace ?? workspaces?.[0];
+  const activatedWorkspaceRef = useRef<string | null>(null);
+  useEffect(() => {
+    const firstWorkspaceId = workspaces?.[0]?.id;
+    if (
+      activeWorkspace ||
+      isLoading ||
+      !firstWorkspaceId ||
+      activatedWorkspaceRef.current === firstWorkspaceId
+    )
+      return;
+    activatedWorkspaceRef.current = firstWorkspaceId;
+    void activateWorkspace(firstWorkspaceId).catch(() => {});
+  }, [activeWorkspace, isLoading, workspaces]);
   const pending = !workspace && (isLoading || isWorkspacesLoading);
   const placeholderVisible = useDelayedPending(pending);
   const fallback = (visible: boolean) => (
