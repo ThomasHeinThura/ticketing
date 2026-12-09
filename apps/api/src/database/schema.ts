@@ -1439,7 +1439,7 @@ export const instanceSettingTable = pgTable(
       .notNull()
       .default(
         sql.raw(
-          "ARRAY['chatgpt.com','chat.openai.com','claude.ai','perplexity.ai','*.perplexity.ai','global.consent.azure-apim.net','*.consent.azure-apim.net','token.botframework.com','localhost','127.0.0.1','[::1]']::text[]",
+          "ARRAY['chatgpt.com','chat.openai.com','claude.ai','perplexity.ai','*.perplexity.ai','perplexity.com','*.perplexity.com','pplx.ai','*.pplx.ai','global.consent.azure-apim.net','*.consent.azure-apim.net','token.botframework.com','localhost','127.0.0.1','[::1]']::text[]",
         ),
       ),
     createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),

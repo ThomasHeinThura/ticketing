@@ -242,7 +242,7 @@ Status: RFC 7591 Dynamic Client Registration (DCR), OAuth discovery, PKCE consen
 ### Before you start
 
 1. An instance administrator turns on **MCP** (`feature.mcp`) under **God Mode → Features**, then turns on **Allow remote MCP sign-in** under **Remote MCP connectors** in **God Mode → MCP usage**. If either is off, remote endpoints answer `404`.
-2. Turning on **Allow remote MCP sign-in** automatically enables Dynamic Client Registration for trusted redirect domains (`chatgpt.com`, `chat.openai.com`, `claude.ai`, `perplexity.ai`, `*.perplexity.ai`, `global.consent.azure-apim.net`, `*.consent.azure-apim.net`, `token.botframework.com`, `localhost`, `127.0.0.1`, `[::1]`) and reveals the **Connect AI clients** card with your live MCP server URL and setup steps.
+2. Turning on **Allow remote MCP sign-in** automatically enables Dynamic Client Registration for trusted redirect domains (`chatgpt.com`, `chat.openai.com`, `claude.ai`, `perplexity.ai`, `*.perplexity.ai`, `perplexity.com`, `*.perplexity.com`, `pplx.ai`, `*.pplx.ai`, `global.consent.azure-apim.net`, `*.consent.azure-apim.net`, `token.botframework.com`, `localhost`, `127.0.0.1`, `[::1]`) and reveals the **Connect AI clients** card with your live MCP server URL and setup steps.
 3. Administrators can edit **Allowed client redirect domains** under **God Mode → MCP usage** to add custom connector domains, or clear the list to disable DCR while keeping existing registered clients working.
 4. You need a staff account. Customers cannot connect.
 
