@@ -1,4 +1,3 @@
-import { sql } from "drizzle-orm";
 import type { Context } from "hono";
 import { clientIpForContext } from "../api-key/enforce";
 import db from "../database";
@@ -8,6 +7,7 @@ import {
   countDcrClients,
   findReusableDcrClient,
   insertClient,
+  lockDcrRegistration,
   type OauthClient,
 } from "./client.repository";
 import {
@@ -143,9 +143,7 @@ export async function handleDynamicRegister(
     }
 
     // Serialize concurrent DCR inserts so MAX_DCR_CLIENTS and idempotent reuse hold under READ COMMITTED.
-    await tx.execute(
-      sql`SELECT pg_advisory_xact_lock(hashtext('mcp_oauth_dcr_register'))`,
-    );
+    await lockDcrRegistration(tx);
 
     const existing = await findReusableDcrClient(tx, clientName, redirectUris);
     if (existing) return { kind: "ok" as const, client: existing };

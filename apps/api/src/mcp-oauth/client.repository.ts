@@ -1,4 +1,4 @@
-import { and, count, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq, sql } from "drizzle-orm";
 import db from "../database";
 import type { Executor } from "../database/executor";
 import { oauthClientTable } from "../database/schema";
@@ -78,6 +78,15 @@ export async function countDcrClients(executor: Executor): Promise<number> {
     .from(oauthClientTable)
     .where(eq(oauthClientTable.createdVia, "dcr"));
   return Number(row?.value ?? 0);
+}
+
+/** Serializes concurrent DCR registrations so MAX_DCR_CLIENTS and reuse hold under READ COMMITTED. */
+export async function lockDcrRegistration(
+  executor: Executor = db,
+): Promise<void> {
+  await executor.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtext('mcp_oauth_dcr_register'))`,
+  );
 }
 
 export async function listClients(): Promise<OauthClient[]> {
