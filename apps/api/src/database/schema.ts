@@ -7777,7 +7777,7 @@ export const oauthClientTable = pgTable(
     ),
     check(
       "oauth_client_redirect_uris_present",
-      sql`cardinality(${table.redirectUris}) BETWEEN 1 AND 10`,
+      sql`cardinality(${table.redirectUris}) BETWEEN 1 AND 20`,
     ),
     check(
       "oauth_client_created_via_allowed",
