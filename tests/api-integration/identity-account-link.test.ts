@@ -690,4 +690,274 @@ describe("IP-18 explicit Entra account linking", () => {
     expect(body).not.toContain(SOURCE_ID);
     expect(body).not.toContain("Primary Entra");
   });
+
+  describe("local staff session account linking", () => {
+    beforeEach(async () => {
+      await db
+        .update(schema.sessionTable)
+        .set({ identityConnectionId: null })
+        .where(eq(schema.sessionTable.id, SESSION_ID));
+      await db
+        .delete(schema.externalIdentityTable)
+        .where(
+          eq(schema.externalIdentityTable.id, "account-link-source-identity"),
+        );
+    });
+
+    it("links an enabled Entra connection from an authenticated local staff session without changing grants", async () => {
+      fixture.claims = {
+        iss: ISSUER,
+        aud: CLIENT_ID,
+        tid: TENANT_ID,
+        oid: SUBJECT,
+        acct: 0,
+        roles: ["TaskDesk.User"],
+        email: "local-user-entra@example.test",
+        email_verified: true,
+        name: "Local Staff Linked",
+      };
+      const membershipsBefore = await db
+        .select({
+          id: schema.membershipTable.id,
+          scope: schema.membershipTable.scope,
+          scopeId: schema.membershipTable.scopeId,
+          roleId: schema.membershipTable.roleId,
+          seesAll: schema.membershipTable.seesAll,
+        })
+        .from(schema.membershipTable)
+        .where(eq(schema.membershipTable.personId, PERSON_ID));
+
+      const listed = await app.request(`${origin}/api/me/identity-links`, {
+        headers: { cookie: SESSION_COOKIE },
+      });
+      expect(listed.status, await listed.clone().text()).toBe(200);
+      expect(await listed.json()).toMatchObject({
+        source: { connectionId: "local", displayName: "Local" },
+        targets: [
+          {
+            connectionId: SOURCE_ID,
+            displayName: "Primary Entra",
+            linked: false,
+          },
+          {
+            connectionId: TARGET_ID,
+            displayName: "Secondary Entra",
+            linked: false,
+          },
+        ],
+      });
+
+      const intentId = await captureIntent();
+      const intent = await app.request(
+        `${origin}/api/me/identity-links/intents/${intentId}`,
+        { headers: { cookie: SESSION_COOKIE } },
+      );
+      expect(intent.status, await intent.clone().text()).toBe(200);
+      expect(await intent.json()).toMatchObject({
+        intentId,
+        sourceDisplayName: "Local",
+        targetDisplayName: "Secondary Entra",
+        accountLabel: "local-user-entra@example.test",
+      });
+
+      const confirmed = await post(
+        `/api/me/identity-links/intents/${intentId}/confirm`,
+      );
+      expect(confirmed.status, await confirmed.clone().text()).toBe(200);
+      expect(await confirmed.json()).toEqual({
+        linked: true,
+        alreadyLinked: false,
+      });
+
+      const [linkedIdentity] = await db
+        .select()
+        .from(schema.externalIdentityTable)
+        .where(
+          eq(schema.externalIdentityTable.identityConnectionId, TARGET_ID),
+        );
+      expect(linkedIdentity).toMatchObject({
+        personId: PERSON_ID,
+        userId: USER_ID,
+        issuer: ISSUER,
+        subject: SUBJECT,
+        provisionedVia: "linked",
+        active: true,
+      });
+
+      const [linkedAccount] = await db
+        .select()
+        .from(schema.accountTable)
+        .where(
+          eq(schema.accountTable.providerId, `taskdesk-entra:${TARGET_ID}`),
+        );
+      expect(linkedAccount).toMatchObject({
+        userId: USER_ID,
+      });
+
+      const [audit] = await db
+        .select()
+        .from(schema.auditLogTable)
+        .where(eq(schema.auditLogTable.action, "identity.linked"));
+      expect(audit).toMatchObject({
+        actorId: USER_ID,
+        entityType: "external_identity",
+        entityId: linkedIdentity?.id,
+      });
+
+      const membershipsAfter = await db
+        .select({
+          id: schema.membershipTable.id,
+          scope: schema.membershipTable.scope,
+          scopeId: schema.membershipTable.scopeId,
+          roleId: schema.membershipTable.roleId,
+          seesAll: schema.membershipTable.seesAll,
+        })
+        .from(schema.membershipTable)
+        .where(eq(schema.membershipTable.personId, PERSON_ID));
+      expect(membershipsAfter).toEqual(membershipsBefore);
+
+      const relisted = await app.request(`${origin}/api/me/identity-links`, {
+        headers: { cookie: SESSION_COOKIE },
+      });
+      expect(relisted.status).toBe(200);
+      expect(await relisted.json()).toMatchObject({
+        source: { connectionId: "local", displayName: "Local" },
+        targets: [
+          { connectionId: SOURCE_ID, linked: false },
+          { connectionId: TARGET_ID, linked: true },
+        ],
+      });
+
+      const replay = await post(
+        `/api/me/identity-links/intents/${intentId}/confirm`,
+      );
+      expect(replay.status).toBe(404);
+    });
+
+    it("refuses impersonated local staff sessions", async () => {
+      await db
+        .update(schema.sessionTable)
+        .set({ impersonatedBy: "other-admin" })
+        .where(eq(schema.sessionTable.id, SESSION_ID));
+
+      const listed = await app.request(`${origin}/api/me/identity-links`, {
+        headers: { cookie: SESSION_COOKIE },
+      });
+      expect(listed.status).toBe(403);
+
+      const started = await post(`/api/me/identity-links/${TARGET_ID}/start`);
+      expect(started.status).toBe(404);
+    });
+
+    it("refuses local customer sessions", async () => {
+      await db
+        .update(schema.sessionTable)
+        .set({ portal: "customer" })
+        .where(eq(schema.sessionTable.id, SESSION_ID));
+      await db
+        .update(schema.personTable)
+        .set({ side: "customer" })
+        .where(eq(schema.personTable.id, PERSON_ID));
+      const [user] = await db
+        .select()
+        .from(schema.userTable)
+        .where(eq(schema.userTable.id, USER_ID));
+      if (!user) throw new Error("Account-link user fixture missing");
+      mockAuthenticatedSession(user, { portal: "customer" });
+
+      const listed = await app.request(`${origin}/api/me/identity-links`, {
+        headers: { cookie: SESSION_COOKIE },
+      });
+      expect(listed.status).toBe(401);
+
+      // Even if the session middleware sees an agent session, DB-backed portal & side checks refuse.
+      mockAuthenticatedSession(user, { portal: "agent" });
+      const listedMismatched = await app.request(
+        `${origin}/api/me/identity-links`,
+        { headers: { cookie: SESSION_COOKIE } },
+      );
+      expect(listedMismatched.status).toBe(403);
+    });
+
+    it.each([
+      { label: "deactivated staff person", patch: { active: false } },
+      { label: "placeholder staff person", patch: { isPlaceholder: true } },
+    ])("refuses local session for $label", async ({ patch }) => {
+      await db
+        .update(schema.personTable)
+        .set(patch)
+        .where(eq(schema.personTable.id, PERSON_ID));
+
+      const listed = await app.request(`${origin}/api/me/identity-links`, {
+        headers: { cookie: SESSION_COOKIE },
+      });
+      expect(listed.status).toBe(403);
+    });
+
+    it("returns 409 when confirming a different Entra subject on an already-linked connection", async () => {
+      await db.insert(schema.externalIdentityTable).values({
+        id: "account-link-existing-target-identity",
+        identityConnectionId: TARGET_ID,
+        personId: PERSON_ID,
+        userId: USER_ID,
+        issuer: ISSUER,
+        subject: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        userNameSnapshot: "existing-linked",
+        emailSnapshot: "existing@example.test",
+        active: true,
+        provisionedVia: "linked",
+      });
+
+      fixture.claims = {
+        iss: ISSUER,
+        aud: CLIENT_ID,
+        tid: TENANT_ID,
+        oid: SUBJECT,
+        acct: 0,
+        roles: ["TaskDesk.User"],
+        email: "different-subject@example.test",
+        email_verified: true,
+      };
+      const intentId = await captureIntent();
+      const confirmed = await post(
+        `/api/me/identity-links/intents/${intentId}/confirm`,
+      );
+      expect(confirmed.status).toBe(409);
+    });
+
+    it.each([
+      { label: "guest account", acct: 1 },
+      { label: "missing acct claim", acct: undefined },
+    ])(
+      "rejects inadmissible Entra token ($label) during local-session linking",
+      async ({ acct }) => {
+        fixture.claims = {
+          iss: ISSUER,
+          aud: CLIENT_ID,
+          tid: TENANT_ID,
+          oid: SUBJECT,
+          ...(acct !== undefined ? { acct } : {}),
+          roles: ["TaskDesk.User"],
+          email: "local-user-entra@example.test",
+          email_verified: true,
+        };
+        const callback = await completeTargetProof();
+        expect(callback.status).toBe(302);
+        expect(callback.headers.get("location")).not.toContain(
+          "identityLinkIntent=",
+        );
+        const [candidate] = await db
+          .select({ id: schema.verificationTable.id })
+          .from(schema.verificationTable);
+        expect(candidate).toBeUndefined();
+        const [targetIdentity] = await db
+          .select({ id: schema.externalIdentityTable.id })
+          .from(schema.externalIdentityTable)
+          .where(
+            eq(schema.externalIdentityTable.identityConnectionId, TARGET_ID),
+          );
+        expect(targetIdentity).toBeUndefined();
+      },
+    );
+  });
 });

@@ -121,6 +121,11 @@ overrides:
                                   # `pnpm audit --audit-level=high` gates CI. Bounded to 8.2.x;
                                   # vite 8.2.4 pins rolldown 1.2.14 (was 1.2.3), so the agent
                                   # and portal builds were re-verified against the bundle gates.
+  # ── 2026-12-09 ──
+  mongodb: '>=7.8.0 <8'           # SECURITY PIN: closes GHSA-qmhq-mh7j-xr7c (critical) and
+                                  # GHSA-77w5-j825-v4qm (high) on unused better-auth optional
+                                  # peer mongodb (<7.8.0). Bounded to 7.x to match better-auth
+                                  # peer range (^6.0.0 || ^7.0.0).
 
 onlyBuiltDependencies:
   - '@biomejs/biome'
