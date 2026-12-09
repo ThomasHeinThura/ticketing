@@ -5,26 +5,38 @@ export const ACCOUNT_LINK_INTENT_TTL_MS = 5 * 60_000;
 
 const opaqueId = z.string().regex(/^[A-Za-z0-9_-]{43}$/u);
 
+const accountLinkOidcContextFields = {
+  purpose: z.literal("account_link"),
+  intentId: opaqueId,
+  sourceConnectionId: z.string().min(1).max(128).nullable(),
+  sourceConfigVersion: z.number().int().positive().nullable(),
+  targetConfigVersion: z.number().int().positive(),
+  sessionId: z.string().min(1).max(128),
+  userId: z.string().min(1).max(128),
+  personId: z.string().min(1).max(128),
+};
+
+const hasConsistentSource = (value: {
+  sourceConnectionId: string | null;
+  sourceConfigVersion: number | null;
+}) =>
+  (value.sourceConnectionId === null) === (value.sourceConfigVersion === null);
+
 /** Private server-side OIDC purpose metadata. Never accept this shape from a request body. */
 export const accountLinkOidcContextSchema = z
-  .object({
-    purpose: z.literal("account_link"),
-    intentId: opaqueId,
-    sourceConnectionId: z.string().min(1).max(128),
-    sourceConfigVersion: z.number().int().positive(),
-    targetConfigVersion: z.number().int().positive(),
-    sessionId: z.string().min(1).max(128),
-    userId: z.string().min(1).max(128),
-    personId: z.string().min(1).max(128),
-  })
-  .strict();
+  .object(accountLinkOidcContextFields)
+  .strict()
+  .refine(hasConsistentSource, {
+    message: "Source connection id and config version must both be set or null",
+  });
 
 export type AccountLinkOidcContext = z.infer<
   typeof accountLinkOidcContextSchema
 >;
 
-export const accountLinkIntentSchema = accountLinkOidcContextSchema
-  .extend({
+export const accountLinkIntentSchema = z
+  .object({
+    ...accountLinkOidcContextFields,
     portal: z.enum(["agent", "customer"]),
     organisationId: z.string().nullable(),
     targetConnectionId: z.string().min(1).max(128),
@@ -34,7 +46,10 @@ export const accountLinkIntentSchema = accountLinkOidcContextSchema
     displayName: z.string().min(1).max(200).nullable(),
     expiresAt: z.string().datetime(),
   })
-  .strict();
+  .strict()
+  .refine(hasConsistentSource, {
+    message: "Source connection id and config version must both be set or null",
+  });
 
 export type AccountLinkIntent = z.infer<typeof accountLinkIntentSchema>;
 

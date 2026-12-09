@@ -38,6 +38,7 @@ import {
   captureWorkspaceDeletionAccessForWorkspaces,
   invalidateWorkspaceDeletionAccessLosses,
 } from "../pending-action/workspace-access-invalidation";
+import { dbNowUtc } from "../utils/db-time";
 import {
   IdentityGrantClosureChangedError,
   ScimGroupWriteError,
@@ -4653,4 +4654,112 @@ async function readMappingOptions(
     data: eligibleRoles,
     nextCursor,
   };
+}
+
+export async function lockTargetIdentityConnectionForAccountLink(
+  tx: IdentityTransaction,
+  targetConnectionId: string,
+) {
+  const rows = await tx
+    .select({
+      id: schema.identityConnectionTable.id,
+      displayName: schema.identityConnectionTable.displayName,
+      portalScope: schema.identityConnectionTable.portalScope,
+      organisationId: schema.identityConnectionTable.organisationId,
+      enabled: schema.identityConnectionTable.enabled,
+      providerType: schema.identityConnectionTable.providerType,
+      tenantId: schema.identityConnectionTable.tenantId,
+      defaultWorkspaceId: schema.identityConnectionTable.defaultWorkspaceId,
+      issuer: schema.identityConnectionTable.issuer,
+      clientId: schema.identityConnectionTable.clientId,
+      redirectUri: schema.identityConnectionTable.redirectUri,
+      scopes: schema.identityConnectionTable.scopes,
+      claimMapping: schema.identityConnectionTable.claimMapping,
+      jitPolicy: schema.identityConnectionTable.jitPolicy,
+      configVersion: schema.identityConnectionTable.configVersion,
+    })
+    .from(schema.identityConnectionTable)
+    .where(
+      and(
+        eq(schema.identityConnectionTable.id, targetConnectionId),
+        isNull(schema.identityConnectionTable.deletedAt),
+      ),
+    )
+    .for("update")
+    .limit(1);
+  return materializeConnectionRows(rows)[0];
+}
+
+export async function lockActiveLocalStaffSession(
+  tx: IdentityTransaction,
+  sessionId: string,
+  userId: string,
+) {
+  const [session] = await tx
+    .select({
+      id: schema.sessionTable.id,
+      userId: schema.sessionTable.userId,
+      portal: schema.sessionTable.portal,
+      sourceConnectionId: schema.sessionTable.identityConnectionId,
+      expiresAt: schema.sessionTable.expiresAt,
+      impersonatedBy: schema.sessionTable.impersonatedBy,
+    })
+    .from(schema.sessionTable)
+    .where(
+      and(
+        eq(schema.sessionTable.id, sessionId),
+        eq(schema.sessionTable.userId, userId),
+        eq(schema.sessionTable.portal, "agent"),
+        isNull(schema.sessionTable.identityConnectionId),
+        gt(schema.sessionTable.expiresAt, dbNowUtc()),
+        isNull(schema.sessionTable.impersonatedBy),
+      ),
+    )
+    .for("update")
+    .limit(1);
+  return session ?? null;
+}
+
+export async function lockStaffPersonForLocalLink(
+  tx: IdentityTransaction,
+  userId: string,
+) {
+  const [person] = await tx
+    .select({
+      id: schema.personTable.id,
+      userId: schema.personTable.userId,
+      side: schema.personTable.side,
+      organisationId: schema.personTable.organisationId,
+      active: schema.personTable.active,
+      isPlaceholder: schema.personTable.isPlaceholder,
+    })
+    .from(schema.personTable)
+    .where(eq(schema.personTable.userId, userId))
+    .for("update")
+    .limit(1);
+  return person ?? null;
+}
+
+export async function findActiveConnectionIdentityForPerson(
+  tx: IdentityTransaction,
+  identityConnectionId: string,
+  personId: string,
+) {
+  const [row] = await tx
+    .select({ id: schema.externalIdentityTable.id })
+    .from(schema.externalIdentityTable)
+    .where(
+      and(
+        eq(
+          schema.externalIdentityTable.identityConnectionId,
+          identityConnectionId,
+        ),
+        eq(schema.externalIdentityTable.personId, personId),
+        eq(schema.externalIdentityTable.active, true),
+        isNull(schema.externalIdentityTable.orphanedAt),
+      ),
+    )
+    .for("update")
+    .limit(1);
+  return row ?? null;
 }

@@ -33,12 +33,20 @@ import {
   oidcStateCookieName,
   oidcStateCookieOptions,
 } from "./oidc-login";
+import {
+  findActiveConnectionIdentityForPerson,
+  lockActiveLocalStaffSession,
+  lockStaffPersonForLocalLink,
+  lockTargetIdentityConnectionForAccountLink,
+} from "./repository";
 
 type Portal = "agent" | "customer";
 type SessionContext = { id: string; portal?: string | null };
 
 const targetConnectionIdSchema = z.string().min(1).max(128);
 const intentIdSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/u);
+const LOCAL_IDENTITY_LINK_SOURCE_ID = "local";
+const LOCAL_IDENTITY_LINK_SOURCE_NAME = "Local";
 
 function requireSession(c: {
   get(key: "session"): unknown;
@@ -86,7 +94,41 @@ async function loadSourceSession(
       ),
     )
     .limit(1);
-  if (!observedSession?.sourceConnectionId) return null;
+  if (!observedSession) return null;
+  if (!observedSession.sourceConnectionId) {
+    if (input.portal !== "agent") return null;
+    const target = input.targetConnectionId
+      ? await lockTargetIdentityConnectionForAccountLink(
+          tx,
+          input.targetConnectionId,
+        )
+      : undefined;
+    if (
+      input.targetConnectionId &&
+      (!target?.enabled ||
+        target.portalScope !== "agent" ||
+        target.providerType !== "entra")
+    )
+      return null;
+
+    const session = await lockActiveLocalStaffSession(
+      tx,
+      input.sessionId,
+      input.userId,
+    );
+    if (!session) return null;
+
+    const person = await lockStaffPersonForLocalLink(tx, input.userId);
+    if (!person?.active || person.isPlaceholder || person.side !== "staff")
+      return null;
+    return {
+      source: null,
+      target,
+      session,
+      person,
+      sourceIdentity: null,
+    };
+  }
   const ids = [
     ...new Set([
       observedSession.sourceConnectionId,
@@ -129,13 +171,11 @@ async function loadSourceSession(
       )
     : undefined;
   if (
-    !source ||
-    !source.enabled ||
+    !source?.enabled ||
     source.portalScope !== input.portal ||
     source.providerType !== "entra" ||
     (input.targetConnectionId &&
-      (!target ||
-        !target.enabled ||
+      (!target?.enabled ||
         target.portalScope !== input.portal ||
         target.providerType !== "entra" ||
         target.id === source.id ||
@@ -182,8 +222,7 @@ async function loadSourceSession(
     .for("update")
     .limit(1);
   if (
-    !person ||
-    !person.active ||
+    !person?.active ||
     person.side !== (input.portal === "agent" ? "staff" : "customer") ||
     (input.portal === "customer" &&
       person.organisationId !== source.organisationId)
@@ -213,13 +252,26 @@ async function loadSourceSession(
   return { source, target, session, person, sourceIdentity };
 }
 
+function sourceMatchesContext(
+  loadedSource: { id: string; configVersion: number } | null,
+  expectedConnectionId: string | null,
+  expectedConfigVersion: number | null,
+): boolean {
+  if (expectedConnectionId === null)
+    return loadedSource === null && expectedConfigVersion === null;
+  return (
+    loadedSource?.id === expectedConnectionId &&
+    loadedSource.configVersion === expectedConfigVersion
+  );
+}
+
 async function revalidateStart(input: {
   sessionId: string;
   userId: string;
   portal: Portal;
   targetConnectionId: string;
-  sourceConnectionId: string;
-  sourceConfigVersion: number;
+  sourceConnectionId: string | null;
+  sourceConfigVersion: number | null;
   targetConfigVersion: number;
 }) {
   return db.transaction(async (tx) => {
@@ -227,8 +279,11 @@ async function revalidateStart(input: {
     const loaded = await loadSourceSession(tx, input);
     return Boolean(
       loaded &&
-        loaded.source.id === input.sourceConnectionId &&
-        loaded.source.configVersion === input.sourceConfigVersion &&
+        sourceMatchesContext(
+          loaded.source,
+          input.sourceConnectionId,
+          input.sourceConfigVersion,
+        ) &&
         loaded.target?.configVersion === input.targetConfigVersion,
     );
   });
@@ -255,10 +310,12 @@ export async function storeAccountLinkCandidate(input: {
       targetConnectionId: input.targetConnectionId,
     });
     if (
-      !loaded ||
-      !loaded.target ||
-      loaded.source.id !== input.link.sourceConnectionId ||
-      loaded.source.configVersion !== input.link.sourceConfigVersion ||
+      !loaded?.target ||
+      !sourceMatchesContext(
+        loaded.source,
+        input.link.sourceConnectionId,
+        input.link.sourceConfigVersion,
+      ) ||
       loaded.target.configVersion !== input.link.targetConfigVersion ||
       loaded.target.id !== input.targetConnectionId ||
       loaded.target.issuer !== input.issuer ||
@@ -405,7 +462,9 @@ const router = apiRouter()
           eq(schema.identityConnectionTable.portalScope, portal),
           eq(schema.identityConnectionTable.providerType, "entra"),
           isNull(schema.identityConnectionTable.deletedAt),
-          ne(schema.identityConnectionTable.id, sourceContext.source.id),
+          ...(sourceContext.source
+            ? [ne(schema.identityConnectionTable.id, sourceContext.source.id)]
+            : []),
         ),
       )
       .orderBy(
@@ -416,10 +475,15 @@ const router = apiRouter()
     setShadowLegacyAuthorization(c, "allowed");
     return c.json(
       {
-        source: {
-          connectionId: sourceContext.source.id,
-          displayName: sourceContext.source.displayName,
-        },
+        source: sourceContext.source
+          ? {
+              connectionId: sourceContext.source.id,
+              displayName: sourceContext.source.displayName,
+            }
+          : {
+              connectionId: LOCAL_IDENTITY_LINK_SOURCE_ID,
+              displayName: LOCAL_IDENTITY_LINK_SOURCE_NAME,
+            },
         targets: targets.map((target) => ({
           connectionId: target.connectionId,
           displayName: target.displayName,
@@ -452,12 +516,14 @@ const router = apiRouter()
       });
     }
     const target = loaded.target;
+    const sourceConnectionId = loaded.source?.id ?? null;
+    const sourceConfigVersion = loaded.source?.configVersion ?? null;
     const intentId = randomBytes(32).toString("base64url");
     const link: AccountLinkOidcContext = {
       purpose: "account_link",
       intentId,
-      sourceConnectionId: loaded.source.id,
-      sourceConfigVersion: loaded.source.configVersion,
+      sourceConnectionId,
+      sourceConfigVersion,
       targetConfigVersion: target.configVersion,
       sessionId: session.id,
       userId,
@@ -473,8 +539,8 @@ const router = apiRouter()
           userId,
           portal,
           targetConnectionId,
-          sourceConnectionId: loaded.source.id,
-          sourceConfigVersion: loaded.source.configVersion,
+          sourceConnectionId,
+          sourceConfigVersion,
           targetConfigVersion: target.configVersion,
         }),
     });
@@ -521,16 +587,26 @@ const router = apiRouter()
       intent.userId !== userId
     )
       throw new HTTPException(404, { message: "Identity link unavailable" });
-    const [source] = await db
-      .select({ displayName: schema.identityConnectionTable.displayName })
-      .from(schema.identityConnectionTable)
-      .where(
-        and(
-          eq(schema.identityConnectionTable.id, intent.sourceConnectionId),
-          isNull(schema.identityConnectionTable.deletedAt),
-        ),
-      )
-      .limit(1);
+    const sourceDisplayName =
+      intent.sourceConnectionId === null
+        ? LOCAL_IDENTITY_LINK_SOURCE_NAME
+        : (
+            await db
+              .select({
+                displayName: schema.identityConnectionTable.displayName,
+              })
+              .from(schema.identityConnectionTable)
+              .where(
+                and(
+                  eq(
+                    schema.identityConnectionTable.id,
+                    intent.sourceConnectionId,
+                  ),
+                  isNull(schema.identityConnectionTable.deletedAt),
+                ),
+              )
+              .limit(1)
+          )[0]?.displayName;
     const [target] = await db
       .select({ displayName: schema.identityConnectionTable.displayName })
       .from(schema.identityConnectionTable)
@@ -541,14 +617,14 @@ const router = apiRouter()
         ),
       )
       .limit(1);
-    if (!source || !target)
+    if (!sourceDisplayName || !target)
       throw new HTTPException(404, { message: "Identity link unavailable" });
     c.header("Cache-Control", "no-store");
     setShadowLegacyAuthorization(c, "allowed");
     return c.json(
       {
         intentId,
-        sourceDisplayName: source.displayName,
+        sourceDisplayName,
         targetDisplayName: target.displayName,
         accountLabel: intent.accountLabel,
         displayName: intent.displayName,
@@ -637,8 +713,11 @@ async function confirmAccountLink(input: {
     });
     if (
       !loaded?.target ||
-      loaded.source.id !== intent.sourceConnectionId ||
-      loaded.source.configVersion !== intent.sourceConfigVersion ||
+      !sourceMatchesContext(
+        loaded.source,
+        intent.sourceConnectionId,
+        intent.sourceConfigVersion,
+      ) ||
       loaded.target.configVersion !== intent.targetConfigVersion ||
       loaded.person.id !== intent.personId ||
       loaded.target.issuer !== intent.issuer ||
@@ -678,6 +757,14 @@ async function confirmAccountLink(input: {
         .where(eq(schema.verificationTable.id, row.id));
       return { kind: "already_linked" as const, identityId: existing.id };
     }
+
+    const existingConnectionIdentity =
+      await findActiveConnectionIdentityForPerson(
+        tx,
+        intent.targetConnectionId,
+        intent.personId,
+      );
+    if (existingConnectionIdentity) return { kind: "conflict" as const };
 
     const accountId = `${encodeURIComponent(intent.issuer)}:${encodeURIComponent(intent.subject)}`;
     const providerId = `taskdesk-entra:${intent.targetConnectionId}`;
