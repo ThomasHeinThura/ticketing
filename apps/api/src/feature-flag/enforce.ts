@@ -168,6 +168,79 @@ export async function workspaceFeatureEnabled(
 }
 
 /**
+ * Whether `feature.security_confirmation` is required at the instance or workspace level.
+ * Fails closed (`true`): if the flag state cannot be read, step-up verification stays required.
+ */
+export async function isSecurityConfirmationRequired(
+  scope: { level: "instance" } | { level: "workspace"; workspaceId: string },
+  executor: Executor = db,
+): Promise<boolean> {
+  try {
+    return await readFlags(executor, async (reader) => {
+      const instance = await instanceView(
+        "feature.security_confirmation",
+        reader,
+      );
+      if (scope.level === "instance") {
+        return resolveFeatureFlag({
+          feature: "feature.security_confirmation",
+          instance,
+        }).enabled;
+      }
+      const overrides = await workspaceRows(
+        "feature.security_confirmation",
+        [scope.workspaceId],
+        reader,
+      );
+      return resolveFeatureFlag({
+        feature: "feature.security_confirmation",
+        instance,
+        workspace: overrides.get(scope.workspaceId) ?? null,
+      }).enabled;
+    });
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Whether `feature.security_confirmation` is required for any of the given workspaces
+ * (or at the instance level when `workspaceIds` is empty). Fails closed (`true`) on error.
+ */
+export async function isSecurityConfirmationRequiredForWorkspaces(
+  workspaceIds: readonly string[],
+  executor: Executor = db,
+): Promise<boolean> {
+  const unique = [...new Set(workspaceIds)];
+  if (unique.length === 0) {
+    return isSecurityConfirmationRequired({ level: "instance" }, executor);
+  }
+  try {
+    return await readFlags(executor, async (reader) => {
+      const instance = await instanceView(
+        "feature.security_confirmation",
+        reader,
+      );
+      const overrides = await workspaceRows(
+        "feature.security_confirmation",
+        unique,
+        reader,
+      );
+      return unique.some(
+        (workspaceId) =>
+          resolveFeatureFlag({
+            feature: "feature.security_confirmation",
+            instance,
+            workspace: overrides.get(workspaceId) ?? null,
+          }).enabled,
+      );
+    });
+  } catch {
+    return true;
+  }
+}
+
+/**
  * The subset of `projectIds` for which `feature` resolves on (project override, the project's
  * workspace override, instance, default). Projects that do not exist are left out. Fails
  * closed: an unreadable flag set returns no projects.

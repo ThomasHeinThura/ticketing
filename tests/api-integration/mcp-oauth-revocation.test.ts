@@ -38,6 +38,7 @@ import {
   runOAuthFlow,
 } from "./helpers/mcp-oauth";
 import { nextClientIp } from "./helpers/organization-http";
+import { enableSecurityConfirmation } from "./helpers/step-up";
 
 // MFA reset refuses to run without a configured notification service.
 vi.mock(
@@ -63,6 +64,7 @@ type App = ReturnType<typeof createApp>["app"];
 
 beforeEach(async () => {
   await resetTestDatabase();
+  await enableSecurityConfirmation();
   await enableRemoteMcp();
   await reloadAuthConfiguration();
 });

@@ -397,7 +397,7 @@ export const extChallengeSchemas = EXT_OPERATIONS.map((operation) =>
 
 /** Proof request variants: every operation with each of the three authentication methods. */
 export const extProveSchemas = EXT_OPERATIONS.flatMap((operation) =>
-  (["password", "totp", "backup_code"] as const).map((method) =>
+  (["password", "totp", "backup_code", "email_otp"] as const).map((method) =>
     z
       .object({
         kind: z.literal("operation"),
@@ -408,7 +408,7 @@ export const extProveSchemas = EXT_OPERATIONS.flatMap((operation) =>
         method: z.literal(method),
         ...(method === "password"
           ? { password: z.string().min(1).max(1024) }
-          : method === "totp"
+          : method === "totp" || method === "email_otp"
             ? { code: z.string().regex(/^\d{6}$/u) }
             : { code: z.string().min(1).max(64) }),
       })

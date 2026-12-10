@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import db from "../database";
+import { isSecurityConfirmationRequired } from "../feature-flag/enforce";
 import { z } from "../openapi";
 import { loadLocalFactorState } from "./local-factor-service";
 import type { StepUpExecutor } from "./repository";
@@ -28,7 +29,12 @@ class StepUpUnavailableError extends Error {
  * refused when none is enabled. Shared by every route that spends a proof.
  */
 export function proofMethodAcceptable(
-  authMethod: "password" | "totp" | "backup_code" | "sso_prompt_login",
+  authMethod:
+    | "password"
+    | "totp"
+    | "backup_code"
+    | "sso_prompt_login"
+    | "email_otp",
   factor: { required: boolean; enabled: boolean },
   requireSecondFactor = false,
 ): boolean {
@@ -38,15 +44,35 @@ export function proofMethodAcceptable(
     authMethod !== "backup_code"
   )
     return false;
-  if (authMethod === "password" || authMethod === "sso_prompt_login")
+  if (
+    authMethod === "password" ||
+    authMethod === "sso_prompt_login" ||
+    authMethod === "email_otp"
+  )
     return !(factor.required || factor.enabled);
   return factor.enabled;
 }
 
 export type StepUpSpender = (
   tx: StepUpExecutor,
-  options?: { requireSecondFactor?: boolean },
+  options?: {
+    requireSecondFactor?: boolean;
+    workspaceId?: string;
+    forceRequired?: boolean;
+  },
 ) => Promise<void>;
+
+const WORKSPACE_SCOPED_OPERATIONS = new Set([
+  "webhook_create",
+  "webhook_update_url",
+  "webhook_rotate_secret",
+  "workspace_role_create",
+  "workspace_role_update",
+  "service_key_create",
+  "service_key_reattest",
+  "workspace_ownership_transfer",
+  "change_freeze_override",
+]);
 
 /**
  * Spends the caller's operation-bound step-up proof for `input` inside the caller's own mutation
@@ -81,6 +107,23 @@ export async function runWithStepUp<T>(
           message:
             "Enroll a second factor before changing staff self-registration.",
         });
+    } else if (
+      !options?.forceRequired &&
+      input.operation !== "mcp_oauth_write_consent"
+    ) {
+      const workspaceId =
+        options?.workspaceId ??
+        (input as { workspaceId?: string }).workspaceId ??
+        (WORKSPACE_SCOPED_OPERATIONS.has(input.operation)
+          ? (c.get("workspaceId") as string | undefined)
+          : undefined);
+      const required = await isSecurityConfirmationRequired(
+        workspaceId
+          ? { level: "workspace", workspaceId }
+          : { level: "instance" },
+        tx,
+      );
+      if (!required) return;
     }
     if (!token) throw new HTTPException(403, { message: "step_up_required" });
     if (!session || !factor)

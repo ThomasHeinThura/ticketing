@@ -282,6 +282,11 @@ async function runJourney(fixture: MfaCsrfAppFixture) {
     });
 
     await test.step("expired step-up proof: the approval asks for fresh verification again", async () => {
+      await database.query(
+        `INSERT INTO instance_feature_flag (feature_key, enabled, locked)
+         VALUES ('feature.security_confirmation', true, false)
+         ON CONFLICT (feature_key) DO UPDATE SET enabled = true`,
+      );
       const targetContext = await playwright.request.newContext({
         baseURL: origin,
         extraHTTPHeaders: { Origin: origin },

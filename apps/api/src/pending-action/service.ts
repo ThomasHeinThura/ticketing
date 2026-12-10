@@ -97,6 +97,7 @@ import {
 } from "./relation-deletion-target";
 import { evaluateActionRequiredAccess } from "./required-access";
 import { pendingActionReadSchema } from "./response";
+import { isPendingActionStepUpRequired } from "./step-up-gate";
 import {
   resolveWorkItemDeletionRequestScope,
   WORK_ITEM_DELETION_ROUTE,
@@ -1206,35 +1207,39 @@ export async function approveUserDeactivation(input: {
       });
       if (input.typedName !== target.email)
         throw new HTTPException(400, { message: "confirmation_mismatch" });
-      const proof = await consumePendingActionProof(tx, {
-        token: input.stepUpToken,
-        personId: input.requesterPersonId,
-        sessionId: input.sessionId,
-        userId: input.userId,
-        pendingActionId: row.id,
-      });
-      if (!proof) {
+      let proofId: string | null = null;
+      if (await isPendingActionStepUpRequired(row, tx)) {
+        const proof = await consumePendingActionProof(tx, {
+          token: input.stepUpToken,
+          personId: input.requesterPersonId,
+          sessionId: input.sessionId,
+          userId: input.userId,
+          pendingActionId: row.id,
+        });
+        if (!proof) {
+          await appendPendingActionStepUpAudit(tx, {
+            action: "auth.step_up_denied",
+            actorId: input.userId,
+            personId: input.requesterPersonId,
+            pendingActionId: row.id,
+            traceId: input.traceId,
+          });
+          return {
+            row,
+            state: "denied" as const,
+            auditFailures: 0,
+            missingProof: !input.stepUpToken,
+          };
+        }
         await appendPendingActionStepUpAudit(tx, {
-          action: "auth.step_up_denied",
+          action: "auth.step_up_consumed",
           actorId: input.userId,
           personId: input.requesterPersonId,
           pendingActionId: row.id,
           traceId: input.traceId,
         });
-        return {
-          row,
-          state: "denied" as const,
-          auditFailures: 0,
-          missingProof: !input.stepUpToken,
-        };
+        proofId = proof.id;
       }
-      await appendPendingActionStepUpAudit(tx, {
-        action: "auth.step_up_consumed",
-        actorId: input.userId,
-        personId: input.requesterPersonId,
-        pendingActionId: row.id,
-        traceId: input.traceId,
-      });
       // PA-6 step 5: only the execution step itself can produce a `failed` outcome; the
       // grant-closure retry signal and the conflicts `retryIdentityGrantClosure` retries
       // keep their retry meaning.
@@ -1263,8 +1268,10 @@ export async function approveUserDeactivation(input: {
         .update(pendingActionTable)
         .set({
           state: "executed",
-          confirmationSupplied: { typedNameMatched: true, stepUp: true },
-          stepUpTokenId: proof.id,
+          confirmationSupplied: proofId
+            ? { typedNameMatched: true, stepUp: true }
+            : { typedNameMatched: true, stepUpWaivedByFeatureFlag: true },
+          stepUpTokenId: proofId,
           decidedByPersonId: input.requesterPersonId,
           decisionSessionId: input.sessionId,
           decidedAt: now,
@@ -1640,6 +1647,10 @@ async function toPendingActionRead(
     summary: publicFields.summary,
     confirmation: row.confirmationRequired,
     approvalSupported: publicFields.approvalSupported,
+    stepUpRequired: await isPendingActionStepUpRequired({
+      workspaceId: targetWorkspaceId ?? row.workspaceId,
+      confirmationRequired: row.confirmationRequired,
+    }),
     state: row.state,
     createdAt: row.createdAt.toISOString(),
     expiresAt: row.expiresAt.toISOString(),
@@ -2763,6 +2774,7 @@ export async function toPublicPendingAction(
     summary: fields.summary,
     confirmation: row.confirmationRequired,
     approvalSupported: fields.approvalSupported,
+    stepUpRequired: await isPendingActionStepUpRequired(row),
     state: row.state,
     createdAt: row.createdAt.toISOString(),
     expiresAt: row.expiresAt.toISOString(),

@@ -3980,36 +3980,6 @@
 				"chain": [
 					"packages/ui/src/components/select.tsx:SelectItem",
 					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/observability.tsx:ObservabilitySettings",
-					"jsx:section[0]/section[2]/Select[0]/SelectContent[0]/SelectItem[0]",
-					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
-					"opaque-backdrop:bg-popover"
-				],
-				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/select.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
-					"packages/ui/src/components/select.tsx:SelectItem",
-					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/observability.tsx:ObservabilitySettings",
-					"jsx:section[0]/section[2]/Select[0]/SelectContent[0]/SelectItem[1]",
-					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
-					"opaque-backdrop:bg-popover"
-				],
-				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/select.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
-					"packages/ui/src/components/select.tsx:SelectItem",
-					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
 					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/users.tsx:UserActionDialog",
 					"jsx:Dialog[0]/DialogContent[0]/div[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[0]",
 					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
@@ -7051,36 +7021,6 @@
 					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
 					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/observability.tsx:ObservabilitySettings",
 					"jsx:section[0]/section[1]/div[0]/Select[0]/SelectContent[0]/SelectItem[0]",
-					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
-					"opaque-backdrop:bg-popover"
-				],
-				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/select.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
-					"packages/ui/src/components/select.tsx:SelectItem",
-					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/observability.tsx:ObservabilitySettings",
-					"jsx:section[0]/section[2]/Select[0]/SelectContent[0]/SelectItem[0]",
-					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
-					"opaque-backdrop:bg-popover"
-				],
-				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/select.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
-					"packages/ui/src/components/select.tsx:SelectItem",
-					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/observability.tsx:ObservabilitySettings",
-					"jsx:section[0]/section[2]/Select[0]/SelectContent[0]/SelectItem[1]",
 					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
 					"opaque-backdrop:bg-popover"
 				],
@@ -13659,6 +13599,8 @@
 			"apps/web/src/components/account/portal-canonical-preferences.tsx::PreferenceCard::Card[0]/CardContent[0]/p[0]::text-destructive#0",
 			"apps/web/src/components/account/quiet-hours-preference.tsx::QuietHoursForm::form[0]/p[0]::text-destructive#0",
 			"apps/web/src/components/account/quiet-hours-preference.tsx::QuietHoursForm::form[0]/p[0]::text-destructive#1",
+			"apps/web/src/components/account/set-password-card.tsx::SetPasswordCard::Card[0]/CardContent[0]/form[0]/div[0]/p[0]::text-destructive#0",
+			"apps/web/src/components/account/set-password-card.tsx::SetPasswordCard::Card[0]/CardContent[0]/form[0]/div[1]/p[0]::text-destructive#0",
 			"apps/web/src/components/god-mode/imports/wizard/connect-step.tsx::ConnectStep::div[0]/Card[0]/CardContent[0]/div[0]/p[0]::text-destructive#0",
 			"apps/web/src/components/god-mode/imports/wizard/connect-step.tsx::ConnectStep::div[0]/Card[0]/CardContent[0]/div[0]/p[0]::text-destructive#1",
 			"apps/web/src/components/god-mode/instance-settings-form.tsx::SettingsFields::form[0]/Card[4]/CardContent[0]/div[1]/p[0]::text-destructive#0",
@@ -13762,6 +13704,30 @@
 				"id": "apps/web/src/components/account/quiet-hours-preference.tsx::QuietHoursForm::form[0]/p[0]::text-destructive#1",
 				"surfaceContext": "caller-chain",
 				"usage": "apps/web/src/components/account/quiet-hours-preference.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/account/set-password-card.tsx:SetPasswordCard",
+					"jsx:Card[0]/CardContent[0]/form[0]/div[0]/p[0]",
+					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
+				],
+				"id": "apps/web/src/components/account/set-password-card.tsx::SetPasswordCard::Card[0]/CardContent[0]/form[0]/div[0]/p[0]::text-destructive#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/account/set-password-card.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/account/set-password-card.tsx:SetPasswordCard",
+					"jsx:Card[0]/CardContent[0]/form[0]/div[1]/p[0]",
+					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
+				],
+				"id": "apps/web/src/components/account/set-password-card.tsx::SetPasswordCard::Card[0]/CardContent[0]/form[0]/div[1]/p[0]::text-destructive#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/account/set-password-card.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -14348,6 +14314,8 @@
 			"apps/web/src/components/account/portal-canonical-preferences.tsx::PreferenceCard::Card[0]/CardContent[0]/p[0]::text-destructive#0",
 			"apps/web/src/components/account/quiet-hours-preference.tsx::QuietHoursForm::form[0]/p[0]::text-destructive#0",
 			"apps/web/src/components/account/quiet-hours-preference.tsx::QuietHoursForm::form[0]/p[0]::text-destructive#1",
+			"apps/web/src/components/account/set-password-card.tsx::SetPasswordCard::Card[0]/CardContent[0]/form[0]/div[0]/p[0]::text-destructive#0",
+			"apps/web/src/components/account/set-password-card.tsx::SetPasswordCard::Card[0]/CardContent[0]/form[0]/div[1]/p[0]::text-destructive#0",
 			"apps/web/src/components/god-mode/imports/wizard/connect-step.tsx::ConnectStep::div[0]/Card[0]/CardContent[0]/div[0]/p[0]::text-destructive#0",
 			"apps/web/src/components/god-mode/imports/wizard/connect-step.tsx::ConnectStep::div[0]/Card[0]/CardContent[0]/div[0]/p[0]::text-destructive#1",
 			"apps/web/src/components/god-mode/instance-settings-form.tsx::SettingsFields::form[0]/Card[4]/CardContent[0]/div[1]/p[0]::text-destructive#0",
@@ -14451,6 +14419,30 @@
 				"id": "apps/web/src/components/account/quiet-hours-preference.tsx::QuietHoursForm::form[0]/p[0]::text-destructive#1",
 				"surfaceContext": "caller-chain",
 				"usage": "apps/web/src/components/account/quiet-hours-preference.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/account/set-password-card.tsx:SetPasswordCard",
+					"jsx:Card[0]/CardContent[0]/form[0]/div[0]/p[0]",
+					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
+				],
+				"id": "apps/web/src/components/account/set-password-card.tsx::SetPasswordCard::Card[0]/CardContent[0]/form[0]/div[0]/p[0]::text-destructive#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/account/set-password-card.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/account/set-password-card.tsx:SetPasswordCard",
+					"jsx:Card[0]/CardContent[0]/form[0]/div[1]/p[0]",
+					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
+				],
+				"id": "apps/web/src/components/account/set-password-card.tsx::SetPasswordCard::Card[0]/CardContent[0]/form[0]/div[1]/p[0]::text-destructive#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/account/set-password-card.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -40310,6 +40302,7 @@
 			"apps/web/src/components/god-mode/scim-settings-sections.tsx::ScimSettingsSection::section[0]/header[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/scim-settings-sections.tsx::ScimSettingsSection::section[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/scim-token-settings.tsx::ScimTokenSettings::section[0]/header[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#1",
 			"apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#2",
@@ -42836,6 +42829,63 @@
 					"apps/web/src/routes/agent/_layout.tsx:/_layout",
 					"apps/web/src/index.css:body>@apply bg-background"
 				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/authentication/$id.tsx:/_layout/_authenticated/god-mode/authentication/$id",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/authentication.tsx:/_layout/_authenticated/god-mode/authentication",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode.tsx:/_layout/_authenticated/god-mode",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/observability.tsx:ObservabilitySettings",
+					"jsx:section[0]/section[2]/StepUpFields[0]"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/$id/identity.tsx:/_layout/_authenticated/god-mode/organisations/$id/identity",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode.tsx:/_layout/_authenticated/god-mode",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/webhooks/$id.tsx:/_layout/_authenticated/dashboard/settings/workspace/webhooks/$id",
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/webhooks.tsx:/_layout/_authenticated/dashboard/settings/workspace/webhooks",
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace.tsx:/_layout/_authenticated/dashboard/settings/workspace",
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings.tsx:/_layout/_authenticated/dashboard/settings",
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard.tsx:/_layout/_authenticated/dashboard",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
 				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
@@ -42850,6 +42900,17 @@
 					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
 					"apps/web/src/routes/agent/_layout.tsx:/_layout",
 					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/observability.tsx:ObservabilitySettings",
+					"jsx:section[0]/section[2]/StepUpFields[0]"
 				],
 				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
@@ -42896,6 +42957,17 @@
 					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
 					"apps/web/src/routes/agent/_layout.tsx:/_layout",
 					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#1",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/observability.tsx:ObservabilitySettings",
+					"jsx:section[0]/section[2]/StepUpFields[0]"
 				],
 				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#1",
 				"surfaceContext": "caller-chain",
@@ -42942,6 +43014,17 @@
 					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
 					"apps/web/src/routes/agent/_layout.tsx:/_layout",
 					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#2",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/observability.tsx:ObservabilitySettings",
+					"jsx:section[0]/section[2]/StepUpFields[0]"
 				],
 				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#2",
 				"surfaceContext": "caller-chain",
@@ -54446,17 +54529,6 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/observability.tsx:ObservabilitySettings",
-					"jsx:section[0]/section[2]/Select[0]/SelectTrigger[0]/SelectValue[0]"
-				],
-				"id": "packages/ui/src/components/select.tsx::SelectValue::SelectPrimitive.Value[0]::data-placeholder:text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/select.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/observability.tsx:ObservabilitySettings",
 					"Select->packages/ui/src/components/select.tsx:Select"
 				],
 				"id": "packages/ui/src/components/select.tsx::SelectValue::SelectPrimitive.Value[0]::data-placeholder:text-muted-foreground#0",
@@ -55633,6 +55705,7 @@
 			"apps/web/src/components/god-mode/scim-settings-sections.tsx::ScimSettingsSection::section[0]/header[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/scim-settings-sections.tsx::ScimSettingsSection::section[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/scim-token-settings.tsx::ScimTokenSettings::section[0]/header[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#1",
 			"apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#2",
@@ -58160,6 +58233,63 @@
 					"apps/web/src/routes/agent/_layout.tsx:/_layout",
 					"apps/web/src/index.css:body>@apply bg-background"
 				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/authentication/$id.tsx:/_layout/_authenticated/god-mode/authentication/$id",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/authentication.tsx:/_layout/_authenticated/god-mode/authentication",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode.tsx:/_layout/_authenticated/god-mode",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/observability.tsx:ObservabilitySettings",
+					"jsx:section[0]/section[2]/StepUpFields[0]"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/$id/identity.tsx:/_layout/_authenticated/god-mode/organisations/$id/identity",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode.tsx:/_layout/_authenticated/god-mode",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/webhooks/$id.tsx:/_layout/_authenticated/dashboard/settings/workspace/webhooks/$id",
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/webhooks.tsx:/_layout/_authenticated/dashboard/settings/workspace/webhooks",
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace.tsx:/_layout/_authenticated/dashboard/settings/workspace",
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings.tsx:/_layout/_authenticated/dashboard/settings",
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard.tsx:/_layout/_authenticated/dashboard",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
 				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
@@ -58174,6 +58304,17 @@
 					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
 					"apps/web/src/routes/agent/_layout.tsx:/_layout",
 					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/observability.tsx:ObservabilitySettings",
+					"jsx:section[0]/section[2]/StepUpFields[0]"
 				],
 				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
@@ -58220,6 +58361,17 @@
 					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
 					"apps/web/src/routes/agent/_layout.tsx:/_layout",
 					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#1",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/observability.tsx:ObservabilitySettings",
+					"jsx:section[0]/section[2]/StepUpFields[0]"
 				],
 				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#1",
 				"surfaceContext": "caller-chain",
@@ -58266,6 +58418,17 @@
 					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
 					"apps/web/src/routes/agent/_layout.tsx:/_layout",
 					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#2",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/observability.tsx:ObservabilitySettings",
+					"jsx:section[0]/section[2]/StepUpFields[0]"
 				],
 				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#2",
 				"surfaceContext": "caller-chain",
@@ -69876,17 +70039,6 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/observability.tsx:ObservabilitySettings",
-					"jsx:section[0]/section[2]/Select[0]/SelectTrigger[0]/SelectValue[0]"
-				],
-				"id": "packages/ui/src/components/select.tsx::SelectValue::SelectPrimitive.Value[0]::data-placeholder:text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/select.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/observability.tsx:ObservabilitySettings",
 					"Select->packages/ui/src/components/select.tsx:Select"
 				],
 				"id": "packages/ui/src/components/select.tsx::SelectValue::SelectPrimitive.Value[0]::data-placeholder:text-muted-foreground#0",
@@ -71769,6 +71921,7 @@
 			"apps/web/src/components/account/portal-canonical-preferences.tsx::PreferenceCard::Card[0]/CardContent[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/account/portal-canonical-preferences.tsx::PreferenceCard::Card[0]/CardContent[0]/p[0]::text-muted-foreground#1",
 			"apps/web/src/components/account/quiet-hours-preference.tsx::QuietHoursForm::form[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/account/set-password-card.tsx::SetPasswordCard::Card[0]/CardContent[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/agile/cycle-backlog-panel.tsx::BacklogRow::li[0]/Button[0]::text-muted-foreground#0",
 			"apps/web/src/components/agile/cycle-backlog-panel.tsx::BacklogRow::li[0]/span[0]::text-muted-foreground#0",
 			"apps/web/src/components/agile/cycle-summary-line.tsx::CycleSummaryLine::div[0]/p[0]::text-muted-foreground#0",
@@ -71876,6 +72029,7 @@
 			"apps/web/src/components/god-mode/plugins/schema-settings-form.tsx::SchemaSettingsForm::div[0]/fieldset[0]/div[0]/p[0]::text-muted-foreground#1",
 			"apps/web/src/components/god-mode/s3-draft-panel.tsx::S3DraftForm::Card[0]/CardContent[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/s3-draft-panel.tsx::S3DraftForm::Card[0]/CardContent[0]/p[0]::text-muted-foreground#1",
+			"apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#1",
 			"apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#2",
@@ -72209,6 +72363,18 @@
 				"id": "apps/web/src/components/account/quiet-hours-preference.tsx::QuietHoursForm::form[0]/p[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "apps/web/src/components/account/quiet-hours-preference.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/account/set-password-card.tsx:SetPasswordCard",
+					"jsx:Card[0]/CardContent[0]/div[0]/p[0]",
+					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
+				],
+				"id": "apps/web/src/components/account/set-password-card.tsx::SetPasswordCard::Card[0]/CardContent[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/account/set-password-card.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -73531,6 +73697,61 @@
 				"id": "apps/web/src/components/god-mode/s3-draft-panel.tsx::S3DraftForm::Card[0]/CardContent[0]/p[0]::text-muted-foreground#1",
 				"surfaceContext": "imported-opaque-wrapper",
 				"usage": "apps/web/src/components/god-mode/s3-draft-panel.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/notification-provider-editor.tsx:ProviderForm",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/s3-draft-panel.tsx:S3DraftForm",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/mcp-oauth/consent-screen.tsx:McpConsentScreen",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/webhook/webhook-editor.tsx:StatusCard",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/index.tsx:DeletedOrganisationCard",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -78150,6 +78371,7 @@
 			"apps/web/src/components/account/portal-canonical-preferences.tsx::PreferenceCard::Card[0]/CardContent[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/account/portal-canonical-preferences.tsx::PreferenceCard::Card[0]/CardContent[0]/p[0]::text-muted-foreground#1",
 			"apps/web/src/components/account/quiet-hours-preference.tsx::QuietHoursForm::form[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/account/set-password-card.tsx::SetPasswordCard::Card[0]/CardContent[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/agile/cycle-backlog-panel.tsx::BacklogRow::li[0]/Button[0]::text-muted-foreground#0",
 			"apps/web/src/components/agile/cycle-backlog-panel.tsx::BacklogRow::li[0]/span[0]::text-muted-foreground#0",
 			"apps/web/src/components/agile/cycle-summary-line.tsx::CycleSummaryLine::div[0]/p[0]::text-muted-foreground#0",
@@ -78257,6 +78479,7 @@
 			"apps/web/src/components/god-mode/plugins/schema-settings-form.tsx::SchemaSettingsForm::div[0]/fieldset[0]/div[0]/p[0]::text-muted-foreground#1",
 			"apps/web/src/components/god-mode/s3-draft-panel.tsx::S3DraftForm::Card[0]/CardContent[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/s3-draft-panel.tsx::S3DraftForm::Card[0]/CardContent[0]/p[0]::text-muted-foreground#1",
+			"apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#1",
 			"apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#2",
@@ -78590,6 +78813,18 @@
 				"id": "apps/web/src/components/account/quiet-hours-preference.tsx::QuietHoursForm::form[0]/p[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "apps/web/src/components/account/quiet-hours-preference.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/account/set-password-card.tsx:SetPasswordCard",
+					"jsx:Card[0]/CardContent[0]/div[0]/p[0]",
+					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
+				],
+				"id": "apps/web/src/components/account/set-password-card.tsx::SetPasswordCard::Card[0]/CardContent[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/account/set-password-card.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -79912,6 +80147,61 @@
 				"id": "apps/web/src/components/god-mode/s3-draft-panel.tsx::S3DraftForm::Card[0]/CardContent[0]/p[0]::text-muted-foreground#1",
 				"surfaceContext": "imported-opaque-wrapper",
 				"usage": "apps/web/src/components/god-mode/s3-draft-panel.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/notification-provider-editor.tsx:ProviderForm",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/s3-draft-panel.tsx:S3DraftForm",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/mcp-oauth/consent-screen.tsx:McpConsentScreen",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/webhook/webhook-editor.tsx:StatusCard",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/index.tsx:DeletedOrganisationCard",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -86169,6 +86459,20 @@
 					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
 					"apps/web/src/routes/agent/_layout.tsx:/_layout",
 					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/alert.tsx"
+			},
+			{
+				"backdropLayers": ["bg-background"],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/step-up-fields.tsx:StepUpFields",
+					"Alert->packages/ui/src/components/alert.tsx:Alert",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/observability.tsx:ObservabilitySettings",
+					"jsx:section[0]/section[2]/StepUpFields[0]",
+					"opaque-backdrop:bg-background"
 				],
 				"id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
@@ -92442,6 +92746,20 @@
 					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
 					"apps/web/src/routes/agent/_layout.tsx:/_layout",
 					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/alert.tsx"
+			},
+			{
+				"backdropLayers": ["bg-background"],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/step-up-fields.tsx:StepUpFields",
+					"Alert->packages/ui/src/components/alert.tsx:Alert",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/observability.tsx:ObservabilitySettings",
+					"jsx:section[0]/section[2]/StepUpFields[0]",
+					"opaque-backdrop:bg-background"
 				],
 				"id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
@@ -106381,6 +106699,7 @@
 			"apps/web/src/components/god-mode/imports/import-run-create-dialog.tsx::ImportRunCreateDialog::Dialog[0]/DialogContent[0]/div[0]/div[2]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/imports/import-run-create-dialog.tsx::ImportRunCreateDialog::Dialog[0]/DialogContent[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/legal-holds-panel.tsx::LiftLegalHoldDialog::Dialog[0]/DialogContent[0]/div[0]/div[0]/p[1]::text-muted-foreground#0",
+			"apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#1",
 			"apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#2",
@@ -106631,6 +106950,7 @@
 			"apps/web/src/lib/priority.tsx::getPriorityIcon::Minus[0]::text-muted-foreground#0",
 			"apps/web/src/lib/priority.tsx::getPriorityIcon::Minus[0]::text-muted-foreground#1",
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/work-item-templates.tsx::TemplateEditor::Dialog[0]/DialogContent[0]/form[0]/div[0]/div[4]/p[0]::text-muted-foreground#0",
+			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/users.tsx::UserActionDialog::Dialog[0]/DialogContent[0]/div[0]/div[0]/div[0]/span[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/users.tsx::UserActionDialog::Dialog[0]/DialogContent[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/users.tsx::UserActionDialog::Dialog[0]/DialogContent[0]/div[0]/div[0]/p[1]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/users.tsx::UserActionDialog::Dialog[0]/DialogContent[0]/div[0]/div[1]/p[0]::text-muted-foreground#0",
@@ -107286,6 +107606,127 @@
 				"id": "apps/web/src/components/god-mode/legal-holds-panel.tsx::LiftLegalHoldDialog::Dialog[0]/DialogContent[0]/div[0]/div[0]/p[1]::text-muted-foreground#0",
 				"surfaceContext": "imported-opaque-wrapper",
 				"usage": "apps/web/src/components/god-mode/legal-holds-panel.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/local-sign-in-methods-card.tsx:SaveDialog",
+					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/rotate-secrets-dialog.tsx:RotateSecretsDialog",
+					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/webhook-security-posture-panel.tsx:WebhookRotationDialog",
+					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/service-management/override-freeze-dialog.tsx:OverrideFreezeDialog",
+					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/settings/create-service-key-dialog.tsx:CreateServiceKeyDialog",
+					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/settings/roles/create-role-dialog.tsx:CreateRoleDialog",
+					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/settings/roles/project-roles-view.tsx:EditDetailsDialog",
+					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/settings/roles/role-capabilities-panel.tsx:RoleCapabilitiesPanel",
+					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/settings/service-keys-card.tsx:ReattestServiceKeyDialog",
+					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/webhook/rotate-secret-dialog.tsx:RotateSecretDialog",
+					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/general.tsx:WorkspaceGeneral",
+					"AlertDialogContent->packages/ui/src/components/alert-dialog.tsx:AlertDialogPopup"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -110998,6 +111439,18 @@
 				"id": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/work-item-templates.tsx::TemplateEditor::Dialog[0]/DialogContent[0]/form[0]/div[0]/div[4]/p[0]::text-muted-foreground#0",
 				"surfaceContext": "imported-opaque-wrapper",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/work-item-templates.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/users.tsx:UserActionDialog",
+					"jsx:Dialog[0]/DialogContent[0]/div[0]/div[0]/div[0]/span[0]",
+					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup>bg-popover"
+				],
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/god-mode/users.tsx::UserActionDialog::Dialog[0]/DialogContent[0]/div[0]/div[0]/div[0]/span[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/routes/agent/_layout/_authenticated/god-mode/users.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -112589,6 +113042,7 @@
 			"apps/web/src/components/god-mode/imports/import-run-create-dialog.tsx::ImportRunCreateDialog::Dialog[0]/DialogContent[0]/div[0]/div[2]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/imports/import-run-create-dialog.tsx::ImportRunCreateDialog::Dialog[0]/DialogContent[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/legal-holds-panel.tsx::LiftLegalHoldDialog::Dialog[0]/DialogContent[0]/div[0]/div[0]/p[1]::text-muted-foreground#0",
+			"apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#1",
 			"apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/p[0]::text-muted-foreground#2",
@@ -112839,6 +113293,7 @@
 			"apps/web/src/lib/priority.tsx::getPriorityIcon::Minus[0]::text-muted-foreground#0",
 			"apps/web/src/lib/priority.tsx::getPriorityIcon::Minus[0]::text-muted-foreground#1",
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/work-item-templates.tsx::TemplateEditor::Dialog[0]/DialogContent[0]/form[0]/div[0]/div[4]/p[0]::text-muted-foreground#0",
+			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/users.tsx::UserActionDialog::Dialog[0]/DialogContent[0]/div[0]/div[0]/div[0]/span[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/users.tsx::UserActionDialog::Dialog[0]/DialogContent[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/users.tsx::UserActionDialog::Dialog[0]/DialogContent[0]/div[0]/div[0]/p[1]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/users.tsx::UserActionDialog::Dialog[0]/DialogContent[0]/div[0]/div[1]/p[0]::text-muted-foreground#0",
@@ -113494,6 +113949,127 @@
 				"id": "apps/web/src/components/god-mode/legal-holds-panel.tsx::LiftLegalHoldDialog::Dialog[0]/DialogContent[0]/div[0]/div[0]/p[1]::text-muted-foreground#0",
 				"surfaceContext": "imported-opaque-wrapper",
 				"usage": "apps/web/src/components/god-mode/legal-holds-panel.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/local-sign-in-methods-card.tsx:SaveDialog",
+					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/rotate-secrets-dialog.tsx:RotateSecretsDialog",
+					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/webhook-security-posture-panel.tsx:WebhookRotationDialog",
+					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/service-management/override-freeze-dialog.tsx:OverrideFreezeDialog",
+					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/settings/create-service-key-dialog.tsx:CreateServiceKeyDialog",
+					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/settings/roles/create-role-dialog.tsx:CreateRoleDialog",
+					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/settings/roles/project-roles-view.tsx:EditDetailsDialog",
+					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/settings/roles/role-capabilities-panel.tsx:RoleCapabilitiesPanel",
+					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/settings/service-keys-card.tsx:ReattestServiceKeyDialog",
+					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/webhook/rotate-secret-dialog.tsx:RotateSecretDialog",
+					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/general.tsx:WorkspaceGeneral",
+					"AlertDialogContent->packages/ui/src/components/alert-dialog.tsx:AlertDialogPopup"
+				],
+				"id": "apps/web/src/components/god-mode/step-up-fields.tsx::StepUpFields::fieldset[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/step-up-fields.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -117206,6 +117782,18 @@
 				"id": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/work-item-templates.tsx::TemplateEditor::Dialog[0]/DialogContent[0]/form[0]/div[0]/div[4]/p[0]::text-muted-foreground#0",
 				"surfaceContext": "imported-opaque-wrapper",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/work-item-templates.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/users.tsx:UserActionDialog",
+					"jsx:Dialog[0]/DialogContent[0]/div[0]/div[0]/div[0]/span[0]",
+					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup>bg-popover"
+				],
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/god-mode/users.tsx::UserActionDialog::Dialog[0]/DialogContent[0]/div[0]/div[0]/div[0]/span[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/routes/agent/_layout/_authenticated/god-mode/users.tsx"
 			},
 			{
 				"backdropLayers": [],

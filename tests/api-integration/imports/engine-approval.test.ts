@@ -12,7 +12,10 @@ import { createApp } from "../../../apps/api/src/index";
 import { withConfiguredAgentAuthority } from "../helpers/agent-authority";
 import { mockAuthenticatedSession } from "../helpers/auth";
 import { resetTestDatabase } from "../helpers/database";
-import { seedMockedSessionForStepUp } from "../helpers/step-up";
+import {
+  enableSecurityConfirmation,
+  seedMockedSessionForStepUp,
+} from "../helpers/step-up";
 import {
   call,
   confirmAll,
@@ -29,6 +32,7 @@ import {
 
 beforeEach(async () => {
   await resetTestDatabase();
+  await enableSecurityConfirmation();
   setImportEngineAutoStart(false);
   clearFakeFixtures();
   registerFake(100);

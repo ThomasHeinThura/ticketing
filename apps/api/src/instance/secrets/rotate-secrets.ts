@@ -37,7 +37,9 @@ const rotateRoute = createRoute({
     "Instance administrator, elevated and session-only (PA-15 operation `secrets_rotate`). Re-encrypts every plugin secret, identity-connection client secret, webhook signing secret and notification token under the current key. The job runs in the background, is resumable and leader-leased; progress is read from the instance health response. Returns counts only, never a key id or envelope.",
   middleware: [requireSessionOnly()] as const,
   request: {
-    headers: z.object({ "x-taskdesk-step-up-token": z.string().length(43) }),
+    headers: z.object({
+      "x-taskdesk-step-up-token": z.string().length(43).optional(),
+    }),
     body: {
       required: true,
       content: { "application/json": { schema: z.object({}).strict() } },

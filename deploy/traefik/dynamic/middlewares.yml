@@ -24,7 +24,6 @@ http:
         referrerPolicy: strict-origin-when-cross-origin
         permissionsPolicy: "geolocation=(), camera=(), microphone=(), payment=()"
         customResponseHeaders:
-          Cross-Origin-Opener-Policy: same-origin
           X-Powered-By: ""
           Server: ""
 
@@ -40,7 +39,6 @@ http:
         referrerPolicy: strict-origin-when-cross-origin
         permissionsPolicy: "geolocation=(), camera=(), microphone=(), payment=()"
         customResponseHeaders:
-          Cross-Origin-Opener-Policy: same-origin
           X-Powered-By: ""
           Server: ""
 
@@ -55,7 +53,6 @@ http:
         referrerPolicy: strict-origin-when-cross-origin
         permissionsPolicy: "geolocation=(), camera=(), microphone=(), payment=()"
         customResponseHeaders:
-          Cross-Origin-Opener-Policy: same-origin
           X-Powered-By: ""
           Server: ""
 
@@ -71,7 +68,6 @@ http:
         referrerPolicy: strict-origin-when-cross-origin
         permissionsPolicy: "geolocation=(), camera=(), microphone=(), payment=()"
         customResponseHeaders:
-          Cross-Origin-Opener-Policy: same-origin
           X-Powered-By: ""
           Server: ""
 

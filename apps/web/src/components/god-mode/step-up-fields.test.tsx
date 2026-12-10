@@ -36,6 +36,8 @@ function makeAction(overrides: Partial<StepUpAction> = {}): StepUpAction {
     failure: null,
     isPending: false,
     availableMethods: ["password"],
+    stepUpRequired: true,
+    emailChallengeSent: false,
     needsFactorEnrollment: false,
     canRun: false,
     clearFailure: vi.fn(),

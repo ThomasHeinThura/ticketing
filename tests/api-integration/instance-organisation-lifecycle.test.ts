@@ -26,6 +26,7 @@ import {
 } from "./helpers/pending-deletion";
 import { makeApiKey } from "./helpers/reach-world";
 import {
+  enableSecurityConfirmation,
   mintStepUpToken,
   STEP_UP_TOKEN_HEADER,
   seedMockedSessionForStepUp,
@@ -154,6 +155,7 @@ async function makeServedRequestType(workspaceId: string) {
 
 beforeEach(async () => {
   await resetTestDatabase();
+  await enableSecurityConfirmation();
 });
 
 describe("God Mode organisation lifecycle", () => {

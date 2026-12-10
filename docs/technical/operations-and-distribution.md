@@ -2530,11 +2530,10 @@ Strict-Transport-Security: max-age=63072000; includeSubDomains; preload
 X-Content-Type-Options: nosniff
 Referrer-Policy: strict-origin-when-cross-origin
 Permissions-Policy: geolocation=(), camera=(), microphone=(), payment=()
-Cross-Origin-Opener-Policy: same-origin
 X-Frame-Options: DENY
 ```
 
-Content-Security-Policy is set by the application rather than by Traefik, because it needs
+`Cross-Origin-Opener-Policy` is set by the application rather than Traefik: `same-origin` everywhere by default, and `unsafe-none` only on `agent` OAuth/sign-in popup paths (`/api/oauth/authorize`, `/agent/oauth/consent/*`, `/auth/sign-in`, `/auth/verify-otp`, `/auth/two-factor`, `/api/auth/identity/*`) so external OAuth clients such as Microsoft 365 Copilot and Entra popups can communicate with their opener. Content-Security-Policy is also set by the application rather than by Traefik, because it needs
 to know the configured storage origin, which is runtime configuration. The policy itself —
 per origin, with the nonce strategy and the report-only rollout — is written out in
 [security-model.md](safety-and-runtime.md#security-model).

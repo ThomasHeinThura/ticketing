@@ -20,6 +20,7 @@ import {
 import { mockAuthenticatedSession } from "./helpers/auth";
 import { csrfRequest } from "./helpers/csrf";
 import { resetTestDatabase } from "./helpers/database";
+import { enableSecurityConfirmation } from "./helpers/step-up";
 import { startTestValkey, type TestValkeyServer } from "./helpers/test-valkey";
 
 vi.mock("../../apps/api/src/identity/oidc-provider", async (importOriginal) => {
@@ -178,6 +179,7 @@ describe("committed authentication configuration reload propagation", () => {
   beforeEach(async () => {
     vi.restoreAllMocks();
     await resetTestDatabase();
+    await enableSecurityConfirmation();
     await db.insert(schema.instanceSettingTable).values({
       id: "singleton",
       setupCompletedAt: new Date(),

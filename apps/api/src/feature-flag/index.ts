@@ -28,6 +28,7 @@ import {
   patchInstanceFeatures,
   patchProjectFeatures,
   patchWorkspaceFeatures,
+  projectLevelFeatures,
   resolveProjectFeatures,
   resolveWorkspaceFeatureValues,
 } from "./repository";
@@ -377,7 +378,7 @@ const routes = apiRouter<BaseVariables & { workspaceId: string }>()
     const workspaceId = c.get("workspaceId");
     return c.json(
       {
-        features: lowerLevelFeatures(
+        features: projectLevelFeatures(
           await listProjectFeatures(projectId, workspaceId),
         ),
       },
@@ -404,7 +405,7 @@ const routes = apiRouter<BaseVariables & { workspaceId: string }>()
     }
     return c.json(
       {
-        features: lowerLevelFeatures(
+        features: projectLevelFeatures(
           await listProjectFeatures(projectId, workspaceId),
         ),
       },

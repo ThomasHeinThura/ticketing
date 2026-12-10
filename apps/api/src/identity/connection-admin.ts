@@ -8,13 +8,16 @@ import { and, eq, lt, or, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import { appendAuditLog } from "../audit/audit-writer";
 import { publishCommittedAuthConfigurationReload } from "../auth/configuration-reload";
+import { loadLocalFactorState } from "../auth/local-factor-service";
 import { appendStepUpAudit } from "../auth/step-up-audit";
 import {
   consumeIdentityConnectionProof,
   IDENTITY_CONNECTION_CONFIGURE_OPERATION,
   IDENTITY_CONNECTION_CREATE_OPERATION,
 } from "../auth/step-up-service";
+import { proofMethodAcceptable } from "../auth/step-up-spend";
 import db, { schema } from "../database";
+import { isSecurityConfirmationRequired } from "../feature-flag/enforce";
 import {
   isCurrentInstanceAdmin,
   notifyCurrentInstanceAdminsOfAuditFailure,
@@ -264,7 +267,7 @@ const organisationIdentityRoute = createRoute({
 });
 
 const operationHeader = z.object({
-  "x-taskdesk-step-up-token": z.string().min(1).max(128),
+  "x-taskdesk-step-up-token": z.string().min(1).max(128).optional(),
 });
 
 const createConnectionRoute = createRoute({
@@ -671,7 +674,7 @@ router.openapi(createConnectionRoute, async (c) => {
       : new URL(process.env.TASKDESK_PORTAL_URL || "http://localhost:5174")
           .origin;
   const redirectUri = `${redirectOrigin}/api/auth/identity/${connectionId}/callback`;
-  const token = c.req.valid("header")["x-taskdesk-step-up-token"];
+  const token = c.req.valid("header")["x-taskdesk-step-up-token"] ?? "";
   const result = await db.transaction(async (tx) => {
     await lockIdentityDomainBindings(tx);
     if (request.organisationId) {
@@ -716,14 +719,27 @@ router.openapi(createConnectionRoute, async (c) => {
       }))
     )
       return { kind: "invalid" as const };
-    const proof = await consumeIdentityConnectionProof(tx, {
-      token,
-      personId: actor.id,
-      sessionId: session.id,
-      operation: IDENTITY_CONNECTION_CREATE_OPERATION,
-      request: request as unknown as Record<string, unknown>,
-    });
-    if (!proof) return { kind: "proof" as const };
+    if (await isSecurityConfirmationRequired({ level: "instance" }, tx)) {
+      const proof = await consumeIdentityConnectionProof(tx, {
+        token,
+        personId: actor.id,
+        sessionId: session.id,
+        operation: IDENTITY_CONNECTION_CREATE_OPERATION,
+        request: request as unknown as Record<string, unknown>,
+      });
+      if (!proof) return { kind: "proof" as const };
+      const currentFactor = await loadLocalFactorState(userId, tx);
+      if (!proofMethodAcceptable(proof.authMethod, currentFactor)) {
+        throw new HTTPException(403, { message: "step_up_unavailable" });
+      }
+      await appendStepUpAudit(tx, {
+        action: "auth.step_up_consumed",
+        actorId: userId,
+        personId: actor.id,
+        operation: IDENTITY_CONNECTION_CREATE_OPERATION,
+        traceId: c.req.header("x-request-id"),
+      });
+    }
     await tx.insert(schema.identityConnectionTable).values({
       id: connectionId,
       providerType: "entra",
@@ -765,13 +781,6 @@ router.openapi(createConnectionRoute, async (c) => {
       detail: { changes: ["created"], configVersion: 1 },
       actorType: "person",
       traceId: c.req.header("x-request-id") ?? null,
-    });
-    await appendStepUpAudit(tx, {
-      action: "auth.step_up_consumed",
-      actorId: userId,
-      personId: actor.id,
-      operation: IDENTITY_CONNECTION_CREATE_OPERATION,
-      traceId: c.req.header("x-request-id"),
     });
     return { kind: "created" as const, auditOk };
   });
@@ -816,7 +825,7 @@ router.openapi(configureConnectionRoute, async (c) => {
   )
     throw new HTTPException(403, { message: "Forbidden" });
   const request = c.req.valid("json") as IdentityConnectionConfigureRequest;
-  const token = c.req.valid("header")["x-taskdesk-step-up-token"];
+  const token = c.req.valid("header")["x-taskdesk-step-up-token"] ?? "";
   const [actor] = await getIdentityPersonForUser(userId);
   if (!actor) throw new HTTPException(403, { message: "Forbidden" });
   const [before] = await getIdentityConnectionConfiguration(id);
@@ -910,15 +919,28 @@ router.openapi(configureConnectionRoute, async (c) => {
         return { kind: "invalid" as const };
       if (request.enabled === true && discovery?.issuer !== current.issuer)
         return { kind: "invalid" as const };
-      const proof = await consumeIdentityConnectionProof(tx, {
-        token,
-        personId: actor.id,
-        sessionId: session.id,
-        connectionId: id,
-        operation: IDENTITY_CONNECTION_CONFIGURE_OPERATION,
-        request: request as unknown as Record<string, unknown>,
-      });
-      if (!proof) return { kind: "proof" as const };
+      if (await isSecurityConfirmationRequired({ level: "instance" }, tx)) {
+        const proof = await consumeIdentityConnectionProof(tx, {
+          token,
+          personId: actor.id,
+          sessionId: session.id,
+          connectionId: id,
+          operation: IDENTITY_CONNECTION_CONFIGURE_OPERATION,
+          request: request as unknown as Record<string, unknown>,
+        });
+        if (!proof) return { kind: "proof" as const };
+        const currentFactor = await loadLocalFactorState(userId, tx);
+        if (!proofMethodAcceptable(proof.authMethod, currentFactor)) {
+          throw new HTTPException(403, { message: "step_up_unavailable" });
+        }
+        await appendStepUpAudit(tx, {
+          action: "auth.step_up_consumed",
+          actorId: userId,
+          personId: actor.id,
+          operation: IDENTITY_CONNECTION_CONFIGURE_OPERATION,
+          traceId: c.req.header("x-request-id"),
+        });
+      }
       const nextVersion = current.configVersion + 1;
       const now = new Date();
       const update: Partial<
@@ -1041,13 +1063,6 @@ router.openapi(configureConnectionRoute, async (c) => {
         detail: { changes: changedKeys, configVersion: updated.version },
         actorType: "person",
         traceId: c.req.header("x-request-id") ?? null,
-      });
-      await appendStepUpAudit(tx, {
-        action: "auth.step_up_consumed",
-        actorId: userId,
-        personId: actor.id,
-        operation: IDENTITY_CONNECTION_CONFIGURE_OPERATION,
-        traceId: c.req.header("x-request-id"),
       });
       return {
         kind: "updated" as const,

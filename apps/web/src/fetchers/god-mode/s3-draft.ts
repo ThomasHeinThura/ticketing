@@ -46,7 +46,7 @@ async function request<T>(
       ? {
           headers: {
             "Content-Type": "application/json",
-            "x-taskdesk-step-up-token": token ?? "",
+            ...(token ? { "x-taskdesk-step-up-token": token } : {}),
           },
           body: JSON.stringify(body),
         }

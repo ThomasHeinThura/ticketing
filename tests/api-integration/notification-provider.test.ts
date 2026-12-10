@@ -23,6 +23,7 @@ import { mockAuthenticatedSession } from "./helpers/auth";
 import { csrfRequest } from "./helpers/csrf";
 import { resetTestDatabase } from "./helpers/database";
 import { createWorkspaceMember, requireRow } from "./helpers/fixtures";
+import { enableSecurityConfirmation } from "./helpers/step-up";
 
 const config = {
   host: "smtp.example.test",
@@ -268,6 +269,7 @@ async function verifyWithInjectedConnector(
 
 beforeEach(async () => {
   await resetTestDatabase();
+  await enableSecurityConfirmation();
 });
 afterEach(() => {
   vi.restoreAllMocks();

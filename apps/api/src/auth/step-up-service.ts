@@ -407,7 +407,12 @@ export async function consumeRotationProof(
     version: number;
   },
 ): Promise<{
-  authMethod: "password" | "totp" | "backup_code" | "sso_prompt_login";
+  authMethod:
+    | "password"
+    | "totp"
+    | "backup_code"
+    | "sso_prompt_login"
+    | "email_otp";
 } | null> {
   return consumeOperationProof(tx, {
     ...input,
@@ -427,7 +432,12 @@ export async function consumeMfaResetProof(
     verificationNote: string;
   },
 ): Promise<{
-  authMethod: "password" | "totp" | "backup_code" | "sso_prompt_login";
+  authMethod:
+    | "password"
+    | "totp"
+    | "backup_code"
+    | "sso_prompt_login"
+    | "email_otp";
 } | null> {
   return consumeOperationProof(tx, {
     ...input,
@@ -442,7 +452,12 @@ export async function consumeInstanceAdminGrantProof(
   tx: StepUpTransaction,
   input: { token: string; personId: string; sessionId: string; userId: string },
 ): Promise<{
-  authMethod: "password" | "totp" | "backup_code" | "sso_prompt_login";
+  authMethod:
+    | "password"
+    | "totp"
+    | "backup_code"
+    | "sso_prompt_login"
+    | "email_otp";
 } | null> {
   return consumeOperationProof(tx, {
     ...input,
@@ -463,7 +478,12 @@ export async function consumeInstanceAdminSuspendProof(
     request: { reason?: string; expiresAt?: string | null };
   },
 ): Promise<{
-  authMethod: "password" | "totp" | "backup_code" | "sso_prompt_login";
+  authMethod:
+    | "password"
+    | "totp"
+    | "backup_code"
+    | "sso_prompt_login"
+    | "email_otp";
 } | null> {
   return consumeOperationProof(tx, {
     ...input,
@@ -497,7 +517,9 @@ export async function consumePendingActionProof(
     sessionId: input.sessionId,
     pendingActionId: input.pendingActionId,
     isAuthMethodAllowed: (authMethod) =>
-      authMethod === "password" || authMethod === "sso_prompt_login"
+      authMethod === "password" ||
+      authMethod === "sso_prompt_login" ||
+      authMethod === "email_otp"
         ? !factor.required && !factor.enabled
         : (authMethod === "totp" || authMethod === "backup_code") &&
           factor.enabled,
@@ -614,7 +636,12 @@ export async function consumeOperationProof(
     body: Buffer;
   },
 ): Promise<{
-  authMethod: "password" | "totp" | "backup_code" | "sso_prompt_login";
+  authMethod:
+    | "password"
+    | "totp"
+    | "backup_code"
+    | "sso_prompt_login"
+    | "email_otp";
 } | null> {
   if (!/^[A-Za-z0-9_-]{43}$/u.test(input.token)) return null;
   const raw = Buffer.from(input.token, "base64url");

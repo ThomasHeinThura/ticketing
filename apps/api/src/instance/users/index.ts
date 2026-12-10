@@ -11,6 +11,7 @@ import {
 } from "../../auth/step-up-service";
 import { proofMethodAcceptable } from "../../auth/step-up-spend";
 import db, { schema } from "../../database";
+import { isSecurityConfirmationRequired } from "../../feature-flag/enforce";
 import { revokeAllGrantsForUserIn } from "../../mcp-oauth/revoke-all";
 import { apiRouter, createRoute, jsonResponse, z } from "../../openapi";
 import {
@@ -266,7 +267,9 @@ const grantAdminRoute = createRoute({
   middleware: [requireSessionOnly()] as const,
   request: {
     params: idParams,
-    headers: z.object({ "x-taskdesk-step-up-token": z.string().length(43) }),
+    headers: z.object({
+      "x-taskdesk-step-up-token": z.string().length(43).optional(),
+    }),
     body: {
       required: true,
       content: { "application/json": { schema: emptyBody } },
@@ -438,7 +441,10 @@ const routes = apiRouter()
         targetUserId: id,
         targetRole: target.role,
       });
-      if (target.role === "admin") {
+      if (
+        target.role === "admin" &&
+        (await isSecurityConfirmationRequired({ level: "instance" }, tx))
+      ) {
         const factor = await loadLocalFactorState(c.get("userId"), tx);
         const [actor] = await lockAdminUser(tx, c.get("userId"));
         const actorPerson = actor
@@ -704,32 +710,35 @@ const routes = apiRouter()
           : [];
         if (!actor || actorPerson.length !== 1 || activeSession.length !== 1)
           throw new HTTPException(403, { message: "Forbidden" });
-        const proof = await consumeInstanceAdminGrantProof(tx, {
-          token: c.req.valid("header")["x-taskdesk-step-up-token"],
-          personId: factor.personId,
-          sessionId: session.id,
-          userId: id,
-        });
-        if (!proof) {
+        if (await isSecurityConfirmationRequired({ level: "instance" }, tx)) {
+          const token = c.req.valid("header")["x-taskdesk-step-up-token"] ?? "";
+          const proof = await consumeInstanceAdminGrantProof(tx, {
+            token,
+            personId: factor.personId,
+            sessionId: session.id,
+            userId: id,
+          });
+          if (!proof) {
+            await appendStepUpAudit(tx, {
+              action: "auth.step_up_denied",
+              actorId: c.get("userId"),
+              personId: factor.personId,
+              operation: "instance_admin_grant",
+              traceId: c.req.header("x-request-id"),
+            });
+            return "denied" as const;
+          }
+          if (!proofMethodAcceptable(proof.authMethod, currentFactor)) {
+            throw new HTTPException(403, { message: "step_up_unavailable" });
+          }
           await appendStepUpAudit(tx, {
-            action: "auth.step_up_denied",
+            action: "auth.step_up_consumed",
             actorId: c.get("userId"),
             personId: factor.personId,
             operation: "instance_admin_grant",
             traceId: c.req.header("x-request-id"),
           });
-          return "denied" as const;
         }
-        if (!proofMethodAcceptable(proof.authMethod, currentFactor)) {
-          throw new HTTPException(403, { message: "step_up_unavailable" });
-        }
-        await appendStepUpAudit(tx, {
-          action: "auth.step_up_consumed",
-          actorId: c.get("userId"),
-          personId: factor.personId,
-          operation: "instance_admin_grant",
-          traceId: c.req.header("x-request-id"),
-        });
         const result = await applyInstanceAdminGrant(tx, target);
         await appendAuditLog(tx, {
           action: "auth.instance_admin_granted",

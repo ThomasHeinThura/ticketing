@@ -45,6 +45,7 @@ import {
   cancelOwnPendingAction,
   createPendingActionProof,
   getOwnPendingAction,
+  sendPendingActionEmailOtp,
 } from "@/fetchers/pending-actions";
 import { instanceUsersKey } from "@/hooks/queries/god-mode/use-instance-users";
 import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
@@ -249,6 +250,11 @@ export function PendingActionApproval({
   const [typedCount, setTypedCount] = useState("");
   const [secret, setSecret] = useState("");
   const [method, setMethod] = useState<StepUpMethod>("password");
+  const [emailChallenge, setEmailChallenge] = useState<{
+    challengeId: string;
+    nonce: string;
+  } | null>(null);
+  const [sendingEmailCode, setSendingEmailCode] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const intent = id;
@@ -256,6 +262,7 @@ export function PendingActionApproval({
     setTypedName("");
     setTypedCount("");
     setSecret("");
+    setEmailChallenge(null);
     setError(null);
     setNotice(null);
   });
@@ -281,11 +288,12 @@ export function PendingActionApproval({
       ? registeredDeletionTarget(action.data.targetType)
       : null;
   const needsStepUp =
-    isUserDeactivation ||
-    (registeredTarget !== null &&
-      action.data?.confirmation === "typed_name_step_up") ||
-    isHardPurgeTypedName ||
-    action.data?.confirmation === "typed_count_step_up";
+    action.data?.stepUpRequired !== false &&
+    (isUserDeactivation ||
+      (registeredTarget !== null &&
+        action.data?.confirmation === "typed_name_step_up") ||
+      isHardPurgeTypedName ||
+      action.data?.confirmation === "typed_count_step_up");
   const targetUserId = isUserDeactivation
     ? action.data?.targetIds[0]
     : undefined;
@@ -738,6 +746,7 @@ export function PendingActionApproval({
           pendingActionId: id,
           method: effectiveMethod,
           secret,
+          ...(emailChallenge ? { emailChallenge } : {}),
         });
         if (!isCurrentIntent() || pendingApproval.current) return;
         pendingApproval.current = {
@@ -752,9 +761,11 @@ export function PendingActionApproval({
       } else {
         pendingApproval.current = {
           id,
-          ...(isRegisteredTypedName
+          ...(isDeactivationContract ||
+          isRegisteredTypedName ||
+          isHardPurgeTypedName
             ? { typedName }
-            : isBulkDeletion
+            : isBulkDeletion || isImportChunk || isImportRun
               ? { typedCount }
               : {}),
         };
@@ -892,6 +903,7 @@ export function PendingActionApproval({
             ),
       );
       setSecret("");
+      setEmailChallenge(null);
     }
   }
 
@@ -980,6 +992,7 @@ export function PendingActionApproval({
           (isImportRun && typedCount !== String(importRunSummary.totalCount)) ||
           (needsStepUp &&
             (factorUnavailable ||
+              (effectiveMethod === "email_otp" && !emailChallenge) ||
               (effectiveMethod !== "sso_prompt_login" && secret.length === 0)))
         }
         onClick={() => void approveAction()}
@@ -1711,6 +1724,7 @@ export function PendingActionApproval({
                       if (availableMethods.includes(value as StepUpMethod)) {
                         setMethod(value as StepUpMethod);
                         setSecret("");
+                        setEmailChallenge(null);
                       }
                     }}
                   >
@@ -1722,7 +1736,11 @@ export function PendingActionApproval({
                             ? t("pendingActions:copy.2908b4e9c428")
                             : method === "backup_code"
                               ? t("pendingActions:copy.2a8367498e23")
-                              : t("identityConnections:stepUp.ssoPromptLogin")}
+                              : method === "email_otp"
+                                ? t("identityConnections:stepUp.emailOtp")
+                                : t(
+                                    "identityConnections:stepUp.ssoPromptLogin",
+                                  )}
                       </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
@@ -1737,9 +1755,13 @@ export function PendingActionApproval({
                               ? t("pendingActions:copy.2908b4e9c428")
                               : availableMethod === "backup_code"
                                 ? t("pendingActions:copy.2a8367498e23")
-                                : t(
-                                    "identityConnections:stepUp.ssoPromptLogin",
-                                  )}
+                                : availableMethod === "email_otp"
+                                  ? t("identityConnections:stepUp.emailOtp", {
+                                      defaultValue: "Email code",
+                                    })
+                                  : t(
+                                      "identityConnections:stepUp.ssoPromptLogin",
+                                    )}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -1755,27 +1777,71 @@ export function PendingActionApproval({
                 ) : (
                   <div className="space-y-2">
                     <Label htmlFor="pending-action-step-up-secret">
-                      {t(
-                        effectiveMethod === "password"
-                          ? "pendingActions:dynamic.accountPassword"
-                          : effectiveMethod === "totp"
-                            ? "pendingActions:dynamic.authenticatorCode"
-                            : "pendingActions:dynamic.backupCode",
-                      )}
+                      {effectiveMethod === "email_otp"
+                        ? t("identityConnections:stepUp.emailOtp", {
+                            defaultValue: "Email code",
+                          })
+                        : t(
+                            effectiveMethod === "password"
+                              ? "pendingActions:dynamic.accountPassword"
+                              : effectiveMethod === "totp"
+                                ? "pendingActions:dynamic.authenticatorCode"
+                                : "pendingActions:dynamic.backupCode",
+                          )}
                     </Label>
-                    <Input
-                      id="pending-action-step-up-secret"
-                      type={
-                        effectiveMethod === "password" ? "password" : "text"
-                      }
-                      autoComplete={
-                        effectiveMethod === "password"
-                          ? "current-password"
-                          : "one-time-code"
-                      }
-                      value={secret}
-                      onChange={(event) => setSecret(event.target.value)}
-                    />
+                    <div className="flex items-center gap-2">
+                      <Input
+                        id="pending-action-step-up-secret"
+                        type={
+                          effectiveMethod === "password" ? "password" : "text"
+                        }
+                        autoComplete={
+                          effectiveMethod === "password"
+                            ? "current-password"
+                            : "one-time-code"
+                        }
+                        inputMode={
+                          effectiveMethod === "totp" ||
+                          effectiveMethod === "email_otp"
+                            ? "numeric"
+                            : undefined
+                        }
+                        value={secret}
+                        onChange={(event) => setSecret(event.target.value)}
+                      />
+                      {effectiveMethod === "email_otp" ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={sendingEmailCode}
+                          onClick={async () => {
+                            setError(null);
+                            setSendingEmailCode(true);
+                            try {
+                              const sent = await sendPendingActionEmailOtp(id);
+                              setEmailChallenge({
+                                challengeId: sent.challengeId,
+                                nonce: sent.nonce,
+                              });
+                            } catch (err) {
+                              setError(
+                                err instanceof Error
+                                  ? err.message
+                                  : "Unable to send verification code",
+                              );
+                            } finally {
+                              setSendingEmailCode(false);
+                            }
+                          }}
+                        >
+                          {t("identityConnections:stepUp.sendCode", {
+                            defaultValue: emailChallenge
+                              ? "Resend code"
+                              : "Send code",
+                          })}
+                        </Button>
+                      ) : null}
+                    </div>
                   </div>
                 ))}
               {!factor.isLoading && factorUnavailable && (

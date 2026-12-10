@@ -1,5 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { INSTANCE_ONLY_FEATURES } from "@taskdesk/permissions";
+import {
+  INSTANCE_ONLY_FEATURES,
+  NO_PROJECT_OVERRIDE_FEATURES,
+} from "@taskdesk/permissions";
 import {
   Alert,
   AlertDescription,
@@ -115,7 +118,11 @@ export function FeatureFlagsPanel({
       ? query.data
       : query.data.filter(
           (row) =>
-            !(INSTANCE_ONLY_FEATURES as ReadonlySet<string>).has(row.key),
+            !(INSTANCE_ONLY_FEATURES as ReadonlySet<string>).has(row.key) &&
+            (target.level !== "project" ||
+              !(NO_PROJECT_OVERRIDE_FEATURES as ReadonlySet<string>).has(
+                row.key,
+              )),
         );
 
   return (

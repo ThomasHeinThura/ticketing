@@ -5,8 +5,9 @@ import {
   capabilityTier,
   isCapability,
 } from "@taskdesk/permissions";
+import { inArray } from "drizzle-orm";
 import { isReadCapability } from "../api-key/capability-set";
-import db from "../database";
+import db, { schema } from "../database";
 import type { Executor } from "../database/executor";
 import { resolveIdentity } from "../permissions/resolve-identity";
 
@@ -30,6 +31,7 @@ export function capabilitiesHash(capabilities: readonly string[]): string {
 export type ConsentIdentity = {
   personId: string;
   held: ReadonlySet<Capability>;
+  workspaceIds: string[];
 };
 
 /**
@@ -49,18 +51,30 @@ export async function loadConsentIdentity(
   );
   if (identity?.side !== "staff") return null;
   const held = new Set<Capability>();
+  const workspaceIds = new Set<string>();
   const add = (set: Set<Capability>) => {
     for (const capability of set)
       if (capabilityTier(capability) === "workspace") held.add(capability);
   };
+  const projectIds: string[] = [];
   for (const grant of identity.authority) {
-    if (grant.scope === "workspace" && grant.scopeId)
+    if (grant.scope === "workspace" && grant.scopeId) {
+      workspaceIds.add(grant.scopeId);
       add(authorityFor(identity, "workspace", { workspaceId: grant.scopeId }));
-    else if (grant.scope === "project" && grant.scopeId)
+    } else if (grant.scope === "project" && grant.scopeId) {
+      projectIds.push(grant.scopeId);
       add(authorityFor(identity, "project", { projectId: grant.scopeId }));
+    }
+  }
+  if (projectIds.length > 0) {
+    const projectRows = await executor
+      .select({ workspaceId: schema.projectTable.workspaceId })
+      .from(schema.projectTable)
+      .where(inArray(schema.projectTable.id, projectIds));
+    for (const row of projectRows) workspaceIds.add(row.workspaceId);
   }
   add(authorityFor(identity, "instance", { instance: true }));
-  return { personId: identity.personId, held };
+  return { personId: identity.personId, held, workspaceIds: [...workspaceIds] };
 }
 
 export function allHeld(

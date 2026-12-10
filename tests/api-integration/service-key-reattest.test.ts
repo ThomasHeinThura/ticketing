@@ -9,6 +9,7 @@ import { createApp } from "../../apps/api/src/index";
 import { csrfRequest } from "./helpers/csrf";
 import { resetTestDatabase } from "./helpers/database";
 import { createWorkspaceMember } from "./helpers/fixtures";
+import { enableSecurityConfirmation } from "./helpers/step-up";
 
 const apiRequire = createRequire(
   new URL("../../apps/api/package.json", import.meta.url),
@@ -98,7 +99,11 @@ async function operationProof(
 }
 
 describe("workspace service-key re-attestation (AK-7)", () => {
-  beforeEach(async () => resetTestDatabase());
+  beforeEach(async () => {
+    await resetTestDatabase();
+    await enableSecurityConfirmation();
+    await enableSecurityConfirmation();
+  });
 
   it("requires a reachable api_key:manage session and step-up, uses CAS, and changes no credential authority", async () => {
     const admin = await createWorkspaceMember({ role: "owner" });

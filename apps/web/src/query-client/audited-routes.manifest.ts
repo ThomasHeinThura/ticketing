@@ -1122,6 +1122,7 @@ export const AUDIT_WRITERS: AuditWriter[] = [
     why: "Better-auth hooks and credential invalidation, not Hono routes; the account mutations declare their own targets.",
     producers: [
       "auth.ts",
+      "auth/factor-status-api.ts",
       "index.ts",
       "pending-action/credential-invalidation.ts",
     ],

@@ -20,7 +20,7 @@ import { createProjectFixture } from "./helpers/fixtures";
 import { signUpUser } from "./helpers/organization-http";
 import { projectKey } from "./helpers/project-key";
 import { addMember } from "./helpers/reach-world";
-import { mintStepUpToken } from "./helpers/step-up";
+import { enableSecurityConfirmation, mintStepUpToken } from "./helpers/step-up";
 import { inviteAndAcceptAsNewMemberNative } from "./helpers/workspace-invitation-write-http";
 import {
   approveWorkspaceRoleDeletion,
@@ -133,7 +133,11 @@ async function waitForBlockedQuery() {
   throw new Error("nothing queued behind the role row lock");
 }
 
-beforeEach(async () => resetTestDatabase());
+beforeEach(async () => {
+  await resetTestDatabase();
+  await enableSecurityConfirmation();
+  await enableSecurityConfirmation();
+});
 
 describe("list project roles (GET /roles?scope=project)", () => {
   it("returns only this workspace's project roles with membership-based counts; default list is unchanged", async () => {

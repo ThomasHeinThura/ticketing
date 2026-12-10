@@ -22,7 +22,12 @@ export type VerifiedStepUpAuthentication =
   | "totp"
   | "backup_code"
   | {
-      authMethod: "password" | "totp" | "backup_code" | "sso_prompt_login";
+      authMethod:
+        | "password"
+        | "totp"
+        | "backup_code"
+        | "sso_prompt_login"
+        | "email_otp";
       authenticatedAt?: Date;
       revalidate: (executor: StepUpExecutor) => Promise<boolean>;
     };
@@ -717,7 +722,12 @@ export async function issuePendingActionTokenRecord(
     ) => Promise<T | null>;
   },
 ): Promise<{
-  authMethod: "password" | "totp" | "backup_code" | "sso_prompt_login";
+  authMethod:
+    | "password"
+    | "totp"
+    | "backup_code"
+    | "sso_prompt_login"
+    | "email_otp";
   tokenExpiresAt: Date;
 } | null> {
   await executor.execute(
@@ -1146,7 +1156,12 @@ export async function issueOperationTokenRecord(
     ) => Promise<T | null>;
   },
 ): Promise<{
-  authMethod: "password" | "totp" | "backup_code" | "sso_prompt_login";
+  authMethod:
+    | "password"
+    | "totp"
+    | "backup_code"
+    | "sso_prompt_login"
+    | "email_otp";
   issuedAt: Date;
   tokenExpiresAt: Date;
 } | null> {
@@ -1299,7 +1314,12 @@ export async function consumeOperationProofRecord(
     bodyHash: Buffer;
   },
 ): Promise<{
-  authMethod: "password" | "totp" | "backup_code" | "sso_prompt_login";
+  authMethod:
+    | "password"
+    | "totp"
+    | "backup_code"
+    | "sso_prompt_login"
+    | "email_otp";
 } | null> {
   const [proof] = await lockOperationProof(executor, input);
   if (!proof?.bodyHash || !proof.authMethod) return null;
@@ -1332,7 +1352,8 @@ export async function consumeOperationProofRecord(
     proof.authMethod !== "password" &&
     proof.authMethod !== "totp" &&
     proof.authMethod !== "backup_code" &&
-    proof.authMethod !== "sso_prompt_login"
+    proof.authMethod !== "sso_prompt_login" &&
+    proof.authMethod !== "email_otp"
   ) {
     return null;
   }

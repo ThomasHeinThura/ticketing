@@ -26,6 +26,7 @@ import {
 } from "./helpers/fixtures";
 import { makeTeam, workItemWorld } from "./helpers/p4-closeout";
 import { approvePendingDeletionAsCookie } from "./helpers/pending-deletion";
+import { enableSecurityConfirmation } from "./helpers/step-up";
 import { assignLimitedWebhookRole } from "./helpers/webhook-operator";
 
 // The destination guard resolves DNS; the SSRF client has its own suite (`tests/api/webhook`).
@@ -53,6 +54,7 @@ type App = ReturnType<typeof createApp>["app"];
 
 beforeEach(async () => {
   await resetTestDatabase();
+  await enableSecurityConfirmation();
   await db
     .insert(schema.instanceSettingTable)
     .values({ id: "singleton", setupCompletedAt: new Date() });
@@ -323,6 +325,7 @@ describe("impersonation (GM-7..GM-11)", () => {
   it("ends the session on the next request once the impersonating administrator is suspended, demoted or deactivated (P4R1-M3)", async () => {
     for (const change of ["suspended", "demoted", "deactivated"] as const) {
       await resetTestDatabase();
+      await enableSecurityConfirmation();
       await db
         .insert(schema.instanceSettingTable)
         .values({ id: "singleton", setupCompletedAt: new Date() });

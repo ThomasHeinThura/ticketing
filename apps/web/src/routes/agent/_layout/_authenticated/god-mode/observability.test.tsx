@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   cleanup,
   fireEvent,
@@ -36,12 +37,45 @@ vi.mock("@/fetchers/get-api-url", () => ({
 }));
 vi.mock("@/components/page-title", () => ({ default: () => null }));
 vi.mock("@/lib/format", () => ({ formatDateTime: () => "formatted-date" }));
+vi.mock("@/fetchers/god-mode/identity-step-up", () => ({
+  proveIdentityOperation: vi.fn(),
+  sendEmailOtpStepUpCode: vi.fn(),
+}));
+vi.mock("@/fetchers/god-mode/instance-users", () => ({
+  getCurrentFactorStatus: vi.fn(async () => ({
+    enabled: false,
+    required: false,
+    hasLocalPassword: true,
+    localPasswordEnabled: true,
+    stepUpRequired: false,
+    availableMethods: ["password"],
+  })),
+  getScopedFactorStatus: vi.fn(),
+}));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: mocks.t, i18n: { language: "en-US" } }),
   Trans: ({ i18nKey }: { i18nKey: string }) => `translated:${i18nKey}`,
 }));
 
 import { Route } from "./observability";
+
+function renderWithQuery(ui: React.ReactElement) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  client.setQueryData(["god-mode", "step-up-factor"], {
+    enabled: false,
+    required: false,
+    hasLocalPassword: true,
+    localPasswordEnabled: true,
+    stepUpRequired: false,
+    availableMethods: ["password"],
+  });
+  return {
+    client,
+    ...render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>),
+  };
+}
 
 beforeEach(() => {
   mocks.fetch.mockClear();
@@ -55,7 +89,7 @@ afterEach(() => {
 describe("observability translations", () => {
   it("uses translations for the loaded controls and status", async () => {
     const Component = Route as unknown as React.ComponentType;
-    const { container } = render(<Component />);
+    const { container } = renderWithQuery(<Component />);
     await waitFor(() => expect(mocks.fetch).toHaveBeenCalledTimes(2));
     expect(
       await screen.findByText("translated:observability.factorPolicy"),
@@ -87,10 +121,14 @@ describe("observability translations", () => {
 
   it("does not reload settings when the translation function changes", async () => {
     const Component = Route as unknown as React.ComponentType;
-    const { rerender } = render(<Component />);
+    const { client, rerender } = renderWithQuery(<Component />);
     await screen.findByText("translated:observability.factorPolicy");
     mocks.t = (key: string) => `new-language:${key}`;
-    rerender(<Component />);
+    rerender(
+      <QueryClientProvider client={client}>
+        <Component />
+      </QueryClientProvider>,
+    );
     expect(
       screen.getByText("new-language:observability.factorPolicy"),
     ).toBeInTheDocument();
@@ -99,7 +137,7 @@ describe("observability translations", () => {
 
   it("loads the staff session lifetime and saves it with the factor policy", async () => {
     const Component = Route as unknown as React.ComponentType;
-    render(<Component />);
+    renderWithQuery(<Component />);
     const input = await screen.findByRole("spinbutton");
     expect(input).toHaveValue(30);
     fireEvent.change(input, { target: { value: "14" } });

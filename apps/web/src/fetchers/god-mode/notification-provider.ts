@@ -42,7 +42,7 @@ export async function getEmailProvider(): Promise<EmailProvider> {
  */
 export async function saveEmailProvider(
   input: EmailProviderInput,
-  token: string,
+  token?: string,
 ): Promise<EmailProvider> {
   const response = await apiFetch(
     getApiUrl("instance/notification-providers/email"),
@@ -52,7 +52,7 @@ export async function saveEmailProvider(
       cache: "no-store",
       headers: {
         "content-type": "application/json",
-        "x-taskdesk-step-up-token": token,
+        ...(token ? { "x-taskdesk-step-up-token": token } : {}),
       },
       body: JSON.stringify(input),
     },

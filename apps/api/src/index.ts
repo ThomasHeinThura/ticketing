@@ -485,6 +485,7 @@ const CUSTOMER_AUTH_ENDPOINTS = new Set([
   "POST /api/auth/reset-password",
   "POST /api/auth/change-password",
   "GET /api/me/security/factors",
+  "POST /api/me/security/password",
   "POST /api/auth/two-factor/verify-totp",
   "POST /api/auth/two-factor/verify-backup-code",
   "POST /api/portal/sign-in/home-realm",

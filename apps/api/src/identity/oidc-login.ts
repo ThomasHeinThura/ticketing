@@ -680,7 +680,16 @@ export function identityOidcPlugin(
           sessionId: current?.session?.id ?? undefined,
           userId: current?.user?.id,
         });
-        return ctx.redirect(`${origin}/agent`);
+        return new Response(
+          '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Verification complete</title></head><body><p>Verification complete. You may close this window and return to TaskDesk.</p></body></html>',
+          {
+            status: 200,
+            headers: {
+              "content-type": "text/html; charset=utf-8",
+              "cache-control": "no-store",
+            },
+          },
+        );
       }
       if (!state || ctx.query.error || !ctx.query.code)
         return safeFailure(ctx, portal, {

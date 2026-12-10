@@ -72,10 +72,38 @@ export async function cancelOwnPendingAction(id: string) {
   return response.json();
 }
 
+export async function sendPendingActionEmailOtp(
+  pendingActionId: string,
+): Promise<{ challengeId: string; nonce: string; expiresAt: string }> {
+  const binding = {
+    kind: "pending_action" as const,
+    pendingActionId,
+  };
+  const challengeResponse = await client.me["step-up"].challenges.$post({
+    json: binding,
+  });
+  await ensureProofOk(challengeResponse, "Fresh authentication is unavailable");
+  const challenge = (await challengeResponse.json()) as {
+    challengeId: string;
+    nonce: string;
+  };
+  const sendResponse = await client.me["step-up"]["email-otp"].send.$post({
+    json: { challengeId: challenge.challengeId, nonce: challenge.nonce },
+  });
+  await ensureProofOk(sendResponse, "Email verification code is unavailable");
+  const sent = (await sendResponse.json()) as { expiresAt: string };
+  return {
+    challengeId: challenge.challengeId,
+    nonce: challenge.nonce,
+    expiresAt: sent.expiresAt,
+  };
+}
+
 export async function createPendingActionProof(input: {
   pendingActionId: string;
   method: StepUpMethod;
   secret: string;
+  emailChallenge?: { challengeId: string; nonce: string };
 }) {
   const binding = {
     kind: "pending_action" as const,
@@ -97,14 +125,21 @@ export async function createPendingActionProof(input: {
       if (!popup.closed) popup.close();
     }
   }
-  const challengeResponse = await client.me["step-up"].challenges.$post({
-    json: binding,
-  });
-  await ensureProofOk(challengeResponse, "Fresh authentication is unavailable");
-  const challenge = (await challengeResponse.json()) as {
-    challengeId: string;
-    nonce: string;
-  };
+  const challenge = input.emailChallenge
+    ? input.emailChallenge
+    : await (async () => {
+        const challengeResponse = await client.me["step-up"].challenges.$post({
+          json: binding,
+        });
+        await ensureProofOk(
+          challengeResponse,
+          "Fresh authentication is unavailable",
+        );
+        return (await challengeResponse.json()) as {
+          challengeId: string;
+          nonce: string;
+        };
+      })();
   const challengeFields = {
     challengeId: challenge.challengeId,
     nonce: challenge.nonce,
@@ -119,12 +154,12 @@ export async function createPendingActionProof(input: {
             password: input.secret,
           },
         })
-      : input.method === "totp"
+      : input.method === "totp" || input.method === "email_otp"
         ? await client.me["step-up"].$post({
             json: {
               ...binding,
               ...challengeFields,
-              method: "totp",
+              method: input.method,
               code: input.secret,
             },
           })

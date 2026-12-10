@@ -200,7 +200,7 @@ const itemPath = (id: string) => `${connectionsPath}/${encodeURIComponent(id)}`;
 async function request<T>(
   path: string,
   failure: string,
-  init?: { method: "POST" | "PATCH"; token: string; body: unknown },
+  init?: { method: "POST" | "PATCH"; token?: string; body: unknown },
 ): Promise<T> {
   const response = await apiFetch(getApiUrl(path), {
     credentials: "include",
@@ -210,7 +210,7 @@ async function request<T>(
           method: init.method,
           headers: {
             "content-type": "application/json",
-            "x-taskdesk-step-up-token": init.token,
+            ...(init.token ? { "x-taskdesk-step-up-token": init.token } : {}),
           },
           body: JSON.stringify(init.body),
         }

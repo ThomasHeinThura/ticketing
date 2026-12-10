@@ -15,6 +15,21 @@ export const TEST_USER_PASSWORD = "correct horse battery staple";
 /** The header that carries a one-use PA-15 proof on an elevated route. */
 export const STEP_UP_TOKEN_HEADER = "x-taskdesk-step-up-token";
 
+/** Enables `feature.security_confirmation` at the instance level for step-up enforcement tests. */
+export async function enableSecurityConfirmation(): Promise<void> {
+  await db
+    .insert(schema.instanceFeatureFlagTable)
+    .values({
+      featureKey: "feature.security_confirmation",
+      enabled: true,
+      locked: false,
+    })
+    .onConflictDoUpdate({
+      target: schema.instanceFeatureFlagTable.featureKey,
+      set: { enabled: true },
+    });
+}
+
 async function postJson(
   app: App,
   cookie: string,

@@ -89,6 +89,7 @@ export {
   INSTANCE_ONLY_FEATURES,
   isFeatureFlag,
   LOCKED_FEATURE_DEFAULTS,
+  NO_PROJECT_OVERRIDE_FEATURES,
   resolveFeatureFlag,
 } from "./features.js";
 export {

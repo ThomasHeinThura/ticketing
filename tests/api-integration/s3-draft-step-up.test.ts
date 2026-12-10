@@ -11,6 +11,7 @@ import { ensureStaffPersonForUser } from "../../apps/api/src/utils/seed-internal
 import { csrfRequest } from "./helpers/csrf";
 import { resetTestDatabase } from "./helpers/database";
 import { nextClientIp } from "./helpers/organization-http";
+import { enableSecurityConfirmation } from "./helpers/step-up";
 
 // Only provider I/O is mocked here; sessions, CSRF, proofs, transactions and storage are real.
 const network = vi.hoisted(() => ({
@@ -64,6 +65,7 @@ beforeEach(async () => {
   network.calls = 0;
   network.observe = null;
   await resetTestDatabase();
+  await enableSecurityConfirmation();
 });
 afterEach(() => vi.restoreAllMocks());
 

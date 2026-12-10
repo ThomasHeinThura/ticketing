@@ -15,12 +15,16 @@ import db, { schema } from "../database";
 import { rateLimitClientAddress } from "../identity/home-realm-rate-limit";
 import { resolveAuthSecret } from "../utils/require-auth-secret";
 
-export type StepUpBudgetBucket = "step_up_challenge" | "step_up_proof_failure";
+export type StepUpBudgetBucket =
+  | "step_up_challenge"
+  | "step_up_proof_failure"
+  | "step_up_email_otp_send";
 
 export const STEP_UP_BUDGET_WINDOW_MS = 15 * 60_000;
 export const STEP_UP_BUDGET_LIMITS = {
   step_up_challenge: { session: 15, person: 30, ip: 60 },
   step_up_proof_failure: { session: 8, person: 12, ip: 40 },
+  step_up_email_otp_send: { session: 5, person: 10, ip: 30 },
 } as const;
 
 export type StepUpBudgetDecision = {
@@ -193,6 +197,15 @@ export async function consumeStepUpChallengeBudget(
   const decisions: StepUpBudgetDecision[] = [];
   for (const [scope, value] of scopes(subject))
     decisions.push(await hit("step_up_challenge", scope, value));
+  return merge(decisions);
+}
+
+export async function consumeStepUpEmailOtpSendBudget(
+  subject: StepUpBudgetSubject,
+): Promise<StepUpBudgetDecision> {
+  const decisions: StepUpBudgetDecision[] = [];
+  for (const [scope, value] of scopes(subject))
+    decisions.push(await hit("step_up_email_otp_send", scope, value));
   return merge(decisions);
 }
 

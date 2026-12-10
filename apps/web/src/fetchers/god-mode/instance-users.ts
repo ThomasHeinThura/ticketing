@@ -1,7 +1,10 @@
 import { client } from "@taskdesk/libs";
 import type { InferRequestType, InferResponseType } from "hono/client";
 import { HttpError } from "@/lib/http-error";
-import { proveIdentityOperation } from "./identity-step-up";
+import {
+  proveIdentityOperation,
+  sendEmailOtpStepUpCode,
+} from "./identity-step-up";
 
 const users = client.instance.users;
 const detail = users[":id"];
@@ -22,7 +25,18 @@ export type CurrentFactorStatus = InferResponseType<
 >;
 
 export async function getCurrentFactorStatus(): Promise<CurrentFactorStatus> {
-  const response = await client.me.security.factors.$get();
+  const response = await client.me.security.factors.$get({ query: {} });
+  await ensureOk(response, "Unable to read current authentication status");
+  return (await response.json()) as CurrentFactorStatus;
+}
+
+export async function getScopedFactorStatus(options: {
+  workspaceId?: string;
+  operation?: string;
+}): Promise<CurrentFactorStatus> {
+  const response = await client.me.security.factors.$get({
+    query: options,
+  });
   await ensureOk(response, "Unable to read current authentication status");
   return (await response.json()) as CurrentFactorStatus;
 }
@@ -91,10 +105,13 @@ export async function requestInstanceUserDeactivation(id: string) {
   >;
 }
 
-export async function grantInstanceAdmin(input: { id: string; token: string }) {
+export async function grantInstanceAdmin(input: {
+  id: string;
+  token?: string;
+}) {
   const response = await detail["grant-admin"].$post({
     param: { id: input.id },
-    header: { "x-taskdesk-step-up-token": input.token },
+    header: input.token ? { "x-taskdesk-step-up-token": input.token } : {},
     json: {},
   });
   await ensureOk(response, "Unable to grant instance administrator access");
@@ -104,11 +121,11 @@ export async function grantInstanceAdmin(input: { id: string; token: string }) {
 export async function resetInstanceUserMfa(input: {
   id: string;
   verificationNote: string;
-  token: string;
+  token?: string;
 }) {
   const response = await detail["reset-mfa"].$post({
     param: { id: input.id },
-    header: { "x-taskdesk-step-up-token": input.token },
+    header: input.token ? { "x-taskdesk-step-up-token": input.token } : {},
     json: { verificationNote: input.verificationNote },
   });
   await ensureOk(response, "Unable to reset this user's MFA");
@@ -119,23 +136,24 @@ export type StepUpMethod =
   | "password"
   | "totp"
   | "backup_code"
-  | "sso_prompt_login";
+  | "sso_prompt_login"
+  | "email_otp";
 
 export async function startInstanceUserImpersonation(input: {
   id: string;
   reason: string;
-  token: string;
+  token?: string;
 }) {
   const response = await detail.impersonate.$post({
     param: { id: input.id },
-    header: { "x-taskdesk-step-up-token": input.token },
+    header: input.token ? { "x-taskdesk-step-up-token": input.token } : {},
     json: { reason: input.reason },
   });
   await ensureOk(response, "Unable to start impersonation");
   return response.json();
 }
 
-export async function createUserOperationProof(input: {
+export type UserOperationBindingInput = {
   operation:
     | "instance_admin_grant"
     | "instance_admin_suspend"
@@ -145,38 +163,53 @@ export async function createUserOperationProof(input: {
   verificationNote?: string;
   reason?: string;
   request?: InstanceUserSuspensionRequest;
-  method: StepUpMethod;
-  secret: string;
-}) {
-  const binding =
-    input.operation === "instance_admin_grant"
+};
+
+function toUserOperationBinding(input: UserOperationBindingInput) {
+  return input.operation === "instance_admin_grant"
+    ? {
+        kind: "operation" as const,
+        operation: input.operation,
+        targetUserId: input.userId,
+      }
+    : input.operation === "impersonation_start"
       ? {
           kind: "operation" as const,
           operation: input.operation,
           targetUserId: input.userId,
+          reason: input.reason ?? "",
         }
-      : input.operation === "impersonation_start"
+      : input.operation === "instance_admin_suspend"
         ? {
             kind: "operation" as const,
             operation: input.operation,
             targetUserId: input.userId,
-            reason: input.reason ?? "",
+            request: input.request ?? {},
           }
-        : input.operation === "instance_admin_suspend"
-          ? {
-              kind: "operation" as const,
-              operation: input.operation,
-              targetUserId: input.userId,
-              request: input.request ?? {},
-            }
-          : {
-              kind: "operation" as const,
-              operation: input.operation,
-              userId: input.userId,
-              verificationNote: input.verificationNote ?? "",
-            };
-  return proveIdentityOperation(binding, {
+        : {
+            kind: "operation" as const,
+            operation: input.operation,
+            userId: input.userId,
+            verificationNote: input.verificationNote ?? "",
+          };
+}
+
+export async function sendUserOperationEmailOtp(
+  input: UserOperationBindingInput,
+) {
+  return sendEmailOtpStepUpCode(toUserOperationBinding(input));
+}
+
+export async function createUserOperationProof(
+  input: UserOperationBindingInput & {
+    method: StepUpMethod;
+    secret: string;
+    emailChallenge?: { challengeId: string; nonce: string } | null;
+  },
+) {
+  return proveIdentityOperation(toUserOperationBinding(input), {
     method: input.method,
     secret: input.secret,
+    emailChallenge: input.emailChallenge ?? undefined,
   });
 }

@@ -8,8 +8,6 @@ import {
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import { appendAuditLog } from "../audit/audit-writer";
-import { appendPendingActionStepUpAudit } from "../auth/step-up-audit";
-import { consumePendingActionProof } from "../auth/step-up-service";
 import db, { schema } from "../database";
 import { resolveIdentity } from "../permissions/resolve-identity";
 import { policyRegistry } from "../policy-registry";
@@ -41,6 +39,7 @@ import {
   createPendingAction,
   type PendingActionTransaction,
 } from "./service";
+import { confirmPendingActionStepUp } from "./step-up-gate";
 import {
   loadWorkItemDeletionTarget,
   workItemDeletionAccess,
@@ -448,39 +447,15 @@ export async function approveBulkWorkItemDeletion(
         throw new HTTPException(400, { message: "confirmation_mismatch" });
       if (row.confirmationRequired !== "typed_count_step_up")
         return { supplied: { typedCount: row.targetIds.length } };
-      const proof = await consumePendingActionProof(tx, {
-        token: input.stepUpToken ?? "",
-        personId: input.requesterPersonId,
+      return confirmPendingActionStepUp(tx, {
+        row,
+        stepUpToken: input.stepUpToken,
+        requesterPersonId: input.requesterPersonId,
         sessionId: input.sessionId,
         userId: input.userId,
-        pendingActionId: row.id,
-      });
-      if (!proof) {
-        await appendPendingActionStepUpAudit(tx, {
-          action: "auth.step_up_denied",
-          actorId: input.userId,
-          personId: input.requesterPersonId,
-          pendingActionId: row.id,
-          traceId: input.traceId,
-        });
-        return {
-          supplied: {},
-          denied: input.stepUpToken
-            ? ("step_up_expired" as const)
-            : ("step_up_required" as const),
-        };
-      }
-      await appendPendingActionStepUpAudit(tx, {
-        action: "auth.step_up_consumed",
-        actorId: input.userId,
-        personId: input.requesterPersonId,
-        pendingActionId: row.id,
         traceId: input.traceId,
+        baseSupplied: { typedCount: row.targetIds.length },
       });
-      return {
-        supplied: { typedCount: row.targetIds.length, stepUp: true },
-        stepUpTokenId: proof.id,
-      };
     },
     execute: failOnExecutorError(async (tx, row) => {
       const summary = ordinaryObject(row.payloadSummary);

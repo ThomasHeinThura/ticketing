@@ -51,7 +51,6 @@ services:
       - traefik.http.middlewares.taskdesk-sit-headers.headers.frameDeny=true
       - traefik.http.middlewares.taskdesk-sit-headers.headers.referrerPolicy=strict-origin-when-cross-origin
       - traefik.http.middlewares.taskdesk-sit-headers.headers.permissionsPolicy=geolocation=(), camera=(), microphone=(), payment=()
-      - traefik.http.middlewares.taskdesk-sit-headers.headers.customResponseHeaders.Cross-Origin-Opener-Policy=same-origin
       - traefik.http.middlewares.taskdesk-sit-headers.headers.customResponseHeaders.X-Powered-By=
       - traefik.http.middlewares.taskdesk-sit-headers.headers.customResponseHeaders.Server=
       - traefik.http.middlewares.taskdesk-sit-pdf-headers.headers.stsSeconds=63072000
@@ -61,7 +60,6 @@ services:
       - traefik.http.middlewares.taskdesk-sit-pdf-headers.headers.customFrameOptionsValue=SAMEORIGIN
       - traefik.http.middlewares.taskdesk-sit-pdf-headers.headers.referrerPolicy=strict-origin-when-cross-origin
       - traefik.http.middlewares.taskdesk-sit-pdf-headers.headers.permissionsPolicy=geolocation=(), camera=(), microphone=(), payment=()
-      - traefik.http.middlewares.taskdesk-sit-pdf-headers.headers.customResponseHeaders.Cross-Origin-Opener-Policy=same-origin
       - traefik.http.middlewares.taskdesk-sit-pdf-headers.headers.customResponseHeaders.X-Powered-By=
       - traefik.http.middlewares.taskdesk-sit-pdf-headers.headers.customResponseHeaders.Server=
     networks:

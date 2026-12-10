@@ -32,6 +32,7 @@ import {
   requireRow,
 } from "./helpers/fixtures";
 import { addMember } from "./helpers/reach-world";
+import { enableSecurityConfirmation } from "./helpers/step-up";
 import { assignLimitedWebhookRole } from "./helpers/webhook-operator";
 
 vi.mock("../../apps/api/src/webhook/safe-http", async (importOriginal) => ({
@@ -55,6 +56,7 @@ type App = ReturnType<typeof createApp>["app"];
 
 beforeEach(async () => {
   await resetTestDatabase();
+  await enableSecurityConfirmation();
   await db
     .insert(schema.instanceSettingTable)
     .values({ id: "singleton", setupCompletedAt: new Date() });

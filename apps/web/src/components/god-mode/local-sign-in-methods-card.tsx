@@ -396,7 +396,10 @@ function SaveDialog({
   const queryClient = useQueryClient();
   const registrationChanged =
     request.staffSelfRegistrationEnabled !== saved.staffSelfRegistrationEnabled;
-  const stepUp = useStepUpAction({ requireSecondFactor: registrationChanged });
+  const stepUp = useStepUpAction({
+    requireSecondFactor: registrationChanged,
+    operation: "auth_local_methods_update",
+  });
   const changes = AUDIENCES.flatMap((audience) =>
     METHODS.filter(
       (method) => request[audience][method] !== saved[audience][method],

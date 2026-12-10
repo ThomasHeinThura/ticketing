@@ -21,6 +21,7 @@ import {
 import { mockAuthenticatedSession } from "../helpers/auth";
 import { csrfRequest } from "../helpers/csrf";
 import { resetTestDatabase } from "../helpers/database";
+import { enableSecurityConfirmation } from "../helpers/step-up";
 import {
   type MockOidcIssuer,
   startMockOidcIssuer,
@@ -320,6 +321,7 @@ beforeEach(async () => {
   vi.clearAllMocks();
   providerFixture.exchangeArguments = [];
   await resetTestDatabase();
+  await enableSecurityConfirmation();
   await db.insert(schema.instanceSettingTable).values({
     id: "singleton",
     setupCompletedAt: new Date(),
@@ -478,7 +480,7 @@ describe("PA-15 Entra prompt=login step-up", () => {
       authorizationUrl: string;
     };
     const authorization = new URL(authorizationUrl);
-    expect(authorization.searchParams.get("prompt")).toBe("login");
+    expect(authorization.searchParams.get("prompt")).toBe("select_account");
     expect(authorization.searchParams.get("response_type")).toBe("code");
     expect(authorization.searchParams.get("code_challenge_method")).toBe(
       "S256",
@@ -514,8 +516,9 @@ describe("PA-15 Entra prompt=login step-up", () => {
       codeVerifier: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/u),
       redirectUri: `${origin}/api/auth/identity/${CONNECTION_ID}/callback`,
     });
-    expect(finished.status).toBe(302);
-    expect(finished.headers.get("location")).toBe(`${origin}/agent`);
+    expect(finished.status).toBe(200);
+    expect(finished.headers.get("content-type")).toContain("text/html");
+    expect(await finished.text()).toContain("Verification complete");
     expect(finished.headers.get("set-cookie")).not.toContain(
       "__Host-tdk_agent_session=",
     );
@@ -530,7 +533,7 @@ describe("PA-15 Entra prompt=login step-up", () => {
       authorizationUrl,
       decodeURIComponent(startedCookie ?? ""),
     );
-    expect(replay.status).toBe(302);
+    expect(replay.status).toBe(200);
     expect(providerFixture.exchangeArguments).toHaveLength(1);
     const issued = await post(SESSION_COOKIE, "/api/me/step-up", {
       kind: "operation",
@@ -595,7 +598,7 @@ describe("PA-15 Entra prompt=login step-up", () => {
   });
 
   it.each([
-    ["missing auth_time", { auth_time: undefined }],
+    ["missing auth_time and iat", { auth_time: undefined, iat: undefined }],
     ["stale auth_time", { auth_time: Math.floor(Date.now() / 1000) - 6 * 60 }],
     ["future auth_time", { auth_time: Math.floor(Date.now() / 1000) + 2 * 60 }],
     ["changed subject", { oid: "another-subject" }],
@@ -647,7 +650,7 @@ describe("PA-15 Entra prompt=login step-up", () => {
       authorizationUrl,
       "wrong-browser-state",
     );
-    expect(wrongBrowser.status).toBe(302);
+    expect(wrongBrowser.status).toBe(200);
     const status = await post(SESSION_COOKIE, "/api/me/step-up/sso/status", {
       challengeId: challenge.challengeId,
     });
@@ -772,7 +775,7 @@ describe("PA-15 Entra prompt=login step-up", () => {
     expect(factorBody.availableMethods).toEqual(["sso_prompt_login"]);
 
     const { challenge, finished } = await authorizeSsoProof({});
-    expect(finished.status).toBe(302);
+    expect(finished.status).toBe(200);
     const proof = await post(SESSION_COOKIE, "/api/me/step-up", {
       kind: "operation",
       operation: "metrics_token_rotate",
