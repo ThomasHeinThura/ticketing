@@ -1,4 +1,4 @@
-import { OTPInput, OTPInputContext } from "input-otp";
+import { OTPInput, OTPInputContext, REGEXP_ONLY_DIGITS } from "input-otp";
 import * as React from "react";
 
 import { cn } from "../lib/cn";
@@ -45,9 +45,11 @@ const InputOTPSlot = React.forwardRef<
   return (
     <div
       ref={ref}
+      aria-hidden="true"
       className={cn(
-        "relative flex h-10 w-10 items-center justify-center rounded-md border border-input bg-background text-sm shadow-xs/5 transition-[border-color,box-shadow]",
-        isActive && "z-10 ring-1 ring-ring",
+        "relative flex h-11 w-10 items-center justify-center rounded-xl border border-foreground/30 bg-background text-base font-medium tabular-nums shadow-xs/5 transition-[border-color,box-shadow] sm:w-11 dark:border-input dark:bg-input/32",
+        isActive &&
+          "z-10 border-foreground ring-2 ring-foreground/20 forced-colors:outline-2 forced-colors:outline-offset-1 forced-colors:outline-[Highlight]",
         className,
       )}
       {...props}
@@ -69,12 +71,77 @@ const InputOTPSeparator = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <div
     ref={ref}
-    className={cn("flex items-center justify-center", className)}
+    aria-hidden="true"
+    className={cn(
+      "flex select-none items-center justify-center px-1",
+      className,
+    )}
     {...props}
   >
-    <div className="h-1 w-1 mx-2 rounded-full bg-muted-foreground" />
+    <div className="h-0.5 w-2.5 rounded-full bg-muted-foreground" />
   </div>
 ));
 InputOTPSeparator.displayName = "InputOTPSeparator";
+
+export function SegmentedOtpInput({
+  id,
+  value,
+  onChange,
+  onComplete,
+  disabled,
+  autoFocus,
+  "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledBy,
+  "aria-describedby": ariaDescribedBy,
+  "aria-invalid": ariaInvalid,
+  className,
+}: {
+  id?: string;
+  value: string;
+  onChange: (value: string) => void;
+  onComplete?: (value: string) => void;
+  disabled?: boolean;
+  autoFocus?: boolean;
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
+  "aria-describedby"?: string;
+  "aria-invalid"?: boolean;
+  className?: string;
+}) {
+  const computedAriaLabel =
+    ariaLabel ?? (id || ariaLabelledBy ? undefined : "Verification code");
+  return (
+    <InputOTP
+      aria-describedby={ariaDescribedBy}
+      aria-invalid={ariaInvalid}
+      aria-label={computedAriaLabel}
+      aria-labelledby={ariaLabelledBy}
+      autoComplete="one-time-code"
+      autoFocus={autoFocus}
+      containerClassName={className}
+      disabled={disabled}
+      id={id}
+      inputMode="numeric"
+      maxLength={6}
+      onChange={(next) => onChange(next.replace(/\D/g, "").slice(0, 6))}
+      onComplete={onComplete}
+      pasteTransformer={(pasted) => pasted.replace(/\D/g, "").slice(0, 6)}
+      pattern={REGEXP_ONLY_DIGITS}
+      value={value}
+    >
+      <InputOTPGroup className="gap-1.5">
+        <InputOTPSlot index={0} />
+        <InputOTPSlot index={1} />
+        <InputOTPSlot index={2} />
+      </InputOTPGroup>
+      <InputOTPSeparator />
+      <InputOTPGroup className="gap-1.5">
+        <InputOTPSlot index={3} />
+        <InputOTPSlot index={4} />
+        <InputOTPSlot index={5} />
+      </InputOTPGroup>
+    </InputOTP>
+  );
+}
 
 export { InputOTP, InputOTPGroup, InputOTPSeparator, InputOTPSlot };

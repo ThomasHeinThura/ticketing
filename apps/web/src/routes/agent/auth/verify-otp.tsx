@@ -12,6 +12,7 @@ import {
   FormMessage,
   InputOTP,
   InputOTPGroup,
+  InputOTPSeparator,
   InputOTPSlot,
 } from "@taskdesk/ui";
 import { REGEXP_ONLY_DIGITS } from "input-otp";
@@ -43,6 +44,17 @@ function VerifyOtp() {
     from: "/auth/verify-otp",
   });
   const [isPending, setIsPending] = useState(false);
+  const [isResending, setIsResending] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(30);
+  const coolingDown = resendCooldown > 0;
+
+  useEffect(() => {
+    if (!coolingDown) return;
+    const timer = setInterval(() => {
+      setResendCooldown((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [coolingDown]);
 
   const verifyOtpSchema = useMemo(
     () =>
@@ -127,7 +139,7 @@ function VerifyOtp() {
   }, [form, isPending, onSubmit]);
 
   const handleResendOtp = async () => {
-    setIsPending(true);
+    setIsResending(true);
     try {
       const result = await authClient.emailOtp.sendVerificationOtp({
         email,
@@ -142,6 +154,7 @@ function VerifyOtp() {
       }
 
       toast.success(t("auth:verifyOtp.toast.resendSuccess"));
+      setResendCooldown(30);
       form.reset();
     } catch (error) {
       toast.error(
@@ -150,7 +163,7 @@ function VerifyOtp() {
           : t("auth:verifyOtp.toast.resendFailed"),
       );
     } finally {
-      setIsPending(false);
+      setIsResending(false);
     }
   };
 
@@ -180,22 +193,29 @@ function VerifyOtp() {
                     </FormLabel>
                     <FormControl>
                       <InputOTP
+                        containerClassName="justify-center"
                         maxLength={6}
                         value={field.value}
                         onChange={field.onChange}
                         onBlur={field.onBlur}
+                        pasteTransformer={(pasted) =>
+                          pasted.replace(/\D/g, "").slice(0, 6)
+                        }
                         pattern={REGEXP_ONLY_DIGITS}
                         autoComplete="one-time-code"
                         inputMode="numeric"
                         name="one-time-code"
                       >
-                        <InputOTPGroup className="grid w-full grid-cols-6 gap-1.5">
-                          <InputOTPSlot className="h-11 w-full" index={0} />
-                          <InputOTPSlot className="h-11 w-full" index={1} />
-                          <InputOTPSlot className="h-11 w-full" index={2} />
-                          <InputOTPSlot className="h-11 w-full" index={3} />
-                          <InputOTPSlot className="h-11 w-full" index={4} />
-                          <InputOTPSlot className="h-11 w-full" index={5} />
+                        <InputOTPGroup className="gap-1.5">
+                          <InputOTPSlot index={0} />
+                          <InputOTPSlot index={1} />
+                          <InputOTPSlot index={2} />
+                        </InputOTPGroup>
+                        <InputOTPSeparator />
+                        <InputOTPGroup className="gap-1.5">
+                          <InputOTPSlot index={3} />
+                          <InputOTPSlot index={4} />
+                          <InputOTPSlot index={5} />
                         </InputOTPGroup>
                       </InputOTP>
                     </FormControl>
@@ -224,11 +244,15 @@ function VerifyOtp() {
                   type="button"
                   variant="secondary"
                   onClick={handleResendOtp}
-                  disabled={isPending}
+                  disabled={isPending || isResending || coolingDown}
                   className="w-full"
                 >
                   <RefreshCcw className="size-4" />
-                  {t("auth:verifyOtp.resend")}
+                  <span className="tabular-nums">
+                    {resendCooldown > 0
+                      ? `${t("auth:verifyOtp.resend")} (${resendCooldown}s)`
+                      : t("auth:verifyOtp.resend")}
+                  </span>
                 </Button>
               </div>
             </form>

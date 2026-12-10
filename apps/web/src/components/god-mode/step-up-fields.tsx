@@ -5,6 +5,7 @@ import {
   Button,
   Input,
   Label,
+  SegmentedOtpInput,
   Select,
   SelectContent,
   SelectItem,
@@ -100,31 +101,47 @@ export function StepUpFields({
             </div>
           ) : null}
           {localMethod ? (
-            <div className="space-y-2">
+            <div
+              className={
+                action.method === "email_otp"
+                  ? "space-y-2 sm:col-span-2"
+                  : "space-y-2"
+              }
+            >
               <Label htmlFor={`${idPrefix}-secret`}>
                 {labelFor(action.method)}
               </Label>
-              <Input
-                autoComplete={
-                  action.method === "password"
-                    ? "current-password"
-                    : "one-time-code"
-                }
-                disabled={action.busy}
-                id={`${idPrefix}-secret`}
-                inputMode={
-                  action.method === "totp" || action.method === "email_otp"
-                    ? "numeric"
-                    : undefined
-                }
-                onChange={(event) =>
-                  action.setSecret(event.currentTarget.value)
-                }
-                type={action.method === "password" ? "password" : "text"}
-                value={action.secret}
-              />
               {action.method === "email_otp" ? (
-                <p className="text-xs text-muted-foreground">
+                <SegmentedOtpInput
+                  aria-describedby={`${idPrefix}-email-otp-hint`}
+                  disabled={action.busy}
+                  id={`${idPrefix}-secret`}
+                  onChange={action.setSecret}
+                  value={action.secret}
+                />
+              ) : (
+                <Input
+                  autoComplete={
+                    action.method === "password"
+                      ? "current-password"
+                      : "one-time-code"
+                  }
+                  disabled={action.busy}
+                  id={`${idPrefix}-secret`}
+                  inputMode={action.method === "totp" ? "numeric" : undefined}
+                  onChange={(event) =>
+                    action.setSecret(event.currentTarget.value)
+                  }
+                  type={action.method === "password" ? "password" : "text"}
+                  value={action.secret}
+                />
+              )}
+              {action.method === "email_otp" ? (
+                <p
+                  className="text-xs text-muted-foreground"
+                  id={`${idPrefix}-email-otp-hint`}
+                  role={action.emailChallengeSent ? "status" : undefined}
+                >
                   {action.emailChallengeSent
                     ? t("stepUp.emailOtpSent", {
                         defaultValue:

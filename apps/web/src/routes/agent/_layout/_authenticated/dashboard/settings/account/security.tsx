@@ -150,10 +150,10 @@ function AccountSecurity() {
       <PageTitle title={t("auth:accountSecurity.pageTitle")} />
       <div className="mx-auto max-w-4xl space-y-6">
         <header className="space-y-2">
-          <h1 className="text-2xl font-semibold">
+          <h1 className="text-xl/7 font-semibold tracking-tight">
             {t("auth:accountSecurity.pageTitle")}
           </h1>
-          <p className="text-muted-foreground">
+          <p className="text-sm/5 text-muted-foreground">
             {status && status.hasLocalPassword === false
               ? t("auth:accountSecurity.descriptionNoPassword", {
                   defaultValue:

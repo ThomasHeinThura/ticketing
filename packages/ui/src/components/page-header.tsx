@@ -119,7 +119,7 @@ function PageHeader({
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 space-y-1">
           <Heading
-            className="break-words font-semibold text-2xl"
+            className="break-words font-semibold text-xl/7 tracking-tight"
             data-slot="page-header-title"
             id={titleId}
           >
@@ -127,7 +127,7 @@ function PageHeader({
           </Heading>
           {description ? (
             <p
-              className="max-w-2xl text-muted-foreground text-sm"
+              className="max-w-2xl text-muted-foreground text-sm/5"
               data-slot="page-header-description"
             >
               {description}

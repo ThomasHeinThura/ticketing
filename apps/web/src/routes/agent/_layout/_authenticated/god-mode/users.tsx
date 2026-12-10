@@ -16,6 +16,7 @@ import {
   DialogTitle,
   Input,
   Label,
+  SegmentedOtpInput,
   Select,
   SelectContent,
   SelectItem,
@@ -1121,7 +1122,10 @@ function UserActionDialog({
                         {t("identityConnections:stepUp.sendCode")}
                       </Button>
                       {emailChallenge ? (
-                        <span className="text-xs text-muted-foreground">
+                        <span
+                          className="text-xs text-muted-foreground"
+                          role="status"
+                        >
                           {t("identityConnections:stepUp.emailOtpSent")}
                         </span>
                       ) : null}
@@ -1136,22 +1140,26 @@ function UserActionDialog({
                           ? t("identityConnections:stepUp.emailOtp")
                           : t("instanceUsers:dynamic.backupCode")}
                   </Label>
-                  <Input
-                    id="step-up-code"
-                    autoComplete={
-                      method === "password"
-                        ? "current-password"
-                        : "one-time-code"
-                    }
-                    inputMode={
-                      method === "email_otp" || method === "totp"
-                        ? "numeric"
-                        : undefined
-                    }
-                    type={method === "password" ? "password" : "text"}
-                    value={secret}
-                    onChange={(event) => onSecret(event.target.value)}
-                  />
+                  {method === "email_otp" ? (
+                    <SegmentedOtpInput
+                      id="step-up-code"
+                      onChange={onSecret}
+                      value={secret}
+                    />
+                  ) : (
+                    <Input
+                      id="step-up-code"
+                      autoComplete={
+                        method === "password"
+                          ? "current-password"
+                          : "one-time-code"
+                      }
+                      inputMode={method === "totp" ? "numeric" : undefined}
+                      type={method === "password" ? "password" : "text"}
+                      value={secret}
+                      onChange={(event) => onSecret(event.target.value)}
+                    />
+                  )}
                 </div>
               )}
             </>
