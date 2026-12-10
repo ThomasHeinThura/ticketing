@@ -3463,6 +3463,9 @@
           "approvalSupported": {
             "type": "boolean"
           },
+          "stepUpRequired": {
+            "type": "boolean"
+          },
           "state": {
             "type": "string",
             "enum": [
@@ -3530,6 +3533,7 @@
           "summary",
           "confirmation",
           "approvalSupported",
+          "stepUpRequired",
           "state",
           "createdAt",
           "expiresAt",
@@ -3658,6 +3662,9 @@
           "approvalSupported": {
             "type": "boolean"
           },
+          "stepUpRequired": {
+            "type": "boolean"
+          },
           "state": {
             "type": "string",
             "enum": [
@@ -3684,6 +3691,7 @@
           "summary",
           "confirmation",
           "approvalSupported",
+          "stepUpRequired",
           "state",
           "createdAt",
           "expiresAt"
@@ -69793,6 +69801,28 @@
         ],
         "summary": "Get local factor status",
         "description": "Returns the current user's local factor enrollment state and whether instance policy requires a factor. Never returns factor secrets or recovery codes.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "required": false,
+            "name": "workspaceId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "required": false,
+            "name": "operation",
+            "in": "query"
+          }
+        ],
         "responses": {
           "200": {
             "description": "Current local factor state",
@@ -69813,6 +69843,12 @@
                     "hasLocalPassword": {
                       "type": "boolean"
                     },
+                    "localPasswordEnabled": {
+                      "type": "boolean"
+                    },
+                    "stepUpRequired": {
+                      "type": "boolean"
+                    },
                     "policyMode": {
                       "type": "string",
                       "enum": [
@@ -69831,7 +69867,8 @@
                           "password",
                           "totp",
                           "backup_code",
-                          "sso_prompt_login"
+                          "sso_prompt_login",
+                          "email_otp"
                         ]
                       }
                     }
@@ -69841,6 +69878,8 @@
                     "required",
                     "passwordRequiredForEnrollment",
                     "hasLocalPassword",
+                    "localPasswordEnabled",
+                    "stepUpRequired",
                     "policyMode",
                     "availableMethods"
                   ]
@@ -69886,6 +69925,114 @@
           },
           "503": {
             "description": "Factor policy could not be validated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/security/password": {
+      "post": {
+        "operationId": "setInitialLocalPassword",
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Set an initial local password for a passwordless signed-in user",
+        "description": "Allows an authenticated user without a local password to set one when local password sign-in is enabled for their portal.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "newPassword": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 128
+                  }
+                },
+                "required": [
+                  "newPassword"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Local password set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden or local password sign-in is disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A local password is already configured",
             "content": {
               "application/json": {
                 "schema": {
@@ -73009,6 +73156,105 @@
         }
       }
     },
+    "/me/step-up/email-otp/send": {
+      "post": {
+        "operationId": "sendEmailOtpStepUp",
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Send a 6-digit email verification code for a step-up challenge",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "challengeId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "nonce": {
+                    "type": "string",
+                    "minLength": 43,
+                    "maxLength": 43
+                  }
+                },
+                "required": [
+                  "challengeId",
+                  "nonce"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Verification code sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "expiresAt"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials"
+          },
+          "403": {
+            "description": "Email verification code unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many verification code requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "retryAfterSeconds": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "message",
+                    "retryAfterSeconds"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/me/step-up/sso/status": {
       "post": {
         "operationId": "getSsoStepUpStatus",
@@ -73208,6 +73454,55 @@
                       "method": {
                         "type": "string",
                         "enum": [
+                          "email_otp"
+                        ]
+                      },
+                      "code": {
+                        "type": "string",
+                        "pattern": "^\\d{6}$/u"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "operation",
+                      "version",
+                      "challengeId",
+                      "nonce",
+                      "method",
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "operation"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
+                          "metrics_token_rotate"
+                        ]
+                      },
+                      "version": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0
+                      },
+                      "challengeId": {
+                        "type": "string"
+                      },
+                      "nonce": {
+                        "type": "string",
+                        "minLength": 43,
+                        "maxLength": 43
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
                           "backup_code"
                         ]
                       },
@@ -73374,6 +73669,61 @@
                       "method": {
                         "type": "string",
                         "enum": [
+                          "email_otp"
+                        ]
+                      },
+                      "code": {
+                        "type": "string",
+                        "pattern": "^\\d{6}$/u"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "operation",
+                      "userId",
+                      "verificationNote",
+                      "challengeId",
+                      "nonce",
+                      "method",
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "operation"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
+                          "mfa_reset"
+                        ]
+                      },
+                      "userId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "verificationNote": {
+                        "type": "string",
+                        "minLength": 12,
+                        "maxLength": 1000
+                      },
+                      "challengeId": {
+                        "type": "string"
+                      },
+                      "nonce": {
+                        "type": "string",
+                        "minLength": 43,
+                        "maxLength": 43
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
                           "backup_code"
                         ]
                       },
@@ -73538,6 +73888,60 @@
                       "method": {
                         "type": "string",
                         "enum": [
+                          "email_otp"
+                        ]
+                      },
+                      "code": {
+                        "type": "string",
+                        "pattern": "^\\d{6}$/u"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "operation",
+                      "connectionId",
+                      "request",
+                      "challengeId",
+                      "nonce",
+                      "method",
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "operation"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
+                          "scim_admin_update"
+                        ]
+                      },
+                      "connectionId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "request": {
+                        "type": "object",
+                        "additionalProperties": {}
+                      },
+                      "challengeId": {
+                        "type": "string"
+                      },
+                      "nonce": {
+                        "type": "string",
+                        "minLength": 43,
+                        "maxLength": 43
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
                           "backup_code"
                         ]
                       },
@@ -73873,6 +74277,106 @@
                       "operation": {
                         "type": "string",
                         "enum": [
+                          "oidc_group_mapping_create"
+                        ]
+                      },
+                      "connectionId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "request": {
+                        "type": "object",
+                        "properties": {
+                          "configVersion": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0
+                          },
+                          "externalGroupId": {
+                            "type": "string",
+                            "pattern": "^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$/u"
+                          },
+                          "externalGroupNameSnapshot": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "maxLength": 255,
+                            "default": null
+                          },
+                          "roleId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "scope": {
+                            "type": "string",
+                            "enum": [
+                              "organisation",
+                              "workspace"
+                            ]
+                          },
+                          "scopeId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "enabled": {
+                            "type": "boolean",
+                            "default": true
+                          }
+                        },
+                        "required": [
+                          "configVersion",
+                          "externalGroupId",
+                          "roleId",
+                          "scope"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "challengeId": {
+                        "type": "string"
+                      },
+                      "nonce": {
+                        "type": "string",
+                        "minLength": 43,
+                        "maxLength": 43
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "email_otp"
+                        ]
+                      },
+                      "code": {
+                        "type": "string",
+                        "pattern": "^\\d{6}$/u"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "operation",
+                      "connectionId",
+                      "request",
+                      "challengeId",
+                      "nonce",
+                      "method",
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "operation"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
                           "oidc_group_mapping_update"
                         ]
                       },
@@ -74118,6 +74622,96 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 64
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "operation",
+                      "connectionId",
+                      "mappingId",
+                      "request",
+                      "challengeId",
+                      "nonce",
+                      "method",
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "operation"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
+                          "oidc_group_mapping_update"
+                        ]
+                      },
+                      "connectionId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "mappingId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "request": {
+                        "type": "object",
+                        "properties": {
+                          "configVersion": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0
+                          },
+                          "externalGroupNameSnapshot": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "maxLength": 255
+                          },
+                          "roleId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "scopeId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "enabled": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "configVersion"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "challengeId": {
+                        "type": "string"
+                      },
+                      "nonce": {
+                        "type": "string",
+                        "minLength": 43,
+                        "maxLength": 43
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "email_otp"
+                        ]
+                      },
+                      "code": {
+                        "type": "string",
+                        "pattern": "^\\d{6}$/u"
                       }
                     },
                     "required": [
@@ -74223,6 +74817,60 @@
                         "type": "string",
                         "enum": [
                           "totp"
+                        ]
+                      },
+                      "code": {
+                        "type": "string",
+                        "pattern": "^\\d{6}$/u"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "operation",
+                      "connectionId",
+                      "version",
+                      "challengeId",
+                      "nonce",
+                      "method",
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "operation"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
+                          "scim_token_rotate"
+                        ]
+                      },
+                      "connectionId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "version": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0
+                      },
+                      "challengeId": {
+                        "type": "string"
+                      },
+                      "nonce": {
+                        "type": "string",
+                        "minLength": 43,
+                        "maxLength": 43
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "email_otp"
                         ]
                       },
                       "code": {
@@ -74387,6 +75035,60 @@
                         "type": "string",
                         "enum": [
                           "totp"
+                        ]
+                      },
+                      "code": {
+                        "type": "string",
+                        "pattern": "^\\d{6}$/u"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "operation",
+                      "connectionId",
+                      "version",
+                      "challengeId",
+                      "nonce",
+                      "method",
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "operation"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
+                          "scim_token_revoke"
+                        ]
+                      },
+                      "connectionId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "version": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0
+                      },
+                      "challengeId": {
+                        "type": "string"
+                      },
+                      "nonce": {
+                        "type": "string",
+                        "minLength": 43,
+                        "maxLength": 43
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "email_otp"
                         ]
                       },
                       "code": {
@@ -74818,6 +75520,193 @@
                         "type": "string",
                         "enum": [
                           "totp"
+                        ]
+                      },
+                      "code": {
+                        "type": "string",
+                        "pattern": "^\\d{6}$/u"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "operation",
+                      "request",
+                      "challengeId",
+                      "nonce",
+                      "method",
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "operation"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
+                          "identity_connection_create"
+                        ]
+                      },
+                      "request": {
+                        "type": "object",
+                        "properties": {
+                          "portalScope": {
+                            "type": "string",
+                            "enum": [
+                              "agent",
+                              "customer"
+                            ]
+                          },
+                          "organisationId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "defaultWorkspaceId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "displayName": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "tenantId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "clientId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "clientSecret": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 16384
+                          },
+                          "scopes": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 256
+                            },
+                            "maxItems": 32
+                          },
+                          "claimMapping": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "version": {
+                                "type": "number",
+                                "enum": [
+                                  1
+                                ]
+                              },
+                              "displayName": {
+                                "type": "string",
+                                "enum": [
+                                  "name"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "version",
+                              "displayName"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "domainBindings": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 253,
+                              "pattern": "^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$/u"
+                            },
+                            "maxItems": 100
+                          },
+                          "jitPolicy": {
+                            "type": "object",
+                            "properties": {
+                              "enabled": {
+                                "type": "boolean"
+                              },
+                              "default_role_id": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "minLength": 1,
+                                "maxLength": 128
+                              },
+                              "required_entra_app_role": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "minLength": 1,
+                                "maxLength": 256
+                              }
+                            },
+                            "required": [
+                              "enabled",
+                              "default_role_id",
+                              "required_entra_app_role"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "maxRoleRank": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 0,
+                            "maximum": 10000
+                          }
+                        },
+                        "required": [
+                          "portalScope",
+                          "organisationId",
+                          "defaultWorkspaceId",
+                          "displayName",
+                          "tenantId",
+                          "clientId",
+                          "clientSecret",
+                          "scopes",
+                          "domainBindings",
+                          "jitPolicy",
+                          "maxRoleRank"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "challengeId": {
+                        "type": "string"
+                      },
+                      "nonce": {
+                        "type": "string",
+                        "minLength": 43,
+                        "maxLength": 43
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "email_otp"
                         ]
                       },
                       "code": {
@@ -75518,6 +76407,177 @@
                       "method": {
                         "type": "string",
                         "enum": [
+                          "email_otp"
+                        ]
+                      },
+                      "code": {
+                        "type": "string",
+                        "pattern": "^\\d{6}$/u"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "operation",
+                      "connectionId",
+                      "request",
+                      "challengeId",
+                      "nonce",
+                      "method",
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "operation"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
+                          "identity_connection_configure"
+                        ]
+                      },
+                      "connectionId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "request": {
+                        "type": "object",
+                        "properties": {
+                          "configVersion": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0
+                          },
+                          "displayName": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "clientId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "clientSecret": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 16384
+                          },
+                          "scopes": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 256
+                            },
+                            "maxItems": 32
+                          },
+                          "claimMapping": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "version": {
+                                "type": "number",
+                                "enum": [
+                                  1
+                                ]
+                              },
+                              "displayName": {
+                                "type": "string",
+                                "enum": [
+                                  "name"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "version",
+                              "displayName"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "domainBindings": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 253,
+                              "pattern": "^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$/u"
+                            },
+                            "maxItems": 100
+                          },
+                          "defaultWorkspaceId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "jitPolicy": {
+                            "type": "object",
+                            "properties": {
+                              "enabled": {
+                                "type": "boolean"
+                              },
+                              "default_role_id": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "minLength": 1,
+                                "maxLength": 128
+                              },
+                              "required_entra_app_role": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "minLength": 1,
+                                "maxLength": 256
+                              }
+                            },
+                            "required": [
+                              "enabled",
+                              "default_role_id",
+                              "required_entra_app_role"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "maxRoleRank": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 0,
+                            "maximum": 10000
+                          },
+                          "enabled": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "configVersion"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "challengeId": {
+                        "type": "string"
+                      },
+                      "nonce": {
+                        "type": "string",
+                        "minLength": 43,
+                        "maxLength": 43
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
                           "backup_code"
                         ]
                       },
@@ -75700,6 +76760,55 @@
                       "operation": {
                         "type": "string",
                         "enum": [
+                          "instance_admin_grant"
+                        ]
+                      },
+                      "targetUserId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "challengeId": {
+                        "type": "string"
+                      },
+                      "nonce": {
+                        "type": "string",
+                        "minLength": 43,
+                        "maxLength": 43
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "email_otp"
+                        ]
+                      },
+                      "code": {
+                        "type": "string",
+                        "pattern": "^\\d{6}$/u"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "operation",
+                      "targetUserId",
+                      "challengeId",
+                      "nonce",
+                      "method",
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "operation"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
                           "instance_admin_suspend"
                         ]
                       },
@@ -75900,6 +77009,74 @@
                       "kind": {
                         "type": "string",
                         "enum": [
+                          "operation"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
+                          "instance_admin_suspend"
+                        ]
+                      },
+                      "targetUserId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "request": {
+                        "type": "object",
+                        "properties": {
+                          "reason": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 1000
+                          },
+                          "expiresAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "challengeId": {
+                        "type": "string"
+                      },
+                      "nonce": {
+                        "type": "string",
+                        "minLength": 43,
+                        "maxLength": 43
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "email_otp"
+                        ]
+                      },
+                      "code": {
+                        "type": "string",
+                        "pattern": "^\\d{6}$/u"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "operation",
+                      "targetUserId",
+                      "request",
+                      "challengeId",
+                      "nonce",
+                      "method",
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
                           "pending_action"
                         ]
                       },
@@ -76013,6 +77190,49 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 64
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "pendingActionId",
+                      "challengeId",
+                      "nonce",
+                      "method",
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "pending_action"
+                        ]
+                      },
+                      "pendingActionId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                      },
+                      "challengeId": {
+                        "type": "string"
+                      },
+                      "nonce": {
+                        "type": "string",
+                        "minLength": 43,
+                        "maxLength": 43
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "email_otp"
+                        ]
+                      },
+                      "code": {
+                        "type": "string",
+                        "pattern": "^\\d{6}$/u"
                       }
                     },
                     "required": [
@@ -76207,6 +77427,62 @@
                       "operation": {
                         "type": "string",
                         "enum": [
+                          "impersonation_start"
+                        ]
+                      },
+                      "targetUserId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "reason": {
+                        "type": "string",
+                        "minLength": 12,
+                        "maxLength": 500
+                      },
+                      "challengeId": {
+                        "type": "string"
+                      },
+                      "nonce": {
+                        "type": "string",
+                        "minLength": 43,
+                        "maxLength": 43
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "email_otp"
+                        ]
+                      },
+                      "code": {
+                        "type": "string",
+                        "pattern": "^\\d{6}$/u"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "operation",
+                      "targetUserId",
+                      "reason",
+                      "challengeId",
+                      "nonce",
+                      "method",
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "operation"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
                           "secrets_rotate"
                         ]
                       },
@@ -76317,6 +77593,50 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 64
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "operation",
+                      "challengeId",
+                      "nonce",
+                      "method",
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "operation"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
+                          "secrets_rotate"
+                        ]
+                      },
+                      "challengeId": {
+                        "type": "string"
+                      },
+                      "nonce": {
+                        "type": "string",
+                        "minLength": 43,
+                        "maxLength": 43
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "email_otp"
+                        ]
+                      },
+                      "code": {
+                        "type": "string",
+                        "pattern": "^\\d{6}$/u"
                       }
                     },
                     "required": [
@@ -76465,6 +77785,55 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 64
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "operation",
+                      "replacementSetDigest",
+                      "challengeId",
+                      "nonce",
+                      "method",
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "operation"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
+                          "webhook_rotate_all"
+                        ]
+                      },
+                      "replacementSetDigest": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$/u"
+                      },
+                      "challengeId": {
+                        "type": "string"
+                      },
+                      "nonce": {
+                        "type": "string",
+                        "minLength": 43,
+                        "maxLength": 43
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "email_otp"
+                        ]
+                      },
+                      "code": {
+                        "type": "string",
+                        "pattern": "^\\d{6}$/u"
                       }
                     },
                     "required": [
@@ -76651,6 +78020,68 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 64
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "operation",
+                      "organisationId",
+                      "expectedOperationId",
+                      "expectedGeneration",
+                      "challengeId",
+                      "nonce",
+                      "method",
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "operation"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
+                          "organisation_restore"
+                        ]
+                      },
+                      "organisationId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "expectedOperationId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "expectedGeneration": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      },
+                      "challengeId": {
+                        "type": "string"
+                      },
+                      "nonce": {
+                        "type": "string",
+                        "minLength": 43,
+                        "maxLength": 43
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "email_otp"
+                        ]
+                      },
+                      "code": {
+                        "type": "string",
+                        "pattern": "^\\d{6}$/u"
                       }
                     },
                     "required": [
@@ -76977,6 +78408,105 @@
                       "operation": {
                         "type": "string",
                         "enum": [
+                          "webhook_create"
+                        ]
+                      },
+                      "workspaceId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 120
+                      },
+                      "url": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2048
+                      },
+                      "events": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "work_item.created",
+                            "work_item.updated",
+                            "work_item.transitioned",
+                            "work_item.assigned",
+                            "work_item.unassigned",
+                            "work_item.commented",
+                            "work_item.escalated",
+                            "work_item.overdue",
+                            "work_item.deleted",
+                            "work_item.unblocked",
+                            "sla.at_risk",
+                            "sla.breached",
+                            "sla.met",
+                            "sla.missed",
+                            "approval.requested",
+                            "approval.decided",
+                            "approval.expired",
+                            "approval.withdrawn",
+                            "submission.received",
+                            "submission.accepted",
+                            "submission.declined",
+                            "submission.withdrawn",
+                            "project.created",
+                            "project.archived",
+                            "prerequisite.overdue",
+                            "budget.threshold_reached"
+                          ]
+                        },
+                        "minItems": 1,
+                        "maxItems": 26
+                      },
+                      "challengeId": {
+                        "type": "string"
+                      },
+                      "nonce": {
+                        "type": "string",
+                        "minLength": 43,
+                        "maxLength": 43
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "email_otp"
+                        ]
+                      },
+                      "code": {
+                        "type": "string",
+                        "pattern": "^\\d{6}$/u"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "operation",
+                      "workspaceId",
+                      "name",
+                      "url",
+                      "events",
+                      "challengeId",
+                      "nonce",
+                      "method",
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "operation"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
                           "webhook_update_url"
                         ]
                       },
@@ -77165,6 +78695,68 @@
                       "operation": {
                         "type": "string",
                         "enum": [
+                          "webhook_update_url"
+                        ]
+                      },
+                      "workspaceId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "webhookId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "url": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2048
+                      },
+                      "challengeId": {
+                        "type": "string"
+                      },
+                      "nonce": {
+                        "type": "string",
+                        "minLength": 43,
+                        "maxLength": 43
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "email_otp"
+                        ]
+                      },
+                      "code": {
+                        "type": "string",
+                        "pattern": "^\\d{6}$/u"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "operation",
+                      "workspaceId",
+                      "webhookId",
+                      "url",
+                      "challengeId",
+                      "nonce",
+                      "method",
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "operation"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
                           "webhook_rotate_secret"
                         ]
                       },
@@ -77309,6 +78901,62 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 64
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "operation",
+                      "workspaceId",
+                      "webhookId",
+                      "challengeId",
+                      "nonce",
+                      "method",
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "operation"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
+                          "webhook_rotate_secret"
+                        ]
+                      },
+                      "workspaceId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "webhookId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "challengeId": {
+                        "type": "string"
+                      },
+                      "nonce": {
+                        "type": "string",
+                        "minLength": 43,
+                        "maxLength": 43
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "email_otp"
+                        ]
+                      },
+                      "code": {
+                        "type": "string",
+                        "pattern": "^\\d{6}$/u"
                       }
                     },
                     "required": [
@@ -77563,6 +79211,90 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 64
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "operation",
+                      "workspaceId",
+                      "role",
+                      "challengeId",
+                      "nonce",
+                      "method",
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "operation"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
+                          "workspace_role_create"
+                        ]
+                      },
+                      "workspaceId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "role": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "description": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "maxLength": 500
+                      },
+                      "rank": {
+                        "type": "integer"
+                      },
+                      "capabilities": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "permission": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "cloneFromRoleId": {
+                        "type": "string"
+                      },
+                      "challengeId": {
+                        "type": "string"
+                      },
+                      "nonce": {
+                        "type": "string",
+                        "minLength": 43,
+                        "maxLength": 43
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "email_otp"
+                        ]
+                      },
+                      "code": {
+                        "type": "string",
+                        "pattern": "^\\d{6}$/u"
                       }
                     },
                     "required": [
@@ -77832,6 +79564,95 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 64
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "operation",
+                      "workspaceId",
+                      "roleId",
+                      "challengeId",
+                      "nonce",
+                      "method",
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "operation"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
+                          "workspace_role_update"
+                        ]
+                      },
+                      "workspaceId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "roleId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "description": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "maxLength": 500
+                      },
+                      "rank": {
+                        "type": "integer"
+                      },
+                      "capabilities": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "permission": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "expectedVersion": {
+                        "type": "string"
+                      },
+                      "challengeId": {
+                        "type": "string"
+                      },
+                      "nonce": {
+                        "type": "string",
+                        "minLength": 43,
+                        "maxLength": 43
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "email_otp"
+                        ]
+                      },
+                      "code": {
+                        "type": "string",
+                        "pattern": "^\\d{6}$/u"
                       }
                     },
                     "required": [
@@ -78133,6 +79954,97 @@
                       "operation": {
                         "type": "string",
                         "enum": [
+                          "service_key_create"
+                        ]
+                      },
+                      "workspaceId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 3,
+                        "maxLength": 64
+                      },
+                      "expiresIn": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 60,
+                        "maximum": 157680000,
+                        "description": "Seconds until expiry; null or omitted for none"
+                      },
+                      "capabilities": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        "minItems": 1,
+                        "maxItems": 100
+                      },
+                      "ipAllowlist": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        "maxItems": 50,
+                        "description": "Addresses or CIDR ranges; omitted means any address"
+                      },
+                      "rateLimitPerMinute": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 10000
+                      },
+                      "challengeId": {
+                        "type": "string"
+                      },
+                      "nonce": {
+                        "type": "string",
+                        "minLength": 43,
+                        "maxLength": 43
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "email_otp"
+                        ]
+                      },
+                      "code": {
+                        "type": "string",
+                        "pattern": "^\\d{6}$/u"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "operation",
+                      "workspaceId",
+                      "name",
+                      "capabilities",
+                      "challengeId",
+                      "nonce",
+                      "method",
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "operation"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
                           "service_key_reattest"
                         ]
                       },
@@ -78321,6 +80233,68 @@
                       "operation": {
                         "type": "string",
                         "enum": [
+                          "service_key_reattest"
+                        ]
+                      },
+                      "workspaceId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "keyId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "expectedVersion": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      },
+                      "challengeId": {
+                        "type": "string"
+                      },
+                      "nonce": {
+                        "type": "string",
+                        "minLength": 43,
+                        "maxLength": 43
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "email_otp"
+                        ]
+                      },
+                      "code": {
+                        "type": "string",
+                        "pattern": "^\\d{6}$/u"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "operation",
+                      "workspaceId",
+                      "keyId",
+                      "expectedVersion",
+                      "challengeId",
+                      "nonce",
+                      "method",
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "operation"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
                           "workspace_ownership_transfer"
                         ]
                       },
@@ -78462,6 +80436,61 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 64
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "operation",
+                      "workspaceId",
+                      "newOwnerUserId",
+                      "challengeId",
+                      "nonce",
+                      "method",
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "operation"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
+                          "workspace_ownership_transfer"
+                        ]
+                      },
+                      "workspaceId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "newOwnerUserId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "challengeId": {
+                        "type": "string"
+                      },
+                      "nonce": {
+                        "type": "string",
+                        "minLength": 43,
+                        "maxLength": 43
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "email_otp"
+                        ]
+                      },
+                      "code": {
+                        "type": "string",
+                        "pattern": "^\\d{6}$/u"
                       }
                     },
                     "required": [
@@ -78718,6 +80747,82 @@
                       "operation": {
                         "type": "string",
                         "enum": [
+                          "change_freeze_override"
+                        ]
+                      },
+                      "workspaceId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "workItemKey": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                      },
+                      "reason": {
+                        "type": "string",
+                        "minLength": 12,
+                        "maxLength": 500
+                      },
+                      "windowStart": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "format": "date-time"
+                      },
+                      "windowEnd": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "format": "date-time"
+                      },
+                      "challengeId": {
+                        "type": "string"
+                      },
+                      "nonce": {
+                        "type": "string",
+                        "minLength": 43,
+                        "maxLength": 43
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "email_otp"
+                        ]
+                      },
+                      "code": {
+                        "type": "string",
+                        "pattern": "^\\d{6}$/u"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "operation",
+                      "workspaceId",
+                      "workItemKey",
+                      "reason",
+                      "challengeId",
+                      "nonce",
+                      "method",
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "operation"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
                           "audit_export"
                         ]
                       },
@@ -78936,6 +81041,86 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 64
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "operation",
+                      "challengeId",
+                      "nonce",
+                      "method",
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "operation"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
+                          "audit_export"
+                        ]
+                      },
+                      "format": {
+                        "type": "string",
+                        "enum": [
+                          "csv",
+                          "json"
+                        ],
+                        "default": "csv"
+                      },
+                      "action": {
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      "since": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "until": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "entityType": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "entityId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "limit": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 5000,
+                        "default": 5000
+                      },
+                      "challengeId": {
+                        "type": "string"
+                      },
+                      "nonce": {
+                        "type": "string",
+                        "minLength": 43,
+                        "maxLength": 43
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "email_otp"
+                        ]
+                      },
+                      "code": {
+                        "type": "string",
+                        "pattern": "^\\d{6}$/u"
                       }
                     },
                     "required": [
@@ -79120,6 +81305,68 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 64
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "operation",
+                      "agent",
+                      "customer",
+                      "staffSelfRegistrationEnabled",
+                      "expectedRevision",
+                      "challengeId",
+                      "nonce",
+                      "method",
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "operation"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
+                          "auth_local_methods_update"
+                        ]
+                      },
+                      "agent": {
+                        "$ref": "#/components/schemas/LocalAuthMethodSet"
+                      },
+                      "customer": {
+                        "$ref": "#/components/schemas/LocalAuthMethodSet"
+                      },
+                      "staffSelfRegistrationEnabled": {
+                        "type": "boolean"
+                      },
+                      "expectedRevision": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$/u",
+                        "description": "Opaque revision of the stored method rows"
+                      },
+                      "challengeId": {
+                        "type": "string"
+                      },
+                      "nonce": {
+                        "type": "string",
+                        "minLength": 43,
+                        "maxLength": 43
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "email_otp"
+                        ]
+                      },
+                      "code": {
+                        "type": "string",
+                        "pattern": "^\\d{6}$/u"
                       }
                     },
                     "required": [
@@ -79741,6 +81988,203 @@
                       "operation": {
                         "type": "string",
                         "enum": [
+                          "storage_config_save"
+                        ]
+                      },
+                      "version": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 2147483646
+                      },
+                      "config": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "connector": {
+                                "type": "string",
+                                "enum": [
+                                  "external"
+                                ]
+                              },
+                              "endpoint": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 2048
+                              },
+                              "forcePathStyle": {
+                                "type": "boolean"
+                              },
+                              "publicBaseUrl": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 2048
+                              },
+                              "region": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 128,
+                                "pattern": "^[a-zA-Z0-9-]+$/u"
+                              },
+                              "bucket": {
+                                "type": "string",
+                                "minLength": 3,
+                                "maxLength": 63,
+                                "pattern": "^[a-z0-9][a-z0-9.-]*[a-z0-9]$/u"
+                              },
+                              "keyPrefix": {
+                                "type": "string",
+                                "maxLength": 1024
+                              },
+                              "maxImageUploadBytes": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "default": 10485760
+                              },
+                              "presignTtlSeconds": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "default": 300
+                              }
+                            },
+                            "required": [
+                              "connector",
+                              "endpoint",
+                              "forcePathStyle",
+                              "publicBaseUrl",
+                              "region",
+                              "bucket",
+                              "keyPrefix"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "connector": {
+                                "type": "string",
+                                "enum": [
+                                  "bundled_seaweedfs"
+                                ]
+                              },
+                              "forcePathStyle": {
+                                "type": "boolean",
+                                "enum": [
+                                  true
+                                ]
+                              },
+                              "publicBaseUrl": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 2048
+                              },
+                              "region": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 128,
+                                "pattern": "^[a-zA-Z0-9-]+$/u"
+                              },
+                              "bucket": {
+                                "type": "string",
+                                "minLength": 3,
+                                "maxLength": 63,
+                                "pattern": "^[a-z0-9][a-z0-9.-]*[a-z0-9]$/u"
+                              },
+                              "keyPrefix": {
+                                "type": "string",
+                                "maxLength": 1024
+                              },
+                              "maxImageUploadBytes": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "default": 10485760
+                              },
+                              "presignTtlSeconds": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "default": 300
+                              }
+                            },
+                            "required": [
+                              "connector",
+                              "forcePathStyle",
+                              "publicBaseUrl",
+                              "region",
+                              "bucket",
+                              "keyPrefix"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      "credentials": {
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "properties": {
+                          "accessKeyId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "minLength": 1,
+                            "maxLength": 2048
+                          },
+                          "secretAccessKey": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "minLength": 1,
+                            "maxLength": 2048
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "challengeId": {
+                        "type": "string"
+                      },
+                      "nonce": {
+                        "type": "string",
+                        "minLength": 43,
+                        "maxLength": 43
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "email_otp"
+                        ]
+                      },
+                      "code": {
+                        "type": "string",
+                        "pattern": "^\\d{6}$/u"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "operation",
+                      "version",
+                      "config",
+                      "challengeId",
+                      "nonce",
+                      "method",
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "operation"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
                           "storage_config_test"
                         ]
                       },
@@ -80308,6 +82752,203 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 64
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "operation",
+                      "version",
+                      "config",
+                      "challengeId",
+                      "nonce",
+                      "method",
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "operation"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
+                          "storage_config_test"
+                        ]
+                      },
+                      "version": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 2147483646
+                      },
+                      "config": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "connector": {
+                                "type": "string",
+                                "enum": [
+                                  "external"
+                                ]
+                              },
+                              "endpoint": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 2048
+                              },
+                              "forcePathStyle": {
+                                "type": "boolean"
+                              },
+                              "publicBaseUrl": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 2048
+                              },
+                              "region": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 128,
+                                "pattern": "^[a-zA-Z0-9-]+$/u"
+                              },
+                              "bucket": {
+                                "type": "string",
+                                "minLength": 3,
+                                "maxLength": 63,
+                                "pattern": "^[a-z0-9][a-z0-9.-]*[a-z0-9]$/u"
+                              },
+                              "keyPrefix": {
+                                "type": "string",
+                                "maxLength": 1024
+                              },
+                              "maxImageUploadBytes": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "default": 10485760
+                              },
+                              "presignTtlSeconds": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "default": 300
+                              }
+                            },
+                            "required": [
+                              "connector",
+                              "endpoint",
+                              "forcePathStyle",
+                              "publicBaseUrl",
+                              "region",
+                              "bucket",
+                              "keyPrefix"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "connector": {
+                                "type": "string",
+                                "enum": [
+                                  "bundled_seaweedfs"
+                                ]
+                              },
+                              "forcePathStyle": {
+                                "type": "boolean",
+                                "enum": [
+                                  true
+                                ]
+                              },
+                              "publicBaseUrl": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 2048
+                              },
+                              "region": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 128,
+                                "pattern": "^[a-zA-Z0-9-]+$/u"
+                              },
+                              "bucket": {
+                                "type": "string",
+                                "minLength": 3,
+                                "maxLength": 63,
+                                "pattern": "^[a-z0-9][a-z0-9.-]*[a-z0-9]$/u"
+                              },
+                              "keyPrefix": {
+                                "type": "string",
+                                "maxLength": 1024
+                              },
+                              "maxImageUploadBytes": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "default": 10485760
+                              },
+                              "presignTtlSeconds": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "default": 300
+                              }
+                            },
+                            "required": [
+                              "connector",
+                              "forcePathStyle",
+                              "publicBaseUrl",
+                              "region",
+                              "bucket",
+                              "keyPrefix"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      "credentials": {
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "properties": {
+                          "accessKeyId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "minLength": 1,
+                            "maxLength": 2048
+                          },
+                          "secretAccessKey": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "minLength": 1,
+                            "maxLength": 2048
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "challengeId": {
+                        "type": "string"
+                      },
+                      "nonce": {
+                        "type": "string",
+                        "minLength": 43,
+                        "maxLength": 43
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "email_otp"
+                        ]
+                      },
+                      "code": {
+                        "type": "string",
+                        "pattern": "^\\d{6}$/u"
                       }
                     },
                     "required": [
@@ -80974,6 +83615,227 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 64
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "operation",
+                      "request",
+                      "challengeId",
+                      "nonce",
+                      "method",
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "operation"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
+                          "notification_provider_save"
+                        ]
+                      },
+                      "request": {
+                        "type": "object",
+                        "properties": {
+                          "version": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "enabled": {
+                            "type": "boolean",
+                            "x-taskdesk-form": {
+                              "labelKey": "enabled",
+                              "control": "switch",
+                              "group": "provider"
+                            }
+                          },
+                          "config": {
+                            "type": "object",
+                            "properties": {
+                              "captureToMailpit": {
+                                "type": "boolean",
+                                "x-taskdesk-form": {
+                                  "labelKey": "captureToMailpit",
+                                  "control": "checkbox",
+                                  "group": "config"
+                                }
+                              },
+                              "provider": {
+                                "type": "string",
+                                "enum": [
+                                  "smtp",
+                                  "ses"
+                                ],
+                                "x-taskdesk-form": {
+                                  "labelKey": "provider",
+                                  "control": "text",
+                                  "group": "config"
+                                }
+                              },
+                              "region": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "us-east-1",
+                                  "us-east-2",
+                                  "us-west-1",
+                                  "us-west-2",
+                                  "ap-south-1",
+                                  "ap-northeast-1",
+                                  "ap-northeast-2",
+                                  "ap-northeast-3",
+                                  "ap-southeast-1",
+                                  "ap-southeast-2",
+                                  "ca-central-1",
+                                  "eu-central-1",
+                                  "eu-north-1",
+                                  "eu-west-1",
+                                  "eu-west-2",
+                                  "eu-west-3",
+                                  "sa-east-1",
+                                  "us-gov-east-1",
+                                  "us-gov-west-1",
+                                  null
+                                ],
+                                "x-taskdesk-form": {
+                                  "labelKey": "region",
+                                  "control": "text",
+                                  "group": "config"
+                                }
+                              },
+                              "host": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 253,
+                                "pattern": "^[a-zA-Z0-9.:[\\]-]+$/u",
+                                "x-taskdesk-form": {
+                                  "labelKey": "host",
+                                  "control": "text",
+                                  "group": "config"
+                                }
+                              },
+                              "port": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 65535,
+                                "x-taskdesk-form": {
+                                  "labelKey": "port",
+                                  "control": "number",
+                                  "group": "config"
+                                }
+                              },
+                              "secure": {
+                                "type": "boolean",
+                                "x-taskdesk-form": {
+                                  "labelKey": "secure",
+                                  "control": "checkbox",
+                                  "group": "config"
+                                }
+                              },
+                              "requireTLS": {
+                                "type": "boolean",
+                                "x-taskdesk-form": {
+                                  "labelKey": "requireTLS",
+                                  "control": "checkbox",
+                                  "group": "config"
+                                }
+                              },
+                              "username": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "minLength": 1,
+                                "maxLength": 320,
+                                "x-taskdesk-form": {
+                                  "labelKey": "username",
+                                  "control": "text",
+                                  "group": "config"
+                                }
+                              },
+                              "fromAddress": {
+                                "type": "string",
+                                "maxLength": 320,
+                                "format": "email",
+                                "x-taskdesk-form": {
+                                  "labelKey": "fromAddress",
+                                  "control": "email",
+                                  "group": "config"
+                                }
+                              },
+                              "replyTo": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 320,
+                                "format": "email",
+                                "x-taskdesk-form": {
+                                  "labelKey": "replyTo",
+                                  "control": "email",
+                                  "group": "config"
+                                }
+                              }
+                            },
+                            "required": [
+                              "host",
+                              "port",
+                              "secure",
+                              "requireTLS",
+                              "username",
+                              "fromAddress",
+                              "replyTo"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "password": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "minLength": 1,
+                            "maxLength": 16384,
+                            "x-taskdesk-form": {
+                              "labelKey": "password",
+                              "control": "password",
+                              "group": "secret"
+                            }
+                          }
+                        },
+                        "required": [
+                          "version",
+                          "enabled"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "challengeId": {
+                        "type": "string"
+                      },
+                      "nonce": {
+                        "type": "string",
+                        "minLength": 43,
+                        "maxLength": 43
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "email_otp"
+                        ]
+                      },
+                      "code": {
+                        "type": "string",
+                        "pattern": "^\\d{6}$/u"
                       }
                     },
                     "required": [
@@ -81158,6 +84020,67 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 64
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "operation",
+                      "clientId",
+                      "capabilities",
+                      "challengeId",
+                      "nonce",
+                      "method",
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "operation"
+                        ]
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
+                          "mcp_oauth_write_consent"
+                        ]
+                      },
+                      "clientId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "capabilities": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        "minItems": 1,
+                        "maxItems": 256
+                      },
+                      "challengeId": {
+                        "type": "string"
+                      },
+                      "nonce": {
+                        "type": "string",
+                        "minLength": 43,
+                        "maxLength": 43
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "email_otp"
+                        ]
+                      },
+                      "code": {
+                        "type": "string",
+                        "pattern": "^\\d{6}$/u"
                       }
                     },
                     "required": [
@@ -85444,6 +88367,18 @@
           "Instance"
         ],
         "summary": "Rotate the metrics scrape token",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 43,
+              "maxLength": 43
+            },
+            "required": false,
+            "name": "x-taskdesk-step-up-token",
+            "in": "header"
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -85962,7 +88897,7 @@
               "minLength": 1,
               "maxLength": 128
             },
-            "required": true,
+            "required": false,
             "name": "x-taskdesk-step-up-token",
             "in": "header"
           }
@@ -86989,7 +89924,7 @@
               "minLength": 43,
               "maxLength": 43
             },
-            "required": true,
+            "required": false,
             "name": "x-taskdesk-step-up-token",
             "in": "header"
           }
@@ -87259,7 +90194,7 @@
               "minLength": 43,
               "maxLength": 43
             },
-            "required": true,
+            "required": false,
             "name": "x-taskdesk-step-up-token",
             "in": "header"
           }
@@ -87579,7 +90514,7 @@
               "minLength": 43,
               "maxLength": 43
             },
-            "required": true,
+            "required": false,
             "name": "x-taskdesk-step-up-token",
             "in": "header"
           }
@@ -87992,7 +90927,7 @@
               "minLength": 1,
               "maxLength": 128
             },
-            "required": true,
+            "required": false,
             "name": "x-taskdesk-step-up-token",
             "in": "header"
           }
@@ -88897,7 +91832,7 @@
               "minLength": 1,
               "maxLength": 128
             },
-            "required": true,
+            "required": false,
             "name": "x-taskdesk-step-up-token",
             "in": "header"
           }
@@ -89915,7 +92850,7 @@
               "minLength": 1,
               "maxLength": 128
             },
-            "required": true,
+            "required": false,
             "name": "x-taskdesk-step-up-token",
             "in": "header"
           }
@@ -90197,7 +93132,7 @@
               "minLength": 1,
               "maxLength": 128
             },
-            "required": true,
+            "required": false,
             "name": "x-taskdesk-step-up-token",
             "in": "header"
           }
@@ -90697,7 +93632,7 @@
               "minLength": 1,
               "maxLength": 128
             },
-            "required": true,
+            "required": false,
             "name": "x-taskdesk-step-up-token",
             "in": "header"
           }
@@ -91554,7 +94489,7 @@
               "minLength": 1,
               "maxLength": 128
             },
-            "required": true,
+            "required": false,
             "name": "x-taskdesk-step-up-token",
             "in": "header"
           }
@@ -91716,7 +94651,7 @@
               "minLength": 1,
               "maxLength": 128
             },
-            "required": true,
+            "required": false,
             "name": "x-taskdesk-step-up-token",
             "in": "header"
           }
@@ -101162,7 +104097,8 @@
                               "feature.scim",
                               "feature.import",
                               "feature.public_boards",
-                              "feature.dev_links"
+                              "feature.dev_links",
+                              "feature.security_confirmation"
                             ]
                           },
                           "enabled": {
@@ -101293,7 +104229,8 @@
                             "feature.scim",
                             "feature.import",
                             "feature.public_boards",
-                            "feature.dev_links"
+                            "feature.dev_links",
+                            "feature.security_confirmation"
                           ]
                         },
                         "enabled": {
@@ -101313,7 +104250,7 @@
                       "additionalProperties": false
                     },
                     "minItems": 1,
-                    "maxItems": 21
+                    "maxItems": 22
                   }
                 },
                 "required": [
@@ -101360,7 +104297,8 @@
                               "feature.scim",
                               "feature.import",
                               "feature.public_boards",
-                              "feature.dev_links"
+                              "feature.dev_links",
+                              "feature.security_confirmation"
                             ]
                           },
                           "enabled": {
@@ -101484,7 +104422,8 @@
                         "feature.scim",
                         "feature.import",
                         "feature.public_boards",
-                        "feature.dev_links"
+                        "feature.dev_links",
+                        "feature.security_confirmation"
                       ]
                     },
                     "version": {
@@ -101558,7 +104497,8 @@
                               "feature.scim",
                               "feature.import",
                               "feature.public_boards",
-                              "feature.dev_links"
+                              "feature.dev_links",
+                              "feature.security_confirmation"
                             ]
                           },
                           "enabled": {
@@ -101729,7 +104669,8 @@
                             "feature.scim",
                             "feature.import",
                             "feature.public_boards",
-                            "feature.dev_links"
+                            "feature.dev_links",
+                            "feature.security_confirmation"
                           ]
                         },
                         "enabled": {
@@ -101750,7 +104691,7 @@
                       "additionalProperties": false
                     },
                     "minItems": 1,
-                    "maxItems": 21
+                    "maxItems": 22
                   }
                 },
                 "required": [
@@ -101797,7 +104738,8 @@
                               "feature.scim",
                               "feature.import",
                               "feature.public_boards",
-                              "feature.dev_links"
+                              "feature.dev_links",
+                              "feature.security_confirmation"
                             ]
                           },
                           "enabled": {
@@ -101949,7 +104891,8 @@
                         "feature.scim",
                         "feature.import",
                         "feature.public_boards",
-                        "feature.dev_links"
+                        "feature.dev_links",
+                        "feature.security_confirmation"
                       ]
                     },
                     "version": {
@@ -101975,7 +104918,8 @@
                     "message": {
                       "type": "string",
                       "enum": [
-                        "feature_instance_only"
+                        "feature_instance_only",
+                        "feature_no_project_override"
                       ]
                     },
                     "key": {
@@ -102001,7 +104945,8 @@
                         "feature.scim",
                         "feature.import",
                         "feature.public_boards",
-                        "feature.dev_links"
+                        "feature.dev_links",
+                        "feature.security_confirmation"
                       ]
                     }
                   },
@@ -102072,7 +105017,8 @@
                               "feature.scim",
                               "feature.import",
                               "feature.public_boards",
-                              "feature.dev_links"
+                              "feature.dev_links",
+                              "feature.security_confirmation"
                             ]
                           },
                           "enabled": {
@@ -102164,7 +105110,8 @@
                               "feature.scim",
                               "feature.import",
                               "feature.public_boards",
-                              "feature.dev_links"
+                              "feature.dev_links",
+                              "feature.security_confirmation"
                             ]
                           },
                           "enabled": {
@@ -102345,7 +105292,8 @@
                             "feature.scim",
                             "feature.import",
                             "feature.public_boards",
-                            "feature.dev_links"
+                            "feature.dev_links",
+                            "feature.security_confirmation"
                           ]
                         },
                         "enabled": {
@@ -102366,7 +105314,7 @@
                       "additionalProperties": false
                     },
                     "minItems": 1,
-                    "maxItems": 21
+                    "maxItems": 22
                   }
                 },
                 "required": [
@@ -102413,7 +105361,8 @@
                               "feature.scim",
                               "feature.import",
                               "feature.public_boards",
-                              "feature.dev_links"
+                              "feature.dev_links",
+                              "feature.security_confirmation"
                             ]
                           },
                           "enabled": {
@@ -102575,7 +105524,8 @@
                         "feature.scim",
                         "feature.import",
                         "feature.public_boards",
-                        "feature.dev_links"
+                        "feature.dev_links",
+                        "feature.security_confirmation"
                       ]
                     },
                     "version": {
@@ -102601,7 +105551,8 @@
                     "message": {
                       "type": "string",
                       "enum": [
-                        "feature_instance_only"
+                        "feature_instance_only",
+                        "feature_no_project_override"
                       ]
                     },
                     "key": {
@@ -102627,7 +105578,8 @@
                         "feature.scim",
                         "feature.import",
                         "feature.public_boards",
-                        "feature.dev_links"
+                        "feature.dev_links",
+                        "feature.security_confirmation"
                       ]
                     }
                   },
@@ -102746,7 +105698,8 @@
                               "feature.scim",
                               "feature.import",
                               "feature.public_boards",
-                              "feature.dev_links"
+                              "feature.dev_links",
+                              "feature.security_confirmation"
                             ]
                           },
                           "enabled": {

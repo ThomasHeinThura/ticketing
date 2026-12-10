@@ -19,6 +19,7 @@ import * as ws from "../../apps/api/src/ws";
 import { withConfiguredAgentAuthority } from "./helpers/agent-authority";
 import { mockAuthenticatedSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
+import { enableSecurityConfirmation } from "./helpers/step-up";
 
 const apiRequire = createRequire(
   new URL("../../apps/api/package.json", import.meta.url),
@@ -36,6 +37,7 @@ function agentRequest(app: App, input: string, init?: RequestInit) {
 
 beforeEach(async () => {
   await resetTestDatabase();
+  await enableSecurityConfirmation();
   await db
     .insert(schema.instanceSettingTable)
     .values({ id: "singleton", setupCompletedAt: new Date() });

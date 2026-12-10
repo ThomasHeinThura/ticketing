@@ -34,17 +34,18 @@ export function McpConsentScreen({ requestId }: { requestId: string }) {
   const { t } = useTranslation();
   const switchId = useId();
   const signOut = useSignOut();
-  const stepUp = useStepUpAction();
-  const [allowWrites, setAllowWrites] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-
   const consent = useQuery({
     queryKey: ["mcp-oauth-consent", requestId],
     queryFn: () => getMcpConsent(requestId),
     retry: false,
     staleTime: Number.POSITIVE_INFINITY,
   });
+  const stepUp = useStepUpAction({
+    forceStepUpRequired: consent.data?.writeRequiresStepUp,
+  });
+  const [allowWrites, setAllowWrites] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   if (consent.isPending)
     return (
@@ -89,7 +90,8 @@ export function McpConsentScreen({ requestId }: { requestId: string }) {
   const granted = allowWrites
     ? data.offeredCapabilities
     : data.defaultCapabilities;
-  const needsProof = allowWrites && writes.length > 0;
+  const needsProof =
+    allowWrites && writes.length > 0 && data.writeRequiresStepUp;
   const canApprove =
     granted.length > 0 && !busy && (!needsProof || stepUp.canRun);
 
@@ -200,7 +202,7 @@ export function McpConsentScreen({ requestId }: { requestId: string }) {
           </div>
         ) : null}
 
-        {data.writeRequiresStepUp && writes.length > 0 ? (
+        {writes.length > 0 ? (
           <div className="space-y-3">
             <div className="flex items-start justify-between gap-4 rounded-md border p-3">
               <div className="space-y-0.5">
@@ -232,11 +234,15 @@ export function McpConsentScreen({ requestId }: { requestId: string }) {
                     </li>
                   ))}
                 </ul>
-                <StepUpFields action={stepUp} idPrefix="mcp-consent" />
-                <FailureAlert
-                  failure={stepUp.failure}
-                  title={t("settings:mcpConsent.stepUpFailed")}
-                />
+                {data.writeRequiresStepUp ? (
+                  <>
+                    <StepUpFields action={stepUp} idPrefix="mcp-consent" />
+                    <FailureAlert
+                      failure={stepUp.failure}
+                      title={t("settings:mcpConsent.stepUpFailed")}
+                    />
+                  </>
+                ) : null}
               </>
             ) : null}
           </div>

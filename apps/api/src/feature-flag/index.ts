@@ -1,3 +1,8 @@
+import {
+  type FeatureFlag,
+  INSTANCE_ONLY_FEATURES,
+  NO_PROJECT_OVERRIDE_FEATURES,
+} from "@taskdesk/permissions";
 import { eq } from "drizzle-orm";
 import type { Context, Next } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -31,6 +36,17 @@ import {
   resolveProjectFeatures,
   resolveWorkspaceFeatureValues,
 } from "./repository";
+
+function projectLevelFeatures<T extends { key: FeatureFlag }>(
+  features: T[],
+): T[] {
+  return features.filter(
+    (feature) =>
+      !INSTANCE_ONLY_FEATURES.has(feature.key) &&
+      !NO_PROJECT_OVERRIDE_FEATURES.has(feature.key),
+  );
+}
+
 import {
   featureConflictSchema,
   featureProjectParam,
@@ -377,7 +393,7 @@ const routes = apiRouter<BaseVariables & { workspaceId: string }>()
     const workspaceId = c.get("workspaceId");
     return c.json(
       {
-        features: lowerLevelFeatures(
+        features: projectLevelFeatures(
           await listProjectFeatures(projectId, workspaceId),
         ),
       },
@@ -404,7 +420,7 @@ const routes = apiRouter<BaseVariables & { workspaceId: string }>()
     }
     return c.json(
       {
-        features: lowerLevelFeatures(
+        features: projectLevelFeatures(
           await listProjectFeatures(projectId, workspaceId),
         ),
       },

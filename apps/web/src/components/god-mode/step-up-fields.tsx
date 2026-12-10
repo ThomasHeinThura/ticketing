@@ -24,6 +24,7 @@ export function StepUpFields({
   idPrefix: string;
 }) {
   const { t } = useTranslation("identityConnections");
+  if (action.stepUpRequired === false) return null;
   const labelFor = (method: StepUpMethod) =>
     method === "password"
       ? t("stepUp.password")
@@ -31,7 +32,9 @@ export function StepUpFields({
         ? t("stepUp.authenticatorCode")
         : method === "backup_code"
           ? t("stepUp.backupCode")
-          : t("stepUp.ssoPromptLogin");
+          : method === "email_otp"
+            ? t("stepUp.emailOtp", { defaultValue: "Email code" })
+            : t("stepUp.ssoPromptLogin");
   const hasAvailableMethod =
     action.availableMethods.length > 0 &&
     action.availableMethods.includes(action.method);
@@ -76,6 +79,7 @@ export function StepUpFields({
                     value === "password" ||
                     value === "totp" ||
                     value === "backup_code" ||
+                    value === "email_otp" ||
                     value === "sso_prompt_login"
                   )
                     action.setMethod(value as StepUpMethod);
@@ -108,13 +112,30 @@ export function StepUpFields({
                 }
                 disabled={action.busy}
                 id={`${idPrefix}-secret`}
-                inputMode={action.method === "totp" ? "numeric" : undefined}
+                inputMode={
+                  action.method === "totp" || action.method === "email_otp"
+                    ? "numeric"
+                    : undefined
+                }
                 onChange={(event) =>
                   action.setSecret(event.currentTarget.value)
                 }
                 type={action.method === "password" ? "password" : "text"}
                 value={action.secret}
               />
+              {action.method === "email_otp" ? (
+                <p className="text-xs text-muted-foreground">
+                  {action.emailChallengeSent
+                    ? t("stepUp.emailOtpSent", {
+                        defaultValue:
+                          "Enter the 6-digit code sent to your email address.",
+                      })
+                    : t("stepUp.emailOtpReady", {
+                        defaultValue:
+                          "Submit to send a 6-digit verification code to your email.",
+                      })}
+                </p>
+              ) : null}
             </div>
           ) : (
             <p className="text-sm text-muted-foreground sm:col-span-2">

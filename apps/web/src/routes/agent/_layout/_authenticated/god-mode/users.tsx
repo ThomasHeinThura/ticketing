@@ -41,6 +41,7 @@ import {
   getCurrentFactorStatus,
   type InstanceUser,
   type StepUpMethod,
+  sendUserOperationEmailOtp,
 } from "@/fetchers/god-mode/instance-users";
 import {
   useInstanceUser,
@@ -101,6 +102,11 @@ function InstanceUsersPage() {
   const [verificationNote, setVerificationNote] = useState("");
   const [method, setMethod] = useState<StepUpMethod>("password");
   const [secret, setSecret] = useState("");
+  const [emailChallenge, setEmailChallenge] = useState<{
+    challengeId: string;
+    nonce: string;
+  } | null>(null);
+  const [sendingOtp, setSendingOtp] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [pendingActionUrl, setPendingActionUrl] = useState<string | null>(null);
@@ -110,6 +116,8 @@ function InstanceUsersPage() {
     setExpiresAt("");
     setVerificationNote("");
     setSecret("");
+    setEmailChallenge(null);
+    setSendingOtp(false);
     setFormError(null);
   });
   const factor = useQuery({
@@ -156,15 +164,18 @@ function InstanceUsersPage() {
             ? { expiresAt: new Date(expiresAt).toISOString() }
             : {}),
         };
-        const token = user.isInstanceAdmin
-          ? await createUserOperationProof({
-              operation: "instance_admin_suspend",
-              userId: user.id,
-              request,
-              method,
-              secret,
-            })
-          : undefined;
+        const stepUpRequired = factor.data?.stepUpRequired !== false;
+        const token =
+          user.isInstanceAdmin && stepUpRequired
+            ? await createUserOperationProof({
+                operation: "instance_admin_suspend",
+                userId: user.id,
+                request,
+                method,
+                secret,
+                emailChallenge,
+              })
+            : undefined;
         if (!isCurrentOperation()) return;
         await actions.suspend.mutateAsync({
           id: user.id,
@@ -186,23 +197,31 @@ function InstanceUsersPage() {
         resetAction();
         return;
       } else if (requestedAction === "grant-admin") {
-        const token = await createUserOperationProof({
-          operation: "instance_admin_grant",
-          userId: user.id,
-          method,
-          secret,
-        });
+        const token =
+          factor.data?.stepUpRequired !== false
+            ? await createUserOperationProof({
+                operation: "instance_admin_grant",
+                userId: user.id,
+                method,
+                secret,
+                emailChallenge,
+              })
+            : undefined;
         if (!isCurrentOperation()) return;
         await actions.grantAdmin.mutateAsync({ id: user.id, token });
       } else if (requestedAction === "reset-mfa") {
         const note = verificationNote.trim();
-        const token = await createUserOperationProof({
-          operation: "mfa_reset",
-          userId: user.id,
-          verificationNote: note,
-          method,
-          secret,
-        });
+        const token =
+          factor.data?.stepUpRequired !== false
+            ? await createUserOperationProof({
+                operation: "mfa_reset",
+                userId: user.id,
+                verificationNote: note,
+                method,
+                secret,
+                emailChallenge,
+              })
+            : undefined;
         if (!isCurrentOperation()) return;
         await actions.resetMfa.mutateAsync({
           id: user.id,
@@ -211,13 +230,17 @@ function InstanceUsersPage() {
         });
       } else if (requestedAction === "impersonate") {
         const note = reason.trim();
-        const token = await createUserOperationProof({
-          operation: "impersonation_start",
-          userId: user.id,
-          reason: note,
-          method,
-          secret,
-        });
+        const token =
+          factor.data?.stepUpRequired !== false
+            ? await createUserOperationProof({
+                operation: "impersonation_start",
+                userId: user.id,
+                reason: note,
+                method,
+                secret,
+                emailChallenge,
+              })
+            : undefined;
         if (!isCurrentOperation()) return;
         await actions.impersonate.mutateAsync({
           id: user.id,
@@ -250,6 +273,8 @@ function InstanceUsersPage() {
       resetAction();
     } catch (error) {
       if (!isCurrentOperation()) return;
+      setSecret("");
+      setEmailChallenge(null);
       const status = error instanceof HttpError ? error.status : undefined;
       setFormError(
         t(
@@ -578,15 +603,85 @@ function InstanceUsersPage() {
           verificationNote={verificationNote}
           method={method}
           secret={secret}
+          emailChallenge={emailChallenge}
+          sendingOtp={sendingOtp}
           factor={factor.data}
-          onReason={setReason}
-          onExpiresAt={setExpiresAt}
-          onVerificationNote={setVerificationNote}
+          onReason={(value) => {
+            setReason(value);
+            setEmailChallenge(null);
+          }}
+          onExpiresAt={(value) => {
+            setExpiresAt(value);
+            setEmailChallenge(null);
+          }}
+          onVerificationNote={(value) => {
+            setVerificationNote(value);
+            setEmailChallenge(null);
+          }}
           onMethod={(value) => {
             setMethod(value);
             setSecret("");
+            setEmailChallenge(null);
           }}
           onSecret={setSecret}
+          onSendEmailOtp={async () => {
+            const target = selected.data;
+            if (!target || sendingOtp) return;
+            const capturedOperation = actionLifecycle.capture();
+            setSendingOtp(true);
+            setFormError(null);
+            try {
+              const request =
+                action === "suspend"
+                  ? {
+                      ...(reason.trim() ? { reason: reason.trim() } : {}),
+                      ...(expiresAt
+                        ? { expiresAt: new Date(expiresAt).toISOString() }
+                        : {}),
+                    }
+                  : undefined;
+              const bindingInput =
+                action === "grant-admin"
+                  ? {
+                      operation: "instance_admin_grant" as const,
+                      userId: target.id,
+                    }
+                  : action === "suspend"
+                    ? {
+                        operation: "instance_admin_suspend" as const,
+                        userId: target.id,
+                        request,
+                      }
+                    : action === "reset-mfa"
+                      ? {
+                          operation: "mfa_reset" as const,
+                          userId: target.id,
+                          verificationNote: verificationNote.trim(),
+                        }
+                      : action === "impersonate"
+                        ? {
+                            operation: "impersonation_start" as const,
+                            userId: target.id,
+                            reason: reason.trim(),
+                          }
+                        : null;
+              if (!bindingInput) return;
+              const issued = await sendUserOperationEmailOtp(bindingInput);
+              if (!actionLifecycle.isCurrent(capturedOperation)) return;
+              setEmailChallenge({
+                challengeId: issued.challengeId,
+                nonce: issued.nonce,
+              });
+              setSecret("");
+            } catch {
+              if (!actionLifecycle.isCurrent(capturedOperation)) return;
+              setEmailChallenge(null);
+              setFormError(t("instanceUsers:dynamic.errors.actionFailed"));
+            } finally {
+              if (actionLifecycle.isCurrent(capturedOperation))
+                setSendingOtp(false);
+            }
+          }}
           onCancel={resetAction}
           onSubmit={() => void runAction(selected.data as InstanceUser, action)}
         />
@@ -792,12 +887,15 @@ function UserActionDialog({
   verificationNote,
   method,
   secret,
+  emailChallenge,
+  sendingOtp,
   factor,
   onReason,
   onExpiresAt,
   onVerificationNote,
   onMethod,
   onSecret,
+  onSendEmailOtp,
   onCancel,
   onSubmit,
 }: {
@@ -811,10 +909,13 @@ function UserActionDialog({
   verificationNote: string;
   method: StepUpMethod;
   secret: string;
+  emailChallenge: { challengeId: string; nonce: string } | null;
+  sendingOtp: boolean;
   factor:
     | {
         enabled: boolean;
         required: boolean;
+        stepUpRequired?: boolean;
         availableMethods: StepUpMethod[];
       }
     | undefined;
@@ -823,15 +924,17 @@ function UserActionDialog({
   onVerificationNote: (value: string) => void;
   onMethod: (value: StepUpMethod) => void;
   onSecret: (value: string) => void;
+  onSendEmailOtp: () => void;
   onCancel: () => void;
   onSubmit: () => void;
 }) {
   const { t } = useTranslation();
   const isStepUp =
-    action === "grant-admin" ||
-    action === "reset-mfa" ||
-    action === "impersonate" ||
-    (action === "suspend" && user.isInstanceAdmin);
+    factor?.stepUpRequired !== false &&
+    (action === "grant-admin" ||
+      action === "reset-mfa" ||
+      action === "impersonate" ||
+      (action === "suspend" && user.isInstanceAdmin));
   const factorBlocked =
     isStepUp &&
     (!factor ||
@@ -841,6 +944,7 @@ function UserActionDialog({
     !pending &&
     (!isStepUp ||
       (!factorBlocked &&
+        (method !== "email_otp" || emailChallenge !== null) &&
         (method === "sso_prompt_login" || secret.length > 0))) &&
     (action !== "reset-mfa" || verificationNote.trim().length >= 12) &&
     (action !== "suspend" || Array.from(reason).length <= 500) &&
@@ -959,7 +1063,9 @@ function UserActionDialog({
                           ? t("instanceUsers:copy.2908b4e9c428")
                           : availableMethod === "backup_code"
                             ? t("instanceUsers:copy.2a8367498e23")
-                            : t("identityConnections:stepUp.ssoPromptLogin"),
+                            : availableMethod === "email_otp"
+                              ? t("identityConnections:stepUp.emailOtp")
+                              : t("identityConnections:stepUp.ssoPromptLogin"),
                   }))}
                   value={method}
                   onValueChange={(value) => {
@@ -979,7 +1085,11 @@ function UserActionDialog({
                             ? t("instanceUsers:copy.2908b4e9c428")
                             : availableMethod === "backup_code"
                               ? t("instanceUsers:copy.2a8367498e23")
-                              : t("identityConnections:stepUp.ssoPromptLogin")}
+                              : availableMethod === "email_otp"
+                                ? t("identityConnections:stepUp.emailOtp")
+                                : t(
+                                    "identityConnections:stepUp.ssoPromptLogin",
+                                  )}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -991,14 +1101,40 @@ function UserActionDialog({
                 </p>
               ) : (
                 <div className="space-y-2">
+                  {method === "email_otp" ? (
+                    <div className="flex items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={
+                          sendingOtp ||
+                          pending ||
+                          (action === "reset-mfa" &&
+                            verificationNote.trim().length < 12) ||
+                          (action === "impersonate" &&
+                            (reason.trim().length < 12 ||
+                              Array.from(reason).length > 500))
+                        }
+                        onClick={onSendEmailOtp}
+                      >
+                        {t("identityConnections:stepUp.sendCode")}
+                      </Button>
+                      {emailChallenge ? (
+                        <span className="text-xs text-muted-foreground">
+                          {t("identityConnections:stepUp.emailOtpSent")}
+                        </span>
+                      ) : null}
+                    </div>
+                  ) : null}
                   <Label htmlFor="step-up-code">
-                    {t(
-                      method === "password"
-                        ? "instanceUsers:copy.19dff4dad0a7"
-                        : method === "totp"
-                          ? "instanceUsers:dynamic.authenticatorCode"
-                          : "instanceUsers:dynamic.backupCode",
-                    )}
+                    {method === "password"
+                      ? t("instanceUsers:copy.19dff4dad0a7")
+                      : method === "totp"
+                        ? t("instanceUsers:dynamic.authenticatorCode")
+                        : method === "email_otp"
+                          ? t("identityConnections:stepUp.emailOtp")
+                          : t("instanceUsers:dynamic.backupCode")}
                   </Label>
                   <Input
                     id="step-up-code"
@@ -1006,6 +1142,11 @@ function UserActionDialog({
                       method === "password"
                         ? "current-password"
                         : "one-time-code"
+                    }
+                    inputMode={
+                      method === "email_otp" || method === "totp"
+                        ? "numeric"
+                        : undefined
                     }
                     type={method === "password" ? "password" : "text"}
                     value={secret}

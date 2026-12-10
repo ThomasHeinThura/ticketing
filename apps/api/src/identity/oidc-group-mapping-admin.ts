@@ -4,9 +4,12 @@ import { and, eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import { appendAuditLog } from "../audit/audit-writer";
 import { publishCommittedAuthConfigurationReload } from "../auth/configuration-reload";
+import { loadLocalFactorState } from "../auth/local-factor-service";
 import { appendStepUpAudit } from "../auth/step-up-audit";
 import { consumeOidcGroupMappingProof } from "../auth/step-up-service";
+import { proofMethodAcceptable } from "../auth/step-up-spend";
 import db, { schema } from "../database";
+import { isSecurityConfirmationRequired } from "../feature-flag/enforce";
 import {
   isCurrentInstanceAdmin,
   notifyCurrentInstanceAdminsOfAuditFailure,
@@ -146,7 +149,7 @@ const postRoute = createRoute({
   request: {
     params: z.object({ id: z.string().min(1).max(128) }),
     headers: z.object({
-      "x-taskdesk-step-up-token": z.string().min(1).max(128),
+      "x-taskdesk-step-up-token": z.string().min(1).max(128).optional(),
     }),
     body: {
       required: true,
@@ -180,7 +183,7 @@ const patchRoute = createRoute({
       mappingId: z.string().min(1).max(128),
     }),
     headers: z.object({
-      "x-taskdesk-step-up-token": z.string().min(1).max(128),
+      "x-taskdesk-step-up-token": z.string().min(1).max(128).optional(),
     }),
     body: {
       required: true,
@@ -346,15 +349,28 @@ const routes = apiRouter()
           request.externalGroupId,
         );
         if (duplicate) return { kind: "duplicate" as const };
-        const proof = await consumeOidcGroupMappingProof(tx, {
-          token: c.req.valid("header")["x-taskdesk-step-up-token"],
-          personId: actor.id,
-          sessionId: session.id,
-          connectionId: id,
-          request: request as OidcGroupMappingCreateRequest,
-          operation: OIDC_GROUP_MAPPING_CREATE_OPERATION,
-        });
-        if (!proof) return { kind: "proof" as const };
+        if (await isSecurityConfirmationRequired({ level: "instance" }, tx)) {
+          const proof = await consumeOidcGroupMappingProof(tx, {
+            token: c.req.valid("header")["x-taskdesk-step-up-token"] ?? "",
+            personId: actor.id,
+            sessionId: session.id,
+            connectionId: id,
+            request: request as OidcGroupMappingCreateRequest,
+            operation: OIDC_GROUP_MAPPING_CREATE_OPERATION,
+          });
+          if (!proof) return { kind: "proof" as const };
+          const currentFactor = await loadLocalFactorState(userId, tx);
+          if (!proofMethodAcceptable(proof.authMethod, currentFactor)) {
+            throw new HTTPException(403, { message: "step_up_unavailable" });
+          }
+          await appendStepUpAudit(tx, {
+            action: "auth.step_up_consumed",
+            actorId: userId,
+            personId: actor.id,
+            operation: OIDC_GROUP_MAPPING_CREATE_OPERATION,
+            traceId,
+          });
+        }
         const mappingId = createId();
         const [created] = await tx
           .insert(schema.oidcGroupMappingTable)
@@ -401,13 +417,6 @@ const routes = apiRouter()
           traceId,
         }).then((result) => {
           auditFailed = !result;
-        });
-        await appendStepUpAudit(tx, {
-          action: "auth.step_up_consumed",
-          actorId: userId,
-          personId: actor.id,
-          operation: OIDC_GROUP_MAPPING_CREATE_OPERATION,
-          traceId,
         });
         return { kind: "created" as const, mapping: created, connection };
       }),
@@ -527,16 +536,29 @@ const routes = apiRouter()
             : []),
         ];
         if (!changedFields.length) return { kind: "invalid" as const };
-        const proof = await consumeOidcGroupMappingProof(tx, {
-          token: c.req.valid("header")["x-taskdesk-step-up-token"],
-          personId: actor.id,
-          sessionId: session.id,
-          connectionId: id,
-          mappingId,
-          request: request as OidcGroupMappingUpdateRequest,
-          operation: OIDC_GROUP_MAPPING_UPDATE_OPERATION,
-        });
-        if (!proof) return { kind: "proof" as const };
+        if (await isSecurityConfirmationRequired({ level: "instance" }, tx)) {
+          const proof = await consumeOidcGroupMappingProof(tx, {
+            token: c.req.valid("header")["x-taskdesk-step-up-token"] ?? "",
+            personId: actor.id,
+            sessionId: session.id,
+            connectionId: id,
+            mappingId,
+            request: request as OidcGroupMappingUpdateRequest,
+            operation: OIDC_GROUP_MAPPING_UPDATE_OPERATION,
+          });
+          if (!proof) return { kind: "proof" as const };
+          const currentFactor = await loadLocalFactorState(userId, tx);
+          if (!proofMethodAcceptable(proof.authMethod, currentFactor)) {
+            throw new HTTPException(403, { message: "step_up_unavailable" });
+          }
+          await appendStepUpAudit(tx, {
+            action: "auth.step_up_consumed",
+            actorId: userId,
+            personId: actor.id,
+            operation: OIDC_GROUP_MAPPING_UPDATE_OPERATION,
+            traceId,
+          });
+        }
         const [updated] = await tx
           .update(schema.oidcGroupMappingTable)
           .set({
@@ -611,13 +633,6 @@ const routes = apiRouter()
           traceId,
         });
         auditFailed = !evidenceWritten;
-        await appendStepUpAudit(tx, {
-          action: "auth.step_up_consumed",
-          actorId: userId,
-          personId: actor.id,
-          operation: OIDC_GROUP_MAPPING_UPDATE_OPERATION,
-          traceId,
-        });
         return {
           kind: "updated" as const,
           mapping: updated,

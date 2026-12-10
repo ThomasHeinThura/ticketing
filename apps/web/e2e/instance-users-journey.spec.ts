@@ -235,6 +235,12 @@ async function seedTargets(
       return target;
     };
 
+    await client.query(
+      `INSERT INTO instance_feature_flag (feature_key, enabled)
+       VALUES ('feature.security_confirmation', true)
+       ON CONFLICT (feature_key) DO UPDATE SET enabled = true`,
+    );
+
     return {
       deactivation: await createTarget("Deactivation", true),
       staleGrant: await createTarget("Stale Grant", false),

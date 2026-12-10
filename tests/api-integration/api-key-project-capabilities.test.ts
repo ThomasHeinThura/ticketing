@@ -40,6 +40,7 @@ import {
   setAmbientHeaders,
   setupWorld,
 } from "./helpers/reach-world";
+import { enableSecurityConfirmation } from "./helpers/step-up";
 
 async function getProject(
   app: ReturnType<typeof createApp>["app"],
@@ -1378,7 +1379,8 @@ describe("API integration: canonical API-key scopes & archive/settings/label rou
     expect(
       (await json(app, "GET", `/api/workspace/${workspaceId}/roles`)).status,
     ).toBe(200);
-    // `ac:create` additionally requires step-up (`elevated: true`).
+    // `ac:create` additionally requires step-up (`elevated: true`) when security confirmation is on.
+    await enableSecurityConfirmation();
     const createRoleNoStepUp = await json(
       app,
       "POST",

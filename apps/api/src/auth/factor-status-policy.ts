@@ -31,6 +31,16 @@ export const factorStatusPolicies = {
         "returns only the current agent or customer session user's factor and local-password status",
     },
   },
+  "POST /api/me/security/password": {
+    authenticated: true,
+    self: true,
+    sessionOnly: true,
+    personParam: {
+      exempt: "no_person_parameter",
+      reason:
+        "sets an initial local password on the signed-in session user's own account when none exists",
+    },
+  },
   "POST /api/me/step-up/challenges": {
     authenticated: true,
     sessionOnly: true,
@@ -38,6 +48,16 @@ export const factorStatusPolicies = {
     personParam: {
       exempt: "no_person_parameter",
       reason: "challenge is bound to the current session's own active person",
+    },
+  },
+  "POST /api/me/step-up/email-otp/send": {
+    authenticated: true,
+    sessionOnly: true,
+    self: true,
+    personParam: {
+      exempt: "no_person_parameter",
+      reason:
+        "sends a 6-digit step-up verification code to the current session's own verified email",
     },
   },
   "POST /api/me/step-up/sso/start": {

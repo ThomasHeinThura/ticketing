@@ -38,9 +38,11 @@ vi.mock("react-i18next", async (importOriginal) => {
 });
 vi.mock("@/fetchers/god-mode/identity-step-up", () => ({
   proveIdentityOperation: (...args: unknown[]) => mocks.prove(...args),
+  sendEmailOtpStepUpCode: vi.fn(),
 }));
 vi.mock("@/fetchers/god-mode/instance-users", () => ({
   getCurrentFactorStatus: async () => mocks.factorStatus,
+  getScopedFactorStatus: async () => mocks.factorStatus,
 }));
 vi.mock("@/fetchers/god-mode/identity-connections", async (importOriginal) => ({
   ...(await importOriginal<

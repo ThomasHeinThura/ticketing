@@ -75,15 +75,14 @@ export async function issueAuthCode(input: {
     tx: Executor,
     request: { clientId: string },
   ) => Promise<string>;
+  requireWriteStepUp?: boolean;
   now?: Date;
 }): Promise<{ code: string }> {
   const now = input.now ?? new Date();
   const capabilities = assertGrantableCapabilities(input.capabilities);
-  if (
-    requiresWriteStepUp(capabilities) &&
-    input.stepUpId === null &&
-    !input.spendStepUp
-  )
+  const enforceWriteStepUp =
+    (input.requireWriteStepUp ?? true) && requiresWriteStepUp(capabilities);
+  if (enforceWriteStepUp && input.stepUpId === null && !input.spendStepUp)
     throw new OAuthFlowError(
       "access_denied",
       "a write grant needs a step-up bound to this client",
@@ -126,9 +125,9 @@ export async function issueAuthCode(input: {
         "access_denied",
         "the step-up does not match this client and capability set",
       );
-    if (requiresWriteStepUp(capabilities) && stepUpId === null)
+    if (enforceWriteStepUp && stepUpId === null)
       stepUpId = (await input.spendStepUp?.(tx, request)) ?? null;
-    if (requiresWriteStepUp(capabilities) && stepUpId === null)
+    if (enforceWriteStepUp && stepUpId === null)
       throw new OAuthFlowError(
         "access_denied",
         "a write grant needs a step-up",

@@ -9,6 +9,7 @@ import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { appendAuditLog } from "../audit/audit-writer";
 import { publishCommittedAuthConfigurationReload } from "../auth/configuration-reload";
+import { loadLocalFactorState } from "../auth/local-factor-service";
 import { appendStepUpAudit } from "../auth/step-up-audit";
 import {
   consumeScimAdminProof,
@@ -17,7 +18,9 @@ import {
   SCIM_TOKEN_ROTATE_OPERATION,
   sha256,
 } from "../auth/step-up-service";
+import { proofMethodAcceptable } from "../auth/step-up-spend";
 import db, { schema } from "../database";
+import { isSecurityConfirmationRequired } from "../feature-flag/enforce";
 import {
   isCurrentInstanceAdmin,
   notifyCurrentInstanceAdminsOfAuditFailure,
@@ -230,7 +233,7 @@ const patchRoute = createRoute({
   request: {
     params: z.object({ id: z.string().min(1) }),
     headers: z.object({
-      "x-taskdesk-step-up-token": z.string().min(1).max(128),
+      "x-taskdesk-step-up-token": z.string().min(1).max(128).optional(),
     }),
     body: {
       required: true,
@@ -274,7 +277,7 @@ const tokenRotateRoute = createRoute({
   request: {
     params: z.object({ id: z.string().min(1) }),
     headers: z.object({
-      "x-taskdesk-step-up-token": z.string().min(1).max(128),
+      "x-taskdesk-step-up-token": z.string().min(1).max(128).optional(),
     }),
     body: {
       required: true,
@@ -315,7 +318,7 @@ const tokenRevokeRoute = createRoute({
   request: {
     params: z.object({ id: z.string().min(1) }),
     headers: z.object({
-      "x-taskdesk-step-up-token": z.string().min(1).max(128),
+      "x-taskdesk-step-up-token": z.string().min(1).max(128).optional(),
     }),
     body: {
       required: true,
@@ -733,26 +736,32 @@ const routes = apiRouter()
           actorType: "person",
           traceId,
         });
-        const proof = await consumeScimAdminProof(tx, {
-          token: c.req.valid("header")["x-taskdesk-step-up-token"],
-          personId:
-            (await getIdentityPersonForUserInTransaction(tx, userId))[0]?.id ??
-            "",
-          sessionId: session.id,
-          connectionId: id,
-          request: validated.value,
-        });
-        if (!proof)
-          throw new HTTPException(403, { message: "step_up_unavailable" });
-        await appendStepUpAudit(tx, {
-          action: "auth.step_up_consumed",
-          actorId: userId,
-          personId:
-            (await getIdentityPersonForUserInTransaction(tx, userId))[0]?.id ??
-            "",
-          operation: "scim_admin_update",
-          traceId,
-        });
+        if (await isSecurityConfirmationRequired({ level: "instance" }, tx)) {
+          const proof = await consumeScimAdminProof(tx, {
+            token: c.req.valid("header")["x-taskdesk-step-up-token"] ?? "",
+            personId:
+              (await getIdentityPersonForUserInTransaction(tx, userId))[0]
+                ?.id ?? "",
+            sessionId: session.id,
+            connectionId: id,
+            request: validated.value,
+          });
+          if (!proof)
+            throw new HTTPException(403, { message: "step_up_unavailable" });
+          const currentFactor = await loadLocalFactorState(userId, tx);
+          if (!proofMethodAcceptable(proof.authMethod, currentFactor)) {
+            throw new HTTPException(403, { message: "step_up_unavailable" });
+          }
+          await appendStepUpAudit(tx, {
+            action: "auth.step_up_consumed",
+            actorId: userId,
+            personId:
+              (await getIdentityPersonForUserInTransaction(tx, userId))[0]
+                ?.id ?? "",
+            operation: "scim_admin_update",
+            traceId,
+          });
+        }
         return { kind: "updated" as const };
       }),
     );
@@ -886,16 +895,30 @@ async function mutateScimToken(
     const [person] = await getIdentityPersonForUserInTransaction(tx, userId);
     if (!person)
       throw new HTTPException(403, { message: "step_up_unavailable" });
-    const proof = await consumeScimTokenProof(tx, {
-      token: headers["x-taskdesk-step-up-token"] as string,
-      personId: person.id,
-      sessionId: session.id,
-      connectionId: id,
-      version,
-      operation,
-    });
-    if (!proof)
-      throw new HTTPException(403, { message: "step_up_unavailable" });
+    if (await isSecurityConfirmationRequired({ level: "instance" }, tx)) {
+      const proof = await consumeScimTokenProof(tx, {
+        token:
+          (headers["x-taskdesk-step-up-token"] as string | undefined) ?? "",
+        personId: person.id,
+        sessionId: session.id,
+        connectionId: id,
+        version,
+        operation,
+      });
+      if (!proof)
+        throw new HTTPException(403, { message: "step_up_unavailable" });
+      const currentFactor = await loadLocalFactorState(userId, tx);
+      if (!proofMethodAcceptable(proof.authMethod, currentFactor)) {
+        throw new HTTPException(403, { message: "step_up_unavailable" });
+      }
+      await appendStepUpAudit(tx, {
+        action: "auth.step_up_consumed",
+        actorId: userId,
+        personId: person.id,
+        operation,
+        traceId,
+      });
+    }
     const nextVersion = version + 1;
     const now = new Date();
     await tx
@@ -959,13 +982,6 @@ async function mutateScimToken(
       outcome: "succeeded",
       detail: { configVersion: nextVersion },
       actorType: "person",
-      traceId,
-    });
-    await appendStepUpAudit(tx, {
-      action: "auth.step_up_consumed",
-      actorId: userId,
-      personId: person.id,
-      operation,
       traceId,
     });
     return {

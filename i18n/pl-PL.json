@@ -508,7 +508,8 @@
 				"alreadyLinked": "This identity provider was already linked.",
 				"linkPermissionsNote": "Linking does not change permissions.",
 				"passwordSession": "Sign in with an identity provider to link another provider. Password sessions cannot start identity linking."
-			}
+			},
+			"descriptionNoPassword": "Manage your sign-in methods and authenticator factor."
 		},
 		"twoFactor": {
 			"authenticatorCode": "Authenticator code",
@@ -560,6 +561,12 @@
 			"invalid": "This link is invalid, expired, or already used. Request a new link.",
 			"success": "Your password has been reset.",
 			"reset": "Reset password"
+		},
+		"setPassword": {
+			"title": "Set local password",
+			"description": "Add a local password as an optional sign-in and verification method for your account.",
+			"submit": "Set password",
+			"success": "Local password set"
 		}
 	},
 	"navigation": {
@@ -6143,7 +6150,11 @@
 			"ssoPromptLoginDescription": "Continue in the sign-in window to verify with your organization. The protected change stays open here.",
 			"unavailable": "No supported fresh verification method is available for this account.",
 			"setupAuthenticator": "Open Account security",
-			"unavailableHelp": "Enroll an authenticator app in Account security or sign in with your organization provider to approve this action."
+			"unavailableHelp": "Enroll an authenticator app in Account security or sign in with your organization provider to approve this action.",
+			"emailOtp": "Email code",
+			"emailOtpSent": "Enter the 6-digit code sent to your email address.",
+			"emailOtpReady": "Submit to send a 6-digit verification code to your email.",
+			"sendCode": "Send code"
 		},
 		"organisation": {
 			"back": "Back to authentication providers",
@@ -6490,6 +6501,10 @@
 				"timeline": {
 					"description": "The timeline (Gantt) view.",
 					"name": "Timeline"
+				},
+				"security_confirmation": {
+					"name": "Security confirmation",
+					"description": "Require password, authenticator, Entra SSO, or email code verification before destructive actions, MCP write approvals, and sensitive admin changes."
 				}
 			}
 		},

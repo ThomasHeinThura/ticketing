@@ -78,6 +78,7 @@ import {
   appendPendingActionStepUpAudit,
   appendStepUpAudit,
 } from "./step-up-audit";
+import { consumeStepUpEmailOtp, sendStepUpEmailOtp } from "./step-up-email-otp";
 import {
   AUTH_LOCAL_METHODS_UPDATE_OPERATION,
   createExtChallenge,
@@ -285,6 +286,44 @@ const ssoStartRoute = createRoute({
     403: jsonResponse(
       "SSO step-up unavailable",
       z.object({ message: z.string() }),
+    ),
+  },
+});
+
+const emailOtpSendRoute = createRoute({
+  method: "post",
+  operationId: "sendEmailOtpStepUp",
+  path: "/step-up/email-otp/send",
+  tags: ["Authentication"],
+  summary: "Send a 6-digit email verification code for a step-up challenge",
+  middleware: [requireSessionOnly()] as const,
+  request: {
+    body: {
+      required: true,
+      content: {
+        "application/json": {
+          schema: z
+            .object({
+              challengeId: z.string().min(1),
+              nonce: z.string().length(43),
+            })
+            .strict(),
+        },
+      },
+    },
+  },
+  responses: {
+    200: jsonResponse(
+      "Verification code sent",
+      z.object({ expiresAt: z.string().datetime() }),
+    ),
+    403: jsonResponse(
+      "Email verification code unavailable",
+      z.object({ message: z.string() }),
+    ),
+    429: jsonResponse(
+      "Too many verification code requests",
+      z.object({ message: z.string(), retryAfterSeconds: z.number().int() }),
     ),
   },
 });
@@ -540,6 +579,17 @@ const proveRoute = createRoute({
                 version: versionSchema,
                 challengeId: z.string(),
                 nonce: z.string().length(43),
+                method: z.literal("email_otp"),
+                code: z.string().regex(/^\d{6}$/u),
+              })
+              .strict(),
+            z
+              .object({
+                kind: z.literal("operation"),
+                operation: z.literal("metrics_token_rotate"),
+                version: versionSchema,
+                challengeId: z.string(),
+                nonce: z.string().length(43),
                 method: z.literal("backup_code"),
                 code: z.string().min(1).max(64),
               })
@@ -576,6 +626,18 @@ const proveRoute = createRoute({
                 verificationNote: z.string().trim().min(12).max(1000),
                 challengeId: z.string(),
                 nonce: z.string().length(43),
+                method: z.literal("email_otp"),
+                code: z.string().regex(/^\d{6}$/u),
+              })
+              .strict(),
+            z
+              .object({
+                kind: z.literal("operation"),
+                operation: z.literal("mfa_reset"),
+                userId: z.string().min(1),
+                verificationNote: z.string().trim().min(12).max(1000),
+                challengeId: z.string(),
+                nonce: z.string().length(43),
                 method: z.literal("backup_code"),
                 code: z.string().min(1).max(64),
               })
@@ -601,6 +663,18 @@ const proveRoute = createRoute({
                 challengeId: z.string(),
                 nonce: z.string().length(43),
                 method: z.literal("totp"),
+                code: z.string().regex(/^\d{6}$/u),
+              })
+              .strict(),
+            z
+              .object({
+                kind: z.literal("operation"),
+                operation: z.literal("scim_admin_update"),
+                connectionId: z.string().min(1),
+                request: z.record(z.string(), z.unknown()),
+                challengeId: z.string(),
+                nonce: z.string().length(43),
+                method: z.literal("email_otp"),
                 code: z.string().regex(/^\d{6}$/u),
               })
               .strict(),
@@ -626,30 +700,31 @@ const proveRoute = createRoute({
                 operation === OIDC_GROUP_MAPPING_CREATE_OPERATION
                   ? oidcGroupMappingCreateRequestSchema
                   : oidcGroupMappingUpdateRequestSchema;
-              return (["password", "totp", "backup_code"] as const).map(
-                (method) =>
-                  z
-                    .object({
-                      kind: z.literal("operation"),
-                      operation: z.literal(operation),
-                      connectionId: z.string().min(1).max(128),
-                      ...(operation === OIDC_GROUP_MAPPING_UPDATE_OPERATION
-                        ? { mappingId: z.string().min(1).max(128) }
-                        : {}),
-                      request: requestSchema,
-                      challengeId: z.string(),
-                      nonce: z.string().length(43),
-                      method: z.literal(method),
-                      ...(method === "password"
-                        ? { password: z.string().min(1).max(1024) }
-                        : {
-                            code:
-                              method === "totp"
-                                ? z.string().regex(/^\d{6}$/u)
-                                : z.string().min(1).max(64),
-                          }),
-                    })
-                    .strict(),
+              return (
+                ["password", "totp", "backup_code", "email_otp"] as const
+              ).map((method) =>
+                z
+                  .object({
+                    kind: z.literal("operation"),
+                    operation: z.literal(operation),
+                    connectionId: z.string().min(1).max(128),
+                    ...(operation === OIDC_GROUP_MAPPING_UPDATE_OPERATION
+                      ? { mappingId: z.string().min(1).max(128) }
+                      : {}),
+                    request: requestSchema,
+                    challengeId: z.string(),
+                    nonce: z.string().length(43),
+                    method: z.literal(method),
+                    ...(method === "password"
+                      ? { password: z.string().min(1).max(1024) }
+                      : {
+                          code:
+                            method === "totp" || method === "email_otp"
+                              ? z.string().regex(/^\d{6}$/u)
+                              : z.string().min(1).max(64),
+                        }),
+                  })
+                  .strict(),
               );
             }),
             ...(["scim_token_rotate", "scim_token_revoke"] as const).flatMap(
@@ -675,6 +750,18 @@ const proveRoute = createRoute({
                     challengeId: z.string(),
                     nonce: z.string().length(43),
                     method: z.literal("totp"),
+                    code: z.string().regex(/^\d{6}$/u),
+                  })
+                  .strict(),
+                z
+                  .object({
+                    kind: z.literal("operation"),
+                    operation: z.literal(operation),
+                    connectionId: z.string().min(1),
+                    version: versionSchema,
+                    challengeId: z.string(),
+                    nonce: z.string().length(43),
+                    method: z.literal("email_otp"),
                     code: z.string().regex(/^\d{6}$/u),
                   })
                   .strict(),
@@ -739,62 +826,77 @@ const proveRoute = createRoute({
                     request: requestSchema,
                     challengeId: z.string(),
                     nonce: z.string().length(43),
+                    method: z.literal("email_otp"),
+                    code: z.string().regex(/^\d{6}$/u),
+                  })
+                  .strict(),
+                z
+                  .object({
+                    kind: z.literal("operation"),
+                    operation: z.literal(operation),
+                    ...connection,
+                    request: requestSchema,
+                    challengeId: z.string(),
+                    nonce: z.string().length(43),
                     method: z.literal("backup_code"),
                     code: z.string().min(1).max(64),
                   })
                   .strict(),
               ];
             }),
-            ...(["password", "totp", "backup_code"] as const).map((method) =>
-              z
-                .object({
-                  kind: z.literal("operation"),
-                  operation: z.literal("instance_admin_grant"),
-                  targetUserId: z.string().min(1),
-                  challengeId: z.string(),
-                  nonce: z.string().length(43),
-                  method: z.literal(method),
-                  ...(method === "password"
-                    ? { password: z.string().min(1).max(1024) }
-                    : method === "totp"
-                      ? { code: z.string().regex(/^\d{6}$/u) }
-                      : { code: z.string().min(1).max(64) }),
-                })
-                .strict(),
+            ...(["password", "totp", "backup_code", "email_otp"] as const).map(
+              (method) =>
+                z
+                  .object({
+                    kind: z.literal("operation"),
+                    operation: z.literal("instance_admin_grant"),
+                    targetUserId: z.string().min(1),
+                    challengeId: z.string(),
+                    nonce: z.string().length(43),
+                    method: z.literal(method),
+                    ...(method === "password"
+                      ? { password: z.string().min(1).max(1024) }
+                      : method === "totp" || method === "email_otp"
+                        ? { code: z.string().regex(/^\d{6}$/u) }
+                        : { code: z.string().min(1).max(64) }),
+                  })
+                  .strict(),
             ),
-            ...(["password", "totp", "backup_code"] as const).map((method) =>
-              z
-                .object({
-                  kind: z.literal("operation"),
-                  operation: z.literal("instance_admin_suspend"),
-                  targetUserId: z.string().min(1),
-                  request: suspendRequestSchema,
-                  challengeId: z.string(),
-                  nonce: z.string().length(43),
-                  method: z.literal(method),
-                  ...(method === "password"
-                    ? { password: z.string().min(1).max(1024) }
-                    : method === "totp"
-                      ? { code: z.string().regex(/^\d{6}$/u) }
-                      : { code: z.string().min(1).max(64) }),
-                })
-                .strict(),
+            ...(["password", "totp", "backup_code", "email_otp"] as const).map(
+              (method) =>
+                z
+                  .object({
+                    kind: z.literal("operation"),
+                    operation: z.literal("instance_admin_suspend"),
+                    targetUserId: z.string().min(1),
+                    request: suspendRequestSchema,
+                    challengeId: z.string(),
+                    nonce: z.string().length(43),
+                    method: z.literal(method),
+                    ...(method === "password"
+                      ? { password: z.string().min(1).max(1024) }
+                      : method === "totp" || method === "email_otp"
+                        ? { code: z.string().regex(/^\d{6}$/u) }
+                        : { code: z.string().min(1).max(64) }),
+                  })
+                  .strict(),
             ),
-            ...(["password", "totp", "backup_code"] as const).map((method) =>
-              z
-                .object({
-                  kind: z.literal("pending_action"),
-                  pendingActionId: z.string().min(1).max(64),
-                  challengeId: z.string(),
-                  nonce: z.string().length(43),
-                  method: z.literal(method),
-                  ...(method === "password"
-                    ? { password: z.string().min(1).max(1024) }
-                    : method === "totp"
-                      ? { code: z.string().regex(/^\d{6}$/u) }
-                      : { code: z.string().min(1).max(64) }),
-                })
-                .strict(),
+            ...(["password", "totp", "backup_code", "email_otp"] as const).map(
+              (method) =>
+                z
+                  .object({
+                    kind: z.literal("pending_action"),
+                    pendingActionId: z.string().min(1).max(64),
+                    challengeId: z.string(),
+                    nonce: z.string().length(43),
+                    method: z.literal(method),
+                    ...(method === "password"
+                      ? { password: z.string().min(1).max(1024) }
+                      : method === "totp" || method === "email_otp"
+                        ? { code: z.string().regex(/^\d{6}$/u) }
+                        : { code: z.string().min(1).max(64) }),
+                  })
+                  .strict(),
             ),
             ...extProveSchemas,
             ...extSsoProveSchemas,
@@ -1598,6 +1700,35 @@ const routes = apiRouter()
     setShadowLegacyAuthorization(c, "allowed");
     return c.json({ authorizationUrl: start.authorizationUrl }, 200);
   })
+  .openapi(emailOtpSendRoute, async (c) => {
+    c.header("Cache-Control", "no-store");
+    const actor = await requireCurrentAgentSession(c);
+    const input = c.req.valid("json");
+    const result = await sendStepUpEmailOtp({
+      challengeId: input.challengeId,
+      nonce: input.nonce,
+      sessionId: actor.session.id,
+      userId: c.get("userId"),
+      personId: actor.factor.personId,
+      clientIp: clientIpForContext(c),
+    });
+    if (!result.ok) {
+      setShadowLegacyAuthorization(c, "denied");
+      if (result.status === 429) {
+        c.header("Retry-After", String(result.retryAfterSeconds ?? 60));
+        return c.json(
+          {
+            message: result.message,
+            retryAfterSeconds: result.retryAfterSeconds ?? 60,
+          },
+          429,
+        );
+      }
+      return c.json({ message: result.message }, 403);
+    }
+    setShadowLegacyAuthorization(c, "allowed");
+    return c.json({ expiresAt: result.expiresAt.toISOString() }, 200);
+  })
   .openapi(ssoStatusRoute, async (c) => {
     c.header("Cache-Control", "no-store");
     const actor = await requireCurrentAgentSession(c);
@@ -1869,7 +2000,12 @@ const routes = apiRouter()
       executor: StepUpExecutor,
     ): Promise<VerifiedStepUpAuthentication | null> => {
       const proofInput = input as {
-        method: "password" | "totp" | "backup_code" | "sso_prompt_login";
+        method:
+          | "password"
+          | "totp"
+          | "backup_code"
+          | "sso_prompt_login"
+          | "email_otp";
         password?: string;
         code?: string;
       };
@@ -1982,6 +2118,52 @@ const routes = apiRouter()
             );
             if (!bound) return false;
             return true;
+          },
+        };
+      }
+      if (proofInput.method === "email_otp") {
+        if (
+          currentFactor.required ||
+          currentFactor.enabled ||
+          currentFactor.personId !== actor.factor.personId
+        )
+          return null;
+        const verified = await consumeStepUpEmailOtp({
+          executor,
+          challengeId: input.challengeId,
+          userId: c.get("userId"),
+          code: proofInput.code ?? "",
+        });
+        if (!verified) return null;
+        return {
+          authMethod: "email_otp" as const,
+          revalidate: async (finalExecutor: StepUpExecutor) => {
+            const currentPolicy = await loadLocalFactorState(
+              c.get("userId"),
+              finalExecutor,
+            );
+            return (
+              currentPolicy.personId === actor.factor.personId &&
+              !currentPolicy.required &&
+              !currentPolicy.enabled &&
+              (await hasLiveStepUpSession(
+                finalExecutor,
+                actor.session.id,
+                c.get("userId"),
+              )) &&
+              (isBulkPendingAction && input.kind === "pending_action"
+                ? await pendingDeletionStepUpAccess(finalExecutor, {
+                    id: input.pendingActionId,
+                    requesterPersonId: actor.factor.personId,
+                    sessionId: actor.session.id,
+                  })
+                : ext
+                  ? await extAuthority(ext, c.get("userId"), finalExecutor)
+                  : await isCurrentInstanceAdminForStepUp(
+                      c.get("userId"),
+                      finalExecutor,
+                    ))
+            );
           },
         };
       }

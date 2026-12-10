@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import type { JsonValue } from "@taskdesk/domain";
-import { and, asc, count, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
+import { appendAuditLog } from "../audit/audit-writer";
 import db, { schema } from "../database";
 import type { Executor } from "../database/executor";
 import { resolveEligibleSsoStepUpIdentity } from "../identity/oidc-step-up";
@@ -22,7 +23,12 @@ export type VerifiedStepUpAuthentication =
   | "totp"
   | "backup_code"
   | {
-      authMethod: "password" | "totp" | "backup_code" | "sso_prompt_login";
+      authMethod:
+        | "password"
+        | "totp"
+        | "backup_code"
+        | "sso_prompt_login"
+        | "email_otp";
       authenticatedAt?: Date;
       revalidate: (executor: StepUpExecutor) => Promise<boolean>;
     };
@@ -717,7 +723,12 @@ export async function issuePendingActionTokenRecord(
     ) => Promise<T | null>;
   },
 ): Promise<{
-  authMethod: "password" | "totp" | "backup_code" | "sso_prompt_login";
+  authMethod:
+    | "password"
+    | "totp"
+    | "backup_code"
+    | "sso_prompt_login"
+    | "email_otp";
   tokenExpiresAt: Date;
 } | null> {
   await executor.execute(
@@ -1146,7 +1157,12 @@ export async function issueOperationTokenRecord(
     ) => Promise<T | null>;
   },
 ): Promise<{
-  authMethod: "password" | "totp" | "backup_code" | "sso_prompt_login";
+  authMethod:
+    | "password"
+    | "totp"
+    | "backup_code"
+    | "sso_prompt_login"
+    | "email_otp";
   issuedAt: Date;
   tokenExpiresAt: Date;
 } | null> {
@@ -1299,7 +1315,12 @@ export async function consumeOperationProofRecord(
     bodyHash: Buffer;
   },
 ): Promise<{
-  authMethod: "password" | "totp" | "backup_code" | "sso_prompt_login";
+  authMethod:
+    | "password"
+    | "totp"
+    | "backup_code"
+    | "sso_prompt_login"
+    | "email_otp";
 } | null> {
   const [proof] = await lockOperationProof(executor, input);
   if (!proof?.bodyHash || !proof.authMethod) return null;
@@ -1332,7 +1353,8 @@ export async function consumeOperationProofRecord(
     proof.authMethod !== "password" &&
     proof.authMethod !== "totp" &&
     proof.authMethod !== "backup_code" &&
-    proof.authMethod !== "sso_prompt_login"
+    proof.authMethod !== "sso_prompt_login" &&
+    proof.authMethod !== "email_otp"
   ) {
     return null;
   }
@@ -1532,4 +1554,208 @@ export async function replaceCredentialPasswordHash(
         eq(schema.accountTable.password, oldHash),
       ),
     );
+}
+
+/** Local auth plugin config rows needed to resolve enabled login methods per portal. */
+export async function listLocalAuthPluginConfigRows() {
+  return await db
+    .select({
+      pluginId: schema.instancePluginConfigTable.pluginId,
+      enabled: schema.instancePluginConfigTable.enabled,
+      scope: schema.instancePluginConfigTable.scope,
+      workspaceId: schema.instancePluginConfigTable.workspaceId,
+      portalScope: schema.instancePluginConfigTable.portalScope,
+    })
+    .from(schema.instancePluginConfigTable)
+    .where(
+      inArray(schema.instancePluginConfigTable.pluginId, [
+        "auth.password",
+        "auth.magic-link",
+        "auth.email-otp",
+      ]),
+    );
+}
+
+/** Sets an initial local password for a verified passwordless user inside a fresh session window. */
+export async function setInitialLocalPasswordForUser(input: {
+  userId: string;
+  sessionId: string;
+  hashedPassword: string;
+  portal: "agent" | "customer";
+  traceId: string | null;
+  checkFactorState: (
+    tx: StepUpExecutor,
+  ) => Promise<{ enabled: boolean; required: boolean }>;
+}): Promise<"ok" | "forbidden" | "stale_session" | "already_set"> {
+  return await db.transaction(async (tx) => {
+    const [userRow] = await tx
+      .select({
+        id: schema.userTable.id,
+        emailVerified: schema.userTable.emailVerified,
+      })
+      .from(schema.userTable)
+      .where(eq(schema.userTable.id, input.userId))
+      .for("update")
+      .limit(1);
+    const [sessionRow] = await tx
+      .select({ createdAt: schema.sessionTable.createdAt })
+      .from(schema.sessionTable)
+      .where(
+        and(
+          eq(schema.sessionTable.id, input.sessionId),
+          eq(schema.sessionTable.userId, input.userId),
+        ),
+      )
+      .limit(1);
+    const state = await input.checkFactorState(tx);
+    if (!userRow?.emailVerified || state.enabled || state.required) {
+      return "forbidden";
+    }
+    if (
+      !sessionRow ||
+      sessionRow.createdAt.getTime() < Date.now() - 15 * 60_000
+    ) {
+      return "stale_session";
+    }
+    const credentials = await tx
+      .select({
+        id: schema.accountTable.id,
+        password: schema.accountTable.password,
+      })
+      .from(schema.accountTable)
+      .where(
+        and(
+          eq(schema.accountTable.userId, input.userId),
+          eq(schema.accountTable.providerId, "credential"),
+        ),
+      )
+      .for("update");
+    if (credentials.some((cred) => Boolean(cred.password))) {
+      return "already_set";
+    }
+    const emptyRow = credentials[0];
+    if (emptyRow) {
+      await tx
+        .update(schema.accountTable)
+        .set({ password: input.hashedPassword, updatedAt: new Date() })
+        .where(eq(schema.accountTable.id, emptyRow.id));
+    } else {
+      await tx.insert(schema.accountTable).values({
+        accountId: input.userId,
+        providerId: "credential",
+        userId: input.userId,
+        password: input.hashedPassword,
+      });
+    }
+    await tx
+      .delete(schema.sessionTable)
+      .where(
+        and(
+          eq(schema.sessionTable.userId, input.userId),
+          ne(schema.sessionTable.id, input.sessionId),
+        ),
+      );
+    await appendAuditLog(tx, {
+      action: "auth.password_changed",
+      actorId: input.userId,
+      actorType: "person",
+      traceId: input.traceId,
+      workspaceId: null,
+      entityType: "person",
+      entityId: input.userId,
+      after: { portal: input.portal, mode: "initial" },
+    });
+    return "ok";
+  });
+}
+
+/** Reads the verified email address and locale for a user requesting an email OTP step-up. */
+export async function getUserEmailForStepUp(userId: string) {
+  const [row] = await db
+    .select({
+      email: schema.userTable.email,
+      emailVerified: schema.userTable.emailVerified,
+      locale: schema.userTable.locale,
+    })
+    .from(schema.userTable)
+    .where(eq(schema.userTable.id, userId))
+    .limit(1);
+  return row ?? null;
+}
+
+/** Locks an active step-up challenge, verifies the nonce, and stores a hashed email OTP verification row. */
+export async function storeStepUpEmailOtpChallenge(input: {
+  challengeId: string;
+  sessionId: string;
+  personId: string;
+  nonceHash: Buffer;
+  identifier: string;
+  valueJson: string;
+  ttlMs: number;
+}): Promise<Date | null> {
+  return await db.transaction(async (tx) => {
+    const [challenge] = await tx
+      .select({
+        id: schema.stepUpConfirmationTable.id,
+        sessionId: schema.stepUpConfirmationTable.sessionId,
+        personId: schema.stepUpConfirmationTable.personId,
+        nonceHash: schema.stepUpConfirmationTable.challengeNonceHash,
+        expiresAt: schema.stepUpConfirmationTable.challengeExpiresAt,
+        state: schema.stepUpConfirmationTable.state,
+      })
+      .from(schema.stepUpConfirmationTable)
+      .where(eq(schema.stepUpConfirmationTable.id, input.challengeId))
+      .for("update")
+      .limit(1);
+    if (
+      !challenge ||
+      challenge.state !== "challenge" ||
+      challenge.expiresAt <= new Date() ||
+      challenge.sessionId !== input.sessionId ||
+      challenge.personId !== input.personId ||
+      !timingSafeEqual(challenge.nonceHash, input.nonceHash)
+    ) {
+      return null;
+    }
+    const expiresAt = new Date(
+      Math.min(Date.now() + input.ttlMs, challenge.expiresAt.getTime()),
+    );
+    await tx
+      .delete(schema.verificationTable)
+      .where(eq(schema.verificationTable.identifier, input.identifier));
+    await tx.insert(schema.verificationTable).values({
+      identifier: input.identifier,
+      value: input.valueJson,
+      expiresAt,
+    });
+    return expiresAt;
+  });
+}
+
+/** Locks a pending step-up email OTP verification row inside an active transaction. */
+export async function lockStepUpEmailOtpRow(
+  executor: StepUpExecutor,
+  identifier: string,
+) {
+  const [row] = await executor
+    .select({
+      id: schema.verificationTable.id,
+      value: schema.verificationTable.value,
+      expiresAt: schema.verificationTable.expiresAt,
+    })
+    .from(schema.verificationTable)
+    .where(eq(schema.verificationTable.identifier, identifier))
+    .for("update")
+    .limit(1);
+  return row ?? null;
+}
+
+/** Deletes a consumed step-up email OTP verification row inside an active transaction. */
+export async function deleteStepUpEmailOtpRow(
+  executor: StepUpExecutor,
+  id: string,
+) {
+  await executor
+    .delete(schema.verificationTable)
+    .where(eq(schema.verificationTable.id, id));
 }

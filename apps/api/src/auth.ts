@@ -174,6 +174,11 @@ const isLoginFormDisabled = process.env.DISABLE_LOGIN_FORM === "true";
 const isEmailOtpSignInDisabled =
   process.env.DISABLE_EMAIL_OTP_SIGN_IN === "true";
 
+/** Whether the bootstrap environment disables password login forms. */
+export function isLoginFormDisabledByEnvironment(): boolean {
+  return isLoginFormDisabled;
+}
+
 /** Whether the bootstrap environment switches email-code sign-in off on both hosts. */
 export function isEmailOtpSignInDisabledByEnvironment(): boolean {
   return isEmailOtpSignInDisabled;

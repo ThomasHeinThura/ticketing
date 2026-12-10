@@ -19,6 +19,10 @@ import type { S3DraftRequest } from "./s3-draft";
  */
 export type IdentityOperationBinding =
   | {
+      operation: "metrics_token_rotate";
+      version: number;
+    }
+  | {
       operation: "oidc_group_mapping_create";
       connectionId: string;
       request: OidcGroupMappingCreateInput;
@@ -161,9 +165,43 @@ export type IdentityOperationBinding =
       capabilities: string[];
     };
 
-export type IdentityStepUpFactor = { method: StepUpMethod; secret: string };
+export type IdentityStepUpFactor = {
+  method: StepUpMethod;
+  secret: string;
+  emailChallenge?: { challengeId: string; nonce: string };
+};
 
 const stepUp = client.me["step-up"];
+
+export async function sendEmailOtpStepUpCode(
+  binding: IdentityOperationBinding,
+): Promise<{ challengeId: string; nonce: string; expiresAt: string }> {
+  const operationBinding = { kind: "operation" as const, ...binding };
+  const challengeResponse = await stepUp.challenges.$post({
+    json: operationBinding as never,
+  });
+  await ensureIdentityAdminOk(
+    challengeResponse,
+    "Fresh authentication is unavailable",
+  );
+  const challenge = (await challengeResponse.json()) as {
+    challengeId: string;
+    nonce: string;
+  };
+  const sendResponse = await stepUp["email-otp"].send.$post({
+    json: { challengeId: challenge.challengeId, nonce: challenge.nonce },
+  });
+  await ensureIdentityAdminOk(
+    sendResponse,
+    "Email verification code is unavailable",
+  );
+  const sent = (await sendResponse.json()) as { expiresAt: string };
+  return {
+    challengeId: challenge.challengeId,
+    nonce: challenge.nonce,
+    expiresAt: sent.expiresAt,
+  };
+}
 
 /**
  * Obtains one single-use proof token for one operation. The secret is only used for this call; it
@@ -188,17 +226,21 @@ export async function proveIdentityOperation(
       if (!popup.closed) popup.close();
     }
   }
-  const challengeResponse = await stepUp.challenges.$post({
-    json: operationBinding as never,
-  });
-  await ensureIdentityAdminOk(
-    challengeResponse,
-    "Fresh authentication is unavailable",
-  );
-  const challenge = (await challengeResponse.json()) as {
-    challengeId: string;
-    nonce: string;
-  };
+  const challenge = factor.emailChallenge
+    ? factor.emailChallenge
+    : await (async () => {
+        const challengeResponse = await stepUp.challenges.$post({
+          json: operationBinding as never,
+        });
+        await ensureIdentityAdminOk(
+          challengeResponse,
+          "Fresh authentication is unavailable",
+        );
+        return (await challengeResponse.json()) as {
+          challengeId: string;
+          nonce: string;
+        };
+      })();
   const credential =
     factor.method === "password"
       ? { method: "password" as const, password: factor.secret }

@@ -23,8 +23,6 @@ import { clientIpForContext } from "../api-key/enforce";
 import { personalKeyDeletionTarget } from "../api-key/personal-key-deletion-target";
 import { serviceKeyDeletionTarget } from "../api-key/service-key-deletion-target";
 import { appendAuditLog } from "../audit/audit-writer";
-import { appendPendingActionStepUpAudit } from "../auth/step-up-audit";
-import { consumePendingActionProof } from "../auth/step-up-service";
 import { automationDeletionTarget } from "../automation/deletion-target";
 import { cannedResponseDeletionTarget } from "../canned-response/canned-response-deletion-target";
 import { columnDeletionTarget } from "../column/column-deletion-target";
@@ -120,6 +118,7 @@ import {
   requirePendingActionRequesterIdentity,
   toPublicPendingAction,
 } from "./service";
+import { confirmPendingActionStepUp } from "./step-up-gate";
 
 /**
  * Pending-action targets owned by the saved-view and service-calendar slice (S7): request-time
@@ -1691,39 +1690,15 @@ export async function approveRegisteredDeletion(
                 });
               if (target.confirmation === "typed_name")
                 return { supplied: { typedNameMatched: true } };
-              const proof = await consumePendingActionProof(tx, {
-                token: input.stepUpToken ?? "",
-                personId: input.requesterPersonId,
+              return confirmPendingActionStepUp(tx, {
+                row,
+                stepUpToken: input.stepUpToken,
+                requesterPersonId: input.requesterPersonId,
                 sessionId: input.sessionId,
                 userId: input.userId,
-                pendingActionId: row.id,
-              });
-              if (!proof) {
-                await appendPendingActionStepUpAudit(tx, {
-                  action: "auth.step_up_denied",
-                  actorId: input.userId,
-                  personId: input.requesterPersonId,
-                  pendingActionId: row.id,
-                  traceId: input.traceId,
-                });
-                return {
-                  supplied: {},
-                  denied: input.stepUpToken
-                    ? ("step_up_expired" as const)
-                    : ("step_up_required" as const),
-                };
-              }
-              await appendPendingActionStepUpAudit(tx, {
-                action: "auth.step_up_consumed",
-                actorId: input.userId,
-                personId: input.requesterPersonId,
-                pendingActionId: row.id,
                 traceId: input.traceId,
+                baseSupplied: { typedNameMatched: true },
               });
-              return {
-                supplied: { typedNameMatched: true, stepUp: true },
-                stepUpTokenId: proof.id,
-              };
             },
           }
         : {}),

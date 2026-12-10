@@ -325,6 +325,11 @@ async function runJourney(fixture: MfaCsrfAppFixture) {
       (row) => row.email === employeeEmail,
     );
     expect(target).toBeDefined();
+    await client.query(
+      `INSERT INTO instance_feature_flag (feature_key, enabled, locked)
+       VALUES ('feature.security_confirmation', true, false)
+       ON CONFLICT (feature_key) DO UPDATE SET enabled = true`,
+    );
     const requestedResponse = await postWithCsrf(
       admin,
       origin,

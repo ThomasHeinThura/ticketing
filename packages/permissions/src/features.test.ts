@@ -5,6 +5,7 @@ import {
   FEATURE_FLAGS,
   INSTANCE_ONLY_FEATURES,
   LOCKED_FEATURE_DEFAULTS,
+  NO_PROJECT_OVERRIDE_FEATURES,
   resolveFeatureFlag,
 } from "./features";
 
@@ -134,5 +135,26 @@ describe("feature flag registry", () => {
         project: true,
       }),
     ).toEqual({ enabled: false, source: "default" });
+  });
+
+  it("ignores project overrides for NO_PROJECT_OVERRIDE_FEATURES (feature.security_confirmation)", () => {
+    expect([...NO_PROJECT_OVERRIDE_FEATURES]).toEqual([
+      "feature.security_confirmation",
+    ]);
+    expect(
+      resolveFeatureFlag({
+        feature: "feature.security_confirmation",
+        instance: { enabled: false, locked: false },
+        workspace: false,
+        project: true,
+      }),
+    ).toEqual({ enabled: false, source: "workspace" });
+    expect(
+      resolveFeatureFlag({
+        feature: "feature.security_confirmation",
+        instance: { enabled: true, locked: false },
+        project: false,
+      }),
+    ).toEqual({ enabled: true, source: "instance" });
   });
 });

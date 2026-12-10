@@ -22,6 +22,7 @@ import {
   grantProjectManageAccess,
   requireRow,
 } from "./helpers/fixtures";
+import { enableSecurityConfirmation } from "./helpers/step-up";
 
 /**
  * P0 deletion audit: `DELETE /api/project/{id}` and `DELETE /api/workspace/{workspaceId}` no
@@ -137,7 +138,10 @@ async function pending(id: string) {
 }
 
 describe("project deletion through a typed-key pending action", () => {
-  beforeEach(() => resetTestDatabase());
+  beforeEach(async () => {
+    await resetTestDatabase();
+    await enableSecurityConfirmation();
+  });
 
   it("the real DELETE returns 202 without mutation; only typed project key + step-up approval soft-deletes", async () => {
     const f = await fixture();
@@ -441,7 +445,10 @@ describe("project deletion through a typed-key pending action", () => {
 });
 
 describe("workspace deletion through a typed-name pending action", () => {
-  beforeEach(() => resetTestDatabase());
+  beforeEach(async () => {
+    await resetTestDatabase();
+    await enableSecurityConfirmation();
+  });
 
   it("the real DELETE returns 202 without mutation; only typed name + step-up approval deletes", async () => {
     const f = await fixture("owner");
@@ -502,7 +509,10 @@ describe("workspace deletion through a typed-name pending action", () => {
 });
 
 describe("workspace deletion respects an open legal hold (PA-12)", () => {
-  beforeEach(() => resetTestDatabase());
+  beforeEach(async () => {
+    await resetTestDatabase();
+    await enableSecurityConfirmation();
+  });
 
   async function requestDeletion(f: Awaited<ReturnType<typeof fixture>>) {
     const response = await f.app.request(

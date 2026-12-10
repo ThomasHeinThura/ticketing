@@ -1,4 +1,5 @@
 import de from "@i18n/de-DE.json";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { createInstance } from "i18next";
 import { I18nextProvider, initReactI18next } from "react-i18next";
@@ -14,6 +15,21 @@ vi.mock("@/fetchers/get-api-url", () => ({
   getApiUrl: (path: string) => path,
 }));
 vi.mock("@/components/page-title", () => ({ default: () => null }));
+vi.mock("@/fetchers/god-mode/identity-step-up", () => ({
+  proveIdentityOperation: vi.fn(async () => "proof"),
+  sendEmailOtpStepUpCode: vi.fn(),
+}));
+vi.mock("@/fetchers/god-mode/instance-users", () => ({
+  getCurrentFactorStatus: vi.fn(async () => ({
+    enabled: false,
+    required: false,
+    hasLocalPassword: true,
+    localPasswordEnabled: true,
+    stepUpRequired: true,
+    availableMethods: ["password", "totp"],
+  })),
+  getScopedFactorStatus: vi.fn(),
+}));
 
 import { Route } from "./observability";
 
@@ -36,6 +52,7 @@ async function setup() {
     "Erforderliche Zielgruppe";
   translated.godModeSettings.observability.factorProofType =
     "Art des Faktornachweises";
+  translated.identityConnections.stepUp.method = "Art des Faktornachweises";
   translated.godModeSettings.observability.conflict =
     "Die Einstellungen wurden geändert.";
   translated.godModeSettings.observability.copyToken =
@@ -64,11 +81,24 @@ async function setup() {
         });
       throw new Error(`Unexpected request ${url}`);
     });
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  client.setQueryData(["god-mode", "step-up-factor"], {
+    enabled: false,
+    required: false,
+    hasLocalPassword: true,
+    localPasswordEnabled: true,
+    stepUpRequired: true,
+    availableMethods: ["password", "totp"],
+  });
   const Component = Route as unknown as React.ComponentType;
   render(
-    <I18nextProvider i18n={instance}>
-      <Component />
-    </I18nextProvider>,
+    <QueryClientProvider client={client}>
+      <I18nextProvider i18n={instance}>
+        <Component />
+      </I18nextProvider>
+    </QueryClientProvider>,
   );
   await screen.findByRole("heading", {
     name: de.godModeSettings.observability.factorPolicy,
@@ -112,14 +142,14 @@ describe("observability with a real locale", () => {
       await screen.findByText("Die Einstellungen wurden geändert."),
     ).toBeInTheDocument();
     fireEvent.change(
-      screen.getByLabelText(de.instanceUsers.copy["19dff4dad0a7"]),
+      screen.getByLabelText(de.identityConnections.stepUp.password),
       {
         target: { value: "password" },
       },
     );
     fireEvent.click(
       screen.getByRole("button", {
-        name: de.godModeSettings.observability.verifyPassword,
+        name: de.godModeSettings.observability.verifyFactor,
       }),
     );
     expect(await screen.findByText("one-time-token")).toBeInTheDocument();

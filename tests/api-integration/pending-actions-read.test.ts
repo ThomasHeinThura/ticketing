@@ -202,6 +202,7 @@ describe("GET /api/me/pending-actions", () => {
         "origin",
         "requestingKeyName",
         "state",
+        "stepUpRequired",
         "summary",
         "targetIds",
         "targetWorkspaceId",

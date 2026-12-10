@@ -64,7 +64,9 @@ const startRoute = createRoute({
   middleware: [requireSessionOnly()] as const,
   request: {
     params: idParams,
-    headers: z.object({ "x-taskdesk-step-up-token": z.string().length(43) }),
+    headers: z.object({
+      "x-taskdesk-step-up-token": z.string().length(43).optional(),
+    }),
     body: {
       required: true,
       content: { "application/json": { schema: startBody } },

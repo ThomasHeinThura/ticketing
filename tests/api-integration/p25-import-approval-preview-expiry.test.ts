@@ -7,7 +7,10 @@ import { createApp } from "../../apps/api/src/index";
 import { withConfiguredAgentAuthority } from "./helpers/agent-authority";
 import { mockAuthenticatedSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
-import { seedMockedSessionForStepUp } from "./helpers/step-up";
+import {
+  enableSecurityConfirmation,
+  seedMockedSessionForStepUp,
+} from "./helpers/step-up";
 import {
   createRun,
   request as mcpRequest,
@@ -80,6 +83,7 @@ async function issueStepUpAndApprove(
 describe("P-25: import approval survives original preview expiry while pending_action is live", () => {
   beforeEach(async () => {
     await resetTestDatabase();
+    await enableSecurityConfirmation();
   });
 
   it("executes a large records chunk cleanly 35 minutes after preview creation when approved within pending_action TTL", async () => {

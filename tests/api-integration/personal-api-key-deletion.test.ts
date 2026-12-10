@@ -14,6 +14,7 @@ import { withConfiguredAgentAuthority } from "./helpers/agent-authority";
 import { mockAnonymousSession, mockAuthenticatedSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
 import { createWorkspaceMember, requireRow } from "./helpers/fixtures";
+import { enableSecurityConfirmation } from "./helpers/step-up";
 
 const apiRequire = createRequire(
   new URL("../../apps/api/package.json", import.meta.url),
@@ -104,7 +105,11 @@ async function pendingAction(id: string) {
 }
 
 describe("personal API-key deletion through a pending action", () => {
-  beforeEach(() => resetTestDatabase());
+  beforeEach(async () => {
+    await resetTestDatabase();
+    await enableSecurityConfirmation();
+    await enableSecurityConfirmation();
+  });
 
   it("keeps the key until its same human owner types the exact name and passes step-up", async () => {
     const f = await fixture({ name: "Personal build key", isMcp: true });

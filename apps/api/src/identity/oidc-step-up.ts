@@ -1,6 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { and, eq, gt, sql } from "drizzle-orm";
-import { isFreshSignedAuthTime, readSignedAuthTime } from "../auth/step-up-sso";
+import { readSignedStepUpTimestamp } from "../auth/step-up-sso";
 import db, { schema } from "../database";
 import { dbNowUtc } from "../utils/db-time";
 import { decryptIdentityClientSecret } from "./client-secret";
@@ -111,8 +111,7 @@ export async function createOidcStepUpStart(input: {
       row.personActive !== true ||
       row.personSide !== "staff" ||
       !row.connectionEnabled ||
-      row.mfaUpstreamMode !== "off" ||
-      !row.redirectUri
+      row.mfaUpstreamMode !== "off"
     )
       return null;
     return {
@@ -141,7 +140,8 @@ export async function createOidcStepUpStart(input: {
   if (discovery.issuer !== startContext.issuer) return null;
 
   const expectedRedirect = `${originForAgent()}/api/auth/identity/${startContext.connectionId}/callback`;
-  if (startContext.redirectUri !== expectedRedirect) return null;
+  const effectiveRedirect = startContext.redirectUri ?? expectedRedirect;
+  if (effectiveRedirect !== expectedRedirect) return null;
   const state = `${STATE_PREFIX}${input.challengeId}_${randomBytes(32).toString("base64url")}`;
   const nonce = randomBytes(32).toString("base64url");
   const codeVerifier = randomBytes(32).toString("base64url");
@@ -219,7 +219,7 @@ export async function createOidcStepUpStart(input: {
     nonce,
     code_challenge: codeChallenge,
     code_challenge_method: "S256",
-    prompt: "login",
+    prompt: "select_account",
   }).toString();
   return {
     authorizationUrl: authorize.toString(),
@@ -365,7 +365,7 @@ export async function completeOidcStepUpCallback(input: {
       connection.issuer !== flow.issuer ||
       connection.clientId === "" ||
       connection.configVersion !== flow.configVersion ||
-      connection.redirectUri !== flow.redirectUri
+      (connection.redirectUri ?? flow.redirectUri) !== flow.redirectUri
     )
       return fail();
     const secret = decryptIdentityClientSecret(
@@ -397,16 +397,11 @@ export async function completeOidcStepUpCallback(input: {
       verified.claims.tid !== connection.tenantId
     )
       return fail();
-    const authTime = readSignedAuthTime(verified.claims);
-    if (
-      !authTime ||
-      !isFreshSignedAuthTime({
-        authTime,
-        challengeCreatedAt: new Date(flow.challengeCreatedAt),
-        callbackReceivedAt: receivedAt,
-      })
-    )
-      return fail();
+    const authTime = readSignedStepUpTimestamp(verified.claims, {
+      challengeCreatedAt: new Date(flow.challengeCreatedAt),
+      callbackReceivedAt: receivedAt,
+    });
+    if (!authTime) return fail();
 
     const result = await db.transaction(async (tx) => {
       const [challenge] = await tx

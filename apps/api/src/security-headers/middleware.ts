@@ -43,6 +43,26 @@ function validMode(mode: string): mode is CspMode {
   return mode === "report_only" || mode === "enforce";
 }
 
+const AGENT_AUTH_POPUP_EXACT_PATHS = new Set([
+  "/api/oauth/authorize",
+  "/agent/oauth/consent",
+  "/auth/sign-in",
+  "/auth/verify-otp",
+  "/auth/two-factor",
+  "/agent/auth/sign-in",
+  "/agent/auth/verify-otp",
+  "/agent/auth/two-factor",
+]);
+
+function isAgentAuthPopupPath(pathname: string): boolean {
+  const normalized = pathname.replace(/\/+$/, "") || "/";
+  return (
+    AGENT_AUTH_POPUP_EXACT_PATHS.has(normalized) ||
+    normalized.startsWith("/agent/oauth/consent/") ||
+    normalized.startsWith("/api/auth/identity/")
+  );
+}
+
 function setBaselineHeaders(headers: Headers, origin: string) {
   for (const [name, value] of Object.entries(SECURITY_RESPONSE_HEADERS)) {
     headers.set(name, value);
@@ -82,6 +102,9 @@ export function createSecurityHeadersMiddleware(
     );
     const headers = new Headers(publicAssetResponse.headers);
     setBaselineHeaders(headers, origins[surface]);
+    if (surface === "agent" && isAgentAuthPopupPath(context.req.path)) {
+      headers.set("Cross-Origin-Opener-Policy", "unsafe-none");
+    }
     const isHtml = headers
       .get("content-type")
       ?.toLowerCase()

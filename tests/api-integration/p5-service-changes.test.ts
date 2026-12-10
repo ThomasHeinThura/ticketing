@@ -38,7 +38,11 @@ import {
   serviceWorld,
   setServiceFlag,
 } from "./helpers/p5-service";
-import { mintStepUpToken, STEP_UP_TOKEN_HEADER } from "./helpers/step-up";
+import {
+  enableSecurityConfirmation,
+  mintStepUpToken,
+  STEP_UP_TOKEN_HEADER,
+} from "./helpers/step-up";
 import { createWorkspaceNative } from "./helpers/workspace-write-http";
 
 /** The version of the change detail now stored (1 while the change has none yet). */
@@ -80,7 +84,11 @@ type ChangeBody = {
   conflicts: { key: string }[];
 };
 
-beforeEach(async () => resetTestDatabase());
+beforeEach(async () => {
+  await resetTestDatabase();
+  await enableSecurityConfirmation();
+  await enableSecurityConfirmation();
+});
 
 async function tenantWithCatalogue() {
   const t = await buildTenant("chg", { executable: true });

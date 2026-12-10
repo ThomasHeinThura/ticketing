@@ -8,9 +8,11 @@ import {
 import {
   type IdentityOperationBinding,
   proveIdentityOperation,
+  sendEmailOtpStepUpCode,
 } from "@/fetchers/god-mode/identity-step-up";
 import {
   getCurrentFactorStatus,
+  getScopedFactorStatus,
   type StepUpMethod,
 } from "@/fetchers/god-mode/instance-users";
 
@@ -30,10 +32,19 @@ export type StepUpResult<T> = { ok: true; value: T } | { ok: false };
  * the secret. The secret lives only in this component state; a failure of any stage clears it.
  */
 export function useStepUpAction(
-  options: { requireSecondFactor?: boolean } = {},
+  options: {
+    requireSecondFactor?: boolean;
+    workspaceId?: string;
+    operation?: string;
+    forceStepUpRequired?: boolean;
+  } = {},
 ) {
   const [method, setMethodState] = useState<StepUpMethod>("password");
   const [secret, setSecret] = useState("");
+  const [emailChallenge, setEmailChallenge] = useState<{
+    challengeId: string;
+    nonce: string;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<StepUpFailure | null>(null);
   const busyRef = useRef(false);
@@ -46,10 +57,29 @@ export function useStepUpAction(
   }, []);
 
   const factor = useQuery({
-    queryKey: ["god-mode", "step-up-factor"],
-    queryFn: getCurrentFactorStatus,
+    queryKey:
+      options.workspaceId || options.operation
+        ? [
+            "god-mode",
+            "step-up-factor",
+            options.workspaceId ?? null,
+            options.operation ?? null,
+          ]
+        : ["god-mode", "step-up-factor"],
+    queryFn: () =>
+      options.workspaceId || options.operation
+        ? getScopedFactorStatus({
+            workspaceId: options.workspaceId,
+            operation: options.operation,
+          })
+        : getCurrentFactorStatus(),
     staleTime: 15_000,
   });
+  const stepUpRequired =
+    options.requireSecondFactor === true ||
+    (options.forceStepUpRequired !== undefined
+      ? options.forceStepUpRequired
+      : factor.data?.stepUpRequired !== false);
   const availableMethods = (factor.data?.availableMethods ?? []).filter(
     (method) =>
       !options.requireSecondFactor ||
@@ -68,6 +98,7 @@ export function useStepUpAction(
     setMethodTouched(true);
     setMethodState(next);
     setSecret("");
+    setEmailChallenge(null);
   }
 
   /**
@@ -80,12 +111,39 @@ export function useStepUpAction(
   async function run<T>(
     binding: IdentityOperationBinding,
     execute: (token: string) => Promise<T>,
-    options: { writeErrors?: "report" | "rethrow" } = {},
+    runOptions: { writeErrors?: "report" | "rethrow" } = {},
   ): Promise<StepUpResult<T>> {
     if (busyRef.current) return { ok: false };
+    if (!stepUpRequired) {
+      busyRef.current = true;
+      setBusy(true);
+      setFailure(null);
+      try {
+        const value = await execute("");
+        return { ok: true, value };
+      } catch (error) {
+        if (runOptions.writeErrors === "rethrow") throw error;
+        if (mounted.current)
+          setFailure({
+            kind: identityAdminFailureKind(error),
+            currentVersion:
+              error instanceof IdentityAdminError ? error.currentVersion : null,
+            retryAfterSeconds:
+              error instanceof IdentityAdminError
+                ? error.retryAfterSeconds
+                : null,
+          });
+        return { ok: false };
+      } finally {
+        busyRef.current = false;
+        if (mounted.current) setBusy(false);
+      }
+    }
     if (
       !availableMethods.includes(effectiveMethod) ||
-      (effectiveMethod !== "sso_prompt_login" && !secret)
+      (effectiveMethod !== "sso_prompt_login" &&
+        !(effectiveMethod === "email_otp" && !emailChallenge) &&
+        !secret)
     ) {
       setFailure({ kind: "factor_required", currentVersion: null });
       return { ok: false };
@@ -93,19 +151,51 @@ export function useStepUpAction(
     busyRef.current = true;
     setBusy(true);
     setFailure(null);
+    if (effectiveMethod === "email_otp" && !emailChallenge) {
+      try {
+        const sent = await sendEmailOtpStepUpCode(binding);
+        if (mounted.current) {
+          setEmailChallenge({
+            challengeId: sent.challengeId,
+            nonce: sent.nonce,
+          });
+        }
+        return { ok: false };
+      } catch (error) {
+        if (mounted.current)
+          setFailure({
+            kind: identityAdminFailureKind(error),
+            currentVersion:
+              error instanceof IdentityAdminError ? error.currentVersion : null,
+            retryAfterSeconds:
+              error instanceof IdentityAdminError
+                ? error.retryAfterSeconds
+                : null,
+          });
+        return { ok: false };
+      } finally {
+        busyRef.current = false;
+        if (mounted.current) setBusy(false);
+      }
+    }
     const submitted = secret;
+    const activeEmailChallenge = emailChallenge;
     setSecret("");
+    setEmailChallenge(null);
     let proved = false;
     try {
       const token = await proveIdentityOperation(binding, {
         method: effectiveMethod,
         secret: submitted,
+        ...(activeEmailChallenge
+          ? { emailChallenge: activeEmailChallenge }
+          : {}),
       });
       proved = true;
       const value = await execute(token);
       return { ok: true, value };
     } catch (error) {
-      if (proved && options.writeErrors === "rethrow") throw error;
+      if (proved && runOptions.writeErrors === "rethrow") throw error;
       if (mounted.current)
         setFailure({
           kind: identityAdminFailureKind(error),
@@ -132,13 +222,18 @@ export function useStepUpAction(
     failure,
     isPending: factor.isPending,
     availableMethods,
+    stepUpRequired,
+    emailChallengeSent: emailChallenge !== null,
     needsFactorEnrollment:
       options.requireSecondFactor === true &&
       factor.isSuccess &&
       factor.data.enabled !== true,
     canRun:
-      availableMethods.includes(effectiveMethod) &&
-      (effectiveMethod === "sso_prompt_login" || secret.length > 0),
+      !stepUpRequired ||
+      (availableMethods.includes(effectiveMethod) &&
+        (effectiveMethod === "sso_prompt_login" ||
+          (effectiveMethod === "email_otp" && !emailChallenge) ||
+          secret.length > 0)),
     clearFailure: () => setFailure(null),
     run,
   };

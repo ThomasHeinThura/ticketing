@@ -1,7 +1,5 @@
 import { HTTPException } from "hono/http-exception";
 import { appendAuditLog } from "../audit/audit-writer";
-import { appendPendingActionStepUpAudit } from "../auth/step-up-audit";
-import { consumePendingActionProof } from "../auth/step-up-service";
 import {
   executeHardPurge,
   HARD_PURGE_TARGET_TYPES,
@@ -16,6 +14,7 @@ import {
 } from "./click-deletion-executor";
 import { getPendingActionExecutionTarget } from "./deletion-targets";
 import { failOnExecutorError } from "./execution-failure";
+import { confirmPendingActionStepUp } from "./step-up-gate";
 
 const HARD_PURGE_ROUTE_KEY = "POST /api/instance/purge" as const;
 
@@ -87,39 +86,15 @@ export async function approveHardPurge(input: ClickDeletionApprovalInput) {
       const summary = row.payloadSummary as Record<string, unknown>;
       if (typeof summary.name !== "string" || input.typedName !== summary.name)
         throw new HTTPException(400, { message: "confirmation_mismatch" });
-      const proof = await consumePendingActionProof(tx, {
-        token: input.stepUpToken ?? "",
-        personId: input.requesterPersonId,
+      return confirmPendingActionStepUp(tx, {
+        row,
+        stepUpToken: input.stepUpToken,
+        requesterPersonId: input.requesterPersonId,
         sessionId: input.sessionId,
         userId: input.userId,
-        pendingActionId: row.id,
-      });
-      if (!proof) {
-        await appendPendingActionStepUpAudit(tx, {
-          action: "auth.step_up_denied",
-          actorId: input.userId,
-          personId: input.requesterPersonId,
-          pendingActionId: row.id,
-          traceId: input.traceId,
-        });
-        return {
-          supplied: {},
-          denied: input.stepUpToken
-            ? ("step_up_expired" as const)
-            : ("step_up_required" as const),
-        };
-      }
-      await appendPendingActionStepUpAudit(tx, {
-        action: "auth.step_up_consumed",
-        actorId: input.userId,
-        personId: input.requesterPersonId,
-        pendingActionId: row.id,
         traceId: input.traceId,
+        baseSupplied: { typedNameMatched: true },
       });
-      return {
-        supplied: { typedNameMatched: true, stepUp: true },
-        stepUpTokenId: proof.id,
-      };
     },
     summaryResult: safePurgeResult,
     execute: failOnExecutorError(async (tx, row) => {
