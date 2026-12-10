@@ -139,7 +139,9 @@ export default function SettingsSidebar({
     <>
       {/* Docked from lg up; below lg (768 px tablets too) the same menu opens as a sheet so
           the settings page gets the full width (UX-10). */}
-      <aside className="hidden w-64 shrink-0 lg:block">{children}</aside>
+      <aside className="hidden h-full w-64 shrink-0 overflow-y-auto lg:block">
+        {children}
+      </aside>
       <Sheet onOpenChange={setMenuOpen} open={menuOpen}>
         <SheetPopup
           side="left"
