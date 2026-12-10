@@ -242,6 +242,7 @@ export {
   ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from "./components/context-menu";
+export { CopyButton, type CopyButtonProps } from "./components/copy-button";
 export {
   Dialog,
   DialogBackdrop,
@@ -334,6 +335,7 @@ export {
   InputOTPGroup,
   InputOTPSeparator,
   InputOTPSlot,
+  SegmentedOtpInput,
 } from "./components/input-otp";
 export { Kbd, KbdGroup, KbdSequence } from "./components/kbd";
 export { Label } from "./components/label";

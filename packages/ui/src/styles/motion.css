@@ -19,13 +19,13 @@
 @utility press-feedback {
   --tw-duration: var(--duration-fast);
   --tw-ease: var(--ease-out);
-  &[data-keyboard-press] {
-    --tw-duration: 0ms;
-  }
   &:active,
   &[data-pressed] {
-    --tw-duration: 0ms;
+    --tw-duration: 55ms;
     scale: var(--press-scale, 0.97);
+  }
+  &[data-keyboard-press] {
+    --tw-duration: 0ms;
   }
   &:is(
       :disabled,

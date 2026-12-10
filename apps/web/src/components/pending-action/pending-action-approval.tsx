@@ -15,6 +15,7 @@ import {
   Input,
   Label,
   LoadingStatus,
+  SegmentedOtpInput,
   Select,
   SelectContent,
   SelectItem,
@@ -255,6 +256,7 @@ export function PendingActionApproval({
     nonce: string;
   } | null>(null);
   const [sendingEmailCode, setSendingEmailCode] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const intent = id;
@@ -736,10 +738,11 @@ export function PendingActionApproval({
       !isImportRun
     )
       return;
-    if (pendingApproval.current) return;
+    if (pendingApproval.current || submitting) return;
     const capturedIntent = actionLifecycle.capture();
     const isCurrentIntent = () => actionLifecycle.isCurrent(capturedIntent);
     setError(null);
+    setSubmitting(true);
     try {
       if (needsStepUp) {
         const stepUpToken = await createPendingActionProof({
@@ -904,6 +907,8 @@ export function PendingActionApproval({
       );
       setSecret("");
       setEmailChallenge(null);
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -981,7 +986,9 @@ export function PendingActionApproval({
   const actionButtons = (
     <div className="flex flex-wrap gap-2">
       <Button
+        loading={submitting || approve.isPending}
         disabled={
+          submitting ||
           approve.isPending ||
           (isDeactivationContract && typedName !== email) ||
           (isRegisteredTypedName && typedName !== registeredName) ||
@@ -1789,26 +1796,32 @@ export function PendingActionApproval({
                                 : "pendingActions:dynamic.backupCode",
                           )}
                     </Label>
-                    <div className="flex items-center gap-2">
-                      <Input
-                        id="pending-action-step-up-secret"
-                        type={
-                          effectiveMethod === "password" ? "password" : "text"
-                        }
-                        autoComplete={
-                          effectiveMethod === "password"
-                            ? "current-password"
-                            : "one-time-code"
-                        }
-                        inputMode={
-                          effectiveMethod === "totp" ||
-                          effectiveMethod === "email_otp"
-                            ? "numeric"
-                            : undefined
-                        }
-                        value={secret}
-                        onChange={(event) => setSecret(event.target.value)}
-                      />
+                    <div className="flex flex-wrap items-center gap-2">
+                      {effectiveMethod === "email_otp" ? (
+                        <SegmentedOtpInput
+                          disabled={submitting || approve.isPending}
+                          id="pending-action-step-up-secret"
+                          onChange={setSecret}
+                          value={secret}
+                        />
+                      ) : (
+                        <Input
+                          id="pending-action-step-up-secret"
+                          type={
+                            effectiveMethod === "password" ? "password" : "text"
+                          }
+                          autoComplete={
+                            effectiveMethod === "password"
+                              ? "current-password"
+                              : "one-time-code"
+                          }
+                          inputMode={
+                            effectiveMethod === "totp" ? "numeric" : undefined
+                          }
+                          value={secret}
+                          onChange={(event) => setSecret(event.target.value)}
+                        />
+                      )}
                       {effectiveMethod === "email_otp" ? (
                         <Button
                           type="button"

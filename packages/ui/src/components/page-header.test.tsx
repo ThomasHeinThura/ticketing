@@ -49,7 +49,7 @@ describe("PageHeader", () => {
     render(<PageHeader title="General" />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveClass(
       "font-semibold",
-      "text-2xl",
+      "text-xl/7",
     );
   });
 

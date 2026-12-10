@@ -16,6 +16,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  CopyButton,
   Frame,
   Input,
   Label,
@@ -289,20 +290,14 @@ export function McpConnectors() {
               </Label>
               <div className="flex flex-col gap-2 sm:flex-row">
                 <Input id="mcp-server-url-copy" readOnly value={mcpServerUrl} />
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={async () => {
-                    try {
-                      await navigator.clipboard.writeText(mcpServerUrl);
-                      toast.success(t("connectors.guide.copied"));
-                    } catch {
-                      toast.error(t("connectors.guide.copyFailed"));
-                    }
-                  }}
-                >
-                  {t("connectors.guide.copy")}
-                </Button>
+                <CopyButton
+                  copiedLabel={t("connectors.guide.copied")}
+                  label={t("connectors.guide.copy")}
+                  onCopied={() => toast.success(t("connectors.guide.copied"))}
+                  onError={() => toast.error(t("connectors.guide.copyFailed"))}
+                  size="default"
+                  value={mcpServerUrl}
+                />
               </div>
             </div>
             <ul className="space-y-2 text-muted-foreground text-sm">

@@ -10,7 +10,9 @@ import {
   CardHeader,
   CardTitle,
   Input,
+  Label,
   LoadingStatus,
+  SegmentedOtpInput,
   Separator,
   Skeleton,
   useDelayedPending,
@@ -281,7 +283,7 @@ function PortalSignIn() {
 
   async function submitEmailOtp(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending || !email) return;
+    if (pending || !email || code.trim().length < 6) return;
     setPending(true);
     setFailed(false);
     try {
@@ -581,24 +583,22 @@ function PortalSignIn() {
             ) : null}
             {stage === "otp" ? (
               <form className="space-y-4" onSubmit={submitEmailOtp}>
-                <label
-                  className="block space-y-2 text-sm font-medium"
-                  htmlFor="portal-email-otp"
-                >
-                  {t("auth:forms.verificationCode")}
-                  <Input
+                <div className="space-y-2">
+                  <Label htmlFor="portal-email-otp">
+                    {t("auth:forms.verificationCode")}
+                  </Label>
+                  <SegmentedOtpInput
+                    className="justify-center"
+                    disabled={pending}
                     id="portal-email-otp"
-                    autoComplete="one-time-code"
-                    inputMode="numeric"
+                    onChange={setCode}
                     value={code}
-                    onChange={(event) => setCode(event.target.value)}
-                    required
                   />
-                </label>
+                </div>
                 <Button
                   className="w-full"
                   type="submit"
-                  disabled={pending || !code.trim()}
+                  disabled={pending || code.trim().length < 6}
                 >
                   {pending
                     ? t("auth:twoFactor.verifying")
@@ -635,7 +635,7 @@ function PortalSignIn() {
                 <Button
                   className="w-full"
                   type="submit"
-                  disabled={pending || !code.trim()}
+                  disabled={pending || code.trim().length < 6}
                 >
                   {pending
                     ? t("auth:twoFactor.verifying")

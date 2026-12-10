@@ -3,6 +3,7 @@ import {
   AlertDescription,
   AlertTitle,
   Button,
+  CopyButton,
   Input,
   Label,
 } from "@taskdesk/ui";
@@ -38,14 +39,12 @@ export function ScimTokenSettings({
   onDone: (notice: "rotated" | "revoked") => void;
 }) {
   const { t } = useTranslation("identityConnections");
-  const [copied, setCopied] = useState(false);
   const [clipboardFailed, setClipboardFailed] = useState(false);
 
   useEffect(() => () => onIssued(null), [onIssued]);
 
   async function rotate() {
     onIssued(null);
-    setCopied(false);
     setClipboardFailed(false);
     const result = await step.run(
       { operation: "scim_token_rotate", connectionId, version },
@@ -68,17 +67,6 @@ export function ScimTokenSettings({
         mutations.revokeToken.mutateAsync({ id: connectionId, version, token }),
     );
     if (result.ok) onDone("revoked");
-  }
-
-  async function copy() {
-    if (!issuedBearer) return;
-    try {
-      await navigator.clipboard.writeText(issuedBearer);
-      setCopied(true);
-      setClipboardFailed(false);
-    } catch {
-      setClipboardFailed(true);
-    }
   }
 
   return (
@@ -112,13 +100,14 @@ export function ScimTokenSettings({
                 spellCheck={false}
                 value={issuedBearer}
               />
-              <Button
-                onClick={() => void copy()}
-                type="button"
-                variant="outline"
-              >
-                {copied ? t("scim.token.copied") : t("scim.token.copy")}
-              </Button>
+              <CopyButton
+                copiedLabel={t("scim.token.copied")}
+                label={t("scim.token.copy")}
+                onCopied={() => setClipboardFailed(false)}
+                onError={() => setClipboardFailed(true)}
+                size="default"
+                value={issuedBearer}
+              />
             </div>
             {clipboardFailed ? (
               <p className="text-sm">{t("scim.token.clipboardFailed")}</p>

@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -84,6 +85,11 @@ function renderSignIn(client = new QueryClient()) {
 }
 
 describe("portal sign-in", () => {
+  const originalElementFromPoint = Object.getOwnPropertyDescriptor(
+    document,
+    "elementFromPoint",
+  );
+
   beforeEach(() => {
     window.history.replaceState({}, "", "/sign-in");
     mocks.search = {
@@ -113,10 +119,31 @@ describe("portal sign-in", () => {
         json: async () => ({ next: "local" }),
       }),
     );
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    document.elementFromPoint = vi.fn(() => null);
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
     cleanup();
+    if (originalElementFromPoint) {
+      Object.defineProperty(
+        document,
+        "elementFromPoint",
+        originalElementFromPoint,
+      );
+    } else {
+      delete (document as { elementFromPoint?: unknown }).elementFromPoint;
+    }
     vi.unstubAllGlobals();
   });
 

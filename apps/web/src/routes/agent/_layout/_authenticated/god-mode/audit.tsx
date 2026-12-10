@@ -204,7 +204,7 @@ function GodModeAuditRoute() {
               <TableBody>
                 {rows.map((row) => (
                   <TableRow key={row.id}>
-                    <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
+                    <TableCell className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">
                       {new Date(row.createdAt).toLocaleString()}
                     </TableCell>
                     <TableCell className="whitespace-nowrap font-mono text-xs">

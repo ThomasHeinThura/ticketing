@@ -130963,7 +130963,8 @@
 		"occurrenceIds": [
 			"apps/web/src/components/portal/projects/portal-milestone-strip.tsx::PortalMilestoneStrip::ol[0]/li[0]/div[0]/Icon[0]::text-success-foreground#0",
 			"apps/web/src/components/portal/projects/portal-project-details.tsx::PrerequisitesCard::Section[0]/ul[0]/li[0]/CircleCheck[0]::text-success-foreground#0",
-			"apps/web/src/components/portal/projects/portal-project-overview.tsx::MilestonesCard::Section[0]/ol[0]/li[0]/Icon[0]::text-success-foreground#0"
+			"apps/web/src/components/portal/projects/portal-project-overview.tsx::MilestonesCard::Section[0]/ol[0]/li[0]/Icon[0]::text-success-foreground#0",
+			"packages/ui/src/components/copy-button.tsx::CopyButton::Button[0]/CheckIcon[0]::text-success-foreground#0"
 		],
 		"occurrences": [
 			{
@@ -131000,6 +131001,17 @@
 				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::MilestonesCard::Section[0]/ol[0]/li[0]/Icon[0]::text-success-foreground#0",
 				"surfaceContext": "imported-opaque-wrapper",
 				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "non-text",
+				"chain": [
+					"apps/web/src/components/god-mode/mcp-connectors.tsx:McpConnectors",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "packages/ui/src/components/copy-button.tsx::CopyButton::Button[0]/CheckIcon[0]::text-success-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/copy-button.tsx"
 			}
 		]
 	},
@@ -131019,7 +131031,8 @@
 		"occurrenceIds": [
 			"apps/web/src/components/portal/projects/portal-milestone-strip.tsx::PortalMilestoneStrip::ol[0]/li[0]/div[0]/Icon[0]::text-success-foreground#0",
 			"apps/web/src/components/portal/projects/portal-project-details.tsx::PrerequisitesCard::Section[0]/ul[0]/li[0]/CircleCheck[0]::text-success-foreground#0",
-			"apps/web/src/components/portal/projects/portal-project-overview.tsx::MilestonesCard::Section[0]/ol[0]/li[0]/Icon[0]::text-success-foreground#0"
+			"apps/web/src/components/portal/projects/portal-project-overview.tsx::MilestonesCard::Section[0]/ol[0]/li[0]/Icon[0]::text-success-foreground#0",
+			"packages/ui/src/components/copy-button.tsx::CopyButton::Button[0]/CheckIcon[0]::text-success-foreground#0"
 		],
 		"occurrences": [
 			{
@@ -131056,6 +131069,17 @@
 				"id": "apps/web/src/components/portal/projects/portal-project-overview.tsx::MilestonesCard::Section[0]/ol[0]/li[0]/Icon[0]::text-success-foreground#0",
 				"surfaceContext": "imported-opaque-wrapper",
 				"usage": "apps/web/src/components/portal/projects/portal-project-overview.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "non-text",
+				"chain": [
+					"apps/web/src/components/god-mode/mcp-connectors.tsx:McpConnectors",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "packages/ui/src/components/copy-button.tsx::CopyButton::Button[0]/CheckIcon[0]::text-success-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/copy-button.tsx"
 			}
 		]
 	},
@@ -131702,6 +131726,112 @@
 			}
 		],
 		"backdropLayers": ["bg-card"]
+	},
+	{
+		"fg": "--color-success-foreground",
+		"bg": "--color-warning",
+		"category": "non-text",
+		"minRatio": 3,
+		"themes": ["dark"],
+		"usage": "packages/ui/src/components/copy-button.tsx",
+		"backdrop": "--color-background",
+		"foregroundClass": "text-success-foreground",
+		"backgroundClass": {
+			"dark": "bg-warning/4"
+		},
+		"surfaceContext": "caller-chain",
+		"occurrenceIds": [
+			"packages/ui/src/components/copy-button.tsx::CopyButton::Button[0]/CheckIcon[0]::text-success-foreground#0"
+		],
+		"occurrences": [
+			{
+				"backdropLayers": ["bg-background"],
+				"category": "non-text",
+				"chain": [
+					"apps/web/src/components/god-mode/scim-token-settings.tsx:ScimTokenSettings",
+					"Alert->packages/ui/src/components/alert.tsx:Alert",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/authentication/$id.tsx:/_layout/_authenticated/god-mode/authentication/$id",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/authentication.tsx:/_layout/_authenticated/god-mode/authentication",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode.tsx:/_layout/_authenticated/god-mode",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "packages/ui/src/components/copy-button.tsx::CopyButton::Button[0]/CheckIcon[0]::text-success-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/copy-button.tsx"
+			},
+			{
+				"backdropLayers": ["bg-background"],
+				"category": "non-text",
+				"chain": [
+					"apps/web/src/components/god-mode/scim-token-settings.tsx:ScimTokenSettings",
+					"Alert->packages/ui/src/components/alert.tsx:Alert",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/$id/identity.tsx:/_layout/_authenticated/god-mode/organisations/$id/identity",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode.tsx:/_layout/_authenticated/god-mode",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "packages/ui/src/components/copy-button.tsx::CopyButton::Button[0]/CheckIcon[0]::text-success-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/copy-button.tsx"
+			}
+		],
+		"backdropLayers": ["bg-background"]
+	},
+	{
+		"fg": "--color-success-foreground",
+		"bg": "--color-warning",
+		"category": "non-text",
+		"minRatio": 3,
+		"themes": ["light"],
+		"usage": "packages/ui/src/components/copy-button.tsx",
+		"backdrop": "--color-background",
+		"foregroundClass": "text-success-foreground",
+		"backgroundClass": {
+			"light": "bg-warning/4"
+		},
+		"surfaceContext": "caller-chain",
+		"occurrenceIds": [
+			"packages/ui/src/components/copy-button.tsx::CopyButton::Button[0]/CheckIcon[0]::text-success-foreground#0"
+		],
+		"occurrences": [
+			{
+				"backdropLayers": ["bg-background"],
+				"category": "non-text",
+				"chain": [
+					"apps/web/src/components/god-mode/scim-token-settings.tsx:ScimTokenSettings",
+					"Alert->packages/ui/src/components/alert.tsx:Alert",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/authentication/$id.tsx:/_layout/_authenticated/god-mode/authentication/$id",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/authentication.tsx:/_layout/_authenticated/god-mode/authentication",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode.tsx:/_layout/_authenticated/god-mode",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "packages/ui/src/components/copy-button.tsx::CopyButton::Button[0]/CheckIcon[0]::text-success-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/copy-button.tsx"
+			},
+			{
+				"backdropLayers": ["bg-background"],
+				"category": "non-text",
+				"chain": [
+					"apps/web/src/components/god-mode/scim-token-settings.tsx:ScimTokenSettings",
+					"Alert->packages/ui/src/components/alert.tsx:Alert",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/$id/identity.tsx:/_layout/_authenticated/god-mode/organisations/$id/identity",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode.tsx:/_layout/_authenticated/god-mode",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "packages/ui/src/components/copy-button.tsx::CopyButton::Button[0]/CheckIcon[0]::text-success-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/copy-button.tsx"
+			}
+		],
+		"backdropLayers": ["bg-background"]
 	},
 	{
 		"fg": "--color-success",
