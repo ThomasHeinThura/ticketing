@@ -121,7 +121,7 @@ export function InstanceSettingsFrame({ children }: { children: ReactNode }) {
     },
   ];
   return (
-    <div className="flex h-full gap-6">
+    <div className="flex h-full min-h-0 gap-6">
       <SettingsSidebar>
         <nav aria-label={t("navigation:sidebar.godMode")}>
           <SidebarGroup className="gap-1 p-1">
@@ -155,10 +155,16 @@ export function InstanceSettingsFrame({ children }: { children: ReactNode }) {
           </SidebarGroup>
         </nav>
       </SettingsSidebar>
-      {/* A flex row, so each page stays a flex item and lays out exactly as before. */}
-      <div id={SETTINGS_CONTENT_ID} className="flex min-w-0 flex-1">
+      {/* Keyboard-reachable scroll region (axe scrollable-region-focusable). */}
+      <section
+        id={SETTINGS_CONTENT_ID}
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a scroll region must be focusable to scroll by keyboard
+        tabIndex={0}
+        aria-label={t("navigation:sidebar.godMode")}
+        className="min-h-0 min-w-0 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
+      >
         {children}
-      </div>
+      </section>
     </div>
   );
 }
