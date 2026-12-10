@@ -1785,12 +1785,12 @@ export function PendingActionApproval({
                   </AlertTitle>
                   <AlertDescription className="space-y-2">
                     <p>{t("pendingActions:copy.8a8c6877113f")}</p>
-                    <Link
+                    <a
                       className="inline-block text-sm font-medium underline underline-offset-4"
-                      to={routes.accountSecurity.path}
+                      href={routes.accountSecurity.path}
                     >
                       {t("identityConnections:stepUp.setupAuthenticator")}
-                    </Link>
+                    </a>
                   </AlertDescription>
                 </Alert>
               )}

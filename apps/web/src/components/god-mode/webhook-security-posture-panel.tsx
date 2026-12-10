@@ -359,9 +359,10 @@ function WebhookRotationDialog({ onClose }: { onClose: () => void }) {
                         disabled={stepUp.busy}
                         id={id}
                         onChange={(event) => {
+                          const nextValue = event.currentTarget.value;
                           setSecrets((current) => ({
                             ...current,
-                            [target.id]: event.currentTarget.value,
+                            [target.id]: nextValue,
                           }));
                         }}
                         type="password"
