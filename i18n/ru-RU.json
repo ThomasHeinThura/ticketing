@@ -6197,7 +6197,9 @@
 			"title": "Fresh verification",
 			"ssoPromptLogin": "Organization sign-in",
 			"ssoPromptLoginDescription": "Continue in the sign-in window to verify with your organization. The protected change stays open here.",
-			"unavailable": "No supported fresh verification method is available for this account."
+			"unavailable": "No supported fresh verification method is available for this account.",
+			"setupAuthenticator": "Open Account security",
+			"unavailableHelp": "Enroll an authenticator app in Account security or sign in with your organization provider to approve this action."
 		},
 		"organisation": {
 			"back": "Back to authentication providers",

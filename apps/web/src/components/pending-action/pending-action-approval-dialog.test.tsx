@@ -820,4 +820,31 @@ describe("in-place deletion approval", () => {
       screen.queryByRole("button", { name: "common:actions.delete" }),
     ).toBeNull();
   });
+
+  it("never renders an Account password input when availableMethods is empty", async () => {
+    mocks.factor.availableMethods = [];
+    mocks.action.current = {
+      id: "pa-no-methods",
+      action: "delete",
+      targetType: "label",
+      targetIds: ["label-1"],
+      summary: { name: "Urgent" },
+      approvalSupported: true,
+      confirmation: "typed_name_step_up",
+      state: "pending",
+      origin: "web",
+      expiresAt: "2026-10-26T00:00:00.000Z",
+    };
+    usePendingActionDialogStore.setState({ pendingActionId: "pa-no-methods" });
+    render(<PendingActionApprovalDialog />);
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("pendingActions:copy.02c7fa45ff1a");
+    expect(dialog).toHaveTextContent(
+      "identityConnections:stepUp.setupAuthenticator",
+    );
+    expect(
+      screen.queryByLabelText("pendingActions:dynamic.accountPassword"),
+    ).toBeNull();
+    expect(document.querySelector('input[type="password"]')).toBeNull();
+  });
 });

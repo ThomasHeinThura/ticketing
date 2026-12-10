@@ -753,4 +753,135 @@ describe("PA-15 Entra prompt=login step-up", () => {
       .where(eq(schema.stepUpConfirmationTable.id, challenge.challengeId));
     expect(confirmation?.state).toBe("issued");
   });
+
+  it("admits sso_prompt_login for a local/Email-OTP session with one active linked Entra identity", async () => {
+    await db
+      .update(schema.sessionTable)
+      .set({ identityConnectionId: null })
+      .where(eq(schema.sessionTable.id, SESSION_ID));
+
+    const factors = await app.request("/api/me/security/factors", {
+      headers: { cookie: SESSION_COOKIE },
+    });
+    expect(factors.status).toBe(200);
+    const factorBody = (await factors.json()) as {
+      hasLocalPassword: boolean;
+      availableMethods: string[];
+    };
+    expect(factorBody.hasLocalPassword).toBe(false);
+    expect(factorBody.availableMethods).toEqual(["sso_prompt_login"]);
+
+    const { challenge, finished } = await authorizeSsoProof({});
+    expect(finished.status).toBe(302);
+    const proof = await post(SESSION_COOKIE, "/api/me/step-up", {
+      kind: "operation",
+      operation: "metrics_token_rotate",
+      version: 1,
+      challengeId: challenge.challengeId,
+      nonce: challenge.nonce,
+      method: "sso_prompt_login",
+    });
+    expect(proof.status).toBe(200);
+    const { token } = (await proof.json()) as { token: string };
+    const mutation = await csrfRequest(
+      app,
+      "/api/instance/observability/metrics-token/rotate",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: SESSION_COOKIE,
+          "x-taskdesk-step-up-token": token,
+        },
+        body: JSON.stringify({ version: 1 }),
+      },
+      SESSION_COOKIE,
+    );
+    expect(mutation.status).toBe(200);
+  });
+
+  it("fails closed on a local session when the linked external identity is inactive or multiple active connections exist", async () => {
+    await db
+      .update(schema.sessionTable)
+      .set({ identityConnectionId: null })
+      .where(eq(schema.sessionTable.id, SESSION_ID));
+    await db
+      .update(schema.externalIdentityTable)
+      .set({ active: false })
+      .where(
+        eq(schema.externalIdentityTable.id, "sso-step-up-external-identity"),
+      );
+
+    const inactiveFactors = await app.request("/api/me/security/factors", {
+      headers: { cookie: SESSION_COOKIE },
+    });
+    expect(inactiveFactors.status).toBe(200);
+    expect(
+      ((await inactiveFactors.json()) as { availableMethods: string[] })
+        .availableMethods,
+    ).toEqual([]);
+
+    const challenge = await makeChallenge();
+    const deniedStart = await startSso(challenge);
+    expect(deniedStart.status).toBe(403);
+
+    await db
+      .update(schema.externalIdentityTable)
+      .set({ active: true })
+      .where(
+        eq(schema.externalIdentityTable.id, "sso-step-up-external-identity"),
+      );
+    const secondConnId = "sso-step-up-connection-2";
+    const secondIssuer =
+      "https://login.microsoftonline.com/22345678-1234-4234-8234-123456789012/v2.0";
+    await db.insert(schema.identityConnectionTable).values({
+      id: secondConnId,
+      providerType: "entra",
+      portalScope: "agent",
+      organisationId: null,
+      defaultWorkspaceId: null,
+      displayName: "Second SSO connection",
+      issuer: secondIssuer,
+      tenantId: "22345678-1234-4234-8234-123456789012",
+      clientId: "bbbbbbbb-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      clientSecret: encryptIdentityClientSecret(
+        secondConnId,
+        "fixture-secret-2",
+      ),
+      redirectUri: `${origin}/api/auth/identity/${secondConnId}/callback`,
+      scopes: ["openid", "profile", "email"],
+      claimMapping: { version: 1, displayName: "name" },
+      domainBindings: [],
+      jitPolicy: {
+        enabled: false,
+        default_role_id: null,
+        required_entra_app_role: "TaskDesk.User",
+      },
+      maxRoleRank: 5,
+      enabled: true,
+      createdBy: personId,
+      updatedBy: personId,
+    });
+    await db.insert(schema.externalIdentityTable).values({
+      id: "sso-step-up-external-identity-2",
+      identityConnectionId: secondConnId,
+      personId,
+      userId: ADMIN_ID,
+      issuer: secondIssuer,
+      subject: "linked-sso-subject-2",
+      userNameSnapshot: "sso-step-up-admin",
+      emailSnapshot: "sso-step-up-admin@example.test",
+      active: true,
+      provisionedVia: "jit",
+    });
+
+    const multiFactors = await app.request("/api/me/security/factors", {
+      headers: { cookie: SESSION_COOKIE },
+    });
+    expect(multiFactors.status).toBe(200);
+    expect(
+      ((await multiFactors.json()) as { availableMethods: string[] })
+        .availableMethods,
+    ).toEqual([]);
+  });
 });

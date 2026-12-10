@@ -1746,41 +1746,51 @@ export function PendingActionApproval({
                   </Select>
                 </div>
               )}
-              {effectiveMethod === "sso_prompt_login" ? (
-                <p className="text-sm text-muted-foreground">
-                  {t("identityConnections:stepUp.ssoPromptLoginDescription")}
-                </p>
-              ) : (
-                <div className="space-y-2">
-                  <Label htmlFor="pending-action-step-up-secret">
-                    {t(
-                      effectiveMethod === "password"
-                        ? "pendingActions:dynamic.accountPassword"
-                        : effectiveMethod === "totp"
-                          ? "pendingActions:dynamic.authenticatorCode"
-                          : "pendingActions:dynamic.backupCode",
-                    )}
-                  </Label>
-                  <Input
-                    id="pending-action-step-up-secret"
-                    type={effectiveMethod === "password" ? "password" : "text"}
-                    autoComplete={
-                      effectiveMethod === "password"
-                        ? "current-password"
-                        : "one-time-code"
-                    }
-                    value={secret}
-                    onChange={(event) => setSecret(event.target.value)}
-                  />
-                </div>
-              )}
-              {factorUnavailable && (
+              {availableMethods.length > 0 &&
+                availableMethods.includes(effectiveMethod) &&
+                (effectiveMethod === "sso_prompt_login" ? (
+                  <p className="text-sm text-muted-foreground">
+                    {t("identityConnections:stepUp.ssoPromptLoginDescription")}
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    <Label htmlFor="pending-action-step-up-secret">
+                      {t(
+                        effectiveMethod === "password"
+                          ? "pendingActions:dynamic.accountPassword"
+                          : effectiveMethod === "totp"
+                            ? "pendingActions:dynamic.authenticatorCode"
+                            : "pendingActions:dynamic.backupCode",
+                      )}
+                    </Label>
+                    <Input
+                      id="pending-action-step-up-secret"
+                      type={
+                        effectiveMethod === "password" ? "password" : "text"
+                      }
+                      autoComplete={
+                        effectiveMethod === "password"
+                          ? "current-password"
+                          : "one-time-code"
+                      }
+                      value={secret}
+                      onChange={(event) => setSecret(event.target.value)}
+                    />
+                  </div>
+                ))}
+              {!factor.isLoading && factorUnavailable && (
                 <Alert variant="error">
                   <AlertTitle>
                     {t("pendingActions:copy.02c7fa45ff1a")}
                   </AlertTitle>
-                  <AlertDescription>
-                    {t("pendingActions:copy.8a8c6877113f")}
+                  <AlertDescription className="space-y-2">
+                    <p>{t("pendingActions:copy.8a8c6877113f")}</p>
+                    <a
+                      className="inline-block text-sm font-medium underline underline-offset-4"
+                      href={routes.accountSecurity.path}
+                    >
+                      {t("identityConnections:stepUp.setupAuthenticator")}
+                    </a>
                   </AlertDescription>
                 </Alert>
               )}
