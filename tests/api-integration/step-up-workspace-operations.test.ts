@@ -15,7 +15,11 @@ import { createApp } from "../../apps/api/src/index";
 import { csrfRequest } from "./helpers/csrf";
 import { resetTestDatabase } from "./helpers/database";
 import { signUpUser } from "./helpers/organization-http";
-import { mintStepUpToken, STEP_UP_TOKEN_HEADER } from "./helpers/step-up";
+import {
+  enableSecurityConfirmation,
+  mintStepUpToken,
+  STEP_UP_TOKEN_HEADER,
+} from "./helpers/step-up";
 import { inviteAndAcceptAsNewMemberNative } from "./helpers/workspace-invitation-write-http";
 import { transferWorkspaceOwnershipNative } from "./helpers/workspace-membership-write-http";
 import {
@@ -28,6 +32,7 @@ type App = ReturnType<typeof createApp>["app"];
 
 beforeEach(async () => {
   await resetTestDatabase();
+  await enableSecurityConfirmation();
 });
 
 async function workspaceFor(app: App, cookie: string, name: string) {

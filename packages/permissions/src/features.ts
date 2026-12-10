@@ -25,6 +25,7 @@ export const FEATURE_FLAGS = [
   "feature.import",
   "feature.public_boards",
   "feature.dev_links",
+  "feature.security_confirmation",
 ] as const;
 
 export type FeatureFlag = (typeof FEATURE_FLAGS)[number];
@@ -51,6 +52,7 @@ export const FEATURE_FLAG_DEFAULTS: Readonly<Record<FeatureFlag, boolean>> = {
   "feature.import": true,
   "feature.public_boards": false,
   "feature.dev_links": false,
+  "feature.security_confirmation": false,
 };
 
 export const LOCKED_FEATURE_DEFAULTS: ReadonlySet<FeatureFlag> = new Set([
@@ -74,6 +76,13 @@ export const INSTANCE_ONLY_FEATURES: ReadonlySet<FeatureFlag> = new Set([
  */
 export const WORKSPACE_GATED_FEATURES: ReadonlySet<FeatureFlag> = new Set([
   "feature.sla",
+]);
+
+/**
+ * Flags that apply at instance and workspace levels only (never overridden per project).
+ */
+export const NO_PROJECT_OVERRIDE_FEATURES: ReadonlySet<FeatureFlag> = new Set([
+  "feature.security_confirmation",
 ]);
 
 export function isFeatureFlag(value: string): value is FeatureFlag {
@@ -100,7 +109,11 @@ export function resolveFeatureFlag(input: {
       ? { enabled: input.instance.enabled, source: "instance" }
       : { enabled: FEATURE_FLAG_DEFAULTS[input.feature], source: "default" };
   }
-  if (input.project !== null && input.project !== undefined) {
+  if (
+    input.project !== null &&
+    input.project !== undefined &&
+    !NO_PROJECT_OVERRIDE_FEATURES.has(input.feature)
+  ) {
     if (
       input.project &&
       WORKSPACE_GATED_FEATURES.has(input.feature) &&

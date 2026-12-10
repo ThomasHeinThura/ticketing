@@ -22,6 +22,7 @@ import {
   requireRow,
 } from "./helpers/fixtures";
 import { workItemWorld } from "./helpers/p4-closeout";
+import { enableSecurityConfirmation } from "./helpers/step-up";
 
 const apiRequire = createRequire(
   new URL("../../apps/api/package.json", import.meta.url),
@@ -250,7 +251,11 @@ async function approvePurge(
   );
 }
 
-beforeEach(async () => resetTestDatabase());
+beforeEach(async () => {
+  await resetTestDatabase();
+  await enableSecurityConfirmation();
+  await enableSecurityConfirmation();
+});
 afterEach(async () => {
   await disarmHardPurgeAuditFailure();
   vi.restoreAllMocks();

@@ -21,6 +21,7 @@ import {
   grantWorkItemProjectAccess,
   requireRow,
 } from "./helpers/fixtures";
+import { enableSecurityConfirmation } from "./helpers/step-up";
 
 async function fixture(count = 2, projectLimited = false) {
   const creator = await (projectLimited
@@ -201,7 +202,10 @@ async function requestPending(
     action: string;
   };
 }
-beforeEach(() => resetTestDatabase());
+beforeEach(async () => {
+  await resetTestDatabase();
+  await enableSecurityConfirmation();
+});
 describe("durable canonical bulk work-item deletion", () => {
   it("returns202 without deleting and executes once through real browser approval with typed count", async () => {
     const f = await fixture();

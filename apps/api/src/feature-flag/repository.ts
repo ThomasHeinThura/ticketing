@@ -5,6 +5,7 @@ import {
   type FeatureFlag,
   INSTANCE_ONLY_FEATURES,
   LOCKED_FEATURE_DEFAULTS,
+  NO_PROJECT_OVERRIDE_FEATURES,
   resolveFeatureFlag,
 } from "@taskdesk/permissions";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -31,19 +32,33 @@ export class FeatureFlagConflictError extends Error {
  * project level; a lower-level write is refused 422 and nothing is stored.
  */
 export class FeatureFlagScopeError extends Error {
-  readonly code = "feature_instance_only" as const;
-  constructor(readonly key: FeatureFlag) {
-    super("feature_instance_only");
+  constructor(
+    readonly key: FeatureFlag,
+    readonly code:
+      | "feature_instance_only"
+      | "feature_no_project_override" = "feature_instance_only",
+  ) {
+    super(code);
   }
 }
 
 function assertLowerLevelWritable(changes: LevelChange[]) {
   for (const change of changes)
     if (INSTANCE_ONLY_FEATURES.has(change.key))
-      throw new FeatureFlagScopeError(change.key);
+      throw new FeatureFlagScopeError(change.key, "feature_instance_only");
 }
 
-/** The flags a workspace or project settings screen may show (no instance-only flags). */
+function assertProjectLevelWritable(changes: LevelChange[]) {
+  assertLowerLevelWritable(changes);
+  for (const change of changes)
+    if (NO_PROJECT_OVERRIDE_FEATURES.has(change.key))
+      throw new FeatureFlagScopeError(
+        change.key,
+        "feature_no_project_override",
+      );
+}
+
+/** The flags a workspace settings screen may show (no instance-only flags). */
 export function lowerLevelFeatures<T extends { key: FeatureFlag }>(
   features: T[],
 ): T[] {
@@ -547,7 +562,7 @@ export async function patchProjectFeatures(
   changes: LevelChange[],
   actorInfo: FeatureActor,
 ) {
-  assertLowerLevelWritable(changes);
+  assertProjectLevelWritable(changes);
   const audits: Array<Parameters<typeof appendAuditLog>[1]> = [];
   await db.transaction(async (tx: Transaction) => {
     await tx.execute(FLAG_WRITE_LOCK);

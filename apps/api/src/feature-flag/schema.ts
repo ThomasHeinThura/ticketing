@@ -116,9 +116,9 @@ export const featureConflictSchema = z.object({
   version: z.number().int().min(0).optional(),
 });
 
-/** P4R2-M2: a workspace or project write for an instance-only flag (SCIM, MCP). */
+/** P4R2-M2: a workspace or project write for a flag that is not configurable at that level. */
 export const featureScopeErrorSchema = z.object({
-  message: z.literal("feature_instance_only"),
+  message: z.enum(["feature_instance_only", "feature_no_project_override"]),
   key: featureKey,
 });
 

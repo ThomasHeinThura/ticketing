@@ -292,7 +292,10 @@ const routes = apiRouter()
             const registrationChanged =
               beforeStaffRegistration !==
               requested.staffSelfRegistrationEnabled;
-            await spend(tx, { requireSecondFactor: registrationChanged });
+            await spend(tx, {
+              requireSecondFactor: registrationChanged,
+              forceRequired: true,
+            });
 
             const now = new Date();
             if (registrationChanged) {

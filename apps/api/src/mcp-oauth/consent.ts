@@ -3,6 +3,7 @@ import { HTTPException } from "hono/http-exception";
 import { MCP_OAUTH_WRITE_CONSENT_OPERATION } from "../auth/step-up-ext";
 import { runWithStepUp, stepUpTokenHeader } from "../auth/step-up-spend";
 import db from "../database";
+import { isSecurityConfirmationRequiredForWorkspaces } from "../feature-flag/enforce";
 import {
   apiRouter,
   createRoute,
@@ -188,7 +189,9 @@ async function handleGet(c: Context, id: string) {
       signedInAs: { name: user.name, email: user.email },
       offeredCapabilities: offered,
       defaultCapabilities: defaults,
-      writeRequiresStepUp: offered.length > defaults.length,
+      writeRequiresStepUp:
+        offered.length > defaults.length &&
+        (await isSecurityConfirmationRequiredForWorkspaces(who.workspaceIds)),
     },
     200,
   );
@@ -248,6 +251,9 @@ async function handleApprove(
     throw new HTTPException(403, {
       message: "beyond_role: a capability is not held by this account",
     });
+  const needsWriteStepUp =
+    requiresWriteStepUp(capabilities) &&
+    (await isSecurityConfirmationRequiredForWorkspaces(who.workspaceIds));
   const issue = (
     spendStepUp?: Parameters<typeof issueAuthCode>[0]["spendStepUp"],
   ) =>
@@ -257,9 +263,10 @@ async function handleApprove(
       capabilities,
       stepUpId: null,
       spendStepUp,
+      requireWriteStepUp: needsWriteStepUp,
     });
   try {
-    const { code } = requiresWriteStepUp(capabilities)
+    const { code } = needsWriteStepUp
       ? await runWithStepUp(
           c,
           {

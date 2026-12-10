@@ -14,8 +14,13 @@ import {
 } from "@taskdesk/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
+import {
+  FailureAlert,
+  StepUpFields,
+} from "@/components/god-mode/step-up-fields";
 import PageTitle from "@/components/page-title";
 import { getApiUrl } from "@/fetchers/get-api-url";
+import { useStepUpAction } from "@/hooks/use-step-up-action";
 import { formatDateTime } from "@/lib/format";
 
 export const Route = createFileRoute(
@@ -74,13 +79,12 @@ function ObservabilitySettings() {
     Number.isInteger(sessionMaxDays) &&
     sessionMaxDays >= 1 &&
     sessionMaxDays <= 90;
-  const [password, setPassword] = useState("");
-  const [code, setCode] = useState("");
-  const [codeMethod, setCodeMethod] = useState<"totp" | "backup_code">("totp");
   const [oneTimeToken, setOneTimeToken] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const placeholderVisible = useDelayedPending(!settings && !error);
+  const stepUp = useStepUpAction();
+  const stepUpRequired = stepUp.stepUpRequired;
 
   const request = useCallback(async (path: string, init?: RequestInit) => {
     const response = await apiFetch(getApiUrl(path), {
@@ -178,44 +182,34 @@ function ObservabilitySettings() {
     }
   }
 
-  async function rotateMetricsToken(
-    method: "password" | "totp" | "backup_code",
-  ) {
+  async function rotateMetricsToken() {
     if (!settings) return;
     setPending(true);
     setError(null);
     setOneTimeToken(null);
     try {
-      const binding = {
-        kind: "operation",
-        operation: "metrics_token_rotate",
-        version: settings.version,
-      };
-      const challenge = (await request("me/step-up/challenges", {
-        method: "POST",
-        body: JSON.stringify(binding),
-      })) as { challengeId: string; nonce: string };
-      const proof = (await request("me/step-up", {
-        method: "POST",
-        body: JSON.stringify({
-          ...binding,
-          challengeId: challenge.challengeId,
-          nonce: challenge.nonce,
-          method,
-          ...(method === "password" ? { password } : { code }),
-        }),
-      })) as { token: string };
-      const rotated = (await request(
-        "instance/observability/metrics-token/rotate",
+      const result = await stepUp.run(
         {
-          method: "POST",
-          headers: { "X-TaskDesk-Step-Up-Token": proof.token },
-          body: JSON.stringify({ version: settings.version }),
+          operation: "metrics_token_rotate",
+          version: settings.version,
         },
-      )) as { version: number; token: string; metricsTokenRotatedAt: string };
-      setOneTimeToken(rotated.token);
-      setPassword("");
-      setCode("");
+        async (token) =>
+          (await request("instance/observability/metrics-token/rotate", {
+            method: "POST",
+            ...(token
+              ? { headers: { "X-TaskDesk-Step-Up-Token": token } }
+              : {}),
+            body: JSON.stringify({ version: settings.version }),
+          })) as {
+            version: number;
+            token: string;
+            metricsTokenRotatedAt: string;
+          },
+      );
+      if (!result.ok) {
+        return;
+      }
+      setOneTimeToken(result.value.token);
       await refresh();
     } catch (cause) {
       setError(
@@ -477,74 +471,24 @@ function ObservabilitySettings() {
                         : "observability.notConfigured",
                     )}
               </p>
-              <label
-                className="block space-y-2 text-sm font-medium"
-                htmlFor="observability-password"
-              >
-                {t("instanceUsers:copy.19dff4dad0a7")}
-              </label>
-              <Input
-                id="observability-password"
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-              />
-              <label
-                className="block space-y-2 text-sm font-medium"
-                htmlFor="observability-code"
-              >
-                {t("observability.freshFactorProof")}
-              </label>
-              <Select
-                value={codeMethod}
-                onValueChange={(value) =>
-                  setCodeMethod(value as "totp" | "backup_code")
-                }
-              >
-                <SelectTrigger
-                  aria-label={t("observability.factorProofType")}
-                  className="rounded-md border bg-background px-3 py-2"
-                >
-                  <SelectValue>
-                    {codeMethod === "totp"
-                      ? t("identityConnections:stepUp.authenticatorCode")
-                      : t("identityConnections:stepUp.backupCode")}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="totp">
-                    {t("identityConnections:stepUp.authenticatorCode")}
-                  </SelectItem>
-                  <SelectItem value="backup_code">
-                    {t("identityConnections:stepUp.backupCode")}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-              <Input
-                id="observability-code"
-                value={code}
-                onChange={(event) => setCode(event.target.value)}
-                inputMode="numeric"
-                autoComplete="one-time-code"
-              />
-              <div className="flex flex-wrap gap-3">
+              {stepUpRequired ? (
+                <>
+                  <StepUpFields action={stepUp} idPrefix="observability" />
+                  <FailureAlert
+                    failure={stepUp.failure}
+                    title={t("observability.rotateFailed")}
+                    onReload={() => void refresh()}
+                  />
+                </>
+              ) : null}
+              <div>
                 <Button
-                  disabled={pending || !password}
-                  onClick={() => void rotateMetricsToken("password")}
+                  disabled={pending || !stepUp.canRun}
+                  onClick={() => void rotateMetricsToken()}
                 >
-                  {t("observability.verifyPassword")}
-                </Button>
-                <Button
-                  variant="outline"
-                  disabled={
-                    pending ||
-                    !code.trim() ||
-                    (codeMethod === "totp" && !/^\d{6}$/u.test(code))
-                  }
-                  onClick={() => void rotateMetricsToken(codeMethod)}
-                >
-                  {t("observability.verifyFactor")}
+                  {stepUpRequired
+                    ? t("observability.verifyFactor")
+                    : t("identityConnections:scim.token.rotate")}
                 </Button>
               </div>
             </section>

@@ -167,6 +167,11 @@ test("bundled S3 draft saves and probes a disposable SeaweedFS through real step
         });
         const storageRoot = resolve(fixture.fixtureDir, "attachments");
         expect(await readdir(storageRoot)).toEqual([]);
+        await database.query(
+          `INSERT INTO instance_feature_flag (feature_key, enabled, locked)
+           VALUES ('feature.security_confirmation', true, false)
+           ON CONFLICT (feature_key) DO UPDATE SET enabled = true`,
+        );
         await page.goto(
           new URL("/god-mode/storage", fixture.origin).toString(),
         );

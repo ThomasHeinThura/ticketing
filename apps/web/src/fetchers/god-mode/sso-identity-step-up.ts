@@ -47,26 +47,32 @@ export async function proveSsoStepUpBinding(
     Date.parse(challenge.expiresAt),
     Date.now() + 5 * 60_000,
   );
-  while (Date.now() < deadline) {
-    if (popup.closed)
+  try {
+    while (Date.now() < deadline) {
+      const statusResponse = await stepUp.sso.status.$post({
+        json: { challengeId: challenge.challengeId },
+      });
+      await ensureIdentityAdminOk(
+        statusResponse,
+        "SSO step-up status is unavailable",
+      );
+      const status = (await statusResponse.json()) as {
+        status: "pending" | "verified" | "failed";
+      };
+      if (status.status === "verified") break;
+      if (status.status === "failed")
+        throw rejectedSsoStepUp("Fresh authentication could not be verified");
+      await pause(700);
+    }
+    if (Date.now() >= deadline)
       throw rejectedSsoStepUp("Fresh authentication could not be verified");
-    const statusResponse = await stepUp.sso.status.$post({
-      json: { challengeId: challenge.challengeId },
-    });
-    await ensureIdentityAdminOk(
-      statusResponse,
-      "SSO step-up status is unavailable",
-    );
-    const status = (await statusResponse.json()) as {
-      status: "pending" | "verified" | "failed";
-    };
-    if (status.status === "verified") break;
-    if (status.status === "failed")
-      throw rejectedSsoStepUp("Fresh authentication could not be verified");
-    await pause(700);
+  } finally {
+    try {
+      popup.close();
+    } catch {
+      // Ignore cross-origin / user-closed popup errors.
+    }
   }
-  if (Date.now() >= deadline)
-    throw rejectedSsoStepUp("Fresh authentication could not be verified");
 
   const proofResponse = await stepUp.$post({
     json: {

@@ -1855,6 +1855,9 @@
 								"linkPermissionsNote",
 								"passwordSession"
 							]
+						},
+						"descriptionNoPassword": {
+							"type": "string"
 						}
 					},
 					"required": [
@@ -1879,7 +1882,8 @@
 						"enrollmentStartError",
 						"codeError",
 						"loading",
-						"identityLinks"
+						"identityLinks",
+						"descriptionNoPassword"
 					]
 				},
 				"invitation": {
@@ -2237,6 +2241,25 @@
 						"success",
 						"reset"
 					]
+				},
+				"setPassword": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"title": {
+							"type": "string"
+						},
+						"description": {
+							"type": "string"
+						},
+						"submit": {
+							"type": "string"
+						},
+						"success": {
+							"type": "string"
+						}
+					},
+					"required": ["title", "description", "submit", "success"]
 				}
 			},
 			"required": [
@@ -2257,7 +2280,8 @@
 				"onboarding",
 				"profileSetup",
 				"wrongPortal",
-				"passwordRecovery"
+				"passwordRecovery",
+				"setPassword"
 			]
 		},
 		"settings": {
@@ -26663,6 +26687,18 @@
 						},
 						"setupAuthenticator": {
 							"type": "string"
+						},
+						"emailOtp": {
+							"type": "string"
+						},
+						"emailOtpSent": {
+							"type": "string"
+						},
+						"emailOtpReady": {
+							"type": "string"
+						},
+						"sendCode": {
+							"type": "string"
 						}
 					},
 					"required": [
@@ -26676,7 +26712,11 @@
 						"ssoPromptLoginDescription",
 						"unavailable",
 						"unavailableHelp",
-						"setupAuthenticator"
+						"setupAuthenticator",
+						"emailOtp",
+						"emailOtpSent",
+						"emailOtpReady",
+						"sendCode"
 					]
 				},
 				"errors": {
@@ -29133,6 +29173,19 @@
 										}
 									},
 									"required": ["name", "description"]
+								},
+								"security_confirmation": {
+									"type": "object",
+									"additionalProperties": false,
+									"properties": {
+										"name": {
+											"type": "string"
+										},
+										"description": {
+											"type": "string"
+										}
+									},
+									"required": ["name", "description"]
 								}
 							},
 							"required": [
@@ -29156,7 +29209,8 @@
 								"scim",
 								"import",
 								"public_boards",
-								"dev_links"
+								"dev_links",
+								"security_confirmation"
 							]
 						}
 					},

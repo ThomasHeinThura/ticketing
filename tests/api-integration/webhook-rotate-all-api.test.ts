@@ -19,6 +19,7 @@ import { mockAuthenticatedSession } from "./helpers/auth";
 import { csrfRequest } from "./helpers/csrf";
 import { resetTestDatabase } from "./helpers/database";
 import { createWorkspaceMember, requireRow } from "./helpers/fixtures";
+import { enableSecurityConfirmation } from "./helpers/step-up";
 import { assignLimitedWebhookRole } from "./helpers/webhook-operator";
 
 const AGENT_HOST = new URL(getConfiguredAgentOrigin()).host;
@@ -131,7 +132,11 @@ async function mintRotationProof(
 }
 
 describe("mounted WH-13 rotate-all endpoints", () => {
-  beforeEach(async () => resetTestDatabase());
+  beforeEach(async () => {
+    await resetTestDatabase();
+    await enableSecurityConfirmation();
+    await enableSecurityConfirmation();
+  });
 
   it("lists the exact current set, including non-full-reach owners, without secret material", async () => {
     const admin = await createWorkspaceMember({ role: "owner" });

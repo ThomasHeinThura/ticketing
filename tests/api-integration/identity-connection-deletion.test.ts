@@ -15,6 +15,7 @@ import {
   type PendingDeletionBody,
   stepUpProof,
 } from "./helpers/pending-deletion";
+import { enableSecurityConfirmation } from "./helpers/step-up";
 
 const ADMIN_ID = "connection-delete-admin";
 const TENANT_ID = "12345678-1234-4234-8234-123456789012";
@@ -137,6 +138,7 @@ async function proveAndApprove(
 describe("identity connection deletion pending action", () => {
   beforeEach(async () => {
     await resetTestDatabase();
+    await enableSecurityConfirmation();
   });
 
   it("retries a changed grant closure before committing exactly one request", async () => {

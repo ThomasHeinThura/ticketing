@@ -20,6 +20,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { ChangePasswordCard } from "@/components/account/change-password-card";
+import { SetPasswordCard } from "@/components/account/set-password-card";
 import PageTitle from "@/components/page-title";
 import { ConnectedAccountsPanel } from "@/components/settings/connected-accounts-panel";
 import { getApiUrl } from "@/fetchers/get-api-url";
@@ -45,6 +46,7 @@ type FactorStatus = {
   required: boolean;
   passwordRequiredForEnrollment: boolean;
   hasLocalPassword: boolean;
+  localPasswordEnabled?: boolean;
   policyMode: string;
 };
 
@@ -152,7 +154,12 @@ function AccountSecurity() {
             {t("auth:accountSecurity.pageTitle")}
           </h1>
           <p className="text-muted-foreground">
-            {t("auth:accountSecurity.description")}
+            {status && status.hasLocalPassword === false
+              ? t("auth:accountSecurity.descriptionNoPassword", {
+                  defaultValue:
+                    "Manage your sign-in methods and authenticator factor.",
+                })
+              : t("auth:accountSecurity.description")}
           </p>
         </header>
         <Suspense fallback={null}>
@@ -166,6 +173,10 @@ function AccountSecurity() {
               hasLocalPassword={status.hasLocalPassword === true}
               changePassword={passwordChange.mutateAsync}
             />
+            {status.hasLocalPassword === false &&
+            status.localPasswordEnabled === true ? (
+              <SetPasswordCard onPasswordSet={refresh} />
+            ) : null}
             <ConnectedAccountsPanel
               intentId={identityLinkIntent}
               onClearIntent={() =>

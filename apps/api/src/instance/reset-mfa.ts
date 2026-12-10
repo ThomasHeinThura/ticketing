@@ -8,6 +8,7 @@ import { appendStepUpAudit } from "../auth/step-up-audit";
 import { consumeMfaResetProof } from "../auth/step-up-service";
 import { proofMethodAcceptable } from "../auth/step-up-spend";
 import db, { schema } from "../database";
+import { isSecurityConfirmationRequired } from "../feature-flag/enforce";
 import { revokeAllGrantsForUserIn } from "../mcp-oauth/revoke-all";
 import { isRuntimeSmtpConfigured } from "../notification-provider/runtime";
 import { apiRouter, createRoute, jsonResponse, z } from "../openapi";
@@ -59,7 +60,7 @@ const resetRoute = createRoute({
       content: { "application/json": { schema: requestSchema } },
     },
     headers: z.object({
-      "x-taskdesk-step-up-token": z.string().min(1).max(128),
+      "x-taskdesk-step-up-token": z.string().min(1).max(128).optional(),
     }),
   },
   responses: {
@@ -130,25 +131,35 @@ const resetMfa = apiRouter().openapi(resetRoute, async (c) => {
       );
       if (currentActorFactor.personId !== actorFactor.personId)
         return { kind: "denied" as const };
-      const proof = await consumeMfaResetProof(tx, {
-        token: c.req.valid("header")["x-taskdesk-step-up-token"],
-        personId: actorFactor.personId,
-        sessionId: (c.get("session") as { id: string }).id,
-        userId: id,
-        verificationNote,
-      });
-      if (!proof) {
+      if (await isSecurityConfirmationRequired({ level: "instance" }, tx)) {
+        const token = c.req.valid("header")["x-taskdesk-step-up-token"] ?? "";
+        const proof = await consumeMfaResetProof(tx, {
+          token,
+          personId: actorFactor.personId,
+          sessionId: (c.get("session") as { id: string }).id,
+          userId: id,
+          verificationNote,
+        });
+        if (!proof) {
+          await appendStepUpAudit(tx, {
+            action: "auth.step_up_denied",
+            actorId: c.get("userId"),
+            personId: actorFactor.personId,
+            operation: "mfa_reset",
+            traceId: c.req.header("x-request-id"),
+          });
+          return { kind: "denied" as const };
+        }
+        if (!proofMethodAcceptable(proof.authMethod, currentActorFactor)) {
+          throw new StepUpRejection(403, "step_up_unavailable");
+        }
         await appendStepUpAudit(tx, {
-          action: "auth.step_up_denied",
+          action: "auth.step_up_consumed",
           actorId: c.get("userId"),
           personId: actorFactor.personId,
           operation: "mfa_reset",
           traceId: c.req.header("x-request-id"),
         });
-        return { kind: "denied" as const };
-      }
-      if (!proofMethodAcceptable(proof.authMethod, currentActorFactor)) {
-        throw new StepUpRejection(403, "step_up_unavailable");
       }
       const [current] = await tx
         .select({ enabled: schema.userTable.twoFactorEnabled })
@@ -194,13 +205,6 @@ const resetMfa = apiRouter().openapi(resetRoute, async (c) => {
           eventData: { kind: "mfa_reset" },
         });
       }
-      await appendStepUpAudit(tx, {
-        action: "auth.step_up_consumed",
-        actorId: c.get("userId"),
-        personId: actorFactor.personId,
-        operation: "mfa_reset",
-        traceId: c.req.header("x-request-id"),
-      });
       return {
         kind: "success" as const,
         wasEnabled: current.enabled === true,

@@ -37,6 +37,7 @@ import {
   createCredentialBoundPendingAction,
   expectCredentialInvalidationPersisted,
 } from "./helpers/pending-action";
+import { enableSecurityConfirmation } from "./helpers/step-up";
 
 const apiRequire = createRequire(
   new URL("../../apps/api/package.json", import.meta.url),
@@ -98,6 +99,7 @@ vi.mock("@taskdesk/email", () => ({
 
 beforeEach(async () => {
   await resetTestDatabase();
+  await enableSecurityConfirmation();
   await db
     .insert(schema.instanceSettingTable)
     .values({ id: "singleton", setupCompletedAt: new Date() });

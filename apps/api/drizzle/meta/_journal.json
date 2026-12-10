@@ -1730,6 +1730,13 @@
 			"when": 1796881604804,
 			"tag": "0246_instance_branding_logo",
 			"breakpoints": true
+		},
+		{
+			"idx": 247,
+			"version": "7",
+			"when": 1796925000000,
+			"tag": "0247_security_confirmation_and_email_otp_step_up",
+			"breakpoints": true
 		}
 	]
 }

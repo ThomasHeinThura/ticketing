@@ -49,12 +49,14 @@ vi.mock("@/fetchers/god-mode/local-auth-methods", () => ({
 }));
 vi.mock("@/fetchers/god-mode/identity-step-up", () => ({
   proveIdentityOperation: (...args: unknown[]) => mocks.prove(...args),
+  sendEmailOtpStepUpCode: vi.fn(),
 }));
 vi.mock("@/fetchers/god-mode/instance-users", async (importOriginal) => ({
   ...(await importOriginal<
     typeof import("@/fetchers/god-mode/instance-users")
   >()),
   getCurrentFactorStatus: async () => mocks.factorStatus,
+  getScopedFactorStatus: async () => mocks.factorStatus,
 }));
 vi.mock("@/components/settings/settings-history", () => ({
   SettingsHistory: ({
@@ -98,7 +100,10 @@ function renderCard() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  client.setQueryData(["god-mode", "step-up-factor"], mocks.factorStatus);
+  client.setQueryData(
+    ["god-mode", "step-up-factor", null, "auth_local_methods_update"],
+    mocks.factorStatus,
+  );
   render(
     <QueryClientProvider client={client}>
       <LocalSignInMethodsCard />

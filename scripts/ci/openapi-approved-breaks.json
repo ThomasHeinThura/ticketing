@@ -5,7 +5,7 @@
 		"fingerprint": "8f4e10455f15",
 		"pr": 891,
 		"reason": "Retired legacy immediate delete: DELETE /activity/comment no longer deletes with 200; it answers 410 Gone (after the same reach checks) with Deprecation/Sunset/successor Link, pointing at the pending-action successor. Intentional removal of a no-approval delete.",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — safety-and-runtime.md PA-1/PA-2 (universal deletion approval); delete-routes-never-immediate.test.ts 'four retired legacy deletes answer 410'; events.md (DELETE remains 410)"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 safety-and-runtime.md PA-1/PA-2 (universal deletion approval); delete-routes-never-immediate.test.ts 'four retired legacy deletes answer 410'; events.md (DELETE remains 410)"
 	},
 	{
 		"operation": "DELETE /attachments/{id}",
@@ -13,7 +13,7 @@
 		"fingerprint": "049c6a700833",
 		"pr": 891,
 		"reason": "DELETE /attachments/{id} no longer deletes immediately with 200; it records a pending action and answers 202 { pendingActionId, action, summary, confirmation, expiresAt, approveUrl }, nothing deleted until approved. Web/MCP callers already handle 202 (MCP tools/pending-deletion.ts).",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — safety-and-runtime.md PA-1/PA-2 (every deletion is a pending action); delete-routes-runtime-pending.test.ts"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 safety-and-runtime.md PA-1/PA-2 (every deletion is a pending action); delete-routes-runtime-pending.test.ts"
 	},
 	{
 		"operation": "DELETE /canned-responses/{id}",
@@ -21,7 +21,7 @@
 		"fingerprint": "d4d3417f61d1",
 		"pr": 891,
 		"reason": "DELETE /canned-responses/{id} no longer deletes immediately with 200; it records a pending action and answers 202 { pendingActionId, action, summary, confirmation, expiresAt, approveUrl }, nothing deleted until approved. Web/MCP callers already handle 202 (MCP tools/pending-deletion.ts).",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — safety-and-runtime.md PA-1/PA-2 (every deletion is a pending action); delete-routes-runtime-pending.test.ts"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 safety-and-runtime.md PA-1/PA-2 (every deletion is a pending action); delete-routes-runtime-pending.test.ts"
 	},
 	{
 		"operation": "DELETE /column/{id}",
@@ -29,7 +29,7 @@
 		"fingerprint": "c8282e671448",
 		"pr": 891,
 		"reason": "DELETE /column/{id} no longer deletes immediately with 200; it records a pending action and answers 202 { pendingActionId, action, summary, confirmation, expiresAt, approveUrl }, nothing deleted until approved. Web/MCP callers already handle 202 (MCP tools/pending-deletion.ts).",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — safety-and-runtime.md PA-1/PA-2 (every deletion is a pending action); delete-routes-runtime-pending.test.ts"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 safety-and-runtime.md PA-1/PA-2 (every deletion is a pending action); delete-routes-runtime-pending.test.ts"
 	},
 	{
 		"operation": "DELETE /comment/{id}",
@@ -37,7 +37,7 @@
 		"fingerprint": "afc054668df8",
 		"pr": 891,
 		"reason": "Retired legacy immediate delete: DELETE /comment/{id} no longer deletes with 200; it answers 410 Gone (after the same reach checks) with Deprecation/Sunset/successor Link, pointing at the pending-action successor. Intentional removal of a no-approval delete.",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — safety-and-runtime.md PA-1/PA-2 (universal deletion approval); delete-routes-never-immediate.test.ts 'four retired legacy deletes answer 410'; events.md (DELETE remains 410)"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 safety-and-runtime.md PA-1/PA-2 (universal deletion approval); delete-routes-never-immediate.test.ts 'four retired legacy deletes answer 410'; events.md (DELETE remains 410)"
 	},
 	{
 		"operation": "DELETE /comments/{id}",
@@ -45,7 +45,7 @@
 		"fingerprint": "73d81d5b0115",
 		"pr": 891,
 		"reason": "DELETE /comments/{id} no longer deletes immediately with 200; it records a pending action and answers 202 { pendingActionId, action, summary, confirmation, expiresAt, approveUrl }, nothing deleted until approved. Web/MCP callers already handle 202 (MCP tools/pending-deletion.ts).",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — safety-and-runtime.md PA-1/PA-2 (every deletion is a pending action); delete-routes-runtime-pending.test.ts"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 safety-and-runtime.md PA-1/PA-2 (every deletion is a pending action); delete-routes-runtime-pending.test.ts"
 	},
 	{
 		"operation": "DELETE /invitation/{id}",
@@ -53,7 +53,7 @@
 		"fingerprint": "57c06b7cee8c",
 		"pr": 891,
 		"reason": "DELETE /invitation/{id} no longer deletes immediately with 200; it records a pending action and answers 202 { pendingActionId, action, summary, confirmation, expiresAt, approveUrl }, nothing deleted until approved. Web/MCP callers already handle 202 (MCP tools/pending-deletion.ts).",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — safety-and-runtime.md PA-1/PA-2 (every deletion is a pending action); delete-routes-runtime-pending.test.ts"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 safety-and-runtime.md PA-1/PA-2 (every deletion is a pending action); delete-routes-runtime-pending.test.ts"
 	},
 	{
 		"operation": "DELETE /label/project/{projectId}/catalogue/{id}",
@@ -61,7 +61,7 @@
 		"fingerprint": "255b7a97eabf",
 		"pr": 891,
 		"reason": "DELETE /label/project/{projectId}/catalogue/{id} no longer deletes immediately with 200; it records a pending action and answers 202 { pendingActionId, action, summary, confirmation, expiresAt, approveUrl }, nothing deleted until approved. Web/MCP callers already handle 202 (MCP tools/pending-deletion.ts).",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — safety-and-runtime.md PA-1/PA-2 (every deletion is a pending action); delete-routes-runtime-pending.test.ts"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 safety-and-runtime.md PA-1/PA-2 (every deletion is a pending action); delete-routes-runtime-pending.test.ts"
 	},
 	{
 		"operation": "DELETE /label/{id}",
@@ -69,7 +69,7 @@
 		"fingerprint": "371629fd307f",
 		"pr": 891,
 		"reason": "DELETE /label/{id} no longer deletes immediately with 200; it records a pending action and answers 202 { pendingActionId, action, summary, confirmation, expiresAt, approveUrl }, nothing deleted until approved. Web/MCP callers already handle 202 (MCP tools/pending-deletion.ts).",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — safety-and-runtime.md PA-1/PA-2 (every deletion is a pending action); delete-routes-runtime-pending.test.ts"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 safety-and-runtime.md PA-1/PA-2 (every deletion is a pending action); delete-routes-runtime-pending.test.ts"
 	},
 	{
 		"operation": "GET /portal/submissions/{ref}",
@@ -77,7 +77,7 @@
 		"fingerprint": "72c06b581c8b",
 		"pr": 891,
 		"reason": "messages[].actorType was an unconstrained string and is now the closed enum customer | triager | system (this finding: customer); 'system' is the IQ-15 auto-decline author, never a person id.",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — feature-contracts-p2.md IQ-15 (system auto-decline); feature-contracts-p3.md CP-4 (no person ids for customers)"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 feature-contracts-p2.md IQ-15 (system auto-decline); feature-contracts-p3.md CP-4 (no person ids for customers)"
 	},
 	{
 		"operation": "GET /portal/submissions/{ref}",
@@ -85,7 +85,7 @@
 		"fingerprint": "04a06a1d1bd5",
 		"pr": 891,
 		"reason": "messages[].actorType was an unconstrained string and is now the closed enum customer | triager | system (this finding: system); 'system' is the IQ-15 auto-decline author, never a person id.",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — feature-contracts-p2.md IQ-15 (system auto-decline); feature-contracts-p3.md CP-4 (no person ids for customers)"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 feature-contracts-p2.md IQ-15 (system auto-decline); feature-contracts-p3.md CP-4 (no person ids for customers)"
 	},
 	{
 		"operation": "GET /portal/submissions/{ref}",
@@ -93,7 +93,7 @@
 		"fingerprint": "281ca098abdd",
 		"pr": 891,
 		"reason": "messages[].actorType was an unconstrained string and is now the closed enum customer | triager | system (this finding: triager); 'system' is the IQ-15 auto-decline author, never a person id.",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — feature-contracts-p2.md IQ-15 (system auto-decline); feature-contracts-p3.md CP-4 (no person ids for customers)"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 feature-contracts-p2.md IQ-15 (system auto-decline); feature-contracts-p3.md CP-4 (no person ids for customers)"
 	},
 	{
 		"operation": "GET /portal/submissions/{ref}",
@@ -101,7 +101,7 @@
 		"fingerprint": "96b739f43781",
 		"pr": 891,
 		"reason": "Portal submission detail no longer exposes the linked work item's internal workflow state name (workItem.state); the customer sees the server-decided customerStatus plus workItem.resolvedAt and the customer-safe SLA projection. Portal client reads customerStatus, never workItem.state.",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — feature-contracts-p3.md CP-5 (customer-facing terminology, never internal state names), CP-6 / SLA-21; commit f4106eb80"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 feature-contracts-p3.md CP-5 (customer-facing terminology, never internal state names), CP-6 / SLA-21; commit f4106eb80"
 	},
 	{
 		"operation": "POST /portal/submissions/{ref}/messages",
@@ -109,7 +109,7 @@
 		"fingerprint": "9a4c370354e0",
 		"pr": 891,
 		"reason": "POST /portal/submissions/{ref}/messages: message authorId is null for system-authored messages (IQ-15 clarification auto-decline); the database enforces (actor_type = 'system') = (author_id IS NULL). Staff and customer messages still carry an author.",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — feature-contracts-p2.md IQ-15; data-model.md submission_message (check submission_message_system_author)"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 feature-contracts-p2.md IQ-15; data-model.md submission_message (check submission_message_system_author)"
 	},
 	{
 		"operation": "POST /project",
@@ -117,7 +117,7 @@
 		"fingerprint": "1127d14a282d",
 		"pr": 891,
 		"reason": "POST /project slug (project key) now validates ^[A-Z]{2,8}$ as the contract requires; the web create-project modal validates the same PROJECT_KEY_PATTERN before submit.",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — feature-contracts-p1.md PR-13 (project key is 2–8 uppercase characters)"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 feature-contracts-p1.md PR-13 (project key is 2\u20138 uppercase characters)"
 	},
 	{
 		"operation": "DELETE /project/{id}",
@@ -125,7 +125,7 @@
 		"fingerprint": "7900854809b8",
 		"pr": 891,
 		"reason": "DELETE /project/{id} no longer deletes immediately with 200; it records a pending action and answers 202 { pendingActionId, action, summary, confirmation, expiresAt, approveUrl }, nothing deleted until approved. Web/MCP callers already handle 202 (MCP tools/pending-deletion.ts).",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — safety-and-runtime.md PA-1/PA-2 (every deletion is a pending action); delete-routes-runtime-pending.test.ts"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 safety-and-runtime.md PA-1/PA-2 (every deletion is a pending action); delete-routes-runtime-pending.test.ts"
 	},
 	{
 		"operation": "DELETE /project/{id}/document-links/{documentLinkId}",
@@ -133,7 +133,7 @@
 		"fingerprint": "d541e339cbd9",
 		"pr": 891,
 		"reason": "DELETE /project/{id}/document-links/{documentLinkId} no longer deletes immediately with 200; it records a pending action and answers 202 { pendingActionId, action, summary, confirmation, expiresAt, approveUrl }, nothing deleted until approved. Web/MCP callers already handle 202 (MCP tools/pending-deletion.ts).",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — safety-and-runtime.md PA-1/PA-2 (every deletion is a pending action); delete-routes-runtime-pending.test.ts"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 safety-and-runtime.md PA-1/PA-2 (every deletion is a pending action); delete-routes-runtime-pending.test.ts"
 	},
 	{
 		"operation": "DELETE /project/{id}/milestones/{milestoneId}",
@@ -141,7 +141,7 @@
 		"fingerprint": "e634630afaab",
 		"pr": 891,
 		"reason": "DELETE /project/{id}/milestones/{milestoneId} no longer deletes immediately with 200; it records a pending action and answers 202 { pendingActionId, action, summary, confirmation, expiresAt, approveUrl }, nothing deleted until approved. Web/MCP callers already handle 202 (MCP tools/pending-deletion.ts).",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — safety-and-runtime.md PA-1/PA-2 (every deletion is a pending action); delete-routes-runtime-pending.test.ts"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 safety-and-runtime.md PA-1/PA-2 (every deletion is a pending action); delete-routes-runtime-pending.test.ts"
 	},
 	{
 		"operation": "DELETE /project/{id}/prerequisites/{prerequisiteId}",
@@ -149,7 +149,7 @@
 		"fingerprint": "107568db1cdc",
 		"pr": 891,
 		"reason": "DELETE /project/{id}/prerequisites/{prerequisiteId} no longer deletes immediately with 200; it records a pending action and answers 202 { pendingActionId, action, summary, confirmation, expiresAt, approveUrl }, nothing deleted until approved. Web/MCP callers already handle 202 (MCP tools/pending-deletion.ts).",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — safety-and-runtime.md PA-1/PA-2 (every deletion is a pending action); delete-routes-runtime-pending.test.ts"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 safety-and-runtime.md PA-1/PA-2 (every deletion is a pending action); delete-routes-runtime-pending.test.ts"
 	},
 	{
 		"operation": "GET /search",
@@ -157,7 +157,7 @@
 		"fingerprint": "097582e8a315",
 		"pr": 891,
 		"reason": "Global search returns the new result kind kb_article (canonical work items, people, saved views, KB articles, pages); the web command palette (search-targets.ts) handles every kind. Legacy kinds unchanged.",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — feature-contracts-p1.md SV-1 (palette searches work items, people, saved views, KB articles); feature-contracts-p5.md PG-6 (pages in canonical search)"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 feature-contracts-p1.md SV-1 (palette searches work items, people, saved views, KB articles); feature-contracts-p5.md PG-6 (pages in canonical search)"
 	},
 	{
 		"operation": "GET /search",
@@ -165,7 +165,7 @@
 		"fingerprint": "0cca6fe3f44a",
 		"pr": 891,
 		"reason": "Global search returns the new result kind page (canonical work items, people, saved views, KB articles, pages); the web command palette (search-targets.ts) handles every kind. Legacy kinds unchanged.",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — feature-contracts-p1.md SV-1 (palette searches work items, people, saved views, KB articles); feature-contracts-p5.md PG-6 (pages in canonical search)"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 feature-contracts-p1.md SV-1 (palette searches work items, people, saved views, KB articles); feature-contracts-p5.md PG-6 (pages in canonical search)"
 	},
 	{
 		"operation": "GET /search",
@@ -173,7 +173,7 @@
 		"fingerprint": "898e89c5ead7",
 		"pr": 891,
 		"reason": "Global search returns the new result kind person (canonical work items, people, saved views, KB articles, pages); the web command palette (search-targets.ts) handles every kind. Legacy kinds unchanged.",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — feature-contracts-p1.md SV-1 (palette searches work items, people, saved views, KB articles); feature-contracts-p5.md PG-6 (pages in canonical search)"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 feature-contracts-p1.md SV-1 (palette searches work items, people, saved views, KB articles); feature-contracts-p5.md PG-6 (pages in canonical search)"
 	},
 	{
 		"operation": "GET /search",
@@ -181,7 +181,7 @@
 		"fingerprint": "512b3d2428c0",
 		"pr": 891,
 		"reason": "Global search returns the new result kind saved_view (canonical work items, people, saved views, KB articles, pages); the web command palette (search-targets.ts) handles every kind. Legacy kinds unchanged.",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — feature-contracts-p1.md SV-1 (palette searches work items, people, saved views, KB articles); feature-contracts-p5.md PG-6 (pages in canonical search)"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 feature-contracts-p1.md SV-1 (palette searches work items, people, saved views, KB articles); feature-contracts-p5.md PG-6 (pages in canonical search)"
 	},
 	{
 		"operation": "GET /search",
@@ -189,7 +189,7 @@
 		"fingerprint": "c634be226cc8",
 		"pr": 891,
 		"reason": "Global search returns the new result kind work_item (canonical work items, people, saved views, KB articles, pages); the web command palette (search-targets.ts) handles every kind. Legacy kinds unchanged.",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — feature-contracts-p1.md SV-1 (palette searches work items, people, saved views, KB articles); feature-contracts-p5.md PG-6 (pages in canonical search)"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 feature-contracts-p1.md SV-1 (palette searches work items, people, saved views, KB articles); feature-contracts-p5.md PG-6 (pages in canonical search)"
 	},
 	{
 		"operation": "GET /submissions/{ref}",
@@ -197,7 +197,7 @@
 		"fingerprint": "fbb134f8ccc1",
 		"pr": 891,
 		"reason": "GET /submissions/{ref}: message authorId is null for system-authored messages (IQ-15 clarification auto-decline); the database enforces (actor_type = 'system') = (author_id IS NULL). Staff and customer messages still carry an author.",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — feature-contracts-p2.md IQ-15; data-model.md submission_message (check submission_message_system_author)"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 feature-contracts-p2.md IQ-15; data-model.md submission_message (check submission_message_system_author)"
 	},
 	{
 		"operation": "POST /submissions/{ref}/decline",
@@ -205,7 +205,7 @@
 		"fingerprint": "70525082aca0",
 		"pr": 891,
 		"reason": "POST /submissions/{ref}/decline: message authorId is null for system-authored messages (IQ-15 clarification auto-decline); the database enforces (actor_type = 'system') = (author_id IS NULL). Staff and customer messages still carry an author.",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — feature-contracts-p2.md IQ-15; data-model.md submission_message (check submission_message_system_author)"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 feature-contracts-p2.md IQ-15; data-model.md submission_message (check submission_message_system_author)"
 	},
 	{
 		"operation": "POST /submissions/{ref}/messages",
@@ -213,7 +213,7 @@
 		"fingerprint": "09ea2dbd76b2",
 		"pr": 891,
 		"reason": "POST /submissions/{ref}/messages: message authorId is null for system-authored messages (IQ-15 clarification auto-decline); the database enforces (actor_type = 'system') = (author_id IS NULL). Staff and customer messages still carry an author.",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — feature-contracts-p2.md IQ-15; data-model.md submission_message (check submission_message_system_author)"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 feature-contracts-p2.md IQ-15; data-model.md submission_message (check submission_message_system_author)"
 	},
 	{
 		"operation": "DELETE /task-relation/{id}",
@@ -221,7 +221,7 @@
 		"fingerprint": "e6b05924ca53",
 		"pr": 891,
 		"reason": "Retired legacy immediate delete: DELETE /task-relation/{id} no longer deletes with 200; it answers 410 Gone (after the same reach checks) with Deprecation/Sunset/successor Link, pointing at the pending-action successor. Intentional removal of a no-approval delete.",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — safety-and-runtime.md PA-1/PA-2 (universal deletion approval); delete-routes-never-immediate.test.ts 'four retired legacy deletes answer 410'; events.md (DELETE remains 410)"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 safety-and-runtime.md PA-1/PA-2 (universal deletion approval); delete-routes-never-immediate.test.ts 'four retired legacy deletes answer 410'; events.md (DELETE remains 410)"
 	},
 	{
 		"operation": "DELETE /task/{id}",
@@ -229,7 +229,7 @@
 		"fingerprint": "fc5efdfc49c2",
 		"pr": 891,
 		"reason": "Retired legacy immediate delete: DELETE /task/{id} no longer deletes with 200; it answers 410 Gone (after the same reach checks) with Deprecation/Sunset/successor Link, pointing at the pending-action successor. Intentional removal of a no-approval delete.",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — safety-and-runtime.md PA-1/PA-2 (universal deletion approval); delete-routes-never-immediate.test.ts 'four retired legacy deletes answer 410'; events.md (DELETE remains 410)"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 safety-and-runtime.md PA-1/PA-2 (universal deletion approval); delete-routes-never-immediate.test.ts 'four retired legacy deletes answer 410'; events.md (DELETE remains 410)"
 	},
 	{
 		"operation": "POST /views/{id}/run",
@@ -237,7 +237,7 @@
 		"fingerprint": "023cb84c4bfd",
 		"pr": 891,
 		"reason": "A saved view whose query.entity is 'submission' (intake queue half) runs to { submissions, page, meta }; work-item views still return WorkItemListResponse. Declared anyOf; the web runSavedView fetcher branches on 'submissions' (oasdiff finding: response-body-any-of-added).",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — feature-contracts-p2.md IQ-19 (queue = two saved views, entity submission | work_item)"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 feature-contracts-p2.md IQ-19 (queue = two saved views, entity submission | work_item)"
 	},
 	{
 		"operation": "POST /views/{id}/run",
@@ -245,7 +245,7 @@
 		"fingerprint": "024daaeca05a",
 		"pr": 891,
 		"reason": "A saved view whose query.entity is 'submission' (intake queue half) runs to { submissions, page, meta }; work-item views still return WorkItemListResponse. Declared anyOf; the web runSavedView fetcher branches on 'submissions' (oasdiff finding: response-body-type-changed).",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — feature-contracts-p2.md IQ-19 (queue = two saved views, entity submission | work_item)"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 feature-contracts-p2.md IQ-19 (queue = two saved views, entity submission | work_item)"
 	},
 	{
 		"operation": "POST /views/{id}/run",
@@ -253,7 +253,7 @@
 		"fingerprint": "83b73f4607c2",
 		"pr": 891,
 		"reason": "A saved view whose query.entity is 'submission' (intake queue half) runs to { submissions, page, meta }; work-item views still return WorkItemListResponse. Declared anyOf; the web runSavedView fetcher branches on 'submissions' (oasdiff finding: response-required-property-removed).",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — feature-contracts-p2.md IQ-19 (queue = two saved views, entity submission | work_item)"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 feature-contracts-p2.md IQ-19 (queue = two saved views, entity submission | work_item)"
 	},
 	{
 		"operation": "POST /views/{id}/run",
@@ -261,7 +261,7 @@
 		"fingerprint": "a3a97f5bb822",
 		"pr": 891,
 		"reason": "A saved view whose query.entity is 'submission' (intake queue half) runs to { submissions, page, meta }; work-item views still return WorkItemListResponse. Declared anyOf; the web runSavedView fetcher branches on 'submissions' (oasdiff finding: response-required-property-removed).",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — feature-contracts-p2.md IQ-19 (queue = two saved views, entity submission | work_item)"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 feature-contracts-p2.md IQ-19 (queue = two saved views, entity submission | work_item)"
 	},
 	{
 		"operation": "POST /views/{id}/run",
@@ -269,7 +269,7 @@
 		"fingerprint": "31ad48863c39",
 		"pr": 891,
 		"reason": "A saved view whose query.entity is 'submission' (intake queue half) runs to { submissions, page, meta }; work-item views still return WorkItemListResponse. Declared anyOf; the web runSavedView fetcher branches on 'submissions' (oasdiff finding: response-required-property-removed).",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — feature-contracts-p2.md IQ-19 (queue = two saved views, entity submission | work_item)"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 feature-contracts-p2.md IQ-19 (queue = two saved views, entity submission | work_item)"
 	},
 	{
 		"operation": "POST /work-items/search",
@@ -277,7 +277,7 @@
 		"fingerprint": "cb38454849e1",
 		"pr": 891,
 		"reason": "Work-item search cursor input max is 2048, the same bound as every other cursor; the server never issues a longer cursor (repository.ts falls back to a compact anchor cursor above 2048) and cursors are opaque, actor/query-bound continuations from this route only.",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — safety-and-runtime.md work-item search v1 (cursor is an opaque continuation from this route)"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 safety-and-runtime.md work-item search v1 (cursor is an opaque continuation from this route)"
 	},
 	{
 		"operation": "DELETE /work-items/{key}",
@@ -285,7 +285,7 @@
 		"fingerprint": "13d1a9523093",
 		"pr": 891,
 		"reason": "DELETE /work-items/{key} no longer deletes immediately with 200; it records a pending action and answers 202 { pendingActionId, action, summary, confirmation, expiresAt, approveUrl }, nothing deleted until approved. Web/MCP callers already handle 202 (MCP tools/pending-deletion.ts).",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — safety-and-runtime.md PA-1/PA-2 (every deletion is a pending action); delete-routes-runtime-pending.test.ts"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 safety-and-runtime.md PA-1/PA-2 (every deletion is a pending action); delete-routes-runtime-pending.test.ts"
 	},
 	{
 		"operation": "POST /workflows/{id}/versions/{number}/publish",
@@ -293,7 +293,7 @@
 		"fingerprint": "b52ec8e82139",
 		"pr": 891,
 		"reason": "Publish gains an opt-in ?dryRun=true that returns the read-only WorkflowVersionValidation report (valid, affected counts, stuck/unreachable states) instead of publishing; the response is declared anyOf[WorkflowVersion, WorkflowVersionValidation]. Without dryRun the response is the unchanged WorkflowVersion (oasdiff reports this finding, response-body-any-of-added, because the schema is now a union).",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — feature-contracts-p4.md ST-7 (workflow publish states blast radius via ?dryRun=true); WF-9"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 feature-contracts-p4.md ST-7 (workflow publish states blast radius via ?dryRun=true); WF-9"
 	},
 	{
 		"operation": "POST /workflows/{id}/versions/{number}/publish",
@@ -301,7 +301,7 @@
 		"fingerprint": "7e803832195c",
 		"pr": 891,
 		"reason": "Publish gains an opt-in ?dryRun=true that returns the read-only WorkflowVersionValidation report (valid, affected counts, stuck/unreachable states) instead of publishing; the response is declared anyOf[WorkflowVersion, WorkflowVersionValidation]. Without dryRun the response is the unchanged WorkflowVersion (oasdiff reports this finding, response-body-type-changed, because the schema is now a union).",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — feature-contracts-p4.md ST-7 (workflow publish states blast radius via ?dryRun=true); WF-9"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 feature-contracts-p4.md ST-7 (workflow publish states blast radius via ?dryRun=true); WF-9"
 	},
 	{
 		"operation": "POST /workflows/{id}/versions/{number}/publish",
@@ -309,7 +309,7 @@
 		"fingerprint": "32dc548cc120",
 		"pr": 891,
 		"reason": "Publish gains an opt-in ?dryRun=true that returns the read-only WorkflowVersionValidation report (valid, affected counts, stuck/unreachable states) instead of publishing; the response is declared anyOf[WorkflowVersion, WorkflowVersionValidation]. Without dryRun the response is the unchanged WorkflowVersion (oasdiff reports this finding, response-required-property-removed, because the schema is now a union).",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — feature-contracts-p4.md ST-7 (workflow publish states blast radius via ?dryRun=true); WF-9"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 feature-contracts-p4.md ST-7 (workflow publish states blast radius via ?dryRun=true); WF-9"
 	},
 	{
 		"operation": "POST /workflows/{id}/versions/{number}/publish",
@@ -317,7 +317,7 @@
 		"fingerprint": "642c2f1ca942",
 		"pr": 891,
 		"reason": "Publish gains an opt-in ?dryRun=true that returns the read-only WorkflowVersionValidation report (valid, affected counts, stuck/unreachable states) instead of publishing; the response is declared anyOf[WorkflowVersion, WorkflowVersionValidation]. Without dryRun the response is the unchanged WorkflowVersion (oasdiff reports this finding, response-required-property-removed, because the schema is now a union).",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — feature-contracts-p4.md ST-7 (workflow publish states blast radius via ?dryRun=true); WF-9"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 feature-contracts-p4.md ST-7 (workflow publish states blast radius via ?dryRun=true); WF-9"
 	},
 	{
 		"operation": "POST /workflows/{id}/versions/{number}/publish",
@@ -325,7 +325,7 @@
 		"fingerprint": "84350ab8c855",
 		"pr": 891,
 		"reason": "Publish gains an opt-in ?dryRun=true that returns the read-only WorkflowVersionValidation report (valid, affected counts, stuck/unreachable states) instead of publishing; the response is declared anyOf[WorkflowVersion, WorkflowVersionValidation]. Without dryRun the response is the unchanged WorkflowVersion (oasdiff reports this finding, response-required-property-removed, because the schema is now a union).",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — feature-contracts-p4.md ST-7 (workflow publish states blast radius via ?dryRun=true); WF-9"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 feature-contracts-p4.md ST-7 (workflow publish states blast radius via ?dryRun=true); WF-9"
 	},
 	{
 		"operation": "POST /workflows/{id}/versions/{number}/publish",
@@ -333,7 +333,7 @@
 		"fingerprint": "cd99b5634036",
 		"pr": 891,
 		"reason": "Publish gains an opt-in ?dryRun=true that returns the read-only WorkflowVersionValidation report (valid, affected counts, stuck/unreachable states) instead of publishing; the response is declared anyOf[WorkflowVersion, WorkflowVersionValidation]. Without dryRun the response is the unchanged WorkflowVersion (oasdiff reports this finding, response-required-property-removed, because the schema is now a union).",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — feature-contracts-p4.md ST-7 (workflow publish states blast radius via ?dryRun=true); WF-9"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 feature-contracts-p4.md ST-7 (workflow publish states blast radius via ?dryRun=true); WF-9"
 	},
 	{
 		"operation": "POST /workflows/{id}/versions/{number}/publish",
@@ -341,7 +341,7 @@
 		"fingerprint": "1d74a8a17da7",
 		"pr": 891,
 		"reason": "Publish gains an opt-in ?dryRun=true that returns the read-only WorkflowVersionValidation report (valid, affected counts, stuck/unreachable states) instead of publishing; the response is declared anyOf[WorkflowVersion, WorkflowVersionValidation]. Without dryRun the response is the unchanged WorkflowVersion (oasdiff reports this finding, response-required-property-removed, because the schema is now a union).",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — feature-contracts-p4.md ST-7 (workflow publish states blast radius via ?dryRun=true); WF-9"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 feature-contracts-p4.md ST-7 (workflow publish states blast radius via ?dryRun=true); WF-9"
 	},
 	{
 		"operation": "POST /workflows/{id}/versions/{number}/publish",
@@ -349,7 +349,7 @@
 		"fingerprint": "48f23c75513f",
 		"pr": 891,
 		"reason": "Publish gains an opt-in ?dryRun=true that returns the read-only WorkflowVersionValidation report (valid, affected counts, stuck/unreachable states) instead of publishing; the response is declared anyOf[WorkflowVersion, WorkflowVersionValidation]. Without dryRun the response is the unchanged WorkflowVersion (oasdiff reports this finding, response-required-property-removed, because the schema is now a union).",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — feature-contracts-p4.md ST-7 (workflow publish states blast radius via ?dryRun=true); WF-9"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 feature-contracts-p4.md ST-7 (workflow publish states blast radius via ?dryRun=true); WF-9"
 	},
 	{
 		"operation": "POST /workflows/{id}/versions/{number}/publish",
@@ -357,7 +357,7 @@
 		"fingerprint": "c60cbc64a2ca",
 		"pr": 891,
 		"reason": "Publish gains an opt-in ?dryRun=true that returns the read-only WorkflowVersionValidation report (valid, affected counts, stuck/unreachable states) instead of publishing; the response is declared anyOf[WorkflowVersion, WorkflowVersionValidation]. Without dryRun the response is the unchanged WorkflowVersion (oasdiff reports this finding, response-required-property-removed, because the schema is now a union).",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — feature-contracts-p4.md ST-7 (workflow publish states blast radius via ?dryRun=true); WF-9"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 feature-contracts-p4.md ST-7 (workflow publish states blast radius via ?dryRun=true); WF-9"
 	},
 	{
 		"operation": "POST /workflows/{id}/versions/{number}/publish",
@@ -365,7 +365,7 @@
 		"fingerprint": "0969231b7602",
 		"pr": 891,
 		"reason": "Publish gains an opt-in ?dryRun=true that returns the read-only WorkflowVersionValidation report (valid, affected counts, stuck/unreachable states) instead of publishing; the response is declared anyOf[WorkflowVersion, WorkflowVersionValidation]. Without dryRun the response is the unchanged WorkflowVersion (oasdiff reports this finding, response-required-property-removed, because the schema is now a union).",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — feature-contracts-p4.md ST-7 (workflow publish states blast radius via ?dryRun=true); WF-9"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 feature-contracts-p4.md ST-7 (workflow publish states blast radius via ?dryRun=true); WF-9"
 	},
 	{
 		"operation": "DELETE /workspace/{workspaceId}",
@@ -373,7 +373,7 @@
 		"fingerprint": "3d6872802a98",
 		"pr": 891,
 		"reason": "DELETE /workspace/{workspaceId} no longer deletes immediately with 200; it records a pending action and answers 202 { pendingActionId, action, summary, confirmation, expiresAt, approveUrl }, nothing deleted until approved. Web/MCP callers already handle 202 (MCP tools/pending-deletion.ts).",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — safety-and-runtime.md PA-1/PA-2 (every deletion is a pending action); delete-routes-runtime-pending.test.ts"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 safety-and-runtime.md PA-1/PA-2 (every deletion is a pending action); delete-routes-runtime-pending.test.ts"
 	},
 	{
 		"operation": "DELETE /workspace/{workspaceId}/roles/{roleId}",
@@ -381,7 +381,7 @@
 		"fingerprint": "5c80728c297f",
 		"pr": 891,
 		"reason": "DELETE /workspace/{workspaceId}/roles/{roleId} no longer deletes immediately with 200; it records a pending action and answers 202 { pendingActionId, action, summary, confirmation, expiresAt, approveUrl }, nothing deleted until approved. Web/MCP callers already handle 202 (MCP tools/pending-deletion.ts).",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — safety-and-runtime.md PA-1/PA-2 (every deletion is a pending action); delete-routes-runtime-pending.test.ts"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 safety-and-runtime.md PA-1/PA-2 (every deletion is a pending action); delete-routes-runtime-pending.test.ts"
 	},
 	{
 		"operation": "PATCH /workspace/{workspaceId}/roles/{roleId}",
@@ -389,7 +389,7 @@
 		"fingerprint": "977e06047f8a",
 		"pr": 891,
 		"reason": "Role PATCH gains an opt-in ?dryRun=true returning { affected: { people, workItems, projects } } without spending the step-up proof or writing; declared anyOf[WorkspaceRole, preview]. Without dryRun the response is the unchanged WorkspaceRole (oasdiff reports this finding, response-body-any-of-added, because the schema is now a union).",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — feature-contracts-p4.md ST-7 (role change ?dryRun=true returns affected counts)"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 feature-contracts-p4.md ST-7 (role change ?dryRun=true returns affected counts)"
 	},
 	{
 		"operation": "PATCH /workspace/{workspaceId}/roles/{roleId}",
@@ -397,7 +397,7 @@
 		"fingerprint": "33af0bb7761c",
 		"pr": 891,
 		"reason": "Role PATCH gains an opt-in ?dryRun=true returning { affected: { people, workItems, projects } } without spending the step-up proof or writing; declared anyOf[WorkspaceRole, preview]. Without dryRun the response is the unchanged WorkspaceRole (oasdiff reports this finding, response-body-type-changed, because the schema is now a union).",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — feature-contracts-p4.md ST-7 (role change ?dryRun=true returns affected counts)"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 feature-contracts-p4.md ST-7 (role change ?dryRun=true returns affected counts)"
 	},
 	{
 		"operation": "PATCH /workspace/{workspaceId}/roles/{roleId}",
@@ -405,7 +405,7 @@
 		"fingerprint": "9b30e62c4cb6",
 		"pr": 891,
 		"reason": "Role PATCH gains an opt-in ?dryRun=true returning { affected: { people, workItems, projects } } without spending the step-up proof or writing; declared anyOf[WorkspaceRole, preview]. Without dryRun the response is the unchanged WorkspaceRole (oasdiff reports this finding, response-required-property-removed, because the schema is now a union).",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — feature-contracts-p4.md ST-7 (role change ?dryRun=true returns affected counts)"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 feature-contracts-p4.md ST-7 (role change ?dryRun=true returns affected counts)"
 	},
 	{
 		"operation": "PATCH /workspace/{workspaceId}/roles/{roleId}",
@@ -413,7 +413,7 @@
 		"fingerprint": "2af727f68268",
 		"pr": 891,
 		"reason": "Role PATCH gains an opt-in ?dryRun=true returning { affected: { people, workItems, projects } } without spending the step-up proof or writing; declared anyOf[WorkspaceRole, preview]. Without dryRun the response is the unchanged WorkspaceRole (oasdiff reports this finding, response-required-property-removed, because the schema is now a union).",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — feature-contracts-p4.md ST-7 (role change ?dryRun=true returns affected counts)"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 feature-contracts-p4.md ST-7 (role change ?dryRun=true returns affected counts)"
 	},
 	{
 		"operation": "PATCH /workspace/{workspaceId}/roles/{roleId}",
@@ -421,7 +421,7 @@
 		"fingerprint": "11f70f968f27",
 		"pr": 891,
 		"reason": "Role PATCH gains an opt-in ?dryRun=true returning { affected: { people, workItems, projects } } without spending the step-up proof or writing; declared anyOf[WorkspaceRole, preview]. Without dryRun the response is the unchanged WorkspaceRole (oasdiff reports this finding, response-required-property-removed, because the schema is now a union).",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — feature-contracts-p4.md ST-7 (role change ?dryRun=true returns affected counts)"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 feature-contracts-p4.md ST-7 (role change ?dryRun=true returns affected counts)"
 	},
 	{
 		"operation": "PATCH /workspace/{workspaceId}/roles/{roleId}",
@@ -429,7 +429,7 @@
 		"fingerprint": "a37fe33086ce",
 		"pr": 891,
 		"reason": "Role PATCH gains an opt-in ?dryRun=true returning { affected: { people, workItems, projects } } without spending the step-up proof or writing; declared anyOf[WorkspaceRole, preview]. Without dryRun the response is the unchanged WorkspaceRole (oasdiff reports this finding, response-required-property-removed, because the schema is now a union).",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — feature-contracts-p4.md ST-7 (role change ?dryRun=true returns affected counts)"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 feature-contracts-p4.md ST-7 (role change ?dryRun=true returns affected counts)"
 	},
 	{
 		"operation": "PATCH /workspace/{workspaceId}/roles/{roleId}",
@@ -437,7 +437,7 @@
 		"fingerprint": "696bfe3e08bd",
 		"pr": 891,
 		"reason": "Role PATCH gains an opt-in ?dryRun=true returning { affected: { people, workItems, projects } } without spending the step-up proof or writing; declared anyOf[WorkspaceRole, preview]. Without dryRun the response is the unchanged WorkspaceRole (oasdiff reports this finding, response-required-property-removed, because the schema is now a union).",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — feature-contracts-p4.md ST-7 (role change ?dryRun=true returns affected counts)"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 feature-contracts-p4.md ST-7 (role change ?dryRun=true returns affected counts)"
 	},
 	{
 		"operation": "PATCH /workspace/{workspaceId}/roles/{roleId}",
@@ -445,15 +445,15 @@
 		"fingerprint": "81a2afe95fc2",
 		"pr": 891,
 		"reason": "Role PATCH gains an opt-in ?dryRun=true returning { affected: { people, workItems, projects } } without spending the step-up proof or writing; declared anyOf[WorkspaceRole, preview]. Without dryRun the response is the unchanged WorkspaceRole (oasdiff reports this finding, response-required-property-removed, because the schema is now a union).",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — feature-contracts-p4.md ST-7 (role change ?dryRun=true returns affected counts)"
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 feature-contracts-p4.md ST-7 (role change ?dryRun=true returns affected counts)"
 	},
 	{
 		"operation": "POST /portal/submissions/{ref}/attachments/{id}/complete",
 		"rule": "response-body-all-of-removed",
 		"fingerprint": "59058091752f",
 		"pr": 891,
-		"reason": "Portal attachment-complete response is now a dedicated customer projection instead of allOf[Attachment, …]: the staff Attachment component gained commentId, canDelete and canRestore, which must not reach the portal. Fields returned to the customer are unchanged (same 11 properties, same required set).",
-		"decision": "Owner-approved 27 Oct 2026 in PR #891 review — feature-contracts-p3.md CP-3/CP-4 (portal shapes are server-filtered customer projections)"
+		"reason": "Portal attachment-complete response is now a dedicated customer projection instead of allOf[Attachment, \u2026]: the staff Attachment component gained commentId, canDelete and canRestore, which must not reach the portal. Fields returned to the customer are unchanged (same 11 properties, same required set).",
+		"decision": "Owner-approved 27 Oct 2026 in PR #891 review \u2014 feature-contracts-p3.md CP-3/CP-4 (portal shapes are server-filtered customer projections)"
 	},
 	{
 		"operation": "POST /service-calendars/{id}/holidays/import",
@@ -461,7 +461,7 @@
 		"fingerprint": "7e2f65842b28",
 		"pr": 1006,
 		"reason": "The holiday import body's `ics` string is now capped at 262144 characters (256 KiB), the parser's existing HOLIDAY_IMPORT_LIMITS.bytes; a longer file was already refused with 400 by the parser, so no previously accepted request is refused. The schema cap rejects it earlier, before parsing.",
-		"decision": "Owner-approved 31 Oct 2026 — issue #704 part 1 (lone-surrogate 500 and holiday import bound), fixed in PR #1006"
+		"decision": "Owner-approved 31 Oct 2026 \u2014 issue #704 part 1 (lone-surrogate 500 and holiday import bound), fixed in PR #1006"
 	},
 	{
 		"operation": "GET /storage/portal-download",
@@ -901,7 +901,7 @@
 		"fingerprint": "89ec6a6da913",
 		"pr": 1416,
 		"reason": "required_entra_app_role in jitPolicy is now nullable when jitPolicy.enabled is false so login-only / invitation-only Entra apps without App Roles can be configured.",
-		"decision": "Owner-approved 7 Dec 2026 — optional required_entra_app_role when JIT is off (login-only / invitation-only Entra apps)"
+		"decision": "Owner-approved 7 Dec 2026 \u2014 optional required_entra_app_role when JIT is off (login-only / invitation-only Entra apps)"
 	},
 	{
 		"operation": "POST /instance/identity-connections",
@@ -909,7 +909,7 @@
 		"fingerprint": "7ebbf3e85654",
 		"pr": 1416,
 		"reason": "required_entra_app_role in jitPolicy is now nullable when jitPolicy.enabled is false so login-only / invitation-only Entra apps without App Roles can be configured.",
-		"decision": "Owner-approved 7 Dec 2026 — optional required_entra_app_role when JIT is off (login-only / invitation-only Entra apps)"
+		"decision": "Owner-approved 7 Dec 2026 \u2014 optional required_entra_app_role when JIT is off (login-only / invitation-only Entra apps)"
 	},
 	{
 		"operation": "PATCH /instance/identity-connections/{id}",
@@ -917,7 +917,7 @@
 		"fingerprint": "28fe0fb75027",
 		"pr": 1416,
 		"reason": "required_entra_app_role in jitPolicy is now nullable when jitPolicy.enabled is false so login-only / invitation-only Entra apps without App Roles can be configured.",
-		"decision": "Owner-approved 7 Dec 2026 — optional required_entra_app_role when JIT is off (login-only / invitation-only Entra apps)"
+		"decision": "Owner-approved 7 Dec 2026 \u2014 optional required_entra_app_role when JIT is off (login-only / invitation-only Entra apps)"
 	},
 	{
 		"operation": "GET /instance/organisations/{id}/identity",
@@ -925,7 +925,7 @@
 		"fingerprint": "d0db31be5e03",
 		"pr": 1416,
 		"reason": "required_entra_app_role in jitPolicy is now nullable when jitPolicy.enabled is false so login-only / invitation-only Entra apps without App Roles can be configured.",
-		"decision": "Owner-approved 7 Dec 2026 — optional required_entra_app_role when JIT is off (login-only / invitation-only Entra apps)"
+		"decision": "Owner-approved 7 Dec 2026 \u2014 optional required_entra_app_role when JIT is off (login-only / invitation-only Entra apps)"
 	},
 	{
 		"operation": "POST /me/step-up",
@@ -933,7 +933,7 @@
 		"fingerprint": "f663a729e91c",
 		"pr": 1416,
 		"reason": "Step-up proof request union reflects nullable required_entra_app_role in identityJitPolicySchema when jitPolicy.enabled is false (additive loosening for login-only Entra connections).",
-		"decision": "Owner-approved 7 Dec 2026 — optional required_entra_app_role when JIT is off (login-only / invitation-only Entra apps)"
+		"decision": "Owner-approved 7 Dec 2026 \u2014 optional required_entra_app_role when JIT is off (login-only / invitation-only Entra apps)"
 	},
 	{
 		"operation": "POST /me/step-up/challenges",
@@ -941,6 +941,134 @@
 		"fingerprint": "9878ed7e0aa8",
 		"pr": 1416,
 		"reason": "Step-up challenge request union reflects nullable required_entra_app_role in identityJitPolicySchema when jitPolicy.enabled is false (additive loosening for login-only Entra connections).",
-		"decision": "Owner-approved 7 Dec 2026 — optional required_entra_app_role when JIT is off (login-only / invitation-only Entra apps)"
+		"decision": "Owner-approved 7 Dec 2026 \u2014 optional required_entra_app_role when JIT is off (login-only / invitation-only Entra apps)"
+	},
+	{
+		"operation": "GET /features/resolved",
+		"rule": "response-property-enum-value-added",
+		"fingerprint": "9736a3a7a045",
+		"pr": 1435,
+		"reason": "Additive response enum value for feature.security_confirmation / email_otp step-up (added the new `feature.security_confirmation` enum value to the `features/items/key` response property for the response status `200`).",
+		"decision": "Owner-approved 10 Dec 2026 \u2014 feature.security_confirmation default off, feature_no_project_override scope guard, and email_otp step-up method"
+	},
+	{
+		"operation": "GET /instance/features",
+		"rule": "response-property-enum-value-added",
+		"fingerprint": "455e47862c54",
+		"pr": 1435,
+		"reason": "Additive response enum value for feature.security_confirmation / email_otp step-up (added the new `feature.security_confirmation` enum value to the `features/items/key` response property for the response status `200`).",
+		"decision": "Owner-approved 10 Dec 2026 \u2014 feature.security_confirmation default off, feature_no_project_override scope guard, and email_otp step-up method"
+	},
+	{
+		"operation": "PATCH /instance/features",
+		"rule": "response-property-enum-value-added",
+		"fingerprint": "be1ec129f873",
+		"pr": 1435,
+		"reason": "Additive response enum value for feature.security_confirmation / email_otp step-up (added the new `feature.security_confirmation` enum value to the `features/items/key` response property for the response status `200`).",
+		"decision": "Owner-approved 10 Dec 2026 \u2014 feature.security_confirmation default off, feature_no_project_override scope guard, and email_otp step-up method"
+	},
+	{
+		"operation": "PATCH /instance/features",
+		"rule": "response-property-enum-value-added",
+		"fingerprint": "66996bc6a4d3",
+		"pr": 1435,
+		"reason": "Additive response enum value for feature.security_confirmation / email_otp step-up (added the new `feature.security_confirmation` enum value to the `key` response property for the response status `409`).",
+		"decision": "Owner-approved 10 Dec 2026 \u2014 feature.security_confirmation default off, feature_no_project_override scope guard, and email_otp step-up method"
+	},
+	{
+		"operation": "GET /me/security/factors",
+		"rule": "response-property-enum-value-added",
+		"fingerprint": "b0f430bf948e",
+		"pr": 1435,
+		"reason": "Additive response enum value for feature.security_confirmation / email_otp step-up (added the new `email_otp` enum value to the `availableMethods/items/` response property for the response status `200`).",
+		"decision": "Owner-approved 10 Dec 2026 \u2014 feature.security_confirmation default off, feature_no_project_override scope guard, and email_otp step-up method"
+	},
+	{
+		"operation": "GET /projects/{projectId}/features",
+		"rule": "response-property-enum-value-added",
+		"fingerprint": "d795ee145007",
+		"pr": 1435,
+		"reason": "Additive response enum value for feature.security_confirmation / email_otp step-up (added the new `feature.security_confirmation` enum value to the `features/items/key` response property for the response status `200`).",
+		"decision": "Owner-approved 10 Dec 2026 \u2014 feature.security_confirmation default off, feature_no_project_override scope guard, and email_otp step-up method"
+	},
+	{
+		"operation": "PATCH /projects/{projectId}/features",
+		"rule": "response-property-enum-value-added",
+		"fingerprint": "8aa57217b4c5",
+		"pr": 1435,
+		"reason": "Additive response enum value for feature.security_confirmation / email_otp step-up (added the new `feature.security_confirmation` enum value to the `features/items/key` response property for the response status `200`).",
+		"decision": "Owner-approved 10 Dec 2026 \u2014 feature.security_confirmation default off, feature_no_project_override scope guard, and email_otp step-up method"
+	},
+	{
+		"operation": "PATCH /projects/{projectId}/features",
+		"rule": "response-property-enum-value-added",
+		"fingerprint": "98a28f125272",
+		"pr": 1435,
+		"reason": "Additive response enum value for feature.security_confirmation / email_otp step-up (added the new `feature.security_confirmation` enum value to the `key` response property for the response status `409`).",
+		"decision": "Owner-approved 10 Dec 2026 \u2014 feature.security_confirmation default off, feature_no_project_override scope guard, and email_otp step-up method"
+	},
+	{
+		"operation": "PATCH /projects/{projectId}/features",
+		"rule": "response-property-enum-value-added",
+		"fingerprint": "7d6f201e9c2b",
+		"pr": 1435,
+		"reason": "Additive response enum value for feature.security_confirmation / email_otp step-up (added the new `feature.security_confirmation` enum value to the `key` response property for the response status `422`).",
+		"decision": "Owner-approved 10 Dec 2026 \u2014 feature.security_confirmation default off, feature_no_project_override scope guard, and email_otp step-up method"
+	},
+	{
+		"operation": "PATCH /projects/{projectId}/features",
+		"rule": "response-property-enum-value-added",
+		"fingerprint": "22138b9eaf20",
+		"pr": 1435,
+		"reason": "Additive response enum value for feature.security_confirmation / email_otp step-up (added the new `feature_no_project_override` enum value to the `message` response property for the response status `422`).",
+		"decision": "Owner-approved 10 Dec 2026 \u2014 feature.security_confirmation default off, feature_no_project_override scope guard, and email_otp step-up method"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceId}/features",
+		"rule": "response-property-enum-value-added",
+		"fingerprint": "b56ac52d5847",
+		"pr": 1435,
+		"reason": "Additive response enum value for feature.security_confirmation / email_otp step-up (added the new `feature.security_confirmation` enum value to the `features/items/key` response property for the response status `200`).",
+		"decision": "Owner-approved 10 Dec 2026 \u2014 feature.security_confirmation default off, feature_no_project_override scope guard, and email_otp step-up method"
+	},
+	{
+		"operation": "PATCH /workspaces/{workspaceId}/features",
+		"rule": "response-property-enum-value-added",
+		"fingerprint": "c06c90968410",
+		"pr": 1435,
+		"reason": "Additive response enum value for feature.security_confirmation / email_otp step-up (added the new `feature.security_confirmation` enum value to the `features/items/key` response property for the response status `200`).",
+		"decision": "Owner-approved 10 Dec 2026 \u2014 feature.security_confirmation default off, feature_no_project_override scope guard, and email_otp step-up method"
+	},
+	{
+		"operation": "PATCH /workspaces/{workspaceId}/features",
+		"rule": "response-property-enum-value-added",
+		"fingerprint": "6566cd1778f0",
+		"pr": 1435,
+		"reason": "Additive response enum value for feature.security_confirmation / email_otp step-up (added the new `feature.security_confirmation` enum value to the `key` response property for the response status `409`).",
+		"decision": "Owner-approved 10 Dec 2026 \u2014 feature.security_confirmation default off, feature_no_project_override scope guard, and email_otp step-up method"
+	},
+	{
+		"operation": "PATCH /workspaces/{workspaceId}/features",
+		"rule": "response-property-enum-value-added",
+		"fingerprint": "1b56a76bbe36",
+		"pr": 1435,
+		"reason": "Additive response enum value for feature.security_confirmation / email_otp step-up (added the new `feature.security_confirmation` enum value to the `key` response property for the response status `422`).",
+		"decision": "Owner-approved 10 Dec 2026 \u2014 feature.security_confirmation default off, feature_no_project_override scope guard, and email_otp step-up method"
+	},
+	{
+		"operation": "PATCH /workspaces/{workspaceId}/features",
+		"rule": "response-property-enum-value-added",
+		"fingerprint": "2eafcc0b9b60",
+		"pr": 1435,
+		"reason": "Additive response enum value for feature.security_confirmation / email_otp step-up (added the new `feature_no_project_override` enum value to the `message` response property for the response status `422`).",
+		"decision": "Owner-approved 10 Dec 2026 \u2014 feature.security_confirmation default off, feature_no_project_override scope guard, and email_otp step-up method"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceId}/features/resolved",
+		"rule": "response-property-enum-value-added",
+		"fingerprint": "af277b2b8d16",
+		"pr": 1435,
+		"reason": "Additive response enum value for feature.security_confirmation / email_otp step-up (added the new `feature.security_confirmation` enum value to the `features/items/key` response property for the response status `200`).",
+		"decision": "Owner-approved 10 Dec 2026 \u2014 feature.security_confirmation default off, feature_no_project_override scope guard, and email_otp step-up method"
 	}
 ]

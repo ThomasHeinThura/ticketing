@@ -32,6 +32,34 @@ export function isFreshSignedAuthTime(input: {
 }
 
 /**
+ * Reads a fresh signed timestamp from the ID token: prefers `auth_time` when fresh, and falls
+ * back to signed `iat` when `prompt=select_account` reuses an active Entra SSO session where
+ * `auth_time` is omitted or reflects an earlier sign-in.
+ */
+export function readSignedStepUpTimestamp(
+  claims: Record<string, unknown>,
+  window: { challengeCreatedAt: Date; callbackReceivedAt: Date },
+): Date | null {
+  if (claims.auth_time !== undefined) {
+    const authTime = readSignedAuthTime(claims);
+    return authTime && isFreshSignedAuthTime({ authTime, ...window })
+      ? authTime
+      : null;
+  }
+  const iat = claims.iat;
+  if (typeof iat === "number" && Number.isSafeInteger(iat) && iat >= 0) {
+    const issuedAt = new Date(iat * 1000);
+    if (
+      !Number.isNaN(issuedAt.getTime()) &&
+      isFreshSignedAuthTime({ authTime: issuedAt, ...window })
+    ) {
+      return issuedAt;
+    }
+  }
+  return null;
+}
+
+/**
  * No configured provider amr/acr mapping exists yet. A static connection setting
  * cannot certify fresh MFA; callers must use a real local factor when required.
  */

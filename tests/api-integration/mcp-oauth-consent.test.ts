@@ -23,7 +23,11 @@ import {
   registerClient,
 } from "./helpers/mcp-oauth";
 import { signUpUser } from "./helpers/organization-http";
-import { mintStepUpToken, STEP_UP_TOKEN_HEADER } from "./helpers/step-up";
+import {
+  enableSecurityConfirmation,
+  mintStepUpToken,
+  STEP_UP_TOKEN_HEADER,
+} from "./helpers/step-up";
 import { addWorkspaceMemberNative } from "./helpers/workspace-membership-write-http";
 import { createWorkspaceNative } from "./helpers/workspace-write-http";
 
@@ -42,6 +46,7 @@ type Consent = {
 
 async function world() {
   await resetTestDatabase();
+  await enableSecurityConfirmation();
   const { app } = createApp();
   const admin = await signUpUser(app);
   const created = await createWorkspaceNative(app, admin.cookie, {

@@ -214,4 +214,47 @@ describe("security headers middleware", () => {
     expect(readMode).not.toHaveBeenCalled();
     expect(await response.text()).toBe("unsafe");
   });
+
+  it("relaxes Cross-Origin-Opener-Policy only on agent OAuth and sign-in popup paths", async () => {
+    const app = new Hono();
+    let currentSurface: "agent" | "portal" = "agent";
+    app.use(
+      "*",
+      createSecurityHeadersMiddleware({
+        surfaceForContext: () => currentSurface,
+        origins: {
+          agent: "https://agent.example.test",
+          portal: "https://portal.example.test",
+        },
+        readCspMode: async () => "enforce",
+      }),
+    );
+    app.all("*", (c) => c.text("ok"));
+
+    for (const path of [
+      "/api/oauth/authorize",
+      "/agent/oauth/consent",
+      "/agent/oauth/consent/req_123",
+      "/auth/sign-in",
+      "/auth/verify-otp",
+      "/auth/two-factor",
+      "/api/auth/identity/conn_1/callback",
+    ]) {
+      const res = await app.request(`https://agent.example.test${path}`);
+      expect(res.headers.get("cross-origin-opener-policy")).toBe("unsafe-none");
+    }
+
+    for (const path of ["/agent", "/api/projects", "/dashboard"]) {
+      const res = await app.request(`https://agent.example.test${path}`);
+      expect(res.headers.get("cross-origin-opener-policy")).toBe("same-origin");
+    }
+
+    currentSurface = "portal";
+    const portalRes = await app.request(
+      "https://portal.example.test/api/oauth/authorize",
+    );
+    expect(portalRes.headers.get("cross-origin-opener-policy")).toBe(
+      "same-origin",
+    );
+  });
 });

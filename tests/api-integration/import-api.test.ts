@@ -13,7 +13,10 @@ import {
   grantWorkItemProjectAccess,
   requireRow,
 } from "./helpers/fixtures";
-import { seedMockedSessionForStepUp } from "./helpers/step-up";
+import {
+  enableSecurityConfirmation,
+  seedMockedSessionForStepUp,
+} from "./helpers/step-up";
 import { ensureCreationWorkflow } from "./helpers/workflow";
 
 type App = ReturnType<typeof createApp>["app"];
@@ -234,7 +237,11 @@ async function pendingActionToken(app: App, pendingActionId: string) {
   return ((await proof.json()) as { token: string }).token;
 }
 
-beforeEach(async () => resetTestDatabase());
+beforeEach(async () => {
+  await resetTestDatabase();
+  await enableSecurityConfirmation();
+  await enableSecurityConfirmation();
+});
 
 describe("MCP import API contract", () => {
   it("conceals import routes while the persisted MCP feature flag is off", async () => {

@@ -1,7 +1,5 @@
 import { and, eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
-import { appendPendingActionStepUpAudit } from "../auth/step-up-audit";
-import { consumePendingActionProof } from "../auth/step-up-service";
 import { schema } from "../database";
 import { lockInstanceAdminSerialization } from "../instance/users/repository";
 import { approveClickDeletion } from "../pending-action/click-deletion-executor";
@@ -9,6 +7,7 @@ import { failOnExecutorError } from "../pending-action/execution-failure";
 import { resolvePendingActionCredentialIdentity } from "../pending-action/required-access";
 import type { PendingActionTransaction } from "../pending-action/service";
 import { createPendingActionInTransaction } from "../pending-action/service";
+import { confirmPendingActionStepUp } from "../pending-action/step-up-gate";
 import type { ImportActor } from "./access";
 import {
   importOrigin,
@@ -107,39 +106,15 @@ export async function approveImportChunk(input: {
         });
       if (input.typedCount !== String(target.binding.recordCount))
         throw new HTTPException(400, { message: "confirmation_mismatch" });
-      const proof = await consumePendingActionProof(tx, {
-        token: input.stepUpToken ?? "",
-        personId: input.requesterPersonId,
+      return confirmPendingActionStepUp(tx, {
+        row,
+        stepUpToken: input.stepUpToken,
+        requesterPersonId: input.requesterPersonId,
         sessionId: input.sessionId,
         userId: input.userId,
-        pendingActionId: row.id,
-      });
-      if (!proof) {
-        await appendPendingActionStepUpAudit(tx, {
-          action: "auth.step_up_denied",
-          actorId: input.userId,
-          personId: input.requesterPersonId,
-          pendingActionId: row.id,
-          traceId: input.traceId,
-        });
-        return {
-          supplied: {},
-          denied: input.stepUpToken
-            ? ("step_up_expired" as const)
-            : ("step_up_required" as const),
-        };
-      }
-      await appendPendingActionStepUpAudit(tx, {
-        action: "auth.step_up_consumed",
-        actorId: input.userId,
-        personId: input.requesterPersonId,
-        pendingActionId: row.id,
         traceId: input.traceId,
+        baseSupplied: { typedCount: target.binding.recordCount },
       });
-      return {
-        supplied: { typedCount: target.binding.recordCount, stepUp: true },
-        stepUpTokenId: proof.id,
-      };
     },
     summaryResult: (result) => ({
       runId: result.commit.runId,
@@ -404,39 +379,15 @@ export async function approveImportRun(input: {
         });
       if (input.typedCount !== String(binding.totalCount))
         throw new HTTPException(400, { message: "confirmation_mismatch" });
-      const proof = await consumePendingActionProof(tx, {
-        token: input.stepUpToken ?? "",
-        personId: input.requesterPersonId,
+      return confirmPendingActionStepUp(tx, {
+        row,
+        stepUpToken: input.stepUpToken,
+        requesterPersonId: input.requesterPersonId,
         sessionId: input.sessionId,
         userId: input.userId,
-        pendingActionId: row.id,
-      });
-      if (!proof) {
-        await appendPendingActionStepUpAudit(tx, {
-          action: "auth.step_up_denied",
-          actorId: input.userId,
-          personId: input.requesterPersonId,
-          pendingActionId: row.id,
-          traceId: input.traceId,
-        });
-        return {
-          supplied: {},
-          denied: input.stepUpToken
-            ? ("step_up_expired" as const)
-            : ("step_up_required" as const),
-        };
-      }
-      await appendPendingActionStepUpAudit(tx, {
-        action: "auth.step_up_consumed",
-        actorId: input.userId,
-        personId: input.requesterPersonId,
-        pendingActionId: row.id,
         traceId: input.traceId,
+        baseSupplied: { typedCount: binding.totalCount },
       });
-      return {
-        supplied: { typedCount: binding.totalCount, stepUp: true },
-        stepUpTokenId: proof.id,
-      };
     },
     summaryResult: (result) => ({
       runId: result.runId,

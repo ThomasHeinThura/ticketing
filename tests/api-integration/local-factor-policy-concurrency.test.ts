@@ -20,6 +20,7 @@ import { csrfRequest } from "./helpers/csrf";
 import { resetTestDatabase } from "./helpers/database";
 import { createWorkspaceMember, requireRow } from "./helpers/fixtures";
 import { createCredentialBoundPendingAction } from "./helpers/pending-action";
+import { enableSecurityConfirmation } from "./helpers/step-up";
 
 const apiRequire = createRequire(
   new URL("../../apps/api/package.json", import.meta.url),
@@ -36,6 +37,7 @@ function nextPolicyAdmissionSignInIp() {
 
 beforeEach(async () => {
   await resetTestDatabase();
+  await enableSecurityConfirmation();
   await db
     .insert(schema.instanceSettingTable)
     .values({ id: "singleton", setupCompletedAt: new Date() });

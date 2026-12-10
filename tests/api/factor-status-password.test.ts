@@ -5,6 +5,8 @@ const fixtures = vi.hoisted(() => ({
   state: vi.fn(),
   credential: vi.fn(),
   incompleteBootstrap: vi.fn(),
+  localPasswordEnabled: vi.fn(),
+  securityConfirmation: vi.fn(),
 }));
 vi.mock("../../apps/api/src/auth/local-factor-service", () => ({
   loadLocalFactorState: fixtures.state,
@@ -16,7 +18,25 @@ vi.mock("../../apps/api/src/permissions/strict-policy-enforcement", () => ({
 }));
 vi.mock("../../apps/api/src/auth/repository", () => ({
   getPasswordCredential: fixtures.credential,
+  getUserEmailForStepUp: vi.fn().mockResolvedValue(null),
   isIncompleteBootstrapSession: fixtures.incompleteBootstrap,
+  listLocalAuthPluginConfigRows: vi.fn().mockResolvedValue([]),
+  setInitialLocalPasswordForUser: vi.fn().mockResolvedValue("ok"),
+}));
+vi.mock("../../apps/api/src/auth", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../../apps/api/src/auth")>();
+  return {
+    ...actual,
+    resolveLocalAuthProviders: () => ({
+      password: fixtures.localPasswordEnabled(),
+      magicLink: false,
+      emailOtp: false,
+    }),
+  };
+});
+vi.mock("../../apps/api/src/feature-flag/enforce", () => ({
+  isSecurityConfirmationRequired: fixtures.securityConfirmation,
 }));
 
 import factorStatus from "../../apps/api/src/auth/factor-status-api";
@@ -47,6 +67,8 @@ beforeEach(() => {
   });
   fixtures.credential.mockReset();
   fixtures.incompleteBootstrap.mockReset().mockResolvedValue(false);
+  fixtures.localPasswordEnabled.mockReset().mockReturnValue(true);
+  fixtures.securityConfirmation.mockReset().mockResolvedValue(true);
 });
 describe("factor status local password", () => {
   it("requires a session and rejects API keys", async () => {
@@ -92,6 +114,8 @@ describe("factor status local password", () => {
       required: true,
       passwordRequiredForEnrollment: true,
       hasLocalPassword: true,
+      localPasswordEnabled: true,
+      stepUpRequired: true,
       policyMode: "off",
       availableMethods: [],
     });

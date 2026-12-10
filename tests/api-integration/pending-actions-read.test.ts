@@ -201,6 +201,7 @@ describe("GET /api/me/pending-actions", () => {
         "invalidationReason",
         "origin",
         "requestingKeyName",
+        "securityConfirmationRequired",
         "state",
         "summary",
         "targetIds",

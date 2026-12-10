@@ -27,6 +27,7 @@ Enforcement reads the same levels the settings screens offer (27 Oct, P4R2-M2). 
 | Feature `feature.import` | Import runs and the import UI; locked on for administrators by default | P6 |
 | Feature `feature.public_boards` | **Reserved, no code behind it.** kaneo's anonymous public boards are *removed* at fork (inherited-features.md); the flag exists so a future spec'd, security-reviewed re-implementation has its switch | reserved |
 | Feature `feature.dev_links` | **Reserved, no code behind it.** Developer-tool linking (GitHub → GitLab → Gitea → Bitbucket → Azure DevOps) is future scope; kaneo's GitHub/Gitea routers are removed at fork | reserved |
+| Feature `feature.security_confirmation` | Require password, authenticator, Entra SSO, or email OTP step-up verification for destructive actions, MCP write approvals, and elevated admin operations. Default **off** (`false`): double-popup typed confirmation, RBAC, and audit logs remain enforced. Configurable at instance and workspace levels only (no project override); fails closed (`true`) if unreadable | post-P6 |
 
 ## Default values
 
@@ -53,6 +54,7 @@ Enforcement reads the same levels the settings screens offer (27 Oct, P4R2-M2). 
 | `feature.import` | true | true |
 | `feature.public_boards` | false | false |
 | `feature.dev_links` | false | false |
+| `feature.security_confirmation` | false | false |
 
 ## Plugin kinds
 

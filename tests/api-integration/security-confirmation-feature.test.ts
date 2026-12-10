@@ -1,0 +1,647 @@
+import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import db, { schema } from "../../apps/api/src/database";
+import { isSecurityConfirmationRequired } from "../../apps/api/src/feature-flag/enforce";
+import { createApp } from "../../apps/api/src/index";
+import { createAuthorizationRequest } from "../../apps/api/src/mcp-oauth/authorize";
+import { mcpResourceUrl } from "../../apps/api/src/mcp-oauth/config";
+import { csrfRequest } from "./helpers/csrf";
+import { resetTestDatabase } from "./helpers/database";
+import { createProjectFixture } from "./helpers/fixtures";
+import {
+  enableRemoteMcp,
+  pkcePair,
+  REDIRECT_URI,
+  registerClient,
+} from "./helpers/mcp-oauth";
+import { signUpUser } from "./helpers/organization-http";
+import { enableSecurityConfirmation } from "./helpers/step-up";
+import { createWorkspaceNative } from "./helpers/workspace-write-http";
+
+const capturedOtps = vi.hoisted(() => [] as Array<{ to: string; otp: string }>);
+vi.mock("@taskdesk/email", async (importOriginal) => {
+  const actual = (await importOriginal()) as Record<string, unknown>;
+  return {
+    ...actual,
+    sendOtpEmail: vi.fn(
+      async (to: string, _subject: string, vars: { otp: string }) => {
+        capturedOtps.push({ to, otp: vars.otp });
+        return { delivered: true };
+      },
+    ),
+  };
+});
+
+vi.mock(
+  "../../apps/api/src/notification-provider/service",
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import("../../apps/api/src/notification-provider/service")
+      >();
+    return {
+      ...actual,
+      getEmailProvider: vi.fn(async () => ({
+        enabled: true,
+        source: "saved" as const,
+        version: 1,
+        config: null,
+        testStatus: {
+          state: "passed" as const,
+          testedAt: new Date().toISOString(),
+          smtpCode: null,
+          category: null,
+        },
+      })),
+    };
+  },
+);
+
+async function makeAdminSession(app: ReturnType<typeof createApp>["app"]) {
+  const user = await signUpUser(app);
+  await db
+    .update(schema.userTable)
+    .set({ role: "admin" })
+    .where(eq(schema.userTable.id, user.user.id));
+  await db
+    .update(schema.personTable)
+    .set({ side: "staff", active: true })
+    .where(eq(schema.personTable.userId, user.user.id));
+  return user;
+}
+
+describe("feature.security_confirmation default-off, workspace override, email_otp step-up, and initial password", () => {
+  beforeEach(() => {
+    capturedOtps.length = 0;
+  });
+
+  it("default false waives step-up on pending actions, MCP OAuth write consent, and metrics rotation while keeping typed confirmation and auth_local_methods_update enforcement", async () => {
+    await resetTestDatabase();
+    const { app } = createApp();
+    const admin = await makeAdminSession(app);
+
+    const wsRes = await createWorkspaceNative(app, admin.cookie, {
+      name: "Default Off Workspace",
+    });
+    expect(wsRes.status).toBe(200);
+    const ws = (await wsRes.json()) as { id: string };
+
+    const { project: proj } = await createProjectFixture({
+      workspaceId: ws.id,
+      name: "Project Alpha",
+      slug: "ALPHA",
+    });
+
+    // 1) Pending Action deletion: still requires typed key, waives step-up when feature is OFF
+    const delRes = await csrfRequest(
+      app,
+      `/api/project/${proj.id}`,
+      { method: "DELETE", headers: { cookie: admin.cookie } },
+      admin.cookie,
+    );
+    expect(delRes.status).toBe(202);
+    const { pendingActionId } = (await delRes.json()) as {
+      pendingActionId: string;
+    };
+
+    const readRes = await app.request(
+      `/api/me/pending-actions/${pendingActionId}`,
+      { headers: { cookie: admin.cookie } },
+    );
+    expect(readRes.status).toBe(200);
+    const detail = (await readRes.json()) as {
+      confirmation: string;
+      stepUpRequired: boolean;
+    };
+    expect(detail.confirmation).toBe("typed_name_step_up");
+    expect(detail.stepUpRequired).toBe(false);
+
+    // Wrong typed confirmation is still rejected
+    const badApprove = await csrfRequest(
+      app,
+      `/api/me/pending-actions/${pendingActionId}/approve`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: admin.cookie,
+        },
+        body: JSON.stringify({ typedName: "WRONG" }),
+      },
+      admin.cookie,
+    );
+    expect(badApprove.status).toBe(400);
+
+    // Correct typed confirmation approves WITHOUT stepUpToken
+    const okApprove = await csrfRequest(
+      app,
+      `/api/me/pending-actions/${pendingActionId}/approve`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: admin.cookie,
+        },
+        body: JSON.stringify({ typedName: "ALPHA" }),
+      },
+      admin.cookie,
+    );
+    expect(okApprove.status, await okApprove.clone().text()).toBe(200);
+
+    // 2) Remote MCP OAuth write consent waives step-up
+    await enableRemoteMcp();
+    const { client } = await registerClient();
+    const { challenge } = pkcePair();
+    const authReq = await createAuthorizationRequest({
+      clientId: client.id,
+      redirectUri: REDIRECT_URI,
+      codeChallenge: challenge,
+      resource: mcpResourceUrl(),
+      state: `s1-${randomUUID()}`,
+    });
+    const hostHeader = new URL(mcpResourceUrl()).host;
+    const consentGet = await app.request(`/api/oauth/consent/${authReq.id}`, {
+      headers: { cookie: admin.cookie, host: hostHeader },
+    });
+    expect(consentGet.status).toBe(200);
+    const consentBody = (await consentGet.json()) as {
+      writeRequiresStepUp: boolean;
+    };
+    expect(consentBody.writeRequiresStepUp).toBe(false);
+
+    const consentPost = await csrfRequest(
+      app,
+      `/api/oauth/consent/${authReq.id}`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: admin.cookie,
+          host: hostHeader,
+        },
+        body: JSON.stringify({
+          decision: "approve",
+          capabilities: ["work_item:read", "work_item:create"],
+        }),
+      },
+      admin.cookie,
+    );
+    expect(consentPost.status, await consentPost.clone().text()).toBe(200);
+
+    // 3) God Mode metrics-token/rotate waives step-up when feature is OFF and writes no auth.step_up_consumed audit row
+    const rotateRes = await csrfRequest(
+      app,
+      "/api/instance/observability/metrics-token/rotate",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: admin.cookie,
+        },
+        body: JSON.stringify({ version: 1 }),
+      },
+      admin.cookie,
+    );
+    expect(rotateRes.status, await rotateRes.clone().text()).toBe(200);
+    const stepUpAuditRows = await db
+      .select({ id: schema.auditLogTable.id })
+      .from(schema.auditLogTable)
+      .where(eq(schema.auditLogTable.action, "auth.step_up_consumed"));
+    expect(stepUpAuditRows).toHaveLength(0);
+
+    // 4) PUT /api/instance/auth/local-methods STILL enforces step-up even when feature is OFF
+    const currentMethods = (await (
+      await app.request("/api/instance/auth/local-methods", {
+        headers: { cookie: admin.cookie },
+      })
+    ).json()) as {
+      revision: string;
+      staffSelfRegistrationEnabled: boolean;
+    };
+    const localMethodsRes = await csrfRequest(
+      app,
+      "/api/instance/auth/local-methods",
+      {
+        method: "PUT",
+        headers: {
+          "content-type": "application/json",
+          cookie: admin.cookie,
+        },
+        body: JSON.stringify({
+          agent: { password: true, magicLink: false, emailOtp: true },
+          customer: { password: true, magicLink: false, emailOtp: true },
+          staffSelfRegistrationEnabled:
+            currentMethods.staffSelfRegistrationEnabled,
+          expectedRevision: currentMethods.revision,
+        }),
+      },
+      admin.cookie,
+    );
+    expect(localMethodsRes.status).toBe(403);
+    expect(await localMethodsRes.text()).toBe("step_up_required");
+  });
+
+  it("enforces workspace-level override, rejects project-level override with 422, and fails closed on DB read error", async () => {
+    await resetTestDatabase();
+    const { app } = createApp();
+    const admin = await makeAdminSession(app);
+
+    const wsA = (await (
+      await createWorkspaceNative(app, admin.cookie, { name: "WS A" })
+    ).json()) as { id: string };
+    const wsB = (await (
+      await createWorkspaceNative(app, admin.cookie, { name: "WS B" })
+    ).json()) as { id: string };
+
+    const { project: projA } = await createProjectFixture({
+      workspaceId: wsA.id,
+      name: "Project A",
+      slug: "PROJA",
+    });
+    const { project: projB } = await createProjectFixture({
+      workspaceId: wsB.id,
+      name: "Project B",
+      slug: "PROJB",
+    });
+
+    // Enable feature.security_confirmation ONLY on WS A
+    const wsFlagRes = await csrfRequest(
+      app,
+      `/api/workspaces/${wsA.id}/features`,
+      {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          cookie: admin.cookie,
+        },
+        body: JSON.stringify({
+          changes: [{ key: "feature.security_confirmation", enabled: true }],
+        }),
+      },
+      admin.cookie,
+    );
+    expect(wsFlagRes.status, await wsFlagRes.clone().text()).toBe(200);
+
+    // Project-level override is forbidden (422 feature_no_project_override)
+    const projFlagRes = await csrfRequest(
+      app,
+      `/api/projects/${projA.id}/features`,
+      {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          cookie: admin.cookie,
+        },
+        body: JSON.stringify({
+          changes: [{ key: "feature.security_confirmation", enabled: true }],
+        }),
+      },
+      admin.cookie,
+    );
+    expect(projFlagRes.status).toBe(422);
+    expect((await projFlagRes.json()) as { message: string }).toMatchObject({
+      message: "feature_no_project_override",
+    });
+
+    // Deleting Project A requires step-up proof
+    const delA = (await (
+      await csrfRequest(
+        app,
+        `/api/project/${projA.id}`,
+        { method: "DELETE", headers: { cookie: admin.cookie } },
+        admin.cookie,
+      )
+    ).json()) as { pendingActionId: string };
+    const readA = (await (
+      await app.request(`/api/me/pending-actions/${delA.pendingActionId}`, {
+        headers: { cookie: admin.cookie },
+      })
+    ).json()) as { confirmation: string; stepUpRequired: boolean };
+    expect(readA.confirmation).toBe("typed_name_step_up");
+    expect(readA.stepUpRequired).toBe(true);
+
+    const approveANoToken = await csrfRequest(
+      app,
+      `/api/me/pending-actions/${delA.pendingActionId}/approve`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: admin.cookie,
+        },
+        body: JSON.stringify({ typedName: "PROJA" }),
+      },
+      admin.cookie,
+    );
+    expect(approveANoToken.status, await approveANoToken.clone().text()).toBe(
+      403,
+    );
+
+    // Deleting Project B (WS B still inherits default false) succeeds without stepUpToken
+    const delB = (await (
+      await csrfRequest(
+        app,
+        `/api/project/${projB.id}`,
+        { method: "DELETE", headers: { cookie: admin.cookie } },
+        admin.cookie,
+      )
+    ).json()) as { pendingActionId: string };
+    const approveB = await csrfRequest(
+      app,
+      `/api/me/pending-actions/${delB.pendingActionId}/approve`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: admin.cookie,
+        },
+        body: JSON.stringify({ typedName: "PROJB" }),
+      },
+      admin.cookie,
+    );
+    expect(approveB.status).toBe(200);
+
+    // Fail-closed check when DB executor throws
+    const throwingExecutor = {
+      select: () => {
+        throw new Error("simulated DB outage");
+      },
+      transaction: () => {
+        throw new Error("simulated DB outage");
+      },
+    } as unknown as Parameters<typeof isSecurityConfirmationRequired>[1];
+    expect(
+      await isSecurityConfirmationRequired(
+        { level: "instance" },
+        throwingExecutor,
+      ),
+    ).toBe(true);
+  });
+
+  it("supports email_otp step-up for passwordless verified users and one-time initial password setup", async () => {
+    await resetTestDatabase();
+    await enableSecurityConfirmation();
+    const { app } = createApp();
+    const admin = await makeAdminSession(app);
+
+    // Remove credential password and verify email to simulate an Entra/Email-OTP passwordless user
+    await db
+      .delete(schema.accountTable)
+      .where(eq(schema.accountTable.userId, admin.user.id));
+    await db
+      .update(schema.userTable)
+      .set({ emailVerified: true })
+      .where(eq(schema.userTable.id, admin.user.id));
+
+    const factorRes = await app.request("/api/me/security/factors", {
+      headers: { cookie: admin.cookie },
+    });
+    expect(factorRes.status).toBe(200);
+    const factorBody = (await factorRes.json()) as {
+      hasLocalPassword: boolean;
+      availableMethods: string[];
+    };
+    expect(factorBody.hasLocalPassword).toBe(false);
+    expect(factorBody.availableMethods).toContain("email_otp");
+
+    // Issue challenge and send 6-digit email OTP
+    const challengeRes = await csrfRequest(
+      app,
+      "/api/me/step-up/challenges",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: admin.cookie,
+        },
+        body: JSON.stringify({
+          kind: "operation",
+          operation: "metrics_token_rotate",
+          version: 1,
+        }),
+      },
+      admin.cookie,
+    );
+    expect(challengeRes.status, await challengeRes.clone().text()).toBe(200);
+    const { challengeId, nonce } = (await challengeRes.json()) as {
+      challengeId: string;
+      nonce: string;
+    };
+
+    const sendRes = await csrfRequest(
+      app,
+      "/api/me/step-up/email-otp/send",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: admin.cookie,
+        },
+        body: JSON.stringify({ challengeId, nonce }),
+      },
+      admin.cookie,
+    );
+    expect(sendRes.status, await sendRes.clone().text()).toBe(200);
+    expect(capturedOtps.length).toBe(1);
+    const otp = capturedOtps[0]?.otp ?? "";
+    expect(otp).toMatch(/^\d{6}$/);
+
+    // Wrong OTP is rejected (and closes/invalidates that challenge attempt)
+    const badProof = await csrfRequest(
+      app,
+      "/api/me/step-up",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: admin.cookie,
+        },
+        body: JSON.stringify({
+          kind: "operation",
+          operation: "metrics_token_rotate",
+          version: 1,
+          challengeId,
+          nonce,
+          method: "email_otp",
+          code: otp === "000000" ? "111111" : "000000",
+        }),
+      },
+      admin.cookie,
+    );
+    expect(badProof.status).toBe(403);
+
+    // Issue a fresh challenge and send a fresh 6-digit email OTP
+    const challengeRes2 = await csrfRequest(
+      app,
+      "/api/me/step-up/challenges",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: admin.cookie,
+        },
+        body: JSON.stringify({
+          kind: "operation",
+          operation: "metrics_token_rotate",
+          version: 1,
+        }),
+      },
+      admin.cookie,
+    );
+    expect(challengeRes2.status).toBe(200);
+    const { challengeId: challengeId2, nonce: nonce2 } =
+      (await challengeRes2.json()) as {
+        challengeId: string;
+        nonce: string;
+      };
+    const sendRes2 = await csrfRequest(
+      app,
+      "/api/me/step-up/email-otp/send",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: admin.cookie,
+        },
+        body: JSON.stringify({ challengeId: challengeId2, nonce: nonce2 }),
+      },
+      admin.cookie,
+    );
+    expect(sendRes2.status).toBe(200);
+    const otp2 = capturedOtps[1]?.otp ?? "";
+    expect(otp2).toMatch(/^\d{6}$/);
+
+    // Correct OTP mints a single-use token
+    const goodProof = await csrfRequest(
+      app,
+      "/api/me/step-up",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: admin.cookie,
+        },
+        body: JSON.stringify({
+          kind: "operation",
+          operation: "metrics_token_rotate",
+          version: 1,
+          challengeId: challengeId2,
+          nonce: nonce2,
+          method: "email_otp",
+          code: otp2,
+        }),
+      },
+      admin.cookie,
+    );
+    expect(goodProof.status, await goodProof.clone().text()).toBe(200);
+    const { token: stepUpToken } = (await goodProof.json()) as {
+      token: string;
+    };
+
+    // Token authorizes elevated action
+    const rotateRes = await csrfRequest(
+      app,
+      "/api/instance/observability/metrics-token/rotate",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: admin.cookie,
+          "x-taskdesk-step-up-token": stepUpToken,
+        },
+        body: JSON.stringify({ version: 1 }),
+      },
+      admin.cookie,
+    );
+    expect(rotateRes.status, await rotateRes.clone().text()).toBe(200);
+
+    // Replay with same OTP is rejected
+    const replayProof = await csrfRequest(
+      app,
+      "/api/me/step-up",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: admin.cookie,
+        },
+        body: JSON.stringify({
+          kind: "operation",
+          operation: "metrics_token_rotate",
+          version: 1,
+          challengeId: challengeId2,
+          nonce: nonce2,
+          method: "email_otp",
+          code: otp2,
+        }),
+      },
+      admin.cookie,
+    );
+    expect(replayProof.status).toBe(403);
+
+    // Initial password setup succeeds once, then rejects second call with 409
+    const setPw1 = await csrfRequest(
+      app,
+      "/api/me/security/password",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: admin.cookie,
+        },
+        body: JSON.stringify({ newPassword: "correct-initial-password-123" }),
+      },
+      admin.cookie,
+    );
+    expect(setPw1.status, await setPw1.clone().text()).toBe(200);
+
+    const factorAfter = (await (
+      await app.request("/api/me/security/factors", {
+        headers: { cookie: admin.cookie },
+      })
+    ).json()) as { hasLocalPassword: boolean };
+    expect(factorAfter.hasLocalPassword).toBe(true);
+
+    const setPw2 = await csrfRequest(
+      app,
+      "/api/me/security/password",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: admin.cookie,
+        },
+        body: JSON.stringify({ newPassword: "another-initial-password-456" }),
+      },
+      admin.cookie,
+    );
+    expect(setPw2.status).toBe(409);
+
+    // Stale (>15m old) session is rejected for initial password setup
+    await db
+      .delete(schema.accountTable)
+      .where(eq(schema.accountTable.userId, admin.user.id));
+    await db
+      .update(schema.sessionTable)
+      .set({ createdAt: new Date(Date.now() - 20 * 60_000) })
+      .where(eq(schema.sessionTable.userId, admin.user.id));
+    const setPwStale = await csrfRequest(
+      app,
+      "/api/me/security/password",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: admin.cookie,
+        },
+        body: JSON.stringify({ newPassword: "stale-session-password-789" }),
+      },
+      admin.cookie,
+    );
+    expect(setPwStale.status).toBe(403);
+    expect(await setPwStale.json()).toMatchObject({
+      message: "fresh_session_required",
+    });
+  });
+});

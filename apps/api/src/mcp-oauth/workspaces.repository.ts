@@ -1,6 +1,11 @@
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, inArray } from "drizzle-orm";
 import db from "../database";
-import { workspaceTable, workspaceUserTable } from "../database/schema";
+import type { Executor } from "../database/executor";
+import {
+  projectTable,
+  workspaceTable,
+  workspaceUserTable,
+} from "../database/schema";
 
 /** Workspaces the user is a member of (membership only, no instance-admin bypass). */
 export async function listMemberWorkspaces(userId: string) {
@@ -13,4 +18,17 @@ export async function listMemberWorkspaces(userId: string) {
     )
     .where(eq(workspaceUserTable.userId, userId))
     .orderBy(asc(workspaceTable.name), asc(workspaceTable.id));
+}
+
+/** Distinct parent workspace IDs for the given project IDs. */
+export async function listProjectWorkspaceIds(
+  projectIds: string[],
+  executor: Executor = db,
+): Promise<string[]> {
+  if (projectIds.length === 0) return [];
+  const rows = await executor
+    .select({ workspaceId: projectTable.workspaceId })
+    .from(projectTable)
+    .where(inArray(projectTable.id, projectIds));
+  return rows.map((row) => row.workspaceId);
 }

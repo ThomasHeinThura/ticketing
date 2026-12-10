@@ -22,6 +22,7 @@ import { mockAuthenticatedSession } from "../helpers/auth";
 import { csrfRequest } from "../helpers/csrf";
 import { resetTestDatabase } from "../helpers/database";
 import { createImpersonatingAdmin } from "../helpers/impersonator";
+import { enableSecurityConfirmation } from "../helpers/step-up";
 
 const apiRequire = createRequire(
   new URL("../../../apps/api/package.json", import.meta.url),
@@ -385,6 +386,7 @@ async function seedActiveMappingGrant(
 beforeEach(async () => {
   vi.restoreAllMocks();
   await resetTestDatabase();
+  await enableSecurityConfirmation();
   await db.insert(schema.instanceSettingTable).values({
     id: "singleton",
     setupCompletedAt: new Date(),

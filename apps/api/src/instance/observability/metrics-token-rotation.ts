@@ -6,8 +6,12 @@ import type { LocalFactorState } from "../../auth/local-factor-service";
 import { loadLocalFactorState } from "../../auth/local-factor-service";
 import { appendStepUpAudit } from "../../auth/step-up-audit";
 import { consumeRotationProof, sha256 } from "../../auth/step-up-service";
-import { proofMethodAcceptable } from "../../auth/step-up-spend";
+import {
+  proofMethodAcceptable,
+  stepUpTokenHeader,
+} from "../../auth/step-up-spend";
 import db, { schema } from "../../database";
+import { isSecurityConfirmationRequired } from "../../feature-flag/enforce";
 import { apiRouter, createRoute, jsonResponse, z } from "../../openapi";
 import { setShadowLegacyAuthorization } from "../../permissions/shadow-context";
 import { normaliseTraceId } from "../../permissions/shadow-middleware";
@@ -43,6 +47,7 @@ const rotateRoute = createRoute({
   summary: "Rotate the metrics scrape token",
   middleware: [requireSessionOnly()] as const,
   request: {
+    headers: stepUpTokenHeader,
     body: {
       required: true,
       content: { "application/json": { schema: requestSchema } },
@@ -91,24 +96,33 @@ const routes = apiRouter().openapi(rotateRoute, async (c) => {
       const currentFactor = await loadLocalFactorState(c.get("userId"), tx);
       if (currentFactor.personId !== factor.personId)
         return { kind: "denied" as const };
-      const proof = await consumeRotationProof(tx, {
-        token: c.req.header("X-TaskDesk-Step-Up-Token") ?? "",
-        personId: factor.personId,
-        sessionId: session.id,
-        version: input.version,
-      });
-      if (!proof) {
+      if (await isSecurityConfirmationRequired({ level: "instance" }, tx)) {
+        const proof = await consumeRotationProof(tx, {
+          token: c.req.header("X-TaskDesk-Step-Up-Token") ?? "",
+          personId: factor.personId,
+          sessionId: session.id,
+          version: input.version,
+        });
+        if (!proof) {
+          await appendStepUpAudit(tx, {
+            action: "auth.step_up_denied",
+            actorId: c.get("userId"),
+            personId: factor.personId,
+            operation: "metrics_token_rotate",
+            traceId: c.req.header("x-request-id"),
+          });
+          return { kind: "denied" as const };
+        }
+        if (!proofMethodAcceptable(proof.authMethod, currentFactor)) {
+          throw new StepUpPolicyDenied();
+        }
         await appendStepUpAudit(tx, {
-          action: "auth.step_up_denied",
+          action: "auth.step_up_consumed",
           actorId: c.get("userId"),
           personId: factor.personId,
           operation: "metrics_token_rotate",
           traceId: c.req.header("x-request-id"),
         });
-        return { kind: "denied" as const };
-      }
-      if (!proofMethodAcceptable(proof.authMethod, currentFactor)) {
-        throw new StepUpPolicyDenied();
       }
       const updated = await tx
         .update(schema.instanceSettingTable)
@@ -140,13 +154,6 @@ const routes = apiRouter().openapi(rotateRoute, async (c) => {
           .limit(1);
         throw new VersionConflict(current?.version ?? input.version);
       }
-      await appendStepUpAudit(tx, {
-        action: "auth.step_up_consumed",
-        actorId: c.get("userId"),
-        personId: factor.personId,
-        operation: "metrics_token_rotate",
-        traceId: c.req.header("x-request-id"),
-      });
       return { kind: "success" as const, ...updated[0] };
     });
     if (result.kind === "denied") {

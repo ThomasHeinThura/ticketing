@@ -7,7 +7,11 @@ import { ensureStaffPersonForUser } from "../../apps/api/src/utils/seed-internal
 import { csrfRequest } from "./helpers/csrf";
 import { resetTestDatabase } from "./helpers/database";
 import { nextClientIp } from "./helpers/organization-http";
-import { mintStepUpToken, STEP_UP_TOKEN_HEADER } from "./helpers/step-up";
+import {
+  enableSecurityConfirmation,
+  mintStepUpToken,
+  STEP_UP_TOKEN_HEADER,
+} from "./helpers/step-up";
 
 /**
  * P2R1-11 / AU-13: exporting the instance audit log is elevated. It needs `instance:read_audit`
@@ -27,6 +31,7 @@ type App = ReturnType<typeof createApp>["app"];
 
 beforeEach(async () => {
   await resetTestDatabase();
+  await enableSecurityConfirmation();
   await db
     .insert(schema.instanceSettingTable)
     .values({ id: "singleton", setupCompletedAt: new Date() });
