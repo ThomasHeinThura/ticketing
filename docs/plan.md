@@ -7,7 +7,7 @@ Owner: Thomas. Coordinator: Claude (this plan, merges, docs). Rules: [AGENTS.md]
 **State on 20 Nov.** `main` is `e6db5ea6d` (17 Nov), green, signed. Nothing merged 17–20 Nov. Local SIT runs `08575e865` (upgrade, not a clean install). The UAT host last ran `1f9d94910` (7 Nov). No 7-role self-review has run. The picomatch audit advisory that blocked every PR on 17 Nov is gone (`pnpm audit` clean on 20 Nov).
 
 **Decisions (Thomas, 20 Nov).**
-- Claude subagents run on **Sonnet only**, never Opus. Codex workers run through Orca: `gpt-6.1-terra` builds, `gpt-6.1-luna` mechanical work, `gpt-6.1-sol` (high) reviews, risky design and council votes. At most three heavy workers at a time.
+- Claude subagents run on **Sonnet only**, never Opus. Codex workers run through Orca: `gpt-6.1-terra` builds, `gpt-6.1-luna` mechanical work, `gpt-6.2-sol` (high) reviews, risky design and council votes, with Antigravity Opus (`claude-opus-5-5`, high) as second high-tier reviewer. At most three heavy workers at a time.
 - Reviews may run to a **sixth round**. Each round must shrink the findings clearly; if it does not, stop and run a council (Sol + Sonnet + coordinator) instead of another round.
 - Local SIT is the coordinator's job: builds from `main` are tested there without a signed-image gate. Thomas tests signed images on UAT only, and only after Phases 0–4 are all finished. UAT may be deployed after Phase 2.
 - Delete only merged or closed-PR branches and worktrees; keep and list anything with unique work.

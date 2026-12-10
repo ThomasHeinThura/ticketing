@@ -41,7 +41,7 @@ A reviewer never reviews its own work. Subagents edit only explicitly disjoint p
 
 These override older fleet notes in docs and memory.
 
-- **Models.** Claude subagents run on **Sonnet only, never Opus**. Codex workers run through Orca (`orca orchestration worker-start --agent codex --model <id> --effort <level>`): `gpt-6.1-terra` builds and tests, `gpt-6.1-luna` does mechanical work (docs, baselines, cleanup), `gpt-6.1-sol` (high) reviews, plans risky changes and votes in councils. At most three heavy workers at a time.
+- **Models.** Claude subagents run on **Sonnet only, never Opus**. Codex workers run through Orca (`orca orchestration worker-start --agent codex --model <id> --effort <level>`): `gpt-6.1-terra` builds and tests, `gpt-6.1-luna` does mechanical work (docs, baselines, cleanup), `gpt-6.2-sol` (high) reviews, plans risky changes and votes in councils. Second high-tier independent review and council runs through Antigravity (`--agent antigravity --model claude-opus-5-5 --effort high`). At most three heavy workers at a time.
 - **Reviews.** Up to six rounds per PR. Every round must clearly shrink the findings; if one does not, stop and hold a council (Sol, a Sonnet subagent and the coordinator) instead of spending another round. Do not spend rounds or tokens for nothing.
 - **Skills.** Every task uses the matching skill, ponytail (smallest complete change; push back on scope the need does not justify) and humanizer for prose.
 - **Environments.** Local SIT is the coordinator's job: test builds of `main` there with no signed-image gate. Thomas tests signed images on UAT only, after all planned work is finished. UAT gets signed images only.
