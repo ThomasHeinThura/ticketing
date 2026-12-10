@@ -21,7 +21,7 @@
   --tw-ease: var(--ease-out);
   &:active,
   &[data-pressed] {
-    --tw-duration: 55ms;
+    --tw-duration: 0ms;
     scale: var(--press-scale, 0.97);
   }
   &[data-keyboard-press] {
