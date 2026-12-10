@@ -20,7 +20,19 @@ import {
   uploadInstanceBrandingLogo,
 } from "@/fetchers/god-mode/instance-branding";
 import useGetConfig from "@/hooks/queries/config/use-get-config";
+import type { HistoryTarget } from "@/hooks/queries/settings/use-settings-history";
 import { toast } from "@/lib/toast";
+
+const INSTANCE_SETTINGS_AUDIT = {
+  targets: (): HistoryTarget[] => [
+    {
+      kind: "entity",
+      type: "instance",
+      id: "singleton",
+      scope: { kind: "instance" },
+    },
+  ],
+};
 
 const ALLOWED_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 
@@ -40,6 +52,7 @@ export function InstanceLogoCard() {
   }
 
   const upload = useMutation({
+    meta: { audits: INSTANCE_SETTINGS_AUDIT },
     mutationFn: uploadInstanceBrandingLogo,
     onSuccess: async () => {
       setErrorMessage(null);
@@ -52,6 +65,7 @@ export function InstanceLogoCard() {
   });
 
   const reset = useMutation({
+    meta: { audits: INSTANCE_SETTINGS_AUDIT },
     mutationFn: deleteInstanceBrandingLogo,
     onSuccess: async () => {
       setErrorMessage(null);

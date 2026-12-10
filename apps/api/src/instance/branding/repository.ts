@@ -3,9 +3,21 @@ import { eq } from "drizzle-orm";
 import db from "../../database";
 import type { Executor } from "../../database/executor";
 import { executorOrDefault } from "../../database/executor";
-import { instanceBrandingLogoTable } from "../../database/schema";
+import { instanceBrandingLogoTable, personTable } from "../../database/schema";
 
 const SINGLETON_KEY = "singleton";
+
+export async function findPersonIdByUserId(
+  userId: string,
+  executor?: Executor,
+) {
+  const [person] = await executorOrDefault(executor)
+    .select({ id: personTable.id })
+    .from(personTable)
+    .where(eq(personTable.userId, userId))
+    .limit(1);
+  return person?.id ?? null;
+}
 
 export async function findCurrentInstanceBrandingLogoId(executor?: Executor) {
   const [row] = await executorOrDefault(executor)

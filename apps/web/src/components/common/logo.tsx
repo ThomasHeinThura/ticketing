@@ -1,12 +1,30 @@
+import { QueryClientContext } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useContext, useState } from "react";
 import useGetConfig from "@/hooks/queries/config/use-get-config";
 
 type LogoProps = {
   className?: string;
 };
 
-export function Logo({ className = "" }: LogoProps) {
+function DefaultLogoMarks() {
+  return (
+    <>
+      <img
+        src="/logo-dark.svg"
+        alt="TaskDesk"
+        className="h-6 w-auto dark:hidden"
+      />
+      <img
+        src="/logo-light.svg"
+        alt="TaskDesk"
+        className="hidden h-6 w-auto dark:block"
+      />
+    </>
+  );
+}
+
+function ConfiguredLogo({ className = "" }: LogoProps) {
   const { data } = useGetConfig();
   const customLogoUrl = data?.brandingLogoUrl ?? null;
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
@@ -23,19 +41,20 @@ export function Logo({ className = "" }: LogoProps) {
           onError={() => setFailedUrl(customLogoUrl)}
         />
       ) : (
-        <>
-          <img
-            src="/logo-dark.svg"
-            alt="TaskDesk"
-            className="h-6 w-auto dark:hidden"
-          />
-          <img
-            src="/logo-light.svg"
-            alt="TaskDesk"
-            className="hidden h-6 w-auto dark:block"
-          />
-        </>
+        <DefaultLogoMarks />
       )}
     </Link>
   );
+}
+
+export function Logo({ className = "" }: LogoProps) {
+  const queryClient = useContext(QueryClientContext);
+  if (!queryClient) {
+    return (
+      <Link to="/dashboard" className={`w-auto ${className}`}>
+        <DefaultLogoMarks />
+      </Link>
+    );
+  }
+  return <ConfiguredLogo className={className} />;
 }

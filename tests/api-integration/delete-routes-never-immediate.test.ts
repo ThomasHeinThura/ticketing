@@ -63,6 +63,8 @@ const ALLOWED_IMMEDIATE: Record<string, string> = {
   // Own-settings housekeeping with no shared business data.
   "DELETE /api/user/avatar":
     "own avatar only: clears the caller's profile picture (session user, no shared data)",
+  "DELETE /api/instance/branding/logo":
+    "instance branding setting only (requireSessionOnly, instance admin only, audited as instance.settings_changed): removes the custom instance logo and restores the default TaskDesk logo; no business data is deleted",
   "DELETE /api/notification/clear-all":
     "own inbox only: marks the caller's notifications cleared (session user, no shared data)",
   "DELETE /api/notification-preferences/workspaces/{workspaceId}":

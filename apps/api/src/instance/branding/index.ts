@@ -1,7 +1,6 @@
-import { eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import { requestAuditActor } from "../../audit/controllers/audit-read-common";
-import db, { schema } from "../../database";
+import db from "../../database";
 import { appendAuditSavepoint } from "../../events/audit-savepoint";
 import {
   apiRouter,
@@ -19,6 +18,7 @@ import { requireCurrentInstanceAdmin } from "../require-instance-admin";
 import {
   buildBrandingLogoUrl,
   deleteInstanceBrandingLogo,
+  findPersonIdByUserId,
   upsertInstanceBrandingLogo,
 } from "./repository";
 
@@ -87,19 +87,13 @@ const routes = apiRouter()
     const actor = requestAuditActor(c);
     const userId = c.get("userId") as string | undefined;
     const result = await db.transaction(async (tx) => {
-      const [person] = userId
-        ? await tx
-            .select({ id: schema.personTable.id })
-            .from(schema.personTable)
-            .where(eq(schema.personTable.userId, userId))
-            .limit(1)
-        : [];
+      const updatedBy = userId ? await findPersonIdByUserId(userId, tx) : null;
       const saved = await upsertInstanceBrandingLogo(
         {
           mimeType: decoded.mimeType,
           size: decoded.bytes.length,
           data: decoded.bytes,
-          updatedBy: person?.id ?? null,
+          updatedBy,
         },
         tx,
       );

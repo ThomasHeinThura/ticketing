@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Logo } from "./logo";
@@ -24,6 +25,17 @@ vi.mock("@/hooks/queries/config/use-get-config", () => ({
   }),
 }));
 
+function renderLogo() {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={client}>
+      <Logo />
+    </QueryClientProvider>,
+  );
+}
+
 describe("Logo", () => {
   afterEach(() => {
     cleanup();
@@ -31,7 +43,7 @@ describe("Logo", () => {
   });
 
   it("renders default light and dark logos when brandingLogoUrl is null", () => {
-    const { container } = render(<Logo />);
+    const { container } = renderLogo();
     const images = Array.from(container.querySelectorAll("img")).map((img) =>
       img.getAttribute("src"),
     );
@@ -40,7 +52,7 @@ describe("Logo", () => {
 
   it("renders custom logo and falls back to default if image fails to load", () => {
     mocks.brandingLogoUrl = "/api/public/branding/logo/abc123";
-    const { container } = render(<Logo />);
+    const { container } = renderLogo();
     const customImg = screen.getByRole("img", { name: "TaskDesk" });
     expect(customImg).toHaveAttribute(
       "src",
