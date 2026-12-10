@@ -7100,6 +7100,22 @@
 	},
 	"godModeSettings": {
 		"title": "General",
+		"branding": {
+			"title": "Instance logo",
+			"description": "Replace the default TaskDesk logo shown on sign-in, onboarding, and shell headers.",
+			"previewAlt": "Instance logo preview",
+			"uploadButton": "Upload logo",
+			"uploading": "Uploading…",
+			"resetButton": "Reset to default",
+			"resetting": "Resetting…",
+			"hint": "PNG, JPEG, or WebP up to 512 KB.",
+			"uploadSuccess": "Instance logo updated.",
+			"uploadError": "Could not upload logo. Check the file format and size and try again.",
+			"resetSuccess": "Restored the default TaskDesk logo.",
+			"resetError": "Could not reset the logo. Try again.",
+			"invalidType": "Choose a PNG, JPEG, or WebP image.",
+			"tooLarge": "Image must be 512 KB or smaller."
+		},
 		"localFactorEveryone": "Everyone (staff)",
 		"localFactorStaffOnlyHelp": "The local factor policy applies to staff only. Customers sign in to the portal without a local factor.",
 		"unavailable": "Settings are unavailable",

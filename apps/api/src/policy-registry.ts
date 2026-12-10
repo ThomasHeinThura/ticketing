@@ -354,6 +354,19 @@ export const platformPolicies = {
       "the handler performs no authorization check by design and the id changes on replace",
   },
 
+  "GET /api/public/branding": {
+    public: true,
+    reason:
+      "public instance branding metadata (logoUrl only, no tenant data), read by agent and portal sign-in screens",
+  },
+
+  "GET /api/public/branding/logo/{id}": {
+    public: true,
+    reason:
+      "public custom instance logo image, served with a long-lived immutable cache for <img> embedding; " +
+      "the id rotates on replace and responses carry nosniff + CSP sandbox headers",
+  },
+
   // `GET /api/openapi` (index.ts ~line 620). Serves this API's own OpenAPI 3.1 document — the
   // schema itself, not any tenant data. No credential is checked. Already named explicitly in
   // issue #8's own H2 section as pre-existing kaneo behaviour to be classified here.

@@ -4,6 +4,10 @@ import {
   isEmailOtpSignInDisabledByEnvironment,
 } from "../auth";
 import { staffSelfRegistrationEnabled } from "../auth/staff-registration";
+import {
+  buildBrandingLogoUrl,
+  findCurrentInstanceBrandingLogoId,
+} from "../instance/branding/repository";
 import { isRuntimeSmtpConfigured } from "../notification-provider/runtime";
 import { isGithubSsoConfigured } from "./github-sso-env";
 
@@ -34,6 +38,9 @@ async function getSettings() {
     disableLoginForm: process.env.DISABLE_LOGIN_FORM === "true",
     customOAuthAutoLogin: process.env.CUSTOM_OAUTH_AUTO_LOGIN === "true",
     customOAuthLogoutUrl: process.env.CUSTOM_OAUTH_LOGOUT_URL || null,
+    brandingLogoUrl: buildBrandingLogoUrl(
+      await findCurrentInstanceBrandingLogoId(),
+    ),
   };
 }
 

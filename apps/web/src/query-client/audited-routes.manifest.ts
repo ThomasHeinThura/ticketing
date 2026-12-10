@@ -390,6 +390,22 @@ export const AUDITED_ROUTES: AuditedRoute[] = [
     mutations: [`${C}god-mode/instance-settings-form.tsx`],
   },
   {
+    route: "PUT /instance/branding/logo",
+    op: "uploadInstanceBrandingLogo",
+    api: "instance/branding/index.ts",
+    actions: ["instance.settings_changed"],
+    fetchers: [`${F}god-mode/instance-branding.ts#uploadInstanceBrandingLogo`],
+    mutations: [`${C}god-mode/instance-logo-card.tsx`],
+  },
+  {
+    route: "DELETE /instance/branding/logo",
+    op: "deleteInstanceBrandingLogo",
+    api: "instance/branding/index.ts",
+    actions: ["instance.settings_changed"],
+    fetchers: [`${F}god-mode/instance-branding.ts#deleteInstanceBrandingLogo`],
+    mutations: [`${C}god-mode/instance-logo-card.tsx`],
+  },
+  {
     route: "PUT /instance/storage/s3-draft",
     op: "saveInstanceS3Draft",
     api: "instance/storage/s3-draft.ts",

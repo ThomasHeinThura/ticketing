@@ -85,6 +85,12 @@
               "string",
               "null"
             ]
+          },
+          "brandingLogoUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -99,7 +105,8 @@
           "hasCustomOAuth",
           "disableLoginForm",
           "customOAuthAutoLogin",
-          "customOAuthLogoutUrl"
+          "customOAuthLogoutUrl",
+          "brandingLogoUrl"
         ]
       },
       "AgentSignInConnections": {
@@ -8993,6 +9000,24 @@
         ],
         "additionalProperties": false
       },
+      "InstanceBrandingLogo": {
+        "type": "object",
+        "properties": {
+          "logoUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "size": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          }
+        },
+        "required": [
+          "logoUrl"
+        ]
+      },
       "CustomerInvitationOrganisations": {
         "type": "object",
         "properties": {
@@ -10042,6 +10067,97 @@
           },
           "404": {
             "description": "Avatar not found"
+          }
+        }
+      }
+    },
+    "/public/branding": {
+      "get": {
+        "operationId": "getPublicBranding",
+        "tags": [
+          "Config"
+        ],
+        "summary": "Get public instance branding",
+        "description": "Returns the custom instance logo URL if configured, or null when using the default TaskDesk mark.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Public instance branding",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "logoUrl": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "logoUrl"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/public/branding/logo/{id}": {
+      "get": {
+        "operationId": "getPublicBrandingLogo",
+        "tags": [
+          "Config"
+        ],
+        "summary": "Download custom instance logo",
+        "description": "Download the custom instance logo image by its rotating ID. Public, immutable, and cache-friendly.",
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The custom instance logo image",
+            "content": {
+              "image/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not Modified"
+          },
+          "404": {
+            "description": "Logo not found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         }
       }
@@ -100336,6 +100452,109 @@
                   "required": [
                     "message"
                   ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instance/branding/logo": {
+      "put": {
+        "operationId": "uploadInstanceBrandingLogo",
+        "tags": [
+          "Instance"
+        ],
+        "summary": "Upload custom instance logo",
+        "description": "Store a base64 encoded PNG, JPEG, or WebP logo (up to 512KB) for agent and portal sign-in and shell headers.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "contentType": {
+                    "type": "string",
+                    "description": "One of image/png, image/jpeg, or image/webp.",
+                    "example": "image/png"
+                  },
+                  "data": {
+                    "type": "string",
+                    "description": "Base64 encoded image bytes."
+                  }
+                },
+                "required": [
+                  "contentType",
+                  "data"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Custom logo saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceBrandingLogo"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unsupported content type, malformed base64, or too large",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials"
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteInstanceBrandingLogo",
+        "tags": [
+          "Instance"
+        ],
+        "summary": "Reset custom instance logo to default",
+        "description": "Remove the custom instance logo and restore the default TaskDesk logo.",
+        "responses": {
+          "200": {
+            "description": "Custom logo removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceBrandingLogo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials"
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }

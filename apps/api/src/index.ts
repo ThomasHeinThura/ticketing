@@ -94,6 +94,12 @@ import { createAgentSignInConnectionsApi } from "./identity/sign-in-connections"
 import { createImportRouter } from "./imports";
 import { requestImportChunkApproval } from "./imports/pending-action";
 import authLocalMethods from "./instance/auth-local-methods";
+import instanceBranding from "./instance/branding";
+import {
+  buildBrandingLogoUrl,
+  findCurrentInstanceBrandingLogoId,
+  findInstanceBrandingLogoById,
+} from "./instance/branding/repository";
 import getInstanceStatus from "./instance/controllers/get-instance-status";
 import instanceDeliveries from "./instance/deliveries";
 import instanceDeliveryRequeue from "./instance/deliveries/requeue";
@@ -1300,6 +1306,11 @@ export function createApp(
       const portalAllowed =
         (c.req.method === "POST" && c.req.path === "/api/public/csp-report") ||
         (c.req.method === "GET" && c.req.path === "/api/public/terminology") ||
+        (c.req.method === "GET" &&
+          (c.req.path === "/api/public/branding" ||
+            /^\/api\/public\/branding\/logo\/[A-Za-z0-9_-]+$/.test(
+              c.req.path,
+            ))) ||
         isCustomerAuthEndpoint(c.req.method, c.req.path) ||
         matchesPortalPolicyRoute(c.req.method, c.req.path) ||
         isPortalNotificationRequest ||
@@ -2018,6 +2029,80 @@ export function createApp(
     },
   );
 
+  api.openapi(
+    createRoute({
+      method: "get",
+      operationId: "getPublicBranding",
+      path: "/public/branding",
+      tags: ["Config"],
+      summary: "Get public instance branding",
+      description:
+        "Returns the custom instance logo URL if configured, or null when using the default TaskDesk mark.",
+      security: [],
+      responses: {
+        200: jsonResponse(
+          "Public instance branding",
+          z.object({ logoUrl: z.string().nullable() }),
+        ),
+        400: errorResponse("Invalid request"),
+      },
+    }),
+    async (c) => {
+      c.header("Cache-Control", "no-cache");
+      const id = await findCurrentInstanceBrandingLogoId();
+      return c.json({ logoUrl: buildBrandingLogoUrl(id) }, 200);
+    },
+  );
+
+  api.openapi(
+    createRoute({
+      method: "get",
+      operationId: "getPublicBrandingLogo",
+      path: "/public/branding/logo/{id}",
+      tags: ["Config"],
+      summary: "Download custom instance logo",
+      description:
+        "Download the custom instance logo image by its rotating ID. Public, immutable, and cache-friendly.",
+      security: [],
+      request: { params: z.object({ id: z.string() }) },
+      responses: {
+        200: {
+          description: "The custom instance logo image",
+          content: {
+            "image/*": { schema: { type: "string", format: "binary" } },
+          },
+        },
+        304: { description: "Not Modified" },
+        404: errorResponse("Logo not found"),
+      },
+    }),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const logo = await findInstanceBrandingLogoById(id);
+
+      if (!logo) {
+        throw new HTTPException(404, { message: "Logo not found" });
+      }
+
+      const etag = `"${logo.id}"`;
+      if (c.req.header("If-None-Match") === etag) {
+        return new Response(null, { status: 304, headers: { ETag: etag } });
+      }
+
+      return new Response(new Uint8Array(logo.data) as BodyInit, {
+        headers: {
+          "Cache-Control": "public, max-age=31536000, immutable",
+          "Content-Length": logo.size.toString(),
+          "Content-Security-Policy": "sandbox",
+          "Content-Type": logo.mimeType,
+          "X-Content-Type-Options": "nosniff",
+          ETag: etag,
+          "Last-Modified": logo.updatedAt.toUTCString(),
+        },
+      });
+    },
+  );
+
   const configApi = api.route("/config", config);
 
   api.openAPIRegistry.registerComponent("securitySchemes", "bearerAuth", {
@@ -2529,6 +2614,7 @@ export function createApp(
   const instanceHealthApi = api.route("/instance", instanceHealth);
   const instanceLegalHoldsApi = api.route("/instance", instanceLegalHolds);
   const instanceSettingsApi = api.route("/instance", instanceSettings);
+  const instanceBrandingApi = api.route("/instance", instanceBranding);
   const organisationCustomerVisibilityApi = api.route(
     "/instance",
     organisationCustomerVisibility,
@@ -2906,6 +2992,7 @@ export function createApp(
     instanceHealthApi,
     instanceLegalHoldsApi,
     instanceSettingsApi,
+    instanceBrandingApi,
     organisationCustomerVisibilityApi,
     combinedWorkItemApi,
     organisationLifecycleApi,
@@ -3472,6 +3559,7 @@ const {
   instanceHealthApi,
   instanceLegalHoldsApi,
   instanceSettingsApi,
+  instanceBrandingApi,
   organisationCustomerVisibilityApi,
   combinedWorkItemApi,
   organisationLifecycleApi,
@@ -3645,6 +3733,7 @@ export type AppType =
   | typeof instanceHealthApi
   | typeof instanceLegalHoldsApi
   | typeof instanceSettingsApi
+  | typeof instanceBrandingApi
   | typeof organisationCustomerVisibilityApi
   | typeof combinedWorkItemApi
   | typeof organisationLifecycleApi

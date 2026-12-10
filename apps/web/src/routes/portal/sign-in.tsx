@@ -19,6 +19,7 @@ import type { FormEvent } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getPortalAuthMethods } from "@/fetchers/customer-invitation";
+import { getPublicBranding } from "@/fetchers/god-mode/instance-branding";
 import { portalAuthClient } from "@/lib/portal-auth-client";
 import { routes } from "@/lib/portal-route-builders";
 import {
@@ -58,6 +59,19 @@ function PortalSignIn() {
   const queryClient = useQueryClient();
   const navigate = useNavigate({ from: Route.fullPath });
   const search = Route.useSearch();
+  const [customLogoFailedUrl, setCustomLogoFailedUrl] = useState<string | null>(
+    null,
+  );
+  const branding = useQuery({
+    queryKey: ["public", "branding"],
+    queryFn: getPublicBranding,
+    staleTime: 60_000,
+    retry: false,
+  });
+  const customLogoUrl = branding.data?.logoUrl ?? null;
+  const showCustomLogo = Boolean(
+    customLogoUrl && customLogoFailedUrl !== customLogoUrl,
+  );
   const authMethods = useQuery({
     queryKey: ["portal", "auth-methods"],
     queryFn: getPortalAuthMethods,
@@ -422,16 +436,27 @@ function PortalSignIn() {
       <div className="my-auto w-full max-w-sm space-y-6">
         {/* Not the staff Logo: it links to the agent Dashboard. */}
         <div className="flex justify-center">
-          <img
-            src="/logo-dark.svg"
-            alt="TaskDesk"
-            className="h-6 w-auto dark:hidden"
-          />
-          <img
-            src="/logo-light.svg"
-            alt="TaskDesk"
-            className="hidden h-6 w-auto dark:block"
-          />
+          {showCustomLogo ? (
+            <img
+              src={customLogoUrl ?? undefined}
+              alt="TaskDesk"
+              className="h-7 w-auto max-w-[180px] object-contain"
+              onError={() => setCustomLogoFailedUrl(customLogoUrl)}
+            />
+          ) : (
+            <>
+              <img
+                src="/logo-dark.svg"
+                alt="TaskDesk"
+                className="h-6 w-auto dark:hidden"
+              />
+              <img
+                src="/logo-light.svg"
+                alt="TaskDesk"
+                className="hidden h-6 w-auto dark:block"
+              />
+            </>
+          )}
         </div>
         <Card className="w-full">
           <CardHeader className="pb-3">

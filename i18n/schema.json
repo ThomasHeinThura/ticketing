@@ -29225,6 +29225,70 @@
 				"title": {
 					"type": "string"
 				},
+				"branding": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"title": {
+							"type": "string"
+						},
+						"description": {
+							"type": "string"
+						},
+						"previewAlt": {
+							"type": "string"
+						},
+						"uploadButton": {
+							"type": "string"
+						},
+						"uploading": {
+							"type": "string"
+						},
+						"resetButton": {
+							"type": "string"
+						},
+						"resetting": {
+							"type": "string"
+						},
+						"hint": {
+							"type": "string"
+						},
+						"uploadSuccess": {
+							"type": "string"
+						},
+						"uploadError": {
+							"type": "string"
+						},
+						"resetSuccess": {
+							"type": "string"
+						},
+						"resetError": {
+							"type": "string"
+						},
+						"invalidType": {
+							"type": "string"
+						},
+						"tooLarge": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"title",
+						"description",
+						"previewAlt",
+						"uploadButton",
+						"uploading",
+						"resetButton",
+						"resetting",
+						"hint",
+						"uploadSuccess",
+						"uploadError",
+						"resetSuccess",
+						"resetError",
+						"invalidType",
+						"tooLarge"
+					]
+				},
 				"localFactorEveryone": {
 					"type": "string"
 				},
@@ -29877,6 +29941,7 @@
 			},
 			"required": [
 				"title",
+				"branding",
 				"localFactorEveryone",
 				"localFactorStaffOnlyHelp",
 				"unavailable",

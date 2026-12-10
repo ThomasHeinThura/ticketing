@@ -678,6 +678,32 @@ export const instancePolicies = {
     elevationExemptionReason:
       "limits, windows and retention values only; none grants or changes authority, and each change is audited by key name",
   },
+  "PUT /api/instance/branding/logo": {
+    capability: "instance:admin",
+    scope: "instance",
+    scopeSource: "instance",
+    reach: {
+      exempt: "no_single_resource",
+      reason: "instance-wide cosmetic branding logo",
+    },
+    elevated: false,
+    elevationExemptionReason:
+      "cosmetic logo upload only; validates raster magic bytes, grants or changes no authority, and is audited",
+    sessionOnly: true,
+  },
+  "DELETE /api/instance/branding/logo": {
+    capability: "instance:admin",
+    scope: "instance",
+    scopeSource: "instance",
+    reach: {
+      exempt: "no_single_resource",
+      reason: "instance-wide cosmetic branding logo",
+    },
+    elevated: false,
+    elevationExemptionReason:
+      "cosmetic logo reset to default only; grants or changes no authority, and is audited",
+    sessionOnly: true,
+  },
   "GET /api/instance/health": {
     capability: "instance:admin",
     scope: "instance",

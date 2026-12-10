@@ -30,6 +30,13 @@ Owning a workspace does not make you an instance administrator. An existing inst
 docker compose exec taskdesk node /app/apps/api/dist/cli.js grant-instance-admin <email>
 ```
 
+### Become or grant an Instance Administrator
+
+1. **First administrator (empty database):** Use the one-time setup link printed in the container logs (or `TASKDESK_BOOTSTRAP_ADMIN_EMAIL`) during initial setup.
+2. **Promote an existing staff user:** Sign in as a current Instance Administrator, open **God Mode → Instance users**, select the user, and choose **Grant administrator**. Complete fresh verification (Microsoft Entra ID re-sign-in or your Authenticator app code; no local password is required).
+3. **Revoke administrator access:** Open the same user in **God Mode → Instance users** to remove administrator access. TaskDesk blocks self-demotion, self-suspension, and removing the last active Instance Administrator.
+4. **Passwordless verification & MFA recovery:** Staff linked to Microsoft Entra ID confirm elevated actions directly with Entra (even when signed in via Email code). Users without Entra can enroll an Authenticator app under **Account → Security** without needing a local password. If an administrator loses their Authenticator device, another Instance Administrator can reset MFA under **God Mode → Instance users**.
+
 ## Instance settings
 
 God Mode has one page for each area:
@@ -55,6 +62,10 @@ _Figure 1: God Mode — (1) God Mode navigation sidebar, (2) active instance set
 | Observability | Health and the local factor policy |
 
 Destructive actions, such as deleting a project or deactivating a user, open a pending action. The requester approves it in a browser session under Account, Pending actions. Nothing is removed before that approval.
+
+### Custom instance logo
+
+Under **God Mode → General**, Instance Administrators can upload a custom logo (`PNG`, `JPEG`, or `WebP`, up to 512 KB) to replace the default `TaskDesk` mark across sign-in pages (both agent and customer portal), onboarding, and shell headers. Click **Reset to default** at any time to restore the built-in logo.
 
 ### Feature flags
 
