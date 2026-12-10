@@ -26657,6 +26657,12 @@
 						},
 						"unavailable": {
 							"type": "string"
+						},
+						"unavailableHelp": {
+							"type": "string"
+						},
+						"setupAuthenticator": {
+							"type": "string"
 						}
 					},
 					"required": [
@@ -26668,7 +26674,9 @@
 						"backupCode",
 						"ssoPromptLogin",
 						"ssoPromptLoginDescription",
-						"unavailable"
+						"unavailable",
+						"unavailableHelp",
+						"setupAuthenticator"
 					]
 				},
 				"errors": {

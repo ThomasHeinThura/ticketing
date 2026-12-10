@@ -156,10 +156,13 @@ describe("IdentityConnectionEditor (edit)", () => {
       availableMethods: [],
     };
     renderEditor();
+    await screen.findByText(
+      "No supported fresh verification method is available for this account.",
+    );
+    expect(screen.queryByLabelText("Password")).toBeNull();
     fireEvent.change(screen.getByLabelText("Connection name"), {
       target: { value: "Renamed" },
     });
-    enterPassword();
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await screen.findByText(
       "Enter the selected verification factor to confirm this change.",

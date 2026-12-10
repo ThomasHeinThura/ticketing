@@ -2,7 +2,7 @@ import {
   type ScimAdminRequest,
   validateScimAdminRequest,
 } from "@taskdesk/domain";
-import { and, eq, gt, isNull } from "drizzle-orm";
+import { and, eq, gt } from "drizzle-orm";
 import type { Context } from "hono";
 import { setCookie } from "hono/cookie";
 import { HTTPException } from "hono/http-exception";
@@ -30,6 +30,7 @@ import {
   getOidcStepUpStatus,
   oidcStepUpStateCookieName,
   oidcStepUpStateCookieOptions,
+  resolveEligibleSsoStepUpIdentity,
 } from "../identity/oidc-step-up";
 import {
   getOidcGroupMappingById,
@@ -1926,77 +1927,19 @@ const routes = apiRouter()
               )
               .for("update")
               .limit(1);
-            const [identity] = await finalExecutor
-              .select({
-                sessionId: schema.sessionTable.id,
-                userId: schema.sessionTable.userId,
-                connectionId: schema.sessionTable.identityConnectionId,
-                personId: schema.personTable.id,
-                subject: schema.externalIdentityTable.subject,
-                issuer: schema.identityConnectionTable.issuer,
-                clientId: schema.identityConnectionTable.clientId,
-                configVersion: schema.identityConnectionTable.configVersion,
-                mfaUpstreamMode: schema.identityConnectionTable.mfaUpstreamMode,
-              })
-              .from(schema.sessionTable)
-              .innerJoin(
-                schema.personTable,
-                and(
-                  eq(schema.personTable.userId, schema.sessionTable.userId),
-                  eq(schema.personTable.id, actor.factor.personId),
-                  eq(schema.personTable.active, true),
-                  eq(schema.personTable.side, "staff"),
-                ),
-              )
-              .innerJoin(
-                schema.identityConnectionTable,
-                and(
-                  eq(
-                    schema.identityConnectionTable.id,
-                    schema.sessionTable.identityConnectionId,
-                  ),
-                  eq(schema.identityConnectionTable.enabled, true),
-                  eq(schema.identityConnectionTable.portalScope, "agent"),
-                ),
-              )
-              .innerJoin(
-                schema.externalIdentityTable,
-                and(
-                  eq(
-                    schema.externalIdentityTable.identityConnectionId,
-                    schema.identityConnectionTable.id,
-                  ),
-                  eq(
-                    schema.externalIdentityTable.userId,
-                    schema.sessionTable.userId,
-                  ),
-                  eq(
-                    schema.externalIdentityTable.personId,
-                    schema.personTable.id,
-                  ),
-                  eq(schema.externalIdentityTable.issuer, evidence.issuer),
-                  eq(schema.externalIdentityTable.subject, evidence.subject),
-                  eq(schema.externalIdentityTable.active, true),
-                ),
-              )
-              .where(
-                and(
-                  eq(schema.sessionTable.id, actor.session.id),
-                  eq(schema.sessionTable.userId, c.get("userId")),
-                  eq(schema.sessionTable.portal, "agent"),
-                  gt(schema.sessionTable.expiresAt, dbNowUtc()),
-                  isNull(schema.sessionTable.impersonatedBy),
-                  eq(schema.identityConnectionTable.id, evidence.connectionId),
-                  eq(schema.identityConnectionTable.issuer, evidence.issuer),
-                  eq(
-                    schema.identityConnectionTable.configVersion,
-                    evidence.configVersion,
-                  ),
-                  eq(schema.identityConnectionTable.mfaUpstreamMode, "off"),
-                ),
-              )
-              .for("update")
-              .limit(1);
+            const identity = await resolveEligibleSsoStepUpIdentity(
+              finalExecutor,
+              {
+                sessionId: actor.session.id,
+                userId: c.get("userId"),
+                personId: actor.factor.personId,
+                expectedConnectionId: evidence.connectionId,
+                expectedIssuer: evidence.issuer,
+                expectedSubject: evidence.subject,
+                expectedConfigVersion: evidence.configVersion,
+                forUpdate: true,
+              },
+            );
             const authorityValid =
               isBulkPendingAction && input.kind === "pending_action"
                 ? await pendingDeletionStepUpAccess(finalExecutor, {
