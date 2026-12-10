@@ -1,8 +1,7 @@
-import { and, eq, gt, isNull } from "drizzle-orm";
-import db, { schema } from "../database";
+import db from "../database";
+import { resolveEligibleSsoStepUpIdentity } from "../identity/oidc-step-up";
 import { apiRouter, createRoute, jsonResponse, z } from "../openapi";
 import { setShadowLegacyAuthorization } from "../permissions/shadow-context";
-import { dbNowUtc } from "../utils/db-time";
 import {
   InactiveFactorIdentityError,
   loadLocalFactorState,
@@ -83,51 +82,11 @@ const factorStatus = apiRouter().openapi(statusRoute, async (c) => {
       if (passwordRequiredForEnrollment) availableMethods.push("password");
       const session = c.get("session") as { id?: string } | null;
       if (session?.id) {
-        const [connection] = await db
-          .select({
-            id: schema.identityConnectionTable.id,
-            mfaUpstreamMode: schema.identityConnectionTable.mfaUpstreamMode,
-          })
-          .from(schema.sessionTable)
-          .innerJoin(
-            schema.identityConnectionTable,
-            eq(
-              schema.identityConnectionTable.id,
-              schema.sessionTable.identityConnectionId,
-            ),
-          )
-          .innerJoin(
-            schema.externalIdentityTable,
-            and(
-              eq(
-                schema.externalIdentityTable.identityConnectionId,
-                schema.identityConnectionTable.id,
-              ),
-              eq(
-                schema.externalIdentityTable.userId,
-                schema.sessionTable.userId,
-              ),
-              eq(schema.externalIdentityTable.personId, state.personId),
-              eq(
-                schema.externalIdentityTable.issuer,
-                schema.identityConnectionTable.issuer,
-              ),
-              eq(schema.externalIdentityTable.active, true),
-            ),
-          )
-          .where(
-            and(
-              eq(schema.sessionTable.id, session.id),
-              eq(schema.sessionTable.userId, c.get("userId")),
-              eq(schema.sessionTable.portal, "agent"),
-              gt(schema.sessionTable.expiresAt, dbNowUtc()),
-              isNull(schema.sessionTable.impersonatedBy),
-              eq(schema.identityConnectionTable.enabled, true),
-              eq(schema.identityConnectionTable.portalScope, "agent"),
-              eq(schema.identityConnectionTable.mfaUpstreamMode, "off"),
-            ),
-          )
-          .limit(1);
+        const connection = await resolveEligibleSsoStepUpIdentity(db, {
+          sessionId: session.id,
+          userId: c.get("userId"),
+          personId: state.personId,
+        });
         if (connection) availableMethods.push("sso_prompt_login");
       }
     }

@@ -26657,6 +26657,12 @@
 						},
 						"unavailable": {
 							"type": "string"
+						},
+						"unavailableHelp": {
+							"type": "string"
+						},
+						"setupAuthenticator": {
+							"type": "string"
 						}
 					},
 					"required": [
@@ -26668,7 +26674,9 @@
 						"backupCode",
 						"ssoPromptLogin",
 						"ssoPromptLoginDescription",
-						"unavailable"
+						"unavailable",
+						"unavailableHelp",
+						"setupAuthenticator"
 					]
 				},
 				"errors": {
@@ -42984,6 +42992,107 @@
 								}
 							},
 							"required": ["title", "description", "action"]
+						},
+						"guide": {
+							"type": "object",
+							"additionalProperties": false,
+							"properties": {
+								"title": {
+									"type": "string"
+								},
+								"description": {
+									"type": "string"
+								},
+								"urlLabel": {
+									"type": "string"
+								},
+								"copy": {
+									"type": "string"
+								},
+								"copied": {
+									"type": "string"
+								},
+								"copyFailed": {
+									"type": "string"
+								},
+								"note": {
+									"type": "string"
+								},
+								"clients": {
+									"type": "object",
+									"additionalProperties": false,
+									"properties": {
+										"chatgptLabel": {
+											"type": "string"
+										},
+										"chatgptSteps": {
+											"type": "string"
+										},
+										"perplexityLabel": {
+											"type": "string"
+										},
+										"perplexitySteps": {
+											"type": "string"
+										},
+										"claudeLabel": {
+											"type": "string"
+										},
+										"claudeSteps": {
+											"type": "string"
+										},
+										"copilotLabel": {
+											"type": "string"
+										},
+										"copilotSteps": {
+											"type": "string"
+										},
+										"cliLabel": {
+											"type": "string"
+										},
+										"cliSteps": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"chatgptLabel",
+										"chatgptSteps",
+										"perplexityLabel",
+										"perplexitySteps",
+										"claudeLabel",
+										"claudeSteps",
+										"copilotLabel",
+										"copilotSteps",
+										"cliLabel",
+										"cliSteps"
+									]
+								}
+							},
+							"required": [
+								"title",
+								"description",
+								"urlLabel",
+								"copy",
+								"copied",
+								"copyFailed",
+								"note",
+								"clients"
+							]
+						},
+						"dcrHosts": {
+							"type": "object",
+							"additionalProperties": false,
+							"properties": {
+								"label": {
+									"type": "string"
+								},
+								"help": {
+									"type": "string"
+								},
+								"invalid": {
+									"type": "string"
+								}
+							},
+							"required": ["label", "help", "invalid"]
 						}
 					},
 					"required": [
@@ -43005,7 +43114,9 @@
 						"loadErrorDescription",
 						"grants",
 						"confirmDisable",
-						"confirmRevokeAll"
+						"confirmRevokeAll",
+						"guide",
+						"dcrHosts"
 					]
 				}
 			},

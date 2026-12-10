@@ -3,6 +3,7 @@ import type { JsonValue } from "@taskdesk/domain";
 import { and, asc, count, eq, gt, isNull, sql } from "drizzle-orm";
 import db, { schema } from "../database";
 import type { Executor } from "../database/executor";
+import { resolveEligibleSsoStepUpIdentity } from "../identity/oidc-step-up";
 import { dbClockUtc } from "../utils/db-time";
 
 export type StepUpExecutor = Parameters<
@@ -1389,84 +1390,28 @@ async function revalidateSsoStepUpProofRecord(
     callbackReceivedAt.getTime() - authTime.getTime() > 5 * 60_000
   )
     return false;
-  const [identity] = await executor
-    .select({
-      sessionId: schema.sessionTable.id,
-      userId: schema.sessionTable.userId,
-      sessionConnectionId: schema.sessionTable.identityConnectionId,
-      personId: schema.personTable.id,
-      personActive: schema.personTable.active,
-      personSide: schema.personTable.side,
-      identityConnectionId: schema.identityConnectionTable.id,
-      connectionEnabled: schema.identityConnectionTable.enabled,
-      connectionIssuer: schema.identityConnectionTable.issuer,
-      configVersion: schema.identityConnectionTable.configVersion,
-      mfaUpstreamMode: schema.identityConnectionTable.mfaUpstreamMode,
-      subject: schema.externalIdentityTable.subject,
-      identityActive: schema.externalIdentityTable.active,
-    })
-    .from(schema.sessionTable)
-    .innerJoin(
-      schema.personTable,
-      and(
-        eq(schema.personTable.userId, schema.sessionTable.userId),
-        eq(schema.personTable.id, input.personId),
-      ),
-    )
-    .innerJoin(
-      schema.identityConnectionTable,
-      eq(
-        schema.identityConnectionTable.id,
-        schema.sessionTable.identityConnectionId,
-      ),
-    )
-    .innerJoin(
-      schema.externalIdentityTable,
-      and(
-        eq(
-          schema.externalIdentityTable.identityConnectionId,
-          schema.identityConnectionTable.id,
-        ),
-        eq(schema.externalIdentityTable.userId, schema.sessionTable.userId),
-        eq(schema.externalIdentityTable.personId, schema.personTable.id),
-        eq(schema.externalIdentityTable.issuer, evidence.issuer),
-        eq(schema.externalIdentityTable.subject, evidence.subject),
-      ),
-    )
-    .where(
-      and(
-        eq(schema.sessionTable.id, input.sessionId),
-        eq(schema.sessionTable.userId, evidence.userId),
-        eq(schema.sessionTable.portal, "agent"),
-        gt(schema.sessionTable.expiresAt, dbClockUtc()),
-        isNull(schema.sessionTable.impersonatedBy),
-        eq(schema.personTable.active, true),
-        eq(schema.personTable.side, "staff"),
-        eq(schema.identityConnectionTable.id, evidence.connectionId),
-        eq(schema.identityConnectionTable.enabled, true),
-        eq(schema.identityConnectionTable.portalScope, "agent"),
-        eq(schema.identityConnectionTable.issuer, evidence.issuer),
-        eq(
-          schema.identityConnectionTable.configVersion,
-          evidence.configVersion,
-        ),
-        eq(schema.identityConnectionTable.mfaUpstreamMode, "off"),
-        eq(schema.externalIdentityTable.active, true),
-      ),
-    )
-    .for("update")
-    .limit(1);
+  const identity = await resolveEligibleSsoStepUpIdentity(executor, {
+    sessionId: input.sessionId,
+    userId: evidence.userId,
+    personId: input.personId,
+    expectedConnectionId: evidence.connectionId,
+    expectedIssuer: evidence.issuer,
+    expectedSubject: evidence.subject,
+    expectedConfigVersion: evidence.configVersion,
+    forUpdate: true,
+  });
   if (
     !identity ||
     identity.sessionId !== input.sessionId ||
     identity.userId !== evidence.userId ||
-    identity.sessionConnectionId !== evidence.connectionId ||
+    (identity.sessionConnectionId !== null &&
+      identity.sessionConnectionId !== evidence.connectionId) ||
     identity.personId !== input.personId ||
     identity.personActive !== true ||
     identity.personSide !== "staff" ||
-    identity.identityConnectionId !== evidence.connectionId ||
+    identity.connectionId !== evidence.connectionId ||
     identity.connectionEnabled !== true ||
-    identity.connectionIssuer !== evidence.issuer ||
+    identity.issuer !== evidence.issuer ||
     identity.configVersion !== evidence.configVersion ||
     identity.mfaUpstreamMode !== "off" ||
     identity.subject !== evidence.subject ||

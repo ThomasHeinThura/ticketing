@@ -130,6 +130,7 @@ export function useStepUpAction(
     setSecret,
     busy,
     failure,
+    isPending: factor.isPending,
     availableMethods,
     needsFactorEnrollment:
       options.requireSecondFactor === true &&
