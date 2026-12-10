@@ -14,5 +14,6 @@ export const configSchema = z
     disableLoginForm: z.boolean(),
     customOAuthAutoLogin: z.boolean(),
     customOAuthLogoutUrl: z.string().nullable(),
+    brandingLogoUrl: z.string().nullable(),
   })
   .openapi("Config");

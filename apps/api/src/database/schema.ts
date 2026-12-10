@@ -145,6 +145,47 @@ export const userAvatarTable = pgTable(
   (table) => [index("user_avatar_userId_idx").on(table.userId)],
 );
 
+export const instanceBrandingLogoTable = pgTable(
+  "instance_branding_logo",
+  {
+    id: text("id")
+      .$defaultFn(() => createId())
+      .primaryKey(),
+    singletonKey: text("singleton_key")
+      .default("singleton")
+      .notNull()
+      .unique("instance_branding_logo_singleton_key_unique"),
+    mimeType: text("mime_type").notNull(),
+    size: integer("size").notNull(),
+    data: bytea("data").notNull(),
+    updatedBy: text("updated_by").references(() => personTable.id, {
+      onDelete: "set null",
+      onUpdate: "cascade",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    check(
+      "instance_branding_logo_singleton_key_check",
+      sql`${table.singletonKey} = 'singleton'`,
+    ),
+    check(
+      "instance_branding_logo_mime_type_check",
+      sql`${table.mimeType} IN ('image/png', 'image/jpeg', 'image/webp')`,
+    ),
+    check(
+      "instance_branding_logo_size_check",
+      sql`${table.size} > 0 AND ${table.size} <= 524288`,
+    ),
+  ],
+);
+
 export const verificationTable = pgTable(
   "verification",
   {

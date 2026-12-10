@@ -6842,6 +6842,22 @@
 		"workspaceOrganisations": {
 			"description": "Let workspace managers set up customer organisations for their own workspace. Deleting organisations, domains, portal access, quota and single sign-on stay with instance admins.",
 			"title": "Workspace customer organisations"
+		},
+		"branding": {
+			"description": "Replace the default TaskDesk logo shown on sign-in, onboarding, and shell headers.",
+			"hint": "PNG, JPEG, or WebP up to 512 KB.",
+			"invalidType": "Choose a PNG, JPEG, or WebP image.",
+			"previewAlt": "Instance logo preview",
+			"resetButton": "Reset to default",
+			"resetError": "Could not reset the logo. Try again.",
+			"resetSuccess": "Restored the default TaskDesk logo.",
+			"resetting": "Resetting…",
+			"title": "Instance logo",
+			"tooLarge": "Image must be 512 KB or smaller.",
+			"uploadButton": "Upload logo",
+			"uploadError": "Could not upload logo. Check the file format and size and try again.",
+			"uploading": "Uploading…",
+			"uploadSuccess": "Instance logo updated."
 		}
 	},
 	"customFields": {

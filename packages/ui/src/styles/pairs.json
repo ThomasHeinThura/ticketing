@@ -72185,6 +72185,7 @@
 			"apps/web/src/components/god-mode/instance-jobs-panel.tsx::JobCard::Card[0]/CardContent[0]/div[0]/div[1]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/instance-jobs-panel.tsx::JobCard::Card[0]/CardContent[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/instance-jobs-panel.tsx::JobCard::Card[0]/CardHeader[0]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/god-mode/instance-logo-card.tsx::InstanceLogoCard::Card[0]/CardContent[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/instance-settings-form.tsx::SettingsFields::form[0]/Card[0]/CardContent[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/instance-settings-form.tsx::SettingsFields::form[0]/Card[1]/CardContent[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/instance-settings-form.tsx::SettingsFields::form[0]/Card[2]/CardContent[0]/div[0]/p[0]::text-muted-foreground#0",
@@ -73326,6 +73327,18 @@
 				"id": "apps/web/src/components/god-mode/instance-jobs-panel.tsx::JobCard::Card[0]/CardHeader[0]/div[0]/p[0]::text-muted-foreground#0",
 				"surfaceContext": "imported-opaque-wrapper",
 				"usage": "apps/web/src/components/god-mode/instance-jobs-panel.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/instance-logo-card.tsx:InstanceLogoCard",
+					"jsx:Card[0]/CardContent[0]/p[0]",
+					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
+				],
+				"id": "apps/web/src/components/god-mode/instance-logo-card.tsx::InstanceLogoCard::Card[0]/CardContent[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/god-mode/instance-logo-card.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -78497,6 +78510,7 @@
 			"apps/web/src/components/god-mode/instance-jobs-panel.tsx::JobCard::Card[0]/CardContent[0]/div[0]/div[1]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/instance-jobs-panel.tsx::JobCard::Card[0]/CardContent[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/instance-jobs-panel.tsx::JobCard::Card[0]/CardHeader[0]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/god-mode/instance-logo-card.tsx::InstanceLogoCard::Card[0]/CardContent[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/instance-settings-form.tsx::SettingsFields::form[0]/Card[0]/CardContent[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/instance-settings-form.tsx::SettingsFields::form[0]/Card[1]/CardContent[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/god-mode/instance-settings-form.tsx::SettingsFields::form[0]/Card[2]/CardContent[0]/div[0]/p[0]::text-muted-foreground#0",
@@ -79638,6 +79652,18 @@
 				"id": "apps/web/src/components/god-mode/instance-jobs-panel.tsx::JobCard::Card[0]/CardHeader[0]/div[0]/p[0]::text-muted-foreground#0",
 				"surfaceContext": "imported-opaque-wrapper",
 				"usage": "apps/web/src/components/god-mode/instance-jobs-panel.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/instance-logo-card.tsx:InstanceLogoCard",
+					"jsx:Card[0]/CardContent[0]/p[0]",
+					"Card->packages/ui/src/components/card.tsx:Card>bg-card"
+				],
+				"id": "apps/web/src/components/god-mode/instance-logo-card.tsx::InstanceLogoCard::Card[0]/CardContent[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/god-mode/instance-logo-card.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -89463,6 +89489,19 @@
 				"backdropLayers": ["bg-card"],
 				"category": "body",
 				"chain": [
+					"apps/web/src/components/god-mode/instance-logo-card.tsx:InstanceLogoCard",
+					"Alert->packages/ui/src/components/alert.tsx:Alert",
+					"apps/web/src/components/god-mode/instance-logo-card.tsx:InstanceLogoCard",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/alert.tsx"
+			},
+			{
+				"backdropLayers": ["bg-card"],
+				"category": "body",
+				"chain": [
 					"apps/web/src/components/god-mode/local-sign-in-methods-card.tsx:LocalSignInMethodsCard",
 					"Alert->packages/ui/src/components/alert.tsx:Alert",
 					"apps/web/src/components/god-mode/local-sign-in-methods-card.tsx:LocalSignInMethodsCard",
@@ -95453,6 +95492,19 @@
 					"apps/web/src/components/god-mode/imports/wizard/reconcile-step.tsx:ReconcileStep",
 					"Alert->packages/ui/src/components/alert.tsx:Alert",
 					"apps/web/src/components/god-mode/imports/wizard/reconcile-step.tsx:ReconcileStep",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/alert.tsx"
+			},
+			{
+				"backdropLayers": ["bg-card"],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/god-mode/instance-logo-card.tsx:InstanceLogoCard",
+					"Alert->packages/ui/src/components/alert.tsx:Alert",
+					"apps/web/src/components/god-mode/instance-logo-card.tsx:InstanceLogoCard",
 					"Card->packages/ui/src/components/card.tsx:Card"
 				],
 				"id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
