@@ -1898,7 +1898,8 @@
 				"none": "No limit",
 				"save": "Save limit",
 				"saved": "Limit for {{name}} saved."
-			}
+			},
+			"manageTemplates": "Manage state templates"
 		},
 		"workItemTemplates": {
 			"archived": "Archived. {{term_work_item_other}} already created from it are unchanged.",
@@ -2275,7 +2276,12 @@
 				"started": "In progress",
 				"completed": "Completed",
 				"cancelled": "Cancelled"
-			}
+			},
+			"invalidKey": "Key must start with a lowercase letter or number and use only lowercase letters, numbers, hyphens, or underscores.",
+			"keyHint": "Lowercase letters, numbers, hyphens, or underscores (e.g. qa-review).",
+			"keyTaken": "A state template with that key already exists.",
+			"lastEnabled": "At least one state template must stay enabled.",
+			"navTitle": "State templates"
 		},
 		"projectInheritance": {
 			"title": "Project inheritance",

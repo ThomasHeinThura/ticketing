@@ -1419,8 +1419,8 @@
 			"toastUpdateError": "Failed to update visibility"
 		},
 		"projectWorkflow": {
-			"pageTitle": "Workflow Settings",
-			"title": "Workflow",
+			"pageTitle": "Workflow States Settings",
+			"title": "Workflow states",
 			"subtitle": "Choose the states {{term_work_item_other}} move through in this {{term_project_one}}.",
 			"statesTitle": "States",
 			"statesDescription": "The states {{term_work_item_other}} move through in this {{term_project_one}}. Drag to reorder, choose the default for new {{term_work_item_other}}, or add one from a workspace template.",
@@ -1938,6 +1938,7 @@
 		"projectStates": {
 			"loadError": "Could not load the {{term_project_one}} states.",
 			"pickTemplate": "Add a state from a template",
+			"manageTemplates": "Manage state templates",
 			"templateNoTransition": "{{name}} (no workflow transition out of it)",
 			"add": "Add",
 			"default": "Default",
@@ -2233,9 +2234,11 @@
 			"generic": "Could not save workspace project settings."
 		},
 		"workspaceStateTemplates": {
+			"navTitle": "State templates",
 			"title": "Workspace state templates",
 			"description": "Manage the shared state templates and enabled set inherited by projects unless they use a project override.",
 			"key": "Key",
+			"keyHint": "Lowercase letters, numbers, hyphens, or underscores (e.g. qa-review).",
 			"name": "Name",
 			"group": "Group",
 			"enabled": "Enabled",
@@ -2248,6 +2251,9 @@
 			"loadError": "Could not load workspace state templates.",
 			"forbidden": "You do not have permission to view or change workspace state templates.",
 			"stale": "Workspace state templates changed elsewhere. Reload before saving.",
+			"invalidKey": "Key must start with a lowercase letter or number and use only lowercase letters, numbers, hyphens, or underscores.",
+			"keyTaken": "A state template with that key already exists.",
+			"lastEnabled": "At least one state template must stay enabled.",
 			"generic": "Could not save workspace state templates.",
 			"disableImpact": "This template is used by these current work items. Resolve their state before disabling it.",
 			"hiddenAffectedItems": "Some affected items are not visible to you. Ask a project manager to resolve them.",

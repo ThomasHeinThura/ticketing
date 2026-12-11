@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const { mocks } = vi.hoisted(() => ({
   mocks: {
     canManage: true,
+    canManageWorkspaceSettings: true,
     statesLoading: false,
     inheritanceError: false,
     states: [] as Array<Record<string, unknown>>,
@@ -89,9 +90,24 @@ vi.mock("@tanstack/react-query", () => ({
     refetch: vi.fn(),
   }),
 }));
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({
+    to,
+    children,
+    ...rest
+  }: {
+    to: string;
+    children?: React.ReactNode;
+  }) => (
+    <a href={to} {...rest}>
+      {children}
+    </a>
+  ),
+}));
 vi.mock("@/hooks/use-workspace-permission", () => ({
   useWorkspacePermission: () => ({
     canManageProjectSettings: () => mocks.canManage,
+    canManageWorkspaceSettings: () => mocks.canManageWorkspaceSettings,
   }),
 }));
 vi.mock("@/hooks/queries/project/use-get-project-states", () => ({
@@ -137,6 +153,7 @@ beforeEach(() => {
   mocks.statesLoading = false;
   mocks.inheritanceError = false;
   mocks.canManage = true;
+  mocks.canManageWorkspaceSettings = true;
   mocks.states = [
     state("a", "Open", true),
     state("b", "Doing"),
@@ -251,4 +268,23 @@ it("shows project-scoped state history without edit permission", () => {
     id: "a",
     scope: { kind: "project", workspaceId: "w1", projectId: "p1" },
   });
+});
+
+it("links workspace settings admins to state templates", () => {
+  mocks.canManage = true;
+  mocks.canManageWorkspaceSettings = true;
+  render(<ProjectStatesEditor projectId="p1" workspaceId="w1" />);
+  const link = screen.getByRole("link", {
+    name: "settings:projectStates.manageTemplates",
+  });
+  expect(link).toHaveAttribute("href", "/dashboard/settings/workspace/states");
+  cleanup();
+
+  mocks.canManageWorkspaceSettings = false;
+  render(<ProjectStatesEditor projectId="p1" workspaceId="w1" />);
+  expect(
+    screen.queryByRole("link", {
+      name: "settings:projectStates.manageTemplates",
+    }),
+  ).toBeNull();
 });

@@ -7797,6 +7797,9 @@
 						"pickTemplate": {
 							"type": "string"
 						},
+						"manageTemplates": {
+							"type": "string"
+						},
 						"templateNoTransition": {
 							"type": "string"
 						},
@@ -7894,6 +7897,7 @@
 					"required": [
 						"loadError",
 						"pickTemplate",
+						"manageTemplates",
 						"templateNoTransition",
 						"add",
 						"default",
@@ -8973,6 +8977,9 @@
 					"type": "object",
 					"additionalProperties": false,
 					"properties": {
+						"navTitle": {
+							"type": "string"
+						},
 						"title": {
 							"type": "string"
 						},
@@ -8980,6 +8987,9 @@
 							"type": "string"
 						},
 						"key": {
+							"type": "string"
+						},
+						"keyHint": {
 							"type": "string"
 						},
 						"name": {
@@ -9016,6 +9026,15 @@
 							"type": "string"
 						},
 						"stale": {
+							"type": "string"
+						},
+						"invalidKey": {
+							"type": "string"
+						},
+						"keyTaken": {
+							"type": "string"
+						},
+						"lastEnabled": {
 							"type": "string"
 						},
 						"generic": {
@@ -9057,9 +9076,11 @@
 						}
 					},
 					"required": [
+						"navTitle",
 						"title",
 						"description",
 						"key",
+						"keyHint",
 						"name",
 						"group",
 						"enabled",
@@ -9072,6 +9093,9 @@
 						"loadError",
 						"forbidden",
 						"stale",
+						"invalidKey",
+						"keyTaken",
+						"lastEnabled",
 						"generic",
 						"disableImpact",
 						"hiddenAffectedItems",

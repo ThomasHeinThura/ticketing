@@ -18,6 +18,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import {
   Alert,
   AlertDescription,
@@ -50,6 +51,7 @@ import useGetProjectStates from "@/hooks/queries/project/use-get-project-states"
 import { useDndAccessibility } from "@/hooks/use-dnd-accessibility";
 import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
 import { HttpError } from "@/lib/http-error";
+import { routes } from "@/lib/routes";
 import { toast } from "@/lib/toast";
 import { auditEntity } from "@/query-client/audit-invalidation";
 import StateWipLimitField from "./state-wip-limit-field";
@@ -162,8 +164,10 @@ export default function ProjectStatesEditor({
       },
     },
   });
-  const { canManageProjectSettings } = useWorkspacePermission();
+  const { canManageProjectSettings, canManageWorkspaceSettings } =
+    useWorkspacePermission();
   const canEdit = canManageProjectSettings();
+  const canManageTemplates = canManageWorkspaceSettings();
   const {
     data: states,
     isLoading,
@@ -510,48 +514,62 @@ export default function ProjectStatesEditor({
       </DndContext>
 
       {canEdit && (
-        <div className="flex items-center gap-2">
-          <Select
-            items={templateItems}
-            value={templateId}
-            disabled={isCreating || addable.length === 0}
-            onValueChange={(value) =>
-              setTemplateId(typeof value === "string" ? value : NONE)
-            }
-          >
-            <SelectTrigger
-              className="h-8 flex-1"
-              aria-label={t("settings:projectStates.pickTemplate")}
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-2">
+            <Select
+              items={templateItems}
+              value={templateId}
+              disabled={isCreating || addable.length === 0}
+              onValueChange={(value) =>
+                setTemplateId(typeof value === "string" ? value : NONE)
+              }
             >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {templateItems.map((item) => (
-                <SelectItem
-                  key={item.value}
-                  value={item.value}
-                  disabled={
-                    item.value !== NONE &&
-                    addable.find((template) => template.id === item.value)
-                      ?.hasOutboundTransition === false
-                  }
-                >
-                  {item.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-8 gap-1"
-            disabled={templateId === NONE || isCreating}
-            onClick={() => void handleCreate()}
-          >
-            <Plus className="w-3.5 h-3.5" />
-            {t("settings:projectStates.add")}
-          </Button>
+              <SelectTrigger
+                className="h-8 flex-1"
+                aria-label={t("settings:projectStates.pickTemplate")}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {templateItems.map((item) => (
+                  <SelectItem
+                    key={item.value}
+                    value={item.value}
+                    disabled={
+                      item.value !== NONE &&
+                      addable.find((template) => template.id === item.value)
+                        ?.hasOutboundTransition === false
+                    }
+                  >
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 gap-1"
+              disabled={templateId === NONE || isCreating}
+              onClick={() => void handleCreate()}
+            >
+              <Plus className="w-3.5 h-3.5" />
+              {t("settings:projectStates.add")}
+            </Button>
+          </div>
+          {canManageTemplates && (
+            <div>
+              <Button
+                variant="link"
+                size="sm"
+                className="h-auto px-0 text-xs"
+                render={<Link to={routes.workspaceStates.path} />}
+              >
+                {t("settings:projectStates.manageTemplates")}
+              </Button>
+            </div>
+          )}
         </div>
       )}
 

@@ -46,6 +46,18 @@ const GROUPS: WorkspaceStateTemplate["group"][] = [
   "cancelled",
 ];
 
+const STATE_TEMPLATE_KEY_RE = /^[a-z0-9][a-z0-9_-]*$/u;
+
+export function normalizeStateTemplateKey(raw: string): string {
+  return raw
+    .trim()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, "-")
+    .replace(/^[-_]+|[-_]+$/g, "");
+}
+
 type TemplateDraft = Pick<WorkspaceStateTemplate, "name" | "group">;
 
 const SettingsHistory = lazy(() =>
@@ -112,6 +124,7 @@ export function WorkspaceStateTemplatesPanel({
   const [drafts, setDrafts] = useState<Record<string, TemplateDraft>>({});
   const [hydratedVersion, setHydratedVersion] = useState<string | null>(null);
   const [newKey, setNewKey] = useState("");
+  const [keyTouched, setKeyTouched] = useState(false);
   const [newName, setNewName] = useState("");
   const [newGroup, setNewGroup] =
     useState<WorkspaceStateTemplate["group"]>("backlog");
@@ -121,13 +134,29 @@ export function WorkspaceStateTemplatesPanel({
   const [created, setCreated] = useState(false);
   const [creating, setCreating] = useState(false);
   const [failure, setFailure] = useState<
-    "stale" | "forbidden" | "generic" | null
+    | "stale"
+    | "forbidden"
+    | "invalidKey"
+    | "keyTaken"
+    | "lastEnabled"
+    | "generic"
+    | null
   >(null);
   const [impact, setImpact] = useState<{
     items: WorkspaceSettingsError["affectedItems"];
     hasHidden: boolean;
   } | null>(null);
 
+  useEffect(() => {
+    if (!workspaceId) return;
+    setNewKey("");
+    setKeyTouched(false);
+    setNewName("");
+    setNewGroup("backlog");
+    setCreated(false);
+    setFailure(null);
+    setImpact(null);
+  }, [workspaceId]);
   useEffect(() => {
     const value = templatesQuery.data;
     if (!value || `${workspaceId}:${value.version}` === hydratedVersion) return;
@@ -158,32 +187,52 @@ export function WorkspaceStateTemplatesPanel({
     queryClient.invalidateQueries({
       queryKey: ["workspace-capabilities", workspaceId],
     });
-  const handleError = (error: unknown) => {
-    setFailure(
-      error instanceof WorkspaceSettingsError && error.status === 409
-        ? "stale"
-        : error instanceof WorkspaceSettingsError && error.status === 403
-          ? "forbidden"
-          : "generic",
-    );
-    if (error instanceof WorkspaceSettingsError && error.status === 403) {
-      void refreshCapabilities();
-    }
+  const handleError = (
+    error: unknown,
+    source: "create" | "save" | "toggle" = "create",
+  ) => {
     if (
       error instanceof WorkspaceSettingsError &&
       error.status === 409 &&
       error.code === "state_in_use"
     ) {
+      setFailure(null);
       setImpact({
         items: error.affectedItems,
         hasHidden: error.hasHiddenAffectedItems,
       });
       void templatesQuery.refetch();
+      return;
+    }
+    if (error instanceof WorkspaceSettingsError && error.status === 409) {
+      const code = error.code ?? error.message;
+      setFailure(
+        code === "state_template_key_taken"
+          ? "keyTaken"
+          : code === "workspace_requires_enabled_state"
+            ? "lastEnabled"
+            : "stale",
+      );
+      if (
+        code !== "state_template_key_taken" &&
+        code !== "workspace_requires_enabled_state"
+      ) {
+        void templatesQuery.refetch();
+      }
     } else if (
       error instanceof WorkspaceSettingsError &&
-      error.status === 409
+      error.status === 403
     ) {
-      void templatesQuery.refetch();
+      setFailure("forbidden");
+      void refreshCapabilities();
+    } else if (
+      error instanceof WorkspaceSettingsError &&
+      error.status === 400 &&
+      source === "create"
+    ) {
+      setFailure("invalidKey");
+    } else {
+      setFailure("generic");
     }
   };
   const replaceData = async (
@@ -211,8 +260,13 @@ export function WorkspaceStateTemplatesPanel({
   const saveTemplate = async (item: WorkspaceStateTemplate) => {
     const current = templatesQuery.data;
     const draft = drafts[item.id];
-    if (!current || !draft || !canEdit || savingId) return;
-    const changed = draft.name !== item.name || draft.group !== item.group;
+    if (!current || !draft || !canEdit || savingId || creating) return;
+    const trimmedName = draft.name.trim();
+    if (trimmedName.length === 0 || trimmedName.length > 200) {
+      setFailure("generic");
+      return;
+    }
+    const changed = trimmedName !== item.name || draft.group !== item.group;
     if (!changed) return;
     setSavingId(item.id);
     setSavingTemplate(true);
@@ -224,7 +278,7 @@ export function WorkspaceStateTemplatesPanel({
         id: item.id,
         body: {
           expectedVersion: current.version,
-          ...(draft.name !== item.name ? { name: draft.name } : {}),
+          ...(trimmedName !== item.name ? { name: trimmedName } : {}),
           ...(draft.group !== item.group ? { group: draft.group } : {}),
         },
       });
@@ -232,7 +286,7 @@ export function WorkspaceStateTemplatesPanel({
       if (refreshed.data) await replaceData(refreshed.data);
       setSavedId(item.id);
     } catch (error) {
-      handleError(error);
+      handleError(error, "save");
     } finally {
       setSavingId(null);
       setSavingTemplate(false);
@@ -240,7 +294,7 @@ export function WorkspaceStateTemplatesPanel({
   };
   const toggleEnabled = async (item: WorkspaceStateTemplate) => {
     const current = templatesQuery.data;
-    if (!current || !canEdit || savingId) return;
+    if (!current || !canEdit || savingId || creating) return;
     setSavingId(item.id);
     setFailure(null);
     setImpact(null);
@@ -253,14 +307,30 @@ export function WorkspaceStateTemplatesPanel({
       const refreshed = await templatesQuery.refetch();
       if (refreshed.data) await replaceData(refreshed.data);
     } catch (error) {
-      handleError(error);
+      handleError(error, "toggle");
     } finally {
       setSavingId(null);
     }
   };
   const createTemplate = async () => {
     const current = templatesQuery.data;
-    if (!current || !canEdit || creating) return;
+    if (!current || !canEdit || creating || savingId) return;
+    const normalizedKey = normalizeStateTemplateKey(newKey);
+    const trimmedName = newName.trim();
+    if (
+      normalizedKey.length > 80 ||
+      !STATE_TEMPLATE_KEY_RE.test(normalizedKey)
+    ) {
+      setCreated(false);
+      setFailure("invalidKey");
+      return;
+    }
+    if (trimmedName.length === 0 || trimmedName.length > 200) {
+      setCreated(false);
+      setFailure("generic");
+      return;
+    }
+    setNewKey(normalizedKey);
     setCreating(true);
     setCreated(false);
     setFailure(null);
@@ -269,19 +339,20 @@ export function WorkspaceStateTemplatesPanel({
         workspaceId,
         body: {
           expectedVersion: current.version,
-          key: newKey.trim(),
-          name: newName.trim(),
+          key: normalizedKey,
+          name: trimmedName,
           group: newGroup,
         },
       });
       const refreshed = await templatesQuery.refetch();
       if (refreshed.data) await replaceData(refreshed.data);
       setNewKey("");
+      setKeyTouched(false);
       setNewName("");
       setNewGroup("backlog");
       setCreated(true);
     } catch (error) {
-      handleError(error);
+      handleError(error, "create");
     } finally {
       setCreating(false);
     }
@@ -398,9 +469,14 @@ export function WorkspaceStateTemplatesPanel({
                     {item.key}
                   </p>
                   <Input
-                    aria-label={t("settings:workspaceStateTemplates.name")}
+                    aria-label={`${t("settings:workspaceStateTemplates.name")}: ${item.name}`}
                     value={draft.name}
-                    disabled={!canEdit || !item.enabled || savingId === item.id}
+                    disabled={
+                      !canEdit ||
+                      !item.enabled ||
+                      savingId === item.id ||
+                      creating
+                    }
                     onChange={(event) =>
                       setDrafts((current) => ({
                         ...current,
@@ -417,7 +493,12 @@ export function WorkspaceStateTemplatesPanel({
                     ),
                   }))}
                   value={draft.group}
-                  disabled={!canEdit || !item.enabled || savingId === item.id}
+                  disabled={
+                    !canEdit ||
+                    !item.enabled ||
+                    savingId === item.id ||
+                    creating
+                  }
                   onValueChange={(value) => {
                     if (
                       GROUPS.includes(value as WorkspaceStateTemplate["group"])
@@ -432,7 +513,7 @@ export function WorkspaceStateTemplatesPanel({
                   }}
                 >
                   <SelectTrigger
-                    aria-label={t("settings:workspaceStateTemplates.group")}
+                    aria-label={`${t("settings:workspaceStateTemplates.group")}: ${item.name}`}
                   >
                     <SelectValue />
                   </SelectTrigger>
@@ -452,6 +533,7 @@ export function WorkspaceStateTemplatesPanel({
                     disabled={
                       (!dirty && !(savingTemplate && savingId === item.id)) ||
                       isCheckingPermissions ||
+                      creating ||
                       (savingId !== null &&
                         !(savingTemplate && savingId === item.id))
                     }
@@ -475,7 +557,10 @@ export function WorkspaceStateTemplatesPanel({
                     size="sm"
                     variant="ghost"
                     disabled={
-                      dirty || savingId === item.id || isCheckingPermissions
+                      dirty ||
+                      savingId !== null ||
+                      creating ||
+                      isCheckingPermissions
                     }
                     onClick={() => void toggleEnabled(item)}
                   >
@@ -500,76 +585,107 @@ export function WorkspaceStateTemplatesPanel({
         })}
       </div>
       {canEdit && (
-        <div className="grid gap-3 rounded-md border border-border bg-sidebar p-3 sm:grid-cols-[minmax(8rem,1fr)_minmax(8rem,1fr)_minmax(8rem,1fr)_auto] sm:items-end">
-          <div className="space-y-1">
-            <label
-              className="text-xs font-medium"
-              htmlFor="new-state-template-key"
+        <div className="space-y-2 rounded-md border border-border bg-sidebar p-3">
+          <div className="grid gap-3 sm:grid-cols-[minmax(8rem,1fr)_minmax(8rem,1fr)_minmax(8rem,1fr)_auto] sm:items-end">
+            <div className="space-y-1">
+              <label
+                className="text-xs font-medium"
+                htmlFor="new-state-template-key"
+              >
+                {t("settings:workspaceStateTemplates.key")}
+              </label>
+              <Input
+                id="new-state-template-key"
+                placeholder="qa-review"
+                aria-invalid={
+                  failure === "invalidKey" || failure === "keyTaken"
+                }
+                aria-describedby="new-state-template-key-hint"
+                value={newKey}
+                disabled={creating}
+                onChange={(event) => {
+                  setKeyTouched(true);
+                  if (failure === "invalidKey" || failure === "keyTaken") {
+                    setFailure(null);
+                  }
+                  setNewKey(event.target.value);
+                }}
+              />
+            </div>
+            <div className="space-y-1">
+              <label
+                className="text-xs font-medium"
+                htmlFor="new-state-template-name"
+              >
+                {t("settings:workspaceStateTemplates.name")}
+              </label>
+              <Input
+                id="new-state-template-name"
+                value={newName}
+                disabled={creating}
+                onChange={(event) => {
+                  const nextName = event.target.value;
+                  setNewName(nextName);
+                  if (!keyTouched) {
+                    setNewKey(normalizeStateTemplateKey(nextName));
+                  }
+                }}
+              />
+            </div>
+            <div className="space-y-1">
+              <label
+                className="text-xs font-medium"
+                htmlFor="new-state-template-group"
+              >
+                {t("settings:workspaceStateTemplates.group")}
+              </label>
+              <Select
+                items={GROUPS.map((group) => ({
+                  value: group,
+                  label: t(`settings:workspaceStateTemplates.groups.${group}`),
+                }))}
+                value={newGroup}
+                disabled={creating}
+                onValueChange={(value) => {
+                  if (GROUPS.includes(value as WorkspaceStateTemplate["group"]))
+                    setNewGroup(value as WorkspaceStateTemplate["group"]);
+                }}
+              >
+                <SelectTrigger id="new-state-template-group">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {GROUPS.map((group) => (
+                    <SelectItem key={group} value={group}>
+                      {t(`settings:workspaceStateTemplates.groups.${group}`)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <SaveButton
+              type="button"
+              size="sm"
+              disabled={
+                (!newKey.trim() && !creating) ||
+                (!newName.trim() && !creating) ||
+                isCheckingPermissions
+              }
+              pending={creating}
+              success={created}
+              savedLabel={t("common:actions.saved")}
+              workingLabel={t("common:actions.saving")}
+              onClick={() => void createTemplate()}
             >
-              {t("settings:workspaceStateTemplates.key")}
-            </label>
-            <Input
-              id="new-state-template-key"
-              value={newKey}
-              disabled={creating}
-              onChange={(event) => setNewKey(event.target.value)}
-            />
+              {t("settings:workspaceStateTemplates.create")}
+            </SaveButton>
           </div>
-          <div className="space-y-1">
-            <label
-              className="text-xs font-medium"
-              htmlFor="new-state-template-name"
-            >
-              {t("settings:workspaceStateTemplates.name")}
-            </label>
-            <Input
-              id="new-state-template-name"
-              value={newName}
-              disabled={creating}
-              onChange={(event) => setNewName(event.target.value)}
-            />
-          </div>
-          <Select
-            items={GROUPS.map((group) => ({
-              value: group,
-              label: t(`settings:workspaceStateTemplates.groups.${group}`),
-            }))}
-            value={newGroup}
-            disabled={creating}
-            onValueChange={(value) => {
-              if (GROUPS.includes(value as WorkspaceStateTemplate["group"]))
-                setNewGroup(value as WorkspaceStateTemplate["group"]);
-            }}
+          <p
+            id="new-state-template-key-hint"
+            className="text-xs text-muted-foreground"
           >
-            <SelectTrigger
-              aria-label={t("settings:workspaceStateTemplates.group")}
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {GROUPS.map((group) => (
-                <SelectItem key={group} value={group}>
-                  {t(`settings:workspaceStateTemplates.groups.${group}`)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <SaveButton
-            type="button"
-            size="sm"
-            disabled={
-              (!newKey.trim() && !creating) ||
-              (!newName.trim() && !creating) ||
-              isCheckingPermissions
-            }
-            pending={creating}
-            success={created}
-            savedLabel={t("common:actions.saved")}
-            workingLabel={t("common:actions.saving")}
-            onClick={() => void createTemplate()}
-          >
-            {t("settings:workspaceStateTemplates.create")}
-          </SaveButton>
+            {t("settings:workspaceStateTemplates.keyHint")}
+          </p>
         </div>
       )}
       {failure && (
