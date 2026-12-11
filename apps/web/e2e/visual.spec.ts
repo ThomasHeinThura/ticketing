@@ -8317,7 +8317,11 @@ test("project settings states screen @visual", async ({ page }) => {
   await page.goto("/agent/projects/help/settings/states");
   // This URL opens kaneo's real page; assert that page's own content.
   await expect(
-    page.getByRole("heading", { level: 1, name: "Workflow", exact: true }),
+    page.getByRole("heading", {
+      level: 1,
+      name: "Workflow states",
+      exact: true,
+    }),
   ).toBeVisible();
   await expect(
     page.getByRole("heading", { level: 2, name: "States", exact: true }),

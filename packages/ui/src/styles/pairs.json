@@ -999,18 +999,33 @@
 		"occurrenceIds": [
 			"packages/ui/src/components/autocomplete.tsx::AutocompleteItem::AutocompletePrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
 			"packages/ui/src/components/combobox.tsx::ComboboxItem::ComboboxPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-			"packages/ui/src/components/context-menu.tsx::ContextMenuCheckboxItem::ContextMenuPrimitive.CheckboxItem[0]::data-highlighted:text-accent-foreground#0",
-			"packages/ui/src/components/context-menu.tsx::ContextMenuItem::ContextMenuPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
 			"packages/ui/src/components/context-menu.tsx::ContextMenuSubTrigger::ContextMenuPrimitive.SubmenuTrigger[0]::data-highlighted:text-accent-foreground#0",
 			"packages/ui/src/components/context-menu.tsx::ContextMenuSubTrigger::ContextMenuPrimitive.SubmenuTrigger[0]::data-popup-open:text-accent-foreground#0",
-			"packages/ui/src/components/menu-content.tsx::MenuCheckboxItem::MenuPrimitive.CheckboxItem[0]::data-highlighted:text-accent-foreground#0",
+			"packages/ui/src/components/context-menu.tsx::ContextMenuItem::ContextMenuPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
+			"packages/ui/src/components/context-menu.tsx::ContextMenuCheckboxItem::ContextMenuPrimitive.CheckboxItem[0]::data-highlighted:text-accent-foreground#0",
 			"packages/ui/src/components/menu-content.tsx::MenuItem::MenuPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
+			"packages/ui/src/components/menu-content.tsx::MenuCheckboxItem::MenuPrimitive.CheckboxItem[0]::data-highlighted:text-accent-foreground#0",
 			"packages/ui/src/components/menu-content.tsx::MenuRadioItem::MenuPrimitive.RadioItem[0]::data-highlighted:text-accent-foreground#0",
 			"packages/ui/src/components/menu-content.tsx::MenuSubTrigger::MenuPrimitive.SubmenuTrigger[0]::data-highlighted:text-accent-foreground#0",
 			"packages/ui/src/components/menu-content.tsx::MenuSubTrigger::MenuPrimitive.SubmenuTrigger[0]::data-popup-open:text-accent-foreground#0",
 			"packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0"
 		],
 		"occurrences": [
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"packages/ui/src/components/autocomplete.tsx:AutocompleteItem",
+					"jsx:AutocompletePrimitive.Item[0]>data-highlighted:bg-accent",
+					"apps/web/src/components/service-calendar/calendar-details-card.tsx:CalendarDetailsCard",
+					"jsx:Card[0]/CardContent[0]/div[2]/Autocomplete[0]/AutocompletePopup[0]/AutocompleteList[0]/AutocompleteItem[0]",
+					"component-slot:packages/ui/src/components/autocomplete.tsx:AutocompletePopup.children",
+					"opaque-backdrop:bg-popover"
+				],
+				"id": "packages/ui/src/components/autocomplete.tsx::AutocompleteItem::AutocompletePrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/autocomplete.tsx"
+			},
 			{
 				"backdropLayers": ["bg-popover"],
 				"category": "body",
@@ -1048,21 +1063,6 @@
 					"apps/web/src/components/custom-field/custom-field-value-input.tsx:MultiChoice",
 					"jsx:Popover[0]/PopoverContent[0]/PickerSearchList[0]",
 					"component-slot:packages/ui/src/components/popover.tsx:PopoverPopup.children",
-					"opaque-backdrop:bg-popover"
-				],
-				"id": "packages/ui/src/components/autocomplete.tsx::AutocompleteItem::AutocompletePrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/autocomplete.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
-					"packages/ui/src/components/autocomplete.tsx:AutocompleteItem",
-					"jsx:AutocompletePrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/components/service-calendar/calendar-details-card.tsx:CalendarDetailsCard",
-					"jsx:Card[0]/CardContent[0]/div[2]/Autocomplete[0]/AutocompletePopup[0]/AutocompleteList[0]/AutocompleteItem[0]",
-					"component-slot:packages/ui/src/components/autocomplete.tsx:AutocompletePopup.children",
 					"opaque-backdrop:bg-popover"
 				],
 				"id": "packages/ui/src/components/autocomplete.tsx::AutocompleteItem::AutocompletePrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
@@ -1114,126 +1114,6 @@
 				"backdropLayers": ["bg-popover"],
 				"category": "body",
 				"chain": [
-					"packages/ui/src/components/context-menu.tsx:ContextMenuCheckboxItem",
-					"jsx:ContextMenuPrimitive.CheckboxItem[0]>data-highlighted:bg-accent",
-					"apps/web/src/components/kanban-board/task-card-context-menu/task-context-menu-presentation.tsx:TaskContextMenuPresentation",
-					"ContextMenuSubContent->packages/ui/src/components/context-menu.tsx:ContextMenuSubContent"
-				],
-				"id": "packages/ui/src/components/context-menu.tsx::ContextMenuCheckboxItem::ContextMenuPrimitive.CheckboxItem[0]::data-highlighted:text-accent-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/context-menu.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
-					"packages/ui/src/components/context-menu.tsx:ContextMenuItem",
-					"jsx:ContextMenuPrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/components/kanban-board/task-card-context-menu/task-context-menu-presentation.tsx:TaskContextMenuPresentation",
-					"ContextMenuSubContent->packages/ui/src/components/context-menu.tsx:ContextMenuSubContent"
-				],
-				"id": "packages/ui/src/components/context-menu.tsx::ContextMenuItem::ContextMenuPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/context-menu.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
-					"packages/ui/src/components/context-menu.tsx:ContextMenuItem",
-					"jsx:ContextMenuPrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/components/kanban-board/task-card-context-menu/task-context-menu-presentation.tsx:TaskContextMenuPresentation",
-					"jsx:ContextMenuContent[0]/ContextMenuItem[0]",
-					"component-slot:packages/ui/src/components/context-menu.tsx:ContextMenuContent.children",
-					"opaque-backdrop:bg-popover"
-				],
-				"id": "packages/ui/src/components/context-menu.tsx::ContextMenuItem::ContextMenuPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/context-menu.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
-					"packages/ui/src/components/context-menu.tsx:ContextMenuItem",
-					"jsx:ContextMenuPrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/components/work-item/work-item-context-menu-content.tsx:CanonicalMenuActions",
-					"jsx:TaskContextMenuPresentation[0]/ContextMenuItem[0]",
-					"component-slot:apps/web/src/components/kanban-board/task-card-context-menu/task-context-menu-presentation.tsx:default.extraArchiveAction",
-					"component-slot:packages/ui/src/components/context-menu.tsx:ContextMenuContent.children",
-					"opaque-backdrop:bg-popover"
-				],
-				"id": "packages/ui/src/components/context-menu.tsx::ContextMenuItem::ContextMenuPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/context-menu.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
-					"packages/ui/src/components/context-menu.tsx:ContextMenuItem",
-					"jsx:ContextMenuPrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/components/work-item/work-item-context-menu-content.tsx:CanonicalMenuActions",
-					"jsx:TaskContextMenuPresentation[0]/ContextMenuItem[0]",
-					"component-slot:apps/web/src/components/kanban-board/task-card-context-menu/task-context-menu-presentation.tsx:default.status",
-					"component-slot:packages/ui/src/components/context-menu.tsx:ContextMenuContent.children",
-					"opaque-backdrop:bg-popover"
-				],
-				"id": "packages/ui/src/components/context-menu.tsx::ContextMenuItem::ContextMenuPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/context-menu.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
-					"packages/ui/src/components/context-menu.tsx:ContextMenuItem",
-					"jsx:ContextMenuPrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/components/work-item/work-item-context-menu-content.tsx:CanonicalMenuActions",
-					"jsx:TaskContextMenuPresentation[0]/RemoveFromScopeItem[0]",
-					"component-slot:apps/web/src/components/kanban-board/task-card-context-menu/task-context-menu-presentation.tsx:default.extraArchiveAction",
-					"component-slot:packages/ui/src/components/context-menu.tsx:ContextMenuContent.children",
-					"opaque-backdrop:bg-popover"
-				],
-				"id": "packages/ui/src/components/context-menu.tsx::ContextMenuItem::ContextMenuPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/context-menu.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
-					"packages/ui/src/components/context-menu.tsx:ContextMenuItem",
-					"jsx:ContextMenuPrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/components/work-item/work-item-context-menu-content.tsx:WorkItemContextMenuContent",
-					"jsx:TaskContextMenuPresentation[0]/ContextMenuItem[0]",
-					"component-slot:apps/web/src/components/kanban-board/task-card-context-menu/task-context-menu-presentation.tsx:default.status",
-					"component-slot:packages/ui/src/components/context-menu.tsx:ContextMenuContent.children",
-					"opaque-backdrop:bg-popover"
-				],
-				"id": "packages/ui/src/components/context-menu.tsx::ContextMenuItem::ContextMenuPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/context-menu.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
-					"packages/ui/src/components/context-menu.tsx:ContextMenuItem",
-					"jsx:ContextMenuPrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/components/work-item/work-item-relations.tsx:WorkItemRelations",
-					"jsx:RelationsSection[0]/div[0]/div[0]/ContextMenu[0]/ContextMenuContent[0]/ContextMenuItem[0]",
-					"component-slot:packages/ui/src/components/context-menu.tsx:ContextMenuContent.children",
-					"opaque-backdrop:bg-popover"
-				],
-				"id": "packages/ui/src/components/context-menu.tsx::ContextMenuItem::ContextMenuPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/context-menu.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
 					"packages/ui/src/components/context-menu.tsx:ContextMenuSubTrigger",
 					"jsx:ContextMenuPrimitive.SubmenuTrigger[0]>data-highlighted:bg-accent",
 					"apps/web/src/components/kanban-board/task-card-context-menu/task-context-menu-presentation.tsx:TaskContextMenuPresentation",
@@ -1264,44 +1144,121 @@
 				"backdropLayers": ["bg-popover"],
 				"category": "body",
 				"chain": [
-					"packages/ui/src/components/menu-content.tsx:MenuCheckboxItem",
-					"jsx:MenuPrimitive.CheckboxItem[0]>data-highlighted:bg-accent",
-					"apps/web/src/components/intake/triage-filter-menu.tsx:TriageFilterMenu",
-					"DropdownMenuSubContent->packages/ui/src/components/menu-content.tsx:MenuSubPopup"
+					"packages/ui/src/components/context-menu.tsx:ContextMenuItem",
+					"jsx:ContextMenuPrimitive.Item[0]>data-highlighted:bg-accent",
+					"apps/web/src/components/work-item/work-item-context-menu-content.tsx:CanonicalMenuActions",
+					"jsx:TaskContextMenuPresentation[0]/RemoveFromScopeItem[0]",
+					"component-slot:apps/web/src/components/kanban-board/task-card-context-menu/task-context-menu-presentation.tsx:default.extraArchiveAction",
+					"component-slot:packages/ui/src/components/context-menu.tsx:ContextMenuContent.children",
+					"opaque-backdrop:bg-popover"
 				],
-				"id": "packages/ui/src/components/menu-content.tsx::MenuCheckboxItem::MenuPrimitive.CheckboxItem[0]::data-highlighted:text-accent-foreground#0",
+				"id": "packages/ui/src/components/context-menu.tsx::ContextMenuItem::ContextMenuPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
 				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/menu-content.tsx"
+				"usage": "packages/ui/src/components/context-menu.tsx"
 			},
 			{
 				"backdropLayers": ["bg-popover"],
 				"category": "body",
 				"chain": [
-					"packages/ui/src/components/menu-content.tsx:MenuCheckboxItem",
-					"jsx:MenuPrimitive.CheckboxItem[0]>data-highlighted:bg-accent",
-					"apps/web/src/components/portal/cases/portal-case-filters.tsx:FilterMenu",
-					"jsx:DropdownMenu[0]/DropdownMenuContent[0]/DropdownMenuCheckboxItem[0]",
-					"component-slot:packages/ui/src/components/menu-content.tsx:MenuPopup.children",
+					"packages/ui/src/components/context-menu.tsx:ContextMenuItem",
+					"jsx:ContextMenuPrimitive.Item[0]>data-highlighted:bg-accent",
+					"apps/web/src/components/kanban-board/task-card-context-menu/task-context-menu-presentation.tsx:TaskContextMenuPresentation",
+					"jsx:ContextMenuContent[0]/ContextMenuItem[0]",
+					"component-slot:packages/ui/src/components/context-menu.tsx:ContextMenuContent.children",
 					"opaque-backdrop:bg-popover"
 				],
-				"id": "packages/ui/src/components/menu-content.tsx::MenuCheckboxItem::MenuPrimitive.CheckboxItem[0]::data-highlighted:text-accent-foreground#0",
+				"id": "packages/ui/src/components/context-menu.tsx::ContextMenuItem::ContextMenuPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
 				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/menu-content.tsx"
+				"usage": "packages/ui/src/components/context-menu.tsx"
 			},
 			{
 				"backdropLayers": ["bg-popover"],
 				"category": "body",
 				"chain": [
-					"packages/ui/src/components/menu-content.tsx:MenuCheckboxItem",
-					"jsx:MenuPrimitive.CheckboxItem[0]>data-highlighted:bg-accent",
-					"apps/web/src/routes/agent/_layout/_authenticated/agent/triage.tsx:IntakeRoute",
-					"jsx:div[0]/Layout.Header[0]/div[0]/DropdownMenu[0]/DropdownMenuContent[0]/DropdownMenuCheckboxItem[0]",
-					"component-slot:packages/ui/src/components/menu-content.tsx:MenuPopup.children",
+					"packages/ui/src/components/context-menu.tsx:ContextMenuItem",
+					"jsx:ContextMenuPrimitive.Item[0]>data-highlighted:bg-accent",
+					"apps/web/src/components/kanban-board/task-card-context-menu/task-context-menu-presentation.tsx:TaskContextMenuPresentation",
+					"ContextMenuSubContent->packages/ui/src/components/context-menu.tsx:ContextMenuSubContent"
+				],
+				"id": "packages/ui/src/components/context-menu.tsx::ContextMenuItem::ContextMenuPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/context-menu.tsx"
+			},
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"packages/ui/src/components/context-menu.tsx:ContextMenuItem",
+					"jsx:ContextMenuPrimitive.Item[0]>data-highlighted:bg-accent",
+					"apps/web/src/components/work-item/work-item-context-menu-content.tsx:WorkItemContextMenuContent",
+					"jsx:TaskContextMenuPresentation[0]/ContextMenuItem[0]",
+					"component-slot:apps/web/src/components/kanban-board/task-card-context-menu/task-context-menu-presentation.tsx:default.status",
+					"component-slot:packages/ui/src/components/context-menu.tsx:ContextMenuContent.children",
 					"opaque-backdrop:bg-popover"
 				],
-				"id": "packages/ui/src/components/menu-content.tsx::MenuCheckboxItem::MenuPrimitive.CheckboxItem[0]::data-highlighted:text-accent-foreground#0",
+				"id": "packages/ui/src/components/context-menu.tsx::ContextMenuItem::ContextMenuPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
 				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/menu-content.tsx"
+				"usage": "packages/ui/src/components/context-menu.tsx"
+			},
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"packages/ui/src/components/context-menu.tsx:ContextMenuItem",
+					"jsx:ContextMenuPrimitive.Item[0]>data-highlighted:bg-accent",
+					"apps/web/src/components/work-item/work-item-context-menu-content.tsx:CanonicalMenuActions",
+					"jsx:TaskContextMenuPresentation[0]/ContextMenuItem[0]",
+					"component-slot:apps/web/src/components/kanban-board/task-card-context-menu/task-context-menu-presentation.tsx:default.extraArchiveAction",
+					"component-slot:packages/ui/src/components/context-menu.tsx:ContextMenuContent.children",
+					"opaque-backdrop:bg-popover"
+				],
+				"id": "packages/ui/src/components/context-menu.tsx::ContextMenuItem::ContextMenuPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/context-menu.tsx"
+			},
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"packages/ui/src/components/context-menu.tsx:ContextMenuItem",
+					"jsx:ContextMenuPrimitive.Item[0]>data-highlighted:bg-accent",
+					"apps/web/src/components/work-item/work-item-context-menu-content.tsx:CanonicalMenuActions",
+					"jsx:TaskContextMenuPresentation[0]/ContextMenuItem[0]",
+					"component-slot:apps/web/src/components/kanban-board/task-card-context-menu/task-context-menu-presentation.tsx:default.status",
+					"component-slot:packages/ui/src/components/context-menu.tsx:ContextMenuContent.children",
+					"opaque-backdrop:bg-popover"
+				],
+				"id": "packages/ui/src/components/context-menu.tsx::ContextMenuItem::ContextMenuPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/context-menu.tsx"
+			},
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"packages/ui/src/components/context-menu.tsx:ContextMenuItem",
+					"jsx:ContextMenuPrimitive.Item[0]>data-highlighted:bg-accent",
+					"apps/web/src/components/work-item/work-item-relations.tsx:WorkItemRelations",
+					"jsx:RelationsSection[0]/div[0]/div[0]/ContextMenu[0]/ContextMenuContent[0]/ContextMenuItem[0]",
+					"component-slot:packages/ui/src/components/context-menu.tsx:ContextMenuContent.children",
+					"opaque-backdrop:bg-popover"
+				],
+				"id": "packages/ui/src/components/context-menu.tsx::ContextMenuItem::ContextMenuPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/context-menu.tsx"
+			},
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"packages/ui/src/components/context-menu.tsx:ContextMenuCheckboxItem",
+					"jsx:ContextMenuPrimitive.CheckboxItem[0]>data-highlighted:bg-accent",
+					"apps/web/src/components/kanban-board/task-card-context-menu/task-context-menu-presentation.tsx:TaskContextMenuPresentation",
+					"ContextMenuSubContent->packages/ui/src/components/context-menu.tsx:ContextMenuSubContent"
+				],
+				"id": "packages/ui/src/components/context-menu.tsx::ContextMenuCheckboxItem::ContextMenuPrimitive.CheckboxItem[0]::data-highlighted:text-accent-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/context-menu.tsx"
 			},
 			{
 				"backdropLayers": ["bg-popover"],
@@ -1601,6 +1558,49 @@
 					"opaque-backdrop:bg-popover"
 				],
 				"id": "packages/ui/src/components/menu-content.tsx::MenuItem::MenuPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/menu-content.tsx"
+			},
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"packages/ui/src/components/menu-content.tsx:MenuCheckboxItem",
+					"jsx:MenuPrimitive.CheckboxItem[0]>data-highlighted:bg-accent",
+					"apps/web/src/components/intake/triage-filter-menu.tsx:TriageFilterMenu",
+					"DropdownMenuSubContent->packages/ui/src/components/menu-content.tsx:MenuSubPopup"
+				],
+				"id": "packages/ui/src/components/menu-content.tsx::MenuCheckboxItem::MenuPrimitive.CheckboxItem[0]::data-highlighted:text-accent-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/menu-content.tsx"
+			},
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"packages/ui/src/components/menu-content.tsx:MenuCheckboxItem",
+					"jsx:MenuPrimitive.CheckboxItem[0]>data-highlighted:bg-accent",
+					"apps/web/src/components/portal/cases/portal-case-filters.tsx:FilterMenu",
+					"jsx:DropdownMenu[0]/DropdownMenuContent[0]/DropdownMenuCheckboxItem[0]",
+					"component-slot:packages/ui/src/components/menu-content.tsx:MenuPopup.children",
+					"opaque-backdrop:bg-popover"
+				],
+				"id": "packages/ui/src/components/menu-content.tsx::MenuCheckboxItem::MenuPrimitive.CheckboxItem[0]::data-highlighted:text-accent-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/menu-content.tsx"
+			},
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"packages/ui/src/components/menu-content.tsx:MenuCheckboxItem",
+					"jsx:MenuPrimitive.CheckboxItem[0]>data-highlighted:bg-accent",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/triage.tsx:IntakeRoute",
+					"jsx:div[0]/Layout.Header[0]/div[0]/DropdownMenu[0]/DropdownMenuContent[0]/DropdownMenuCheckboxItem[0]",
+					"component-slot:packages/ui/src/components/menu-content.tsx:MenuPopup.children",
+					"opaque-backdrop:bg-popover"
+				],
+				"id": "packages/ui/src/components/menu-content.tsx::MenuCheckboxItem::MenuPrimitive.CheckboxItem[0]::data-highlighted:text-accent-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "packages/ui/src/components/menu-content.tsx"
 			},
@@ -2000,6 +2000,36 @@
 				"chain": [
 					"packages/ui/src/components/select.tsx:SelectItem",
 					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
+					"apps/web/src/components/god-mode/legal-holds-panel.tsx:PlaceLegalHoldDialog",
+					"jsx:Dialog[0]/DialogContent[0]/div[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[0]",
+					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
+					"opaque-backdrop:bg-popover"
+				],
+				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/select.tsx"
+			},
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"packages/ui/src/components/select.tsx:SelectItem",
+					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
+					"apps/web/src/components/god-mode/legal-holds-panel.tsx:PlaceLegalHoldDialog",
+					"jsx:Dialog[0]/DialogContent[0]/div[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[1]",
+					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
+					"opaque-backdrop:bg-popover"
+				],
+				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/select.tsx"
+			},
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"packages/ui/src/components/select.tsx:SelectItem",
+					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
 					"apps/web/src/components/god-mode/legal-holds-panel.tsx:LegalHoldsPanel",
 					"jsx:Card[0]/CardHeader[0]/div[1]/Select[0]/SelectContent[0]/SelectItem[0]",
 					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
@@ -2032,36 +2062,6 @@
 					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
 					"apps/web/src/components/god-mode/legal-holds-panel.tsx:LegalHoldsPanel",
 					"jsx:Card[0]/CardHeader[0]/div[1]/Select[0]/SelectContent[0]/SelectItem[2]",
-					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
-					"opaque-backdrop:bg-popover"
-				],
-				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/select.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
-					"packages/ui/src/components/select.tsx:SelectItem",
-					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/components/god-mode/legal-holds-panel.tsx:PlaceLegalHoldDialog",
-					"jsx:Dialog[0]/DialogContent[0]/div[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[0]",
-					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
-					"opaque-backdrop:bg-popover"
-				],
-				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/select.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
-					"packages/ui/src/components/select.tsx:SelectItem",
-					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/components/god-mode/legal-holds-panel.tsx:PlaceLegalHoldDialog",
-					"jsx:Dialog[0]/DialogContent[0]/div[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[1]",
 					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
 					"opaque-backdrop:bg-popover"
 				],
@@ -2300,21 +2300,6 @@
 				"chain": [
 					"packages/ui/src/components/select.tsx:SelectItem",
 					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/components/god-mode/scim-settings-sections.tsx:ScimProfileMappingSection",
-					"jsx:section[0]/div[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[0]",
-					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
-					"opaque-backdrop:bg-popover"
-				],
-				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/select.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
-					"packages/ui/src/components/select.tsx:SelectItem",
-					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
 					"apps/web/src/components/god-mode/scim-settings-sections.tsx:ScimSettingsSection",
 					"jsx:section[0]/div[1]/Select[0]/SelectContent[0]/SelectItem[0]",
 					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
@@ -2345,6 +2330,21 @@
 				"chain": [
 					"packages/ui/src/components/select.tsx:SelectItem",
 					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
+					"apps/web/src/components/god-mode/scim-settings-sections.tsx:ScimProfileMappingSection",
+					"jsx:section[0]/div[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[0]",
+					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
+					"opaque-backdrop:bg-popover"
+				],
+				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/select.tsx"
+			},
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"packages/ui/src/components/select.tsx:SelectItem",
+					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
 					"apps/web/src/components/god-mode/step-up-fields.tsx:StepUpFields",
 					"jsx:fieldset[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[0]",
 					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
@@ -2361,7 +2361,7 @@
 					"packages/ui/src/components/select.tsx:SelectItem",
 					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
 					"apps/web/src/components/intake/queue-picker.tsx:IntakeQueuePicker",
-					"jsx:div[0]/Dialog[0]/DialogContent[0]/div[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[0]",
+					"jsx:div[0]/Dialog[0]/DialogContent[0]/div[0]/div[1]/Select[0]/SelectContent[0]/SelectItem[0]",
 					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
 					"opaque-backdrop:bg-popover"
 				],
@@ -2376,7 +2376,7 @@
 					"packages/ui/src/components/select.tsx:SelectItem",
 					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
 					"apps/web/src/components/intake/queue-picker.tsx:IntakeQueuePicker",
-					"jsx:div[0]/Dialog[0]/DialogContent[0]/div[0]/div[1]/Select[0]/SelectContent[0]/SelectItem[0]",
+					"jsx:div[0]/Dialog[0]/DialogContent[0]/div[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[0]",
 					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
 					"opaque-backdrop:bg-popover"
 				],
@@ -2510,8 +2510,8 @@
 				"chain": [
 					"packages/ui/src/components/select.tsx:SelectItem",
 					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/components/project/members/project-members-settings.tsx:AddMemberDialog",
-					"jsx:Dialog[0]/DialogPopup[0]/DialogPanel[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[0]",
+					"apps/web/src/components/project/members/project-members-settings.tsx:ProjectMembersSettings",
+					"jsx:section[0]/div[1]/Table[0]/TableBody[0]/TableRow[0]/TableCell[1]/Select[0]/SelectContent[0]/RoleSelectOptions[0]",
 					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
 					"opaque-backdrop:bg-popover"
 				],
@@ -2540,8 +2540,8 @@
 				"chain": [
 					"packages/ui/src/components/select.tsx:SelectItem",
 					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/components/project/members/project-members-settings.tsx:ProjectMembersSettings",
-					"jsx:section[0]/div[1]/Table[0]/TableBody[0]/TableRow[0]/TableCell[1]/Select[0]/SelectContent[0]/RoleSelectOptions[0]",
+					"apps/web/src/components/project/members/project-members-settings.tsx:AddMemberDialog",
+					"jsx:Dialog[0]/DialogPopup[0]/DialogPanel[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[0]",
 					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
 					"opaque-backdrop:bg-popover"
 				],
@@ -2676,7 +2676,7 @@
 					"packages/ui/src/components/select.tsx:SelectItem",
 					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
 					"apps/web/src/components/project/project-states-editor.tsx:ProjectStatesEditor",
-					"jsx:div[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[0]",
+					"jsx:div[0]/div[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[0]",
 					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
 					"opaque-backdrop:bg-popover"
 				],
@@ -2855,6 +2855,21 @@
 				"chain": [
 					"packages/ui/src/components/select.tsx:SelectItem",
 					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
+					"apps/web/src/components/service-management/service-detail.tsx:StatusCard",
+					"jsx:Card[0]/CardContent[0]/form[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[0]",
+					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
+					"opaque-backdrop:bg-popover"
+				],
+				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/select.tsx"
+			},
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"packages/ui/src/components/select.tsx:SelectItem",
+					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
 					"apps/web/src/components/service-management/service-detail.tsx:EditServiceDialog",
 					"jsx:Dialog[0]/DialogContent[0]/form[0]/div[0]/div[2]/div[1]/Select[0]/SelectContent[0]/SelectItem[0]",
 					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
@@ -2901,21 +2916,6 @@
 					"packages/ui/src/components/select.tsx:SelectItem",
 					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
 					"apps/web/src/components/service-management/service-detail.tsx:LinksCard",
-					"jsx:Card[0]/CardContent[0]/form[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[0]",
-					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
-					"opaque-backdrop:bg-popover"
-				],
-				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/select.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
-					"packages/ui/src/components/select.tsx:SelectItem",
-					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/components/service-management/service-detail.tsx:StatusCard",
 					"jsx:Card[0]/CardContent[0]/form[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[0]",
 					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
 					"opaque-backdrop:bg-popover"
@@ -3636,7 +3636,7 @@
 					"packages/ui/src/components/select.tsx:SelectItem",
 					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
 					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/request-types.tsx:RequestTypesEditor",
-					"jsx:div[0]/div[0]/section[0]/article[0]/fieldset[0]/label[0]/Select[0]/SelectContent[0]/SelectItem[0]",
+					"jsx:div[0]/div[0]/section[0]/div[0]/label[3]/Select[0]/SelectContent[0]/SelectItem[0]",
 					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
 					"opaque-backdrop:bg-popover"
 				],
@@ -3651,67 +3651,7 @@
 					"packages/ui/src/components/select.tsx:SelectItem",
 					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
 					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/request-types.tsx:RequestTypesEditor",
-					"jsx:div[0]/div[0]/section[0]/article[0]/fieldset[0]/label[0]/Select[0]/SelectContent[0]/SelectItem[1]",
-					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
-					"opaque-backdrop:bg-popover"
-				],
-				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/select.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
-					"packages/ui/src/components/select.tsx:SelectItem",
-					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/request-types.tsx:RequestTypesEditor",
-					"jsx:div[0]/div[0]/section[0]/article[0]/fieldset[0]/label[0]/Select[0]/SelectContent[0]/SelectItem[2]",
-					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
-					"opaque-backdrop:bg-popover"
-				],
-				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/select.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
-					"packages/ui/src/components/select.tsx:SelectItem",
-					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/request-types.tsx:RequestTypesEditor",
-					"jsx:div[0]/div[0]/section[0]/article[0]/fieldset[0]/label[0]/Select[0]/SelectContent[0]/SelectItem[3]",
-					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
-					"opaque-backdrop:bg-popover"
-				],
-				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/select.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
-					"packages/ui/src/components/select.tsx:SelectItem",
-					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/request-types.tsx:RequestTypesEditor",
-					"jsx:div[0]/div[0]/section[0]/article[0]/label[0]/Select[0]/SelectContent[0]/SelectItem[0]",
-					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
-					"opaque-backdrop:bg-popover"
-				],
-				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/select.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
-					"packages/ui/src/components/select.tsx:SelectItem",
-					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/request-types.tsx:RequestTypesEditor",
-					"jsx:div[0]/div[0]/section[0]/article[0]/label[0]/Select[0]/SelectContent[0]/SelectItem[1]",
+					"jsx:div[0]/div[0]/section[0]/div[0]/label[4]/Select[0]/SelectContent[0]/SelectItem[0]",
 					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
 					"opaque-backdrop:bg-popover"
 				],
@@ -3861,6 +3801,66 @@
 					"packages/ui/src/components/select.tsx:SelectItem",
 					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
 					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/request-types.tsx:RequestTypesEditor",
+					"jsx:div[0]/div[0]/section[0]/article[0]/fieldset[0]/label[0]/Select[0]/SelectContent[0]/SelectItem[0]",
+					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
+					"opaque-backdrop:bg-popover"
+				],
+				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/select.tsx"
+			},
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"packages/ui/src/components/select.tsx:SelectItem",
+					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/request-types.tsx:RequestTypesEditor",
+					"jsx:div[0]/div[0]/section[0]/article[0]/fieldset[0]/label[0]/Select[0]/SelectContent[0]/SelectItem[1]",
+					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
+					"opaque-backdrop:bg-popover"
+				],
+				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/select.tsx"
+			},
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"packages/ui/src/components/select.tsx:SelectItem",
+					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/request-types.tsx:RequestTypesEditor",
+					"jsx:div[0]/div[0]/section[0]/article[0]/fieldset[0]/label[0]/Select[0]/SelectContent[0]/SelectItem[2]",
+					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
+					"opaque-backdrop:bg-popover"
+				],
+				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/select.tsx"
+			},
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"packages/ui/src/components/select.tsx:SelectItem",
+					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/request-types.tsx:RequestTypesEditor",
+					"jsx:div[0]/div[0]/section[0]/article[0]/fieldset[0]/label[0]/Select[0]/SelectContent[0]/SelectItem[3]",
+					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
+					"opaque-backdrop:bg-popover"
+				],
+				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/select.tsx"
+			},
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"packages/ui/src/components/select.tsx:SelectItem",
+					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/request-types.tsx:RequestTypesEditor",
 					"jsx:div[0]/div[0]/section[0]/article[0]/label[7]/Select[0]/SelectContent[0]/SelectItem[0]",
 					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
 					"opaque-backdrop:bg-popover"
@@ -3876,7 +3876,7 @@
 					"packages/ui/src/components/select.tsx:SelectItem",
 					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
 					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/request-types.tsx:RequestTypesEditor",
-					"jsx:div[0]/div[0]/section[0]/div[0]/label[3]/Select[0]/SelectContent[0]/SelectItem[0]",
+					"jsx:div[0]/div[0]/section[0]/article[0]/label[0]/Select[0]/SelectContent[0]/SelectItem[0]",
 					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
 					"opaque-backdrop:bg-popover"
 				],
@@ -3891,7 +3891,7 @@
 					"packages/ui/src/components/select.tsx:SelectItem",
 					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
 					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/request-types.tsx:RequestTypesEditor",
-					"jsx:div[0]/div[0]/section[0]/div[0]/label[4]/Select[0]/SelectContent[0]/SelectItem[0]",
+					"jsx:div[0]/div[0]/section[0]/article[0]/label[0]/Select[0]/SelectContent[0]/SelectItem[1]",
 					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
 					"opaque-backdrop:bg-popover"
 				],
@@ -4053,18 +4053,33 @@
 		"occurrenceIds": [
 			"packages/ui/src/components/autocomplete.tsx::AutocompleteItem::AutocompletePrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
 			"packages/ui/src/components/combobox.tsx::ComboboxItem::ComboboxPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-			"packages/ui/src/components/context-menu.tsx::ContextMenuCheckboxItem::ContextMenuPrimitive.CheckboxItem[0]::data-highlighted:text-accent-foreground#0",
-			"packages/ui/src/components/context-menu.tsx::ContextMenuItem::ContextMenuPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
 			"packages/ui/src/components/context-menu.tsx::ContextMenuSubTrigger::ContextMenuPrimitive.SubmenuTrigger[0]::data-highlighted:text-accent-foreground#0",
 			"packages/ui/src/components/context-menu.tsx::ContextMenuSubTrigger::ContextMenuPrimitive.SubmenuTrigger[0]::data-popup-open:text-accent-foreground#0",
-			"packages/ui/src/components/menu-content.tsx::MenuCheckboxItem::MenuPrimitive.CheckboxItem[0]::data-highlighted:text-accent-foreground#0",
+			"packages/ui/src/components/context-menu.tsx::ContextMenuItem::ContextMenuPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
+			"packages/ui/src/components/context-menu.tsx::ContextMenuCheckboxItem::ContextMenuPrimitive.CheckboxItem[0]::data-highlighted:text-accent-foreground#0",
 			"packages/ui/src/components/menu-content.tsx::MenuItem::MenuPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
+			"packages/ui/src/components/menu-content.tsx::MenuCheckboxItem::MenuPrimitive.CheckboxItem[0]::data-highlighted:text-accent-foreground#0",
 			"packages/ui/src/components/menu-content.tsx::MenuRadioItem::MenuPrimitive.RadioItem[0]::data-highlighted:text-accent-foreground#0",
 			"packages/ui/src/components/menu-content.tsx::MenuSubTrigger::MenuPrimitive.SubmenuTrigger[0]::data-highlighted:text-accent-foreground#0",
 			"packages/ui/src/components/menu-content.tsx::MenuSubTrigger::MenuPrimitive.SubmenuTrigger[0]::data-popup-open:text-accent-foreground#0",
 			"packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0"
 		],
 		"occurrences": [
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"packages/ui/src/components/autocomplete.tsx:AutocompleteItem",
+					"jsx:AutocompletePrimitive.Item[0]>data-highlighted:bg-accent",
+					"apps/web/src/components/service-calendar/calendar-details-card.tsx:CalendarDetailsCard",
+					"jsx:Card[0]/CardContent[0]/div[2]/Autocomplete[0]/AutocompletePopup[0]/AutocompleteList[0]/AutocompleteItem[0]",
+					"component-slot:packages/ui/src/components/autocomplete.tsx:AutocompletePopup.children",
+					"opaque-backdrop:bg-popover"
+				],
+				"id": "packages/ui/src/components/autocomplete.tsx::AutocompleteItem::AutocompletePrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/autocomplete.tsx"
+			},
 			{
 				"backdropLayers": ["bg-popover"],
 				"category": "body",
@@ -4102,21 +4117,6 @@
 					"apps/web/src/components/custom-field/custom-field-value-input.tsx:MultiChoice",
 					"jsx:Popover[0]/PopoverContent[0]/PickerSearchList[0]",
 					"component-slot:packages/ui/src/components/popover.tsx:PopoverPopup.children",
-					"opaque-backdrop:bg-popover"
-				],
-				"id": "packages/ui/src/components/autocomplete.tsx::AutocompleteItem::AutocompletePrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/autocomplete.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
-					"packages/ui/src/components/autocomplete.tsx:AutocompleteItem",
-					"jsx:AutocompletePrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/components/service-calendar/calendar-details-card.tsx:CalendarDetailsCard",
-					"jsx:Card[0]/CardContent[0]/div[2]/Autocomplete[0]/AutocompletePopup[0]/AutocompleteList[0]/AutocompleteItem[0]",
-					"component-slot:packages/ui/src/components/autocomplete.tsx:AutocompletePopup.children",
 					"opaque-backdrop:bg-popover"
 				],
 				"id": "packages/ui/src/components/autocomplete.tsx::AutocompleteItem::AutocompletePrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
@@ -4168,126 +4168,6 @@
 				"backdropLayers": ["bg-popover"],
 				"category": "body",
 				"chain": [
-					"packages/ui/src/components/context-menu.tsx:ContextMenuCheckboxItem",
-					"jsx:ContextMenuPrimitive.CheckboxItem[0]>data-highlighted:bg-accent",
-					"apps/web/src/components/kanban-board/task-card-context-menu/task-context-menu-presentation.tsx:TaskContextMenuPresentation",
-					"ContextMenuSubContent->packages/ui/src/components/context-menu.tsx:ContextMenuSubContent"
-				],
-				"id": "packages/ui/src/components/context-menu.tsx::ContextMenuCheckboxItem::ContextMenuPrimitive.CheckboxItem[0]::data-highlighted:text-accent-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/context-menu.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
-					"packages/ui/src/components/context-menu.tsx:ContextMenuItem",
-					"jsx:ContextMenuPrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/components/kanban-board/task-card-context-menu/task-context-menu-presentation.tsx:TaskContextMenuPresentation",
-					"ContextMenuSubContent->packages/ui/src/components/context-menu.tsx:ContextMenuSubContent"
-				],
-				"id": "packages/ui/src/components/context-menu.tsx::ContextMenuItem::ContextMenuPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/context-menu.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
-					"packages/ui/src/components/context-menu.tsx:ContextMenuItem",
-					"jsx:ContextMenuPrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/components/kanban-board/task-card-context-menu/task-context-menu-presentation.tsx:TaskContextMenuPresentation",
-					"jsx:ContextMenuContent[0]/ContextMenuItem[0]",
-					"component-slot:packages/ui/src/components/context-menu.tsx:ContextMenuContent.children",
-					"opaque-backdrop:bg-popover"
-				],
-				"id": "packages/ui/src/components/context-menu.tsx::ContextMenuItem::ContextMenuPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/context-menu.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
-					"packages/ui/src/components/context-menu.tsx:ContextMenuItem",
-					"jsx:ContextMenuPrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/components/work-item/work-item-context-menu-content.tsx:CanonicalMenuActions",
-					"jsx:TaskContextMenuPresentation[0]/ContextMenuItem[0]",
-					"component-slot:apps/web/src/components/kanban-board/task-card-context-menu/task-context-menu-presentation.tsx:default.extraArchiveAction",
-					"component-slot:packages/ui/src/components/context-menu.tsx:ContextMenuContent.children",
-					"opaque-backdrop:bg-popover"
-				],
-				"id": "packages/ui/src/components/context-menu.tsx::ContextMenuItem::ContextMenuPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/context-menu.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
-					"packages/ui/src/components/context-menu.tsx:ContextMenuItem",
-					"jsx:ContextMenuPrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/components/work-item/work-item-context-menu-content.tsx:CanonicalMenuActions",
-					"jsx:TaskContextMenuPresentation[0]/ContextMenuItem[0]",
-					"component-slot:apps/web/src/components/kanban-board/task-card-context-menu/task-context-menu-presentation.tsx:default.status",
-					"component-slot:packages/ui/src/components/context-menu.tsx:ContextMenuContent.children",
-					"opaque-backdrop:bg-popover"
-				],
-				"id": "packages/ui/src/components/context-menu.tsx::ContextMenuItem::ContextMenuPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/context-menu.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
-					"packages/ui/src/components/context-menu.tsx:ContextMenuItem",
-					"jsx:ContextMenuPrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/components/work-item/work-item-context-menu-content.tsx:CanonicalMenuActions",
-					"jsx:TaskContextMenuPresentation[0]/RemoveFromScopeItem[0]",
-					"component-slot:apps/web/src/components/kanban-board/task-card-context-menu/task-context-menu-presentation.tsx:default.extraArchiveAction",
-					"component-slot:packages/ui/src/components/context-menu.tsx:ContextMenuContent.children",
-					"opaque-backdrop:bg-popover"
-				],
-				"id": "packages/ui/src/components/context-menu.tsx::ContextMenuItem::ContextMenuPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/context-menu.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
-					"packages/ui/src/components/context-menu.tsx:ContextMenuItem",
-					"jsx:ContextMenuPrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/components/work-item/work-item-context-menu-content.tsx:WorkItemContextMenuContent",
-					"jsx:TaskContextMenuPresentation[0]/ContextMenuItem[0]",
-					"component-slot:apps/web/src/components/kanban-board/task-card-context-menu/task-context-menu-presentation.tsx:default.status",
-					"component-slot:packages/ui/src/components/context-menu.tsx:ContextMenuContent.children",
-					"opaque-backdrop:bg-popover"
-				],
-				"id": "packages/ui/src/components/context-menu.tsx::ContextMenuItem::ContextMenuPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/context-menu.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
-					"packages/ui/src/components/context-menu.tsx:ContextMenuItem",
-					"jsx:ContextMenuPrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/components/work-item/work-item-relations.tsx:WorkItemRelations",
-					"jsx:RelationsSection[0]/div[0]/div[0]/ContextMenu[0]/ContextMenuContent[0]/ContextMenuItem[0]",
-					"component-slot:packages/ui/src/components/context-menu.tsx:ContextMenuContent.children",
-					"opaque-backdrop:bg-popover"
-				],
-				"id": "packages/ui/src/components/context-menu.tsx::ContextMenuItem::ContextMenuPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/context-menu.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
 					"packages/ui/src/components/context-menu.tsx:ContextMenuSubTrigger",
 					"jsx:ContextMenuPrimitive.SubmenuTrigger[0]>data-highlighted:bg-accent",
 					"apps/web/src/components/kanban-board/task-card-context-menu/task-context-menu-presentation.tsx:TaskContextMenuPresentation",
@@ -4318,44 +4198,121 @@
 				"backdropLayers": ["bg-popover"],
 				"category": "body",
 				"chain": [
-					"packages/ui/src/components/menu-content.tsx:MenuCheckboxItem",
-					"jsx:MenuPrimitive.CheckboxItem[0]>data-highlighted:bg-accent",
-					"apps/web/src/components/intake/triage-filter-menu.tsx:TriageFilterMenu",
-					"DropdownMenuSubContent->packages/ui/src/components/menu-content.tsx:MenuSubPopup"
+					"packages/ui/src/components/context-menu.tsx:ContextMenuItem",
+					"jsx:ContextMenuPrimitive.Item[0]>data-highlighted:bg-accent",
+					"apps/web/src/components/work-item/work-item-context-menu-content.tsx:CanonicalMenuActions",
+					"jsx:TaskContextMenuPresentation[0]/RemoveFromScopeItem[0]",
+					"component-slot:apps/web/src/components/kanban-board/task-card-context-menu/task-context-menu-presentation.tsx:default.extraArchiveAction",
+					"component-slot:packages/ui/src/components/context-menu.tsx:ContextMenuContent.children",
+					"opaque-backdrop:bg-popover"
 				],
-				"id": "packages/ui/src/components/menu-content.tsx::MenuCheckboxItem::MenuPrimitive.CheckboxItem[0]::data-highlighted:text-accent-foreground#0",
+				"id": "packages/ui/src/components/context-menu.tsx::ContextMenuItem::ContextMenuPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
 				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/menu-content.tsx"
+				"usage": "packages/ui/src/components/context-menu.tsx"
 			},
 			{
 				"backdropLayers": ["bg-popover"],
 				"category": "body",
 				"chain": [
-					"packages/ui/src/components/menu-content.tsx:MenuCheckboxItem",
-					"jsx:MenuPrimitive.CheckboxItem[0]>data-highlighted:bg-accent",
-					"apps/web/src/components/portal/cases/portal-case-filters.tsx:FilterMenu",
-					"jsx:DropdownMenu[0]/DropdownMenuContent[0]/DropdownMenuCheckboxItem[0]",
-					"component-slot:packages/ui/src/components/menu-content.tsx:MenuPopup.children",
+					"packages/ui/src/components/context-menu.tsx:ContextMenuItem",
+					"jsx:ContextMenuPrimitive.Item[0]>data-highlighted:bg-accent",
+					"apps/web/src/components/kanban-board/task-card-context-menu/task-context-menu-presentation.tsx:TaskContextMenuPresentation",
+					"jsx:ContextMenuContent[0]/ContextMenuItem[0]",
+					"component-slot:packages/ui/src/components/context-menu.tsx:ContextMenuContent.children",
 					"opaque-backdrop:bg-popover"
 				],
-				"id": "packages/ui/src/components/menu-content.tsx::MenuCheckboxItem::MenuPrimitive.CheckboxItem[0]::data-highlighted:text-accent-foreground#0",
+				"id": "packages/ui/src/components/context-menu.tsx::ContextMenuItem::ContextMenuPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
 				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/menu-content.tsx"
+				"usage": "packages/ui/src/components/context-menu.tsx"
 			},
 			{
 				"backdropLayers": ["bg-popover"],
 				"category": "body",
 				"chain": [
-					"packages/ui/src/components/menu-content.tsx:MenuCheckboxItem",
-					"jsx:MenuPrimitive.CheckboxItem[0]>data-highlighted:bg-accent",
-					"apps/web/src/routes/agent/_layout/_authenticated/agent/triage.tsx:IntakeRoute",
-					"jsx:div[0]/Layout.Header[0]/div[0]/DropdownMenu[0]/DropdownMenuContent[0]/DropdownMenuCheckboxItem[0]",
-					"component-slot:packages/ui/src/components/menu-content.tsx:MenuPopup.children",
+					"packages/ui/src/components/context-menu.tsx:ContextMenuItem",
+					"jsx:ContextMenuPrimitive.Item[0]>data-highlighted:bg-accent",
+					"apps/web/src/components/kanban-board/task-card-context-menu/task-context-menu-presentation.tsx:TaskContextMenuPresentation",
+					"ContextMenuSubContent->packages/ui/src/components/context-menu.tsx:ContextMenuSubContent"
+				],
+				"id": "packages/ui/src/components/context-menu.tsx::ContextMenuItem::ContextMenuPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/context-menu.tsx"
+			},
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"packages/ui/src/components/context-menu.tsx:ContextMenuItem",
+					"jsx:ContextMenuPrimitive.Item[0]>data-highlighted:bg-accent",
+					"apps/web/src/components/work-item/work-item-context-menu-content.tsx:WorkItemContextMenuContent",
+					"jsx:TaskContextMenuPresentation[0]/ContextMenuItem[0]",
+					"component-slot:apps/web/src/components/kanban-board/task-card-context-menu/task-context-menu-presentation.tsx:default.status",
+					"component-slot:packages/ui/src/components/context-menu.tsx:ContextMenuContent.children",
 					"opaque-backdrop:bg-popover"
 				],
-				"id": "packages/ui/src/components/menu-content.tsx::MenuCheckboxItem::MenuPrimitive.CheckboxItem[0]::data-highlighted:text-accent-foreground#0",
+				"id": "packages/ui/src/components/context-menu.tsx::ContextMenuItem::ContextMenuPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
 				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/menu-content.tsx"
+				"usage": "packages/ui/src/components/context-menu.tsx"
+			},
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"packages/ui/src/components/context-menu.tsx:ContextMenuItem",
+					"jsx:ContextMenuPrimitive.Item[0]>data-highlighted:bg-accent",
+					"apps/web/src/components/work-item/work-item-context-menu-content.tsx:CanonicalMenuActions",
+					"jsx:TaskContextMenuPresentation[0]/ContextMenuItem[0]",
+					"component-slot:apps/web/src/components/kanban-board/task-card-context-menu/task-context-menu-presentation.tsx:default.extraArchiveAction",
+					"component-slot:packages/ui/src/components/context-menu.tsx:ContextMenuContent.children",
+					"opaque-backdrop:bg-popover"
+				],
+				"id": "packages/ui/src/components/context-menu.tsx::ContextMenuItem::ContextMenuPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/context-menu.tsx"
+			},
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"packages/ui/src/components/context-menu.tsx:ContextMenuItem",
+					"jsx:ContextMenuPrimitive.Item[0]>data-highlighted:bg-accent",
+					"apps/web/src/components/work-item/work-item-context-menu-content.tsx:CanonicalMenuActions",
+					"jsx:TaskContextMenuPresentation[0]/ContextMenuItem[0]",
+					"component-slot:apps/web/src/components/kanban-board/task-card-context-menu/task-context-menu-presentation.tsx:default.status",
+					"component-slot:packages/ui/src/components/context-menu.tsx:ContextMenuContent.children",
+					"opaque-backdrop:bg-popover"
+				],
+				"id": "packages/ui/src/components/context-menu.tsx::ContextMenuItem::ContextMenuPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/context-menu.tsx"
+			},
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"packages/ui/src/components/context-menu.tsx:ContextMenuItem",
+					"jsx:ContextMenuPrimitive.Item[0]>data-highlighted:bg-accent",
+					"apps/web/src/components/work-item/work-item-relations.tsx:WorkItemRelations",
+					"jsx:RelationsSection[0]/div[0]/div[0]/ContextMenu[0]/ContextMenuContent[0]/ContextMenuItem[0]",
+					"component-slot:packages/ui/src/components/context-menu.tsx:ContextMenuContent.children",
+					"opaque-backdrop:bg-popover"
+				],
+				"id": "packages/ui/src/components/context-menu.tsx::ContextMenuItem::ContextMenuPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/context-menu.tsx"
+			},
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"packages/ui/src/components/context-menu.tsx:ContextMenuCheckboxItem",
+					"jsx:ContextMenuPrimitive.CheckboxItem[0]>data-highlighted:bg-accent",
+					"apps/web/src/components/kanban-board/task-card-context-menu/task-context-menu-presentation.tsx:TaskContextMenuPresentation",
+					"ContextMenuSubContent->packages/ui/src/components/context-menu.tsx:ContextMenuSubContent"
+				],
+				"id": "packages/ui/src/components/context-menu.tsx::ContextMenuCheckboxItem::ContextMenuPrimitive.CheckboxItem[0]::data-highlighted:text-accent-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/context-menu.tsx"
 			},
 			{
 				"backdropLayers": ["bg-popover"],
@@ -4655,6 +4612,49 @@
 					"opaque-backdrop:bg-popover"
 				],
 				"id": "packages/ui/src/components/menu-content.tsx::MenuItem::MenuPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/menu-content.tsx"
+			},
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"packages/ui/src/components/menu-content.tsx:MenuCheckboxItem",
+					"jsx:MenuPrimitive.CheckboxItem[0]>data-highlighted:bg-accent",
+					"apps/web/src/components/intake/triage-filter-menu.tsx:TriageFilterMenu",
+					"DropdownMenuSubContent->packages/ui/src/components/menu-content.tsx:MenuSubPopup"
+				],
+				"id": "packages/ui/src/components/menu-content.tsx::MenuCheckboxItem::MenuPrimitive.CheckboxItem[0]::data-highlighted:text-accent-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/menu-content.tsx"
+			},
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"packages/ui/src/components/menu-content.tsx:MenuCheckboxItem",
+					"jsx:MenuPrimitive.CheckboxItem[0]>data-highlighted:bg-accent",
+					"apps/web/src/components/portal/cases/portal-case-filters.tsx:FilterMenu",
+					"jsx:DropdownMenu[0]/DropdownMenuContent[0]/DropdownMenuCheckboxItem[0]",
+					"component-slot:packages/ui/src/components/menu-content.tsx:MenuPopup.children",
+					"opaque-backdrop:bg-popover"
+				],
+				"id": "packages/ui/src/components/menu-content.tsx::MenuCheckboxItem::MenuPrimitive.CheckboxItem[0]::data-highlighted:text-accent-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/menu-content.tsx"
+			},
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"packages/ui/src/components/menu-content.tsx:MenuCheckboxItem",
+					"jsx:MenuPrimitive.CheckboxItem[0]>data-highlighted:bg-accent",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/triage.tsx:IntakeRoute",
+					"jsx:div[0]/Layout.Header[0]/div[0]/DropdownMenu[0]/DropdownMenuContent[0]/DropdownMenuCheckboxItem[0]",
+					"component-slot:packages/ui/src/components/menu-content.tsx:MenuPopup.children",
+					"opaque-backdrop:bg-popover"
+				],
+				"id": "packages/ui/src/components/menu-content.tsx::MenuCheckboxItem::MenuPrimitive.CheckboxItem[0]::data-highlighted:text-accent-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "packages/ui/src/components/menu-content.tsx"
 			},
@@ -5054,6 +5054,36 @@
 				"chain": [
 					"packages/ui/src/components/select.tsx:SelectItem",
 					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
+					"apps/web/src/components/god-mode/legal-holds-panel.tsx:PlaceLegalHoldDialog",
+					"jsx:Dialog[0]/DialogContent[0]/div[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[0]",
+					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
+					"opaque-backdrop:bg-popover"
+				],
+				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/select.tsx"
+			},
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"packages/ui/src/components/select.tsx:SelectItem",
+					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
+					"apps/web/src/components/god-mode/legal-holds-panel.tsx:PlaceLegalHoldDialog",
+					"jsx:Dialog[0]/DialogContent[0]/div[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[1]",
+					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
+					"opaque-backdrop:bg-popover"
+				],
+				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/select.tsx"
+			},
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"packages/ui/src/components/select.tsx:SelectItem",
+					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
 					"apps/web/src/components/god-mode/legal-holds-panel.tsx:LegalHoldsPanel",
 					"jsx:Card[0]/CardHeader[0]/div[1]/Select[0]/SelectContent[0]/SelectItem[0]",
 					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
@@ -5086,36 +5116,6 @@
 					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
 					"apps/web/src/components/god-mode/legal-holds-panel.tsx:LegalHoldsPanel",
 					"jsx:Card[0]/CardHeader[0]/div[1]/Select[0]/SelectContent[0]/SelectItem[2]",
-					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
-					"opaque-backdrop:bg-popover"
-				],
-				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/select.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
-					"packages/ui/src/components/select.tsx:SelectItem",
-					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/components/god-mode/legal-holds-panel.tsx:PlaceLegalHoldDialog",
-					"jsx:Dialog[0]/DialogContent[0]/div[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[0]",
-					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
-					"opaque-backdrop:bg-popover"
-				],
-				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/select.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
-					"packages/ui/src/components/select.tsx:SelectItem",
-					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/components/god-mode/legal-holds-panel.tsx:PlaceLegalHoldDialog",
-					"jsx:Dialog[0]/DialogContent[0]/div[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[1]",
 					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
 					"opaque-backdrop:bg-popover"
 				],
@@ -5354,21 +5354,6 @@
 				"chain": [
 					"packages/ui/src/components/select.tsx:SelectItem",
 					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/components/god-mode/scim-settings-sections.tsx:ScimProfileMappingSection",
-					"jsx:section[0]/div[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[0]",
-					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
-					"opaque-backdrop:bg-popover"
-				],
-				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/select.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
-					"packages/ui/src/components/select.tsx:SelectItem",
-					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
 					"apps/web/src/components/god-mode/scim-settings-sections.tsx:ScimSettingsSection",
 					"jsx:section[0]/div[1]/Select[0]/SelectContent[0]/SelectItem[0]",
 					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
@@ -5399,6 +5384,21 @@
 				"chain": [
 					"packages/ui/src/components/select.tsx:SelectItem",
 					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
+					"apps/web/src/components/god-mode/scim-settings-sections.tsx:ScimProfileMappingSection",
+					"jsx:section[0]/div[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[0]",
+					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
+					"opaque-backdrop:bg-popover"
+				],
+				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/select.tsx"
+			},
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"packages/ui/src/components/select.tsx:SelectItem",
+					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
 					"apps/web/src/components/god-mode/step-up-fields.tsx:StepUpFields",
 					"jsx:fieldset[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[0]",
 					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
@@ -5415,7 +5415,7 @@
 					"packages/ui/src/components/select.tsx:SelectItem",
 					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
 					"apps/web/src/components/intake/queue-picker.tsx:IntakeQueuePicker",
-					"jsx:div[0]/Dialog[0]/DialogContent[0]/div[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[0]",
+					"jsx:div[0]/Dialog[0]/DialogContent[0]/div[0]/div[1]/Select[0]/SelectContent[0]/SelectItem[0]",
 					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
 					"opaque-backdrop:bg-popover"
 				],
@@ -5430,7 +5430,7 @@
 					"packages/ui/src/components/select.tsx:SelectItem",
 					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
 					"apps/web/src/components/intake/queue-picker.tsx:IntakeQueuePicker",
-					"jsx:div[0]/Dialog[0]/DialogContent[0]/div[0]/div[1]/Select[0]/SelectContent[0]/SelectItem[0]",
+					"jsx:div[0]/Dialog[0]/DialogContent[0]/div[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[0]",
 					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
 					"opaque-backdrop:bg-popover"
 				],
@@ -5564,8 +5564,8 @@
 				"chain": [
 					"packages/ui/src/components/select.tsx:SelectItem",
 					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/components/project/members/project-members-settings.tsx:AddMemberDialog",
-					"jsx:Dialog[0]/DialogPopup[0]/DialogPanel[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[0]",
+					"apps/web/src/components/project/members/project-members-settings.tsx:ProjectMembersSettings",
+					"jsx:section[0]/div[1]/Table[0]/TableBody[0]/TableRow[0]/TableCell[1]/Select[0]/SelectContent[0]/RoleSelectOptions[0]",
 					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
 					"opaque-backdrop:bg-popover"
 				],
@@ -5594,8 +5594,8 @@
 				"chain": [
 					"packages/ui/src/components/select.tsx:SelectItem",
 					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/components/project/members/project-members-settings.tsx:ProjectMembersSettings",
-					"jsx:section[0]/div[1]/Table[0]/TableBody[0]/TableRow[0]/TableCell[1]/Select[0]/SelectContent[0]/RoleSelectOptions[0]",
+					"apps/web/src/components/project/members/project-members-settings.tsx:AddMemberDialog",
+					"jsx:Dialog[0]/DialogPopup[0]/DialogPanel[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[0]",
 					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
 					"opaque-backdrop:bg-popover"
 				],
@@ -5730,7 +5730,7 @@
 					"packages/ui/src/components/select.tsx:SelectItem",
 					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
 					"apps/web/src/components/project/project-states-editor.tsx:ProjectStatesEditor",
-					"jsx:div[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[0]",
+					"jsx:div[0]/div[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[0]",
 					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
 					"opaque-backdrop:bg-popover"
 				],
@@ -5909,6 +5909,21 @@
 				"chain": [
 					"packages/ui/src/components/select.tsx:SelectItem",
 					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
+					"apps/web/src/components/service-management/service-detail.tsx:StatusCard",
+					"jsx:Card[0]/CardContent[0]/form[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[0]",
+					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
+					"opaque-backdrop:bg-popover"
+				],
+				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/select.tsx"
+			},
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"packages/ui/src/components/select.tsx:SelectItem",
+					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
 					"apps/web/src/components/service-management/service-detail.tsx:EditServiceDialog",
 					"jsx:Dialog[0]/DialogContent[0]/form[0]/div[0]/div[2]/div[1]/Select[0]/SelectContent[0]/SelectItem[0]",
 					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
@@ -5955,21 +5970,6 @@
 					"packages/ui/src/components/select.tsx:SelectItem",
 					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
 					"apps/web/src/components/service-management/service-detail.tsx:LinksCard",
-					"jsx:Card[0]/CardContent[0]/form[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[0]",
-					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
-					"opaque-backdrop:bg-popover"
-				],
-				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/select.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
-					"packages/ui/src/components/select.tsx:SelectItem",
-					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/components/service-management/service-detail.tsx:StatusCard",
 					"jsx:Card[0]/CardContent[0]/form[0]/div[0]/Select[0]/SelectContent[0]/SelectItem[0]",
 					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
 					"opaque-backdrop:bg-popover"
@@ -6690,7 +6690,7 @@
 					"packages/ui/src/components/select.tsx:SelectItem",
 					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
 					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/request-types.tsx:RequestTypesEditor",
-					"jsx:div[0]/div[0]/section[0]/article[0]/fieldset[0]/label[0]/Select[0]/SelectContent[0]/SelectItem[0]",
+					"jsx:div[0]/div[0]/section[0]/div[0]/label[3]/Select[0]/SelectContent[0]/SelectItem[0]",
 					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
 					"opaque-backdrop:bg-popover"
 				],
@@ -6705,67 +6705,7 @@
 					"packages/ui/src/components/select.tsx:SelectItem",
 					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
 					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/request-types.tsx:RequestTypesEditor",
-					"jsx:div[0]/div[0]/section[0]/article[0]/fieldset[0]/label[0]/Select[0]/SelectContent[0]/SelectItem[1]",
-					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
-					"opaque-backdrop:bg-popover"
-				],
-				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/select.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
-					"packages/ui/src/components/select.tsx:SelectItem",
-					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/request-types.tsx:RequestTypesEditor",
-					"jsx:div[0]/div[0]/section[0]/article[0]/fieldset[0]/label[0]/Select[0]/SelectContent[0]/SelectItem[2]",
-					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
-					"opaque-backdrop:bg-popover"
-				],
-				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/select.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
-					"packages/ui/src/components/select.tsx:SelectItem",
-					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/request-types.tsx:RequestTypesEditor",
-					"jsx:div[0]/div[0]/section[0]/article[0]/fieldset[0]/label[0]/Select[0]/SelectContent[0]/SelectItem[3]",
-					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
-					"opaque-backdrop:bg-popover"
-				],
-				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/select.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
-					"packages/ui/src/components/select.tsx:SelectItem",
-					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/request-types.tsx:RequestTypesEditor",
-					"jsx:div[0]/div[0]/section[0]/article[0]/label[0]/Select[0]/SelectContent[0]/SelectItem[0]",
-					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
-					"opaque-backdrop:bg-popover"
-				],
-				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/select.tsx"
-			},
-			{
-				"backdropLayers": ["bg-popover"],
-				"category": "body",
-				"chain": [
-					"packages/ui/src/components/select.tsx:SelectItem",
-					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
-					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/request-types.tsx:RequestTypesEditor",
-					"jsx:div[0]/div[0]/section[0]/article[0]/label[0]/Select[0]/SelectContent[0]/SelectItem[1]",
+					"jsx:div[0]/div[0]/section[0]/div[0]/label[4]/Select[0]/SelectContent[0]/SelectItem[0]",
 					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
 					"opaque-backdrop:bg-popover"
 				],
@@ -6915,6 +6855,66 @@
 					"packages/ui/src/components/select.tsx:SelectItem",
 					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
 					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/request-types.tsx:RequestTypesEditor",
+					"jsx:div[0]/div[0]/section[0]/article[0]/fieldset[0]/label[0]/Select[0]/SelectContent[0]/SelectItem[0]",
+					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
+					"opaque-backdrop:bg-popover"
+				],
+				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/select.tsx"
+			},
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"packages/ui/src/components/select.tsx:SelectItem",
+					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/request-types.tsx:RequestTypesEditor",
+					"jsx:div[0]/div[0]/section[0]/article[0]/fieldset[0]/label[0]/Select[0]/SelectContent[0]/SelectItem[1]",
+					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
+					"opaque-backdrop:bg-popover"
+				],
+				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/select.tsx"
+			},
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"packages/ui/src/components/select.tsx:SelectItem",
+					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/request-types.tsx:RequestTypesEditor",
+					"jsx:div[0]/div[0]/section[0]/article[0]/fieldset[0]/label[0]/Select[0]/SelectContent[0]/SelectItem[2]",
+					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
+					"opaque-backdrop:bg-popover"
+				],
+				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/select.tsx"
+			},
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"packages/ui/src/components/select.tsx:SelectItem",
+					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/request-types.tsx:RequestTypesEditor",
+					"jsx:div[0]/div[0]/section[0]/article[0]/fieldset[0]/label[0]/Select[0]/SelectContent[0]/SelectItem[3]",
+					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
+					"opaque-backdrop:bg-popover"
+				],
+				"id": "packages/ui/src/components/select.tsx::SelectItem::SelectPrimitive.Item[0]::data-highlighted:text-accent-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/select.tsx"
+			},
+			{
+				"backdropLayers": ["bg-popover"],
+				"category": "body",
+				"chain": [
+					"packages/ui/src/components/select.tsx:SelectItem",
+					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/request-types.tsx:RequestTypesEditor",
 					"jsx:div[0]/div[0]/section[0]/article[0]/label[7]/Select[0]/SelectContent[0]/SelectItem[0]",
 					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
 					"opaque-backdrop:bg-popover"
@@ -6930,7 +6930,7 @@
 					"packages/ui/src/components/select.tsx:SelectItem",
 					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
 					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/request-types.tsx:RequestTypesEditor",
-					"jsx:div[0]/div[0]/section[0]/div[0]/label[3]/Select[0]/SelectContent[0]/SelectItem[0]",
+					"jsx:div[0]/div[0]/section[0]/article[0]/label[0]/Select[0]/SelectContent[0]/SelectItem[0]",
 					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
 					"opaque-backdrop:bg-popover"
 				],
@@ -6945,7 +6945,7 @@
 					"packages/ui/src/components/select.tsx:SelectItem",
 					"jsx:SelectPrimitive.Item[0]>data-highlighted:bg-accent",
 					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/request-types.tsx:RequestTypesEditor",
-					"jsx:div[0]/div[0]/section[0]/div[0]/label[4]/Select[0]/SelectContent[0]/SelectItem[0]",
+					"jsx:div[0]/div[0]/section[0]/article[0]/label[0]/Select[0]/SelectContent[0]/SelectItem[1]",
 					"component-slot:packages/ui/src/components/select.tsx:SelectPopup.children",
 					"opaque-backdrop:bg-popover"
 				],
@@ -119564,7 +119564,16 @@
 		"surfaceContext": "nearest-opaque-ancestor",
 		"occurrenceIds": [
 			"apps/web/src/components/account/notification-preferences-settings.tsx::ChannelCard::div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/components/account/notification-preferences-settings.tsx::ChannelToggle::div[0]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[0]/div[0]/p[1]::text-muted-foreground#0",
+			"apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[0]/div[1]/div[0]::text-muted-foreground#0",
+			"apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[2]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[2]/RadioGroup[0]/label[0]/div[0]/p[1]::text-muted-foreground#0",
+			"apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[2]/RadioGroup[0]/label[1]/div[0]/p[1]::text-muted-foreground#0",
+			"apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[2]/div[0]/p[0]::text-muted-foreground#1",
+			"apps/web/src/components/account/notification-preferences-settings.tsx::ReportExportEmailPreference::div[0]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/account/notification-preferences-settings.tsx::ReportExportEmailPreference::div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/account/notification-preferences-settings.tsx::NotificationPreferencesSettings::div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/account/notification-preferences-settings.tsx::NotificationPreferencesSettings::div[0]/div[0]/div[2]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/account/notification-preferences-settings.tsx::NotificationPreferencesSettings::div[0]/ChannelCard[0]/div[0]/div[0]::text-muted-foreground#0",
 			"apps/web/src/components/account/notification-preferences-settings.tsx::NotificationPreferencesSettings::div[0]/ChannelCard[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/account/notification-preferences-settings.tsx::NotificationPreferencesSettings::div[0]/ChannelCard[1]/div[0]/div[0]::text-muted-foreground#0",
@@ -119573,38 +119582,21 @@
 			"apps/web/src/components/account/notification-preferences-settings.tsx::NotificationPreferencesSettings::div[0]/ChannelCard[2]/div[0]/div[2]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/account/notification-preferences-settings.tsx::NotificationPreferencesSettings::div[0]/ChannelCard[3]/div[0]/div[0]::text-muted-foreground#0",
 			"apps/web/src/components/account/notification-preferences-settings.tsx::NotificationPreferencesSettings::div[0]/ChannelCard[3]/div[0]/div[1]/p[0]::text-muted-foreground#0",
-			"apps/web/src/components/account/notification-preferences-settings.tsx::NotificationPreferencesSettings::div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/components/account/notification-preferences-settings.tsx::NotificationPreferencesSettings::div[0]/div[0]/div[2]/p[0]::text-muted-foreground#0",
-			"apps/web/src/components/account/notification-preferences-settings.tsx::ReportExportEmailPreference::div[0]/div[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/components/account/notification-preferences-settings.tsx::ReportExportEmailPreference::div[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[0]/div[0]/p[1]::text-muted-foreground#0",
-			"apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[0]/div[1]/div[0]::text-muted-foreground#0",
-			"apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[2]/div[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[2]/div[0]/p[0]::text-muted-foreground#1",
-			"apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[2]/RadioGroup[0]/label[0]/div[0]/p[1]::text-muted-foreground#0",
-			"apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[2]/RadioGroup[0]/label[1]/div[0]/p[1]::text-muted-foreground#0",
 			"apps/web/src/components/intake/submission-detail-sheet-body.tsx::SubmissionDetailSheetBody::div[0]/section[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/intake/submission-detail-sheet-body.tsx::SubmissionDetailSheetBody::div[0]/section[0]/div[0]/div[1]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/list-view/task-row.tsx::TaskRow::div[0]/Fieldset[0]/div[0]/div[0]/div[0]/HoverCard[0]/HoverCardTrigger[0]/Button[0]::text-muted-foreground#0",
 			"apps/web/src/components/list-view/task-row.tsx::TaskRow::div[0]/Fieldset[0]/div[0]/div[0]/div[0]/HoverCard[0]/HoverCardTrigger[0]/Button[0]::text-muted-foreground#1",
-			"apps/web/src/components/list-view/task-row.tsx::TaskRow::GitPullRequest[0]::text-muted-foreground#0",
-			"apps/web/src/components/project/default-comment-visibility-setting.tsx::DefaultCommentVisibilitySetting::div[0]/div[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/components/project/members/project-members-settings.tsx::ProjectMembersSettings::section[0]/div[1]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]::text-muted-foreground#0",
 			"apps/web/src/components/project/members/project-members-settings.tsx::ProjectMembersSettings::section[0]/div[1]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]/div[0]/div[0]::text-muted-foreground#0",
 			"apps/web/src/components/project/members/project-members-settings.tsx::ProjectMembersSettings::section[0]/div[1]/Table[0]/TableBody[0]/TableRow[0]/TableCell[2]/div[0]/span[0]::text-muted-foreground#0",
 			"apps/web/src/components/project/members/project-members-settings.tsx::ProjectMembersSettings::section[0]/div[1]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/Menu[0]/MenuTrigger[0]/Button[0]::text-muted-foreground#0",
-			"apps/web/src/components/project/project-engagement-settings.tsx::ProjectEngagementSettings::section[0]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/project/members/project-members-settings.tsx::ProjectMembersSettings::section[0]/div[1]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]::text-muted-foreground#0",
 			"apps/web/src/components/project/project-engagement-settings.tsx::ProjectInheritanceSettings::div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/project/project-engagement-settings.tsx::ProjectInheritanceSettings::div[0]/div[1]::text-muted-foreground#0",
-			"apps/web/src/components/project/project-planning-settings.tsx::DateField::Popover[0]/PopoverTrigger[0]/Button[0]/CalendarDays[0]::text-muted-foreground#0",
-			"apps/web/src/components/project/project-planning-settings.tsx::DateField::Popover[0]/PopoverTrigger[0]/Button[0]/span[0]::text-muted-foreground#0",
-			"apps/web/src/components/project/project-planning-settings.tsx::ProjectPlanningSettings::section[0]/div[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/components/project/project-planning-settings.tsx::ProjectPlanningSettings::section[0]/div[1]/div[0]/div[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/components/project/project-planning-settings.tsx::ProjectPlanningSettings::section[0]/div[1]/div[3]/div[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/components/project/project-states-editor.tsx::ProjectStatesEditor::div[0]/div[0]/div[0]/p[1]::text-muted-foreground#0",
 			"apps/web/src/components/project/project-states-editor.tsx::SortableStateRow::li[0]/Button[0]::text-muted-foreground#0",
+			"apps/web/src/components/project/project-states-editor.tsx::ProjectStatesEditor::div[0]/div[0]/div[0]/p[1]::text-muted-foreground#0",
 			"apps/web/src/components/settings/workspace-state-templates-panel.tsx::WorkspaceStateTemplatesPanel::section[0]/div[0]/div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/settings/workspace-state-templates-panel.tsx::WorkspaceStateTemplatesPanel::section[0]/div[0]/div[0]/div[0]/span[0]::text-muted-foreground#0",
+			"apps/web/src/components/settings/workspace-state-templates-panel.tsx::WorkspaceStateTemplatesPanel::section[0]/div[0]/p[0]::text-muted-foreground#1",
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/account/information.tsx::RouteComponent::div[0]/div[1]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/account/information.tsx::RouteComponent::div[0]/div[2]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/account/preferences.tsx::RouteComponent::div[0]/div[1]/div[1]/div[0]/div[0]/p[0]::text-muted-foreground#0",
@@ -119618,17 +119610,26 @@
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/account/preferences.tsx::RouteComponent::div[0]/div[2]/div[1]/div[2]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/account/preferences.tsx::RouteComponent::div[0]/div[2]/div[1]/div[3]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/account/preferences.tsx::RouteComponent::div[0]/div[2]/div[1]/div[4]/div[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx::ProjectGeneral::div[0]/div[0]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx::ProjectGeneral::div[0]/div[1]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#0",
-			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx::ProjectGeneral::div[0]/div[1]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#1",
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx::ProjectGeneral::div[0]/div[1]/div[1]/Form[0]/form[0]/FormField[0]/FormItem[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx::ProjectGeneral::div[0]/div[1]/div[1]/Form[0]/form[0]/FormField[1]/FormItem[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx::ProjectGeneral::div[0]/div[1]/div[1]/Form[0]/form[0]/FormField[1]/FormItem[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx::ProjectGeneral::div[0]/div[1]/div[1]/Form[0]/form[0]/FormField[2]/FormItem[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/general.tsx::WorkspaceGeneral::div[0]/div[0]/div[1]/div[0]/div[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/general.tsx::WorkspaceGeneral::div[0]/div[0]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#0",
+			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx::ProjectGeneral::div[0]/div[1]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#1",
+			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx::ProjectGeneral::div[0]/div[0]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/general.tsx::WorkspaceGeneral::div[0]/div[1]/div[1]/Form[0]/form[0]/FormField[0]/FormItem[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/general.tsx::WorkspaceGeneral::div[0]/div[1]/div[1]/Form[0]/form[0]/FormField[1]/FormItem[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/general.tsx::WorkspaceGeneral::div[0]/div[0]/div[1]/div[0]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/general.tsx::WorkspaceGeneral::div[0]/div[0]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#0",
+			"apps/web/src/components/list-view/task-row.tsx::TaskRow::GitPullRequest[0]::text-muted-foreground#0",
+			"apps/web/src/components/account/notification-preferences-settings.tsx::ChannelToggle::div[0]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/project/default-comment-visibility-setting.tsx::DefaultCommentVisibilitySetting::div[0]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/project/project-engagement-settings.tsx::ProjectEngagementSettings::section[0]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/project/project-planning-settings.tsx::DateField::Popover[0]/PopoverTrigger[0]/Button[0]/CalendarDays[0]::text-muted-foreground#0",
+			"apps/web/src/components/project/project-planning-settings.tsx::DateField::Popover[0]/PopoverTrigger[0]/Button[0]/span[0]::text-muted-foreground#0",
+			"apps/web/src/components/project/project-planning-settings.tsx::ProjectPlanningSettings::section[0]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/project/project-planning-settings.tsx::ProjectPlanningSettings::section[0]/div[1]/div[0]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/project/project-planning-settings.tsx::ProjectPlanningSettings::section[0]/div[1]/div[3]/div[0]/p[0]::text-muted-foreground#0",
 			"packages/ui/src/components/sheet.tsx::SheetDescription::SheetPrimitive.Description[0]::text-muted-foreground#0",
 			"packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
 			"packages/ui/src/components/tabs.tsx::TabsTab::TabsPrimitive.Tab[0]::hover:text-muted-foreground#0"
@@ -119649,44 +119650,66 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/components/account/notification-preferences-settings.tsx:NotificationPreferencesSettings",
-					"jsx:div[0]/div[0]/div[1]/ChannelToggle[0]"
+					"apps/web/src/components/account/notification-preferences-settings.tsx:WorkspaceRuleCard",
+					"jsx:div[0]/div[0]/div[0]/p[1]>bg-sidebar"
 				],
-				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ChannelToggle::div[0]/div[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
+				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[0]/div[0]/p[1]::text-muted-foreground#0",
+				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
 			},
 			{
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/components/account/notification-preferences-settings.tsx:NotificationPreferencesSettings",
-					"jsx:div[0]/div[0]/div[1]/ChannelToggle[1]"
+					"apps/web/src/components/account/notification-preferences-settings.tsx:WorkspaceRuleCard",
+					"jsx:div[0]/div[0]/div[1]/div[0]>bg-sidebar"
 				],
-				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ChannelToggle::div[0]/div[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
+				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[0]/div[1]/div[0]::text-muted-foreground#0",
+				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
 			},
 			{
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/components/account/notification-preferences-settings.tsx:NotificationPreferencesSettings",
-					"jsx:div[0]/div[0]/div[1]/ChannelToggle[2]"
+					"apps/web/src/components/account/notification-preferences-settings.tsx:WorkspaceRuleCard",
+					"jsx:div[0]/div[2]/div[0]/p[0]>bg-sidebar"
 				],
-				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ChannelToggle::div[0]/div[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
+				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[2]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
 			},
 			{
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/components/account/notification-preferences-settings.tsx:NotificationPreferencesSettings",
-					"jsx:div[0]/div[0]/div[1]/ChannelToggle[3]"
+					"apps/web/src/components/account/notification-preferences-settings.tsx:WorkspaceRuleCard",
+					"jsx:div[0]/div[2]/RadioGroup[0]/label[0]/div[0]/p[1]>bg-sidebar"
 				],
-				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ChannelToggle::div[0]/div[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
+				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[2]/RadioGroup[0]/label[0]/div[0]/p[1]::text-muted-foreground#0",
+				"surfaceContext": "nearest-opaque-ancestor",
+				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/account/notification-preferences-settings.tsx:WorkspaceRuleCard",
+					"jsx:div[0]/div[2]/RadioGroup[0]/label[1]/div[0]/p[1]>bg-sidebar"
+				],
+				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[2]/RadioGroup[0]/label[1]/div[0]/p[1]::text-muted-foreground#0",
+				"surfaceContext": "nearest-opaque-ancestor",
+				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/account/notification-preferences-settings.tsx:WorkspaceRuleCard",
+					"jsx:div[0]/div[2]/div[0]/p[0]>bg-sidebar"
+				],
+				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[2]/div[0]/p[0]::text-muted-foreground#1",
+				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
 			},
 			{
@@ -119694,54 +119717,43 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/components/account/notification-preferences-settings.tsx:ReportExportEmailPreference",
-					"jsx:div[0]/ChannelToggle[0]"
+					"jsx:div[0]/div[0]/p[0]>bg-sidebar"
 				],
-				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ChannelToggle::div[0]/div[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
+				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ReportExportEmailPreference::div[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
 			},
 			{
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/components/account/notification-preferences-settings.tsx:WorkspaceRuleCard",
-					"jsx:div[0]/div[1]/ChannelToggle[0]"
+					"apps/web/src/components/account/notification-preferences-settings.tsx:ReportExportEmailPreference",
+					"jsx:div[0]/p[0]>bg-sidebar"
 				],
-				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ChannelToggle::div[0]/div[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
+				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ReportExportEmailPreference::div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
 			},
 			{
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/components/account/notification-preferences-settings.tsx:WorkspaceRuleCard",
-					"jsx:div[0]/div[1]/ChannelToggle[1]"
+					"apps/web/src/components/account/notification-preferences-settings.tsx:NotificationPreferencesSettings",
+					"jsx:div[0]/div[0]/div[0]/p[0]>bg-sidebar"
 				],
-				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ChannelToggle::div[0]/div[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
+				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::NotificationPreferencesSettings::div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
 			},
 			{
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/components/account/notification-preferences-settings.tsx:WorkspaceRuleCard",
-					"jsx:div[0]/div[1]/ChannelToggle[2]"
+					"apps/web/src/components/account/notification-preferences-settings.tsx:NotificationPreferencesSettings",
+					"jsx:div[0]/div[0]/div[2]/p[0]>bg-sidebar"
 				],
-				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ChannelToggle::div[0]/div[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/account/notification-preferences-settings.tsx:WorkspaceRuleCard",
-					"jsx:div[0]/div[1]/ChannelToggle[3]"
-				],
-				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ChannelToggle::div[0]/div[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
+				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::NotificationPreferencesSettings::div[0]/div[0]/div[2]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
 			},
 			{
@@ -119844,116 +119856,6 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/components/account/notification-preferences-settings.tsx:NotificationPreferencesSettings",
-					"jsx:div[0]/div[0]/div[0]/p[0]>bg-sidebar"
-				],
-				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::NotificationPreferencesSettings::div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "nearest-opaque-ancestor",
-				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/account/notification-preferences-settings.tsx:NotificationPreferencesSettings",
-					"jsx:div[0]/div[0]/div[2]/p[0]>bg-sidebar"
-				],
-				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::NotificationPreferencesSettings::div[0]/div[0]/div[2]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "nearest-opaque-ancestor",
-				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/account/notification-preferences-settings.tsx:ReportExportEmailPreference",
-					"jsx:div[0]/div[0]/p[0]>bg-sidebar"
-				],
-				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ReportExportEmailPreference::div[0]/div[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "nearest-opaque-ancestor",
-				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/account/notification-preferences-settings.tsx:ReportExportEmailPreference",
-					"jsx:div[0]/p[0]>bg-sidebar"
-				],
-				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ReportExportEmailPreference::div[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "nearest-opaque-ancestor",
-				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/account/notification-preferences-settings.tsx:WorkspaceRuleCard",
-					"jsx:div[0]/div[0]/div[0]/p[1]>bg-sidebar"
-				],
-				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[0]/div[0]/p[1]::text-muted-foreground#0",
-				"surfaceContext": "nearest-opaque-ancestor",
-				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/account/notification-preferences-settings.tsx:WorkspaceRuleCard",
-					"jsx:div[0]/div[0]/div[1]/div[0]>bg-sidebar"
-				],
-				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[0]/div[1]/div[0]::text-muted-foreground#0",
-				"surfaceContext": "nearest-opaque-ancestor",
-				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/account/notification-preferences-settings.tsx:WorkspaceRuleCard",
-					"jsx:div[0]/div[2]/div[0]/p[0]>bg-sidebar"
-				],
-				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[2]/div[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "nearest-opaque-ancestor",
-				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/account/notification-preferences-settings.tsx:WorkspaceRuleCard",
-					"jsx:div[0]/div[2]/div[0]/p[0]>bg-sidebar"
-				],
-				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[2]/div[0]/p[0]::text-muted-foreground#1",
-				"surfaceContext": "nearest-opaque-ancestor",
-				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/account/notification-preferences-settings.tsx:WorkspaceRuleCard",
-					"jsx:div[0]/div[2]/RadioGroup[0]/label[0]/div[0]/p[1]>bg-sidebar"
-				],
-				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[2]/RadioGroup[0]/label[0]/div[0]/p[1]::text-muted-foreground#0",
-				"surfaceContext": "nearest-opaque-ancestor",
-				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/account/notification-preferences-settings.tsx:WorkspaceRuleCard",
-					"jsx:div[0]/div[2]/RadioGroup[0]/label[1]/div[0]/p[1]>bg-sidebar"
-				],
-				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[2]/RadioGroup[0]/label[1]/div[0]/p[1]::text-muted-foreground#0",
-				"surfaceContext": "nearest-opaque-ancestor",
-				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
 					"apps/web/src/components/intake/submission-detail-sheet-body.tsx:SubmissionDetailSheetBody",
 					"jsx:div[0]/section[0]/div[0]/div[0]/p[0]>bg-sidebar"
 				],
@@ -119996,40 +119898,6 @@
 			},
 			{
 				"backdropLayers": [],
-				"category": "non-text",
-				"chain": [
-					"apps/web/src/components/list-view/task-row.tsx:getPRInfo.icon",
-					"apps/web/src/components/list-view/task-row.tsx:TaskRow",
-					"jsx:div[0]/Fieldset[0]/div[0]/div[0]/div[0]/HoverCard[0]/HoverCardTrigger[0]/Button[0]"
-				],
-				"id": "apps/web/src/components/list-view/task-row.tsx::TaskRow::GitPullRequest[0]::text-muted-foreground#0",
-				"surfaceContext": "function-return-property",
-				"usage": "apps/web/src/components/list-view/task-row.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx:ProjectGeneral",
-					"jsx:div[0]/div[1]/div[1]/DefaultCommentVisibilitySetting[0]"
-				],
-				"id": "apps/web/src/components/project/default-comment-visibility-setting.tsx::DefaultCommentVisibilitySetting::div[0]/div[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/project/default-comment-visibility-setting.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project/members/project-members-settings.tsx:ProjectMembersSettings",
-					"jsx:section[0]/div[1]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]>bg-sidebar"
-				],
-				"id": "apps/web/src/components/project/members/project-members-settings.tsx::ProjectMembersSettings::section[0]/div[1]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]::text-muted-foreground#0",
-				"surfaceContext": "nearest-opaque-ancestor",
-				"usage": "apps/web/src/components/project/members/project-members-settings.tsx"
-			},
-			{
-				"backdropLayers": [],
 				"category": "body",
 				"chain": [
 					"apps/web/src/components/project/members/project-members-settings.tsx:ProjectMembersSettings",
@@ -120065,12 +119933,12 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx:ProjectGeneral",
-					"jsx:div[0]/div[1]/div[1]/ProjectEngagementSettings[0]"
+					"apps/web/src/components/project/members/project-members-settings.tsx:ProjectMembersSettings",
+					"jsx:section[0]/div[1]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]>bg-sidebar"
 				],
-				"id": "apps/web/src/components/project/project-engagement-settings.tsx::ProjectEngagementSettings::section[0]/div[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/project/project-engagement-settings.tsx"
+				"id": "apps/web/src/components/project/members/project-members-settings.tsx::ProjectMembersSettings::section[0]/div[1]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]::text-muted-foreground#0",
+				"surfaceContext": "nearest-opaque-ancestor",
+				"usage": "apps/web/src/components/project/members/project-members-settings.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -120096,58 +119964,14 @@
 			},
 			{
 				"backdropLayers": [],
-				"category": "non-text",
-				"chain": [
-					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx:ProjectGeneral",
-					"jsx:div[0]/div[1]/div[1]/ProjectPlanningSettings[0]"
-				],
-				"id": "apps/web/src/components/project/project-planning-settings.tsx::DateField::Popover[0]/PopoverTrigger[0]/Button[0]/CalendarDays[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/project/project-planning-settings.tsx"
-			},
-			{
-				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx:ProjectGeneral",
-					"jsx:div[0]/div[1]/div[1]/ProjectPlanningSettings[0]"
+					"apps/web/src/components/project/project-states-editor.tsx:SortableStateRow",
+					"jsx:li[0]/Button[0]>bg-sidebar"
 				],
-				"id": "apps/web/src/components/project/project-planning-settings.tsx::DateField::Popover[0]/PopoverTrigger[0]/Button[0]/span[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/project/project-planning-settings.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx:ProjectGeneral",
-					"jsx:div[0]/div[1]/div[1]/ProjectPlanningSettings[0]"
-				],
-				"id": "apps/web/src/components/project/project-planning-settings.tsx::ProjectPlanningSettings::section[0]/div[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/project/project-planning-settings.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx:ProjectGeneral",
-					"jsx:div[0]/div[1]/div[1]/ProjectPlanningSettings[0]"
-				],
-				"id": "apps/web/src/components/project/project-planning-settings.tsx::ProjectPlanningSettings::section[0]/div[1]/div[0]/div[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/project/project-planning-settings.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx:ProjectGeneral",
-					"jsx:div[0]/div[1]/div[1]/ProjectPlanningSettings[0]"
-				],
-				"id": "apps/web/src/components/project/project-planning-settings.tsx::ProjectPlanningSettings::section[0]/div[1]/div[3]/div[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/project/project-planning-settings.tsx"
+				"id": "apps/web/src/components/project/project-states-editor.tsx::SortableStateRow::li[0]/Button[0]::text-muted-foreground#0",
+				"surfaceContext": "nearest-opaque-ancestor",
+				"usage": "apps/web/src/components/project/project-states-editor.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -120157,17 +119981,6 @@
 					"jsx:div[0]/div[0]/div[0]/p[1]>bg-sidebar"
 				],
 				"id": "apps/web/src/components/project/project-states-editor.tsx::ProjectStatesEditor::div[0]/div[0]/div[0]/p[1]::text-muted-foreground#0",
-				"surfaceContext": "nearest-opaque-ancestor",
-				"usage": "apps/web/src/components/project/project-states-editor.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project/project-states-editor.tsx:SortableStateRow",
-					"jsx:li[0]/Button[0]>bg-sidebar"
-				],
-				"id": "apps/web/src/components/project/project-states-editor.tsx::SortableStateRow::li[0]/Button[0]::text-muted-foreground#0",
 				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/components/project/project-states-editor.tsx"
 			},
@@ -120190,6 +120003,17 @@
 					"jsx:section[0]/div[0]/div[0]/div[0]/span[0]>bg-sidebar"
 				],
 				"id": "apps/web/src/components/settings/workspace-state-templates-panel.tsx::WorkspaceStateTemplatesPanel::section[0]/div[0]/div[0]/div[0]/span[0]::text-muted-foreground#0",
+				"surfaceContext": "nearest-opaque-ancestor",
+				"usage": "apps/web/src/components/settings/workspace-state-templates-panel.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/settings/workspace-state-templates-panel.tsx:WorkspaceStateTemplatesPanel",
+					"jsx:section[0]/div[0]/p[0]>bg-sidebar"
+				],
+				"id": "apps/web/src/components/settings/workspace-state-templates-panel.tsx::WorkspaceStateTemplatesPanel::section[0]/div[0]/p[0]::text-muted-foreground#1",
 				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/components/settings/workspace-state-templates-panel.tsx"
 			},
@@ -120341,31 +120165,9 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx:ProjectGeneral",
-					"jsx:div[0]/div[0]/div[1]/div[0]/div[0]/p[1]>bg-sidebar"
-				],
-				"id": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx::ProjectGeneral::div[0]/div[0]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#0",
-				"surfaceContext": "nearest-opaque-ancestor",
-				"usage": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx:ProjectGeneral",
 					"jsx:div[0]/div[1]/div[1]/div[0]/div[0]/p[1]>bg-sidebar"
 				],
 				"id": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx::ProjectGeneral::div[0]/div[1]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#0",
-				"surfaceContext": "nearest-opaque-ancestor",
-				"usage": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx:ProjectGeneral",
-					"jsx:div[0]/div[1]/div[1]/div[0]/div[0]/p[1]>bg-sidebar"
-				],
-				"id": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx::ProjectGeneral::div[0]/div[1]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#1",
 				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx"
 			},
@@ -120417,23 +120219,23 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/general.tsx:WorkspaceGeneral",
-					"jsx:div[0]/div[0]/div[1]/div[0]/div[0]/p[0]>bg-sidebar"
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx:ProjectGeneral",
+					"jsx:div[0]/div[1]/div[1]/div[0]/div[0]/p[1]>bg-sidebar"
 				],
-				"id": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/general.tsx::WorkspaceGeneral::div[0]/div[0]/div[1]/div[0]/div[0]/p[0]::text-muted-foreground#0",
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx::ProjectGeneral::div[0]/div[1]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#1",
 				"surfaceContext": "nearest-opaque-ancestor",
-				"usage": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/general.tsx"
+				"usage": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx"
 			},
 			{
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/general.tsx:WorkspaceGeneral",
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx:ProjectGeneral",
 					"jsx:div[0]/div[0]/div[1]/div[0]/div[0]/p[1]>bg-sidebar"
 				],
-				"id": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/general.tsx::WorkspaceGeneral::div[0]/div[0]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#0",
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx::ProjectGeneral::div[0]/div[0]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#0",
 				"surfaceContext": "nearest-opaque-ancestor",
-				"usage": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/general.tsx"
+				"usage": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -120456,6 +120258,216 @@
 				"id": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/general.tsx::WorkspaceGeneral::div[0]/div[1]/div[1]/Form[0]/form[0]/FormField[1]/FormItem[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
 				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/general.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/general.tsx:WorkspaceGeneral",
+					"jsx:div[0]/div[0]/div[1]/div[0]/div[0]/p[0]>bg-sidebar"
+				],
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/general.tsx::WorkspaceGeneral::div[0]/div[0]/div[1]/div[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "nearest-opaque-ancestor",
+				"usage": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/general.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/general.tsx:WorkspaceGeneral",
+					"jsx:div[0]/div[0]/div[1]/div[0]/div[0]/p[1]>bg-sidebar"
+				],
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/general.tsx::WorkspaceGeneral::div[0]/div[0]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#0",
+				"surfaceContext": "nearest-opaque-ancestor",
+				"usage": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/general.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "non-text",
+				"chain": [
+					"apps/web/src/components/list-view/task-row.tsx:getPRInfo.icon",
+					"apps/web/src/components/list-view/task-row.tsx:TaskRow",
+					"jsx:div[0]/Fieldset[0]/div[0]/div[0]/div[0]/HoverCard[0]/HoverCardTrigger[0]/Button[0]"
+				],
+				"id": "apps/web/src/components/list-view/task-row.tsx::TaskRow::GitPullRequest[0]::text-muted-foreground#0",
+				"surfaceContext": "function-return-property",
+				"usage": "apps/web/src/components/list-view/task-row.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/account/notification-preferences-settings.tsx:WorkspaceRuleCard",
+					"jsx:div[0]/div[1]/ChannelToggle[0]"
+				],
+				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ChannelToggle::div[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/account/notification-preferences-settings.tsx:WorkspaceRuleCard",
+					"jsx:div[0]/div[1]/ChannelToggle[1]"
+				],
+				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ChannelToggle::div[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/account/notification-preferences-settings.tsx:WorkspaceRuleCard",
+					"jsx:div[0]/div[1]/ChannelToggle[2]"
+				],
+				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ChannelToggle::div[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/account/notification-preferences-settings.tsx:WorkspaceRuleCard",
+					"jsx:div[0]/div[1]/ChannelToggle[3]"
+				],
+				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ChannelToggle::div[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/account/notification-preferences-settings.tsx:ReportExportEmailPreference",
+					"jsx:div[0]/ChannelToggle[0]"
+				],
+				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ChannelToggle::div[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/account/notification-preferences-settings.tsx:NotificationPreferencesSettings",
+					"jsx:div[0]/div[0]/div[1]/ChannelToggle[0]"
+				],
+				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ChannelToggle::div[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/account/notification-preferences-settings.tsx:NotificationPreferencesSettings",
+					"jsx:div[0]/div[0]/div[1]/ChannelToggle[1]"
+				],
+				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ChannelToggle::div[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/account/notification-preferences-settings.tsx:NotificationPreferencesSettings",
+					"jsx:div[0]/div[0]/div[1]/ChannelToggle[2]"
+				],
+				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ChannelToggle::div[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/account/notification-preferences-settings.tsx:NotificationPreferencesSettings",
+					"jsx:div[0]/div[0]/div[1]/ChannelToggle[3]"
+				],
+				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ChannelToggle::div[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx:ProjectGeneral",
+					"jsx:div[0]/div[1]/div[1]/DefaultCommentVisibilitySetting[0]"
+				],
+				"id": "apps/web/src/components/project/default-comment-visibility-setting.tsx::DefaultCommentVisibilitySetting::div[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project/default-comment-visibility-setting.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx:ProjectGeneral",
+					"jsx:div[0]/div[1]/div[1]/ProjectEngagementSettings[0]"
+				],
+				"id": "apps/web/src/components/project/project-engagement-settings.tsx::ProjectEngagementSettings::section[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project/project-engagement-settings.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "non-text",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx:ProjectGeneral",
+					"jsx:div[0]/div[1]/div[1]/ProjectPlanningSettings[0]"
+				],
+				"id": "apps/web/src/components/project/project-planning-settings.tsx::DateField::Popover[0]/PopoverTrigger[0]/Button[0]/CalendarDays[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project/project-planning-settings.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx:ProjectGeneral",
+					"jsx:div[0]/div[1]/div[1]/ProjectPlanningSettings[0]"
+				],
+				"id": "apps/web/src/components/project/project-planning-settings.tsx::DateField::Popover[0]/PopoverTrigger[0]/Button[0]/span[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project/project-planning-settings.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx:ProjectGeneral",
+					"jsx:div[0]/div[1]/div[1]/ProjectPlanningSettings[0]"
+				],
+				"id": "apps/web/src/components/project/project-planning-settings.tsx::ProjectPlanningSettings::section[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project/project-planning-settings.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx:ProjectGeneral",
+					"jsx:div[0]/div[1]/div[1]/ProjectPlanningSettings[0]"
+				],
+				"id": "apps/web/src/components/project/project-planning-settings.tsx::ProjectPlanningSettings::section[0]/div[1]/div[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project/project-planning-settings.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx:ProjectGeneral",
+					"jsx:div[0]/div[1]/div[1]/ProjectPlanningSettings[0]"
+				],
+				"id": "apps/web/src/components/project/project-planning-settings.tsx::ProjectPlanningSettings::section[0]/div[1]/div[3]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project/project-planning-settings.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -120727,7 +120739,16 @@
 		"surfaceContext": "nearest-opaque-ancestor",
 		"occurrenceIds": [
 			"apps/web/src/components/account/notification-preferences-settings.tsx::ChannelCard::div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/components/account/notification-preferences-settings.tsx::ChannelToggle::div[0]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[0]/div[0]/p[1]::text-muted-foreground#0",
+			"apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[0]/div[1]/div[0]::text-muted-foreground#0",
+			"apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[2]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[2]/RadioGroup[0]/label[0]/div[0]/p[1]::text-muted-foreground#0",
+			"apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[2]/RadioGroup[0]/label[1]/div[0]/p[1]::text-muted-foreground#0",
+			"apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[2]/div[0]/p[0]::text-muted-foreground#1",
+			"apps/web/src/components/account/notification-preferences-settings.tsx::ReportExportEmailPreference::div[0]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/account/notification-preferences-settings.tsx::ReportExportEmailPreference::div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/account/notification-preferences-settings.tsx::NotificationPreferencesSettings::div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/account/notification-preferences-settings.tsx::NotificationPreferencesSettings::div[0]/div[0]/div[2]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/account/notification-preferences-settings.tsx::NotificationPreferencesSettings::div[0]/ChannelCard[0]/div[0]/div[0]::text-muted-foreground#0",
 			"apps/web/src/components/account/notification-preferences-settings.tsx::NotificationPreferencesSettings::div[0]/ChannelCard[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/account/notification-preferences-settings.tsx::NotificationPreferencesSettings::div[0]/ChannelCard[1]/div[0]/div[0]::text-muted-foreground#0",
@@ -120736,38 +120757,21 @@
 			"apps/web/src/components/account/notification-preferences-settings.tsx::NotificationPreferencesSettings::div[0]/ChannelCard[2]/div[0]/div[2]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/account/notification-preferences-settings.tsx::NotificationPreferencesSettings::div[0]/ChannelCard[3]/div[0]/div[0]::text-muted-foreground#0",
 			"apps/web/src/components/account/notification-preferences-settings.tsx::NotificationPreferencesSettings::div[0]/ChannelCard[3]/div[0]/div[1]/p[0]::text-muted-foreground#0",
-			"apps/web/src/components/account/notification-preferences-settings.tsx::NotificationPreferencesSettings::div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/components/account/notification-preferences-settings.tsx::NotificationPreferencesSettings::div[0]/div[0]/div[2]/p[0]::text-muted-foreground#0",
-			"apps/web/src/components/account/notification-preferences-settings.tsx::ReportExportEmailPreference::div[0]/div[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/components/account/notification-preferences-settings.tsx::ReportExportEmailPreference::div[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[0]/div[0]/p[1]::text-muted-foreground#0",
-			"apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[0]/div[1]/div[0]::text-muted-foreground#0",
-			"apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[2]/div[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[2]/div[0]/p[0]::text-muted-foreground#1",
-			"apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[2]/RadioGroup[0]/label[0]/div[0]/p[1]::text-muted-foreground#0",
-			"apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[2]/RadioGroup[0]/label[1]/div[0]/p[1]::text-muted-foreground#0",
 			"apps/web/src/components/intake/submission-detail-sheet-body.tsx::SubmissionDetailSheetBody::div[0]/section[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/intake/submission-detail-sheet-body.tsx::SubmissionDetailSheetBody::div[0]/section[0]/div[0]/div[1]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/list-view/task-row.tsx::TaskRow::div[0]/Fieldset[0]/div[0]/div[0]/div[0]/HoverCard[0]/HoverCardTrigger[0]/Button[0]::text-muted-foreground#0",
 			"apps/web/src/components/list-view/task-row.tsx::TaskRow::div[0]/Fieldset[0]/div[0]/div[0]/div[0]/HoverCard[0]/HoverCardTrigger[0]/Button[0]::text-muted-foreground#1",
-			"apps/web/src/components/list-view/task-row.tsx::TaskRow::GitPullRequest[0]::text-muted-foreground#0",
-			"apps/web/src/components/project/default-comment-visibility-setting.tsx::DefaultCommentVisibilitySetting::div[0]/div[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/components/project/members/project-members-settings.tsx::ProjectMembersSettings::section[0]/div[1]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]::text-muted-foreground#0",
 			"apps/web/src/components/project/members/project-members-settings.tsx::ProjectMembersSettings::section[0]/div[1]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]/div[0]/div[0]::text-muted-foreground#0",
 			"apps/web/src/components/project/members/project-members-settings.tsx::ProjectMembersSettings::section[0]/div[1]/Table[0]/TableBody[0]/TableRow[0]/TableCell[2]/div[0]/span[0]::text-muted-foreground#0",
 			"apps/web/src/components/project/members/project-members-settings.tsx::ProjectMembersSettings::section[0]/div[1]/Table[0]/TableBody[0]/TableRow[0]/TableCell[3]/Menu[0]/MenuTrigger[0]/Button[0]::text-muted-foreground#0",
-			"apps/web/src/components/project/project-engagement-settings.tsx::ProjectEngagementSettings::section[0]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/project/members/project-members-settings.tsx::ProjectMembersSettings::section[0]/div[1]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]::text-muted-foreground#0",
 			"apps/web/src/components/project/project-engagement-settings.tsx::ProjectInheritanceSettings::div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/project/project-engagement-settings.tsx::ProjectInheritanceSettings::div[0]/div[1]::text-muted-foreground#0",
-			"apps/web/src/components/project/project-planning-settings.tsx::DateField::Popover[0]/PopoverTrigger[0]/Button[0]/CalendarDays[0]::text-muted-foreground#0",
-			"apps/web/src/components/project/project-planning-settings.tsx::DateField::Popover[0]/PopoverTrigger[0]/Button[0]/span[0]::text-muted-foreground#0",
-			"apps/web/src/components/project/project-planning-settings.tsx::ProjectPlanningSettings::section[0]/div[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/components/project/project-planning-settings.tsx::ProjectPlanningSettings::section[0]/div[1]/div[0]/div[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/components/project/project-planning-settings.tsx::ProjectPlanningSettings::section[0]/div[1]/div[3]/div[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/components/project/project-states-editor.tsx::ProjectStatesEditor::div[0]/div[0]/div[0]/p[1]::text-muted-foreground#0",
 			"apps/web/src/components/project/project-states-editor.tsx::SortableStateRow::li[0]/Button[0]::text-muted-foreground#0",
+			"apps/web/src/components/project/project-states-editor.tsx::ProjectStatesEditor::div[0]/div[0]/div[0]/p[1]::text-muted-foreground#0",
 			"apps/web/src/components/settings/workspace-state-templates-panel.tsx::WorkspaceStateTemplatesPanel::section[0]/div[0]/div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/settings/workspace-state-templates-panel.tsx::WorkspaceStateTemplatesPanel::section[0]/div[0]/div[0]/div[0]/span[0]::text-muted-foreground#0",
+			"apps/web/src/components/settings/workspace-state-templates-panel.tsx::WorkspaceStateTemplatesPanel::section[0]/div[0]/p[0]::text-muted-foreground#1",
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/account/information.tsx::RouteComponent::div[0]/div[1]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/account/information.tsx::RouteComponent::div[0]/div[2]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/account/preferences.tsx::RouteComponent::div[0]/div[1]/div[1]/div[0]/div[0]/p[0]::text-muted-foreground#0",
@@ -120781,17 +120785,26 @@
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/account/preferences.tsx::RouteComponent::div[0]/div[2]/div[1]/div[2]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/account/preferences.tsx::RouteComponent::div[0]/div[2]/div[1]/div[3]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/account/preferences.tsx::RouteComponent::div[0]/div[2]/div[1]/div[4]/div[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx::ProjectGeneral::div[0]/div[0]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx::ProjectGeneral::div[0]/div[1]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#0",
-			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx::ProjectGeneral::div[0]/div[1]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#1",
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx::ProjectGeneral::div[0]/div[1]/div[1]/Form[0]/form[0]/FormField[0]/FormItem[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx::ProjectGeneral::div[0]/div[1]/div[1]/Form[0]/form[0]/FormField[1]/FormItem[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx::ProjectGeneral::div[0]/div[1]/div[1]/Form[0]/form[0]/FormField[1]/FormItem[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx::ProjectGeneral::div[0]/div[1]/div[1]/Form[0]/form[0]/FormField[2]/FormItem[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/general.tsx::WorkspaceGeneral::div[0]/div[0]/div[1]/div[0]/div[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/general.tsx::WorkspaceGeneral::div[0]/div[0]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#0",
+			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx::ProjectGeneral::div[0]/div[1]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#1",
+			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx::ProjectGeneral::div[0]/div[0]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/general.tsx::WorkspaceGeneral::div[0]/div[1]/div[1]/Form[0]/form[0]/FormField[0]/FormItem[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/general.tsx::WorkspaceGeneral::div[0]/div[1]/div[1]/Form[0]/form[0]/FormField[1]/FormItem[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/general.tsx::WorkspaceGeneral::div[0]/div[0]/div[1]/div[0]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/general.tsx::WorkspaceGeneral::div[0]/div[0]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#0",
+			"apps/web/src/components/list-view/task-row.tsx::TaskRow::GitPullRequest[0]::text-muted-foreground#0",
+			"apps/web/src/components/account/notification-preferences-settings.tsx::ChannelToggle::div[0]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/project/default-comment-visibility-setting.tsx::DefaultCommentVisibilitySetting::div[0]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/project/project-engagement-settings.tsx::ProjectEngagementSettings::section[0]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/project/project-planning-settings.tsx::DateField::Popover[0]/PopoverTrigger[0]/Button[0]/CalendarDays[0]::text-muted-foreground#0",
+			"apps/web/src/components/project/project-planning-settings.tsx::DateField::Popover[0]/PopoverTrigger[0]/Button[0]/span[0]::text-muted-foreground#0",
+			"apps/web/src/components/project/project-planning-settings.tsx::ProjectPlanningSettings::section[0]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/project/project-planning-settings.tsx::ProjectPlanningSettings::section[0]/div[1]/div[0]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/project/project-planning-settings.tsx::ProjectPlanningSettings::section[0]/div[1]/div[3]/div[0]/p[0]::text-muted-foreground#0",
 			"packages/ui/src/components/sheet.tsx::SheetDescription::SheetPrimitive.Description[0]::text-muted-foreground#0",
 			"packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
 			"packages/ui/src/components/tabs.tsx::TabsTab::TabsPrimitive.Tab[0]::hover:text-muted-foreground#0"
@@ -120812,44 +120825,66 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/components/account/notification-preferences-settings.tsx:NotificationPreferencesSettings",
-					"jsx:div[0]/div[0]/div[1]/ChannelToggle[0]"
+					"apps/web/src/components/account/notification-preferences-settings.tsx:WorkspaceRuleCard",
+					"jsx:div[0]/div[0]/div[0]/p[1]>bg-sidebar"
 				],
-				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ChannelToggle::div[0]/div[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
+				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[0]/div[0]/p[1]::text-muted-foreground#0",
+				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
 			},
 			{
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/components/account/notification-preferences-settings.tsx:NotificationPreferencesSettings",
-					"jsx:div[0]/div[0]/div[1]/ChannelToggle[1]"
+					"apps/web/src/components/account/notification-preferences-settings.tsx:WorkspaceRuleCard",
+					"jsx:div[0]/div[0]/div[1]/div[0]>bg-sidebar"
 				],
-				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ChannelToggle::div[0]/div[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
+				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[0]/div[1]/div[0]::text-muted-foreground#0",
+				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
 			},
 			{
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/components/account/notification-preferences-settings.tsx:NotificationPreferencesSettings",
-					"jsx:div[0]/div[0]/div[1]/ChannelToggle[2]"
+					"apps/web/src/components/account/notification-preferences-settings.tsx:WorkspaceRuleCard",
+					"jsx:div[0]/div[2]/div[0]/p[0]>bg-sidebar"
 				],
-				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ChannelToggle::div[0]/div[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
+				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[2]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
 			},
 			{
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/components/account/notification-preferences-settings.tsx:NotificationPreferencesSettings",
-					"jsx:div[0]/div[0]/div[1]/ChannelToggle[3]"
+					"apps/web/src/components/account/notification-preferences-settings.tsx:WorkspaceRuleCard",
+					"jsx:div[0]/div[2]/RadioGroup[0]/label[0]/div[0]/p[1]>bg-sidebar"
 				],
-				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ChannelToggle::div[0]/div[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
+				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[2]/RadioGroup[0]/label[0]/div[0]/p[1]::text-muted-foreground#0",
+				"surfaceContext": "nearest-opaque-ancestor",
+				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/account/notification-preferences-settings.tsx:WorkspaceRuleCard",
+					"jsx:div[0]/div[2]/RadioGroup[0]/label[1]/div[0]/p[1]>bg-sidebar"
+				],
+				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[2]/RadioGroup[0]/label[1]/div[0]/p[1]::text-muted-foreground#0",
+				"surfaceContext": "nearest-opaque-ancestor",
+				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/account/notification-preferences-settings.tsx:WorkspaceRuleCard",
+					"jsx:div[0]/div[2]/div[0]/p[0]>bg-sidebar"
+				],
+				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[2]/div[0]/p[0]::text-muted-foreground#1",
+				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
 			},
 			{
@@ -120857,54 +120892,43 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/components/account/notification-preferences-settings.tsx:ReportExportEmailPreference",
-					"jsx:div[0]/ChannelToggle[0]"
+					"jsx:div[0]/div[0]/p[0]>bg-sidebar"
 				],
-				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ChannelToggle::div[0]/div[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
+				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ReportExportEmailPreference::div[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
 			},
 			{
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/components/account/notification-preferences-settings.tsx:WorkspaceRuleCard",
-					"jsx:div[0]/div[1]/ChannelToggle[0]"
+					"apps/web/src/components/account/notification-preferences-settings.tsx:ReportExportEmailPreference",
+					"jsx:div[0]/p[0]>bg-sidebar"
 				],
-				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ChannelToggle::div[0]/div[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
+				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ReportExportEmailPreference::div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
 			},
 			{
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/components/account/notification-preferences-settings.tsx:WorkspaceRuleCard",
-					"jsx:div[0]/div[1]/ChannelToggle[1]"
+					"apps/web/src/components/account/notification-preferences-settings.tsx:NotificationPreferencesSettings",
+					"jsx:div[0]/div[0]/div[0]/p[0]>bg-sidebar"
 				],
-				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ChannelToggle::div[0]/div[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
+				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::NotificationPreferencesSettings::div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
 			},
 			{
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/components/account/notification-preferences-settings.tsx:WorkspaceRuleCard",
-					"jsx:div[0]/div[1]/ChannelToggle[2]"
+					"apps/web/src/components/account/notification-preferences-settings.tsx:NotificationPreferencesSettings",
+					"jsx:div[0]/div[0]/div[2]/p[0]>bg-sidebar"
 				],
-				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ChannelToggle::div[0]/div[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/account/notification-preferences-settings.tsx:WorkspaceRuleCard",
-					"jsx:div[0]/div[1]/ChannelToggle[3]"
-				],
-				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ChannelToggle::div[0]/div[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
+				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::NotificationPreferencesSettings::div[0]/div[0]/div[2]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
 			},
 			{
@@ -121007,116 +121031,6 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/components/account/notification-preferences-settings.tsx:NotificationPreferencesSettings",
-					"jsx:div[0]/div[0]/div[0]/p[0]>bg-sidebar"
-				],
-				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::NotificationPreferencesSettings::div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "nearest-opaque-ancestor",
-				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/account/notification-preferences-settings.tsx:NotificationPreferencesSettings",
-					"jsx:div[0]/div[0]/div[2]/p[0]>bg-sidebar"
-				],
-				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::NotificationPreferencesSettings::div[0]/div[0]/div[2]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "nearest-opaque-ancestor",
-				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/account/notification-preferences-settings.tsx:ReportExportEmailPreference",
-					"jsx:div[0]/div[0]/p[0]>bg-sidebar"
-				],
-				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ReportExportEmailPreference::div[0]/div[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "nearest-opaque-ancestor",
-				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/account/notification-preferences-settings.tsx:ReportExportEmailPreference",
-					"jsx:div[0]/p[0]>bg-sidebar"
-				],
-				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ReportExportEmailPreference::div[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "nearest-opaque-ancestor",
-				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/account/notification-preferences-settings.tsx:WorkspaceRuleCard",
-					"jsx:div[0]/div[0]/div[0]/p[1]>bg-sidebar"
-				],
-				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[0]/div[0]/p[1]::text-muted-foreground#0",
-				"surfaceContext": "nearest-opaque-ancestor",
-				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/account/notification-preferences-settings.tsx:WorkspaceRuleCard",
-					"jsx:div[0]/div[0]/div[1]/div[0]>bg-sidebar"
-				],
-				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[0]/div[1]/div[0]::text-muted-foreground#0",
-				"surfaceContext": "nearest-opaque-ancestor",
-				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/account/notification-preferences-settings.tsx:WorkspaceRuleCard",
-					"jsx:div[0]/div[2]/div[0]/p[0]>bg-sidebar"
-				],
-				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[2]/div[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "nearest-opaque-ancestor",
-				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/account/notification-preferences-settings.tsx:WorkspaceRuleCard",
-					"jsx:div[0]/div[2]/div[0]/p[0]>bg-sidebar"
-				],
-				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[2]/div[0]/p[0]::text-muted-foreground#1",
-				"surfaceContext": "nearest-opaque-ancestor",
-				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/account/notification-preferences-settings.tsx:WorkspaceRuleCard",
-					"jsx:div[0]/div[2]/RadioGroup[0]/label[0]/div[0]/p[1]>bg-sidebar"
-				],
-				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[2]/RadioGroup[0]/label[0]/div[0]/p[1]::text-muted-foreground#0",
-				"surfaceContext": "nearest-opaque-ancestor",
-				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/account/notification-preferences-settings.tsx:WorkspaceRuleCard",
-					"jsx:div[0]/div[2]/RadioGroup[0]/label[1]/div[0]/p[1]>bg-sidebar"
-				],
-				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::WorkspaceRuleCard::div[0]/div[2]/RadioGroup[0]/label[1]/div[0]/p[1]::text-muted-foreground#0",
-				"surfaceContext": "nearest-opaque-ancestor",
-				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
 					"apps/web/src/components/intake/submission-detail-sheet-body.tsx:SubmissionDetailSheetBody",
 					"jsx:div[0]/section[0]/div[0]/div[0]/p[0]>bg-sidebar"
 				],
@@ -121159,40 +121073,6 @@
 			},
 			{
 				"backdropLayers": [],
-				"category": "non-text",
-				"chain": [
-					"apps/web/src/components/list-view/task-row.tsx:getPRInfo.icon",
-					"apps/web/src/components/list-view/task-row.tsx:TaskRow",
-					"jsx:div[0]/Fieldset[0]/div[0]/div[0]/div[0]/HoverCard[0]/HoverCardTrigger[0]/Button[0]"
-				],
-				"id": "apps/web/src/components/list-view/task-row.tsx::TaskRow::GitPullRequest[0]::text-muted-foreground#0",
-				"surfaceContext": "function-return-property",
-				"usage": "apps/web/src/components/list-view/task-row.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx:ProjectGeneral",
-					"jsx:div[0]/div[1]/div[1]/DefaultCommentVisibilitySetting[0]"
-				],
-				"id": "apps/web/src/components/project/default-comment-visibility-setting.tsx::DefaultCommentVisibilitySetting::div[0]/div[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/project/default-comment-visibility-setting.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project/members/project-members-settings.tsx:ProjectMembersSettings",
-					"jsx:section[0]/div[1]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]>bg-sidebar"
-				],
-				"id": "apps/web/src/components/project/members/project-members-settings.tsx::ProjectMembersSettings::section[0]/div[1]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]::text-muted-foreground#0",
-				"surfaceContext": "nearest-opaque-ancestor",
-				"usage": "apps/web/src/components/project/members/project-members-settings.tsx"
-			},
-			{
-				"backdropLayers": [],
 				"category": "body",
 				"chain": [
 					"apps/web/src/components/project/members/project-members-settings.tsx:ProjectMembersSettings",
@@ -121228,12 +121108,12 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx:ProjectGeneral",
-					"jsx:div[0]/div[1]/div[1]/ProjectEngagementSettings[0]"
+					"apps/web/src/components/project/members/project-members-settings.tsx:ProjectMembersSettings",
+					"jsx:section[0]/div[1]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]>bg-sidebar"
 				],
-				"id": "apps/web/src/components/project/project-engagement-settings.tsx::ProjectEngagementSettings::section[0]/div[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/project/project-engagement-settings.tsx"
+				"id": "apps/web/src/components/project/members/project-members-settings.tsx::ProjectMembersSettings::section[0]/div[1]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]::text-muted-foreground#0",
+				"surfaceContext": "nearest-opaque-ancestor",
+				"usage": "apps/web/src/components/project/members/project-members-settings.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -121259,58 +121139,14 @@
 			},
 			{
 				"backdropLayers": [],
-				"category": "non-text",
-				"chain": [
-					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx:ProjectGeneral",
-					"jsx:div[0]/div[1]/div[1]/ProjectPlanningSettings[0]"
-				],
-				"id": "apps/web/src/components/project/project-planning-settings.tsx::DateField::Popover[0]/PopoverTrigger[0]/Button[0]/CalendarDays[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/project/project-planning-settings.tsx"
-			},
-			{
-				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx:ProjectGeneral",
-					"jsx:div[0]/div[1]/div[1]/ProjectPlanningSettings[0]"
+					"apps/web/src/components/project/project-states-editor.tsx:SortableStateRow",
+					"jsx:li[0]/Button[0]>bg-sidebar"
 				],
-				"id": "apps/web/src/components/project/project-planning-settings.tsx::DateField::Popover[0]/PopoverTrigger[0]/Button[0]/span[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/project/project-planning-settings.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx:ProjectGeneral",
-					"jsx:div[0]/div[1]/div[1]/ProjectPlanningSettings[0]"
-				],
-				"id": "apps/web/src/components/project/project-planning-settings.tsx::ProjectPlanningSettings::section[0]/div[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/project/project-planning-settings.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx:ProjectGeneral",
-					"jsx:div[0]/div[1]/div[1]/ProjectPlanningSettings[0]"
-				],
-				"id": "apps/web/src/components/project/project-planning-settings.tsx::ProjectPlanningSettings::section[0]/div[1]/div[0]/div[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/project/project-planning-settings.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx:ProjectGeneral",
-					"jsx:div[0]/div[1]/div[1]/ProjectPlanningSettings[0]"
-				],
-				"id": "apps/web/src/components/project/project-planning-settings.tsx::ProjectPlanningSettings::section[0]/div[1]/div[3]/div[0]/p[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/project/project-planning-settings.tsx"
+				"id": "apps/web/src/components/project/project-states-editor.tsx::SortableStateRow::li[0]/Button[0]::text-muted-foreground#0",
+				"surfaceContext": "nearest-opaque-ancestor",
+				"usage": "apps/web/src/components/project/project-states-editor.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -121320,17 +121156,6 @@
 					"jsx:div[0]/div[0]/div[0]/p[1]>bg-sidebar"
 				],
 				"id": "apps/web/src/components/project/project-states-editor.tsx::ProjectStatesEditor::div[0]/div[0]/div[0]/p[1]::text-muted-foreground#0",
-				"surfaceContext": "nearest-opaque-ancestor",
-				"usage": "apps/web/src/components/project/project-states-editor.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project/project-states-editor.tsx:SortableStateRow",
-					"jsx:li[0]/Button[0]>bg-sidebar"
-				],
-				"id": "apps/web/src/components/project/project-states-editor.tsx::SortableStateRow::li[0]/Button[0]::text-muted-foreground#0",
 				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/components/project/project-states-editor.tsx"
 			},
@@ -121353,6 +121178,17 @@
 					"jsx:section[0]/div[0]/div[0]/div[0]/span[0]>bg-sidebar"
 				],
 				"id": "apps/web/src/components/settings/workspace-state-templates-panel.tsx::WorkspaceStateTemplatesPanel::section[0]/div[0]/div[0]/div[0]/span[0]::text-muted-foreground#0",
+				"surfaceContext": "nearest-opaque-ancestor",
+				"usage": "apps/web/src/components/settings/workspace-state-templates-panel.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/settings/workspace-state-templates-panel.tsx:WorkspaceStateTemplatesPanel",
+					"jsx:section[0]/div[0]/p[0]>bg-sidebar"
+				],
+				"id": "apps/web/src/components/settings/workspace-state-templates-panel.tsx::WorkspaceStateTemplatesPanel::section[0]/div[0]/p[0]::text-muted-foreground#1",
 				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/components/settings/workspace-state-templates-panel.tsx"
 			},
@@ -121504,31 +121340,9 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx:ProjectGeneral",
-					"jsx:div[0]/div[0]/div[1]/div[0]/div[0]/p[1]>bg-sidebar"
-				],
-				"id": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx::ProjectGeneral::div[0]/div[0]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#0",
-				"surfaceContext": "nearest-opaque-ancestor",
-				"usage": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx:ProjectGeneral",
 					"jsx:div[0]/div[1]/div[1]/div[0]/div[0]/p[1]>bg-sidebar"
 				],
 				"id": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx::ProjectGeneral::div[0]/div[1]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#0",
-				"surfaceContext": "nearest-opaque-ancestor",
-				"usage": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx:ProjectGeneral",
-					"jsx:div[0]/div[1]/div[1]/div[0]/div[0]/p[1]>bg-sidebar"
-				],
-				"id": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx::ProjectGeneral::div[0]/div[1]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#1",
 				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx"
 			},
@@ -121580,23 +121394,23 @@
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/general.tsx:WorkspaceGeneral",
-					"jsx:div[0]/div[0]/div[1]/div[0]/div[0]/p[0]>bg-sidebar"
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx:ProjectGeneral",
+					"jsx:div[0]/div[1]/div[1]/div[0]/div[0]/p[1]>bg-sidebar"
 				],
-				"id": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/general.tsx::WorkspaceGeneral::div[0]/div[0]/div[1]/div[0]/div[0]/p[0]::text-muted-foreground#0",
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx::ProjectGeneral::div[0]/div[1]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#1",
 				"surfaceContext": "nearest-opaque-ancestor",
-				"usage": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/general.tsx"
+				"usage": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx"
 			},
 			{
 				"backdropLayers": [],
 				"category": "body",
 				"chain": [
-					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/general.tsx:WorkspaceGeneral",
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx:ProjectGeneral",
 					"jsx:div[0]/div[0]/div[1]/div[0]/div[0]/p[1]>bg-sidebar"
 				],
-				"id": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/general.tsx::WorkspaceGeneral::div[0]/div[0]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#0",
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx::ProjectGeneral::div[0]/div[0]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#0",
 				"surfaceContext": "nearest-opaque-ancestor",
-				"usage": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/general.tsx"
+				"usage": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -121619,6 +121433,216 @@
 				"id": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/general.tsx::WorkspaceGeneral::div[0]/div[1]/div[1]/Form[0]/form[0]/FormField[1]/FormItem[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
 				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/general.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/general.tsx:WorkspaceGeneral",
+					"jsx:div[0]/div[0]/div[1]/div[0]/div[0]/p[0]>bg-sidebar"
+				],
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/general.tsx::WorkspaceGeneral::div[0]/div[0]/div[1]/div[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "nearest-opaque-ancestor",
+				"usage": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/general.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/general.tsx:WorkspaceGeneral",
+					"jsx:div[0]/div[0]/div[1]/div[0]/div[0]/p[1]>bg-sidebar"
+				],
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/general.tsx::WorkspaceGeneral::div[0]/div[0]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#0",
+				"surfaceContext": "nearest-opaque-ancestor",
+				"usage": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/workspace/general.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "non-text",
+				"chain": [
+					"apps/web/src/components/list-view/task-row.tsx:getPRInfo.icon",
+					"apps/web/src/components/list-view/task-row.tsx:TaskRow",
+					"jsx:div[0]/Fieldset[0]/div[0]/div[0]/div[0]/HoverCard[0]/HoverCardTrigger[0]/Button[0]"
+				],
+				"id": "apps/web/src/components/list-view/task-row.tsx::TaskRow::GitPullRequest[0]::text-muted-foreground#0",
+				"surfaceContext": "function-return-property",
+				"usage": "apps/web/src/components/list-view/task-row.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/account/notification-preferences-settings.tsx:WorkspaceRuleCard",
+					"jsx:div[0]/div[1]/ChannelToggle[0]"
+				],
+				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ChannelToggle::div[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/account/notification-preferences-settings.tsx:WorkspaceRuleCard",
+					"jsx:div[0]/div[1]/ChannelToggle[1]"
+				],
+				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ChannelToggle::div[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/account/notification-preferences-settings.tsx:WorkspaceRuleCard",
+					"jsx:div[0]/div[1]/ChannelToggle[2]"
+				],
+				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ChannelToggle::div[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/account/notification-preferences-settings.tsx:WorkspaceRuleCard",
+					"jsx:div[0]/div[1]/ChannelToggle[3]"
+				],
+				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ChannelToggle::div[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/account/notification-preferences-settings.tsx:ReportExportEmailPreference",
+					"jsx:div[0]/ChannelToggle[0]"
+				],
+				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ChannelToggle::div[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/account/notification-preferences-settings.tsx:NotificationPreferencesSettings",
+					"jsx:div[0]/div[0]/div[1]/ChannelToggle[0]"
+				],
+				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ChannelToggle::div[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/account/notification-preferences-settings.tsx:NotificationPreferencesSettings",
+					"jsx:div[0]/div[0]/div[1]/ChannelToggle[1]"
+				],
+				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ChannelToggle::div[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/account/notification-preferences-settings.tsx:NotificationPreferencesSettings",
+					"jsx:div[0]/div[0]/div[1]/ChannelToggle[2]"
+				],
+				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ChannelToggle::div[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/account/notification-preferences-settings.tsx:NotificationPreferencesSettings",
+					"jsx:div[0]/div[0]/div[1]/ChannelToggle[3]"
+				],
+				"id": "apps/web/src/components/account/notification-preferences-settings.tsx::ChannelToggle::div[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/account/notification-preferences-settings.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx:ProjectGeneral",
+					"jsx:div[0]/div[1]/div[1]/DefaultCommentVisibilitySetting[0]"
+				],
+				"id": "apps/web/src/components/project/default-comment-visibility-setting.tsx::DefaultCommentVisibilitySetting::div[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project/default-comment-visibility-setting.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx:ProjectGeneral",
+					"jsx:div[0]/div[1]/div[1]/ProjectEngagementSettings[0]"
+				],
+				"id": "apps/web/src/components/project/project-engagement-settings.tsx::ProjectEngagementSettings::section[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project/project-engagement-settings.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "non-text",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx:ProjectGeneral",
+					"jsx:div[0]/div[1]/div[1]/ProjectPlanningSettings[0]"
+				],
+				"id": "apps/web/src/components/project/project-planning-settings.tsx::DateField::Popover[0]/PopoverTrigger[0]/Button[0]/CalendarDays[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project/project-planning-settings.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx:ProjectGeneral",
+					"jsx:div[0]/div[1]/div[1]/ProjectPlanningSettings[0]"
+				],
+				"id": "apps/web/src/components/project/project-planning-settings.tsx::DateField::Popover[0]/PopoverTrigger[0]/Button[0]/span[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project/project-planning-settings.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx:ProjectGeneral",
+					"jsx:div[0]/div[1]/div[1]/ProjectPlanningSettings[0]"
+				],
+				"id": "apps/web/src/components/project/project-planning-settings.tsx::ProjectPlanningSettings::section[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project/project-planning-settings.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx:ProjectGeneral",
+					"jsx:div[0]/div[1]/div[1]/ProjectPlanningSettings[0]"
+				],
+				"id": "apps/web/src/components/project/project-planning-settings.tsx::ProjectPlanningSettings::section[0]/div[1]/div[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project/project-planning-settings.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx:ProjectGeneral",
+					"jsx:div[0]/div[1]/div[1]/ProjectPlanningSettings[0]"
+				],
+				"id": "apps/web/src/components/project/project-planning-settings.tsx::ProjectPlanningSettings::section[0]/div[1]/div[3]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project/project-planning-settings.tsx"
 			},
 			{
 				"backdropLayers": [],

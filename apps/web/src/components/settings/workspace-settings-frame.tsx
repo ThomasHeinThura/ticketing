@@ -12,6 +12,7 @@ import {
   Building2,
   CalendarDays,
   Clock,
+  Columns3,
   Inbox,
   Languages,
   LayoutTemplate,
@@ -156,6 +157,12 @@ export function WorkspaceSettingsFrame({ children }: { children: ReactNode }) {
       url: "/dashboard/settings/workspace/request-types",
       icon: Inbox,
       visible: canRequestTypes,
+    },
+    {
+      title: t("settings:workspaceStateTemplates.navTitle"),
+      url: routes.workspaceStates.path,
+      icon: Columns3,
+      visible: canSettings,
     },
     {
       title: t("settings:workflows.title"),

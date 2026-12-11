@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -47,9 +53,15 @@ vi.mock("@/fetchers/project-settings-inheritance", () => ({
     code?: string;
     affectedItems: unknown[] = [];
     hasHiddenAffectedItems = false;
-    constructor(status: number) {
-      super();
+    constructor(
+      status: number,
+      message = "",
+      options?: { code?: string; affectedItems?: unknown[] },
+    ) {
+      super(message);
       this.status = status;
+      this.code = options?.code;
+      this.affectedItems = options?.affectedItems ?? [];
     }
   },
 }));
@@ -104,5 +116,146 @@ describe("WorkspaceStateTemplatesPanel", () => {
       }),
     ).toBeNull();
     expect(getWorkspaceStateTemplates).not.toHaveBeenCalled();
+  });
+
+  it("auto-populates and normalizes key from name and submits lowercase keys", async () => {
+    const { createWorkspaceStateTemplate } = await import(
+      "@/fetchers/project-settings-inheritance"
+    );
+    vi.mocked(createWorkspaceStateTemplate).mockReset();
+    vi.mocked(createWorkspaceStateTemplate).mockResolvedValue({
+      id: "template-3",
+      key: "qa-review",
+      name: "QA Review",
+      group: "backlog",
+      enabled: true,
+    });
+    renderPanel();
+    await screen.findByTestId("workspace-state-templates");
+
+    const nameInput = screen.getByLabelText(
+      "settings:workspaceStateTemplates.name",
+    );
+    const keyInput = screen.getByLabelText(
+      "settings:workspaceStateTemplates.key",
+    );
+
+    fireEvent.change(nameInput, { target: { value: "QA Review" } });
+    expect(keyInput).toHaveValue("qa-review");
+
+    fireEvent.change(keyInput, { target: { value: "QA" } });
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "settings:workspaceStateTemplates.create",
+      }),
+    );
+
+    await waitFor(() =>
+      expect(createWorkspaceStateTemplate).toHaveBeenCalledWith("ws-1", {
+        expectedVersion: 4,
+        key: "qa",
+        name: "QA Review",
+        group: "backlog",
+      }),
+    );
+  });
+
+  it("shows invalidKey error locally when key has no valid characters and maps 409 keyTaken", async () => {
+    const { createWorkspaceStateTemplate, WorkspaceSettingsError } =
+      await import("@/fetchers/project-settings-inheritance");
+    vi.mocked(createWorkspaceStateTemplate).mockReset();
+    renderPanel();
+    await screen.findByTestId("workspace-state-templates");
+
+    const nameInput = screen.getByLabelText(
+      "settings:workspaceStateTemplates.name",
+    );
+    const keyInput = screen.getByLabelText(
+      "settings:workspaceStateTemplates.key",
+    );
+
+    fireEvent.change(nameInput, { target: { value: "Valid" } });
+    fireEvent.change(keyInput, { target: { value: "!!!" } });
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "settings:workspaceStateTemplates.create",
+      }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "settings:workspaceStateTemplates.invalidKey",
+    );
+    expect(createWorkspaceStateTemplate).not.toHaveBeenCalled();
+
+    vi.mocked(createWorkspaceStateTemplate).mockRejectedValueOnce(
+      new WorkspaceSettingsError(409, "state_template_key_taken"),
+    );
+    fireEvent.change(keyInput, { target: { value: "qa" } });
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "settings:workspaceStateTemplates.create",
+      }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "settings:workspaceStateTemplates.keyTaken",
+    );
+
+    vi.mocked(createWorkspaceStateTemplate).mockRejectedValueOnce(
+      new WorkspaceSettingsError(400, "Validation failed"),
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "settings:workspaceStateTemplates.create",
+      }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "settings:workspaceStateTemplates.invalidKey",
+    );
+  });
+
+  it("shows only disableImpact on 409 state_in_use and maps 409 workspace_requires_enabled_state", async () => {
+    const { patchWorkspaceStateTemplate, WorkspaceSettingsError } =
+      await import("@/fetchers/project-settings-inheritance");
+    vi.mocked(patchWorkspaceStateTemplate).mockReset();
+
+    const inUseErr = new WorkspaceSettingsError(409, "state_in_use", {
+      code: "state_in_use",
+      affectedItems: [
+        {
+          id: "item-1",
+          key: "APP-1",
+          title: "Open ticket",
+          projectId: "p-1",
+          projectName: "App",
+        },
+      ],
+    });
+    vi.mocked(patchWorkspaceStateTemplate).mockRejectedValueOnce(inUseErr);
+
+    renderPanel();
+    await screen.findByTestId("workspace-state-templates");
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "settings:workspaceStateTemplates.disable",
+      }),
+    );
+    expect(
+      await screen.findByTestId("state-template-disable-impact"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("settings:workspaceStateTemplates.stale"),
+    ).toBeNull();
+
+    vi.mocked(patchWorkspaceStateTemplate).mockRejectedValueOnce(
+      new WorkspaceSettingsError(409, "workspace_requires_enabled_state"),
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "settings:workspaceStateTemplates.disable",
+      }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "settings:workspaceStateTemplates.lastEnabled",
+    );
   });
 });

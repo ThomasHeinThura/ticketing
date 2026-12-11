@@ -153,8 +153,12 @@ describe("WorkspaceSettingsFrame", () => {
     // customer invitations, automations and webhooks.
     expect(hrefs).toContain("/dashboard/settings/workspace/features");
     expect(hrefs).toContain("/dashboard/settings/workspace/terminology");
+    expect(hrefs).toContain("/dashboard/settings/workspace/states");
     expect(hrefs).toContain("/dashboard/settings/workspace/members");
-    expect(hrefs).toHaveLength(20);
+    expect(hrefs.indexOf("/dashboard/settings/workspace/states")).toBeLessThan(
+      hrefs.indexOf("/dashboard/settings/workspace/workflows"),
+    );
+    expect(hrefs).toHaveLength(21);
   });
 
   it("gates Roles, Webhooks and Custom fields on the capability their API enforces (M9)", () => {

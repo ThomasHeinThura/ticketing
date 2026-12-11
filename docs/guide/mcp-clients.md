@@ -237,7 +237,7 @@ Most clients use the `mcpServers` JSON shape shown for Claude Desktop. Cursor us
 
 The agent host serves MCP at `https://<agent-host>/api/mcp`. Paste that URL into ChatGPT, Perplexity, Claude, Microsoft Copilot Studio, Claude Code or Codex, sign in through the browser popup and approve access. No API key, no manual Client ID or Client Secret, and no local package is required.
 
-Status: RFC 7591 Dynamic Client Registration (DCR), OAuth discovery, PKCE consent and `whoami` tool calls are verified in the integration suite; live client smoke tests on UAT remain pending acceptance.
+Status: RFC 7591 Dynamic Client Registration (DCR), OAuth discovery, PKCE consent, ChatGPT, and Microsoft 365 Copilot custom federated MCP connectors are verified.
 
 ### Before you start
 
@@ -278,6 +278,81 @@ codex mcp login taskdesk
 ```
 
 Check `codex mcp --help` on your installed version. Flag names change between releases.
+
+### Microsoft 365 Copilot (Copilot Chat — no Copilot Studio)
+
+Connect TaskDesk directly to **Microsoft 365 Copilot Chat** (web and Teams) as a custom federated MCP connector. An administrator registers the connector once for the organization; after that, each user connects with their own TaskDesk account in Copilot Chat.
+
+#### Before you start (Administrator)
+
+- You are an **Instance Administrator** in TaskDesk (`https://<agent-host>`).
+- You hold **Global Administrator** or **AI Administrator** in the [Microsoft 365 Admin Center](https://admin.cloud.microsoft).
+- End users who will call TaskDesk from Copilot Chat have a **Microsoft 365 Copilot** license.
+
+#### Step 1: Enable Remote MCP in TaskDesk
+
+1. Sign in to `https://<agent-host>` as an **Instance Administrator**.
+2. Open **God Mode → Features** and turn **MCP** (`feature.mcp`) **ON**.
+3. Open **God Mode → MCP usage** and turn **Allow remote MCP sign-in** **ON**.
+
+#### Step 2: Register a confidential OAuth client on TaskDesk
+
+Microsoft 365 Admin Center requires a pre-registered **OAuth Client ID** and **Client Secret**. Create one from your browser Console while signed in to `https://<agent-host>` as an Instance Administrator:
+
+```js
+const { token } = await fetch("/api/me/csrf-token", {
+  credentials: "include",
+  cache: "no-store",
+}).then((r) => r.json());
+
+await fetch("/api/instance/mcp/oauth-clients", {
+  method: "POST",
+  credentials: "include",
+  headers: {
+    "Content-Type": "application/json",
+    "x-taskdesk-csrf": token,
+  },
+  body: JSON.stringify({
+    clientName: "Microsoft 365 Copilot",
+    redirectUris: ["https://teams.microsoft.com/api/platform/v1.0/oAuthRedirect"],
+    isPublic: false,
+  }),
+}).then(async (r) => ({ status: r.status, body: await r.json() }));
+```
+
+Expand the `201` response in the Console and copy:
+- **`body.client.id`** (your **OAuth Client ID**)
+- **`body.secret`** (your **OAuth Client Secret** — shown once; save it immediately)
+
+#### Step 3: Create the Custom Federated MCP Connector in Microsoft 365 Admin Center
+
+1. Open [Microsoft 365 Admin Center](https://admin.cloud.microsoft) → **Copilot → Connectors → Gallery**.
+2. Scroll to **Created by your org** → **Create a new connector** → **Connect to MCP server**.
+3. Fill in the connector details:
+   - **Display name:** `TaskDesk` (or your organization's label)
+   - **Description:** `Search and view TaskDesk workspaces, projects, and work items`
+   - **MCP endpoint URL:** `https://<agent-host>/api/mcp`
+   - **Developer name, Website URL, Privacy policy URL, Terms of use URL:** your organization details and `https://<agent-host>`
+   - **Authentication type:** `OAuth 2.0 (Client ID and secret)`
+   - **OAuth Client ID** and **OAuth Client secret:** paste the values from Step 2
+4. Click **Authorize**, sign in on `https://<agent-host>` (Microsoft Entra ID or email/password), and approve consent.
+5. Accept the notice and click **Create**.
+6. Verify **State: Ready** under **Copilot → Connectors → Your Connections**, and **Status: Available** under **Agents → Tools → Plugins**.
+
+> [!NOTE]
+> If your tenant requires registering the OAuth connection in the [Teams Developer Portal](https://dev.teams.microsoft.com) (**Tools → OAuth client registration**), choose **Any Teams app**, switch **Enable Proof Key for Code Exchange (PKCE)** **ON**, set **Base URL** to `https://<agent-host>/api/mcp`, **Authorization endpoint** to `https://<agent-host>/api/oauth/authorize`, **Token endpoint** and **Refresh endpoint** to `https://<agent-host>/api/oauth/token`, **Scope** to `mcp`, and **Request body parameters (default)**.
+
+#### Step 4: Connect and use in Microsoft 365 Copilot Chat (End users)
+
+1. Open [Microsoft 365 Copilot](https://copilot.cloud.microsoft) (or Copilot in Teams) and select **Plugins** in the left sidebar.
+2. Search for your connector name (for example `TaskDesk`) and select **Continue to TaskDesk**.
+3. Sign in with your staff account (such as Microsoft Entra ID) and click **Approve** on `/agent/oauth/consent`.
+   - Every user authenticates as themselves and only sees the workspaces and projects their own TaskDesk role allows.
+   - Access starts **read-only** by default. Even if write access is approved, deletions (`delete_work_item`, `delete_comment`, `delete_relation`, `decide_approval`) still wait for manual approval under **Pending actions** in TaskDesk.
+4. Test in Copilot Chat with prompts such as:
+   - `"Check my identity in TaskDesk using whoami"`
+   - `"List my workspaces and projects in TaskDesk"`
+   - `"Search open work items in TaskDesk"`
 
 ### Microsoft Copilot Studio
 
@@ -320,6 +395,8 @@ Save `client.id` and the one-time `secret` from the `201` response, then configu
 | The client asks you to sign in again | The grant ended: refresh unused for 7 days, 30 days passed, or a security event revoked it | Connect again. See Connected apps in Developer settings |
 | Write tools are missing | You approved read only, or your role has no write access | Connect again and opt in to write, or check your role |
 | The Origin is refused | A browser-based client runs from an address that is not allowed | An administrator adds its `https` origin (no path) to "Allowed browser origins" under "Remote MCP connectors" in God Mode, MCP usage |
+| `POST /api/instance/mcp/oauth-clients` returns `403 csrf_token_missing` | Missing double-submit CSRF header | Fetch a fresh token from `GET /api/me/csrf-token` and send it in the `x-taskdesk-csrf` header |
+| Newly created Microsoft 365 Copilot connector is not visible in Copilot Chat yet | Tenant propagation or tool availability | Wait 5–15 minutes after creation and verify **Status: Available** under **Agents → Tools → Plugins** in Microsoft 365 Admin Center |
 
 ## What the assistant can do
 
@@ -457,7 +534,7 @@ If every step behaves as described, the MCP setup passes UAT.
 
 - The npm package is not published, so there is no `npx` install yet.
 - Remotely, the 6 local import-bundle tools (local file access) and the 3 `instance:admin` tools (`bulk_create_work_items`, `create_import_link`, `get_import_link`, since OAuth grants hold workspace capabilities only) are unavailable, and no client has passed acceptance yet.
-- Dynamic client registration, a God Mode UI form for registering OAuth clients, and direct Entra token sign-in are not built. Administrators register clients with `POST /api/instance/mcp/oauth-clients` using a browser session.
+- A God Mode UI form for manually registering confidential OAuth clients, and direct Entra token exchange without TaskDesk consent, are not built. Administrators register confidential clients with `POST /api/instance/mcp/oauth-clients` using a browser session and CSRF token.
 - No MCP tool lists "my work" or creates submissions. Routes that would back them either do not exist or refuse API keys.
 - Workspace service keys cannot be used for MCP.
 - The installer has no Claude Code or Codex target.

@@ -86,12 +86,20 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     headers: { "content-type": "application/json", ...init?.headers },
   });
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as {
+    const rawText = await response.text().catch(() => "");
+    let body: {
       message?: string;
       code?: string;
       affectedItems?: AffectedStateItem[];
       hasHiddenAffectedItems?: boolean;
-    } | null;
+    } | null = null;
+    if (rawText) {
+      try {
+        body = JSON.parse(rawText) as typeof body;
+      } catch {
+        body = { message: rawText };
+      }
+    }
     throw new WorkspaceSettingsError(
       response.status,
       body?.message ?? "Workspace settings request failed",
