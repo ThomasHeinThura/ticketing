@@ -303,6 +303,17 @@ export async function setActiveWorkflowVersion(
     .where(eq(workflowTable.id, workflowId));
 }
 
+export async function lockWorkflowForUpdate(
+  tx: Executor,
+  workflowId: string,
+): Promise<void> {
+  await tx
+    .select({ id: workflowTable.id })
+    .from(workflowTable)
+    .where(eq(workflowTable.id, workflowId))
+    .for("update");
+}
+
 export async function listVersionTransitions(
   identity: ResolvedIdentity,
   versionId: string,

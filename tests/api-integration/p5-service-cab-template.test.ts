@@ -194,7 +194,7 @@ describe("the CAB workflow template (CH-2)", () => {
           must(defaultWorkflow, "default").activeVersionId ?? "",
         ),
       );
-    expect(defaultEdges).toHaveLength(20);
+    expect(defaultEdges).toHaveLength(30);
     expect(defaultEdges.some((edge) => edge.requiresCab)).toBe(false);
 
     // A change in To Do can reach Approved only through the CAB edge, never straight to work.
@@ -230,9 +230,7 @@ describe("the CAB workflow template (CH-2)", () => {
     expect(taskOffers.map((offer) => offer.toStateName)).toContain(
       "In Progress",
     );
-    expect(taskOffers.map((offer) => offer.toStateName)).not.toContain(
-      "Approved",
-    );
+    expect(taskOffers.map((offer) => offer.toStateName)).toContain("Approved");
   });
 
   it("is idempotent and lets a second project opt in later", async () => {

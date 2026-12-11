@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { and, eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import { createApp } from "../../apps/api/src/index";
@@ -19,6 +21,8 @@ import {
   grantWorkItemProjectAccess,
   requireRow,
 } from "./helpers/fixtures";
+import { signUpUser } from "./helpers/organization-http";
+import { createWorkspaceNative } from "./helpers/workspace-write-http";
 
 beforeEach(resetTestDatabase);
 async function fixture() {
@@ -437,5 +441,370 @@ describe("validated persisted default workflow seeding", () => {
         .from(schema.stateTemplateTable)
         .where(eq(schema.stateTemplateTable.workspaceId, owner.workspace.id)),
     ).toHaveLength(0);
+  });
+
+  it("seeds 30 bidirectional transitions when CAB adds Approved on workspace creation while preserving CAB gating", async () => {
+    const { app } = createApp();
+    const owner = await signUpUser(app);
+    const workspaceRes = await createWorkspaceNative(app, owner.cookie, {
+      name: "Flexible CAB Workspace",
+    });
+    expect(workspaceRes.status).toBe(200);
+    const workspace = (await workspaceRes.json()) as { id: string };
+
+    const { edges } = await graph(workspace.id);
+    expect(edges).toHaveLength(30);
+
+    const templates = await db
+      .select()
+      .from(schema.stateTemplateTable)
+      .where(eq(schema.stateTemplateTable.workspaceId, workspace.id));
+    const done = templates.find((row) => row.key === "done");
+    const approved = templates.find((row) => row.key === "approved");
+    expect(done).toBeDefined();
+    expect(approved).toBeDefined();
+    expect(
+      edges.some(
+        (row) =>
+          row.fromStateTemplateId === done?.id &&
+          row.toStateTemplateId === approved?.id,
+      ),
+    ).toBe(true);
+    expect(
+      edges.some(
+        (row) =>
+          row.fromStateTemplateId === approved?.id &&
+          row.toStateTemplateId === done?.id,
+      ),
+    ).toBe(true);
+
+    const projectRes = await csrfRequest(
+      app,
+      "/api/project",
+      {
+        method: "POST",
+        headers: {
+          cookie: owner.cookie,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          workspaceId: workspace.id,
+          name: "Core",
+          icon: "Folder",
+          slug: "CORE",
+        }),
+      },
+      owner.cookie,
+    );
+    expect(projectRes.status).toBe(200);
+    const project = (await projectRes.json()) as { id: string };
+    const types = await db
+      .select()
+      .from(schema.workItemTypeTable)
+      .where(eq(schema.workItemTypeTable.workspaceId, workspace.id));
+    const changeType = types.find((row) => row.key === "change");
+    const inProgress = templates.find((row) => row.key === "in-progress");
+    const createChangeRes = await csrfRequest(
+      app,
+      `/api/projects/${project.id}/work-items`,
+      {
+        method: "POST",
+        headers: {
+          cookie: owner.cookie,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          typeId: changeType?.id,
+          title: "Change still requires CAB",
+        }),
+      },
+      owner.cookie,
+    );
+    expect(createChangeRes.status).toBe(200);
+    const changeItem = (await createChangeRes.json()) as { key: string };
+    const disallowedRes = await csrfRequest(
+      app,
+      `/api/work-items/${changeItem.key}/transition`,
+      {
+        method: "POST",
+        headers: {
+          cookie: owner.cookie,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ toStateTemplateId: inProgress?.id }),
+      },
+      owner.cookie,
+    );
+    expect(disallowedRes.status).toBe(409);
+
+    const blockedChangeRes = await csrfRequest(
+      app,
+      `/api/work-items/${changeItem.key}/transition`,
+      {
+        method: "POST",
+        headers: {
+          cookie: owner.cookie,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ toStateTemplateId: approved?.id }),
+      },
+      owner.cookie,
+    );
+    expect(blockedChangeRes.status).toBe(422);
+    expect(await blockedChangeRes.json()).toMatchObject({
+      blockedBy: expect.arrayContaining([
+        expect.objectContaining({ kind: "cab" }),
+      ]),
+    });
+  });
+
+  it("auto-publishes Default workflow when a state template is created or re-enabled, unless customized", async () => {
+    const f = await fixture();
+    const initialGraph = await graph(f.owner.workspace.id);
+    expect(initialGraph.edges).toHaveLength(20);
+
+    const listRes = await f.app.request(
+      `/api/workspace/${f.owner.workspace.id}/state-templates`,
+      { headers: { cookie: f.cookie } },
+    );
+    expect(listRes.status).toBe(200);
+    const { version: v0 } = (await listRes.json()) as { version: number };
+
+    const createTplRes = await f.post(
+      `/api/workspace/${f.owner.workspace.id}/state-templates`,
+      {
+        key: "qa",
+        name: "QA",
+        group: "started",
+        expectedVersion: v0,
+      },
+    );
+    expect(createTplRes.status).toBe(201);
+    const qaTemplate = (await createTplRes.json()) as { id: string };
+
+    const afterCreateGraph = await graph(f.owner.workspace.id);
+    expect(afterCreateGraph.edges).toHaveLength(30);
+
+    const task = await f.create("task");
+    const toQaRes = await f.post(`/api/work-items/${task.key}/transition`, {
+      toStateTemplateId: qaTemplate.id,
+    });
+    expect(toQaRes.status).toBe(200);
+
+    const doneTemplate = f.templates.find((row) => row.key === "done");
+    expect(doneTemplate).toBeDefined();
+    const toDoneRes = await f.post(`/api/work-items/${task.key}/transition`, {
+      toStateTemplateId: doneTemplate?.id,
+    });
+    expect(toDoneRes.status).toBe(200);
+
+    // Disable then re-enable QA template
+    const disableRes = await csrfRequest(
+      f.app,
+      `/api/workspace/${f.owner.workspace.id}/state-templates/${qaTemplate.id}`,
+      {
+        method: "PATCH",
+        headers: { cookie: f.cookie, "content-type": "application/json" },
+        body: JSON.stringify({ enabled: false, expectedVersion: v0 + 1 }),
+      },
+      f.cookie,
+    );
+    expect(disableRes.status).toBe(200);
+    const enableRes = await csrfRequest(
+      f.app,
+      `/api/workspace/${f.owner.workspace.id}/state-templates/${qaTemplate.id}`,
+      {
+        method: "PATCH",
+        headers: { cookie: f.cookie, "content-type": "application/json" },
+        body: JSON.stringify({ enabled: true, expectedVersion: v0 + 2 }),
+      },
+      f.cookie,
+    );
+    expect(enableRes.status).toBe(200);
+    const afterReenableGraph = await graph(f.owner.workspace.id);
+    expect(afterReenableGraph.edges).toHaveLength(30);
+
+    // Customize Default workflow (mark one edge as requiresApproval)
+    const activeVersionId = afterReenableGraph.workflow.activeVersionId;
+    const [firstEdge] = await db
+      .select()
+      .from(schema.workflowTransitionTable)
+      .where(
+        eq(schema.workflowTransitionTable.versionId, activeVersionId ?? ""),
+      )
+      .limit(1);
+    await db
+      .update(schema.workflowTransitionTable)
+      .set({ requiresApproval: true })
+      .where(eq(schema.workflowTransitionTable.id, firstEdge?.id ?? ""));
+
+    const createUatRes = await f.post(
+      `/api/workspace/${f.owner.workspace.id}/state-templates`,
+      {
+        key: "uat",
+        name: "UAT",
+        group: "started",
+        expectedVersion: v0 + 3,
+      },
+    );
+    expect(createUatRes.status).toBe(201);
+    const afterCustomGraph = await graph(f.owner.workspace.id);
+    expect(afterCustomGraph.workflow.activeVersionId).toBe(activeVersionId);
+  });
+
+  it("migration 0248 upgrades unrestricted default workflows to cover all active templates, skips customized ones, and is idempotent", async () => {
+    const unrestrictedOwner = await createWorkspaceMember({ role: "admin" });
+    await seedWorkspaceDefaults(unrestrictedOwner.workspace.id);
+    await db.insert(schema.stateTemplateTable).values({
+      workspaceId: unrestrictedOwner.workspace.id,
+      key: "approved",
+      name: "Approved",
+      group: "unstarted",
+    });
+    expect((await graph(unrestrictedOwner.workspace.id)).edges).toHaveLength(
+      20,
+    );
+
+    const customizedOwner = await createWorkspaceMember({ role: "admin" });
+    await seedWorkspaceDefaults(customizedOwner.workspace.id);
+    await db.insert(schema.stateTemplateTable).values({
+      workspaceId: customizedOwner.workspace.id,
+      key: "approved",
+      name: "Approved",
+      group: "unstarted",
+    });
+    const customBefore = await graph(customizedOwner.workspace.id);
+    await db
+      .update(schema.workflowTransitionTable)
+      .set({ requiresApproval: true })
+      .where(
+        eq(schema.workflowTransitionTable.id, customBefore.edges[0]?.id ?? ""),
+      );
+
+    const migrationSql = readFileSync(
+      resolve(
+        process.cwd(),
+        "drizzle/0248_flexible_default_workflow_all_states.sql",
+      ),
+      "utf8",
+    );
+    await db.execute(sql.raw(migrationSql));
+
+    const upgraded = await graph(unrestrictedOwner.workspace.id);
+    expect(upgraded.workflow.activeVersionId).not.toBe(
+      `${defaultWorkflowId(unrestrictedOwner.workspace.id)}-v1`,
+    );
+    expect(upgraded.edges).toHaveLength(30);
+    expect(upgraded.edges.filter((edge) => edge.isReopen)).toHaveLength(1);
+
+    const customAfter = await graph(customizedOwner.workspace.id);
+    expect(customAfter.workflow.activeVersionId).toBe(
+      customBefore.workflow.activeVersionId,
+    );
+    expect(customAfter.edges).toHaveLength(20);
+
+    // Re-running migration 0248 is an idempotent no-op
+    await db.execute(sql.raw(migrationSql));
+    const upgradedAgain = await graph(unrestrictedOwner.workspace.id);
+    expect(upgradedAgain.workflow.activeVersionId).toBe(
+      upgraded.workflow.activeVersionId,
+    );
+
+    // Linear / topology-restricted Default workflow (no role/approval flags) is preserved by both 0248 and API
+    const linearOwner = await createWorkspaceMember({ role: "admin" });
+    await seedWorkspaceDefaults(linearOwner.workspace.id);
+    const linearBefore = await graph(linearOwner.workspace.id);
+    const keepEdgeIds = linearBefore.edges.slice(0, 3).map((e) => e.id);
+    for (const edge of linearBefore.edges) {
+      if (!keepEdgeIds.includes(edge.id)) {
+        await db
+          .delete(schema.workflowTransitionTable)
+          .where(eq(schema.workflowTransitionTable.id, edge.id));
+      }
+    }
+    await db.insert(schema.stateTemplateTable).values({
+      workspaceId: linearOwner.workspace.id,
+      key: "approved",
+      name: "Approved",
+      group: "unstarted",
+    });
+    await db.execute(sql.raw(migrationSql));
+    const linearAfter = await graph(linearOwner.workspace.id);
+    expect(linearAfter.workflow.activeVersionId).toBe(
+      linearBefore.workflow.activeVersionId,
+    );
+    expect(linearAfter.edges).toHaveLength(3);
+
+    // Customer-created workflow with key='default' (id != defaultWorkflowId) is preserved untouched by 0248
+    const customerOwner = await createWorkspaceMember({ role: "admin" });
+    const t1 = requireRow(
+      await db
+        .insert(schema.stateTemplateTable)
+        .values({
+          workspaceId: customerOwner.workspace.id,
+          key: "backlog",
+          name: "Backlog",
+          group: "backlog",
+        })
+        .returning(),
+      "t1",
+    );
+    const t2 = requireRow(
+      await db
+        .insert(schema.stateTemplateTable)
+        .values({
+          workspaceId: customerOwner.workspace.id,
+          key: "done",
+          name: "Done",
+          group: "completed",
+        })
+        .returning(),
+      "t2",
+    );
+    await db.insert(schema.stateTemplateTable).values({
+      workspaceId: customerOwner.workspace.id,
+      key: "qa",
+      name: "QA",
+      group: "started",
+    });
+    const customWfId = `customer-default-${randomUUID()}`;
+    const customVerId = `${customWfId}-v1`;
+    await db.insert(schema.workflowTable).values({
+      id: customWfId,
+      workspaceId: customerOwner.workspace.id,
+      key: "default",
+      name: "Customer Default",
+      activeVersionId: null,
+    });
+    await db.insert(schema.workflowVersionTable).values({
+      id: customVerId,
+      workflowId: customWfId,
+      number: 1,
+      publishedAt: new Date(),
+    });
+    await db.insert(schema.workflowTransitionTable).values([
+      {
+        id: `${customVerId}-1`,
+        versionId: customVerId,
+        fromStateTemplateId: t1.id,
+        toStateTemplateId: t2.id,
+      },
+      {
+        id: `${customVerId}-2`,
+        versionId: customVerId,
+        fromStateTemplateId: t2.id,
+        toStateTemplateId: t1.id,
+      },
+    ]);
+    await db
+      .update(schema.workflowTable)
+      .set({ activeVersionId: customVerId })
+      .where(eq(schema.workflowTable.id, customWfId));
+    await db.execute(sql.raw(migrationSql));
+    const [customerWfAfter] = await db
+      .select()
+      .from(schema.workflowTable)
+      .where(eq(schema.workflowTable.id, customWfId));
+    expect(customerWfAfter?.activeVersionId).toBe(customVerId);
   });
 });

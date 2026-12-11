@@ -20,6 +20,7 @@ import {
 } from "../utils/reach-filtered-list";
 import { requireSessionOnly } from "../utils/require-session-only";
 import { requireWorkspaceCapability } from "../utils/require-workspace-capability";
+import { syncFlexibleDefaultWorkflowInTransaction } from "../utils/seed-default-workflow";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
 import {
   createWorkspaceStateTemplateBodySchema,
@@ -605,6 +606,7 @@ export const workspaceProjectSettingsApi = apiRouter()
             isDefault: rows.length === 0,
           });
         }
+        await syncFlexibleDefaultWorkflowInTransaction(tx, workspaceId, null);
         const [updated] = await tx
           .update(schema.workspaceTable)
           .set({
@@ -963,6 +965,9 @@ export const workspaceProjectSettingsApi = apiRouter()
           });
         if (!updated)
           throw new HTTPException(404, { message: "State template not found" });
+        if (enabling) {
+          await syncFlexibleDefaultWorkflowInTransaction(tx, workspaceId, null);
+        }
         const [versioned] = await tx
           .update(schema.workspaceTable)
           .set({

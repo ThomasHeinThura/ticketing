@@ -159,7 +159,7 @@ async function createWorkflowVersion(
           eq(workflowTable.workspaceId, workflow.workspaceId),
         ),
       )
-      .for("share")
+      .for("update")
       .limit(1);
     if (!current)
       throw new HTTPException(404, { message: "Workflow not found" });
