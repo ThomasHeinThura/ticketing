@@ -16,9 +16,11 @@ import { mockAuthenticatedSession } from "./helpers/auth";
 import { csrfRequest } from "./helpers/csrf";
 import { resetTestDatabase } from "./helpers/database";
 import {
+  assignProjectLimitedRole,
   createProjectFixture,
   createWorkspaceMember,
   grantWorkItemProjectAccess,
+  prepareAuthenticatedApiFixture,
   requireRow,
 } from "./helpers/fixtures";
 import { signUpUser } from "./helpers/organization-http";
@@ -806,5 +808,406 @@ describe("validated persisted default workflow seeding", () => {
       .from(schema.workflowTable)
       .where(eq(schema.workflowTable.id, customWfId));
     expect(customerWfAfter?.activeVersionId).toBe(customVerId);
+  });
+
+  it("soft-deletes custom state templates, frees key for reuse, re-syncs Default workflow, and protects built-in/in-use/CAB templates", async () => {
+    const f = await fixture();
+
+    const list0Res = await f.app.request(
+      `/api/workspace/${f.owner.workspace.id}/state-templates`,
+      { headers: { cookie: f.cookie } },
+    );
+    expect(list0Res.status).toBe(200);
+    const list0 = (await list0Res.json()) as {
+      version: number;
+      templates: Array<{ id: string; key: string }>;
+    };
+    const toDoTpl = list0.templates.find((row) => row.key === "to-do");
+    expect(toDoTpl).toBeDefined();
+
+    // 1. Built-in template cannot be deleted
+    const delBuiltinRes = await csrfRequest(
+      f.app,
+      `/api/workspace/${f.owner.workspace.id}/state-templates/${toDoTpl?.id}?expectedVersion=${list0.version}`,
+      { method: "DELETE", headers: { cookie: f.cookie } },
+      f.cookie,
+    );
+    expect(delBuiltinRes.status).toBe(409);
+    expect(await delBuiltinRes.json()).toMatchObject({
+      message: "builtin_state_template_cannot_be_deleted",
+    });
+
+    // 2. Create custom template "test" -> Default workflow syncs to 30 edges
+    const createTestRes = await f.post(
+      `/api/workspace/${f.owner.workspace.id}/state-templates`,
+      {
+        key: "test",
+        name: "test",
+        group: "backlog",
+        expectedVersion: list0.version,
+      },
+    );
+    expect(createTestRes.status).toBe(201);
+    const testTpl = (await createTestRes.json()) as { id: string };
+    expect((await graph(f.owner.workspace.id)).edges).toHaveLength(30);
+
+    // 3. Move a work item into "test" -> delete refused with 409 state_in_use
+    const task = await f.create("task");
+    const toTestRes = await f.post(`/api/work-items/${task.key}/transition`, {
+      toStateTemplateId: testTpl.id,
+    });
+    expect(toTestRes.status).toBe(200);
+
+    const delInUseRes = await csrfRequest(
+      f.app,
+      `/api/workspace/${f.owner.workspace.id}/state-templates/${testTpl.id}?expectedVersion=${list0.version + 1}`,
+      { method: "DELETE", headers: { cookie: f.cookie } },
+      f.cookie,
+    );
+    expect(delInUseRes.status).toBe(409);
+    expect(await delInUseRes.json()).toMatchObject({
+      code: "state_in_use",
+      affectedItems: expect.arrayContaining([
+        expect.objectContaining({ key: task.key }),
+      ]),
+    });
+
+    // 4. Move work item back out -> delete succeeds (200), archives states, re-syncs Default workflow to 20
+    const doneTpl = list0.templates.find((row) => row.key === "done");
+    const toDoneRes = await f.post(`/api/work-items/${task.key}/transition`, {
+      toStateTemplateId: doneTpl?.id,
+    });
+    expect(toDoneRes.status).toBe(200);
+
+    const delRes = await csrfRequest(
+      f.app,
+      `/api/workspace/${f.owner.workspace.id}/state-templates/${testTpl.id}?expectedVersion=${list0.version + 1}`,
+      { method: "DELETE", headers: { cookie: f.cookie } },
+      f.cookie,
+    );
+    expect(delRes.status).toBe(200);
+    expect(await delRes.json()).toMatchObject({
+      deleted: true,
+      id: testTpl.id,
+      version: list0.version + 2,
+    });
+
+    const [deletedRow] = await db
+      .select()
+      .from(schema.stateTemplateTable)
+      .where(eq(schema.stateTemplateTable.id, testTpl.id));
+    expect(deletedRow?.deletedAt).not.toBeNull();
+    expect(deletedRow?.archivedAt).not.toBeNull();
+    expect((await graph(f.owner.workspace.id)).edges).toHaveLength(20);
+
+    // PATCH on soft-deleted template returns 404
+    const patchDeletedRes = await csrfRequest(
+      f.app,
+      `/api/workspace/${f.owner.workspace.id}/state-templates/${testTpl.id}`,
+      {
+        method: "PATCH",
+        headers: { cookie: f.cookie, "content-type": "application/json" },
+        body: JSON.stringify({
+          expectedVersion: list0.version + 2,
+          name: "revived",
+        }),
+      },
+      f.cookie,
+    );
+    expect(patchDeletedRes.status).toBe(404);
+
+    // Key "test" is freed for reuse & disabled custom template can also be deleted
+    const recreateRes = await f.post(
+      `/api/workspace/${f.owner.workspace.id}/state-templates`,
+      {
+        key: "test",
+        name: "test2",
+        group: "started",
+        expectedVersion: list0.version + 2,
+      },
+    );
+    expect(recreateRes.status).toBe(201);
+    const recreated = (await recreateRes.json()) as { id: string };
+
+    const disableRecreatedRes = await csrfRequest(
+      f.app,
+      `/api/workspace/${f.owner.workspace.id}/state-templates/${recreated.id}`,
+      {
+        method: "PATCH",
+        headers: { cookie: f.cookie, "content-type": "application/json" },
+        body: JSON.stringify({
+          enabled: false,
+          expectedVersion: list0.version + 3,
+        }),
+      },
+      f.cookie,
+    );
+    expect(disableRecreatedRes.status).toBe(200);
+
+    const deleteDisabledRes = await csrfRequest(
+      f.app,
+      `/api/workspace/${f.owner.workspace.id}/state-templates/${recreated.id}?expectedVersion=${list0.version + 4}`,
+      { method: "DELETE", headers: { cookie: f.cookie } },
+      f.cookie,
+    );
+    expect(deleteDisabledRes.status).toBe(200);
+
+    // 5. Deleting "approved" when Change (CAB approval) is active returns 409 state_template_in_use_by_workflow
+    const cabApplyRes = await f.post("/api/change-cab-template", {
+      workspaceId: f.owner.workspace.id,
+      projectIds: [f.project.id],
+    });
+    expect(cabApplyRes.status).toBe(200);
+    const cabListRes = await f.app.request(
+      `/api/workspace/${f.owner.workspace.id}/state-templates`,
+      { headers: { cookie: f.cookie } },
+    );
+    const cabList = (await cabListRes.json()) as {
+      version: number;
+      templates: Array<{ id: string; key: string }>;
+    };
+    const approvedTpl = cabList.templates.find((row) => row.key === "approved");
+    expect(approvedTpl).toBeDefined();
+    const delApprovedRes = await csrfRequest(
+      f.app,
+      `/api/workspace/${f.owner.workspace.id}/state-templates/${approvedTpl?.id}?expectedVersion=${cabList.version}`,
+      { method: "DELETE", headers: { cookie: f.cookie } },
+      f.cookie,
+    );
+    expect(delApprovedRes.status).toBe(409);
+    expect(await delApprovedRes.json()).toMatchObject({
+      message: "state_template_in_use_by_workflow",
+    });
+  });
+
+  it("enforces stale version, draft workflow, override-project, default-promotion, and reach protections on state template delete", async () => {
+    const f = await fixture();
+    const listRes = await f.app.request(
+      `/api/workspace/${f.owner.workspace.id}/state-templates`,
+      { headers: { cookie: f.cookie } },
+    );
+    const list0 = (await listRes.json()) as {
+      version: number;
+      templates: Array<{ id: string; key: string }>;
+    };
+
+    // 1. Create custom template "qa" and test stale expectedVersion (409)
+    const createQaRes = await f.post(
+      `/api/workspace/${f.owner.workspace.id}/state-templates`,
+      {
+        key: "qa",
+        name: "QA",
+        group: "started",
+        expectedVersion: list0.version,
+      },
+    );
+    expect(createQaRes.status).toBe(201);
+    const qaTpl = (await createQaRes.json()) as { id: string };
+
+    const staleRes = await csrfRequest(
+      f.app,
+      `/api/workspace/${f.owner.workspace.id}/state-templates/${qaTpl.id}?expectedVersion=${list0.version}`,
+      { method: "DELETE", headers: { cookie: f.cookie } },
+      f.cookie,
+    );
+    expect(staleRes.status).toBe(409);
+    expect(await staleRes.json()).toMatchObject({
+      message: "workspace_project_settings_conflict",
+    });
+
+    // 2. Unpublished draft workflow referencing "qa" blocks delete (409 state_template_in_use_by_workflow)
+    const wfId = randomUUID();
+    const draftVersionId = randomUUID();
+    const backlogTpl = list0.templates.find((t) => t.key === "backlog");
+    expect(backlogTpl).toBeDefined();
+    if (!backlogTpl) throw new Error("backlog template missing");
+    await db.insert(schema.workflowTable).values({
+      id: wfId,
+      workspaceId: f.owner.workspace.id,
+      name: "Draft Only Workflow",
+      key: "draft-only",
+    });
+    await db.insert(schema.workflowVersionTable).values({
+      id: draftVersionId,
+      workflowId: wfId,
+      number: 1,
+      publishedAt: null,
+    });
+    await db.insert(schema.workflowTransitionTable).values({
+      id: randomUUID(),
+      versionId: draftVersionId,
+      fromStateTemplateId: backlogTpl.id,
+      toStateTemplateId: qaTpl.id,
+      notePolicy: "none",
+      requiresApproval: false,
+      requiresCab: false,
+      isReopen: false,
+    });
+    const draftBlockedRes = await csrfRequest(
+      f.app,
+      `/api/workspace/${f.owner.workspace.id}/state-templates/${qaTpl.id}?expectedVersion=${list0.version + 1}`,
+      { method: "DELETE", headers: { cookie: f.cookie } },
+      f.cookie,
+    );
+    expect(draftBlockedRes.status).toBe(409);
+    expect(await draftBlockedRes.json()).toMatchObject({
+      message: "state_template_in_use_by_workflow",
+    });
+
+    // 3. Deleting a custom template that is currently a project's isDefault promotes another active state
+    const createPromotableRes = await f.post(
+      `/api/workspace/${f.owner.workspace.id}/state-templates`,
+      {
+        key: "promotable",
+        name: "Promotable",
+        group: "unstarted",
+        expectedVersion: list0.version + 1,
+      },
+    );
+    expect(createPromotableRes.status).toBe(201);
+    const promotableTpl = (await createPromotableRes.json()) as { id: string };
+
+    await db
+      .update(schema.stateTable)
+      .set({ isDefault: false })
+      .where(eq(schema.stateTable.projectId, f.project.id));
+    await db
+      .update(schema.stateTable)
+      .set({ isDefault: true })
+      .where(
+        and(
+          eq(schema.stateTable.projectId, f.project.id),
+          eq(schema.stateTable.stateTemplateId, promotableTpl.id),
+        ),
+      );
+
+    const deletePromotableRes = await csrfRequest(
+      f.app,
+      `/api/workspace/${f.owner.workspace.id}/state-templates/${promotableTpl.id}?expectedVersion=${list0.version + 2}`,
+      { method: "DELETE", headers: { cookie: f.cookie } },
+      f.cookie,
+    );
+    expect(deletePromotableRes.status).toBe(200);
+    const remainingDefaults = await db
+      .select()
+      .from(schema.stateTable)
+      .where(
+        and(
+          eq(schema.stateTable.projectId, f.project.id),
+          eq(schema.stateTable.isDefault, true),
+          sql`${schema.stateTable.archivedAt} IS NULL`,
+        ),
+      );
+    expect(remainingDefaults).toHaveLength(1);
+    expect(remainingDefaults[0]?.stateTemplateId).not.toBe(promotableTpl.id);
+
+    // 4. Override project with a single active concrete state blocks deleting that template (409)
+    const createSoleRes = await f.post(
+      `/api/workspace/${f.owner.workspace.id}/state-templates`,
+      {
+        key: "sole-override",
+        name: "Sole Override",
+        group: "started",
+        expectedVersion: list0.version + 3,
+      },
+    );
+    expect(createSoleRes.status).toBe(201);
+    const soleTpl = (await createSoleRes.json()) as { id: string };
+    const { project: overrideProject } = await createProjectFixture({
+      workspaceId: f.owner.workspace.id,
+    });
+    await db
+      .update(schema.projectTable)
+      .set({ stateSetMode: "override" })
+      .where(eq(schema.projectTable.id, overrideProject.id));
+    await db.insert(schema.stateTable).values({
+      projectId: overrideProject.id,
+      stateTemplateId: soleTpl.id,
+      position: 0,
+      isDefault: true,
+    });
+    const soleBlockedRes = await csrfRequest(
+      f.app,
+      `/api/workspace/${f.owner.workspace.id}/state-templates/${soleTpl.id}?expectedVersion=${list0.version + 4}`,
+      { method: "DELETE", headers: { cookie: f.cookie } },
+      f.cookie,
+    );
+    expect(soleBlockedRes.status).toBe(409);
+    expect(await soleBlockedRes.json()).toMatchObject({
+      message: "workspace_requires_enabled_state",
+    });
+
+    // 5. Non-sees_all custom role with workspace:manage_settings + work_item:read gets redacted affectedItems
+    const createHiddenRes = await f.post(
+      `/api/workspace/${f.owner.workspace.id}/state-templates`,
+      {
+        key: "hidden-check",
+        name: "Hidden Check",
+        group: "started",
+        expectedVersion: list0.version + 4,
+      },
+    );
+    expect(createHiddenRes.status).toBe(201);
+    const hiddenTpl = (await createHiddenRes.json()) as { id: string };
+    const hiddenTask = await f.create("task");
+    const toHiddenRes = await f.post(
+      `/api/work-items/${hiddenTask.key}/transition`,
+      { toStateTemplateId: hiddenTpl.id },
+    );
+    expect(toHiddenRes.status).toBe(200);
+
+    const restrictedUserId = `user-${randomUUID()}`;
+    const restrictedEmail = `restricted-${randomUUID()}@example.com`;
+    await db.insert(schema.userTable).values({
+      id: restrictedUserId,
+      name: "Restricted Admin",
+      email: restrictedEmail,
+      emailVerified: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    await prepareAuthenticatedApiFixture(restrictedUserId);
+    await db.insert(schema.workspaceUserTable).values({
+      id: `wu-${restrictedUserId}`,
+      workspaceId: f.owner.workspace.id,
+      userId: restrictedUserId,
+      role: "admin",
+      joinedAt: new Date(),
+    });
+    await assignProjectLimitedRole(
+      restrictedUserId,
+      f.owner.workspace.id,
+      "admin",
+    );
+    await db.insert(schema.sessionTable).values({
+      id: `session-${restrictedUserId}`,
+      token: `token-${restrictedUserId}`,
+      userId: restrictedUserId,
+      portal: "agent",
+      expiresAt: new Date(Date.now() + 3600000),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    mockAuthenticatedSession({
+      id: restrictedUserId,
+      name: "Restricted Admin",
+      email: restrictedEmail,
+      emailVerified: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    const restrictedCookie = `__Host-tdk_agent_session=token-${restrictedUserId}`;
+    const restrictedDelRes = await csrfRequest(
+      f.app,
+      `/api/workspace/${f.owner.workspace.id}/state-templates/${hiddenTpl.id}?expectedVersion=${list0.version + 5}`,
+      { method: "DELETE", headers: { cookie: restrictedCookie } },
+      restrictedCookie,
+    );
+    expect(restrictedDelRes.status).toBe(409);
+    expect(await restrictedDelRes.json()).toMatchObject({
+      code: "state_in_use",
+      hasHiddenAffectedItems: true,
+      affectedItems: [],
+    });
   });
 });

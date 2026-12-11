@@ -73,6 +73,20 @@ export const createWorkspaceStateTemplateBodySchema = z
   })
   .strict();
 
+export const deleteWorkspaceStateTemplateQuerySchema = z
+  .object({
+    expectedVersion: z.coerce.number().int().min(1).max(2_147_483_647),
+  })
+  .strict();
+
+export const deleteWorkspaceStateTemplateResponseSchema = z
+  .object({
+    deleted: z.literal(true),
+    id,
+    version: projectSettingsVersionSchema,
+  })
+  .strict();
+
 export const updateWorkspaceStateTemplateBodySchema = z
   .object({
     expectedVersion: projectSettingsVersionSchema,

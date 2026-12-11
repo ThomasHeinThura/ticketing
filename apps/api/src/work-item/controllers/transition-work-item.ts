@@ -77,6 +77,7 @@ import { resolveAssigneeEligibility } from "../assignee-eligibility";
 import { requireCommentPerson } from "../comment-access";
 import { ensureImplicitAssigneeWatcher } from "../implicit-watcher";
 import { publishWorkItemHint, recordWorkItemEvent } from "../native-event";
+import { isTargetStateAndWorkflowStillValid } from "../repository";
 import { cancelPendingScheduledTransitions } from "../scheduled-transition-cancel";
 import { plainTextNoteDocument } from "../transition-note-document";
 import {
@@ -680,6 +681,17 @@ export async function transitionWorkItem(
         locked.archivedAt !== null
       ) {
         throw new TransitionConflictError(locked?.stateId ?? fromStateId);
+      }
+      if (
+        !(await isTargetStateAndWorkflowStillValid(tx, {
+          projectId: locked.projectId,
+          toStateId,
+          expectedActiveVersionId: system
+            ? null
+            : (ctx.activeVersion?.id ?? null),
+        }))
+      ) {
+        throw new TransitionConflictError(locked.stateId);
       }
 
       if (

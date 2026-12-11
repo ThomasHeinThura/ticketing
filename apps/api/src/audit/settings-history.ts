@@ -153,6 +153,7 @@ const HISTORY_FIELDS: Readonly<Record<string, ReadonlySet<string>>> = {
   "canned_response.deleted": new Set(["name", "body", "visibilityDefault"]),
   "state_template.created": new Set(["created", "enabled"]),
   "state_template.updated": new Set(["name", "group", "enabled"]),
+  "state_template.deleted": new Set(["deleted", "enabled"]),
   // The one marker; which flag changed is never echoed, only that a feature switch did.
   "feature_flag.changed": new Set(["featureFlag"]),
 };

@@ -61,7 +61,11 @@ const entity = {
     "custom_field_section.updated",
     "custom_field_section.deleted",
   ],
-  state_template: ["state_template.created", "state_template.updated"],
+  state_template: [
+    "state_template.created",
+    "state_template.updated",
+    "state_template.deleted",
+  ],
   webhook: [
     "webhook.created",
     "webhook.updated",

@@ -138,6 +138,7 @@ export async function assertActionReferencesValid(
         and(
           eq(stateTemplateTable.workspaceId, workspaceId),
           inArray(stateTemplateTable.id, templateIds),
+          isNull(stateTemplateTable.deletedAt),
         ),
       );
     if (rows.length !== templateIds.length)

@@ -9,8 +9,11 @@ import {
   findWorkflowVersion,
   findWorkflowWorkspaceId,
   hasCompleteWorkflowProjectReach,
+  listVersionStateTemplateIds,
   listVersionTransitions,
+  lockReferencedStateTemplatesForShare,
   lockWorkflowForUpdate,
+  lockWorkspaceForShare,
   setActiveWorkflowVersion,
   stampVersionPublished,
 } from "../repository";
@@ -60,7 +63,34 @@ async function publishWorkflowVersion(
               message: "Workflow project access required",
             });
           }
+          const workflow = await findWorkflowWorkspaceId(
+            identity,
+            workflowId,
+            tx,
+          );
+          if (!workflow)
+            throw new HTTPException(404, { message: "Workflow not found" });
+          await lockWorkspaceForShare(tx, workflow.workspaceId);
           await lockWorkflowForUpdate(tx, workflowId);
+          if (version.publishedAt === null) {
+            const referencedTemplateIds = await listVersionStateTemplateIds(
+              tx,
+              version.id,
+            );
+            if (referencedTemplateIds.length > 0) {
+              const lockedTemplateCount =
+                await lockReferencedStateTemplatesForShare(
+                  tx,
+                  workflow.workspaceId,
+                  referencedTemplateIds,
+                );
+              if (lockedTemplateCount !== referencedTemplateIds.length) {
+                throw new HTTPException(409, {
+                  message: "workflow_state_template_deleted",
+                });
+              }
+            }
+          }
           const published = await stampVersionPublished(
             tx,
             version.id,
@@ -76,13 +106,6 @@ async function publishWorkflowVersion(
           if (version.publishedAt === null) {
             await setActiveWorkflowVersion(tx, workflowId, version.id);
           }
-          const workflow = await findWorkflowWorkspaceId(
-            identity,
-            workflowId,
-            tx,
-          );
-          if (!workflow)
-            throw new HTTPException(404, { message: "Workflow not found" });
           const auditFailed =
             version.publishedAt === null
               ? await appendAuditSavepoint(tx, {

@@ -670,7 +670,8 @@
 				"rateSet": "Ορίστηκε χρέωση",
 				"workspaceManagersMayCreateOrganisations": "Workspace managers may create customer organisations",
 				"workspaceOrganisationCap": "Organisations each workspace may create",
-				"portalSubmissionDailyCap": "Αιτήματα ανά πελάτη την ημέρα"
+				"portalSubmissionDailyCap": "Αιτήματα ανά πελάτη την ημέρα",
+				"deleted": "Διαγράφηκε"
 			},
 			"actions": {
 				"workflow_created": "Η ροή εργασίας δημιουργήθηκε",
@@ -747,7 +748,8 @@
 				"cost_type_updated": "Ο τύπος κόστους ενημερώθηκε",
 				"hourly_rate_created": "Προστέθηκε ωριαία χρέωση",
 				"budget_created": "Ο προϋπολογισμός δημιουργήθηκε",
-				"state_wip_limit_changed": "Το όριο εργασιών σε εξέλιξη άλλαξε"
+				"state_wip_limit_changed": "Το όριο εργασιών σε εξέλιξη άλλαξε",
+				"state_template_deleted": "Το πρότυπο κατάστασης διαγράφηκε"
 			},
 			"entityLabel": "Ιστορικό για {{name}}"
 		},
@@ -2263,7 +2265,15 @@
 			"keyHint": "Lowercase letters, numbers, hyphens, or underscores (e.g. qa-review).",
 			"keyTaken": "A state template with that key already exists.",
 			"lastEnabled": "At least one state template must stay enabled.",
-			"navTitle": "State templates"
+			"navTitle": "State templates",
+			"cannotDeleteBuiltin": "Built-in state templates cannot be deleted.",
+			"delete": "Delete",
+			"deleteConfirm": "Delete state template",
+			"deleteDescription": "Remove \"{{name}}\" from this workspace and its projects. Existing workflow history stays intact.",
+			"deleteImpact": "This template is used by these current work items. Move them to another state before deleting it.",
+			"deleteTitle": "Delete state template?",
+			"deleting": "Deleting...",
+			"inUseByWorkflow": "This template is used by an active custom or approval workflow. Remove it from that workflow before deleting."
 		},
 		"projectInheritance": {
 			"title": "Project inheritance",

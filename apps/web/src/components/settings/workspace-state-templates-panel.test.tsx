@@ -48,6 +48,7 @@ vi.mock("@/fetchers/project-settings-inheritance", () => ({
   getWorkspaceStateTemplates: vi.fn(async () => mocks.stateTemplates),
   createWorkspaceStateTemplate: vi.fn(),
   patchWorkspaceStateTemplate: vi.fn(),
+  deleteWorkspaceStateTemplate: vi.fn(),
   WorkspaceSettingsError: class extends Error {
     status: number;
     code?: string;
@@ -256,6 +257,188 @@ describe("WorkspaceStateTemplatesPanel", () => {
     );
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "settings:workspaceStateTemplates.lastEnabled",
+    );
+  });
+
+  it("shows Delete button only for custom templates, confirms in AlertDialog, and handles delete conflicts", async () => {
+    const {
+      deleteWorkspaceStateTemplate,
+      getWorkspaceStateTemplates,
+      WorkspaceSettingsError,
+    } = await import("@/fetchers/project-settings-inheritance");
+    vi.mocked(deleteWorkspaceStateTemplate).mockReset();
+
+    renderPanel();
+    await screen.findByTestId("workspace-state-templates");
+
+    // Built-in template "Done" must NOT have a Delete button; custom "In progress" MUST have one.
+    expect(
+      screen.queryByRole("button", {
+        name: "settings:workspaceStateTemplates.delete: Done",
+      }),
+    ).toBeNull();
+    const deleteBtn = screen.getByRole("button", {
+      name: "settings:workspaceStateTemplates.delete: In progress",
+    });
+
+    // 409 state_template_in_use_by_workflow surfaces clear alert
+    vi.mocked(deleteWorkspaceStateTemplate).mockRejectedValueOnce(
+      new WorkspaceSettingsError(409, "state_template_in_use_by_workflow", {
+        code: "state_template_in_use_by_workflow",
+      }),
+    );
+    fireEvent.click(deleteBtn);
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "settings:workspaceStateTemplates.deleteConfirm",
+      }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "settings:workspaceStateTemplates.inUseByWorkflow",
+    );
+
+    // 409 state_in_use surfaces deleteImpact
+    vi.mocked(deleteWorkspaceStateTemplate).mockRejectedValueOnce(
+      new WorkspaceSettingsError(409, "state_in_use", {
+        code: "state_in_use",
+        affectedItems: [
+          {
+            id: "item-1",
+            key: "APP-2",
+            title: "Active item",
+            projectId: "p-1",
+            projectName: "App",
+          },
+        ],
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "settings:workspaceStateTemplates.delete: In progress",
+      }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "settings:workspaceStateTemplates.deleteConfirm",
+      }),
+    );
+    expect(
+      await screen.findByTestId("state-template-disable-impact"),
+    ).toHaveTextContent("settings:workspaceStateTemplates.deleteImpact");
+
+    // Successful delete calls API and refetches
+    vi.mocked(deleteWorkspaceStateTemplate).mockResolvedValueOnce({
+      deleted: true,
+      id: "template-1",
+      version: 5,
+    });
+    vi.mocked(getWorkspaceStateTemplates).mockResolvedValueOnce({
+      workspaceId: "ws-1",
+      version: 5,
+      templates: [
+        {
+          id: "template-2",
+          key: "done",
+          name: "Done",
+          group: "completed" as const,
+          enabled: false,
+        },
+      ],
+    });
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "settings:workspaceStateTemplates.delete: In progress",
+      }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "settings:workspaceStateTemplates.deleteConfirm",
+      }),
+    );
+    await waitFor(() => {
+      expect(deleteWorkspaceStateTemplate).toHaveBeenCalledWith(
+        "ws-1",
+        "template-1",
+        4,
+      );
+    });
+    expect(await screen.findByText("done")).toBeInTheDocument();
+  });
+
+  it("keeps the stale version error alert visible when background refetch increments version", async () => {
+    const {
+      getWorkspaceStateTemplates,
+      deleteWorkspaceStateTemplate,
+      WorkspaceSettingsError,
+    } = await import("../../fetchers/project-settings-inheritance");
+    vi.mocked(getWorkspaceStateTemplates).mockResolvedValueOnce({
+      workspaceId: "ws-1",
+      version: 4,
+      templates: [
+        {
+          id: "template-1",
+          key: "in-progress",
+          name: "In progress",
+          group: "started",
+          enabled: true,
+        },
+        {
+          id: "template-custom",
+          key: "qa-review",
+          name: "QA Review",
+          group: "started",
+          enabled: true,
+        },
+      ],
+    });
+    renderPanel();
+    const deleteBtn = await screen.findByRole("button", {
+      name: "settings:workspaceStateTemplates.delete: QA Review",
+    });
+
+    vi.mocked(deleteWorkspaceStateTemplate).mockRejectedValueOnce(
+      new WorkspaceSettingsError(409, "workspace_project_settings_conflict", {
+        code: "workspace_project_settings_conflict",
+      }),
+    );
+    const callsBefore = vi.mocked(getWorkspaceStateTemplates).mock.calls.length;
+    vi.mocked(getWorkspaceStateTemplates).mockResolvedValueOnce({
+      workspaceId: "ws-1",
+      version: 5,
+      templates: [
+        {
+          id: "template-1",
+          key: "in-progress",
+          name: "In progress",
+          group: "started",
+          enabled: true,
+        },
+        {
+          id: "template-custom",
+          key: "qa-review",
+          name: "QA Review",
+          group: "started",
+          enabled: true,
+        },
+      ],
+    });
+
+    fireEvent.click(deleteBtn);
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "settings:workspaceStateTemplates.deleteConfirm",
+      }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "settings:workspaceStateTemplates.stale",
+    );
+    await waitFor(() => {
+      expect(
+        vi.mocked(getWorkspaceStateTemplates).mock.calls.length,
+      ).toBeGreaterThan(callsBefore);
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "settings:workspaceStateTemplates.stale",
     );
   });
 });

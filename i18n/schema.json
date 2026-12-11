@@ -2576,6 +2576,9 @@
 								"created": {
 									"type": "string"
 								},
+								"deleted": {
+									"type": "string"
+								},
 								"color": {
 									"type": "string"
 								},
@@ -2664,6 +2667,7 @@
 								"unknown",
 								"group",
 								"created",
+								"deleted",
 								"color",
 								"wipLimit",
 								"unit",
@@ -2879,6 +2883,9 @@
 								"state_template_updated": {
 									"type": "string"
 								},
+								"state_template_deleted": {
+									"type": "string"
+								},
 								"label_catalogue_created": {
 									"type": "string"
 								},
@@ -2972,6 +2979,7 @@
 								"custom_field_section_deleted",
 								"state_template_created",
 								"state_template_updated",
+								"state_template_deleted",
 								"label_catalogue_created",
 								"label_catalogue_updated",
 								"label_catalogue_deleted",
@@ -9010,6 +9018,30 @@
 						"enable": {
 							"type": "string"
 						},
+						"delete": {
+							"type": "string"
+						},
+						"deleting": {
+							"type": "string"
+						},
+						"deleteTitle": {
+							"type": "string"
+						},
+						"deleteDescription": {
+							"type": "string"
+						},
+						"deleteConfirm": {
+							"type": "string"
+						},
+						"inUseByWorkflow": {
+							"type": "string"
+						},
+						"cannotDeleteBuiltin": {
+							"type": "string"
+						},
+						"deleteImpact": {
+							"type": "string"
+						},
 						"create": {
 							"type": "string"
 						},
@@ -9087,6 +9119,14 @@
 						"disabled",
 						"disable",
 						"enable",
+						"delete",
+						"deleting",
+						"deleteTitle",
+						"deleteDescription",
+						"deleteConfirm",
+						"inUseByWorkflow",
+						"cannotDeleteBuiltin",
+						"deleteImpact",
 						"create",
 						"save",
 						"retry",

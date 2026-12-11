@@ -1058,6 +1058,16 @@ export const AUDITED_ROUTES: AuditedRoute[] = [
     ],
     mutations: [`${C}settings/workspace-state-templates-panel.tsx`],
   },
+  {
+    route: "DELETE /workspace/{workspaceId}/state-templates/{stateTemplateId}",
+    op: "deleteWorkspaceStateTemplate",
+    api: "workspace/project-settings.ts",
+    actions: ["state_template.deleted"],
+    fetchers: [
+      `${F}project-settings-inheritance.ts#deleteWorkspaceStateTemplate`,
+    ],
+    mutations: [`${C}settings/workspace-state-templates-panel.tsx`],
+  },
 ];
 
 export const AUDIT_WRITERS: AuditWriter[] = [

@@ -240,7 +240,7 @@ describe("catalog completeness for the History strings (static, real catalogs)",
       expect(Object.keys(settings).sort()).toEqual(
         Object.keys(expected).sort(),
       );
-      expect(Object.keys(settings)).toHaveLength(75);
+      expect(Object.keys(settings)).toHaveLength(76);
       for (const key of Object.keys(expected)) {
         expect(at(source, `settings.history.actions.${key}`)).not.toBe("");
         // `bulk_performed` already had a work-item label ("Bulk change"); the settings panel owns its own.
@@ -905,6 +905,14 @@ const INVENTORY: Inventory = [
     ],
   },
   {
+    type: "state_template",
+    action: "state_template.deleted",
+    fields: [
+      ["deleted", "deleted"],
+      ["enabled", "enabled"],
+    ],
+  },
+  {
     type: "instance",
     action: "instance.settings_changed",
     fields: INSTANCE_FIELDS,
@@ -1000,8 +1008,8 @@ const labelSameAsEnglish = new Set<string>([
 
 describe("full History inventory has dedicated localized labels", () => {
   it("covers every action and field of the API projection", () => {
-    expect(INVENTORY_ACTIONS).toHaveLength(64);
-    expect(new Set(INVENTORY_ACTIONS.map(actionKey)).size).toBe(64);
+    expect(INVENTORY_ACTIONS).toHaveLength(65);
+    expect(new Set(INVENTORY_ACTIONS.map(actionKey)).size).toBe(65);
   });
 
   it.each(all)(

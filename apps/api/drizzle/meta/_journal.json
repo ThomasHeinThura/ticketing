@@ -1744,6 +1744,13 @@
 			"when": 1796965200000,
 			"tag": "0248_flexible_default_workflow_all_states",
 			"breakpoints": true
+		},
+		{
+			"idx": 249,
+			"version": "7",
+			"when": 1796982000000,
+			"tag": "0249_state_template_soft_delete",
+			"breakpoints": true
 		}
 	]
 }

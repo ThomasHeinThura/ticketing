@@ -670,7 +670,8 @@
 				"rateSet": "요율 설정됨",
 				"workspaceManagersMayCreateOrganisations": "Workspace managers may create customer organisations",
 				"workspaceOrganisationCap": "Organisations each workspace may create",
-				"portalSubmissionDailyCap": "고객당 하루 요청 수"
+				"portalSubmissionDailyCap": "고객당 하루 요청 수",
+				"deleted": "삭제됨"
 			},
 			"actions": {
 				"workflow_created": "워크플로 생성됨",
@@ -747,7 +748,8 @@
 				"cost_type_updated": "비용 유형 업데이트됨",
 				"hourly_rate_created": "시간당 요율 추가됨",
 				"budget_created": "예산 생성됨",
-				"state_wip_limit_changed": "진행 중 작업 한도 변경됨"
+				"state_wip_limit_changed": "진행 중 작업 한도 변경됨",
+				"state_template_deleted": "상태 템플릿 삭제됨"
 			},
 			"entityLabel": "{{name}} 기록"
 		},
@@ -2258,7 +2260,15 @@
 			"keyHint": "Lowercase letters, numbers, hyphens, or underscores (e.g. qa-review).",
 			"keyTaken": "A state template with that key already exists.",
 			"lastEnabled": "At least one state template must stay enabled.",
-			"navTitle": "State templates"
+			"navTitle": "State templates",
+			"cannotDeleteBuiltin": "Built-in state templates cannot be deleted.",
+			"delete": "Delete",
+			"deleteConfirm": "Delete state template",
+			"deleteDescription": "Remove \"{{name}}\" from this workspace and its projects. Existing workflow history stays intact.",
+			"deleteImpact": "This template is used by these current work items. Move them to another state before deleting it.",
+			"deleteTitle": "Delete state template?",
+			"deleting": "Deleting...",
+			"inUseByWorkflow": "This template is used by an active custom or approval workflow. Remove it from that workflow before deleting."
 		},
 		"projectInheritance": {
 			"title": "Project inheritance",

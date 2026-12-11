@@ -22,8 +22,12 @@ import {
   requestTypeTable,
   slaPolicyTable,
   slaPolicyVersionTable,
+  stateTable,
+  stateTemplateTable,
   submissionTable,
   userTable,
+  workflowTable,
+  workflowVersionTable,
   workItemTable,
   workspaceTable,
   workspaceUserTable,
@@ -298,4 +302,53 @@ export async function isFromForcePrivateRequestType(
     )
     .limit(1);
   return row !== undefined;
+}
+
+export async function isTargetStateAndWorkflowStillValid(
+  executor: Executor,
+  input: {
+    projectId: string;
+    toStateId: string;
+    expectedActiveVersionId: string | null;
+  },
+): Promise<boolean> {
+  const [targetState] = await executor
+    .select({
+      stateArchivedAt: stateTable.archivedAt,
+      templateDeletedAt: stateTemplateTable.deletedAt,
+    })
+    .from(stateTable)
+    .innerJoin(
+      stateTemplateTable,
+      eq(stateTemplateTable.id, stateTable.stateTemplateId),
+    )
+    .where(
+      and(
+        eq(stateTable.id, input.toStateId),
+        eq(stateTable.projectId, input.projectId),
+      ),
+    )
+    .limit(1);
+  if (
+    !targetState ||
+    targetState.stateArchivedAt !== null ||
+    targetState.templateDeletedAt !== null
+  ) {
+    return false;
+  }
+  if (input.expectedActiveVersionId) {
+    const [activeWf] = await executor
+      .select({ activeVersionId: workflowTable.activeVersionId })
+      .from(workflowVersionTable)
+      .innerJoin(
+        workflowTable,
+        eq(workflowTable.id, workflowVersionTable.workflowId),
+      )
+      .where(eq(workflowVersionTable.id, input.expectedActiveVersionId))
+      .limit(1);
+    if (activeWf?.activeVersionId !== input.expectedActiveVersionId) {
+      return false;
+    }
+  }
+  return true;
 }

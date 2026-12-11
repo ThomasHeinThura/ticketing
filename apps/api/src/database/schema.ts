@@ -4092,6 +4092,7 @@ export const stateTemplateTable = pgTable(
     group: text("group").notNull(),
     colour: text("colour"),
     archivedAt: timestamp("archived_at", { mode: "date" }),
+    deletedAt: timestamp("deleted_at", { mode: "date" }),
     createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { mode: "date" })
       .defaultNow()
@@ -4100,10 +4101,9 @@ export const stateTemplateTable = pgTable(
   },
   (table) => [
     index("state_template_workspaceId_idx").on(table.workspaceId),
-    uniqueIndex("state_template_workspace_key_unique").on(
-      table.workspaceId,
-      table.key,
-    ),
+    uniqueIndex("state_template_workspace_key_unique")
+      .on(table.workspaceId, table.key)
+      .where(sql.raw("(deleted_at IS NULL)")),
     // #189 S7 -- `data-model.md` §3 states the five `group` values verbatim and calls
     // them "the only fixed lifecycle vocabulary" (ADR 0011). Kept in ADR 0011's own
     // order. `group` is a SQL reserved word; Drizzle already double-quotes every
@@ -4113,6 +4113,10 @@ export const stateTemplateTable = pgTable(
       sql.raw(
         "\"group\" = ANY (ARRAY['backlog'::text, 'unstarted'::text, 'started'::text, 'completed'::text, 'cancelled'::text])",
       ),
+    ),
+    check(
+      "state_template_deleted_requires_archived",
+      sql.raw("(deleted_at IS NULL OR archived_at IS NOT NULL)"),
     ),
   ],
 );
