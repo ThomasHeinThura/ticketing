@@ -16,11 +16,16 @@ import {
   attachDefaultWorkflow,
   insertDefaultWorkflowDraft,
   insertDefaultWorkflowEdges,
+  insertPublishedWorkflowVersion,
   listWorkspacesWithUnboundBuiltinTypes,
   lockWorkspaceDefaults,
   publishDefaultWorkflow,
+  readActiveStateTemplates,
+  readDefaultWorkflowByKey,
   readDefaultWorkflowContext,
+  readMaxWorkflowVersionNumber,
   readSeedWorkflowVersion,
+  readWorkflowVersionTransitions,
 } from "./seed-default-workflow.repository";
 
 export function defaultWorkflowId(workspaceId: string): string {
@@ -95,7 +100,7 @@ export async function seedDefaultWorkflowInTransaction(
       })),
     );
   } else {
-    const defaults = DEFAULT_STATE_TEMPLATES.map((definition) => {
+    for (const definition of DEFAULT_STATE_TEMPLATES) {
       const row = context.templates.find(
         (candidate) => candidate.key === definition.key,
       );
@@ -103,26 +108,12 @@ export async function seedDefaultWorkflowInTransaction(
         throw new DefaultWorkflowSeedError(
           "Default workflow requires the five active default template groups; customer templates were preserved",
         );
-      return row;
-    });
+    }
+    const activeTemplates = context.templates.filter((row) => !row.archivedAt);
     const versionId = `${workflowId}-v1`;
-    const transitions: WorkflowTransition[] = defaults.flatMap((from) =>
-      defaults
-        .filter((to) => to.id !== from.id)
-        .map((to) => ({
-          id: `${versionId}-${from.key}-${to.key}`,
-          fromStateTemplateId: asStateTemplateId(from.id),
-          toStateTemplateId: asStateTemplateId(to.id),
-          roleId: null,
-          notePolicy: "none",
-          noteVisibility: "internal",
-          requiresApproval: false,
-          approvalPolicy: null,
-          requiresCab: false,
-          isReopen: from.group === "completed" && to.group === "unstarted",
-          guards: [],
-          effects: [],
-        })),
+    const transitions = buildFlexibleDefaultTransitions(
+      activeTemplates,
+      versionId,
     );
     assertValid(states, transitions);
     await insertDefaultWorkflowDraft(tx, workspaceId, workflowId, versionId);
@@ -132,7 +123,10 @@ export async function seedDefaultWorkflowInTransaction(
     );
     // Validate the rows actually persisted, not merely the proposed input.
     const persisted = await readSeedWorkflowVersion(tx, workflowId, versionId);
-    if (!persisted.version || persisted.transitions.length !== 20)
+    if (
+      !persisted.version ||
+      persisted.transitions.length !== transitions.length
+    )
       throw new DefaultWorkflowSeedError(
         "Default workflow persistence was incomplete",
       );
@@ -201,4 +195,170 @@ export async function repairDefaultWorkflows(): Promise<{
     }
   }
   return { repaired, failed };
+}
+
+export function buildFlexibleDefaultTransitions(
+  templates: Array<{ id: string; key: string; group: string }>,
+  versionId: string,
+): WorkflowTransition[] {
+  const defaultOrder = new Map(
+    DEFAULT_STATE_TEMPLATES.map((t, index) => [t.key, index]),
+  );
+  const sorted = [...templates].sort((a, b) => {
+    const aOrder = defaultOrder.get(a.key) ?? Number.MAX_SAFE_INTEGER;
+    const bOrder = defaultOrder.get(b.key) ?? Number.MAX_SAFE_INTEGER;
+    if (aOrder !== bOrder) return aOrder - bOrder;
+    return a.key.localeCompare(b.key) || a.id.localeCompare(b.id);
+  });
+  const reopenFrom = sorted.find((t) => t.group === "completed");
+  const reopenTo =
+    sorted.find((t) => t.group === "unstarted" && t.key === "to-do") ??
+    sorted.find((t) => t.group === "unstarted");
+
+  return sorted.flatMap((from) =>
+    sorted
+      .filter((to) => to.id !== from.id)
+      .map((to) => ({
+        id: `deftr-${createHash("sha256").update(`${versionId}:${from.id}:${to.id}`).digest("hex").slice(0, 32)}`,
+        fromStateTemplateId: asStateTemplateId(from.id),
+        toStateTemplateId: asStateTemplateId(to.id),
+        roleId: null,
+        notePolicy: "none" as const,
+        noteVisibility: "internal" as const,
+        requiresApproval: false,
+        approvalPolicy: null,
+        requiresCab: false,
+        isReopen: Boolean(
+          reopenFrom &&
+            reopenTo &&
+            from.id === reopenFrom.id &&
+            to.id === reopenTo.id,
+        ),
+        guards: [],
+        effects: [],
+      })),
+  );
+}
+
+export function isUnrestrictedDefaultGraph(
+  transitions: Array<{
+    fromStateTemplateId: string | null;
+    toStateTemplateId?: string;
+    roleId: string | null;
+    notePolicy: string;
+    noteVisibility?: string;
+    requiresApproval: boolean;
+    approvalPolicy: string | null;
+    requiresCab: boolean;
+    hasGuards?: boolean;
+    hasEffects?: boolean;
+    guards?: unknown;
+    effects?: unknown;
+  }>,
+): boolean {
+  if (transitions.length === 0) return false;
+  const covered = new Set<string>();
+  const pairs = new Set<string>();
+  for (const row of transitions) {
+    const guardsEmpty =
+      row.hasGuards !== undefined
+        ? !row.hasGuards
+        : Array.isArray(row.guards) && row.guards.length === 0;
+    const effectsEmpty =
+      row.hasEffects !== undefined
+        ? !row.hasEffects
+        : Array.isArray(row.effects) && row.effects.length === 0;
+    const visibilityOk =
+      row.noteVisibility === undefined || row.noteVisibility === "internal";
+    if (
+      row.fromStateTemplateId === null ||
+      row.roleId !== null ||
+      row.notePolicy !== "none" ||
+      !visibilityOk ||
+      row.requiresApproval ||
+      row.approvalPolicy !== null ||
+      row.requiresCab ||
+      !guardsEmpty ||
+      !effectsEmpty
+    ) {
+      return false;
+    }
+    if (row.toStateTemplateId !== undefined) {
+      if (row.fromStateTemplateId === row.toStateTemplateId) return false;
+      const pair = `${row.fromStateTemplateId}:${row.toStateTemplateId}`;
+      if (pairs.has(pair)) return false;
+      pairs.add(pair);
+      covered.add(row.fromStateTemplateId);
+      covered.add(row.toStateTemplateId);
+    }
+  }
+  if (pairs.size > 0) {
+    return (
+      covered.size >= 2 &&
+      transitions.length === covered.size * (covered.size - 1)
+    );
+  }
+  return true;
+}
+
+export async function syncFlexibleDefaultWorkflowInTransaction(
+  tx: Transaction,
+  workspaceId: string,
+  publishedBy: string | null = null,
+): Promise<{ synced: boolean; versionNumber?: number }> {
+  await lockWorkspaceDefaults(tx, workspaceId);
+  const workflow = await readDefaultWorkflowByKey(tx, workspaceId);
+  if (
+    !workflow?.activeVersionId ||
+    workflow.id !== defaultWorkflowId(workspaceId)
+  )
+    return { synced: false };
+
+  const activeTemplates = await readActiveStateTemplates(tx, workspaceId);
+  if (activeTemplates.length < 2) return { synced: false };
+
+  const currentTransitions = await readWorkflowVersionTransitions(
+    tx,
+    workflow.activeVersionId,
+  );
+  if (!isUnrestrictedDefaultGraph(currentTransitions)) return { synced: false };
+
+  const expectedCount = activeTemplates.length * (activeTemplates.length - 1);
+  if (currentTransitions.length === expectedCount) {
+    const existingPairs = new Set(
+      currentTransitions.map(
+        (row) => `${row.fromStateTemplateId ?? ""}:${row.toStateTemplateId}`,
+      ),
+    );
+    const hasAllPairs = activeTemplates.every((from) =>
+      activeTemplates.every(
+        (to) => from.id === to.id || existingPairs.has(`${from.id}:${to.id}`),
+      ),
+    );
+    if (hasAllPairs) return { synced: false };
+  }
+
+  const nextNumber = (await readMaxWorkflowVersionNumber(tx, workflow.id)) + 1;
+  const versionId = `${workflow.id}-v${nextNumber}`;
+  const transitions = buildFlexibleDefaultTransitions(
+    activeTemplates,
+    versionId,
+  );
+  const states: WorkflowState[] = activeTemplates.map((row) => ({
+    id: asStateTemplateId(row.id),
+    group: row.group as WorkflowState["group"],
+  }));
+  assertValid(states, transitions);
+
+  await insertPublishedWorkflowVersion(tx, {
+    id: versionId,
+    workflowId: workflow.id,
+    number: nextNumber,
+    publishedBy,
+  });
+  await insertDefaultWorkflowEdges(
+    tx,
+    transitions.map((row) => ({ ...row, versionId })),
+  );
+  return { synced: true, versionNumber: nextNumber };
 }

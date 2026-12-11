@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, max, or, sql } from "drizzle-orm";
 import db, { schema } from "../database";
 import type { Transaction } from "../database/executor";
 
@@ -77,7 +77,12 @@ export async function insertDefaultWorkflowEdges(
   tx: Transaction,
   rows: Array<typeof schema.workflowTransitionTable.$inferInsert>,
 ) {
-  await tx.insert(schema.workflowTransitionTable).values(rows);
+  const BATCH_SIZE = 500;
+  for (let i = 0; i < rows.length; i += BATCH_SIZE) {
+    await tx
+      .insert(schema.workflowTransitionTable)
+      .values(rows.slice(i, i + BATCH_SIZE));
+  }
 }
 export async function readSeedWorkflowVersion(
   tx: Transaction,
@@ -136,4 +141,122 @@ export async function attachDefaultWorkflow(
     )
     .returning({ id: schema.workItemTypeTable.id });
   return rows.length;
+}
+
+export async function readDefaultWorkflowByKey(
+  tx: Transaction,
+  workspaceId: string,
+) {
+  const [workflow] = await tx
+    .select()
+    .from(schema.workflowTable)
+    .where(
+      and(
+        eq(schema.workflowTable.workspaceId, workspaceId),
+        eq(schema.workflowTable.key, "default"),
+      ),
+    )
+    .for("update");
+  return workflow;
+}
+
+export async function readActiveStateTemplates(
+  tx: Transaction,
+  workspaceId: string,
+) {
+  return tx
+    .select()
+    .from(schema.stateTemplateTable)
+    .where(
+      and(
+        eq(schema.stateTemplateTable.workspaceId, workspaceId),
+        isNull(schema.stateTemplateTable.archivedAt),
+      ),
+    )
+    .orderBy(
+      asc(schema.stateTemplateTable.key),
+      asc(schema.stateTemplateTable.id),
+    );
+}
+
+export type WorkflowTransitionCheckRow = {
+  id: string;
+  fromStateTemplateId: string | null;
+  toStateTemplateId: string;
+  roleId: string | null;
+  notePolicy: string;
+  noteVisibility: string;
+  requiresApproval: boolean;
+  approvalPolicy: string | null;
+  requiresCab: boolean;
+  hasGuards: boolean;
+  hasEffects: boolean;
+};
+
+export async function readWorkflowVersionTransitions(
+  tx: Transaction,
+  versionId: string,
+): Promise<WorkflowTransitionCheckRow[]> {
+  const rows = await tx
+    .select({
+      id: schema.workflowTransitionTable.id,
+      fromStateTemplateId: schema.workflowTransitionTable.fromStateTemplateId,
+      toStateTemplateId: schema.workflowTransitionTable.toStateTemplateId,
+      roleId: schema.workflowTransitionTable.roleId,
+      notePolicy: schema.workflowTransitionTable.notePolicy,
+      noteVisibility: schema.workflowTransitionTable.noteVisibility,
+      requiresApproval: schema.workflowTransitionTable.requiresApproval,
+      approvalPolicy: schema.workflowTransitionTable.approvalPolicy,
+      requiresCab: schema.workflowTransitionTable.requiresCab,
+      guards: schema.workflowTransitionTable.guards,
+      effects: schema.workflowTransitionTable.effects,
+    })
+    .from(schema.workflowTransitionTable)
+    .where(eq(schema.workflowTransitionTable.versionId, versionId));
+  return rows.map((row) => ({
+    id: row.id,
+    fromStateTemplateId: row.fromStateTemplateId,
+    toStateTemplateId: row.toStateTemplateId,
+    roleId: row.roleId,
+    notePolicy: row.notePolicy,
+    noteVisibility: row.noteVisibility,
+    requiresApproval: row.requiresApproval,
+    approvalPolicy: row.approvalPolicy,
+    requiresCab: row.requiresCab,
+    hasGuards: !Array.isArray(row.guards) || row.guards.length > 0,
+    hasEffects: !Array.isArray(row.effects) || row.effects.length > 0,
+  }));
+}
+
+export async function readMaxWorkflowVersionNumber(
+  tx: Transaction,
+  workflowId: string,
+): Promise<number> {
+  const [row] = await tx
+    .select({ maxNumber: max(schema.workflowVersionTable.number) })
+    .from(schema.workflowVersionTable)
+    .where(eq(schema.workflowVersionTable.workflowId, workflowId));
+  return row?.maxNumber ?? 0;
+}
+
+export async function insertPublishedWorkflowVersion(
+  tx: Transaction,
+  input: {
+    id: string;
+    workflowId: string;
+    number: number;
+    publishedBy: string | null;
+  },
+) {
+  await tx.insert(schema.workflowVersionTable).values({
+    id: input.id,
+    workflowId: input.workflowId,
+    number: input.number,
+    publishedAt: sql`clock_timestamp() AT TIME ZONE 'UTC'`,
+    publishedBy: input.publishedBy,
+  });
+  await tx
+    .update(schema.workflowTable)
+    .set({ activeVersionId: input.id })
+    .where(eq(schema.workflowTable.id, input.workflowId));
 }

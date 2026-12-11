@@ -1737,6 +1737,13 @@
 			"when": 1796925000000,
 			"tag": "0247_security_confirmation_and_email_otp_step_up",
 			"breakpoints": true
+		},
+		{
+			"idx": 248,
+			"version": "7",
+			"when": 1796965200000,
+			"tag": "0248_flexible_default_workflow_all_states",
+			"breakpoints": true
 		}
 	]
 }

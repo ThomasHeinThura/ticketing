@@ -10,6 +10,7 @@ import {
   findWorkflowWorkspaceId,
   hasCompleteWorkflowProjectReach,
   listVersionTransitions,
+  lockWorkflowForUpdate,
   setActiveWorkflowVersion,
   stampVersionPublished,
 } from "../repository";
@@ -59,6 +60,7 @@ async function publishWorkflowVersion(
               message: "Workflow project access required",
             });
           }
+          await lockWorkflowForUpdate(tx, workflowId);
           const published = await stampVersionPublished(
             tx,
             version.id,

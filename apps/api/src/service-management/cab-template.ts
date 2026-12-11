@@ -19,7 +19,9 @@ import {
   workItemTypeTable,
   workspaceTable,
 } from "../database/schema";
+import { isServicePrincipalId } from "../permissions/service-principal";
 import { auditIfRegistered, type GovernanceActor } from "../team/audit";
+import { syncFlexibleDefaultWorkflowInTransaction } from "../utils/seed-default-workflow";
 import { hasCompleteWorkflowProjectReach } from "../workflow/repository";
 
 /**
@@ -272,6 +274,8 @@ async function createCabWorkflowInTransaction(
       ),
     );
 
+  await syncFlexibleDefaultWorkflowInTransaction(tx, workspaceId, null);
+
   return {
     workflowId,
     versionNumber: 1,
@@ -435,7 +439,9 @@ export async function applyCabTemplate(
         workspaceId,
         changeTypes,
         templates,
-        publishedBy: identity.personId,
+        publishedBy: isServicePrincipalId(identity.personId)
+          ? null
+          : identity.personId,
       });
       workflowId = created.workflowId;
       versionNumber = created.versionNumber;
