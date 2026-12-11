@@ -670,7 +670,8 @@
 				"rateSet": "दर निर्धारित",
 				"workspaceManagersMayCreateOrganisations": "Workspace managers may create customer organisations",
 				"workspaceOrganisationCap": "Organisations each workspace may create",
-				"portalSubmissionDailyCap": "प्रति ग्राहक प्रतिदिन अनुरोध"
+				"portalSubmissionDailyCap": "प्रति ग्राहक प्रतिदिन अनुरोध",
+				"deleted": "हटाया गया"
 			},
 			"actions": {
 				"workflow_created": "कार्यप्रवाह बनाया गया",
@@ -747,7 +748,8 @@
 				"cost_type_updated": "लागत प्रकार अपडेट किया गया",
 				"hourly_rate_created": "प्रति घंटा दर जोड़ी गई",
 				"budget_created": "बजट बनाया गया",
-				"state_wip_limit_changed": "कार्य-प्रगति सीमा बदली गई"
+				"state_wip_limit_changed": "कार्य-प्रगति सीमा बदली गई",
+				"state_template_deleted": "स्थिति टेम्पलेट हटाया गया"
 			},
 			"entityLabel": "{{name}} का इतिहास"
 		},
@@ -2263,7 +2265,15 @@
 			"keyHint": "Lowercase letters, numbers, hyphens, or underscores (e.g. qa-review).",
 			"keyTaken": "A state template with that key already exists.",
 			"lastEnabled": "At least one state template must stay enabled.",
-			"navTitle": "State templates"
+			"navTitle": "State templates",
+			"cannotDeleteBuiltin": "Built-in state templates cannot be deleted.",
+			"delete": "Delete",
+			"deleteConfirm": "Delete state template",
+			"deleteDescription": "Remove \"{{name}}\" from this workspace and its projects. Existing workflow history stays intact.",
+			"deleteImpact": "This template is used by these current work items. Move them to another state before deleting it.",
+			"deleteTitle": "Delete state template?",
+			"deleting": "Deleting...",
+			"inUseByWorkflow": "This template is used by an active custom or approval workflow. Remove it from that workflow before deleting."
 		},
 		"projectInheritance": {
 			"title": "Project inheritance",

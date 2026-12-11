@@ -72,6 +72,8 @@ const ALLOWED_IMMEDIATE: Record<string, string> = {
   // Setting rows, session-only.
   "DELETE /api/workflow-rule/{id}":
     "sessionOnly (requireSessionOnly, 403 session_required for any API/MCP key): a column-routing setting with no history; the browser user is the human decision",
+  "DELETE /api/workspace/{workspaceId}/state-templates/{stateTemplateId}":
+    "sessionOnly (requireSessionOnly, workspace:manage_settings, audited as state_template.deleted): soft-deletes an unused custom workspace state template (409 if built-in, referenced by any active/draft workflow, last enabled state, or used by any work item); historical rows survive via deleted_at",
   // Delegated to another authenticator, not the TaskDesk credential model.
   "DELETE /api/auth/*":
     "better-auth surface (session sign-out, own API key revoke); refused or scoped inside better-auth, not business data",

@@ -670,7 +670,8 @@
 				"rateSet": "単価の設定",
 				"workspaceManagersMayCreateOrganisations": "Workspace managers may create customer organisations",
 				"workspaceOrganisationCap": "Organisations each workspace may create",
-				"portalSubmissionDailyCap": "顧客ごとの1日あたりの依頼数"
+				"portalSubmissionDailyCap": "顧客ごとの1日あたりの依頼数",
+				"deleted": "削除済み"
 			},
 			"actions": {
 				"workflow_created": "ワークフローを作成",
@@ -747,7 +748,8 @@
 				"cost_type_updated": "コスト種別を更新",
 				"hourly_rate_created": "時間単価を追加",
 				"budget_created": "予算を作成",
-				"state_wip_limit_changed": "仕掛かり作業の上限を変更"
+				"state_wip_limit_changed": "仕掛かり作業の上限を変更",
+				"state_template_deleted": "ステータステンプレートを削除"
 			},
 			"entityLabel": "{{name}}の履歴"
 		},
@@ -2258,7 +2260,15 @@
 			"keyHint": "Lowercase letters, numbers, hyphens, or underscores (e.g. qa-review).",
 			"keyTaken": "A state template with that key already exists.",
 			"lastEnabled": "At least one state template must stay enabled.",
-			"navTitle": "State templates"
+			"navTitle": "State templates",
+			"cannotDeleteBuiltin": "Built-in state templates cannot be deleted.",
+			"delete": "Delete",
+			"deleteConfirm": "Delete state template",
+			"deleteDescription": "Remove \"{{name}}\" from this workspace and its projects. Existing workflow history stays intact.",
+			"deleteImpact": "This template is used by these current work items. Move them to another state before deleting it.",
+			"deleteTitle": "Delete state template?",
+			"deleting": "Deleting...",
+			"inUseByWorkflow": "This template is used by an active custom or approval workflow. Remove it from that workflow before deleting."
 		},
 		"projectInheritance": {
 			"title": "Project inheritance",

@@ -303,15 +303,18 @@ export async function seedDefaultCabWorkflowInTransaction(
     .orderBy(asc(workItemTypeTable.id));
   if (changeTypes.length === 0)
     throw new Error("New workspace has no default change work item type");
-  const templates = await tx
-    .select({
-      id: stateTemplateTable.id,
-      group: stateTemplateTable.group,
-      key: stateTemplateTable.key,
-      archivedAt: stateTemplateTable.archivedAt,
-    })
-    .from(stateTemplateTable)
-    .where(eq(stateTemplateTable.workspaceId, workspaceId));
+  const templates = (
+    await tx
+      .select({
+        id: stateTemplateTable.id,
+        group: stateTemplateTable.group,
+        key: stateTemplateTable.key,
+        archivedAt: stateTemplateTable.archivedAt,
+        deletedAt: stateTemplateTable.deletedAt,
+      })
+      .from(stateTemplateTable)
+      .where(eq(stateTemplateTable.workspaceId, workspaceId))
+  ).filter((row) => row.deletedAt === null);
   await createCabWorkflowInTransaction(tx, {
     workspaceId,
     changeTypes,
@@ -382,15 +385,18 @@ export async function applyCabTemplate(
     if (changeTypes.length === 0)
       throw new CabTemplateError(409, "no_change_type");
 
-    const templates = await tx
-      .select({
-        id: stateTemplateTable.id,
-        group: stateTemplateTable.group,
-        key: stateTemplateTable.key,
-        archivedAt: stateTemplateTable.archivedAt,
-      })
-      .from(stateTemplateTable)
-      .where(eq(stateTemplateTable.workspaceId, workspaceId));
+    const templates = (
+      await tx
+        .select({
+          id: stateTemplateTable.id,
+          group: stateTemplateTable.group,
+          key: stateTemplateTable.key,
+          archivedAt: stateTemplateTable.archivedAt,
+          deletedAt: stateTemplateTable.deletedAt,
+        })
+        .from(stateTemplateTable)
+        .where(eq(stateTemplateTable.workspaceId, workspaceId))
+    ).filter((row) => row.deletedAt === null);
 
     const [existing] = await tx
       .select()
@@ -580,8 +586,11 @@ export async function cabTemplateStatus(
         eq(workItemTypeTable.isChange, true),
       ),
     );
-  const [approved] = await db
-    .select({ id: stateTemplateTable.id })
+  const [approvedRow] = await db
+    .select({
+      id: stateTemplateTable.id,
+      deletedAt: stateTemplateTable.deletedAt,
+    })
     .from(stateTemplateTable)
     .where(
       and(
@@ -589,6 +598,7 @@ export async function cabTemplateStatus(
         eq(stateTemplateTable.key, APPROVED_TEMPLATE_KEY),
       ),
     );
+  const approved = approvedRow?.deletedAt === null ? approvedRow : undefined;
   const adopted = approved
     ? await db
         .selectDistinct({ projectId: stateTable.projectId })

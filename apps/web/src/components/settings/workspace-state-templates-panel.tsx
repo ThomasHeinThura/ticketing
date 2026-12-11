@@ -2,6 +2,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Alert,
   AlertDescription,
+  AlertDialog,
+  AlertDialogClose,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
   Button,
   Input,
   LoadingStatus,
@@ -14,12 +21,14 @@ import {
   Skeleton,
   useDelayedPending,
 } from "@taskdesk/ui";
+import { Trash2 } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { NoAccessPage } from "@/components/common/page-states";
 import PageTitle from "@/components/page-title";
 import {
   createWorkspaceStateTemplate,
+  deleteWorkspaceStateTemplate,
   getWorkspaceStateTemplates,
   patchWorkspaceStateTemplate,
   WorkspaceSettingsError,
@@ -47,6 +56,13 @@ const GROUPS: WorkspaceStateTemplate["group"][] = [
 ];
 
 const STATE_TEMPLATE_KEY_RE = /^[a-z0-9][a-z0-9_-]*$/u;
+const BUILTIN_STATE_TEMPLATE_KEYS = new Set([
+  "backlog",
+  "to-do",
+  "in-progress",
+  "done",
+  "cancelled",
+]);
 
 export function normalizeStateTemplateKey(raw: string): string {
   return raw
@@ -106,6 +122,22 @@ export function WorkspaceStateTemplatesPanel({
       },
     },
   });
+  const deleteTemplate = useMutation({
+    mutationFn: (v: {
+      workspaceId: string;
+      id: string;
+      expectedVersion: number;
+    }) => deleteWorkspaceStateTemplate(v.workspaceId, v.id, v.expectedVersion),
+    meta: {
+      audits: {
+        targets: (v: { workspaceId: string; id: string }) =>
+          auditEntity("state_template", v.id, {
+            kind: "workspace",
+            workspaceId: v.workspaceId,
+          }),
+      },
+    },
+  });
   const { canManageWorkspaceSettings, isCheckingPermissions } =
     useWorkspacePermission(workspaceId);
   // Without this the panel stays on its skeleton forever when `/api/capabilities` fails.
@@ -133,18 +165,23 @@ export function WorkspaceStateTemplatesPanel({
   const [savedId, setSavedId] = useState<string | null>(null);
   const [created, setCreated] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [deletingTemplate, setDeletingTemplate] =
+    useState<WorkspaceStateTemplate | null>(null);
   const [failure, setFailure] = useState<
     | "stale"
     | "forbidden"
     | "invalidKey"
     | "keyTaken"
     | "lastEnabled"
+    | "inUseByWorkflow"
+    | "cannotDeleteBuiltin"
     | "generic"
     | null
   >(null);
   const [impact, setImpact] = useState<{
     items: WorkspaceSettingsError["affectedItems"];
     hasHidden: boolean;
+    source: "disable" | "delete";
   } | null>(null);
 
   useEffect(() => {
@@ -154,6 +191,7 @@ export function WorkspaceStateTemplatesPanel({
     setNewName("");
     setNewGroup("backlog");
     setCreated(false);
+    setDeletingTemplate(null);
     setFailure(null);
     setImpact(null);
   }, [workspaceId]);
@@ -169,8 +207,6 @@ export function WorkspaceStateTemplatesPanel({
       ),
     );
     setHydratedVersion(`${workspaceId}:${value.version}`);
-    setFailure(null);
-    setImpact(null);
   }, [templatesQuery.data, hydratedVersion, workspaceId]);
   useEffect(() => {
     if (
@@ -189,7 +225,7 @@ export function WorkspaceStateTemplatesPanel({
     });
   const handleError = (
     error: unknown,
-    source: "create" | "save" | "toggle" = "create",
+    source: "create" | "save" | "toggle" | "delete" = "create",
   ) => {
     if (
       error instanceof WorkspaceSettingsError &&
@@ -200,6 +236,7 @@ export function WorkspaceStateTemplatesPanel({
       setImpact({
         items: error.affectedItems,
         hasHidden: error.hasHiddenAffectedItems,
+        source: source === "delete" ? "delete" : "disable",
       });
       void templatesQuery.refetch();
       return;
@@ -211,11 +248,17 @@ export function WorkspaceStateTemplatesPanel({
           ? "keyTaken"
           : code === "workspace_requires_enabled_state"
             ? "lastEnabled"
-            : "stale",
+            : code === "state_template_in_use_by_workflow"
+              ? "inUseByWorkflow"
+              : code === "builtin_state_template_cannot_be_deleted"
+                ? "cannotDeleteBuiltin"
+                : "stale",
       );
       if (
         code !== "state_template_key_taken" &&
-        code !== "workspace_requires_enabled_state"
+        code !== "workspace_requires_enabled_state" &&
+        code !== "state_template_in_use_by_workflow" &&
+        code !== "builtin_state_template_cannot_be_deleted"
       ) {
         void templatesQuery.refetch();
       }
@@ -233,6 +276,9 @@ export function WorkspaceStateTemplatesPanel({
       setFailure("invalidKey");
     } else {
       setFailure("generic");
+      if (error instanceof WorkspaceSettingsError && error.status === 404) {
+        void templatesQuery.refetch();
+      }
     }
   };
   const replaceData = async (
@@ -308,6 +354,30 @@ export function WorkspaceStateTemplatesPanel({
       if (refreshed.data) await replaceData(refreshed.data);
     } catch (error) {
       handleError(error, "toggle");
+    } finally {
+      setSavingId(null);
+    }
+  };
+  const confirmDelete = async () => {
+    const current = templatesQuery.data;
+    const item = deletingTemplate;
+    if (!current || !item || !canEdit || savingId || creating) return;
+    setSavingId(item.id);
+    setFailure(null);
+    setImpact(null);
+    try {
+      await deleteTemplate.mutateAsync({
+        workspaceId,
+        id: item.id,
+        expectedVersion: current.version,
+      });
+      await queryClient.invalidateQueries({ queryKey: ["workflows"] });
+      const refreshed = await templatesQuery.refetch();
+      if (refreshed.data) await replaceData(refreshed.data);
+      setDeletingTemplate(null);
+    } catch (error) {
+      setDeletingTemplate(null);
+      handleError(error, "delete");
     } finally {
       setSavingId(null);
     }
@@ -551,24 +621,60 @@ export function WorkspaceStateTemplatesPanel({
                     ? t("settings:workspaceStateTemplates.enabled")
                     : t("settings:workspaceStateTemplates.disabled")}
                 </span>
-                {canEdit && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    disabled={
-                      dirty ||
-                      savingId !== null ||
-                      creating ||
-                      isCheckingPermissions
-                    }
-                    onClick={() => void toggleEnabled(item)}
-                  >
-                    {item.enabled
-                      ? t("settings:workspaceStateTemplates.disable")
-                      : t("settings:workspaceStateTemplates.enable")}
-                  </Button>
-                )}
+                {canEdit &&
+                  (BUILTIN_STATE_TEMPLATE_KEYS.has(item.key) ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      disabled={
+                        dirty ||
+                        savingId !== null ||
+                        creating ||
+                        isCheckingPermissions
+                      }
+                      onClick={() => void toggleEnabled(item)}
+                    >
+                      {item.enabled
+                        ? t("settings:workspaceStateTemplates.disable")
+                        : t("settings:workspaceStateTemplates.enable")}
+                    </Button>
+                  ) : (
+                    <div className="flex items-center gap-1">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        disabled={
+                          dirty ||
+                          savingId !== null ||
+                          creating ||
+                          isCheckingPermissions
+                        }
+                        onClick={() => void toggleEnabled(item)}
+                      >
+                        {item.enabled
+                          ? t("settings:workspaceStateTemplates.disable")
+                          : t("settings:workspaceStateTemplates.enable")}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        aria-label={`${t("settings:workspaceStateTemplates.delete")}: ${item.name}`}
+                        disabled={
+                          dirty ||
+                          savingId !== null ||
+                          creating ||
+                          isCheckingPermissions
+                        }
+                        onClick={() => setDeletingTemplate(item)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        {t("settings:workspaceStateTemplates.delete")}
+                      </Button>
+                    </div>
+                  ))}
               </div>
               <Suspense fallback={null}>
                 <SettingsHistory
@@ -702,7 +808,13 @@ export function WorkspaceStateTemplatesPanel({
           data-testid="state-template-disable-impact"
         >
           <AlertDescription className="space-y-2">
-            <p>{t("settings:workspaceStateTemplates.disableImpact")}</p>
+            <p>
+              {t(
+                impact.source === "delete"
+                  ? "settings:workspaceStateTemplates.deleteImpact"
+                  : "settings:workspaceStateTemplates.disableImpact",
+              )}
+            </p>
             {impact.items.length > 0 && (
               <ul className="list-disc pl-5">
                 {impact.items.map((item) => (
@@ -718,6 +830,44 @@ export function WorkspaceStateTemplatesPanel({
           </AlertDescription>
         </Alert>
       )}
+      <AlertDialog
+        open={Boolean(deletingTemplate)}
+        onOpenChange={(open) => {
+          if (!open && !deleteTemplate.isPending) setDeletingTemplate(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t("settings:workspaceStateTemplates.deleteTitle")}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("settings:workspaceStateTemplates.deleteDescription", {
+                name: deletingTemplate?.name ?? "",
+              })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogClose
+              render={
+                <Button variant="outline" disabled={deleteTemplate.isPending} />
+              }
+            >
+              {t("common:actions.cancel")}
+            </AlertDialogClose>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={deleteTemplate.isPending}
+              onClick={() => void confirmDelete()}
+            >
+              {deleteTemplate.isPending
+                ? t("settings:workspaceStateTemplates.deleting")
+                : t("settings:workspaceStateTemplates.deleteConfirm")}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </section>
   );
 }

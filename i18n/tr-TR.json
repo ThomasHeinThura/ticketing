@@ -670,7 +670,8 @@
 				"rateSet": "Ücret belirlendi",
 				"workspaceManagersMayCreateOrganisations": "Workspace managers may create customer organisations",
 				"workspaceOrganisationCap": "Organisations each workspace may create",
-				"portalSubmissionDailyCap": "Müşteri başına günlük talep sayısı"
+				"portalSubmissionDailyCap": "Müşteri başına günlük talep sayısı",
+				"deleted": "Silindi"
 			},
 			"actions": {
 				"workflow_created": "İş akışı oluşturuldu",
@@ -747,7 +748,8 @@
 				"cost_type_updated": "Maliyet türü güncellendi",
 				"hourly_rate_created": "Saatlik ücret eklendi",
 				"budget_created": "Bütçe oluşturuldu",
-				"state_wip_limit_changed": "Devam eden iş sınırı değiştirildi"
+				"state_wip_limit_changed": "Devam eden iş sınırı değiştirildi",
+				"state_template_deleted": "Durum şablonu silindi"
 			},
 			"entityLabel": "{{name}} geçmişi"
 		},
@@ -2263,7 +2265,15 @@
 			"keyHint": "Lowercase letters, numbers, hyphens, or underscores (e.g. qa-review).",
 			"keyTaken": "A state template with that key already exists.",
 			"lastEnabled": "At least one state template must stay enabled.",
-			"navTitle": "State templates"
+			"navTitle": "State templates",
+			"cannotDeleteBuiltin": "Built-in state templates cannot be deleted.",
+			"delete": "Delete",
+			"deleteConfirm": "Delete state template",
+			"deleteDescription": "Remove \"{{name}}\" from this workspace and its projects. Existing workflow history stays intact.",
+			"deleteImpact": "This template is used by these current work items. Move them to another state before deleting it.",
+			"deleteTitle": "Delete state template?",
+			"deleting": "Deleting...",
+			"inUseByWorkflow": "This template is used by an active custom or approval workflow. Remove it from that workflow before deleting."
 		},
 		"projectInheritance": {
 			"title": "Project inheritance",

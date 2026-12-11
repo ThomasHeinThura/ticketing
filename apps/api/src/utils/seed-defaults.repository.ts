@@ -162,6 +162,7 @@ export async function insertDefaultStateTemplateRows(
         schema.stateTemplateTable.workspaceId,
         schema.stateTemplateTable.key,
       ],
+      where: isNull(schema.stateTemplateTable.deletedAt),
     });
 }
 
@@ -189,6 +190,7 @@ export async function listActiveStateTemplates(
       and(
         eq(schema.stateTemplateTable.workspaceId, workspaceId),
         isNull(schema.stateTemplateTable.archivedAt),
+        isNull(schema.stateTemplateTable.deletedAt),
       ),
     );
 }

@@ -173,6 +173,20 @@ export function patchWorkspaceStateTemplate(
   );
 }
 
+export function deleteWorkspaceStateTemplate(
+  workspaceId: string,
+  stateTemplateId: string,
+  expectedVersion: number,
+): Promise<{ deleted: true; id: string; version: number }> {
+  const params = new URLSearchParams({
+    expectedVersion: String(expectedVersion),
+  });
+  return request<{ deleted: true; id: string; version: number }>(
+    `${workspacePath(workspaceId)}/state-templates/${encodeURIComponent(stateTemplateId)}?${params.toString()}`,
+    { method: "DELETE" },
+  );
+}
+
 export function getProjectSettingsInheritance(projectId: string) {
   return request<ProjectSettingsInheritance>(
     `projects/${encodeURIComponent(projectId)}/settings/inheritance`,

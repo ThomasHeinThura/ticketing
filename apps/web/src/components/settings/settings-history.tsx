@@ -79,6 +79,7 @@ const LABELLED_FIELDS: Partial<Record<string, Record<string, string>>> = {
   },
   state_template: {
     created: "settings:history.fields.created",
+    deleted: "settings:history.fields.deleted",
     enabled: "settings:history.fields.enabled",
     name: "settings:history.fields.name",
     group: "settings:history.fields.group",

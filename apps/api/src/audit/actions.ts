@@ -115,6 +115,7 @@ export const AUDIT_ONLY_ACTIONS = new Set<string>([
   "notification.settings_updated",
   "state_template.created",
   "state_template.updated",
+  "state_template.deleted",
   "job.triggered",
   "job.configuration_changed",
   "instance.delivery.requeued",

@@ -13,6 +13,7 @@ import {
   z,
 } from "../openapi";
 import { withWorkspaceDeletionAccessLifecycle } from "../pending-action/workspace-access-invalidation";
+import { DEFAULT_STATE_TEMPLATES } from "../utils/default-state-templates";
 import { isUniqueViolation } from "../utils/is-unique-violation";
 import {
   listReachOf,
@@ -20,10 +21,30 @@ import {
 } from "../utils/reach-filtered-list";
 import { requireSessionOnly } from "../utils/require-session-only";
 import { requireWorkspaceCapability } from "../utils/require-workspace-capability";
-import { syncFlexibleDefaultWorkflowInTransaction } from "../utils/seed-default-workflow";
+import {
+  defaultWorkflowId,
+  isUnrestrictedDefaultGraph,
+  syncFlexibleDefaultWorkflowInTransaction,
+} from "../utils/seed-default-workflow";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
 import {
+  bumpWorkspaceProjectSettingsVersion,
+  countActiveWorkItemsInStates,
+  hasRemainingActiveStateForEveryProject,
+  listActiveWorkItemProjectScopes,
+  listUnarchivedConcreteStatesForUpdate,
+  listVisibleWorkItemsInStates,
+  listWorkflowVersionTransitionsForWorkflows,
+  listWorkspaceProjectIdsForUpdate,
+  listWorkspaceWorkflowsForUpdate,
+  lockWorkspaceStateTemplate,
+  promoteNextDefaultAndArchiveConcreteStates,
+  softDeleteStateTemplateRow,
+} from "./project-settings.repository";
+import {
   createWorkspaceStateTemplateBodySchema,
+  deleteWorkspaceStateTemplateQuerySchema,
+  deleteWorkspaceStateTemplateResponseSchema,
   stateSetConflictSchema,
   updateWorkspaceProjectSettingsBodySchema,
   updateWorkspaceStateTemplateBodySchema,
@@ -49,6 +70,17 @@ const updateStateTemplateConflictSchema = z.union([
   stateSetConflictSchema,
   z.object({ message: z.literal("workspace_requires_enabled_state") }).strict(),
 ]);
+const deleteStateTemplateConflictSchema = z.union([
+  workspaceVersionConflictSchema,
+  stateSetConflictSchema,
+  z.object({ message: z.literal("workspace_requires_enabled_state") }).strict(),
+  z
+    .object({ message: z.literal("builtin_state_template_cannot_be_deleted") })
+    .strict(),
+  z
+    .object({ message: z.literal("state_template_in_use_by_workflow") })
+    .strict(),
+]);
 
 type AuditActor = {
   actorId: string;
@@ -60,6 +92,17 @@ type SettingsTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 class WorkspaceSettingsVersionConflict extends Error {
   constructor(readonly currentVersion: number) {
     super("workspace_project_settings_conflict");
+  }
+}
+
+class WorkspaceStateTemplateDeleteConflict extends Error {
+  constructor(
+    readonly reason:
+      | "workspace_requires_enabled_state"
+      | "builtin_state_template_cannot_be_deleted"
+      | "state_template_in_use_by_workflow",
+  ) {
+    super(reason);
   }
 }
 
@@ -136,7 +179,10 @@ async function listEnabledStateTemplateIds(
   workspaceId: string,
 ) {
   const templates = await tx
-    .select({ id: schema.stateTemplateTable.id })
+    .select({
+      id: schema.stateTemplateTable.id,
+      deletedAt: schema.stateTemplateTable.deletedAt,
+    })
     .from(schema.stateTemplateTable)
     .where(
       and(
@@ -148,7 +194,7 @@ async function listEnabledStateTemplateIds(
       asc(schema.stateTemplateTable.key),
       asc(schema.stateTemplateTable.id),
     );
-  return templates.map((row) => row.id);
+  return templates.filter((row) => row.deletedAt === null).map((row) => row.id);
 }
 
 async function readProjectSettings(
@@ -333,6 +379,36 @@ const updateStateTemplateRoute = createRoute({
   },
 });
 
+const deleteStateTemplateRoute = createRoute({
+  method: "delete",
+  path: "/{workspaceId}/state-templates/{stateTemplateId}",
+  operationId: "deleteWorkspaceStateTemplate",
+  tags: ["Workspace states"],
+  summary: "Soft-delete a custom workspace state template",
+  middleware: [
+    workspaceAccess.fromParam("workspaceId"),
+    requireSessionOnly(),
+    requireWorkspaceCapability("workspace:manage_settings"),
+    requireReachFilteredList,
+  ] as const,
+  request: {
+    params: stateTemplateParam,
+    query: deleteWorkspaceStateTemplateQuerySchema,
+  },
+  responses: {
+    200: jsonResponse(
+      "Soft-deleted workspace state template",
+      deleteWorkspaceStateTemplateResponseSchema,
+    ),
+    403: errorResponse("Missing workspace:manage_settings capability"),
+    404: errorResponse("Workspace or state template not found"),
+    409: jsonResponse(
+      "Workspace settings changed, built-in template protected, or state template is in use",
+      deleteStateTemplateConflictSchema,
+    ),
+  },
+});
+
 export const workspaceProjectSettingsApi = apiRouter()
   .openapi(getProjectSettingsRoute, async (c) => {
     const { workspaceId } = c.req.valid("param");
@@ -491,20 +567,25 @@ export const workspaceProjectSettingsApi = apiRouter()
         .limit(1);
       if (!workspace)
         throw new HTTPException(404, { message: "Workspace not found" });
-      const templates = await tx
-        .select({
-          id: schema.stateTemplateTable.id,
-          key: schema.stateTemplateTable.key,
-          name: schema.stateTemplateTable.name,
-          group: schema.stateTemplateTable.group,
-          archivedAt: schema.stateTemplateTable.archivedAt,
-        })
-        .from(schema.stateTemplateTable)
-        .where(eq(schema.stateTemplateTable.workspaceId, workspaceId))
-        .orderBy(
-          asc(schema.stateTemplateTable.key),
-          asc(schema.stateTemplateTable.id),
-        );
+      const templates = (
+        await tx
+          .select({
+            id: schema.stateTemplateTable.id,
+            key: schema.stateTemplateTable.key,
+            name: schema.stateTemplateTable.name,
+            group: schema.stateTemplateTable.group,
+            archivedAt: schema.stateTemplateTable.archivedAt,
+            deletedAt: schema.stateTemplateTable.deletedAt,
+          })
+          .from(schema.stateTemplateTable)
+          .where(eq(schema.stateTemplateTable.workspaceId, workspaceId))
+          .orderBy(
+            asc(schema.stateTemplateTable.key),
+            asc(schema.stateTemplateTable.id),
+          )
+      )
+        .filter((row) => row.deletedAt === null)
+        .map(({ deletedAt: _deletedAt, ...row }) => row);
       return { workspace, templates };
     });
     c.header("Cache-Control", "no-store");
@@ -694,7 +775,7 @@ export const workspaceProjectSettingsApi = apiRouter()
           )
           .for("update")
           .limit(1);
-        if (!template)
+        if (!template || template.deletedAt !== null)
           throw new HTTPException(404, { message: "State template not found" });
         const disabling =
           body.enabled === false && template.archivedAt === null;
@@ -824,7 +905,10 @@ export const workspaceProjectSettingsApi = apiRouter()
               );
             const readableProjects = new Set<string>();
             for (const scope of projectScopes) {
-              if (await reach.can("work_item:read", scope))
+              if (
+                (await reach.reaches(scope)) &&
+                (await reach.can("work_item:read", scope))
+              )
                 readableProjects.add(scope.projectId);
             }
             const visibleRows: typeof itemRows = [];
@@ -1016,6 +1100,217 @@ export const workspaceProjectSettingsApi = apiRouter()
     if (auditFailed)
       await notifyCurrentInstanceAdminsOfAuditFailure("mutation");
     return c.json(workspaceStateTemplateSchema.parse(updatedResult), 200);
+  })
+  .openapi(deleteStateTemplateRoute, async (c) => {
+    const { workspaceId, stateTemplateId } = c.req.valid("param");
+    const query = c.req.valid("query");
+    const actor = auditActor(c);
+    let auditFailed = false;
+    let deletedResult: {
+      deleted: true;
+      id: string;
+      version: number;
+    } | null = null;
+    try {
+      await withWorkspaceDeletionAccessLifecycle(workspaceId, async (tx) => {
+        const current = await currentWorkspaceSettings(tx, workspaceId);
+        if (current.projectSettingsVersion !== query.expectedVersion)
+          throw new WorkspaceSettingsVersionConflict(
+            current.projectSettingsVersion,
+          );
+
+        const template = await lockWorkspaceStateTemplate(
+          tx,
+          workspaceId,
+          stateTemplateId,
+        );
+        if (!template)
+          throw new HTTPException(404, { message: "State template not found" });
+
+        if (DEFAULT_STATE_TEMPLATES.some((row) => row.key === template.key)) {
+          throw new WorkspaceStateTemplateDeleteConflict(
+            "builtin_state_template_cannot_be_deleted",
+          );
+        }
+
+        const workflows = await listWorkspaceWorkflowsForUpdate(
+          tx,
+          workspaceId,
+        );
+        const seededDefaultId = defaultWorkflowId(workspaceId);
+        const allVersionRows = await listWorkflowVersionTransitionsForWorkflows(
+          tx,
+          workflows.map((wf) => wf.id),
+        );
+        const rowsByVersion = new Map<string, typeof allVersionRows>();
+        for (const row of allVersionRows) {
+          const list = rowsByVersion.get(row.versionId) ?? [];
+          list.push(row);
+          rowsByVersion.set(row.versionId, list);
+        }
+        let unrestrictedDefaultActive = false;
+        for (const wf of workflows) {
+          const wfVersionIds = new Set<string>();
+          if (wf.activeVersionId) wfVersionIds.add(wf.activeVersionId);
+          for (const row of allVersionRows) {
+            if (row.workflowId === wf.id && row.publishedAt === null) {
+              wfVersionIds.add(row.versionId);
+            }
+          }
+          for (const versionId of wfVersionIds) {
+            const rows = rowsByVersion.get(versionId) ?? [];
+            const referencesTemplate = rows.some(
+              (row) =>
+                row.fromStateTemplateId === stateTemplateId ||
+                row.toStateTemplateId === stateTemplateId ||
+                row.scheduledTargetTemplateIds.includes(stateTemplateId),
+            );
+            if (!referencesTemplate) continue;
+            const isUnrestrictedSeededDefault =
+              wf.id === seededDefaultId &&
+              wf.key === "default" &&
+              versionId === wf.activeVersionId &&
+              isUnrestrictedDefaultGraph(rows);
+            if (isUnrestrictedSeededDefault) {
+              unrestrictedDefaultActive = true;
+              continue;
+            }
+            throw new WorkspaceStateTemplateDeleteConflict(
+              "state_template_in_use_by_workflow",
+            );
+          }
+        }
+
+        if (template.archivedAt === null) {
+          const activeTemplateIds = await listEnabledStateTemplateIds(
+            tx,
+            workspaceId,
+          );
+          if (
+            activeTemplateIds.length <= 1 ||
+            (unrestrictedDefaultActive && activeTemplateIds.length <= 2)
+          ) {
+            throw new WorkspaceStateTemplateDeleteConflict(
+              "workspace_requires_enabled_state",
+            );
+          }
+        }
+
+        const projectIds = await listWorkspaceProjectIdsForUpdate(
+          tx,
+          workspaceId,
+        );
+        const concreteStates = await listUnarchivedConcreteStatesForUpdate(
+          tx,
+          projectIds,
+          stateTemplateId,
+        );
+        const stateIds = concreteStates.map((state) => state.id);
+        const affectedTotal = await countActiveWorkItemsInStates(tx, stateIds);
+        if (affectedTotal > 0) {
+          const reach = listReachOf(c);
+          const projectScopes = await listActiveWorkItemProjectScopes(
+            tx,
+            stateIds,
+          );
+          const readableProjects = new Set<string>();
+          for (const scope of projectScopes) {
+            if (
+              (await reach.reaches(scope)) &&
+              (await reach.can("work_item:read", scope))
+            )
+              readableProjects.add(scope.projectId);
+          }
+          const visibleRows = await listVisibleWorkItemsInStates(tx, stateIds, [
+            ...readableProjects,
+          ]);
+          throw new WorkspaceStateInUse({
+            code: "state_in_use",
+            hasHiddenAffectedItems: projectScopes.some(
+              (scope) => !readableProjects.has(scope.projectId),
+            ),
+            affectedItems: visibleRows,
+          });
+        }
+
+        const now = new Date();
+        const affectedProjectIds = [
+          ...new Set(concreteStates.map((state) => state.projectId)),
+        ];
+        if (
+          !(await hasRemainingActiveStateForEveryProject(
+            tx,
+            affectedProjectIds,
+            stateIds,
+          ))
+        ) {
+          throw new WorkspaceStateTemplateDeleteConflict(
+            "workspace_requires_enabled_state",
+          );
+        }
+        await promoteNextDefaultAndArchiveConcreteStates(
+          tx,
+          affectedProjectIds,
+          stateIds,
+          now,
+        );
+        await softDeleteStateTemplateRow(
+          tx,
+          stateTemplateId,
+          template.archivedAt,
+          now,
+        );
+        await syncFlexibleDefaultWorkflowInTransaction(tx, workspaceId, null);
+
+        const nextVersion = await bumpWorkspaceProjectSettingsVersion(
+          tx,
+          workspaceId,
+        );
+        if (!nextVersion)
+          throw new HTTPException(404, { message: "Workspace not found" });
+
+        auditFailed = await appendSettingsAudit(tx, {
+          actor,
+          workspaceId,
+          action: "state_template.deleted",
+          entityType: "state_template",
+          entityId: template.id,
+          before: {
+            version: current.projectSettingsVersion,
+            enabled: template.archivedAt === null,
+          },
+          after: {
+            version: nextVersion,
+            changedFields: ["deleted", "enabled"],
+          },
+        });
+        deletedResult = {
+          deleted: true,
+          id: template.id,
+          version: nextVersion,
+        };
+      });
+    } catch (error) {
+      if (error instanceof WorkspaceSettingsVersionConflict)
+        return c.json(
+          {
+            message: "workspace_project_settings_conflict" as const,
+            currentVersion: error.currentVersion,
+          },
+          409,
+        );
+      if (error instanceof WorkspaceStateInUse)
+        return c.json(error.payload, 409);
+      if (error instanceof WorkspaceStateTemplateDeleteConflict)
+        return c.json({ message: error.reason }, 409);
+      throw error;
+    }
+    if (auditFailed)
+      await notifyCurrentInstanceAdminsOfAuditFailure("mutation");
+    return c.json(
+      deleteWorkspaceStateTemplateResponseSchema.parse(deletedResult),
+      200,
+    );
   });
 
 export default workspaceProjectSettingsApi;

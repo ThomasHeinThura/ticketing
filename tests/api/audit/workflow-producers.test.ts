@@ -27,6 +27,9 @@ vi.mock("../../../apps/api/src/workflow/repository", () => ({
   stampVersionPublished: async () => ({ id: "version-1" }),
   setActiveWorkflowVersion: calls.activate,
   lockWorkflowForUpdate: async () => {},
+  lockWorkspaceForShare: async () => true,
+  listVersionStateTemplateIds: async () => [],
+  lockReferencedStateTemplatesForShare: async () => 0,
   listVersionTransitions: async () => [],
 }));
 

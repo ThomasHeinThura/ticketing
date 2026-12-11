@@ -518,4 +518,11 @@ export const workspacePolicies = {
     reach: "required",
     sessionOnly: true,
   },
+  "DELETE /api/workspace/{workspaceId}/state-templates/{stateTemplateId}": {
+    capability: "workspace:manage_settings",
+    scope: "workspace",
+    scopeSource: "row",
+    reach: "required",
+    sessionOnly: true,
+  },
 } as const satisfies PolicyMap;

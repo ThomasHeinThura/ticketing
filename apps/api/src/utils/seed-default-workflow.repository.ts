@@ -38,7 +38,12 @@ export async function readDefaultWorkflowContext(
   const templates = await tx
     .select()
     .from(schema.stateTemplateTable)
-    .where(eq(schema.stateTemplateTable.workspaceId, workspaceId));
+    .where(
+      and(
+        eq(schema.stateTemplateTable.workspaceId, workspaceId),
+        isNull(schema.stateTemplateTable.deletedAt),
+      ),
+    );
   const workflows = await tx
     .select()
     .from(schema.workflowTable)
@@ -171,6 +176,7 @@ export async function readActiveStateTemplates(
       and(
         eq(schema.stateTemplateTable.workspaceId, workspaceId),
         isNull(schema.stateTemplateTable.archivedAt),
+        isNull(schema.stateTemplateTable.deletedAt),
       ),
     )
     .orderBy(

@@ -670,7 +670,8 @@
 				"billable": "Có thể tính phí",
 				"hasDefaultRate": "Đơn giá mặc định",
 				"rateSet": "Đã đặt đơn giá",
-				"portalSubmissionDailyCap": "Số yêu cầu mỗi khách hàng mỗi ngày"
+				"portalSubmissionDailyCap": "Số yêu cầu mỗi khách hàng mỗi ngày",
+				"deleted": "Đã xóa"
 			},
 			"actions": {
 				"workflow_created": "Đã tạo quy trình làm việc",
@@ -747,7 +748,8 @@
 				"cost_type_updated": "Đã cập nhật loại chi phí",
 				"hourly_rate_created": "Đã thêm đơn giá theo giờ",
 				"budget_created": "Đã tạo ngân sách",
-				"state_wip_limit_changed": "Đã đổi giới hạn công việc đang thực hiện"
+				"state_wip_limit_changed": "Đã đổi giới hạn công việc đang thực hiện",
+				"state_template_deleted": "Đã xóa mẫu trạng thái"
 			},
 			"entityLabel": "Lịch sử của {{name}}"
 		},
@@ -2263,7 +2265,15 @@
 			"keyHint": "Lowercase letters, numbers, hyphens, or underscores (e.g. qa-review).",
 			"keyTaken": "A state template with that key already exists.",
 			"lastEnabled": "At least one state template must stay enabled.",
-			"navTitle": "State templates"
+			"navTitle": "State templates",
+			"cannotDeleteBuiltin": "Built-in state templates cannot be deleted.",
+			"delete": "Delete",
+			"deleteConfirm": "Delete state template",
+			"deleteDescription": "Remove \"{{name}}\" from this workspace and its projects. Existing workflow history stays intact.",
+			"deleteImpact": "This template is used by these current work items. Move them to another state before deleting it.",
+			"deleteTitle": "Delete state template?",
+			"deleting": "Deleting...",
+			"inUseByWorkflow": "This template is used by an active custom or approval workflow. Remove it from that workflow before deleting."
 		},
 		"projectInheritance": {
 			"title": "Project inheritance",

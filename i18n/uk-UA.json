@@ -670,7 +670,8 @@
 				"rateSet": "Ставку задано",
 				"workspaceManagersMayCreateOrganisations": "Workspace managers may create customer organisations",
 				"workspaceOrganisationCap": "Organisations each workspace may create",
-				"portalSubmissionDailyCap": "Запитів на клієнта за день"
+				"portalSubmissionDailyCap": "Запитів на клієнта за день",
+				"deleted": "Видалено"
 			},
 			"actions": {
 				"workflow_created": "Робочий процес створено",
@@ -747,7 +748,8 @@
 				"cost_type_updated": "Тип витрат оновлено",
 				"hourly_rate_created": "Погодинну ставку додано",
 				"budget_created": "Бюджет створено",
-				"state_wip_limit_changed": "Ліміт незавершеної роботи змінено"
+				"state_wip_limit_changed": "Ліміт незавершеної роботи змінено",
+				"state_template_deleted": "Шаблон стану видалено"
 			},
 			"entityLabel": "Історія: {{name}}"
 		},
@@ -2273,7 +2275,15 @@
 			"keyHint": "Lowercase letters, numbers, hyphens, or underscores (e.g. qa-review).",
 			"keyTaken": "A state template with that key already exists.",
 			"lastEnabled": "At least one state template must stay enabled.",
-			"navTitle": "State templates"
+			"navTitle": "State templates",
+			"cannotDeleteBuiltin": "Built-in state templates cannot be deleted.",
+			"delete": "Delete",
+			"deleteConfirm": "Delete state template",
+			"deleteDescription": "Remove \"{{name}}\" from this workspace and its projects. Existing workflow history stays intact.",
+			"deleteImpact": "This template is used by these current work items. Move them to another state before deleting it.",
+			"deleteTitle": "Delete state template?",
+			"deleting": "Deleting...",
+			"inUseByWorkflow": "This template is used by an active custom or approval workflow. Remove it from that workflow before deleting."
 		},
 		"projectInheritance": {
 			"title": "Project inheritance",

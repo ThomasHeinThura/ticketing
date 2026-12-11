@@ -359,6 +359,7 @@ export async function listStateTemplates(
     .where(
       and(
         eq(stateTemplateTable.workspaceId, workspaceId),
+        isNull(stateTemplateTable.deletedAt),
         workflowWorkspaceReach(identity, workspaceId, executor ?? db),
       ),
     );
@@ -576,4 +577,69 @@ export async function listLiveItemsWithStateTemplate(
         isNull(workItemTable.deletedAt),
       ),
     );
+}
+
+export async function lockWorkspaceForShare(
+  executor: Executor,
+  workspaceId: string,
+): Promise<boolean> {
+  const [row] = await executor
+    .select({ id: workspaceTable.id })
+    .from(workspaceTable)
+    .where(eq(workspaceTable.id, workspaceId))
+    .for("share")
+    .limit(1);
+  return row !== undefined;
+}
+
+export async function lockReferencedStateTemplatesForShare(
+  executor: Executor,
+  workspaceId: string,
+  templateIds: string[],
+): Promise<number> {
+  if (templateIds.length === 0) return 0;
+  const rows = await executor
+    .select({ id: stateTemplateTable.id })
+    .from(stateTemplateTable)
+    .where(
+      and(
+        eq(stateTemplateTable.workspaceId, workspaceId),
+        inArray(stateTemplateTable.id, templateIds),
+        isNull(stateTemplateTable.deletedAt),
+      ),
+    )
+    .orderBy(stateTemplateTable.id)
+    .for("share");
+  return rows.length;
+}
+
+export async function listVersionStateTemplateIds(
+  executor: Executor,
+  versionId: string,
+): Promise<string[]> {
+  const rows = await executor
+    .select({
+      fromStateTemplateId: workflowTransitionTable.fromStateTemplateId,
+      toStateTemplateId: workflowTransitionTable.toStateTemplateId,
+      effects: workflowTransitionTable.effects,
+    })
+    .from(workflowTransitionTable)
+    .where(eq(workflowTransitionTable.versionId, versionId));
+  const ids = new Set<string>();
+  for (const row of rows) {
+    if (row.fromStateTemplateId) ids.add(row.fromStateTemplateId);
+    ids.add(row.toStateTemplateId);
+    const effects = Array.isArray(row.effects)
+      ? (row.effects as Array<{ kind?: unknown; toStateTemplateId?: unknown }>)
+      : [];
+    for (const effect of effects) {
+      if (
+        effect.kind === "schedule_transition" &&
+        typeof effect.toStateTemplateId === "string"
+      ) {
+        ids.add(effect.toStateTemplateId);
+      }
+    }
+  }
+  return [...ids].sort();
 }

@@ -225,7 +225,7 @@ export async function prepareWorkItemCreation(
     .for("share");
   const liveTemplates = new Set(
     templates
-      .filter((template) => !template.archivedAt)
+      .filter((template) => !template.archivedAt && !template.deletedAt)
       .map((template) => template.id),
   );
   const [workflow] = type.workflowId

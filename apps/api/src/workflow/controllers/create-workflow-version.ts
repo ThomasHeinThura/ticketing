@@ -21,6 +21,8 @@ import {
   insertWorkflowVersion,
   listReferenceableRoleIds,
   listStateTemplates,
+  lockReferencedStateTemplatesForShare,
+  lockWorkspaceForShare,
 } from "../repository";
 import type { createWorkflowVersionBody } from "../schema";
 
@@ -150,6 +152,7 @@ async function createWorkflowVersion(
   }
 
   const result = await db.transaction(async (tx) => {
+    await lockWorkspaceForShare(tx, workflow.workspaceId);
     const [current] = await tx
       .select({ id: workflowTable.id })
       .from(workflowTable)
@@ -163,6 +166,30 @@ async function createWorkflowVersion(
       .limit(1);
     if (!current)
       throw new HTTPException(404, { message: "Workflow not found" });
+    const referencedTemplateIds = [
+      ...new Set(
+        transitions.flatMap((t) => [
+          ...(t.fromStateTemplateId ? [t.fromStateTemplateId] : []),
+          t.toStateTemplateId,
+          ...t.effects.flatMap((effect) =>
+            effect.kind === "schedule_transition"
+              ? [effect.toStateTemplateId]
+              : [],
+          ),
+        ]),
+      ),
+    ].sort();
+    if (referencedTemplateIds.length > 0) {
+      const lockedTemplateCount = await lockReferencedStateTemplatesForShare(
+        tx,
+        workflow.workspaceId,
+        referencedTemplateIds,
+      );
+      if (lockedTemplateCount !== referencedTemplateIds.length)
+        throw new HTTPException(409, {
+          message: "workflow_state_template_deleted",
+        });
+    }
     // The pre-transaction role check holds no lock. Share-lock every referenced role (id order;
     // role delete takes only the role row FOR UPDATE, so there is no cycle) and recheck: a role
     // deleted meanwhile is a clean 409, never an FK violation, and a role locked here makes a

@@ -281,6 +281,7 @@ async function backfillLegacyProjectStates(): Promise<ProjectBackfillSummary> {
             schema.projectTable.workspaceId,
           ),
           isNull(schema.stateTemplateTable.archivedAt),
+          isNull(schema.stateTemplateTable.deletedAt),
         ),
       );
 
