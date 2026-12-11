@@ -19,7 +19,7 @@ nav_order: 1
   <a class="card" href="{{ '/guide/agent-guide.html' | relative_url }}"><strong>Agent guide</strong><span>Projects, work items, triage, time, approvals, reports, knowledge base.</span></a>
   <a class="card" href="{{ '/guide/portal-guide.html' | relative_url }}"><strong>Portal guide</strong><span>Catalogue, submitting and tracking requests, account.</span></a>
   <a class="card" href="{{ '/guide/api-and-mcp.html' | relative_url }}"><strong>API and MCP</strong><span>API keys, the OpenAPI document and the MCP server.</span></a>
-  <a class="card" href="{{ '/guide/mcp-clients.html' | relative_url }}"><strong>MCP clients</strong><span>Connect Claude Code, Codex and other assistants.</span></a>
+  <a class="card" href="{{ '/guide/mcp-clients.html' | relative_url }}"><strong>MCP clients</strong><span>Connect Microsoft 365 Copilot, ChatGPT, Perplexity, Claude and Codex.</span></a>
   <a class="card" href="{{ '/guide/troubleshooting.html' | relative_url }}"><strong>Troubleshooting</strong><span>Start-up, sign-in and upgrade problems.</span></a>
 </div>
 
