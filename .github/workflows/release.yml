@@ -398,14 +398,28 @@ jobs:
           VERSION: ${{ needs.build-scan.outputs.version }}
         run: |
           set -Eeuo pipefail
+          retry_with_backoff() {
+            local max_attempts=6
+            local attempt=1
+            while true; do
+              if "$@"; then
+                return 0
+              fi
+              if (( attempt >= max_attempts )); then
+                return 1
+              fi
+              sleep $((attempt * 5))
+              attempt=$((attempt + 1))
+            done
+          }
           tag="v${VERSION}"
           archive="taskdesk-${tag}.tar.gz"
           checksum="${archive}.sha256"
           identity="https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@refs/heads/main"
           for artifact in "$archive" "$checksum"; do
             bundle="${artifact}.sigstore.json"
-            cosign sign-blob --yes --bundle "$bundle" "$artifact"
-            cosign verify-blob --bundle "$bundle" \
+            retry_with_backoff bash -c 'rm -f "$1" && cosign sign-blob --yes --bundle "$1" "$2"' _ "$bundle" "$artifact"
+            retry_with_backoff cosign verify-blob --bundle "$bundle" \
               --certificate-oidc-issuer https://token.actions.githubusercontent.com \
               --certificate-identity "$identity" "$artifact" >/dev/null
           done
@@ -426,8 +440,22 @@ jobs:
           PUBLISH_TAGS: ${{ needs.build-scan.outputs.publish_tags }}
         run: |
           set -Eeuo pipefail
+          retry_with_backoff() {
+            local max_attempts=6
+            local attempt=1
+            while true; do
+              if "$@"; then
+                return 0
+              fi
+              if (( attempt >= max_attempts )); then
+                return 1
+              fi
+              sleep $((attempt * 5))
+              attempt=$((attempt + 1))
+            done
+          }
           for tag in $PUBLISH_TAGS; do
-            cosign sign --yes \
+            retry_with_backoff cosign sign --yes \
               --annotations "tag=${tag}" \
               --annotations "source_sha=${SOURCE_SHA}" \
               "${IMAGE}@${DIGEST}"
@@ -516,8 +544,22 @@ jobs:
           PUBLISH_TAGS: ${{ needs.build-scan.outputs.publish_tags }}
         run: |
           set -Eeuo pipefail
+          retry_with_backoff() {
+            local max_attempts=6
+            local attempt=1
+            while true; do
+              if "$@"; then
+                return 0
+              fi
+              if (( attempt >= max_attempts )); then
+                return 1
+              fi
+              sleep $((attempt * 5))
+              attempt=$((attempt + 1))
+            done
+          }
           for tag in $PUBLISH_TAGS; do
-            cosign verify \
+            retry_with_backoff cosign verify \
               --certificate-oidc-issuer https://token.actions.githubusercontent.com \
               --certificate-identity https://github.com/ThomasHeinThura/ticketing/.github/workflows/release.yml@refs/heads/main \
               --annotations "tag=${tag}" \
