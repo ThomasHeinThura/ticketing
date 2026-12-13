@@ -51,7 +51,7 @@ jobs:
       run_attempt: ${{ steps.policy.outputs.run_attempt }}
     steps:
       - name: Check out trusted dispatch policy only
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
@@ -98,7 +98,7 @@ jobs:
           echo "run_id=$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
           echo "run_attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - name: Check out exact resolved source
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.resolve.outputs.source_sha }}
           persist-credentials: false
@@ -161,7 +161,7 @@ jobs:
       run_attempt: ${{ steps.prepare.outputs.run_attempt }}
     steps:
       - name: Check out trusted policy without candidate source
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
@@ -243,7 +243,7 @@ jobs:
       run_attempt: ${{ steps.publish.outputs.run_attempt }}
     steps:
       - name: Check out trusted publisher policy only
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
@@ -314,7 +314,7 @@ jobs:
     steps:
       # No candidate checkout, OCI layers, SBOM downloads, or source-provided tools.
       - name: Check out trusted signing policy only
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
