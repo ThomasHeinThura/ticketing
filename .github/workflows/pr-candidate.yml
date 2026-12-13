@@ -56,7 +56,7 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Set up policy Node
-        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
       - name: Resolve refs once and validate exact source and base
@@ -166,7 +166,7 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Set up policy Node
-        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
       - name: Download the exact build artifact from this run
@@ -248,7 +248,7 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Set up policy Node
-        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
       - name: Download the same exact scanned artifact
@@ -319,7 +319,7 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Set up policy Node
-        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
       - name: Install release-pinned cosign
