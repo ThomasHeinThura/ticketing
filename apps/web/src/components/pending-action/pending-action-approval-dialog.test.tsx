@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PendingActionStepUpError } from "@/fetchers/pending-actions";
 import { useOpenPendingAction } from "@/hooks/use-open-pending-action";
 import usePendingActionDialogStore from "@/store/pending-action-dialog";
+import { PendingActionApproval } from "./pending-action-approval";
 import PendingActionApprovalDialog from "./pending-action-approval-dialog";
 
 const mocks = vi.hoisted(() => ({
@@ -901,7 +902,7 @@ describe("in-place deletion approval", () => {
     await waitFor(() => {
       expect(removeButton).toHaveAttribute("aria-busy", "true");
     });
-    expect(removeButton).toHaveAttribute("data-loading", "");
+    expect(removeButton).not.toHaveAttribute("data-loading");
     expect(removeButton).toBeDisabled();
     expect(removeButton).toHaveTextContent(
       "tasksExtra:relations.removeRelation",
@@ -936,16 +937,14 @@ describe("in-place deletion approval", () => {
     await waitFor(() => {
       expect(deleteButton).toHaveAttribute("aria-busy", "true");
     });
-    expect(deleteButton).toHaveAttribute("data-loading", "");
+    expect(deleteButton).not.toHaveAttribute("data-loading");
     expect(deleteButton).toHaveTextContent("common:actions.delete");
     expect(
       deleteButton.querySelector('[data-slot="button-loading-indicator"]'),
     ).not.toBeNull();
-    expect(
-      screen
-        .getAllByRole("status")
-        .some((node) => node.textContent === "common:actions.deleting"),
-    ).toBe(true);
+    const progress = screen.getByRole("status");
+    expect(progress).toHaveTextContent("common:actions.deleting");
+    expect(progress).not.toHaveClass("sr-only");
 
     await act(async () => deferred.resolve());
     await waitFor(() =>
@@ -955,6 +954,7 @@ describe("in-place deletion approval", () => {
 
   it("enforces Retry-After cooldown and resets expired or failed email OTP challenges", async () => {
     vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-14T10:00:00.000Z"));
     const originalGetAnimations = Element.prototype.getAnimations;
     Object.defineProperty(Element.prototype, "getAnimations", {
       configurable: true,
@@ -1015,11 +1015,13 @@ describe("in-place deletion approval", () => {
       });
       expect(sendButton).toBeEnabled();
 
-      const expiresAt = new Date(Date.now() + 5 * 60_000).toISOString();
+      const serverNow = Date.now();
+      const expiresAt = new Date(serverNow + 5 * 60_000).toISOString();
       mocks.sendEmailOtp.mockResolvedValueOnce({
         challengeId: "ch-1",
         nonce: "n-1",
         expiresAt,
+        serverDate: new Date(serverNow).toUTCString(),
       });
       await act(async () => {
         fireEvent.click(sendButton);
@@ -1076,6 +1078,306 @@ describe("in-place deletion approval", () => {
       expect(otpInput).toHaveValue("");
       expect(mocks.approve).not.toHaveBeenCalled();
     } finally {
+      if (originalGetAnimations) {
+        Object.defineProperty(Element.prototype, "getAnimations", {
+          configurable: true,
+          value: originalGetAnimations,
+        });
+      } else {
+        Reflect.deleteProperty(Element.prototype, "getAnimations");
+      }
+    }
+  });
+
+  it("keeps email OTP challenges usable under a fast clock via server Date and resets on actual server error when Date is absent", async () => {
+    vi.useFakeTimers();
+    const originalGetAnimations = Element.prototype.getAnimations;
+    Object.defineProperty(Element.prototype, "getAnimations", {
+      configurable: true,
+      value: () => [],
+    });
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    try {
+      const serverNow = Date.parse("2026-12-14T10:00:00.000Z");
+      vi.setSystemTime(serverNow + 6 * 60_000);
+      mocks.factor = {
+        enabled: false,
+        required: false,
+        availableMethods: ["email_otp"],
+      };
+      mocks.action.current = {
+        id: "pa-clock-skew",
+        action: "delete",
+        targetType: "label",
+        targetIds: ["label-1"],
+        summary: { name: "Urgent" },
+        approvalSupported: true,
+        confirmation: "typed_name_step_up",
+        state: "pending",
+        origin: "web",
+        expiresAt: "2026-12-26T00:00:00.000Z",
+      };
+
+      mocks.sendEmailOtp.mockResolvedValueOnce({
+        challengeId: "ch-skew",
+        nonce: "n-skew",
+        expiresAt: new Date(serverNow + 5 * 60_000).toISOString(),
+        serverDate: new Date(serverNow).toUTCString(),
+      });
+      mocks.proof.mockResolvedValueOnce("proof-skew");
+      mocks.approve.mockResolvedValueOnce({ state: "executed" });
+
+      render(<PendingActionApproval id="pa-clock-skew" layout="page" />);
+      const sendButton = screen.getByRole("button", {
+        name: "identityConnections:stepUp.sendCode",
+      });
+      await act(async () => {
+        fireEvent.click(sendButton);
+      });
+      expect(sendButton).toHaveTextContent("identityConnections:stepUp.resend");
+
+      fireEvent.change(
+        screen.getByLabelText("pendingActions:registered.confirmName"),
+        { target: { value: "Urgent" } },
+      );
+      const otpInput = document.querySelector(
+        "#pending-action-step-up-secret",
+      ) as HTMLInputElement;
+      fireEvent.change(otpInput, { target: { value: "123456" } });
+      const deleteButton = screen.getByRole("button", {
+        name: "common:actions.delete",
+      });
+      expect(deleteButton).toBeEnabled();
+      await act(async () => {
+        fireEvent.click(deleteButton);
+      });
+      expect(mocks.proof).toHaveBeenCalledTimes(1);
+      expect(mocks.approve).toHaveBeenCalledTimes(1);
+
+      mocks.sendEmailOtp.mockResolvedValueOnce({
+        challengeId: "ch-no-date",
+        nonce: "n-no-date",
+        expiresAt: new Date(serverNow + 5 * 60_000).toISOString(),
+        serverDate: null,
+      });
+      mocks.proof.mockRejectedValueOnce(
+        new PendingActionStepUpError(403, "step_up_unavailable"),
+      );
+
+      act(() => {
+        vi.advanceTimersByTime(30_000);
+      });
+      await act(async () => {
+        fireEvent.click(sendButton);
+      });
+      expect(mocks.sendEmailOtp).toHaveBeenCalledTimes(2);
+      expect(sendButton).toHaveTextContent("identityConnections:stepUp.resend");
+      act(() => {
+        vi.advanceTimersByTime(5 * 60_000);
+      });
+      expect(sendButton).toHaveTextContent("identityConnections:stepUp.resend");
+
+      fireEvent.change(
+        screen.getByLabelText("pendingActions:registered.confirmName"),
+        { target: { value: "Urgent" } },
+      );
+      fireEvent.change(otpInput, { target: { value: "654321" } });
+      await act(async () => {
+        fireEvent.click(deleteButton);
+      });
+      expect(mocks.proof).toHaveBeenCalledTimes(2);
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "pendingActions:stepUp.proofRejected",
+      );
+      expect(otpInput).toHaveValue("");
+      expect(sendButton).toHaveTextContent(
+        "identityConnections:stepUp.sendCode",
+      );
+    } finally {
+      vi.unstubAllGlobals();
+      if (originalGetAnimations) {
+        Object.defineProperty(Element.prototype, "getAnimations", {
+          configurable: true,
+          value: originalGetAnimations,
+        });
+      } else {
+        Reflect.deleteProperty(Element.prototype, "getAnimations");
+      }
+    }
+  });
+
+  it("keeps B locked when stale approval A or code send A settles after navigating A to B", async () => {
+    const originalGetAnimations = Element.prototype.getAnimations;
+    Object.defineProperty(Element.prototype, "getAnimations", {
+      configurable: true,
+      value: () => [],
+    });
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    try {
+      const proofA = deferredRequest();
+      const proofB = deferredRequest();
+      const sendA = deferredRequest();
+      const sendB = deferredRequest();
+      mocks.factor = {
+        enabled: false,
+        required: false,
+        availableMethods: ["password", "email_otp"],
+      };
+      mocks.action.current = {
+        id: "pa-a",
+        action: "delete",
+        targetType: "label",
+        targetIds: ["label-1"],
+        summary: { name: "Bug" },
+        approvalSupported: true,
+        confirmation: "typed_name_step_up",
+        state: "pending",
+        origin: "web",
+        expiresAt: "2026-10-12T00:00:00.000Z",
+      };
+      mocks.proof
+        .mockImplementationOnce(async () => {
+          await proofA.promise;
+          return "proof-a";
+        })
+        .mockImplementationOnce(async () => {
+          await proofB.promise;
+          return "proof-b";
+        });
+      mocks.approve.mockResolvedValue({ state: "executed" });
+
+      const { rerender } = render(
+        <PendingActionApproval id="pa-a" layout="page" />,
+      );
+      fireEvent.change(
+        screen.getByLabelText("pendingActions:registered.confirmName"),
+        { target: { value: "Bug" } },
+      );
+      fireEvent.change(
+        document.querySelector(
+          "#pending-action-step-up-secret",
+        ) as HTMLInputElement,
+        { target: { value: "pw-a" } },
+      );
+      const deleteA = await screen.findByRole("button", {
+        name: "common:actions.delete",
+      });
+      fireEvent.click(deleteA);
+      await waitFor(() => expect(mocks.proof).toHaveBeenCalledTimes(1));
+
+      mocks.action.current = { ...mocks.action.current, id: "pa-b" };
+      rerender(<PendingActionApproval id="pa-b" layout="page" />);
+      fireEvent.change(
+        screen.getByLabelText("pendingActions:registered.confirmName"),
+        { target: { value: "Bug" } },
+      );
+      fireEvent.change(
+        document.querySelector(
+          "#pending-action-step-up-secret",
+        ) as HTMLInputElement,
+        { target: { value: "pw-b" } },
+      );
+      const deleteB = await screen.findByRole("button", {
+        name: "common:actions.delete",
+      });
+      expect(deleteB).toBeEnabled();
+      expect(deleteB).not.toHaveAttribute("aria-busy");
+
+      fireEvent.click(deleteB);
+      await waitFor(() => expect(mocks.proof).toHaveBeenCalledTimes(2));
+      expect(deleteB).toHaveAttribute("aria-busy", "true");
+      expect(deleteB).toBeDisabled();
+
+      await act(async () => proofA.resolve());
+      expect(deleteB).toHaveAttribute("aria-busy", "true");
+      expect(deleteB).toBeDisabled();
+      fireEvent.click(deleteB);
+      expect(mocks.proof).toHaveBeenCalledTimes(2);
+
+      await act(async () => proofB.resolve());
+      await waitFor(() => expect(mocks.approve).toHaveBeenCalledTimes(1));
+
+      mocks.action.current = {
+        id: "pa-send-a",
+        action: "delete",
+        targetType: "label",
+        targetIds: ["label-1"],
+        summary: { name: "Bug" },
+        approvalSupported: true,
+        confirmation: "typed_name_step_up",
+        state: "pending",
+        origin: "web",
+        expiresAt: "2026-10-12T00:00:00.000Z",
+      };
+      mocks.factor = {
+        enabled: false,
+        required: false,
+        availableMethods: ["email_otp"],
+      };
+      mocks.sendEmailOtp
+        .mockImplementationOnce(async () => {
+          await sendA.promise;
+          return {
+            challengeId: "ch-a",
+            nonce: "n-a",
+            expiresAt: "2030-01-01T00:00:00.000Z",
+            serverDate: null,
+          };
+        })
+        .mockImplementationOnce(async () => {
+          await sendB.promise;
+          return {
+            challengeId: "ch-b",
+            nonce: "n-b",
+            expiresAt: "2030-01-01T00:00:00.000Z",
+            serverDate: null,
+          };
+        });
+
+      rerender(<PendingActionApproval id="pa-send-a" layout="page" />);
+      const sendButton = screen.getByRole("button", {
+        name: "identityConnections:stepUp.sendCode",
+      });
+      fireEvent.click(sendButton);
+      await waitFor(() => expect(mocks.sendEmailOtp).toHaveBeenCalledTimes(1));
+
+      mocks.action.current = {
+        ...mocks.action.current,
+        id: "pa-send-b",
+      };
+      rerender(<PendingActionApproval id="pa-send-b" layout="page" />);
+      expect(sendButton).toBeEnabled();
+      fireEvent.click(sendButton);
+      await waitFor(() => expect(mocks.sendEmailOtp).toHaveBeenCalledTimes(2));
+      expect(sendButton).toBeDisabled();
+
+      await act(async () => sendA.resolve());
+      expect(sendButton).toBeDisabled();
+      fireEvent.click(sendButton);
+      expect(mocks.sendEmailOtp).toHaveBeenCalledTimes(2);
+
+      await act(async () => sendB.resolve());
+      await waitFor(() =>
+        expect(sendButton).toHaveTextContent(
+          "identityConnections:stepUp.resend",
+        ),
+      );
+    } finally {
+      vi.unstubAllGlobals();
       if (originalGetAnimations) {
         Object.defineProperty(Element.prototype, "getAnimations", {
           configurable: true,

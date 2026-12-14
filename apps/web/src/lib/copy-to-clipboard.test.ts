@@ -219,4 +219,29 @@ describe("copyToClipboard", () => {
       dialog.remove();
     }
   });
+
+  it("suppresses stale fallback across separate unguarded calls using global request generation", async () => {
+    let rejectFirst!: (reason?: unknown) => void;
+    const firstWrite = new Promise<void>((_, reject) => {
+      rejectFirst = reject;
+    });
+    setClipboard({
+      writeText: vi.fn((text: string) =>
+        text === "first" ? firstWrite : Promise.resolve(),
+      ),
+    });
+    const execCommand = vi.fn().mockReturnValue(true);
+    Object.defineProperty(document, "execCommand", {
+      value: execCommand,
+      configurable: true,
+      writable: true,
+    });
+
+    const first = copyToClipboard("first");
+    await expect(copyToClipboard("second")).resolves.toBe(true);
+    rejectFirst(new Error("denied"));
+
+    await expect(first).resolves.toBe(false);
+    expect(execCommand).not.toHaveBeenCalled();
+  });
 });

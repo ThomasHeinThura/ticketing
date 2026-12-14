@@ -22,6 +22,7 @@ import {
   SelectTrigger,
   SelectValue,
   Skeleton,
+  Spinner,
   useDelayedPending,
 } from "@taskdesk/ui";
 import { useEffect, useRef, useState } from "react";
@@ -53,7 +54,7 @@ import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
 import {
   DEFAULT_RATE_LIMIT_SECONDS,
   isEmailChallengeExpired,
-  parseExpiresAtMs,
+  resolveEmailChallengeExpiresAtMs,
   useEmailChallenge,
 } from "@/hooks/use-email-challenge";
 import { useIntentLifecycle } from "@/hooks/use-intent-lifecycle";
@@ -285,6 +286,7 @@ export function PendingActionApproval({
   const actionLifecycle = useIntentLifecycle(intent, () => {
     sendingEmailCodeRef.current = false;
     submittingRef.current = false;
+    pendingApproval.current = null;
     setSendingEmailCode(false);
     setSubmitting(false);
     setResendCooldown(0);
@@ -819,7 +821,7 @@ export function PendingActionApproval({
         };
       }
       const approved: unknown = await approve.mutateAsync().finally(() => {
-        pendingApproval.current = null;
+        if (isCurrentIntent()) pendingApproval.current = null;
       });
       const executed =
         (approved as ApprovedAction | null | undefined)?.state === "executed";
@@ -962,8 +964,10 @@ export function PendingActionApproval({
       setSecret("");
       setEmailChallenge(null);
     } finally {
-      submittingRef.current = false;
-      setSubmitting(false);
+      if (isCurrentIntent()) {
+        submittingRef.current = false;
+        setSubmitting(false);
+      }
     }
   }
 
@@ -1048,7 +1052,6 @@ export function PendingActionApproval({
     <div className="flex flex-wrap gap-2">
       <Button
         aria-busy={approving || undefined}
-        loading={approving}
         disabled={
           submitting ||
           approve.isPending ||
@@ -1077,6 +1080,9 @@ export function PendingActionApproval({
             : "default"
         }
       >
+        {approving ? (
+          <Spinner aria-hidden="true" data-slot="button-loading-indicator" />
+        ) : null}
         {isClickContract ||
         isBulkDeletion ||
         isImportChunk ||
@@ -1660,14 +1666,13 @@ export function PendingActionApproval({
           {t("pendingActions:copy.71f269fe7eee")}
         </p>
       )}
-      <span className="sr-only" role="status" aria-atomic="true">
-        {deleting ? t("common:actions.deleting") : ""}
-      </span>
-      {notice && (
-        <p role="status" className="text-sm">
-          {notice}
-        </p>
-      )}
+      <p
+        role="status"
+        aria-atomic="true"
+        className={deleting || notice ? "text-sm" : "sr-only"}
+      >
+        {deleting ? t("common:actions.deleting") : notice}
+      </p>
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}
@@ -1926,7 +1931,10 @@ export function PendingActionApproval({
                               setEmailChallenge({
                                 challengeId: sent.challengeId,
                                 nonce: sent.nonce,
-                                expiresAtMs: parseExpiresAtMs(sent.expiresAt),
+                                expiresAtMs: resolveEmailChallengeExpiresAtMs(
+                                  sent.expiresAt,
+                                  sent.serverDate,
+                                ),
                               });
                             } catch (err) {
                               if (!actionLifecycle.isCurrent(captured)) return;
@@ -1951,9 +1959,10 @@ export function PendingActionApproval({
                                 );
                               }
                             } finally {
-                              sendingEmailCodeRef.current = false;
-                              if (actionLifecycle.isCurrent(captured))
+                              if (actionLifecycle.isCurrent(captured)) {
+                                sendingEmailCodeRef.current = false;
                                 setSendingEmailCode(false);
+                              }
                             }
                           }}
                         >

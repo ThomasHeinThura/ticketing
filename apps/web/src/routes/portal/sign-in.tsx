@@ -30,7 +30,10 @@ import {
   parsePortalSignInSearch,
   safePortalRedirect,
 } from "@/lib/portal-route-search";
-
+import {
+  parseRetryAfterHeaders,
+  resolveRetryAfterSeconds,
+} from "@/lib/retry-after";
 import { signInRefusalKey } from "@/lib/sign-in-refusal";
 
 export const Route = createFileRoute("/sign-in")({
@@ -97,12 +100,25 @@ function PortalSignIn() {
   const [stage, setStage] = useState<PortalSignInStage>(search.stage);
   const [factor, setFactor] = useState(search.factor);
   const [email, setEmail] = useState(readStoredEmail);
+  const normalizedEmail = email.trim().toLowerCase();
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const verifyingCode = useRef(false);
   const resendingRef = useRef(false);
-  const [resendCooldown, setResendCooldown, getRemainingCooldown] =
+  const ordinaryDeadlinesRef = useRef<Record<string, number>>({});
+  const [emailCooldown, setEmailCooldown, getRemainingEmailCooldown] =
     useOtpCooldown(0);
+  const [lockoutCooldown, setLockoutCooldown, getRemainingLockout] =
+    useOtpCooldown(0);
+  useEffect(() => {
+    const deadline = normalizedEmail
+      ? (ordinaryDeadlinesRef.current[normalizedEmail] ?? 0)
+      : 0;
+    const remaining =
+      deadline > Date.now() ? Math.ceil((deadline - Date.now()) / 1000) : 0;
+    setEmailCooldown(remaining);
+  }, [normalizedEmail, setEmailCooldown]);
+  const resendCooldown = Math.max(lockoutCooldown, emailCooldown);
   const coolingDown = resendCooldown > 0;
   const [magicLinkSent, setMagicLinkSent] = useState(false);
   const [otpResent, setOtpResent] = useState(false);
@@ -265,10 +281,12 @@ function PortalSignIn() {
   async function sendEmailOtp() {
     if (
       !authMethods.data?.emailOtp ||
-      !email ||
+      !normalizedEmail ||
       pending ||
       resendingRef.current ||
-      getRemainingCooldown() > 0
+      getRemainingLockout() > 0 ||
+      getRemainingEmailCooldown() > 0 ||
+      (ordinaryDeadlinesRef.current[normalizedEmail] ?? 0) > Date.now()
     )
       return;
     const wasOtpStage = stage === "otp";
@@ -280,33 +298,40 @@ function PortalSignIn() {
       const { portalProviderAuthClient } = await import(
         "@/lib/portal-auth-providers"
       );
+      let headerStatus: number | null = null;
+      let headerRetryAfter: number | null = null;
       const result =
         await portalProviderAuthClient.emailOtp.sendVerificationOtp({
           email,
           type: "sign-in",
-          fetchOptions: search.invitationId
-            ? { headers: { "x-taskdesk-invitation-id": search.invitationId } }
-            : undefined,
+          fetchOptions: {
+            ...(search.invitationId
+              ? { headers: { "x-taskdesk-invitation-id": search.invitationId } }
+              : {}),
+            onResponse: ({ response }) => {
+              headerStatus = response.status;
+              if (response.status === 429) {
+                headerRetryAfter = parseRetryAfterHeaders(response.headers);
+              }
+            },
+          },
         });
       if (result.error) {
         const errorObj = result.error as {
           status?: unknown;
           retryAfterSeconds?: unknown;
         };
-        if (errorObj.status === 429) {
-          const retryAfter =
-            typeof errorObj.retryAfterSeconds === "number" &&
-            Number.isFinite(errorObj.retryAfterSeconds) &&
-            errorObj.retryAfterSeconds > 0
-              ? Math.ceil(errorObj.retryAfterSeconds)
-              : 60;
-          setResendCooldown(retryAfter);
+        if (errorObj.status === 429 || headerStatus === 429) {
+          setLockoutCooldown(
+            resolveRetryAfterSeconds(headerRetryAfter, result.error),
+          );
         }
         fail(result.error);
         return;
       }
       storeEmail(email);
-      setResendCooldown(30);
+      ordinaryDeadlinesRef.current[normalizedEmail] = Date.now() + 30_000;
+      setEmailCooldown(30);
       setOtpResent(wasOtpStage);
       updateStage("otp");
     } catch {
@@ -459,14 +484,15 @@ function PortalSignIn() {
         </div>
         {authMethods.data.emailOtp ? (
           <Button
-            className="w-full"
+            className="w-full tabular-nums"
             type="button"
             variant="outline"
             loading={resending}
-            disabled={pending || resending || !email.trim()}
+            disabled={pending || resending || !normalizedEmail || coolingDown}
             onClick={() => void sendEmailOtp()}
           >
             {t("auth:signInForm.sendEmailCode")}
+            {coolingDown && ` (${resendCooldown}s)`}
           </Button>
         ) : null}
         {authMethods.data.magicLink ? (

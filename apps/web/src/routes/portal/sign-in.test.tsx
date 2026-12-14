@@ -31,6 +31,7 @@ const mocks = vi.hoisted(() => ({
   getSession: vi.fn(),
   verifyTotp: vi.fn(),
   verifyBackupCode: vi.fn(),
+  fetch: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -43,6 +44,7 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 
 vi.mock("@/lib/portal-auth-client", () => ({
+  getPortalAuthBaseURL: () => "http://localhost:1337",
   portalAuthClient: {
     signIn: {
       email: mocks.signIn,
@@ -112,12 +114,13 @@ describe("portal sign-in", () => {
     mocks.verifyTotp.mockReset();
     mocks.verifyBackupCode.mockReset();
     window.sessionStorage.clear();
+    mocks.fetch.mockReset().mockResolvedValue({
+      ok: true,
+      json: async () => ({ next: "local" }),
+    });
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({ next: "local" }),
-      }),
+      vi.fn((...args: Parameters<typeof fetch>) => mocks.fetch(...args)),
     );
     vi.stubGlobal(
       "ResizeObserver",
@@ -811,9 +814,10 @@ describe("portal sign-in", () => {
       expect(mocks.emailOtpSend).toHaveBeenCalledWith({
         email: "customer@example.test",
         type: "sign-in",
-        fetchOptions: {
+        fetchOptions: expect.objectContaining({
           headers: { "x-taskdesk-invitation-id": "invite-1" },
-        },
+          onResponse: expect.any(Function),
+        }),
       }),
     );
     expect(
@@ -1159,5 +1163,173 @@ describe("portal sign-in", () => {
       expect(mocks.navigate).toHaveBeenCalledWith({ href: "/" }),
     );
     expect(mocks.emailOtpSignIn).toHaveBeenCalledTimes(1);
+  });
+
+  it("scopes ordinary 30s Send email code cooldown to normalized email and restores countdown on return", async () => {
+    mocks.authMethods.mockResolvedValue({
+      password: false,
+      magicLink: false,
+      emailOtp: true,
+    });
+    mocks.emailOtpSend.mockResolvedValue({ error: null });
+
+    renderSignIn();
+    const emailInput = screen.getByLabelText("auth:forms.email");
+    const sendButton = await screen.findByRole("button", {
+      name: "auth:signInForm.sendEmailCode",
+    });
+
+    fireEvent.change(emailInput, { target: { value: "Alice@Example.test" } });
+    fireEvent.click(sendButton);
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: /auth:verifyOtp\.resend/ }),
+      ).toBeDisabled(),
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "auth:verifyOtp.changeEmail" }),
+    );
+
+    const sameEmailSendButton = await screen.findByRole("button", {
+      name: /auth:signInForm\.sendEmailCode/,
+    });
+    expect(sameEmailSendButton).toBeDisabled();
+    expect(sameEmailSendButton).toHaveTextContent("(30s)");
+
+    // Normalized casing/whitespace keeps the same cooldown.
+    fireEvent.change(screen.getByLabelText("auth:forms.email"), {
+      target: { value: "  alice@example.test " },
+    });
+    expect(sameEmailSendButton).toBeDisabled();
+    expect(sameEmailSendButton).toHaveTextContent("(30s)");
+
+    // Correcting the email clears the ordinary cooldown and sends immediately.
+    fireEvent.change(screen.getByLabelText("auth:forms.email"), {
+      target: { value: "bob@example.test" },
+    });
+    expect(sameEmailSendButton).toBeEnabled();
+    expect(sameEmailSendButton).toHaveTextContent(
+      "auth:signInForm.sendEmailCode",
+    );
+
+    fireEvent.click(sameEmailSendButton);
+    await waitFor(() => expect(mocks.emailOtpSend).toHaveBeenCalledTimes(2));
+    expect(mocks.emailOtpSend).toHaveBeenLastCalledWith(
+      expect.objectContaining({ email: "bob@example.test" }),
+    );
+
+    // Returning to the first address restores its active ordinary cooldown.
+    fireEvent.click(
+      screen.getByRole("button", { name: "auth:verifyOtp.changeEmail" }),
+    );
+    fireEvent.change(screen.getByLabelText("auth:forms.email"), {
+      target: { value: "alice@example.test" },
+    });
+    const backToAliceButton = screen.getByRole("button", {
+      name: /auth:signInForm\.sendEmailCode/,
+    });
+    expect(backToAliceButton).toBeDisabled();
+    expect(backToAliceButton).toHaveTextContent(/\(\d+s\)/);
+  });
+
+  it("enforces server X-Retry-After 429 lockout across email changes via fetch hook and defaults unusable headers to 60s", async () => {
+    mocks.authMethods.mockResolvedValue({
+      password: false,
+      magicLink: false,
+      emailOtp: true,
+    });
+    const { portalProviderAuthClient: actualProviderClient } =
+      await vi.importActual<typeof import("@/lib/portal-auth-providers")>(
+        "@/lib/portal-auth-providers",
+      );
+    mocks.emailOtpSend.mockImplementation((arg: unknown) =>
+      actualProviderClient.emailOtp.sendVerificationOtp(arg as never),
+    );
+    let otpCalls = 0;
+    mocks.fetch.mockImplementation(async (input: RequestInfo | URL) => {
+      if (String(input).includes("/email-otp/send-verification-otp")) {
+        otpCalls += 1;
+        return new Response(
+          JSON.stringify({
+            message: "Too many requests. Please try again later.",
+          }),
+          {
+            status: 429,
+            headers: {
+              "Content-Type": "application/json",
+              "X-Retry-After": "12",
+            },
+          },
+        );
+      }
+      return new Response(JSON.stringify({ logoUrl: null }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+
+    renderSignIn();
+    const emailInput = screen.getByLabelText("auth:forms.email");
+    const sendButton = await screen.findByRole("button", {
+      name: "auth:signInForm.sendEmailCode",
+    });
+
+    fireEvent.change(emailInput, { target: { value: "locked@example.test" } });
+    fireEvent.click(sendButton);
+
+    await waitFor(() => expect(sendButton).toHaveTextContent("(12s)"));
+    expect(sendButton).toBeDisabled();
+
+    // Server lockout remains enforced with visible countdown even after changing email.
+    fireEvent.change(emailInput, { target: { value: "other@example.test" } });
+    expect(sendButton).toBeDisabled();
+    expect(sendButton).toHaveTextContent("(12s)");
+
+    fireEvent.click(sendButton);
+    expect(otpCalls).toBe(1);
+  });
+
+  it("falls back to 60s on 429 when X-Retry-After is missing or unusable", async () => {
+    mocks.authMethods.mockResolvedValue({
+      password: false,
+      magicLink: false,
+      emailOtp: true,
+    });
+    const { portalProviderAuthClient: actualProviderClient } =
+      await vi.importActual<typeof import("@/lib/portal-auth-providers")>(
+        "@/lib/portal-auth-providers",
+      );
+    mocks.emailOtpSend.mockImplementation((arg: unknown) =>
+      actualProviderClient.emailOtp.sendVerificationOtp(arg as never),
+    );
+    mocks.fetch.mockImplementation(async (input: RequestInfo | URL) => {
+      if (String(input).includes("/email-otp/send-verification-otp")) {
+        return new Response(JSON.stringify({ message: "Too many requests." }), {
+          status: 429,
+          headers: {
+            "Content-Type": "application/json",
+            "X-Retry-After": "invalid",
+          },
+        });
+      }
+      return new Response(JSON.stringify({ logoUrl: null }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+
+    renderSignIn();
+    fireEvent.change(screen.getByLabelText("auth:forms.email"), {
+      target: { value: "fallback@example.test" },
+    });
+    const sendButton = await screen.findByRole("button", {
+      name: "auth:signInForm.sendEmailCode",
+    });
+    fireEvent.click(sendButton);
+
+    await waitFor(() => expect(sendButton).toHaveTextContent("(60s)"));
+    expect(sendButton).toBeDisabled();
   });
 });

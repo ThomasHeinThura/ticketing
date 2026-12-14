@@ -109,6 +109,17 @@ afterAll(() => {
 });
 
 describe("VerifyOtp", () => {
+  it("offers sign-in when the verification link has no address", () => {
+    const { validateSearch } = Route as unknown as {
+      validateSearch: (params: Record<string, unknown>) => typeof search;
+    };
+    search = validateSearch({});
+    render(<VerifyOtp />);
+    fireEvent.click(screen.getByRole("button"));
+    expect(push).toHaveBeenCalledWith("/auth/sign-in");
+    expect(sendVerificationOtp).not.toHaveBeenCalled();
+  });
+
   it("forwards the invitation so a first OTP sign-in can create the account", async () => {
     search = { email: "invitee@taskdesk.test", invitationId: "invitation-1" };
 
@@ -185,5 +196,125 @@ describe("VerifyOtp", () => {
 
     fireEvent.click(resendButton);
     expect(sendVerificationOtp).toHaveBeenCalledTimes(1);
+  });
+
+  it("captures X-Retry-After header via the Better Fetch response hook and falls back to 60s when unusable", async () => {
+    vi.useFakeTimers();
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          message: "Too many requests. Please try again later.",
+        }),
+        {
+          status: 429,
+          headers: {
+            "Content-Type": "application/json",
+            "X-Retry-After": "12",
+          },
+        },
+      ),
+    );
+    const { authClient: actualAuthClient } =
+      await vi.importActual<typeof import("@/lib/auth-client")>(
+        "@/lib/auth-client",
+      );
+    let pendingSend: Promise<unknown> | undefined;
+    sendVerificationOtp.mockImplementation((arg) => {
+      pendingSend = actualAuthClient.emailOtp.sendVerificationOtp(arg);
+      return pendingSend;
+    });
+    try {
+      const view = render(<VerifyOtp />);
+      const resendButton = screen.getByRole("button", {
+        name: /auth:verifyOtp\.resend/,
+      });
+      act(() => {
+        vi.advanceTimersByTime(30_000);
+      });
+      expect(resendButton).toBeEnabled();
+
+      await act(async () => {
+        fireEvent.click(resendButton);
+        await pendingSend;
+      });
+      expect(resendButton).toBeDisabled();
+      expect(resendButton).toHaveTextContent("(12s)");
+
+      act(() => {
+        vi.advanceTimersByTime(12_000);
+      });
+      expect(resendButton).toBeEnabled();
+
+      // A second 429 lockout on this address persists if the search email switches back/forth.
+      fetchSpy.mockResolvedValueOnce(
+        new Response(JSON.stringify({ message: "Too many requests." }), {
+          status: 429,
+          headers: {
+            "Content-Type": "application/json",
+            "X-Retry-After": "12",
+          },
+        }),
+      );
+      await act(async () => {
+        fireEvent.click(resendButton);
+        await pendingSend;
+      });
+      expect(resendButton).toBeDisabled();
+      expect(resendButton).toHaveTextContent("(12s)");
+
+      // Switch to other@taskdesk.test (ordinary 30s) and let 30s elapse, then verify a 12s lockout
+      // triggered on other@taskdesk.test stays enforced when returning to invitee@taskdesk.test.
+      search = { email: "other@taskdesk.test" };
+      view.rerender(<VerifyOtp />);
+      expect(resendButton).toBeDisabled();
+      expect(resendButton).toHaveTextContent("(30s)");
+      act(() => {
+        vi.advanceTimersByTime(30_000);
+      });
+      expect(resendButton).toBeEnabled();
+
+      fetchSpy.mockResolvedValueOnce(
+        new Response(JSON.stringify({ message: "Too many requests." }), {
+          status: 429,
+          headers: {
+            "Content-Type": "application/json",
+            "X-Retry-After": "12",
+          },
+        }),
+      );
+      await act(async () => {
+        fireEvent.click(resendButton);
+        await pendingSend;
+      });
+      expect(resendButton).toHaveTextContent("(12s)");
+
+      search = { email: "invitee@taskdesk.test" };
+      view.rerender(<VerifyOtp />);
+      expect(resendButton).toBeDisabled();
+      expect(resendButton).toHaveTextContent("(12s)");
+
+      act(() => {
+        vi.advanceTimersByTime(12_000);
+      });
+      expect(resendButton).toBeEnabled();
+
+      fetchSpy.mockResolvedValueOnce(
+        new Response(JSON.stringify({ message: "Too many requests." }), {
+          status: 429,
+          headers: {
+            "Content-Type": "application/json",
+            "X-Retry-After": "0",
+          },
+        }),
+      );
+      await act(async () => {
+        fireEvent.click(resendButton);
+        await pendingSend;
+      });
+      expect(resendButton).toBeDisabled();
+      expect(resendButton).toHaveTextContent("(60s)");
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 });

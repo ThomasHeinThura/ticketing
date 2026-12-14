@@ -15,6 +15,22 @@ export function parseExpiresAtMs(expiresAt: unknown): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+/**
+ * Derives a local expiry deadline from the server's own `Date` and `expiresAt` so fast or slow
+ * client clocks never misjudge remaining lifetime. Returns `null` when server `Date` is missing
+ * or invalid so the client does not reject and lets the server decide.
+ */
+export function resolveEmailChallengeExpiresAtMs(
+  expiresAt: unknown,
+  serverDate: unknown,
+  receivedAtMs = Date.now(),
+): number | null {
+  const expiresMs = parseExpiresAtMs(expiresAt);
+  const serverMs = parseExpiresAtMs(serverDate);
+  if (expiresMs === null || serverMs === null) return null;
+  return receivedAtMs + (expiresMs - serverMs);
+}
+
 export function isEmailChallengeExpired(
   challenge: EmailChallengeState | null,
 ): boolean {

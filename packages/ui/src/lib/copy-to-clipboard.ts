@@ -13,12 +13,16 @@ export type CopyToClipboardOptions = {
   isCurrent?: () => boolean;
 };
 
+let latestCopyGeneration = 0;
+
 export async function copyToClipboard(
   text: string,
   options?: CopyToClipboardOptions,
 ): Promise<boolean> {
   const isCurrent = options?.isCurrent ?? (() => true);
   if (!isCurrent()) return false;
+  const generation = ++latestCopyGeneration;
+  const isLatest = () => generation === latestCopyGeneration && isCurrent();
 
   if (navigator.clipboard?.writeText) {
     try {
@@ -26,11 +30,11 @@ export async function copyToClipboard(
       return true;
     } catch {
       // Permission denied or a transient failure: fall through to the legacy path
-      // only while this copy request is still current.
+      // only while this copy request is still the latest across all callers.
     }
   }
 
-  if (!isCurrent()) return false;
+  if (!isLatest()) return false;
 
   const previousFocus = document.activeElement;
   const host =

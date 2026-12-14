@@ -19,7 +19,7 @@ import {
 import {
   DEFAULT_RATE_LIMIT_SECONDS,
   isEmailChallengeExpired,
-  parseExpiresAtMs,
+  resolveEmailChallengeExpiresAtMs,
   useEmailChallenge,
 } from "@/hooks/use-email-challenge";
 import { useOtpCooldown } from "@/hooks/use-otp-cooldown";
@@ -140,7 +140,10 @@ export function useStepUpAction(
         setEmailChallenge({
           challengeId: sent.challengeId,
           nonce: sent.nonce,
-          expiresAtMs: parseExpiresAtMs(sent.expiresAt),
+          expiresAtMs: resolveEmailChallengeExpiresAtMs(
+            sent.expiresAt,
+            sent.serverDate,
+          ),
         });
       }
       return { ok: false } as const;

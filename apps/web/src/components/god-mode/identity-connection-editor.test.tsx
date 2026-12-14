@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -359,6 +360,57 @@ describe("IdentityConnectionEditor (edit)", () => {
     renderEditor();
     expect(screen.getByLabelText("Entra tenant ID")).toBeDisabled();
     expect(screen.queryByLabelText(/organisation/iu)).toBeNull();
+  });
+
+  it("shows visible localized failure beside redirect URI when both clipboard paths fail and clears on retry", async () => {
+    const originalClipboard = navigator.clipboard;
+    const originalExecCommand = Object.getOwnPropertyDescriptor(
+      document,
+      "execCommand",
+    );
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: vi.fn().mockRejectedValue(new Error("denied")) },
+    });
+    Object.defineProperty(document, "execCommand", {
+      configurable: true,
+      value: vi.fn(() => false),
+    });
+
+    try {
+      renderEditor();
+      expect(screen.queryByTestId("identity-redirect-copy-error")).toBeNull();
+
+      const copyButton = screen.getByRole("button", { name: "Copy" });
+      await act(async () => {
+        fireEvent.click(copyButton);
+      });
+
+      expect(screen.getByText(staffConnection.redirectUri)).toBeInTheDocument();
+      expect(
+        screen.getByTestId("identity-redirect-copy-error"),
+      ).toHaveTextContent(
+        "Could not copy. Select and copy the reference below.",
+      );
+
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: { writeText: vi.fn().mockResolvedValue(undefined) },
+      });
+      await act(async () => {
+        fireEvent.click(copyButton);
+      });
+
+      expect(screen.queryByTestId("identity-redirect-copy-error")).toBeNull();
+    } finally {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: originalClipboard,
+      });
+      if (originalExecCommand)
+        Object.defineProperty(document, "execCommand", originalExecCommand);
+      else Reflect.deleteProperty(document, "execCommand");
+    }
   });
 });
 

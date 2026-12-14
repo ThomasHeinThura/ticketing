@@ -8668,7 +8668,8 @@
 			"apps/web/src/components/work-item/work-item-attachments.tsx::WorkItemAttachments::section[0]/p[0]::text-destructive-foreground#0",
 			"apps/web/src/lib/priority.tsx::getPriorityIcon::CircleAlert[0]::text-destructive-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/workspace/create.tsx::RouteComponent::div[0]/div[0]/Card[0]/CardContent[0]/form[0]/div[0]/div[0]/p[0]::text-destructive-foreground#0",
-			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/audit.tsx::GodModeAuditRoute::div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]::text-destructive-foreground#0"
+			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/audit.tsx::GodModeAuditRoute::div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]::text-destructive-foreground#0",
+			"apps/web/src/components/god-mode/identity-connection-editor.tsx::IdentityConnectionEditor::section[0]/dl[0]/div[1]/dd[0]/p[0]::text-destructive-foreground#0"
 		],
 		"occurrences": [
 			{
@@ -9197,6 +9198,35 @@
 				"id": "apps/web/src/routes/agent/_layout/_authenticated/god-mode/audit.tsx::GodModeAuditRoute::div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]::text-destructive-foreground#0",
 				"surfaceContext": "route-layout-body",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/god-mode/audit.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/authentication/$id.tsx:/_layout/_authenticated/god-mode/authentication/$id",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/authentication.tsx:/_layout/_authenticated/god-mode/authentication",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode.tsx:/_layout/_authenticated/god-mode",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/god-mode/identity-connection-editor.tsx::IdentityConnectionEditor::section[0]/dl[0]/div[1]/dd[0]/p[0]::text-destructive-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/identity-connection-editor.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/$id/identity.tsx:/_layout/_authenticated/god-mode/organisations/$id/identity",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode.tsx:/_layout/_authenticated/god-mode",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/god-mode/identity-connection-editor.tsx::IdentityConnectionEditor::section[0]/dl[0]/div[1]/dd[0]/p[0]::text-destructive-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/identity-connection-editor.tsx"
 			}
 		]
 	},
@@ -9231,7 +9261,8 @@
 			"apps/web/src/components/work-item/work-item-attachments.tsx::WorkItemAttachments::section[0]/p[0]::text-destructive-foreground#0",
 			"apps/web/src/lib/priority.tsx::getPriorityIcon::CircleAlert[0]::text-destructive-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/workspace/create.tsx::RouteComponent::div[0]/div[0]/Card[0]/CardContent[0]/form[0]/div[0]/div[0]/p[0]::text-destructive-foreground#0",
-			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/audit.tsx::GodModeAuditRoute::div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]::text-destructive-foreground#0"
+			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/audit.tsx::GodModeAuditRoute::div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]::text-destructive-foreground#0",
+			"apps/web/src/components/god-mode/identity-connection-editor.tsx::IdentityConnectionEditor::section[0]/dl[0]/div[1]/dd[0]/p[0]::text-destructive-foreground#0"
 		],
 		"occurrences": [
 			{
@@ -9760,6 +9791,35 @@
 				"id": "apps/web/src/routes/agent/_layout/_authenticated/god-mode/audit.tsx::GodModeAuditRoute::div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]::text-destructive-foreground#0",
 				"surfaceContext": "route-layout-body",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/god-mode/audit.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/authentication/$id.tsx:/_layout/_authenticated/god-mode/authentication/$id",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/authentication.tsx:/_layout/_authenticated/god-mode/authentication",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode.tsx:/_layout/_authenticated/god-mode",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/god-mode/identity-connection-editor.tsx::IdentityConnectionEditor::section[0]/dl[0]/div[1]/dd[0]/p[0]::text-destructive-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/identity-connection-editor.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/$id/identity.tsx:/_layout/_authenticated/god-mode/organisations/$id/identity",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode.tsx:/_layout/_authenticated/god-mode",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/god-mode/identity-connection-editor.tsx::IdentityConnectionEditor::section[0]/dl[0]/div[1]/dd[0]/p[0]::text-destructive-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/identity-connection-editor.tsx"
 			}
 		]
 	},

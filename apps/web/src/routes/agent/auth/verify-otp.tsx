@@ -24,6 +24,10 @@ import { z } from "zod/v4";
 import PageTitle from "@/components/page-title";
 import { useOtpCooldown } from "@/hooks/use-otp-cooldown";
 import { authClient } from "@/lib/auth-client";
+import {
+  parseRetryAfterHeaders,
+  resolveRetryAfterSeconds,
+} from "@/lib/retry-after";
 import { getSafeRedirectPath } from "@/lib/safe-redirect";
 import { signInRefusalKey } from "@/lib/sign-in-refusal";
 import { toast } from "@/lib/toast";
@@ -32,7 +36,7 @@ import { AuthLayout } from "../../../components/auth/layout";
 export const Route = createFileRoute("/auth/verify-otp")({
   component: VerifyOtp,
   validateSearch: (search: Record<string, unknown>) => ({
-    email: search.email as string,
+    email: typeof search.email === "string" ? search.email.trim() : "",
     invitationId: search.invitationId as string | undefined,
     redirect: search.redirect as string | undefined,
   }),
@@ -46,8 +50,33 @@ function VerifyOtp() {
   });
   const [isPending, setIsPending] = useState(false);
   const [isResending, setIsResending] = useState(false);
-  const [resendCooldown, setResendCooldown, getRemainingCooldown] =
+  const normalizedEmail = email.trim().toLowerCase();
+  const [emailCooldown, setEmailCooldown, getRemainingEmailCooldown] =
     useOtpCooldown(30);
+  const [lockoutCooldown, setLockoutCooldown, getRemainingLockout] =
+    useOtpCooldown(0);
+  const ordinaryDeadlinesRef = useRef<Record<string, number>>(
+    normalizedEmail ? { [normalizedEmail]: Date.now() + 30_000 } : {},
+  );
+  const previousEmailRef = useRef(normalizedEmail);
+  useEffect(() => {
+    if (previousEmailRef.current === normalizedEmail) return;
+    previousEmailRef.current = normalizedEmail;
+    if (!normalizedEmail) {
+      setEmailCooldown(0);
+      return;
+    }
+    const existing = ordinaryDeadlinesRef.current[normalizedEmail];
+    if (existing !== undefined) {
+      const remaining =
+        existing > Date.now() ? Math.ceil((existing - Date.now()) / 1000) : 0;
+      setEmailCooldown(remaining);
+      return;
+    }
+    ordinaryDeadlinesRef.current[normalizedEmail] = Date.now() + 30_000;
+    setEmailCooldown(30);
+  }, [normalizedEmail, setEmailCooldown]);
+  const resendCooldown = Math.max(lockoutCooldown, emailCooldown);
   const coolingDown = resendCooldown > 0;
   const submittingRef = useRef(false);
   const resendingRef = useRef(false);
@@ -151,15 +180,26 @@ function VerifyOtp() {
       submittingRef.current ||
       resendingRef.current ||
       resendCooldown > 0 ||
-      getRemainingCooldown() > 0
+      getRemainingLockout() > 0 ||
+      getRemainingEmailCooldown() > 0
     )
       return;
     resendingRef.current = true;
     setIsResending(true);
     try {
+      let headerStatus: number | null = null;
+      let headerRetryAfter: number | null = null;
       const result = await authClient.emailOtp.sendVerificationOtp({
         email,
         type: "sign-in",
+        fetchOptions: {
+          onResponse: ({ response }) => {
+            headerStatus = response.status;
+            if (response.status === 429) {
+              headerRetryAfter = parseRetryAfterHeaders(response.headers);
+            }
+          },
+        },
       });
 
       if (result.error) {
@@ -169,17 +209,10 @@ function VerifyOtp() {
           "status" in result.error
             ? result.error.status
             : undefined;
-        const retryAfter =
-          typeof result.error === "object" &&
-          result.error !== null &&
-          "retryAfterSeconds" in result.error &&
-          typeof result.error.retryAfterSeconds === "number" &&
-          Number.isFinite(result.error.retryAfterSeconds) &&
-          result.error.retryAfterSeconds > 0
-            ? Math.ceil(result.error.retryAfterSeconds)
-            : undefined;
-        if (status === 429) {
-          setResendCooldown(retryAfter ?? 60);
+        if (status === 429 || headerStatus === 429) {
+          setLockoutCooldown(
+            resolveRetryAfterSeconds(headerRetryAfter, result.error),
+          );
         }
         toast.error(
           result.error.message || t("auth:verifyOtp.toast.resendFailed"),
@@ -188,7 +221,10 @@ function VerifyOtp() {
       }
 
       toast.success(t("auth:verifyOtp.toast.resendSuccess"));
-      setResendCooldown(30);
+      if (normalizedEmail) {
+        ordinaryDeadlinesRef.current[normalizedEmail] = Date.now() + 30_000;
+      }
+      setEmailCooldown(30);
       form.reset();
     } catch (error) {
       toast.error(
@@ -201,6 +237,16 @@ function VerifyOtp() {
       setIsResending(false);
     }
   };
+
+  if (!normalizedEmail) {
+    return (
+      <AuthLayout title={t("auth:verifyOtp.title")}>
+        <Button className="w-full" onClick={() => history.push(signInPath)}>
+          {t("auth:verifyOtp.changeEmail")}
+        </Button>
+      </AuthLayout>
+    );
+  }
 
   return (
     <>

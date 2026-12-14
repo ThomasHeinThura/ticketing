@@ -72,11 +72,13 @@ it("resends only for the active challenge and never executes the operation on re
 it("resets an expired email challenge to explicit first-send state without retaining drafts", async () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-12-14T10:00:00.000Z"));
-  const expiresAt = new Date(Date.now() + 5 * 60_000).toISOString();
+  const serverNow = Date.now();
+  const expiresAt = new Date(serverNow + 5 * 60_000).toISOString();
   send.mockResolvedValue({
     challengeId: "c-1",
     nonce: "n-1",
     expiresAt,
+    serverDate: new Date(serverNow).toUTCString(),
   });
   const execute = vi.fn();
   const { result } = renderHook(() => useStepUpAction());
@@ -108,11 +110,13 @@ it("resets an expired email challenge to explicit first-send state without retai
 
 it("does not prove or auto-confirm when challenge expiry races before the timer flushes", async () => {
   vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-14T10:00:00.000Z"));
   const base = Date.now();
   send.mockResolvedValue({
     challengeId: "c-race",
     nonce: "n-race",
     expiresAt: new Date(base + 300_000).toISOString(),
+    serverDate: new Date(base).toUTCString(),
   });
   const execute = vi.fn();
   const { result } = renderHook(() => useStepUpAction());
@@ -234,4 +238,80 @@ it("enforces Retry-After cooldown on both initial send and resend 429s", async (
     await result.current.resendCode();
   });
   expect(resend).toHaveBeenCalledTimes(1);
+});
+
+it("keeps a valid challenge under a fast client clock using server Date relative TTL", async () => {
+  vi.useFakeTimers();
+  const serverNow = Date.parse("2026-12-14T10:00:00.000Z");
+  vi.setSystemTime(serverNow + 6 * 60_000);
+  send.mockResolvedValue({
+    challengeId: "c-skew",
+    nonce: "n-skew",
+    expiresAt: new Date(serverNow + 5 * 60_000).toISOString(),
+    serverDate: new Date(serverNow).toUTCString(),
+  });
+  prove.mockResolvedValue("proof-token");
+  const execute = vi.fn().mockResolvedValue("done");
+  const { result } = renderHook(() => useStepUpAction());
+
+  await act(async () => {
+    await result.current.run({ operation: "secrets_rotate" }, execute);
+  });
+  expect(result.current.emailChallengeSent).toBe(true);
+
+  act(() => {
+    result.current.setSecret("654321");
+  });
+  let outcome: { ok: boolean; value?: string } | undefined;
+  await act(async () => {
+    outcome = await result.current.run(
+      { operation: "secrets_rotate" },
+      execute,
+    );
+  });
+  expect(outcome).toEqual({ ok: true, value: "done" });
+  expect(prove).toHaveBeenCalledTimes(1);
+  expect(execute).toHaveBeenCalledWith("proof-token");
+});
+
+it("does not reject client-side when server Date is unavailable and resets on actual server error", async () => {
+  vi.useFakeTimers();
+  const serverNow = Date.parse("2026-12-14T10:00:00.000Z");
+  vi.setSystemTime(serverNow + 6 * 60_000);
+  send.mockResolvedValue({
+    challengeId: "c-no-date",
+    nonce: "n-no-date",
+    expiresAt: new Date(serverNow + 5 * 60_000).toISOString(),
+    serverDate: null,
+  });
+  prove.mockRejectedValueOnce(
+    new IdentityAdminError(403, "step_up_unavailable", "step_up", null),
+  );
+  const execute = vi.fn();
+  const { result } = renderHook(() => useStepUpAction());
+
+  await act(async () => {
+    await result.current.run({ operation: "secrets_rotate" }, execute);
+  });
+  expect(result.current.emailChallengeSent).toBe(true);
+
+  act(() => {
+    result.current.setSecret("654321");
+    vi.advanceTimersByTime(5 * 60_000);
+  });
+  expect(result.current.emailChallengeSent).toBe(true);
+
+  let outcome: { ok: boolean } | undefined;
+  await act(async () => {
+    outcome = await result.current.run(
+      { operation: "secrets_rotate" },
+      execute,
+    );
+  });
+  expect(outcome).toEqual({ ok: false });
+  expect(prove).toHaveBeenCalledTimes(1);
+  expect(execute).not.toHaveBeenCalled();
+  expect(result.current.emailChallengeSent).toBe(false);
+  expect(result.current.secret).toBe("");
+  expect(result.current.failure).toMatchObject({ kind: "step_up" });
 });

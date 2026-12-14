@@ -209,4 +209,38 @@ describe("sendPendingActionEmailOtp rate limit handling", () => {
       retryAfterSeconds: 90,
     });
   });
+
+  it("returns the Date header as serverDate when present and null when absent", async () => {
+    mocks.challengePost.mockImplementation(
+      async () =>
+        new Response(
+          JSON.stringify({ challengeId: "challenge-1", nonce: "n".repeat(43) }),
+          { status: 200 },
+        ),
+    );
+    mocks.emailOtpSendPost.mockResolvedValueOnce(
+      new Response(JSON.stringify({ expiresAt: "2026-12-14T10:05:00.000Z" }), {
+        status: 200,
+        headers: { Date: "Mon, 14 Dec 2026 10:00:00 GMT" },
+      }),
+    );
+    await expect(sendPendingActionEmailOtp("pa-1")).resolves.toEqual({
+      challengeId: "challenge-1",
+      nonce: "n".repeat(43),
+      expiresAt: "2026-12-14T10:05:00.000Z",
+      serverDate: "Mon, 14 Dec 2026 10:00:00 GMT",
+    });
+
+    mocks.emailOtpSendPost.mockResolvedValueOnce(
+      new Response(JSON.stringify({ expiresAt: "2026-12-14T10:05:00.000Z" }), {
+        status: 200,
+      }),
+    );
+    await expect(sendPendingActionEmailOtp("pa-1")).resolves.toEqual({
+      challengeId: "challenge-1",
+      nonce: "n".repeat(43),
+      expiresAt: "2026-12-14T10:05:00.000Z",
+      serverDate: null,
+    });
+  });
 });

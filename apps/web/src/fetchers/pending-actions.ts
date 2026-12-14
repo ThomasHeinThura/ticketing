@@ -145,7 +145,12 @@ export async function cancelOwnPendingAction(id: string) {
 
 export async function sendPendingActionEmailOtp(
   pendingActionId: string,
-): Promise<{ challengeId: string; nonce: string; expiresAt: string }> {
+): Promise<{
+  challengeId: string;
+  nonce: string;
+  expiresAt: string;
+  serverDate: string | null;
+}> {
   const binding = {
     kind: "pending_action" as const,
     pendingActionId,
@@ -167,6 +172,7 @@ export async function sendPendingActionEmailOtp(
     challengeId: challenge.challengeId,
     nonce: challenge.nonce,
     expiresAt: sent.expiresAt,
+    serverDate: sendResponse.headers?.get?.("Date") ?? null,
   };
 }
 

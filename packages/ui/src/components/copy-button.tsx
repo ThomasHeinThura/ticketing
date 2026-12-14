@@ -7,6 +7,7 @@ import { copyToClipboard } from "../lib/copy-to-clipboard";
 import { Button, type ButtonProps } from "./button";
 
 const COPY_FEEDBACK_MS = 1500;
+let latestButtonRequest = 0;
 
 export type CopyButtonProps = Omit<ButtonProps, "value" | "onClick"> & {
   value: string;
@@ -60,9 +61,13 @@ export function CopyButton({
   async function handleCopy() {
     if (disabled || !value) return;
     const current = ++request.current;
-    const isCurrent = () => mountedRef.current && current === request.current;
+    const globalCurrent = ++latestButtonRequest;
+    const isCurrent = () =>
+      mountedRef.current &&
+      current === request.current &&
+      globalCurrent === latestButtonRequest;
     clearTimeout(timerRef.current);
-    setStatus((prev) => (prev === "error" ? "idle" : prev));
+    setStatus("idle");
     try {
       if (!(await copyToClipboard(value, { isCurrent }))) {
         throw new Error("Clipboard API unavailable");

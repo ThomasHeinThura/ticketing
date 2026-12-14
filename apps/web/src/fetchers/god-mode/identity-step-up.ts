@@ -175,7 +175,12 @@ const stepUp = client.me["step-up"];
 
 export async function sendEmailOtpStepUpCode(
   binding: IdentityOperationBinding,
-): Promise<{ challengeId: string; nonce: string; expiresAt: string }> {
+): Promise<{
+  challengeId: string;
+  nonce: string;
+  expiresAt: string;
+  serverDate: string | null;
+}> {
   const operationBinding = { kind: "operation" as const, ...binding };
   const challengeResponse = await stepUp.challenges.$post({
     json: operationBinding as never,
@@ -207,6 +212,7 @@ export async function resendEmailOtpStepUpCode(challenge: {
     challengeId: challenge.challengeId,
     nonce: challenge.nonce,
     expiresAt: sent.expiresAt,
+    serverDate: sendResponse.headers?.get?.("Date") ?? null,
   };
 }
 

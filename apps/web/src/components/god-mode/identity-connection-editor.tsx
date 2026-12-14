@@ -109,6 +109,12 @@ export function IdentityConnectionEditor({
   const [unchanged, setUnchanged] = useState(false);
   const [deletionBusy, setDeletionBusy] = useState(false);
   const [deletionFailed, setDeletionFailed] = useState(false);
+  const [failedRedirectUri, setFailedRedirectUri] = useState<string | null>(
+    null,
+  );
+  const redirectCopyFailed = base
+    ? failedRedirectUri === base.redirectUri
+    : false;
 
   async function requestDeletion() {
     if (!base || deletionBusy || step.busy) return;
@@ -238,7 +244,18 @@ export function IdentityConnectionEditor({
                 label={t("common:actions.copy")}
                 copiedLabel={t("common:actions.copied")}
                 copyFailedLabel={t("common:error.copyReferenceFailed")}
+                onCopied={() => setFailedRedirectUri(null)}
+                onError={() => setFailedRedirectUri(base.redirectUri)}
               />
+              {redirectCopyFailed ? (
+                <p
+                  aria-hidden="true"
+                  className="w-full text-xs text-destructive-foreground"
+                  data-testid="identity-redirect-copy-error"
+                >
+                  {t("common:error.copyReferenceFailed")}
+                </p>
+              ) : null}
             </dd>
           </div>
           <div>

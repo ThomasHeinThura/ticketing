@@ -185,4 +185,82 @@ describe("CopyButton", () => {
       else Reflect.deleteProperty(document, "execCommand");
     }
   });
+
+  it("suppresses stale fallback across two separate CopyButton instances", async () => {
+    let rejectFirst!: (reason?: unknown) => void;
+    const firstWrite = new Promise<void>((_, reject) => {
+      rejectFirst = reject;
+    });
+    writeText.mockImplementation((text: string) =>
+      text === "row-a" ? firstWrite : Promise.resolve(),
+    );
+    const oldExecCommand = Object.getOwnPropertyDescriptor(
+      document,
+      "execCommand",
+    );
+    const execCopy = vi.fn(() => true);
+    Object.defineProperty(document, "execCommand", {
+      configurable: true,
+      value: execCopy,
+    });
+
+    try {
+      const onCopiedA = vi.fn();
+      const onErrorA = vi.fn();
+      const onCopiedB = vi.fn();
+      const onErrorB = vi.fn();
+      render(
+        <>
+          <CopyButton
+            copiedLabel="Copied"
+            label="Copy A"
+            onCopied={onCopiedA}
+            onError={onErrorA}
+            value="row-a"
+          />
+          <CopyButton
+            copiedLabel="Copied"
+            label="Copy B"
+            onCopied={onCopiedB}
+            onError={onErrorB}
+            value="row-b"
+          />
+        </>,
+      );
+
+      const buttonA = screen.getByRole("button", { name: "Copy A" });
+      const buttonB = screen.getByRole("button", { name: "Copy B" });
+
+      writeText.mockResolvedValueOnce(undefined);
+      await act(async () => {
+        fireEvent.click(buttonA);
+      });
+      expect(buttonA).toHaveAttribute("data-copied", "true");
+      onCopiedA.mockClear();
+
+      fireEvent.click(buttonA);
+      await act(async () => {
+        fireEvent.click(buttonB);
+      });
+
+      expect(onCopiedB).toHaveBeenCalledWith("row-b");
+      expect(buttonB).toHaveAttribute("data-copied", "true");
+
+      await act(async () => {
+        rejectFirst(new Error("denied"));
+        await Promise.resolve();
+      });
+
+      expect(execCopy).not.toHaveBeenCalled();
+      expect(onCopiedA).not.toHaveBeenCalled();
+      expect(onErrorA).not.toHaveBeenCalled();
+      expect(onErrorB).not.toHaveBeenCalled();
+      expect(buttonA.getAttribute("data-copied")).toBeNull();
+      expect(buttonB).toHaveAttribute("data-copied", "true");
+    } finally {
+      if (oldExecCommand)
+        Object.defineProperty(document, "execCommand", oldExecCommand);
+      else Reflect.deleteProperty(document, "execCommand");
+    }
+  });
 });
