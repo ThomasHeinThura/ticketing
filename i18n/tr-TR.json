@@ -28,7 +28,8 @@
 			"refresh": "Refresh"
 		},
 		"a11y": {
-			"resizeColumn": "Resize {{column}} column",
+			"resizeColumn": "{{column}} sütununun boyutunu değiştir",
+			"resizeSidebar": "Kenar çubuğunun boyutunu değiştir",
 			"toggleSidebar": "Kenar çubuğunu aç/kapat",
 			"dnd": {
 				"cancelled": "Moving {{item}} was cancelled.",
@@ -3606,7 +3607,7 @@
 			"customFieldPersonUnavailable": "Unavailable person",
 			"editTitle": "Edit title",
 			"reload": "Reload",
-			"resizeColumn": "Resize {{column}} column",
+			"resizeColumn": "{{column}} sütununun boyutunu değiştir",
 			"resizingWidths": "Saving column widths…",
 			"sortColumnAria": "{{column}}, {{direction}}, sort priority {{priority}}",
 			"widthSaveFailed": "Column widths could not be saved. Try resizing again.",

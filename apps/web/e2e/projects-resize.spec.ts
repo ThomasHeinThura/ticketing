@@ -39,6 +39,7 @@ test("Projects dividers resize independently, cancel, persist and reset", async 
     }
   }
   await expect(rail).toBeVisible();
+  await expect(rail).toHaveAttribute("aria-label", "Resize sidebar");
   await expect(title).toBeVisible();
   await expect.poll(() => width(sidebar)).toBe(240);
   await drag(rail, 110);
@@ -56,10 +57,44 @@ test("Projects dividers resize independently, cancel, persist and reset", async 
   await expect.poll(() => width(headers.first())).toBe(before + 64);
   await title.press("ArrowLeft");
   await expect.poll(() => width(headers.first())).toBe(before + 56);
+
+  const progressDivider = page.getByTestId("projects-resize-progress");
+  await progressDivider.focus();
+  await title.scrollIntoViewIfNeeded();
+  const titleBox = await title.boundingBox();
+  if (!titleBox) throw new Error("Missing Title divider");
+  const tx = titleBox.x + titleBox.width / 2;
+  const ty = titleBox.y + titleBox.height / 2;
+  await page.mouse.move(tx, ty);
+  await page.mouse.down();
+  try {
+    await page.mouse.move(tx + 80, ty, { steps: 5 });
+    await page.keyboard.press("ArrowRight");
+    await progressDivider.dispatchEvent("pointerdown", {
+      pointerId: 99,
+      button: 0,
+      clientX: tx + 100,
+    });
+    await progressDivider.dispatchEvent("pointermove", {
+      pointerId: 99,
+      clientX: tx + 160,
+    });
+    await progressDivider.dispatchEvent("pointerup", {
+      pointerId: 99,
+      clientX: tx + 160,
+    });
+    await page.keyboard.press("Escape");
+  } finally {
+    await page.mouse.up();
+  }
+  await expect.poll(() => width(headers.first())).toBe(before + 56);
+  expect(await width(headers.nth(1))).toBe(progress);
+
   await page.reload();
   await expect(rail).toBeVisible();
   await expect.poll(() => width(sidebar)).toBe(382);
   await expect.poll(() => width(headers.first())).toBe(before + 56);
+  expect(await width(headers.nth(1))).toBe(progress);
   await page.screenshot({ path: testInfo.outputPath("projects-resized.png") });
   await title.press("Enter");
   await expect.poll(() => width(headers.first())).toBe(before);
@@ -78,6 +113,10 @@ test("Projects dividers resize independently, cancel, persist and reset", async 
   await expect.poll(() => width(headers.first())).toBe(1600);
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(rail).toHaveCount(0);
+  await expect(title).toHaveCount(0);
+  await expect(page.getByTestId("g13-projects-content")).not.toHaveClass(
+    /max-sm:mx-4/,
+  );
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390);

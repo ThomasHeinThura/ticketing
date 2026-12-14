@@ -56,9 +56,7 @@ function SidebarResize({ preview }: { preview: (width?: number) => void }) {
   }, []);
   return (
     <ResizeHandle
-      label={t("common:a11y.resizeColumn", {
-        column: t("common:sidebar.title"),
-      })}
+      label={t("common:a11y.resizeSidebar")}
       testId="sidebar-resize"
       stretch
       edge

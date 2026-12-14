@@ -22,7 +22,6 @@ import {
   SelectTrigger,
   SelectValue,
   Skeleton,
-  Spinner,
   useDelayedPending,
 } from "@taskdesk/ui";
 import { useEffect, useRef, useState } from "react";
@@ -51,6 +50,12 @@ import {
 } from "@/fetchers/pending-actions";
 import { instanceUsersKey } from "@/hooks/queries/god-mode/use-instance-users";
 import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
+import {
+  DEFAULT_RATE_LIMIT_SECONDS,
+  isEmailChallengeExpired,
+  parseExpiresAtMs,
+  useEmailChallenge,
+} from "@/hooks/use-email-challenge";
 import { useIntentLifecycle } from "@/hooks/use-intent-lifecycle";
 import { useOtpCooldown } from "@/hooks/use-otp-cooldown";
 import { HttpError } from "@/lib/http-error";
@@ -227,6 +232,19 @@ export function approvalErrorKey(
 
 type ApprovedAction = { state?: unknown };
 
+function retryAfterFromError(cause: unknown): number | null {
+  if (
+    !cause ||
+    typeof cause !== "object" ||
+    !("retryAfterSeconds" in cause) ||
+    typeof cause.retryAfterSeconds !== "number"
+  )
+    return null;
+  return Number.isFinite(cause.retryAfterSeconds) && cause.retryAfterSeconds > 0
+    ? Math.min(Math.ceil(cause.retryAfterSeconds), 86_400)
+    : null;
+}
+
 export type PendingActionApprovalProps = {
   id: string;
   /** `page` is the profile route; `dialog` renders inside a Kaneo Dialog on the current screen. */
@@ -253,18 +271,22 @@ export function PendingActionApproval({
   const [typedCount, setTypedCount] = useState("");
   const [secret, setSecret] = useState("");
   const [method, setMethod] = useState<StepUpMethod>("password");
-  const [resendCooldown, setResendCooldown] = useOtpCooldown();
-  const [emailChallenge, setEmailChallenge] = useState<{
-    challengeId: string;
-    nonce: string;
-  } | null>(null);
+  const [resendCooldown, setResendCooldown, getRemainingCooldown] =
+    useOtpCooldown();
+  const { emailChallenge, setEmailChallenge, activeEmailChallenge } =
+    useEmailChallenge(setSecret);
   const [sendingEmailCode, setSendingEmailCode] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const sendingEmailCodeRef = useRef(false);
+  const submittingRef = useRef(false);
   const intent = id;
   const actionLifecycle = useIntentLifecycle(intent, () => {
+    sendingEmailCodeRef.current = false;
+    submittingRef.current = false;
     setSendingEmailCode(false);
+    setSubmitting(false);
     setResendCooldown(0);
     setTypedName("");
     setTypedCount("");
@@ -273,6 +295,7 @@ export function PendingActionApproval({
     setError(null);
     setNotice(null);
   });
+
   const action = useQuery({
     queryKey: ["me", "pending-action", id],
     queryFn: () => getOwnPendingAction(id),
@@ -743,9 +766,19 @@ export function PendingActionApproval({
       !isImportRun
     )
       return;
-    if (pendingApproval.current || submitting) return;
+    if (pendingApproval.current || submittingRef.current || submitting) return;
+    if (needsStepUp && effectiveMethod === "email_otp") {
+      if (!emailChallenge) return;
+      if (isEmailChallengeExpired(emailChallenge)) {
+        setEmailChallenge(null);
+        setSecret("");
+        setError(t("pendingActions:stepUp.proofRejected"));
+        return;
+      }
+    }
     const capturedIntent = actionLifecycle.capture();
     const isCurrentIntent = () => actionLifecycle.isCurrent(capturedIntent);
+    submittingRef.current = true;
     setError(null);
     setSubmitting(true);
     try {
@@ -754,7 +787,14 @@ export function PendingActionApproval({
           pendingActionId: id,
           method: effectiveMethod,
           secret,
-          ...(emailChallenge ? { emailChallenge } : {}),
+          ...(activeEmailChallenge
+            ? {
+                emailChallenge: {
+                  challengeId: activeEmailChallenge.challengeId,
+                  nonce: activeEmailChallenge.nonce,
+                },
+              }
+            : {}),
         });
         if (!isCurrentIntent() || pendingApproval.current) return;
         pendingApproval.current = {
@@ -900,6 +940,15 @@ export function PendingActionApproval({
       if (executed) onExecuted?.();
     } catch (cause) {
       if (!isCurrentIntent()) return;
+      if (
+        cause instanceof HttpError &&
+        cause.status === 429 &&
+        effectiveMethod === "email_otp"
+      ) {
+        setResendCooldown(
+          retryAfterFromError(cause) ?? DEFAULT_RATE_LIMIT_SECONDS,
+        );
+      }
       setError(
         roleRefusalOf(cause)
           ? roleRefusalText(t, ...(roleRefusalOf(cause) as [string, Body]))
@@ -913,6 +962,7 @@ export function PendingActionApproval({
       setSecret("");
       setEmailChallenge(null);
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   }
@@ -991,12 +1041,14 @@ export function PendingActionApproval({
   const approving = submitting || approve.isPending;
   const deleting =
     approving &&
+    action.data.targetType !== "relation" &&
+    action.data.targetType !== "user" &&
     (action.data.action === "delete" || isBulkDeletion || isHardPurgeTypedName);
   const actionButtons = (
     <div className="flex flex-wrap gap-2">
       <Button
         aria-busy={approving || undefined}
-        loading={approving && !deleting}
+        loading={approving}
         disabled={
           submitting ||
           approve.isPending ||
@@ -1010,7 +1062,7 @@ export function PendingActionApproval({
           (needsStepUp &&
             (factorUnavailable ||
               (effectiveMethod === "email_otp" &&
-                (sendingEmailCode || !emailChallenge)) ||
+                (sendingEmailCode || !activeEmailChallenge)) ||
               (effectiveMethod !== "sso_prompt_login" && secret.length === 0)))
         }
         onClick={() => void approveAction()}
@@ -1025,35 +1077,26 @@ export function PendingActionApproval({
             : "default"
         }
       >
-        {deleting ? (
-          <>
-            <Spinner />
-            {t("common:actions.deleting")}
-          </>
-        ) : isClickContract ||
-          isBulkDeletion ||
-          isImportChunk ||
-          isImportRun ||
-          isRegisteredTypedName ||
-          isHardPurgeTypedName ? (
-          isImportRun ? (
-            t("pendingActions:importRun.approve")
-          ) : isImportChunk ? (
-            t(
-              importChunkSummary.operation === "records"
-                ? "pendingActions:importChunk.approveRecords"
-                : "pendingActions:importChunk.approveLinks",
-            )
-          ) : (
-            t(
-              action.data.targetType === "relation"
-                ? "tasksExtra:relations.removeRelation"
-                : "common:actions.delete",
-            )
-          )
-        ) : (
-          t("pendingActions:copy.a2b52d875e8b")
-        )}
+        {isClickContract ||
+        isBulkDeletion ||
+        isImportChunk ||
+        isImportRun ||
+        isRegisteredTypedName ||
+        isHardPurgeTypedName
+          ? isImportRun
+            ? t("pendingActions:importRun.approve")
+            : isImportChunk
+              ? t(
+                  importChunkSummary.operation === "records"
+                    ? "pendingActions:importChunk.approveRecords"
+                    : "pendingActions:importChunk.approveLinks",
+                )
+              : t(
+                  action.data.targetType === "relation"
+                    ? "tasksExtra:relations.removeRelation"
+                    : "common:actions.delete",
+                )
+          : t("pendingActions:copy.a2b52d875e8b")}
       </Button>
       <Button
         variant="outline"
@@ -1617,6 +1660,9 @@ export function PendingActionApproval({
           {t("pendingActions:copy.71f269fe7eee")}
         </p>
       )}
+      <span className="sr-only" role="status" aria-atomic="true">
+        {deleting ? t("common:actions.deleting") : ""}
+      </span>
       {notice && (
         <p role="status" className="text-sm">
           {notice}
@@ -1859,6 +1905,16 @@ export function PendingActionApproval({
                             resendCooldown > 0
                           }
                           onClick={async () => {
+                            if (
+                              sendingEmailCodeRef.current ||
+                              submittingRef.current ||
+                              submitting ||
+                              approve.isPending ||
+                              resendCooldown > 0 ||
+                              getRemainingCooldown() > 0
+                            )
+                              return;
+                            sendingEmailCodeRef.current = true;
                             setError(null);
                             const captured = actionLifecycle.capture();
                             setSendingEmailCode(true);
@@ -1870,21 +1926,38 @@ export function PendingActionApproval({
                               setEmailChallenge({
                                 challengeId: sent.challengeId,
                                 nonce: sent.nonce,
+                                expiresAtMs: parseExpiresAtMs(sent.expiresAt),
                               });
                             } catch (err) {
                               if (!actionLifecycle.isCurrent(captured)) return;
-                              setError(
-                                err instanceof Error
-                                  ? err.message
-                                  : "Unable to send verification code",
-                              );
+                              setSecret("");
+                              setEmailChallenge(null);
+                              if (
+                                err instanceof HttpError &&
+                                err.status === 429
+                              ) {
+                                setResendCooldown(
+                                  retryAfterFromError(err) ??
+                                    DEFAULT_RATE_LIMIT_SECONDS,
+                                );
+                                setError(
+                                  t("pendingActions:stepUp.attemptLimit"),
+                                );
+                              } else {
+                                setError(
+                                  err instanceof Error
+                                    ? err.message
+                                    : "Unable to send verification code",
+                                );
+                              }
                             } finally {
+                              sendingEmailCodeRef.current = false;
                               if (actionLifecycle.isCurrent(captured))
                                 setSendingEmailCode(false);
                             }
                           }}
                         >
-                          {emailChallenge
+                          {activeEmailChallenge
                             ? t("identityConnections:stepUp.resend")
                             : t("identityConnections:stepUp.sendCode")}
                           {resendCooldown > 0 && ` (${resendCooldown}s)`}

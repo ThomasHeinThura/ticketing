@@ -229,6 +229,9 @@
 						"resizeColumn": {
 							"type": "string"
 						},
+						"resizeSidebar": {
+							"type": "string"
+						},
 						"toggleSidebar": {
 							"type": "string"
 						},
@@ -279,6 +282,7 @@
 					},
 					"required": [
 						"resizeColumn",
+						"resizeSidebar",
 						"toggleSidebar",
 						"dnd",
 						"taskContainerLabel",

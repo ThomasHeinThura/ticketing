@@ -17,7 +17,7 @@ import {
 } from "@taskdesk/ui";
 import { REGEXP_ONLY_DIGITS } from "input-otp";
 import { ArrowLeft, RefreshCcw } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { z } from "zod/v4";
@@ -46,8 +46,11 @@ function VerifyOtp() {
   });
   const [isPending, setIsPending] = useState(false);
   const [isResending, setIsResending] = useState(false);
-  const [resendCooldown, setResendCooldown] = useOtpCooldown(30);
+  const [resendCooldown, setResendCooldown, getRemainingCooldown] =
+    useOtpCooldown(30);
   const coolingDown = resendCooldown > 0;
+  const submittingRef = useRef(false);
+  const resendingRef = useRef(false);
 
   const verifyOtpSchema = useMemo(
     () =>
@@ -76,7 +79,10 @@ function VerifyOtp() {
 
   const onSubmit = useCallback(
     async (data: VerifyOtpFormValues) => {
+      if (submittingRef.current || resendingRef.current) return;
+      submittingRef.current = true;
       setIsPending(true);
+      let signedIn = false;
       try {
         // A first-time OTP sign-in creates the account, so instances with
         // DISABLE_REGISTRATION=true reject it unless the request carries the
@@ -101,6 +107,7 @@ function VerifyOtp() {
           return;
         }
 
+        signedIn = true;
         toast.success(t("auth:verifyOtp.toast.signedInSuccess"));
         if (safeRedirect) {
           history.push(safeRedirect);
@@ -116,7 +123,10 @@ function VerifyOtp() {
             : t("auth:verifyOtp.toast.verifyFailed"),
         );
       } finally {
-        setIsPending(false);
+        if (!signedIn) {
+          submittingRef.current = false;
+          setIsPending(false);
+        }
       }
     },
     [email, invitationId, history, safeRedirect, t],
@@ -124,14 +134,27 @@ function VerifyOtp() {
 
   useEffect(() => {
     const subscription = form.watch((value, { name }) => {
-      if (name === "otp" && value.otp?.length === 6 && !isPending) {
-        form.handleSubmit(onSubmit)();
+      if (
+        name === "otp" &&
+        value.otp?.length === 6 &&
+        !submittingRef.current &&
+        !resendingRef.current
+      ) {
+        void form.handleSubmit(onSubmit)();
       }
     });
     return () => subscription.unsubscribe();
-  }, [form, isPending, onSubmit]);
+  }, [form, onSubmit]);
 
   const handleResendOtp = async () => {
+    if (
+      submittingRef.current ||
+      resendingRef.current ||
+      resendCooldown > 0 ||
+      getRemainingCooldown() > 0
+    )
+      return;
+    resendingRef.current = true;
     setIsResending(true);
     try {
       const result = await authClient.emailOtp.sendVerificationOtp({
@@ -140,6 +163,24 @@ function VerifyOtp() {
       });
 
       if (result.error) {
+        const status =
+          typeof result.error === "object" &&
+          result.error !== null &&
+          "status" in result.error
+            ? result.error.status
+            : undefined;
+        const retryAfter =
+          typeof result.error === "object" &&
+          result.error !== null &&
+          "retryAfterSeconds" in result.error &&
+          typeof result.error.retryAfterSeconds === "number" &&
+          Number.isFinite(result.error.retryAfterSeconds) &&
+          result.error.retryAfterSeconds > 0
+            ? Math.ceil(result.error.retryAfterSeconds)
+            : undefined;
+        if (status === 429) {
+          setResendCooldown(retryAfter ?? 60);
+        }
         toast.error(
           result.error.message || t("auth:verifyOtp.toast.resendFailed"),
         );
@@ -156,6 +197,7 @@ function VerifyOtp() {
           : t("auth:verifyOtp.toast.resendFailed"),
       );
     } finally {
+      resendingRef.current = false;
       setIsResending(false);
     }
   };
@@ -175,7 +217,14 @@ function VerifyOtp() {
           </Alert>
 
           <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (submittingRef.current || resendingRef.current) return;
+                void form.handleSubmit(onSubmit)(event);
+              }}
+              className="space-y-4"
+            >
               <FormField
                 control={form.control}
                 name="otp"
@@ -217,7 +266,11 @@ function VerifyOtp() {
                 )}
               />
 
-              <Button type="submit" disabled={isPending} className="w-full">
+              <Button
+                type="submit"
+                disabled={isPending || isResending}
+                className="w-full"
+              >
                 {isPending
                   ? t("auth:verifyOtp.verifying")
                   : t("auth:verifyOtp.verifyAndSignIn")}

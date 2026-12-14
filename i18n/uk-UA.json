@@ -28,7 +28,8 @@
 			"refresh": "Refresh"
 		},
 		"a11y": {
-			"resizeColumn": "Resize {{column}} column",
+			"resizeColumn": "Змінити розмір стовпця {{column}}",
+			"resizeSidebar": "Змінити розмір бічної панелі",
 			"toggleSidebar": "Перемикач бічної панелі",
 			"dnd": {
 				"cancelled": "Moving {{item}} was cancelled.",
@@ -3628,7 +3629,7 @@
 			"customFieldPersonUnavailable": "Unavailable person",
 			"editTitle": "Edit title",
 			"reload": "Reload",
-			"resizeColumn": "Resize {{column}} column",
+			"resizeColumn": "Змінити розмір стовпця {{column}}",
 			"resizingWidths": "Saving column widths…",
 			"sortColumnAria": "{{column}}, {{direction}}, sort priority {{priority}}",
 			"widthSaveFailed": "Column widths could not be saved. Try resizing again.",

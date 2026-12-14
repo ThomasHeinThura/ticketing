@@ -53,6 +53,7 @@
 		},
 		"a11y": {
 			"resizeColumn": "Resize {{column}} column",
+			"resizeSidebar": "Resize sidebar",
 			"toggleSidebar": "Toggle sidebar",
 			"dnd": {
 				"instructions": "To pick up an item, press Space. Use the arrow keys to move it, press Space or Enter to drop it, or Escape to cancel.",

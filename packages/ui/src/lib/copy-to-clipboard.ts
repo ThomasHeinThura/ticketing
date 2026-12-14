@@ -8,29 +8,51 @@
  *
  * Returns whether the text made it to the clipboard by either route.
  */
-export async function copyToClipboard(text: string): Promise<boolean> {
+export type CopyToClipboardOptions = {
+  /** Called before starting the legacy execCommand fallback; return false to suppress stale writes. */
+  isCurrent?: () => boolean;
+};
+
+export async function copyToClipboard(
+  text: string,
+  options?: CopyToClipboardOptions,
+): Promise<boolean> {
+  const isCurrent = options?.isCurrent ?? (() => true);
+  if (!isCurrent()) return false;
+
   if (navigator.clipboard?.writeText) {
     try {
       await navigator.clipboard.writeText(text);
       return true;
     } catch {
-      // Permission denied or a transient failure: fall through to the legacy path.
+      // Permission denied or a transient failure: fall through to the legacy path
+      // only while this copy request is still current.
     }
   }
 
+  if (!isCurrent()) return false;
+
   const previousFocus = document.activeElement;
+  const host =
+    previousFocus instanceof Element
+      ? (previousFocus.closest('[role="dialog"], [role="alertdialog"]') ??
+        document.body)
+      : document.body;
   const scratch = document.createElement("textarea");
   scratch.value = text;
   scratch.setAttribute("readonly", "");
+  scratch.setAttribute("aria-hidden", "true");
+  scratch.tabIndex = -1;
   // Kept off-screen rather than hidden: execCommand ignores nodes that are not
   // rendered, so display:none or visibility:hidden would break the copy.
   scratch.style.position = "fixed";
   scratch.style.top = "-9999px";
   scratch.style.opacity = "0";
-  document.body.appendChild(scratch);
+  host.appendChild(scratch);
 
   try {
     scratch.select();
+    scratch.setSelectionRange(0, text.length);
     return document.execCommand("copy");
   } catch {
     return false;

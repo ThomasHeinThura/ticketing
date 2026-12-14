@@ -77,6 +77,30 @@ describe("StepUpFields", () => {
     expect(screen.getByRole("button", { name: /Resend .*30s/ })).toBeDisabled();
   });
 
+  it("shows the Retry-After countdown on the initial-send email hint during cooldown", () => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    render(
+      <StepUpFields
+        idPrefix="verify-cooldown"
+        action={makeAction({
+          method: "email_otp",
+          availableMethods: ["email_otp"],
+          emailChallengeSent: false,
+          resendCooldown: 120,
+        })}
+      />,
+    );
+    expect(screen.getByText(/\(120s\)/)).toHaveClass("tabular-nums");
+    expect(screen.queryByRole("button", { name: /Resend/ })).toBeNull();
+  });
+
   it("hides password input and shows Account security link when no methods are available", () => {
     render(
       <StepUpFields

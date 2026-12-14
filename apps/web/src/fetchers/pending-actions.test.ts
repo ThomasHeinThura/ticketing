@@ -3,10 +3,13 @@ import {
   approveOwnPendingAction,
   createPendingActionProof,
   PendingActionRefusal,
+  PendingActionStepUpError,
+  sendPendingActionEmailOtp,
 } from "./pending-actions";
 
 const mocks = vi.hoisted(() => ({
   challengePost: vi.fn(),
+  emailOtpSendPost: vi.fn(),
   proofPost: vi.fn(),
   approvePost: vi.fn(),
 }));
@@ -16,6 +19,7 @@ vi.mock("@taskdesk/libs", () => ({
     me: {
       "step-up": {
         challenges: { $post: mocks.challengePost },
+        "email-otp": { send: { $post: mocks.emailOtpSendPost } },
         $post: mocks.proofPost,
       },
       "pending-actions": { ":id": { approve: { $post: mocks.approvePost } } },
@@ -156,5 +160,53 @@ describe("approveOwnPendingAction role refusals", () => {
     const error = await approveOwnPendingAction({ id: "pa-1" }).catch((e) => e);
     expect(error).not.toBeInstanceOf(PendingActionRefusal);
     expect(error.status).toBe(409);
+  });
+});
+
+describe("sendPendingActionEmailOtp rate limit handling", () => {
+  beforeEach(() => {
+    mocks.challengePost.mockReset();
+    mocks.emailOtpSendPost.mockReset();
+    mocks.challengePost.mockResolvedValue(
+      new Response(
+        JSON.stringify({ challengeId: "challenge-1", nonce: "n".repeat(43) }),
+        { status: 200 },
+      ),
+    );
+  });
+
+  it("preserves Retry-After header seconds on 429", async () => {
+    mocks.emailOtpSendPost.mockResolvedValue(
+      new Response(JSON.stringify({ message: "step_up_rate_limited" }), {
+        status: 429,
+        headers: { "Retry-After": "120" },
+      }),
+    );
+    const error = await sendPendingActionEmailOtp("pa-1").catch((e) => e);
+    expect(error).toBeInstanceOf(PendingActionStepUpError);
+    expect(error).toMatchObject({
+      status: 429,
+      message: "step_up_rate_limited",
+      retryAfterSeconds: 120,
+    });
+  });
+
+  it("falls back to body retryAfterSeconds when Retry-After header is absent", async () => {
+    mocks.challengePost.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          message: "step_up_attempt_limit",
+          retryAfterSeconds: 90,
+        }),
+        { status: 429 },
+      ),
+    );
+    const error = await sendPendingActionEmailOtp("pa-1").catch((e) => e);
+    expect(error).toBeInstanceOf(PendingActionStepUpError);
+    expect(error).toMatchObject({
+      status: 429,
+      message: "step_up_attempt_limit",
+      retryAfterSeconds: 90,
+    });
   });
 });

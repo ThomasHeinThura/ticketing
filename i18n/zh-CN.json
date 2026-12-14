@@ -28,7 +28,8 @@
 			"refresh": "Refresh"
 		},
 		"a11y": {
-			"resizeColumn": "Resize {{column}} column",
+			"resizeColumn": "调整{{column}}列大小",
+			"resizeSidebar": "调整侧边栏大小",
 			"toggleSidebar": "切换侧边栏",
 			"dnd": {
 				"cancelled": "Moving {{item}} was cancelled.",
@@ -3595,7 +3596,7 @@
 			"customFieldPersonUnavailable": "Unavailable person",
 			"editTitle": "Edit title",
 			"reload": "Reload",
-			"resizeColumn": "Resize {{column}} column",
+			"resizeColumn": "调整{{column}}列大小",
 			"resizingWidths": "Saving column widths…",
 			"sortColumnAria": "{{column}}, {{direction}}, sort priority {{priority}}",
 			"widthSaveFailed": "Column widths could not be saved. Try resizing again.",

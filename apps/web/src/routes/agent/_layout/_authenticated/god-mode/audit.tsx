@@ -23,6 +23,7 @@ import {
   TableRow,
   useDelayedPending,
 } from "@taskdesk/ui";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PickerPopover } from "@/components/common/picker-popover";
 import { IdentityAccessDenied } from "@/components/god-mode/identity-access-denied";
@@ -41,6 +42,9 @@ function GodModeAuditRoute() {
   const isAdmin = useInstanceAdminSignal();
   const { action: actionFilter, limit } = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
+  const [failedCopyIds, setFailedCopyIds] = useState<Set<string>>(
+    () => new Set(),
+  );
 
   const query = useInstanceAudit(isAdmin, {
     limit,
@@ -212,18 +216,46 @@ function GodModeAuditRoute() {
                           size="icon-xs"
                           variant="ghost"
                           value={row.id}
-                          aria-label={
-                            t("common:error.copyReference") + " · " + row.id
-                          }
+                          aria-label={`${t("common:error.copyReference")} · ${row.id}`}
+                          title={`${t("common:error.copyReference")} · ${row.id}`}
                           label={t("common:actions.copy")}
                           copiedLabel={t("common:actions.copied")}
                           copyFailedLabel={t(
                             "common:error.copyReferenceFailed",
                           )}
+                          onCopied={() =>
+                            setFailedCopyIds((prev) => {
+                              if (!prev.has(row.id)) return prev;
+                              const next = new Set(prev);
+                              next.delete(row.id);
+                              return next;
+                            })
+                          }
+                          onError={() =>
+                            setFailedCopyIds((prev) => {
+                              if (prev.has(row.id)) return prev;
+                              const next = new Set(prev);
+                              next.add(row.id);
+                              return next;
+                            })
+                          }
                         >
                           <span className="sr-only">{row.id}</span>
                         </CopyButton>
                       </div>
+                      {failedCopyIds.has(row.id) ? (
+                        <div
+                          className="mt-1 flex flex-col gap-0.5 whitespace-normal text-xs text-destructive-foreground"
+                          data-testid={`audit-copy-fallback-${row.id}`}
+                        >
+                          <span aria-hidden="true">
+                            {t("common:error.copyReferenceFailed")}
+                          </span>
+                          <code className="select-all break-all font-mono text-foreground">
+                            {row.id}
+                          </code>
+                        </div>
+                      ) : null}
                     </TableCell>
                     <TableCell className="whitespace-nowrap font-mono text-xs">
                       <Badge variant="outline">{row.action}</Badge>

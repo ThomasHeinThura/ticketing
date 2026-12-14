@@ -28,7 +28,8 @@
 			"refresh": "Refresh"
 		},
 		"a11y": {
-			"resizeColumn": "Resize {{column}} column",
+			"resizeColumn": "{{column}} 열 크기 조정",
+			"resizeSidebar": "사이드바 크기 조정",
 			"toggleSidebar": "사이드바 토글",
 			"dnd": {
 				"cancelled": "Moving {{item}} was cancelled.",
@@ -3595,7 +3596,7 @@
 			"customFieldPersonUnavailable": "Unavailable person",
 			"editTitle": "Edit title",
 			"reload": "Reload",
-			"resizeColumn": "Resize {{column}} column",
+			"resizeColumn": "{{column}} 열 크기 조정",
 			"resizingWidths": "Saving column widths…",
 			"sortColumnAria": "{{column}}, {{direction}}, sort priority {{priority}}",
 			"widthSaveFailed": "Column widths could not be saved. Try resizing again.",

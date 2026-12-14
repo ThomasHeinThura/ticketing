@@ -138,7 +138,11 @@ export function StepUpFields({
               )}
               {action.method === "email_otp" ? (
                 <p
-                  className="text-xs text-muted-foreground"
+                  className={
+                    !action.emailChallengeSent && action.resendCooldown > 0
+                      ? "text-xs text-muted-foreground tabular-nums"
+                      : "text-xs text-muted-foreground"
+                  }
                   id={`${idPrefix}-email-otp-hint`}
                   role={action.emailChallengeSent ? "status" : undefined}
                 >
@@ -151,6 +155,9 @@ export function StepUpFields({
                         defaultValue:
                           "Submit to send a 6-digit verification code to your email.",
                       })}
+                  {!action.emailChallengeSent && action.resendCooldown > 0
+                    ? ` (${action.resendCooldown}s)`
+                    : null}
                 </p>
               ) : null}
               {action.method === "email_otp" && action.emailChallengeSent && (

@@ -134,4 +134,89 @@ describe("copyToClipboard", () => {
     // Verify the scratch node was removed despite the exception
     expect(document.querySelectorAll("textarea")).toHaveLength(0);
   });
+
+  it("skips the execCommand fallback when a pending write is superseded", async () => {
+    let rejectWrite!: (reason?: unknown) => void;
+    let current = true;
+    setClipboard({
+      writeText: vi.fn(
+        () =>
+          new Promise<void>((_, reject) => {
+            rejectWrite = reject;
+          }),
+      ),
+    });
+    const execCommand = vi.fn().mockReturnValue(true);
+    Object.defineProperty(document, "execCommand", {
+      value: execCommand,
+      configurable: true,
+      writable: true,
+    });
+
+    const pending = copyToClipboard("stale", { isCurrent: () => current });
+    current = false;
+    rejectWrite(new Error("denied"));
+
+    await expect(pending).resolves.toBe(false);
+    expect(execCommand).not.toHaveBeenCalled();
+    expect(document.querySelectorAll("textarea")).toHaveLength(0);
+  });
+
+  it("mounts the hidden non-tabbable fallback inside an active dialog and calls setSelectionRange", async () => {
+    setClipboard(undefined);
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    const trigger = document.createElement("button");
+    dialog.appendChild(trigger);
+    document.body.appendChild(dialog);
+    trigger.focus();
+
+    let capturedParent: Element | null = null;
+    let capturedAriaHidden: string | null = null;
+    let capturedTabIndex: number | null = null;
+    let setSelectionRangeSpy: ReturnType<typeof vi.spyOn> | undefined;
+
+    const originalCreateElement = document.createElement.bind(document);
+    vi.spyOn(document, "createElement").mockImplementation(((
+      tagName: string,
+    ) => {
+      const element = originalCreateElement(tagName);
+      if (tagName.toLowerCase() === "textarea") {
+        setSelectionRangeSpy = vi.spyOn(
+          element as HTMLTextAreaElement,
+          "setSelectionRange",
+        );
+      }
+      return element;
+    }) as typeof document.createElement);
+
+    const execCommand = vi.fn(() => {
+      const textarea = dialog.querySelector("textarea");
+      if (textarea) {
+        capturedParent = textarea.parentElement;
+        capturedAriaHidden = textarea.getAttribute("aria-hidden");
+        capturedTabIndex = textarea.tabIndex;
+      }
+      return true;
+    });
+    Object.defineProperty(document, "execCommand", {
+      value: execCommand,
+      configurable: true,
+      writable: true,
+    });
+
+    try {
+      await expect(copyToClipboard("secret-token")).resolves.toBe(true);
+      expect(capturedParent).toBe(dialog);
+      expect(capturedAriaHidden).toBe("true");
+      expect(capturedTabIndex).toBe(-1);
+      expect(setSelectionRangeSpy).toHaveBeenCalledWith(
+        0,
+        "secret-token".length,
+      );
+      expect(document.activeElement).toBe(trigger);
+    } finally {
+      dialog.remove();
+    }
+  });
 });

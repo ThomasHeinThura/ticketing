@@ -28,7 +28,8 @@
 			"refresh": "Refresh"
 		},
 		"a11y": {
-			"resizeColumn": "Resize {{column}} column",
+			"resizeColumn": "Redimensionner la colonne {{column}}",
+			"resizeSidebar": "Redimensionner la barre latérale",
 			"toggleSidebar": "Basculer la barre latérale",
 			"dnd": {
 				"cancelled": "Moving {{item}} was cancelled.",
@@ -3617,7 +3618,7 @@
 			"customFieldPersonUnavailable": "Unavailable person",
 			"editTitle": "Edit title",
 			"reload": "Reload",
-			"resizeColumn": "Resize {{column}} column",
+			"resizeColumn": "Redimensionner la colonne {{column}}",
 			"resizingWidths": "Saving column widths…",
 			"sortColumnAria": "{{column}}, {{direction}}, sort priority {{priority}}",
 			"widthSaveFailed": "Column widths could not be saved. Try resizing again.",

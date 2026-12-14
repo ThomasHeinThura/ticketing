@@ -1048,4 +1048,116 @@ describe("portal sign-in", () => {
       ).toEqual([]);
     },
   );
+
+  it("separates resend progress from verify, restores OTP focus, and announces localized resend success", async () => {
+    window.sessionStorage.setItem(
+      "taskdesk:portal-sign-in-email",
+      "customer@example.test",
+    );
+    mocks.authMethods.mockResolvedValue({
+      password: false,
+      magicLink: false,
+      emailOtp: true,
+    });
+    mocks.search = {
+      stage: "otp",
+      factor: "totp",
+      invitationId: undefined,
+    };
+    let resolveResend!: (value: { error: null }) => void;
+    mocks.emailOtpSend.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveResend = resolve;
+        }),
+    );
+
+    renderSignIn();
+    const resendButton = await screen.findByRole("button", {
+      name: "auth:verifyOtp.resend",
+    });
+    const verifyButton = screen.getByRole("button", {
+      name: "auth:twoFactor.verify",
+    });
+
+    resendButton.focus();
+    expect(document.activeElement).toBe(resendButton);
+
+    fireEvent.click(resendButton);
+    expect(resendButton).toHaveAttribute("aria-busy", "true");
+    expect(resendButton).toBeDisabled();
+    expect(verifyButton).toHaveTextContent("auth:twoFactor.verify");
+    expect(verifyButton).not.toHaveTextContent("auth:twoFactor.verifying");
+    expect(verifyButton).toBeDisabled();
+
+    fireEvent.click(resendButton);
+    await waitFor(() => expect(mocks.emailOtpSend).toHaveBeenCalledTimes(1));
+
+    await act(async () => {
+      resolveResend({ error: null });
+    });
+
+    const announcement = await screen.findByRole("status");
+    expect(announcement).toHaveTextContent(
+      "auth:verifyOtp.toast.resendSuccess",
+    );
+    expect(resendButton).toBeDisabled();
+    expect(resendButton).toHaveTextContent("(30s)");
+    expect(document.activeElement).toBe(
+      document.getElementById("portal-email-otp"),
+    );
+  });
+
+  it("guards duplicate email OTP verification when onComplete and form submit overlap", async () => {
+    window.sessionStorage.setItem(
+      "taskdesk:portal-sign-in-email",
+      "customer@example.test",
+    );
+    mocks.authMethods.mockResolvedValue({
+      password: false,
+      magicLink: false,
+      emailOtp: true,
+    });
+    mocks.search = {
+      stage: "otp",
+      factor: "totp",
+      invitationId: undefined,
+    };
+    let resolveVerify!: (value: { data: { token: string } }) => void;
+    mocks.emailOtpSignIn.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveVerify = resolve;
+        }),
+    );
+    mocks.getSession.mockResolvedValue({
+      data: { session: { id: "session" } },
+    });
+
+    renderSignIn();
+    const otpInput = await screen.findByLabelText(
+      "auth:forms.verificationCode",
+    );
+    const form = otpInput.closest("form") as HTMLFormElement;
+    const verifyButton = screen.getByRole("button", {
+      name: "auth:twoFactor.verify",
+    });
+
+    fireEvent.change(otpInput, { target: { value: "123456" } });
+    fireEvent.submit(form);
+    fireEvent.click(verifyButton);
+
+    expect(verifyButton).toHaveTextContent("auth:twoFactor.verifying");
+    expect(verifyButton).toBeDisabled();
+    await waitFor(() => expect(mocks.emailOtpSignIn).toHaveBeenCalledTimes(1));
+
+    await act(async () => {
+      resolveVerify({ data: { token: "opaque" } });
+    });
+
+    await waitFor(() =>
+      expect(mocks.navigate).toHaveBeenCalledWith({ href: "/" }),
+    );
+    expect(mocks.emailOtpSignIn).toHaveBeenCalledTimes(1);
+  });
 });

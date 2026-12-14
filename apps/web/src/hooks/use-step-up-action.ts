@@ -16,6 +16,12 @@ import {
   getScopedFactorStatus,
   type StepUpMethod,
 } from "@/fetchers/god-mode/instance-users";
+import {
+  DEFAULT_RATE_LIMIT_SECONDS,
+  isEmailChallengeExpired,
+  parseExpiresAtMs,
+  useEmailChallenge,
+} from "@/hooks/use-email-challenge";
 import { useOtpCooldown } from "@/hooks/use-otp-cooldown";
 
 export type StepUpFailure = {
@@ -43,11 +49,10 @@ export function useStepUpAction(
 ) {
   const [method, setMethodState] = useState<StepUpMethod>("password");
   const [secret, setSecret] = useState("");
-  const [resendCooldown, setResendCooldown] = useOtpCooldown();
-  const [emailChallenge, setEmailChallenge] = useState<{
-    challengeId: string;
-    nonce: string;
-  } | null>(null);
+  const [resendCooldown, setResendCooldown, getRemainingCooldown] =
+    useOtpCooldown();
+  const { emailChallenge, setEmailChallenge, activeEmailChallenge } =
+    useEmailChallenge(setSecret);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<StepUpFailure | null>(null);
   const busyRef = useRef(false);
@@ -104,8 +109,28 @@ export function useStepUpAction(
     setEmailChallenge(null);
   }
 
+  function failureFromError(error: unknown): StepUpFailure {
+    return {
+      kind: identityAdminFailureKind(error),
+      currentVersion:
+        error instanceof IdentityAdminError ? error.currentVersion : null,
+      retryAfterSeconds:
+        error instanceof IdentityAdminError ? error.retryAfterSeconds : null,
+    };
+  }
+
+  function applyRateLimitCooldown(nextFailure: StepUpFailure) {
+    if (nextFailure.kind !== "rate_limited") return;
+    setResendCooldown(
+      nextFailure.retryAfterSeconds && nextFailure.retryAfterSeconds > 0
+        ? nextFailure.retryAfterSeconds
+        : DEFAULT_RATE_LIMIT_SECONDS,
+    );
+  }
+
   async function sendCode(
     send: () => ReturnType<typeof sendEmailOtpStepUpCode>,
+    { isResend }: { isResend: boolean },
   ) {
     try {
       const sent = await send();
@@ -115,20 +140,24 @@ export function useStepUpAction(
         setEmailChallenge({
           challengeId: sent.challengeId,
           nonce: sent.nonce,
+          expiresAtMs: parseExpiresAtMs(sent.expiresAt),
         });
       }
       return { ok: false } as const;
     } catch (error) {
-      if (mounted.current)
-        setFailure({
-          kind: identityAdminFailureKind(error),
-          currentVersion:
-            error instanceof IdentityAdminError ? error.currentVersion : null,
-          retryAfterSeconds:
-            error instanceof IdentityAdminError
-              ? error.retryAfterSeconds
-              : null,
-        });
+      if (mounted.current) {
+        const nextFailure = failureFromError(error);
+        applyRateLimitCooldown(nextFailure);
+        if (
+          !isResend ||
+          nextFailure.kind !== "rate_limited" ||
+          isEmailChallengeExpired(emailChallenge)
+        ) {
+          setSecret("");
+          setEmailChallenge(null);
+        }
+        setFailure(nextFailure);
+      }
       return { ok: false } as const;
     } finally {
       busyRef.current = false;
@@ -139,17 +168,27 @@ export function useStepUpAction(
   function resendCode() {
     if (
       busyRef.current ||
-      resendCooldown ||
+      resendCooldown > 0 ||
+      getRemainingCooldown() > 0 ||
       !stepUpRequired ||
       effectiveMethod !== "email_otp" ||
       !availableMethods.includes("email_otp") ||
       !emailChallenge
     )
       return;
+    if (isEmailChallengeExpired(emailChallenge)) {
+      setEmailChallenge(null);
+      setSecret("");
+      setFailure({ kind: "step_up", currentVersion: null });
+      return;
+    }
+    const { challengeId, nonce } = emailChallenge;
     busyRef.current = true;
     setBusy(true);
     setFailure(null);
-    return sendCode(() => resendEmailOtpStepUpCode(emailChallenge));
+    return sendCode(() => resendEmailOtpStepUpCode({ challengeId, nonce }), {
+      isResend: true,
+    });
   }
   /**
    * Proves `binding` and runs `execute` with the single-use token. By default every failure,
@@ -173,16 +212,7 @@ export function useStepUpAction(
         return { ok: true, value };
       } catch (error) {
         if (runOptions.writeErrors === "rethrow") throw error;
-        if (mounted.current)
-          setFailure({
-            kind: identityAdminFailureKind(error),
-            currentVersion:
-              error instanceof IdentityAdminError ? error.currentVersion : null,
-            retryAfterSeconds:
-              error instanceof IdentityAdminError
-                ? error.retryAfterSeconds
-                : null,
-          });
+        if (mounted.current) setFailure(failureFromError(error));
         return { ok: false };
       } finally {
         busyRef.current = false;
@@ -190,22 +220,55 @@ export function useStepUpAction(
       }
     }
     if (
+      effectiveMethod === "email_otp" &&
+      emailChallenge &&
+      isEmailChallengeExpired(emailChallenge)
+    ) {
+      setEmailChallenge(null);
+      setSecret("");
+      setFailure({ kind: "step_up", currentVersion: null });
+      return { ok: false };
+    }
+    if (
       !availableMethods.includes(effectiveMethod) ||
       (effectiveMethod !== "sso_prompt_login" &&
-        !(effectiveMethod === "email_otp" && !emailChallenge) &&
+        !(effectiveMethod === "email_otp" && !activeEmailChallenge) &&
         !secret)
     ) {
       setFailure({ kind: "factor_required", currentVersion: null });
       return { ok: false };
     }
+    if (effectiveMethod === "email_otp" && !activeEmailChallenge) {
+      const remainingCooldown = getRemainingCooldown();
+      if (resendCooldown > 0 || remainingCooldown > 0) {
+        setFailure((current) =>
+          current?.kind === "rate_limited"
+            ? current
+            : {
+                kind: "rate_limited",
+                currentVersion: null,
+                retryAfterSeconds:
+                  remainingCooldown > 0
+                    ? remainingCooldown
+                    : resendCooldown > 0
+                      ? resendCooldown
+                      : null,
+              },
+        );
+        return { ok: false };
+      }
+      busyRef.current = true;
+      setBusy(true);
+      setFailure(null);
+      return sendCode(() => sendEmailOtpStepUpCode(binding), {
+        isResend: false,
+      });
+    }
     busyRef.current = true;
     setBusy(true);
     setFailure(null);
-    if (effectiveMethod === "email_otp" && !emailChallenge) {
-      return sendCode(() => sendEmailOtpStepUpCode(binding));
-    }
     const submitted = secret;
-    const activeEmailChallenge = emailChallenge;
+    const submittedChallenge = activeEmailChallenge;
     setSecret("");
     setEmailChallenge(null);
     let proved = false;
@@ -213,8 +276,13 @@ export function useStepUpAction(
       const token = await proveIdentityOperation(binding, {
         method: effectiveMethod,
         secret: submitted,
-        ...(activeEmailChallenge
-          ? { emailChallenge: activeEmailChallenge }
+        ...(submittedChallenge
+          ? {
+              emailChallenge: {
+                challengeId: submittedChallenge.challengeId,
+                nonce: submittedChallenge.nonce,
+              },
+            }
           : {}),
       });
       proved = true;
@@ -222,16 +290,12 @@ export function useStepUpAction(
       return { ok: true, value };
     } catch (error) {
       if (proved && runOptions.writeErrors === "rethrow") throw error;
-      if (mounted.current)
-        setFailure({
-          kind: identityAdminFailureKind(error),
-          currentVersion:
-            error instanceof IdentityAdminError ? error.currentVersion : null,
-          retryAfterSeconds:
-            error instanceof IdentityAdminError
-              ? error.retryAfterSeconds
-              : null,
-        });
+      if (mounted.current) {
+        const nextFailure = failureFromError(error);
+        if (effectiveMethod === "email_otp")
+          applyRateLimitCooldown(nextFailure);
+        setFailure(nextFailure);
+      }
       return { ok: false };
     } finally {
       busyRef.current = false;
@@ -251,7 +315,7 @@ export function useStepUpAction(
     stepUpRequired,
     resendCooldown,
     resendCode,
-    emailChallengeSent: emailChallenge !== null,
+    emailChallengeSent: activeEmailChallenge !== null,
     needsFactorEnrollment:
       options.requireSecondFactor === true &&
       factor.isSuccess &&
@@ -260,8 +324,11 @@ export function useStepUpAction(
       !stepUpRequired ||
       (availableMethods.includes(effectiveMethod) &&
         (effectiveMethod === "sso_prompt_login" ||
-          (effectiveMethod === "email_otp" && !emailChallenge) ||
-          secret.length > 0)),
+          (effectiveMethod === "email_otp" &&
+            !activeEmailChallenge &&
+            resendCooldown === 0) ||
+          ((effectiveMethod !== "email_otp" || activeEmailChallenge !== null) &&
+            secret.length > 0))),
     clearFailure: () => setFailure(null),
     run,
   };

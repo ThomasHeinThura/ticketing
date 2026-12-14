@@ -28,7 +28,8 @@
 			"refresh": "Refresh"
 		},
 		"a11y": {
-			"resizeColumn": "Resize {{column}} column",
+			"resizeColumn": "{{column}}列のサイズを変更",
+			"resizeSidebar": "サイドバーのサイズを変更",
 			"toggleSidebar": "サイドバーを切り替え",
 			"dnd": {
 				"cancelled": "Moving {{item}} was cancelled.",
@@ -3595,7 +3596,7 @@
 			"customFieldPersonUnavailable": "Unavailable person",
 			"editTitle": "Edit title",
 			"reload": "Reload",
-			"resizeColumn": "Resize {{column}} column",
+			"resizeColumn": "{{column}}列のサイズを変更",
 			"resizingWidths": "Saving column widths…",
 			"sortColumnAria": "{{column}}, {{direction}}, sort priority {{priority}}",
 			"widthSaveFailed": "Column widths could not be saved. Try resizing again.",

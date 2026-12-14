@@ -29,6 +29,7 @@ vi.stubGlobal(
 );
 
 const emailOtp = vi.fn();
+const sendVerificationOtp = vi.fn();
 const push = vi.fn();
 
 let search: {
@@ -52,7 +53,10 @@ vi.mock("@/lib/auth-client", () => ({
         fetchOptions?: { headers: Record<string, string> },
       ) => emailOtp(body, fetchOptions),
     },
-    emailOtp: { sendVerificationOtp: vi.fn() },
+    emailOtp: {
+      sendVerificationOtp: (body: { email: string; type: string }) =>
+        sendVerificationOtp(body),
+    },
   },
 }));
 
@@ -75,6 +79,7 @@ function submitCode() {
 
 beforeEach(() => {
   emailOtp.mockResolvedValue({ data: {}, error: null });
+  sendVerificationOtp.mockResolvedValue({ data: {}, error: null });
 });
 
 afterEach(async () => {
@@ -84,11 +89,15 @@ afterEach(async () => {
   // surfacing as an unhandled "window is not defined" error from a stale
   // setState. Drain inside act() so React flushes too. The 2/5/6s timers
   // are still cleared by the component's effect cleanup when it unmounts.
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  });
+  if (!vi.isFakeTimers()) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+  }
+  vi.useRealTimers();
   cleanup();
   emailOtp.mockReset();
+  sendVerificationOtp.mockReset();
   push.mockReset();
   search = { email: "invitee@taskdesk.test" };
 });
@@ -120,5 +129,61 @@ describe("VerifyOtp", () => {
       { email: "invitee@taskdesk.test", otp: "123456" },
       undefined,
     );
+  });
+
+  it("verifies one 6-digit code only once when auto-submit and form submit overlap", async () => {
+    let resolveSignIn!: (value: { data: unknown; error: null }) => void;
+    emailOtp.mockReturnValue(
+      new Promise((resolve) => {
+        resolveSignIn = resolve;
+      }),
+    );
+
+    const { container } = render(<VerifyOtp />);
+    const input = screen.getByRole("textbox");
+    const form = container.querySelector("form");
+    expect(form).not.toBeNull();
+
+    fireEvent.change(input, { target: { value: "123456" } });
+    fireEvent.submit(form as HTMLFormElement);
+    fireEvent.click(
+      screen.getByRole("button", { name: "auth:verifyOtp.verifyAndSignIn" }),
+    );
+
+    await waitFor(() => expect(emailOtp).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      resolveSignIn({ data: {}, error: null });
+    });
+    expect(emailOtp).toHaveBeenCalledTimes(1);
+    expect(push).toHaveBeenCalledWith("/dashboard");
+  });
+
+  it("applies 429 retry cooldown on resend and blocks overlapping resend clicks", async () => {
+    vi.useFakeTimers();
+    sendVerificationOtp.mockResolvedValueOnce({
+      data: null,
+      error: { status: 429, retryAfterSeconds: 120, message: "Too many" },
+    });
+
+    render(<VerifyOtp />);
+    const resendButton = screen.getByRole("button", {
+      name: /auth:verifyOtp\.resend/,
+    });
+    expect(resendButton).toBeDisabled();
+
+    act(() => {
+      vi.advanceTimersByTime(30_000);
+    });
+    expect(resendButton).toBeEnabled();
+
+    await act(async () => {
+      fireEvent.click(resendButton);
+    });
+    expect(sendVerificationOtp).toHaveBeenCalledTimes(1);
+    expect(resendButton).toBeDisabled();
+    expect(resendButton).toHaveTextContent("(120s)");
+
+    fireEvent.click(resendButton);
+    expect(sendVerificationOtp).toHaveBeenCalledTimes(1);
   });
 });

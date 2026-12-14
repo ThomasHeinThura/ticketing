@@ -36,17 +36,18 @@ export function CopyButton({
   ...props
 }: CopyButtonProps) {
   const [status, setStatus] = useState<"idle" | "copied" | "error">("idle");
-  const [prevValue, setPrevValue] = useState(value);
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const mountedRef = useRef(true);
   const request = useRef(0);
+  const lastValueRef = useRef(value);
 
-  if (prevValue !== value) {
+  useEffect(() => {
+    if (lastValueRef.current === value) return;
+    lastValueRef.current = value;
     request.current++;
-    setPrevValue(value);
     clearTimeout(timerRef.current);
     setStatus("idle");
-  }
+  }, [value]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -59,22 +60,30 @@ export function CopyButton({
   async function handleCopy() {
     if (disabled || !value) return;
     const current = ++request.current;
+    const isCurrent = () => mountedRef.current && current === request.current;
+    clearTimeout(timerRef.current);
+    setStatus((prev) => (prev === "error" ? "idle" : prev));
     try {
-      if (!(await copyToClipboard(value))) {
+      if (!(await copyToClipboard(value, { isCurrent }))) {
         throw new Error("Clipboard API unavailable");
       }
-      if (!mountedRef.current || current !== request.current) return;
+      if (!isCurrent()) return;
       clearTimeout(timerRef.current);
       setStatus("copied");
       onCopied?.(value);
       timerRef.current = setTimeout(() => {
-        if (mountedRef.current) setStatus("idle");
+        if (mountedRef.current && current === request.current)
+          setStatus("idle");
       }, COPY_FEEDBACK_MS);
     } catch (error) {
-      if (!mountedRef.current || current !== request.current) return;
+      if (!isCurrent()) return;
       clearTimeout(timerRef.current);
       setStatus("error");
       onError?.(error);
+      timerRef.current = setTimeout(() => {
+        if (mountedRef.current && current === request.current)
+          setStatus("idle");
+      }, COPY_FEEDBACK_MS);
     }
   }
 

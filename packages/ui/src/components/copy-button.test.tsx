@@ -1,4 +1,10 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CopyButton } from "./copy-button";
 
@@ -15,6 +21,7 @@ describe("CopyButton", () => {
   });
 
   afterEach(() => {
+    cleanup();
     vi.useRealTimers();
   });
 
@@ -100,5 +107,82 @@ describe("CopyButton", () => {
     expect(onError).toHaveBeenCalledTimes(1);
     expect(button.getAttribute("data-copied")).toBeNull();
     expect(screen.getByText("Clipboard unavailable")).toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(1500);
+    });
+    expect(screen.queryByText("Clipboard unavailable")).toBeNull();
+
+    await act(async () => {
+      fireEvent.click(button);
+    });
+    expect(onError).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("Clipboard unavailable")).toBeInTheDocument();
+  });
+
+  it("suppresses stale fallback when a newer copy or value change supersedes the first write", async () => {
+    let rejectFirst!: (reason?: unknown) => void;
+    const firstWrite = new Promise<void>((_, reject) => {
+      rejectFirst = reject;
+    });
+    writeText.mockImplementation((text: string) =>
+      text === "value-a" ? firstWrite : Promise.resolve(),
+    );
+    const oldExecCommand = Object.getOwnPropertyDescriptor(
+      document,
+      "execCommand",
+    );
+    const execCopy = vi.fn(() => true);
+    Object.defineProperty(document, "execCommand", {
+      configurable: true,
+      value: execCopy,
+    });
+
+    try {
+      const onCopied = vi.fn();
+      const onError = vi.fn();
+      const { rerender } = render(
+        <CopyButton
+          copiedLabel="Copied"
+          label="Copy"
+          onCopied={onCopied}
+          onError={onError}
+          value="value-a"
+        />,
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+
+      rerender(
+        <CopyButton
+          copiedLabel="Copied"
+          label="Copy"
+          onCopied={onCopied}
+          onError={onError}
+          value="value-b"
+        />,
+      );
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+      });
+      expect(onCopied).toHaveBeenCalledTimes(1);
+      expect(onCopied).toHaveBeenCalledWith("value-b");
+      expect(screen.getByRole("button")).toHaveAttribute("data-copied", "true");
+
+      await act(async () => {
+        rejectFirst(new Error("denied"));
+        await Promise.resolve();
+      });
+
+      expect(execCopy).not.toHaveBeenCalled();
+      expect(onError).not.toHaveBeenCalled();
+      expect(onCopied).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole("button")).toHaveAttribute("data-copied", "true");
+    } finally {
+      if (oldExecCommand)
+        Object.defineProperty(document, "execCommand", oldExecCommand);
+      else Reflect.deleteProperty(document, "execCommand");
+    }
   });
 });

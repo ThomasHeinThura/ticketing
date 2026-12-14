@@ -10,6 +10,7 @@ import {
 } from "@testing-library/react";
 import { useRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PendingActionStepUpError } from "@/fetchers/pending-actions";
 import { useOpenPendingAction } from "@/hooks/use-open-pending-action";
 import usePendingActionDialogStore from "@/store/pending-action-dialog";
 import PendingActionApprovalDialog from "./pending-action-approval-dialog";
@@ -25,6 +26,7 @@ const mocks = vi.hoisted(() => ({
   },
   approve: vi.fn(),
   proof: vi.fn(),
+  sendEmailOtp: vi.fn(),
   cancel: vi.fn(),
   navigate: vi.fn(),
   toast: vi.fn(),
@@ -163,12 +165,18 @@ vi.mock("@/fetchers/god-mode/instance-users", () => ({
   getCurrentFactorStatus: vi.fn(),
   getInstanceUser: vi.fn(),
 }));
-vi.mock("@/fetchers/pending-actions", () => ({
-  approveOwnPendingAction: (value: unknown) => mocks.approve(value),
-  cancelOwnPendingAction: (value: unknown) => mocks.cancel(value),
-  createPendingActionProof: (value: unknown) => mocks.proof(value),
-  getOwnPendingAction: vi.fn(),
-}));
+vi.mock("@/fetchers/pending-actions", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/fetchers/pending-actions")>();
+  return {
+    ...actual,
+    approveOwnPendingAction: (value: unknown) => mocks.approve(value),
+    cancelOwnPendingAction: (value: unknown) => mocks.cancel(value),
+    createPendingActionProof: (value: unknown) => mocks.proof(value),
+    getOwnPendingAction: vi.fn(),
+    sendPendingActionEmailOtp: (value: unknown) => mocks.sendEmailOtp(value),
+  };
+});
 vi.mock("@/hooks/queries/god-mode/use-instance-users", () => ({
   instanceUsersKey: ["instance-users"],
 }));
@@ -185,15 +193,25 @@ describe("in-place deletion approval", () => {
       pendingActionId: null,
       finalFocus: null,
     });
+    mocks.factor = {
+      enabled: false,
+      required: false,
+      availableMethods: ["password"],
+    };
     mocks.approve.mockReset().mockResolvedValue({ state: "executed" });
     mocks.proof.mockReset().mockResolvedValue("proof-1");
+    mocks.sendEmailOtp.mockReset();
     mocks.cancel.mockReset().mockResolvedValue({});
     mocks.navigate.mockReset();
     mocks.toast.mockReset();
     mocks.invalidate.mockReset();
     mocks.pathname = "/agent/dashboard";
   });
-  afterEach(() => cleanup());
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
 
   it("opens from the hook without leaving the current screen", async () => {
     const { result } = renderHook(() => useOpenPendingAction());
@@ -846,5 +864,226 @@ describe("in-place deletion approval", () => {
       screen.queryByLabelText("pendingActions:dynamic.accountPassword"),
     ).toBeNull();
     expect(document.querySelector('input[type="password"]')).toBeNull();
+  });
+
+  it("keeps the relation removal action name and stable busy state without switching to Deleting", async () => {
+    const deferred = deferredRequest();
+    mocks.approve.mockImplementationOnce(async () => {
+      await deferred.promise;
+      return { state: "executed" };
+    });
+    mocks.action.current = {
+      id: "pa-relation",
+      action: "delete",
+      targetType: "relation",
+      targetIds: ["rel-1"],
+      summary: {
+        sourceKey: "WLP-1",
+        targetKey: "WLP-2",
+        relationType: "blocks",
+        sourceTitle: "First",
+        targetTitle: "Second",
+      },
+      approvalSupported: true,
+      confirmation: "click",
+      state: "pending",
+      origin: "web",
+      expiresAt: "2026-10-26T00:00:00.000Z",
+    };
+    usePendingActionDialogStore.setState({ pendingActionId: "pa-relation" });
+    render(<PendingActionApprovalDialog />);
+
+    const removeButton = await screen.findByRole("button", {
+      name: "tasksExtra:relations.removeRelation",
+    });
+    fireEvent.click(removeButton);
+
+    await waitFor(() => {
+      expect(removeButton).toHaveAttribute("aria-busy", "true");
+    });
+    expect(removeButton).toHaveAttribute("data-loading", "");
+    expect(removeButton).toBeDisabled();
+    expect(removeButton).toHaveTextContent(
+      "tasksExtra:relations.removeRelation",
+    );
+    expect(removeButton).not.toHaveTextContent("common:actions.deleting");
+    expect(
+      removeButton.querySelector('[data-slot="button-loading-indicator"]'),
+    ).not.toBeNull();
+    expect(screen.queryByText("common:actions.deleting")).toBeNull();
+
+    await act(async () => deferred.resolve());
+    await waitFor(() =>
+      expect(usePendingActionDialogStore.getState().pendingActionId).toBeNull(),
+    );
+  });
+
+  it("retains the Delete label with spinner and announces Deleting for destructive deletions", async () => {
+    const deferred = deferredRequest();
+    mocks.approve.mockImplementationOnce(async () => {
+      await deferred.promise;
+      return { state: "executed" };
+    });
+    mocks.targetType = "label";
+    usePendingActionDialogStore.setState({ pendingActionId: "pa-delete-busy" });
+    render(<PendingActionApprovalDialog />);
+
+    const deleteButton = await screen.findByRole("button", {
+      name: "common:actions.delete",
+    });
+    fireEvent.click(deleteButton);
+
+    await waitFor(() => {
+      expect(deleteButton).toHaveAttribute("aria-busy", "true");
+    });
+    expect(deleteButton).toHaveAttribute("data-loading", "");
+    expect(deleteButton).toHaveTextContent("common:actions.delete");
+    expect(
+      deleteButton.querySelector('[data-slot="button-loading-indicator"]'),
+    ).not.toBeNull();
+    expect(
+      screen
+        .getAllByRole("status")
+        .some((node) => node.textContent === "common:actions.deleting"),
+    ).toBe(true);
+
+    await act(async () => deferred.resolve());
+    await waitFor(() =>
+      expect(usePendingActionDialogStore.getState().pendingActionId).toBeNull(),
+    );
+  });
+
+  it("enforces Retry-After cooldown and resets expired or failed email OTP challenges", async () => {
+    vi.useFakeTimers();
+    const originalGetAnimations = Element.prototype.getAnimations;
+    Object.defineProperty(Element.prototype, "getAnimations", {
+      configurable: true,
+      value: () => [],
+    });
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    try {
+      mocks.factor = {
+        enabled: false,
+        required: false,
+        availableMethods: ["email_otp"],
+      };
+      mocks.action.current = {
+        id: "pa-email-otp",
+        action: "delete",
+        targetType: "label",
+        targetIds: ["label-1"],
+        summary: { name: "Urgent" },
+        approvalSupported: true,
+        confirmation: "typed_name_step_up",
+        state: "pending",
+        origin: "web",
+        expiresAt: "2026-12-26T00:00:00.000Z",
+      };
+      mocks.sendEmailOtp.mockRejectedValueOnce(
+        new PendingActionStepUpError(429, "step_up_rate_limited", 120),
+      );
+      usePendingActionDialogStore.setState({ pendingActionId: "pa-email-otp" });
+      render(<PendingActionApprovalDialog />);
+
+      const sendButton = screen.getByRole("button", {
+        name: "identityConnections:stepUp.sendCode",
+      });
+      await act(async () => {
+        fireEvent.click(sendButton);
+      });
+
+      expect(mocks.sendEmailOtp).toHaveBeenCalledTimes(1);
+      expect(sendButton).toBeDisabled();
+      expect(sendButton).toHaveTextContent(
+        "identityConnections:stepUp.sendCode (120s)",
+      );
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "pendingActions:stepUp.attemptLimit",
+      );
+      fireEvent.click(sendButton);
+      expect(mocks.sendEmailOtp).toHaveBeenCalledTimes(1);
+
+      act(() => {
+        vi.advanceTimersByTime(120_000);
+      });
+      expect(sendButton).toBeEnabled();
+
+      const expiresAt = new Date(Date.now() + 5 * 60_000).toISOString();
+      mocks.sendEmailOtp.mockResolvedValueOnce({
+        challengeId: "ch-1",
+        nonce: "n-1",
+        expiresAt,
+      });
+      await act(async () => {
+        fireEvent.click(sendButton);
+      });
+      expect(sendButton).toHaveTextContent("identityConnections:stepUp.resend");
+      expect(mocks.approve).not.toHaveBeenCalled();
+
+      fireEvent.change(
+        screen.getByLabelText("pendingActions:registered.confirmName"),
+        {
+          target: { value: "Urgent" },
+        },
+      );
+      const otpInput = document.querySelector("#pending-action-step-up-secret");
+      expect(otpInput).not.toBeNull();
+      fireEvent.change(otpInput as HTMLInputElement, {
+        target: { value: "123456" },
+      });
+      expect(otpInput).toHaveValue("123456");
+
+      act(() => {
+        vi.advanceTimersByTime(5 * 60_000);
+      });
+      expect(sendButton).toHaveTextContent(
+        "identityConnections:stepUp.sendCode",
+      );
+      expect(otpInput).toHaveValue("");
+      expect(
+        screen.getByRole("button", { name: "common:actions.delete" }),
+      ).toBeDisabled();
+      expect(mocks.approve).not.toHaveBeenCalled();
+
+      mocks.sendEmailOtp.mockResolvedValueOnce({
+        challengeId: "ch-2",
+        nonce: "n-2",
+        expiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+      });
+      await act(async () => {
+        fireEvent.click(sendButton);
+      });
+      act(() => {
+        vi.advanceTimersByTime(30_000);
+      });
+      fireEvent.change(otpInput as HTMLInputElement, {
+        target: { value: "654321" },
+      });
+      mocks.sendEmailOtp.mockRejectedValueOnce(new Error("SMTP failed"));
+      await act(async () => {
+        fireEvent.click(sendButton);
+      });
+      expect(sendButton).toHaveTextContent(
+        "identityConnections:stepUp.sendCode",
+      );
+      expect(otpInput).toHaveValue("");
+      expect(mocks.approve).not.toHaveBeenCalled();
+    } finally {
+      if (originalGetAnimations) {
+        Object.defineProperty(Element.prototype, "getAnimations", {
+          configurable: true,
+          value: originalGetAnimations,
+        });
+      } else {
+        Reflect.deleteProperty(Element.prototype, "getAnimations");
+      }
+    }
   });
 });

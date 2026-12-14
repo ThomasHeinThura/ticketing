@@ -32,7 +32,8 @@
 			"refresh": "Refresh"
 		},
 		"a11y": {
-			"resizeColumn": "Resize {{column}} column",
+			"resizeColumn": "Thay đổi kích thước cột {{column}}",
+			"resizeSidebar": "Thay đổi kích thước thanh bên",
 			"toggleSidebar": "Bật/tắt thanh bên",
 			"dnd": {
 				"cancelled": "Moving {{item}} was cancelled.",
@@ -3606,7 +3607,7 @@
 			"customFieldPersonUnavailable": "Unavailable person",
 			"editTitle": "Edit title",
 			"reload": "Reload",
-			"resizeColumn": "Resize {{column}} column",
+			"resizeColumn": "Thay đổi kích thước cột {{column}}",
 			"resizingWidths": "Saving column widths…",
 			"sortColumnAria": "{{column}}, {{direction}}, sort priority {{priority}}",
 			"widthSaveFailed": "Column widths could not be saved. Try resizing again.",
