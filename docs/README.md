@@ -1,9 +1,10 @@
 # TaskDesk: current direction
 
-**28 October 2026:** P0–P6 are delivered, accepted by Thomas and merged to `main`. Phases have ended; work continues as one linear backlog of fixes, bugs and features in the [roadmap](roadmap.md), on the original Kaneo interface with real persisted data. Start with [AGENTS.md](../AGENTS.md), then [handover](handover.md).
+**14 December 2026:** P0–P6 and the `v2.0.0-rc.1` through `v2.0.0-rc.5` features (including `#1456`) are merged to `main` on the original Kaneo interface with real persisted data. Start with [AGENTS.md](../AGENTS.md), then [handover](handover.md).
 
 | Read | Purpose |
 | --- | --- |
+| [User and admin guides](index.md) | Setup, administration, SSO, storage, agent, portal and MCP client guides |
 | [Feature catalogue](features.md) | Whole-product features, subfeatures and Kaneo placement |
 | [Handover](handover.md) | Current state, environments and first steps for the next agent |
 | [Roadmap](roadmap.md) | Ordered backlog (L-01…), delivered phases and proposed P8/P9 groups |

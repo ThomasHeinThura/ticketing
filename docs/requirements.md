@@ -57,8 +57,8 @@ The machine index lists individual source paths for all these areas. The ignored
 
 ## Decisions to retain
 
-Projects and basic settings begin in P1; service engagement coordination follows in P2 and full administration in P4. Service catalogue/change/release management belongs to P5; P2 supplies workflow/CAB foundations. Existing Calendar/Gantt views must work with P1 data. Pages still needs a behavior definition. Rate/timer behavior follows the recorded 20 October owner decision. See [alignment](alignment.md) for source details.
+Projects and basic settings begin in P1; service engagement coordination follows in P2 and full administration in P4. Service catalogue/change/release management belongs to P5; P2 supplies workflow/CAB foundations. Existing Calendar/Gantt views must work with P1 data. Pages (PG-1 to PG-8) is delivered as staff-only project pages paired with the Documents link register. Rate/timer behavior follows the recorded 20 October owner decision. See [alignment](alignment.md) for source details.
 
-Customer organisation management by workspace managers (29 Nov 2026) follows the [council design](superpowers/specs/2026-11-29-org-management-design.md): it extends the P3 customer-portal and P4 roles contracts without new numbered rules, and instance administrators keep domains, portal access, quota, catalogue, identity and deletion. Slices 1–3 are merged; slices 4 (#1350) and 5 are in review.
+Customer organisation management by workspace managers (29 Nov 2026) follows the [council design](superpowers/specs/2026-11-29-org-management-design.md): it extends the P3 customer-portal and P4 roles contracts without new numbered rules, and instance administrators keep domains, portal access, quota, catalogue, identity and deletion. All five slices (#1313, #1316, #1350, #1353) are merged on main.
 
 Full native CMDB, public boards, invoicing/payroll and automated managed-service deployment are not silently added. Every original later candidate is recorded in the feature catalogue, including those that need an explicit changed product decision.

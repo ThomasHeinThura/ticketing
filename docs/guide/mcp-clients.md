@@ -237,7 +237,7 @@ Most clients use the `mcpServers` JSON shape shown for Claude Desktop. Cursor us
 
 The agent host serves MCP at `https://<agent-host>/api/mcp`. Paste that URL into ChatGPT, Perplexity, Claude, Microsoft Copilot Studio, Claude Code or Codex, sign in through the browser popup and approve access. No API key, no manual Client ID or Client Secret, and no local package is required.
 
-Status: RFC 7591 Dynamic Client Registration (DCR), OAuth discovery, PKCE consent, ChatGPT, and Microsoft 365 Copilot custom federated MCP connectors are verified.
+Status: RFC 7591 Dynamic Client Registration (DCR), OAuth discovery, PKCE consent, ChatGPT, Perplexity, Antigravity, and Microsoft 365 Copilot custom federated MCP connectors are verified.
 
 ### Before you start
 

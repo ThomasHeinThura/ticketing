@@ -286,11 +286,11 @@ The contract's steps, in order:
 
 Going back to the volume is safe only if no new upload went to the bucket after the switch. Files uploaded in between exist only in the bucket.
 
-For a new UAT or beta install with no real files, none of this applies. Set S3 before anyone uploads.
+For a new UAT or v2.0 install with no real files, none of this applies. Set S3 before anyone uploads.
 
 ## Back up the bucket
 
-**For the beta, external S3 needs a paired database and object backup, and a restore drill you have run, before you rely on it.** The shipped backup scripts do not cover this (see below), so set up and test your own procedure first: stop every writer, dump the database with `pg_dump`, copy the bucket as below while still stopped, then restore both into a scratch install and check that attachments open. Until that drill has passed, keep the filesystem driver.
+**For v2.0, external S3 needs a paired database and object backup, and a restore drill you have run, before you rely on it.** The shipped backup scripts do not cover this (see below), so set up and test your own procedure first: stop every writer, dump the database with `pg_dump`, copy the bucket as below while still stopped, then restore both into a scratch install and check that attachments open. Until that drill has passed, keep the filesystem driver.
 
 TaskDesk has no backup or restore tooling for S3 yet. `scripts/backup.sh` stops with "storage driver is not filesystem" when `TASKDESK_STORAGE_DRIVER` is `s3`, so no backup is produced. Do not run `scripts/backup-maintenance.sh` on an S3 install: it stops services and writes a maintenance record before `backup.sh` refuses, then tries to release the barrier. If it exits non-zero, check that the services are running and the database is reachable before you go on. `scripts/restore.sh` needs a backup made by `scripts/backup.sh` (it stops with "missing attachments.tar"). These are safety stops, not bugs.
 
@@ -300,7 +300,7 @@ What a correct backup needs, from the [operations contract](https://github.com/T
 - The object copy keeps history (for example a versioned backup bucket), not one overwritten copy. The target is daily, with 30 days kept, stored in another place.
 - A restore goes into a staging database that is promoted only after it succeeds, then objects are restored forward-only to the same point.
 
-Until TaskDesk ships S3 backup tooling, use S3 only where you have built and tested a procedure that meets all three points, or where losing attachments is acceptable (a test or UAT install). For a production beta that needs reliable backups today, keep the default volume driver, which `scripts/backup-maintenance.sh` backs up and `scripts/restore.sh` restores.
+Until TaskDesk ships S3 backup tooling, use S3 only where you have built and tested a procedure that meets all three points, or where losing attachments is acceptable (a test or UAT install). For a v2.0 production deployment that needs reliable backups today, keep the default volume driver, which `scripts/backup-maintenance.sh` backs up and `scripts/restore.sh` restores.
 
 Keep `TASKDESK_ENCRYPTION_KEY` and `TASKDESK_AUTH_SECRET` somewhere safe in every case. A restore needs them, and they decrypt the saved draft credentials.
 

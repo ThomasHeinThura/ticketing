@@ -1,6 +1,6 @@
 # @taskdesk/mcp
 
-An MCP (Model Context Protocol) server for TaskDesk. It lets an MCP client such as Cursor or Claude read and update projects and work items through the TaskDesk API, using a TaskDesk API key.
+An MCP (Model Context Protocol) server for TaskDesk. It lets an MCP client such as Cursor or Claude read and update projects and work items through the TaskDesk API, using a TaskDesk API key over stdio. For zero-config remote HTTPS clients with OAuth 2.1 browser sign-in (`https://<agent-host>/api/mcp`), see [Connect AI clients](../../docs/guide/mcp-clients.md#remote-setup).
 
 The server talks to your own TaskDesk install over stdio. It needs TaskDesk running, with the `feature.mcp` flag on in God Mode, Features.
 
@@ -45,7 +45,7 @@ You can also write the entry by hand:
 
 | Variable | Meaning |
 | --- | --- |
-| `TASKDESK_API_KEY` | Required. An API key is the only supported way to authenticate. |
+| `TASKDESK_API_KEY` | Required for stdio. An API key is required for this local server; remote HTTPS clients use OAuth 2.1 browser sign-in. |
 | `TASKDESK_API_URL` | Origin of the agent host (`https://` required for remote hosts; `http://` allowed for local loopback `localhost`, `127.0.0.1`, `[::1]`; defaults to `http://localhost:1337`). |
 | `TASKDESK_IMPORT_DIR` | Optional. The directory the import bundle tools may read bundle files from. Without it they refuse every path. |
 

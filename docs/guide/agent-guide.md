@@ -59,7 +59,7 @@ Form answers map onto work item fields according to the request type. Anything u
 
 ## Language
 
-Beta certifies English (en-US) only, so Account, Preferences lists only English. Other translations stay in the app but are not offered. If your saved language is not English, it keeps working and shows as the current choice until you pick English. To offer another language once it is certified, add it to `CERTIFIED_LOCALES` in `i18n/resources.ts`.
+TaskDesk v2.0 certifies English (en-US) only, so Account, Preferences lists only English. Other translations stay in the app but are not offered. If your saved language is not English, it keeps working and shows as the current choice until you pick English. To offer another language once it is certified, add it to `CERTIFIED_LOCALES` in `i18n/resources.ts`.
 
 ## Time tracking
 

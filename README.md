@@ -12,7 +12,7 @@ It is built on [Kaneo](https://github.com/usekaneo/kaneo), and the Kaneo interfa
 - Time tracking, rates and budgets, fixed and custom reports, and a knowledge base.
 - Roles from owner to viewer, teams, custom roles, and per-workspace and per-project feature flags.
 - Microsoft Entra single sign-on, SCIM provisioning, two-factor authentication and an audit log.
-- A REST API with an OpenAPI document, API keys, webhooks and an MCP server for AI assistants.
+- A REST API with an OpenAPI document, API keys, webhooks, remote HTTPS OAuth MCP, and a local stdio MCP server (`@taskdesk/mcp`) for AI assistants.
 
 Most features start switched off. An instance administrator turns them on in God Mode.
 
@@ -34,9 +34,13 @@ The guides are published with GitHub Pages from the `docs` folder and live in th
 
 - [Install and deploy](docs/guide/install-and-deploy.md)
 - [Administration](docs/guide/administration.md)
+- [Email and SES](docs/guide/email-and-ses.md)
+- [Entra SSO](docs/guide/entra-sso.md)
+- [S3 storage](docs/guide/s3-storage.md)
 - [Agent guide](docs/guide/agent-guide.md)
 - [Portal guide](docs/guide/portal-guide.md)
 - [API and MCP](docs/guide/api-and-mcp.md)
+- [Connect AI clients (MCP)](docs/guide/mcp-clients.md)
 - [Troubleshooting](docs/guide/troubleshooting.md)
 
 ## Contributing and security

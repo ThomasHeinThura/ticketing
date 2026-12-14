@@ -2,11 +2,11 @@
 
 The main agent coordinates one shared worktree. Subagents are available for bounded tasks that help finish the current visible outcome. [AGENTS.md](../AGENTS.md) applies to every agent. This file gives the delegation details; it does not add another approval cycle.
 
-## Current ownership — 28 October
+## Current ownership (14 December 2026)
 
-No lane is active. All P0–P6 work is merged to `main`; earlier lanes are closed. The coordinating agent (Codex from 28 Oct) owns integration, generators, builds, database operations and deployment commands. Local SIT is one deployment using only `deploy/compose.testing.yml`; superseded native, performance, SSO and image-probe deployments stay down with data preserved.
+No lane is active. All P0–P6 and release-candidate features are merged to `main`; earlier lanes are closed. The coordinating agent owns integration, generators, builds, database operations and deployment commands. Local SIT is one deployment using only `deploy/compose.testing.yml`; superseded native, performance, SSO and image-probe deployments stay down with data preserved.
 
-Model tiers ([AGENTS.md](../AGENTS.md)): middle tier (Terra, Claude Sonnet) implements and runs routine checks; high tier (Sol high effort, Claude Opus) plans, audits and reviews risky changes. A reviewer never reviews work it wrote.
+Model tiers ([AGENTS.md](../AGENTS.md)): Claude subagents run on Sonnet only; Codex workers run through Orca with `gpt-6.1-terra` for builds and tests, `gpt-6.1-luna` for mechanical docs and cleanup, and `gpt-6.2-sol` (high) for risky reviews, planning and councils, paired with Antigravity (`claude-opus-5-5`, high) as second high-tier reviewer. A reviewer never reviews work it wrote.
 
 ## Before starting
 
@@ -58,4 +58,4 @@ Return a compact result: **implemented / checked / visually inspected / missing 
 
 The coordinator reads each handoff and inspects the actual changes, integrates adapters and migrations, and runs the affected end-to-end journey. This integration check is ordinary implementation work, not an extra review ceremony. A subagent's “passed” message is not a substitute for integrated evidence.
 
-High-risk changes (see [AGENTS.md](../AGENTS.md)) get one fresh independent high-tier review covering function, original Kaneo appearance and security. The reviewer did not implement the change and receives a neutral packet of requirement, diff, test output and browser evidence; do not fork the implementation conversation as review context. Fix high and medium findings and re-review; after three failing rounds stop and ask Thomas. Thomas approves each merge.
+High-risk changes (see [AGENTS.md](../AGENTS.md)) get one fresh independent high-tier review covering function, original Kaneo appearance and security. The reviewer did not implement the change and receives a neutral packet of requirement, diff, test output and browser evidence; do not fork the implementation conversation as review context. Fix high and medium findings and re-review for up to six rounds, holding a council if findings do not clearly shrink. Thomas approves each merge.
