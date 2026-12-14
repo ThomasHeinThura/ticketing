@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { copyToClipboard } from "./copy-to-clipboard";
+import { copyToClipboard, copyToClipboardStatus } from "./copy-to-clipboard";
 
 const originalClipboard = navigator.clipboard;
 const originalExecCommand = document.execCommand;
@@ -261,5 +261,30 @@ describe("copyToClipboard", () => {
     resolveFirst();
 
     await expect(first).resolves.toBe(false);
+  });
+
+  it("distinguishes copied, failed, and superseded outcomes in copyToClipboardStatus", async () => {
+    let resolveFirst!: () => void;
+    const firstWrite = new Promise<void>((resolve) => {
+      resolveFirst = resolve;
+    });
+    setClipboard({
+      writeText: vi.fn((text: string) =>
+        text === "first" ? firstWrite : Promise.resolve(),
+      ),
+    });
+
+    const first = copyToClipboardStatus("first");
+    await expect(copyToClipboardStatus("second")).resolves.toBe("copied");
+    resolveFirst();
+    await expect(first).resolves.toBe("superseded");
+
+    setClipboard(undefined);
+    Object.defineProperty(document, "execCommand", {
+      value: vi.fn().mockReturnValue(false),
+      configurable: true,
+      writable: true,
+    });
+    await expect(copyToClipboardStatus("third")).resolves.toBe("failed");
   });
 });

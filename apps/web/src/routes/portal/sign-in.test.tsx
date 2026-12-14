@@ -1369,4 +1369,188 @@ describe("portal sign-in", () => {
       ).toBeInTheDocument(),
     );
   });
+
+  it("disables Change email, password, and magic link during password-stage OTP send and blocks duplicate clicks", async () => {
+    mocks.authMethods.mockResolvedValue({
+      password: true,
+      magicLink: true,
+      emailOtp: true,
+    });
+    let resolveSend!: (value: { error: null }) => void;
+    mocks.emailOtpSend.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveSend = resolve;
+        }),
+    );
+
+    renderSignIn();
+    fireEvent.change(screen.getByLabelText("auth:forms.email"), {
+      target: { value: "alice@example.test" },
+    });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "auth:signInForm.signIn" }),
+    );
+
+    const passwordInput = await screen.findByLabelText("auth:forms.password");
+    fireEvent.change(passwordInput, { target: { value: "secret123" } });
+
+    const sendCodeButton = screen.getByRole("button", {
+      name: "auth:signInForm.sendEmailCode",
+    });
+    const changeEmailButton = screen.getByRole("button", {
+      name: "auth:verifyOtp.changeEmail",
+    });
+    const signInButton = screen.getByRole("button", {
+      name: "auth:signInForm.signIn",
+    });
+    const magicLinkButton = screen.getByRole("button", {
+      name: "auth:signInForm.sendMagicLink",
+    });
+
+    fireEvent.click(sendCodeButton);
+    fireEvent.click(sendCodeButton);
+    await waitFor(() => {
+      expect(mocks.emailOtpSend).toHaveBeenCalledTimes(1);
+    });
+
+    expect(changeEmailButton).toBeDisabled();
+    expect(signInButton).toBeDisabled();
+    expect(magicLinkButton).toBeDisabled();
+    expect(sendCodeButton).toBeDisabled();
+
+    // Conflicting/late clicks and form submit while OTP send is in flight must be ignored.
+    fireEvent.click(changeEmailButton);
+    fireEvent.click(magicLinkButton);
+    fireEvent.submit(passwordInput.closest("form") as HTMLFormElement);
+
+    expect(mocks.signIn).not.toHaveBeenCalled();
+    expect(mocks.magicLink).not.toHaveBeenCalled();
+    expect(mocks.emailOtpSend).toHaveBeenCalledTimes(1);
+    expect(mocks.navigate).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        search: expect.objectContaining({ stage: "email" }),
+      }),
+    );
+
+    await act(async () => {
+      resolveSend({ error: null });
+    });
+
+    await waitFor(() =>
+      expect(
+        screen.getByLabelText("auth:forms.verificationCode"),
+      ).toBeInTheDocument(),
+    );
+    expect(mocks.navigate).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        search: expect.objectContaining({ stage: "otp" }),
+      }),
+    );
+  });
+
+  it("ignores late OTP send completion after leaving password stage while preserving retry state", async () => {
+    mocks.authMethods.mockResolvedValue({
+      password: true,
+      magicLink: true,
+      emailOtp: true,
+    });
+    window.sessionStorage.setItem(
+      "taskdesk:portal-sign-in-email",
+      "alice@example.test",
+    );
+    mocks.search.stage = "password";
+
+    let resolveSend!: (value: { error: null }) => void;
+    mocks.emailOtpSend.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveSend = resolve;
+        }),
+    );
+
+    const client = new QueryClient();
+    const { rerender } = renderSignIn(client);
+
+    const sendCodeButton = await screen.findByRole("button", {
+      name: "auth:signInForm.sendEmailCode",
+    });
+    fireEvent.click(sendCodeButton);
+    await waitFor(() => {
+      expect(mocks.emailOtpSend).toHaveBeenCalledTimes(1);
+    });
+
+    // Simulate external stage navigation (e.g. browser back) leaving password stage mid-flight.
+    mocks.search = { ...mocks.search, stage: "email" };
+    rerender(
+      <QueryClientProvider client={client}>
+        <PortalSignIn />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByLabelText("auth:forms.email")).toBeInTheDocument();
+
+    await act(async () => {
+      resolveSend({ error: null });
+    });
+
+    // Stale completion must not force the user back to OTP stage, while retry cooldown is kept.
+    expect(screen.getByLabelText("auth:forms.email")).toBeInTheDocument();
+    expect(
+      screen.queryByLabelText("auth:forms.verificationCode"),
+    ).not.toBeInTheDocument();
+    const emailStageSend = screen.getByRole("button", {
+      name: /auth:signInForm\.sendEmailCode/,
+    });
+    expect(emailStageSend).toBeDisabled();
+    expect(emailStageSend).toHaveTextContent("(30s)");
+  });
+
+  it("guards password submit and blocks overlapping OTP send so two-factor redirect completes cleanly", async () => {
+    mocks.authMethods.mockResolvedValue({
+      password: true,
+      magicLink: false,
+      emailOtp: true,
+    });
+    window.sessionStorage.setItem(
+      "taskdesk:portal-sign-in-email",
+      "alice@example.test",
+    );
+    mocks.search.stage = "password";
+
+    let resolvePassword!: (value: {
+      data: { twoFactorRedirect: boolean };
+      error: null;
+    }) => void;
+    mocks.signIn.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolvePassword = resolve;
+        }),
+    );
+
+    renderSignIn();
+    const passwordInput = await screen.findByLabelText("auth:forms.password");
+    fireEvent.change(passwordInput, { target: { value: "secret123" } });
+
+    const form = passwordInput.closest("form") as HTMLFormElement;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    fireEvent.click(
+      screen.getByRole("button", { name: "auth:signInForm.sendEmailCode" }),
+    );
+
+    expect(mocks.signIn).toHaveBeenCalledTimes(1);
+    expect(mocks.emailOtpSend).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolvePassword({ data: { twoFactorRedirect: true }, error: null });
+    });
+
+    await waitFor(() =>
+      expect(
+        screen.getByLabelText("auth:twoFactor.authenticatorCode"),
+      ).toBeInTheDocument(),
+    );
+  });
 });

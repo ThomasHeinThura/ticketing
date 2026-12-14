@@ -98,6 +98,7 @@ vi.mock("@tanstack/react-query", () => ({
     };
   },
   useQueryClient: () => ({ invalidateQueries: mocks.invalidate }),
+  useIsMutating: () => 0,
   useMutation: ({
     mutationFn,
   }: {

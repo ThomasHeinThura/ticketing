@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useIsMutating,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import {
   Alert,
@@ -247,6 +252,9 @@ function retryAfterFromError(cause: unknown): number | null {
     : null;
 }
 
+const pendingActionApprovalMutationKey = (id: string) =>
+  ["me", "pending-action", "approve", id] as const;
+
 export type PendingActionApprovalProps = {
   id: string;
   /** `page` is the profile route; `dialog` renders inside a Kaneo Dialog on the current screen. */
@@ -366,7 +374,14 @@ export function PendingActionApproval({
       }
     >(),
   );
+  const approvalMutationKey = pendingActionApprovalMutationKey(id);
+  const approvePendingForCurrent =
+    useIsMutating({
+      mutationKey: approvalMutationKey,
+      exact: true,
+    }) > 0;
   const approve = useMutation({
+    mutationKey: approvalMutationKey,
     mutationFn: ({ requestId }: { id: string; requestId: number }) => {
       const entry = pendingApprovalRequests.current.get(requestId);
       if (!entry) throw new Error("No approval pending");
@@ -1045,6 +1060,13 @@ export function PendingActionApproval({
   }
 
   async function cancelAction() {
+    if (
+      cancel.isPending ||
+      submittingRef.current ||
+      submitting ||
+      approvePendingForCurrent
+    )
+      return;
     const capturedIntent = actionLifecycle.capture();
     const isCurrentIntent = () => actionLifecycle.isCurrent(capturedIntent);
     setError(null);
@@ -1065,8 +1087,6 @@ export function PendingActionApproval({
     }
   }
 
-  const approvePendingForCurrent =
-    approve.isPending && approve.variables?.id === id;
   const approving = submitting || approvePendingForCurrent;
   const deleting =
     approving &&
@@ -1136,7 +1156,7 @@ export function PendingActionApproval({
       </Button>
       <Button
         variant="outline"
-        disabled={cancel.isPending || approvePendingForCurrent}
+        disabled={cancel.isPending || approving}
         onClick={() => void cancelAction()}
       >
         {t("pendingActions:copy.84837a216817")}

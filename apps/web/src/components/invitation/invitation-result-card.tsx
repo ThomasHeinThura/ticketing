@@ -11,7 +11,7 @@ import { useTranslation } from "react-i18next";
 import InvitationLinkField from "@/components/team/invitation-link-field";
 import { copyCustomerInvitationLink } from "@/fetchers/customer-invitation";
 import { copyInvitationErrorKey } from "@/hooks/use-copy-invitation-link";
-import { copyToClipboard } from "@/lib/copy-to-clipboard";
+import { copyToClipboardStatus } from "@/lib/copy-to-clipboard";
 import { formatDateMedium, formatDateTime } from "@/lib/format";
 import { toast } from "@/lib/toast";
 
@@ -81,8 +81,9 @@ export function InvitationResultCard(props: InvitationResultCardProps) {
       if (inputRef.current) {
         inputRef.current.value = link;
       }
-      const ok = await copyToClipboard(link);
-      if (!ok) {
+      const status = await copyToClipboardStatus(link);
+      if (status === "superseded") return;
+      if (status === "failed") {
         inputRef.current?.select();
         toast.error(t("customerInvitations:toasts.copyFailed"));
         return;

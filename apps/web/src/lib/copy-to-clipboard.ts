@@ -1,1 +1,5 @@
-export { copyToClipboard } from "@taskdesk/ui";
+export {
+  type CopyClipboardStatus,
+  copyToClipboard,
+  copyToClipboardStatus,
+} from "@taskdesk/ui";

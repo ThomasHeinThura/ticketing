@@ -103,8 +103,12 @@ function PortalSignIn() {
   const normalizedEmail = email.trim().toLowerCase();
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
-  const verifyingCode = useRef(false);
+  const pendingRef = useRef(false);
   const resendingRef = useRef(false);
+  const stageRef = useRef(stage);
+  stageRef.current = stage;
+  const normalizedEmailRef = useRef(normalizedEmail);
+  normalizedEmailRef.current = normalizedEmail;
   const ordinaryDeadlinesRef = useRef<Record<string, number>>({});
   const [emailCooldown, setEmailCooldown, getRemainingEmailCooldown] =
     useOtpCooldown(0);
@@ -136,6 +140,7 @@ function PortalSignIn() {
   const [refusalKey, setRefusalKey] = useState<string | null>(null);
 
   useEffect(() => {
+    stageRef.current = search.stage;
     setStage(search.stage);
     setFactor(search.factor);
   }, [search.factor, search.stage]);
@@ -176,7 +181,12 @@ function PortalSignIn() {
     setFailed(true);
   }
 
+  function isBusy() {
+    return pending || pendingRef.current || resendingRef.current;
+  }
+
   function updateStage(next: PortalSignInStage, nextFactor = factor) {
+    stageRef.current = next;
     setFocusTick((count) => count + 1);
     setFailed(false);
     setCode("");
@@ -217,7 +227,8 @@ function PortalSignIn() {
 
   async function submitPassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) return;
+    if (isBusy()) return;
+    pendingRef.current = true;
     setPending(true);
     setFailed(false);
     try {
@@ -243,13 +254,15 @@ function PortalSignIn() {
     } catch {
       fail();
     } finally {
+      pendingRef.current = false;
       setPending(false);
     }
   }
 
   async function submitFactor(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) return;
+    if (isBusy()) return;
+    pendingRef.current = true;
     setPending(true);
     setFailed(false);
     try {
@@ -274,6 +287,7 @@ function PortalSignIn() {
     } catch {
       fail();
     } finally {
+      pendingRef.current = false;
       setPending(false);
     }
   }
@@ -282,14 +296,15 @@ function PortalSignIn() {
     if (
       !authMethods.data?.emailOtp ||
       !normalizedEmail ||
-      pending ||
-      resendingRef.current ||
+      isBusy() ||
       getRemainingLockout() > 0 ||
       getRemainingEmailCooldown() > 0 ||
       (ordinaryDeadlinesRef.current[normalizedEmail] ?? 0) > Date.now()
     )
       return;
-    const wasOtpStage = stage === "otp";
+    const initiatingStage = stageRef.current;
+    const initiatingEmail = normalizedEmailRef.current;
+    const wasOtpStage = initiatingStage === "otp";
     resendingRef.current = true;
     setResending(true);
     setFailed(false);
@@ -316,6 +331,9 @@ function PortalSignIn() {
             },
           },
         });
+      const sameContext =
+        stageRef.current === initiatingStage &&
+        normalizedEmailRef.current === initiatingEmail;
       if (result.error) {
         const errorObj = result.error as {
           status?: unknown;
@@ -326,16 +344,24 @@ function PortalSignIn() {
             resolveRetryAfterSeconds(headerRetryAfter, result.error),
           );
         }
-        fail(result.error);
+        if (sameContext) fail(result.error);
         return;
       }
+      ordinaryDeadlinesRef.current[initiatingEmail] = Date.now() + 30_000;
+      if (normalizedEmailRef.current === initiatingEmail) {
+        setEmailCooldown(30);
+      }
+      if (!sameContext) return;
       storeEmail(email);
-      ordinaryDeadlinesRef.current[normalizedEmail] = Date.now() + 30_000;
-      setEmailCooldown(30);
       setOtpResent(wasOtpStage);
       updateStage("otp");
     } catch {
-      fail();
+      if (
+        stageRef.current === initiatingStage &&
+        normalizedEmailRef.current === initiatingEmail
+      ) {
+        fail();
+      }
     } finally {
       resendingRef.current = false;
       setResending(false);
@@ -343,15 +369,8 @@ function PortalSignIn() {
   }
 
   async function submitEmailOtp(otp: string) {
-    if (
-      verifyingCode.current ||
-      resendingRef.current ||
-      pending ||
-      !email ||
-      !/^\d{6}$/.test(otp)
-    )
-      return;
-    verifyingCode.current = true;
+    if (isBusy() || !email || !/^\d{6}$/.test(otp)) return;
+    pendingRef.current = true;
     setPending(true);
     setFailed(false);
     setOtpResent(false);
@@ -382,14 +401,15 @@ function PortalSignIn() {
       fail();
     } finally {
       if (!signedIn) {
-        verifyingCode.current = false;
+        pendingRef.current = false;
         setPending(false);
       }
     }
   }
 
   async function sendMagicLink() {
-    if (!authMethods.data?.magicLink || !email || pending) return;
+    if (!authMethods.data?.magicLink || !email.trim() || isBusy()) return;
+    pendingRef.current = true;
     setPending(true);
     setFailed(false);
     setMagicLinkSent(false);
@@ -414,13 +434,15 @@ function PortalSignIn() {
     } catch {
       fail();
     } finally {
+      pendingRef.current = false;
       setPending(false);
     }
   }
 
   async function submitEmail(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) return;
+    if (isBusy()) return;
+    pendingRef.current = true;
     setPending(true);
     setFailed(false);
     try {
@@ -450,6 +472,7 @@ function PortalSignIn() {
     } catch {
       // Discovery is optional. Continue through the existing local method on network failure.
     } finally {
+      pendingRef.current = false;
       setPending(false);
     }
     storeEmail(email);
@@ -629,7 +652,11 @@ function PortalSignIn() {
                       type="button"
                       variant="ghost"
                       size="sm"
-                      onClick={() => updateStage("email")}
+                      disabled={pending || resending}
+                      onClick={() => {
+                        if (isBusy()) return;
+                        updateStage("email");
+                      }}
                     >
                       {t("auth:verifyOtp.changeEmail")}
                     </Button>
@@ -660,7 +687,11 @@ function PortalSignIn() {
                       {t("auth:passwordRecovery.forgot")}
                     </Button>
                   </div>
-                  <Button className="w-full" type="submit" disabled={pending}>
+                  <Button
+                    className="w-full"
+                    type="submit"
+                    disabled={pending || resending}
+                  >
                     {pending
                       ? t("auth:signInForm.signingIn")
                       : t("auth:signInForm.signIn")}

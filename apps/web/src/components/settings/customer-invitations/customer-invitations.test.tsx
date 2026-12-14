@@ -39,7 +39,9 @@ const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   resend: vi.fn(),
   copyLink: vi.fn(),
-  copyToClipboard: vi.fn(),
+  copyToClipboardStatus: vi.fn(),
+  toastError: vi.fn(),
+  toastSuccess: vi.fn(),
   revoke: vi.fn(),
   openPendingAction: vi.fn(),
   navigate: vi.fn(),
@@ -89,12 +91,17 @@ vi.mock("@/fetchers/customer-invitation", () => ({
     mocks.revoke(...args),
 }));
 vi.mock("@/lib/copy-to-clipboard", () => ({
-  copyToClipboard: (text: string) => mocks.copyToClipboard(text),
+  copyToClipboardStatus: (text: string) => mocks.copyToClipboardStatus(text),
 }));
 vi.mock("@/lib/format", () => ({
   formatDateTime: (value: string) => `at ${value}`,
 }));
-vi.mock("@/lib/toast", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+vi.mock("@/lib/toast", () => ({
+  toast: {
+    error: (msg: string) => mocks.toastError(msg),
+    success: (msg: string) => mocks.toastSuccess(msg),
+  },
+}));
 
 import { CustomerInvitations } from "./customer-invitations";
 
@@ -211,7 +218,7 @@ describe("customer invitations screen", () => {
       link: "https://portal.example.test/invite/a#t=tok123",
       expiresAt: "2026-10-26T10:00:00.000Z",
     });
-    mocks.copyToClipboard.mockResolvedValue(true);
+    mocks.copyToClipboardStatus.mockResolvedValue("copied");
 
     renderScreen();
     fireEvent.click(
@@ -222,7 +229,7 @@ describe("customer invitations screen", () => {
       expect(mocks.copyLink).toHaveBeenCalledWith("w1", "o1", "a"),
     );
     await waitFor(() =>
-      expect(mocks.copyToClipboard).toHaveBeenCalledWith(
+      expect(mocks.copyToClipboardStatus).toHaveBeenCalledWith(
         "https://portal.example.test/invite/a#t=tok123",
       ),
     );
@@ -231,6 +238,61 @@ describe("customer invitations screen", () => {
         screen.getByText("customerInvitations:actions.copied"),
       ).toBeTruthy(),
     );
+  });
+
+  it("silently ignores a superseded row copy without showing a clipboard error toast", async () => {
+    mocks.listOrganisations.mockResolvedValue([
+      { id: "o1", key: "acme", name: "Acme" },
+    ]);
+    mocks.listInvitations.mockResolvedValue([
+      invitation("a", "pending"),
+      invitation("b", "pending"),
+    ]);
+    mocks.copyLink
+      .mockResolvedValueOnce({
+        link: "https://portal.example.test/invite/a#t=tokA",
+        expiresAt: "2026-10-26T10:00:00.000Z",
+      })
+      .mockResolvedValueOnce({
+        link: "https://portal.example.test/invite/b#t=tokB",
+        expiresAt: "2026-10-26T10:00:00.000Z",
+      });
+    let resolveFirst!: (status: "copied" | "failed" | "superseded") => void;
+    mocks.copyToClipboardStatus
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockResolvedValueOnce("copied");
+
+    renderScreen();
+    const copyButtons = await screen.findAllByText(
+      "customerInvitations:actions.copyLink",
+    );
+    fireEvent.click(copyButtons[0]);
+    await waitFor(() =>
+      expect(mocks.copyToClipboardStatus).toHaveBeenCalledWith(
+        "https://portal.example.test/invite/a#t=tokA",
+      ),
+    );
+
+    fireEvent.click(copyButtons[1]);
+    await waitFor(() =>
+      expect(mocks.toastSuccess).toHaveBeenCalledWith(
+        "customerInvitations:toasts.linkCopied",
+      ),
+    );
+
+    resolveFirst("superseded");
+    await waitFor(() =>
+      expect(
+        screen.getAllByText("customerInvitations:actions.copied"),
+      ).toHaveLength(1),
+    );
+    expect(mocks.toastError).not.toHaveBeenCalled();
+    expect(mocks.toastSuccess).toHaveBeenCalledTimes(1);
   });
 
   it("revoke only requests the pending action; nothing is removed here", async () => {
@@ -268,7 +330,7 @@ describe("customer invitations screen", () => {
     await waitFor(() =>
       expect(mocks.copyLink).toHaveBeenCalledWith("w1", "o1", "a"),
     );
-    expect(mocks.copyToClipboard).not.toHaveBeenCalled();
+    expect(mocks.copyToClipboardStatus).not.toHaveBeenCalled();
   });
 
   it("resends a pending invitation and shows the result card when no email provider is set up", async () => {

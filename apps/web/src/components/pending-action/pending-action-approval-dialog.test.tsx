@@ -133,6 +133,8 @@ vi.mock("@tanstack/react-query", async (importOriginal) => {
             }
           : { data: undefined, isLoading: false, isError: false },
     useQueryClient: () => ({ invalidateQueries: mocks.invalidate }),
+    useIsMutating: (filters?: Parameters<typeof actual.useIsMutating>[0]) =>
+      actual.useIsMutating(filters, client),
     useMutation: (options: Parameters<typeof actual.useMutation>[0]) =>
       actual.useMutation(options, client),
   };
@@ -1477,4 +1479,96 @@ describe("in-place deletion approval", () => {
       }
     },
   );
+
+  it("keeps queued A locked across A -> B -> A offline switch, prevents duplicate submit and stale cancel, and clears busy on reconnect", async () => {
+    try {
+      mocks.onlineManager?.setOnline(false);
+      mocks.approve.mockResolvedValue({ state: "executed" });
+      const actionA = {
+        id: "pa-aba-a",
+        action: "delete",
+        targetType: "workspace",
+        targetIds: ["ws-a"],
+        summary: { name: "Workspace A" },
+        approvalSupported: true,
+        confirmation: "click",
+        state: "pending",
+        origin: "web",
+        expiresAt: "2026-10-12T00:00:00.000Z",
+      };
+      const actionB = {
+        id: "pa-aba-b",
+        action: "delete",
+        targetType: "label",
+        targetIds: ["lbl-b"],
+        summary: { name: "Label B" },
+        approvalSupported: true,
+        confirmation: "click",
+        state: "pending",
+        origin: "web",
+        expiresAt: "2026-10-12T00:00:00.000Z",
+      };
+
+      mocks.action.current = actionA;
+      const { rerender } = render(
+        <PendingActionApproval id="pa-aba-a" layout="page" />,
+      );
+      fireEvent.click(
+        await screen.findByRole("button", { name: "common:actions.delete" }),
+      );
+      await waitFor(() =>
+        expect(mocks.cache?.getAll().some((m) => m.state.isPaused)).toBe(true),
+      );
+
+      mocks.action.current = actionB;
+      rerender(<PendingActionApproval id="pa-aba-b" layout="page" />);
+      const deleteB = await screen.findByRole("button", {
+        name: "common:actions.delete",
+      });
+      expect(deleteB).toBeEnabled();
+      fireEvent.click(deleteB);
+      await waitFor(() =>
+        expect(
+          mocks.cache?.getAll().filter((m) => m.state.isPaused),
+        ).toHaveLength(2),
+      );
+
+      mocks.action.current = actionA;
+      rerender(<PendingActionApproval id="pa-aba-a" layout="page" />);
+      const deleteAAgain = await screen.findByRole("button", {
+        name: "common:actions.delete",
+      });
+      const cancelA = screen.getByRole("button", {
+        name: "pendingActions:copy.84837a216817",
+      });
+      expect(deleteAAgain).toBeDisabled();
+      expect(deleteAAgain).toHaveAttribute("aria-busy", "true");
+      expect(cancelA).toBeDisabled();
+
+      fireEvent.click(deleteAAgain);
+      fireEvent.click(cancelA);
+      expect(mocks.cancel).not.toHaveBeenCalled();
+      expect(
+        mocks.cache?.getAll().filter((m) => m.state.isPaused),
+      ).toHaveLength(2);
+
+      mocks.onlineManager?.setOnline(true);
+      await act(async () => {
+        await mocks.client?.resumePausedMutations();
+      });
+
+      await waitFor(() => expect(mocks.approve).toHaveBeenCalledTimes(2));
+      expect(mocks.approve).toHaveBeenNthCalledWith(1, { id: "pa-aba-a" });
+      expect(mocks.approve).toHaveBeenNthCalledWith(2, { id: "pa-aba-b" });
+      expect(mocks.navigate).not.toHaveBeenCalled();
+      expect(mocks.cancel).not.toHaveBeenCalled();
+      await waitFor(() => {
+        expect(deleteAAgain).not.toHaveAttribute("aria-busy");
+      });
+      expect(deleteAAgain).toBeEnabled();
+      expect(cancelA).toBeEnabled();
+    } finally {
+      mocks.onlineManager?.setOnline(true);
+    }
+  });
 });

@@ -11,13 +11,13 @@ import InvitationLinkField from "./invitation-link-field";
 const httpError = (message: string, status: number) =>
   Object.assign(new Error(message), { status });
 
-const copyToClipboard = vi.fn();
+const copyToClipboardStatus = vi.fn();
 const copyWorkspaceInvitationLink = vi.fn();
 const success = vi.fn();
 const error = vi.fn();
 
 vi.mock("@/lib/copy-to-clipboard", () => ({
-  copyToClipboard: (text: string) => copyToClipboard(text),
+  copyToClipboardStatus: (text: string) => copyToClipboardStatus(text),
 }));
 
 vi.mock("@/fetchers/workspace/copy-workspace-invitation-link", () => ({
@@ -49,7 +49,7 @@ describe("InvitationLinkField", () => {
       link: serverLink,
       expiresAt: "2026-12-01T00:00:00.000Z",
     });
-    copyToClipboard.mockResolvedValue(true);
+    copyToClipboardStatus.mockResolvedValue("copied");
 
     render(<InvitationLinkField workspaceId="ws-1" invitationId="inv-1" />);
 
@@ -63,7 +63,7 @@ describe("InvitationLinkField", () => {
       expect(copyWorkspaceInvitationLink).toHaveBeenCalledWith("ws-1", "inv-1"),
     );
     await waitFor(() =>
-      expect(copyToClipboard).toHaveBeenCalledWith(serverLink),
+      expect(copyToClipboardStatus).toHaveBeenCalledWith(serverLink),
     );
     expect(input).toHaveValue(serverLink);
     await waitFor(() =>
@@ -80,7 +80,7 @@ describe("InvitationLinkField", () => {
       link: serverLink,
       expiresAt: "2026-12-01T00:00:00.000Z",
     });
-    copyToClipboard.mockResolvedValue(false);
+    copyToClipboardStatus.mockResolvedValue("failed");
 
     render(<InvitationLinkField workspaceId="ws-1" invitationId="inv-2" />);
 
@@ -93,6 +93,28 @@ describe("InvitationLinkField", () => {
     expect(input).toHaveValue(serverLink);
     expect(input.selectionStart).toBe(0);
     expect(input.selectionEnd).toBe(serverLink.length);
+  });
+
+  it("silently ignores a superseded link copy without error or copied feedback", async () => {
+    const serverLink = "https://agent.example.test/invitation/accept/inv-3";
+    copyWorkspaceInvitationLink.mockResolvedValue({
+      link: serverLink,
+      expiresAt: "2026-12-01T00:00:00.000Z",
+    });
+    copyToClipboardStatus.mockResolvedValue("superseded");
+
+    render(<InvitationLinkField workspaceId="ws-1" invitationId="inv-3" />);
+
+    const button = screen.getByRole("button");
+    fireEvent.click(button);
+
+    await waitFor(() =>
+      expect(copyToClipboardStatus).toHaveBeenCalledWith(serverLink),
+    );
+    await waitFor(() => expect(button).not.toBeDisabled());
+    expect(error).not.toHaveBeenCalled();
+    expect(success).not.toHaveBeenCalled();
+    expect(button).toHaveTextContent("team:invitations.copyLink");
   });
 
   it.each([
@@ -126,7 +148,7 @@ describe("InvitationLinkField", () => {
       fireEvent.click(screen.getByRole("button"));
 
       await waitFor(() => expect(error).toHaveBeenCalledWith(expectedKey));
-      expect(copyToClipboard).not.toHaveBeenCalled();
+      expect(copyToClipboardStatus).not.toHaveBeenCalled();
       expect(success).not.toHaveBeenCalled();
       expect(screen.getByRole("textbox")).toHaveValue("");
     },
@@ -138,7 +160,7 @@ describe("InvitationLinkField", () => {
         link: "https://agent.example.test/invitation/accept/inv-1",
       })
       .mockRejectedValueOnce(httpError("Forbidden", 403));
-    copyToClipboard.mockResolvedValue(true);
+    copyToClipboardStatus.mockResolvedValue("copied");
     render(<InvitationLinkField workspaceId="ws-1" invitationId="inv-1" />);
     fireEvent.click(screen.getByRole("button"));
     await waitFor(() =>
@@ -149,6 +171,6 @@ describe("InvitationLinkField", () => {
       expect(error).toHaveBeenCalledWith("team:invitations.copyErrorForbidden"),
     );
     expect(screen.getByRole("textbox")).toHaveValue("");
-    expect(copyToClipboard).toHaveBeenCalledTimes(1);
+    expect(copyToClipboardStatus).toHaveBeenCalledTimes(1);
   });
 });
