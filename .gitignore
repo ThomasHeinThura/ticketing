@@ -115,3 +115,7 @@ backups/
 # Qodo review session context
 .qodo/
 *.env
+
+# Local design previews and user exports
+/prototype/
+/exportUsers*.csv

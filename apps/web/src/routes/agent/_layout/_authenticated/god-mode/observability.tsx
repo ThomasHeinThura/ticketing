@@ -247,10 +247,10 @@ function ObservabilitySettings() {
       <PageTitle title={t("navigation:sidebar.observability")} />
       <section className="mx-auto max-w-4xl space-y-6 bg-background">
         <header className="space-y-2">
-          <h1 className="text-2xl font-semibold">
+          <h1 className="text-xl/7 font-semibold">
             {t("navigation:sidebar.observability")}
           </h1>
-          <p className="text-muted-foreground">
+          <p className="text-sm/5.5 text-muted-foreground">
             {t("observability.description")}
           </p>
         </header>
@@ -277,7 +277,7 @@ function ObservabilitySettings() {
         {settings && !placeholderVisible ? (
           <>
             <section className="space-y-4 rounded-md border p-4">
-              <h2 className="text-lg font-medium">
+              <h2 className="text-base/6 font-semibold tracking-tight">
                 {t("observability.factorPolicy")}
               </h2>
               <p className="text-sm text-muted-foreground">
@@ -374,7 +374,7 @@ function ObservabilitySettings() {
               </Button>
             </section>
             <section className="space-y-4 rounded-md border p-4">
-              <h2 className="text-lg font-medium">
+              <h2 className="text-base/6 font-semibold tracking-tight">
                 {t("observability.logLevels")}
               </h2>
               <div className="flex items-center justify-between gap-4">
@@ -446,7 +446,7 @@ function ObservabilitySettings() {
               </Button>
             </section>
             <section className="space-y-4 rounded-md border p-4">
-              <h2 className="text-lg font-medium">
+              <h2 className="text-base/6 font-semibold tracking-tight">
                 {t("observability.metricsToken")}
               </h2>
               <p className="text-sm text-muted-foreground">

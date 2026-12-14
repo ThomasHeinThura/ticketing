@@ -118,7 +118,7 @@ function ReportExportPageScreen({ exportId }: { exportId: string }) {
             <ChevronLeft aria-hidden="true" className="size-4" />
             {t("reports:detail.back")}
           </Link>
-          <h1 className="font-semibold text-2xl">{title}</h1>
+          <h1 className="font-semibold text-xl/7">{title}</h1>
           <p className="max-w-2xl text-muted-foreground text-sm">
             {t("reports:exportPage.subtitle")}
           </p>

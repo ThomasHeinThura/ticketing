@@ -130,6 +130,12 @@
 					"type": "object",
 					"additionalProperties": false,
 					"properties": {
+						"copy": {
+							"type": "string"
+						},
+						"copied": {
+							"type": "string"
+						},
 						"cancel": {
 							"type": "string"
 						},
@@ -192,6 +198,8 @@
 						}
 					},
 					"required": [
+						"copy",
+						"copied",
 						"cancel",
 						"close",
 						"clearAll",
@@ -218,6 +226,12 @@
 					"type": "object",
 					"additionalProperties": false,
 					"properties": {
+						"resizeColumn": {
+							"type": "string"
+						},
+						"resizeSidebar": {
+							"type": "string"
+						},
 						"toggleSidebar": {
 							"type": "string"
 						},
@@ -267,6 +281,8 @@
 						}
 					},
 					"required": [
+						"resizeColumn",
+						"resizeSidebar",
 						"toggleSidebar",
 						"dnd",
 						"taskContainerLabel",
@@ -26761,6 +26777,9 @@
 						"emailOtpReady": {
 							"type": "string"
 						},
+						"resend": {
+							"type": "string"
+						},
 						"sendCode": {
 							"type": "string"
 						}
@@ -26780,6 +26799,7 @@
 						"emailOtp",
 						"emailOtpSent",
 						"emailOtpReady",
+						"resend",
 						"sendCode"
 					]
 				},

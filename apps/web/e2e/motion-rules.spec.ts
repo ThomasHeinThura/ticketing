@@ -62,6 +62,7 @@ const MOVEMENT_TRANSITION_PROPERTIES = new Set([
 ]);
 
 type MotionTokens = {
+  buttonReleaseMs: number;
   fastMs: number;
   baseMs: number;
   slowMs: number;
@@ -287,12 +288,16 @@ async function readMotionTokens(page: Page): Promise<MotionTokens> {
     };
     const rootStyle = getComputedStyle(document.documentElement);
     return {
+      buttonReleaseMs: parseCssTimeMs(
+        rootStyle.getPropertyValue("--duration-button-release"),
+      ),
       fastMs: parseCssTimeMs(rootStyle.getPropertyValue("--duration-fast")),
       baseMs: parseCssTimeMs(rootStyle.getPropertyValue("--duration-base")),
       slowMs: parseCssTimeMs(rootStyle.getPropertyValue("--duration-slow")),
     };
   });
 
+  expect(tokens.buttonReleaseMs).toBe(160);
   expect(tokens.fastMs).toBeGreaterThanOrEqual(120);
   expect(tokens.fastMs).toBeLessThanOrEqual(200);
   expect(tokens.baseMs).toBeGreaterThanOrEqual(120);
@@ -374,8 +379,10 @@ function assertSmallElementMotion(
       `${label} transition(${property})=${durationMs}ms must be 0 or within 120-200 ms`,
     ).toBe(true);
     expect(
-      tokenDurations.has(durationMs),
-      `${label} transition(${property})=${durationMs}ms must resolve from motion tokens (${tokens.fastMs}ms or ${tokens.baseMs}ms)`,
+      label === "Button"
+        ? durationMs === tokens.buttonReleaseMs
+        : tokenDurations.has(durationMs),
+      `${label} transition(${property})=${durationMs}ms must resolve from its motion token`,
     ).toBe(true);
   }
 
@@ -389,7 +396,9 @@ function assertSmallElementMotion(
       `${label} animation(${name})=${durationMs}ms must be 0 or within 120-200 ms`,
     ).toBe(true);
     expect(
-      tokenDurations.has(durationMs),
+      label === "Button"
+        ? durationMs === tokens.buttonReleaseMs
+        : tokenDurations.has(durationMs),
       `${label} animation(${name})=${durationMs}ms must resolve from motion tokens`,
     ).toBe(true);
   }
@@ -498,12 +507,34 @@ test("rule 1: press feedback applies within one animation frame and keyboard pre
   const resetButton = page.getByRole("button", { name: "Reset", exact: true });
   await expect(resetButton).toBeVisible();
 
-  const buttonPointerFrame = await pointerDownAndSampleNextFrame(
-    page,
-    resetButton,
-  );
-  expect(buttonPointerFrame.scale).toBe("0.97");
-  expect(buttonPointerFrame.transitionDurationMs).toBe(0);
+  await resetButton.hover();
+  await page.mouse.down();
+  try {
+    const first = await sampleNextFrame(resetButton);
+    expect(first.transitionDurationMs).toBe(55);
+    // The first frame must already have a running scale transition or its final value.
+    if (first.scale !== "0.97") {
+      expect(
+        await resetButton.evaluate(
+          (button) =>
+            getComputedStyle(button).scale === "0.97" ||
+            button
+              .getAnimations()
+              .some(
+                (animation) =>
+                  animation instanceof CSSTransition &&
+                  animation.transitionProperty === "scale",
+              ),
+        ),
+      ).toBe(true);
+    }
+    await expect(resetButton).toHaveCSS("scale", "0.97");
+  } finally {
+    await page.mouse.move(1, 1);
+    await page.mouse.up();
+  }
+  expect((await sampleNextFrame(resetButton)).transitionDurationMs).toBe(160);
+  await expect(resetButton).toHaveCSS("scale", "none");
 
   // Rule 8 companion promised by `useKeyboardPress` + `press-feedback[data-keyboard-press]`:
   // Space/Enter sets instant press state (0 ms) and keeps release duration at 0 ms so scale never animates.

@@ -1,0 +1,22 @@
+@import "./index.css";
+
+@layer utilities {
+  /* Contain cell contents while keeping each native table row and cell mounted. */
+  .work-item-list-cell-content {
+    content-visibility: auto;
+    contain-intrinsic-block-size: calc(var(--spacing) * 4.5);
+  }
+
+  /* Match the docked panel and its spacer to the pointer on the same frame. */
+  [data-slot="sidebar-wrapper"][data-resizing] :is([data-slot="sidebar-gap"], [data-slot="sidebar-container"]) {
+    transition: none;
+  }
+}
+
+@layer components {
+  /* Descendants too, or the cursor reverts to that of the row under it. */
+  body.taskdesk-dragging,
+  body.taskdesk-dragging * {
+    cursor: grabbing !important;
+  }
+}

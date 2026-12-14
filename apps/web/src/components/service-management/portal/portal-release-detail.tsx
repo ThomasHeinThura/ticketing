@@ -87,8 +87,8 @@ export function PortalReleaseDetail({
         {t("portal:releases.backToList")}
       </Button>
       <header className="space-y-2">
-        <h1 className="font-semibold text-2xl">{entry.name}</h1>
-        <p className="text-sm text-muted-foreground">
+        <h1 className="font-semibold text-xl/7">{entry.name}</h1>
+        <p className="text-sm/5.5 text-muted-foreground">
           {entry.serviceName} · {t("portal:releases.released")}{" "}
           {formatDateMedium(entry.publishedAt)}
         </p>

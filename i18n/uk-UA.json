@@ -4,6 +4,8 @@
 		"managedServiceUnused": "Цикли та дата завершення не використовуються для керованих сервісів. Наявні залишаються видимими тут і ніколи не видаляються.",
 		"pageLoading": "Loading page",
 		"actions": {
+			"copy": "Копіювати",
+			"copied": "Скопійовано",
 			"cancel": "Скасувати",
 			"close": "Закрити",
 			"clearAll": "Очистити все",
@@ -26,6 +28,8 @@
 			"refresh": "Refresh"
 		},
 		"a11y": {
+			"resizeColumn": "Змінити розмір стовпця {{column}}",
+			"resizeSidebar": "Змінити розмір бічної панелі",
 			"toggleSidebar": "Перемикач бічної панелі",
 			"dnd": {
 				"cancelled": "Moving {{item}} was cancelled.",
@@ -3625,7 +3629,7 @@
 			"customFieldPersonUnavailable": "Unavailable person",
 			"editTitle": "Edit title",
 			"reload": "Reload",
-			"resizeColumn": "Resize {{column}} column",
+			"resizeColumn": "Змінити розмір стовпця {{column}}",
 			"resizingWidths": "Saving column widths…",
 			"sortColumnAria": "{{column}}, {{direction}}, sort priority {{priority}}",
 			"widthSaveFailed": "Column widths could not be saved. Try resizing again.",
@@ -6170,6 +6174,7 @@
 			"emailOtp": "Email code",
 			"emailOtpSent": "Enter the 6-digit code sent to your email address.",
 			"emailOtpReady": "Submit to send a 6-digit verification code to your email.",
+			"resend": "Надіслати повторно",
 			"sendCode": "Send code"
 		},
 		"organisation": {

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   challenge: vi.fn(),
+  emailOtpSend: vi.fn(),
   prove: vi.fn(),
 }));
 
@@ -11,21 +12,32 @@ vi.mock("@taskdesk/libs", () => ({
       "step-up": Object.assign((...args: unknown[]) => mocks.prove(...args), {
         $post: (...args: unknown[]) => mocks.prove(...args),
         challenges: { $post: (...args: unknown[]) => mocks.challenge(...args) },
+        "email-otp": {
+          send: { $post: (...args: unknown[]) => mocks.emailOtpSend(...args) },
+        },
       }),
     },
   },
 }));
 
-import { proveIdentityOperation } from "./identity-step-up";
+import {
+  proveIdentityOperation,
+  resendEmailOtpStepUpCode,
+  sendEmailOtpStepUpCode,
+} from "./identity-step-up";
 
 const ok = (body: unknown) =>
   new Response(JSON.stringify(body), { status: 200 });
 
 beforeEach(() => {
   mocks.challenge.mockReset();
+  mocks.emailOtpSend.mockReset();
   mocks.prove.mockReset();
   mocks.challenge.mockResolvedValue(
     ok({ challengeId: "challenge-1", nonce: "n".repeat(43) }),
+  );
+  mocks.emailOtpSend.mockResolvedValue(
+    ok({ expiresAt: "2026-12-14T10:05:00.000Z" }),
   );
   mocks.prove.mockResolvedValue(ok({ token: "t".repeat(43) }));
 });
@@ -195,4 +207,42 @@ describe("proveIdentityOperation", () => {
       });
     },
   );
+});
+
+describe("sendEmailOtpStepUpCode", () => {
+  it("captures the response Date header alongside expiresAt and falls back to null when absent", async () => {
+    mocks.emailOtpSend.mockResolvedValueOnce(
+      new Response(JSON.stringify({ expiresAt: "2026-12-14T10:05:00.000Z" }), {
+        status: 200,
+        headers: { Date: "Mon, 14 Dec 2026 10:00:00 GMT" },
+      }),
+    );
+
+    await expect(
+      sendEmailOtpStepUpCode({ operation: "secrets_rotate" }),
+    ).resolves.toEqual({
+      challengeId: "challenge-1",
+      nonce: "n".repeat(43),
+      expiresAt: "2026-12-14T10:05:00.000Z",
+      serverDate: "Mon, 14 Dec 2026 10:00:00 GMT",
+    });
+
+    mocks.emailOtpSend.mockResolvedValueOnce(
+      new Response(JSON.stringify({ expiresAt: "2026-12-14T10:05:00.000Z" }), {
+        status: 200,
+      }),
+    );
+
+    await expect(
+      resendEmailOtpStepUpCode({
+        challengeId: "challenge-1",
+        nonce: "n".repeat(43),
+      }),
+    ).resolves.toEqual({
+      challengeId: "challenge-1",
+      nonce: "n".repeat(43),
+      expiresAt: "2026-12-14T10:05:00.000Z",
+      serverDate: null,
+    });
+  });
 });

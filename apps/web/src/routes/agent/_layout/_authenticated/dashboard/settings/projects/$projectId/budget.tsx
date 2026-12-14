@@ -52,7 +52,7 @@ function RouteComponent() {
   return (
     <div className="max-w-4xl mx-auto space-y-6">
       <PageTitle title={t("timeTracking:budget.title")} />
-      <h1 className="text-2xl font-semibold">
+      <h1 className="text-xl/7 font-semibold">
         {t("timeTracking:budget.title")}
       </h1>
       {failed ? (

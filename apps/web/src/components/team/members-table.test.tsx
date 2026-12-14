@@ -40,12 +40,12 @@ vi.mock("@/hooks/use-instance-admin-signal", () => ({
   useInstanceAdminSignal: () => noticeState.admin,
 }));
 
-const copyToClipboard = vi.fn();
+const copyToClipboardStatus = vi.fn();
 const success = vi.fn();
 const error = vi.fn();
 
 vi.mock("@/lib/copy-to-clipboard", () => ({
-  copyToClipboard: (text: string) => copyToClipboard(text),
+  copyToClipboardStatus: (text: string) => copyToClipboardStatus(text),
 }));
 
 vi.mock("@/lib/toast", () => ({
@@ -226,7 +226,7 @@ describe("MembersTable pending invitation row menu", () => {
       link: serverLink,
       expiresAt: futureExpiresAt,
     });
-    copyToClipboard.mockResolvedValue(true);
+    copyToClipboardStatus.mockResolvedValue("copied");
 
     render(
       <MembersTable
@@ -255,7 +255,7 @@ describe("MembersTable pending invitation row menu", () => {
       ),
     );
     await waitFor(() =>
-      expect(copyToClipboard).toHaveBeenCalledWith(serverLink),
+      expect(copyToClipboardStatus).toHaveBeenCalledWith(serverLink),
     );
     await waitFor(() =>
       expect(success).toHaveBeenCalledWith("team:invitations.linkCopied"),
@@ -333,7 +333,7 @@ describe("MembersTable pending invitation row menu", () => {
       );
 
       await waitFor(() => expect(error).toHaveBeenCalledWith(expectedKey));
-      expect(copyToClipboard).not.toHaveBeenCalled();
+      expect(copyToClipboardStatus).not.toHaveBeenCalled();
       expect(success).not.toHaveBeenCalled();
     },
   );
@@ -474,7 +474,7 @@ describe("MembersTable pending invitation row menu", () => {
     expect(
       screen.queryByText("team:membersTable.cancelDialogTitle"),
     ).toBeNull();
-    expect(copyToClipboard).not.toHaveBeenCalled();
+    expect(copyToClipboardStatus).not.toHaveBeenCalled();
   });
 
   it("hides the row menu entirely when the user lacks canInvite", () => {

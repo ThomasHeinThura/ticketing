@@ -33,6 +33,10 @@ test("God Mode users directory supports filters and audited account actions", as
     },
   };
   const received: string[] = [];
+  let finishApproval!: () => void;
+  const approvalResponse = new Promise<void>((resolve) => {
+    finishApproval = resolve;
+  });
   let pendingActionState = "pending";
   let suspendChallengeBinding: unknown;
   let suspendProofBinding: unknown;
@@ -242,6 +246,7 @@ test("God Mode users directory supports filters and audited account actions", as
       if (body.typedName !== user.email) {
         return json({ message: "confirmation_mismatch" }, 400);
       }
+      await approvalResponse;
       pendingActionState = "executed";
       user.person.active = false;
       return json({ id: "pending-deactivation-1", state: "executed" });
@@ -396,7 +401,20 @@ test("God Mode users directory supports filters and audited account actions", as
   const userListReadsBeforeApproval = received.filter(
     (entry) => entry === "GET /api/instance/users",
   ).length;
-  await page.getByRole("button", { name: "Approve and deactivate" }).click();
+  const approve = page.getByRole("button", { name: "Approve and deactivate" });
+  const layoutWidth = () => approve.evaluate((button) => button.offsetWidth);
+  const idleWidth = await layoutWidth();
+  await approve.click();
+  try {
+    await expect(approve).toHaveAttribute("aria-busy", "true");
+    await expect(approve).toBeDisabled();
+    await expect(
+      approve.locator('[data-slot="button-loading-indicator"]'),
+    ).toBeVisible();
+    expect(await layoutWidth()).toBe(idleWidth);
+  } finally {
+    finishApproval();
+  }
   await expect(page.getByRole("status")).toContainText(
     "The approved deactivation completed",
   );

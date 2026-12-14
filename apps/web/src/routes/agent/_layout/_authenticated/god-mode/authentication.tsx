@@ -49,8 +49,8 @@ function IdentityConnectionsRoute() {
     return (
       <>
         <PageTitle title={t("list.title")} />
-        <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-6">
-          <h1 className="text-2xl font-semibold">{t("list.title")}</h1>
+        <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-4 sm:p-6 lg:p-8">
+          <h1 className="text-xl/7 font-semibold">{t("list.title")}</h1>
           <IdentityAccessDenied />
         </div>
       </>
@@ -63,10 +63,10 @@ function IdentityConnectionsRoute() {
   return (
     <>
       <PageTitle title={t("list.title")} />
-      <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-6">
+      <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-4 sm:p-6 lg:p-8">
         <header className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
-            <h1 className="text-2xl font-semibold">{t("list.title")}</h1>
+            <h1 className="text-xl/7 font-semibold">{t("list.title")}</h1>
             <p className="max-w-3xl text-sm text-muted-foreground">
               {t("list.description")}
             </p>

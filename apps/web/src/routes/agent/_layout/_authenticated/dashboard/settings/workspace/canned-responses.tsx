@@ -347,13 +347,13 @@ function CannedResponsesPageContent() {
   return (
     <>
       <PageTitle title={t("settings:cannedResponses.title")} />
-      <div className="flex h-full flex-col gap-6 overflow-y-auto p-6">
+      <div className="flex h-full flex-col gap-6 overflow-y-auto p-4 sm:p-6 lg:p-8">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
-            <h1 className="text-2xl font-semibold">
+            <h1 className="text-xl/7 font-semibold">
               {t("settings:cannedResponses.title")}
             </h1>
-            <p className="text-sm text-muted-foreground">
+            <p className="text-sm/5.5 text-muted-foreground">
               {t("settings:cannedResponses.description")}
             </p>
           </div>

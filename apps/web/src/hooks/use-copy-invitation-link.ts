@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { copyWorkspaceInvitationLink } from "@/fetchers/workspace/copy-workspace-invitation-link";
-import { copyToClipboard } from "@/lib/copy-to-clipboard";
+import { copyToClipboardStatus } from "@/lib/copy-to-clipboard";
 import { toast } from "@/lib/toast";
 
 const COPIED_RESET_MS = 2000;
@@ -70,9 +70,9 @@ export function useCopyInvitationLink(workspaceId?: string) {
         if (fallbackInput) {
           fallbackInput.value = link;
         }
-        const ok = await copyToClipboard(link);
-
-        if (!ok) {
+        const status = await copyToClipboardStatus(link);
+        if (status === "superseded") return;
+        if (status === "failed") {
           fallbackInput?.select();
           toast.error(t("team:invitations.copyFailed"));
           return;

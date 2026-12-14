@@ -150,7 +150,7 @@ function WorkflowSettingsRoute() {
       />
     );
   return (
-    <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-6">
+    <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-4 sm:p-6 lg:p-8">
       {workflowId ? (
         <WorkflowDetailView
           key={`${workspace?.id ?? ""}:${workflowId}:${session?.session?.id ?? ""}`}
@@ -212,7 +212,7 @@ function WorkflowListView({
       <PageTitle title={t("settings:workflows.title")} />
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
-          <h1 className="font-semibold text-2xl">
+          <h1 className="font-semibold text-xl/7">
             {t("settings:workflows.title")}
           </h1>
           <p className="max-w-2xl text-muted-foreground text-sm">
@@ -600,7 +600,7 @@ function WorkflowDetailView({
             <ChevronLeft aria-hidden="true" />
             {t("settings:workflows.back")}
           </Button>
-          <h1 className="font-semibold text-2xl">
+          <h1 className="font-semibold text-xl/7">
             {workflow?.name ?? t("settings:workflows.title")}
           </h1>
           {workflow ? (

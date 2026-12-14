@@ -4,6 +4,8 @@
 		"managedServiceUnused": "托管服务不使用周期和结束日期。已有的周期和结束日期仍会显示在此处，不会被删除。",
 		"pageLoading": "Loading page",
 		"actions": {
+			"copy": "复制",
+			"copied": "已复制",
 			"cancel": "取消",
 			"close": "关闭",
 			"clearAll": "全部清除",
@@ -26,6 +28,8 @@
 			"refresh": "Refresh"
 		},
 		"a11y": {
+			"resizeColumn": "调整{{column}}列大小",
+			"resizeSidebar": "调整侧边栏大小",
 			"toggleSidebar": "切换侧边栏",
 			"dnd": {
 				"cancelled": "Moving {{item}} was cancelled.",
@@ -3592,7 +3596,7 @@
 			"customFieldPersonUnavailable": "Unavailable person",
 			"editTitle": "Edit title",
 			"reload": "Reload",
-			"resizeColumn": "Resize {{column}} column",
+			"resizeColumn": "调整{{column}}列大小",
 			"resizingWidths": "Saving column widths…",
 			"sortColumnAria": "{{column}}, {{direction}}, sort priority {{priority}}",
 			"widthSaveFailed": "Column widths could not be saved. Try resizing again.",
@@ -6095,6 +6099,7 @@
 			"emailOtp": "Email code",
 			"emailOtpSent": "Enter the 6-digit code sent to your email address.",
 			"emailOtpReady": "Submit to send a 6-digit verification code to your email.",
+			"resend": "重新发送",
 			"sendCode": "Send code"
 		},
 		"organisation": {

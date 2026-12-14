@@ -225,11 +225,11 @@ function FeatureRowItem({
             )
           ) : null}
         </div>
-        <p className="text-muted-foreground text-xs">
+        <p className="text-muted-foreground text-xs/4.5">
           {t(`flags.${row.key}.description`)}
         </p>
         {lastChanged ? (
-          <p className="text-muted-foreground text-xs">{lastChanged}</p>
+          <p className="text-muted-foreground text-xs/4.5">{lastChanged}</p>
         ) : null}
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-4">
@@ -251,7 +251,7 @@ function FeatureRowItem({
             <Label
               id={lockLabelId}
               htmlFor={lockId}
-              className="text-muted-foreground text-xs"
+              className="text-muted-foreground text-xs/4.5"
             >
               {t("lock")}
             </Label>
@@ -286,7 +286,7 @@ function FeatureRowItem({
           <Label
             htmlFor={toggleId}
             aria-hidden="true"
-            className="text-muted-foreground text-xs"
+            className="text-muted-foreground text-xs/4.5"
           >
             {t(row.enabled ? "stateOn" : "stateOff")}
           </Label>

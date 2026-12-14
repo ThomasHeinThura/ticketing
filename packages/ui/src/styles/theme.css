@@ -15,6 +15,8 @@
      --duration-* are the canonical names; --transition-duration-* are the keys Tailwind v4
      reads, so `duration-fast|base|slow` resolve to them. Durations in components come from
      here, never from `duration-150`-style numbers. */
+  --duration-button-press: 55ms;
+  --duration-button-release: 160ms;
   --duration-fast: 120ms;
   --duration-base: 200ms;
   --duration-slow: 300ms;

@@ -45,6 +45,7 @@ import {
   TableHeader,
   TableRow,
   useDelayedPending,
+  useIsMobile,
 } from "@taskdesk/ui";
 import { LayoutGrid, Plus } from "lucide-react";
 import {
@@ -54,12 +55,14 @@ import {
   Suspense,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
 import WorkspaceLayout from "@/components/common/workspace-layout";
 import PageTitle from "@/components/page-title";
 import { JoinProject } from "@/components/project/join-project";
+import ResizeHandle from "@/components/work-item/work-item-column-resize-handle";
 import icons from "@/constants/project-icons";
 import { shortcuts } from "@/constants/shortcuts";
 import useReorderProjects from "@/hooks/mutations/project/use-reorder-projects";
@@ -71,10 +74,150 @@ import { cn } from "@/lib/cn";
 import { formatDateMedium } from "@/lib/format";
 import { isProjectKind, type ProjectKind } from "@/lib/routes";
 import { toast } from "@/lib/toast";
+import { useUserPreferencesStore } from "@/store/user-preferences";
 
 const CreateProjectModal = lazy(
   () => import("@/components/shared/modals/create-project-modal"),
 );
+
+const projectColumns = ["title", "progress", "dueDate", "status"] as const;
+const recoveryColumns = ["title", "status", "actions"] as const;
+const minWidth = {
+  title: 160,
+  progress: 136,
+  dueDate: 112,
+  status: 112,
+  actions: 128,
+};
+
+/** Preserve automatic sizing until the first adjustment, then freeze the other
+ * measured columns so that resizing one divider does not move its neighbours. */
+function ProjectsTable({
+  recovery = false,
+  children,
+}: {
+  recovery?: boolean;
+  children: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const isMobile = useIsMobile();
+  const table = useRef<HTMLTableElement>(null);
+  const columns = recovery ? recoveryColumns : projectColumns;
+  const saved = useUserPreferencesStore((state) =>
+    recovery ? state.recoveryColumns : state.projectColumns,
+  );
+  const save = useUserPreferencesStore((state) => state.setProjectColumns);
+  const [preview, setPreview] = useState<{
+    index: number;
+    widths: number[];
+  }>();
+  const committed =
+    Array.isArray(saved) &&
+    saved.length === columns.length &&
+    saved.every(
+      (n, i) => Number.isFinite(n) && n >= minWidth[columns[i]] && n <= 1600,
+    )
+      ? saved
+      : undefined;
+  const widths = preview?.widths ?? committed;
+  function measureWidths() {
+    const cells = table.current?.tHead?.rows[0]?.cells;
+    return columns.map((column, i) => {
+      const raw =
+        cells && cells.length === columns.length
+          ? Math.round(cells[i].getBoundingClientRect().width)
+          : minWidth[column];
+      return Math.min(1600, Math.max(minWidth[column], raw));
+    });
+  }
+  return (
+    <Table
+      ref={table}
+      data-testid={
+        recovery ? "workspace-projects-recovery" : "g13-projects-content"
+      }
+      scrollLabel={t("workspace:projects.pageTitle")}
+      className={cn(
+        !recovery && !widths && "max-sm:mx-4 max-sm:w-[calc(100%-2rem)]",
+        widths &&
+          "table-fixed [&_td]:whitespace-normal [&_td]:wrap-anywhere [&_[data-slot=badge]]:max-w-full [&_[data-slot=badge]]:h-auto [&_[data-slot=badge]]:whitespace-normal",
+      )}
+      style={
+        widths
+          ? { width: widths.reduce((total, n) => total + n, 0) }
+          : undefined
+      }
+    >
+      <TableHeader>
+        <TableRow>
+          {columns.map((column, index) => {
+            const label = t(`workspace:projects.${column}`);
+            return (
+              <TableHead
+                key={column}
+                style={{ width: widths?.[index], minWidth: minWidth[column] }}
+                className={cn(
+                  "relative text-foreground font-medium whitespace-normal wrap-anywhere",
+                  !isMobile && "pr-5",
+                )}
+              >
+                {label}
+                {!isMobile && (
+                  <ResizeHandle
+                    label={t("common:a11y.resizeColumn", { column: label })}
+                    testId={`projects-resize-${column}`}
+                    edge
+                    stretch
+                    scopeKey={recovery ? "recovery" : "active"}
+                    minWidth={minWidth[column]}
+                    maxWidth={1600}
+                    currentWidth={widths?.[index]}
+                    onPreview={(value) =>
+                      setPreview((current) => {
+                        if (current && current.index !== index) return current;
+                        const next = [
+                          ...(current?.widths ?? committed ?? measureWidths()),
+                        ];
+                        next[index] = value;
+                        return { index, widths: next };
+                      })
+                    }
+                    onCancel={() =>
+                      setPreview((current) =>
+                        !current || current.index === index
+                          ? undefined
+                          : current,
+                      )
+                    }
+                    onCommit={(value) => {
+                      if (preview && preview.index !== index) return;
+                      const next = [
+                        ...(committed ?? preview?.widths ?? measureWidths()),
+                      ];
+                      next[index] = value;
+                      save(recovery, next);
+                      setPreview((current) =>
+                        !current || current.index === index
+                          ? undefined
+                          : current,
+                      );
+                    }}
+                    onReset={() => {
+                      if (preview && preview.index !== index) return;
+                      setPreview(undefined);
+                      save(recovery, undefined);
+                    }}
+                  />
+                )}
+              </TableHead>
+            );
+          })}
+        </TableRow>
+      </TableHeader>
+      {children}
+    </Table>
+  );
+}
 
 function SortableProjectRow({
   id,
@@ -438,20 +581,7 @@ export default function ProjectsPage({
             </EmptyHeader>
           </Empty>
         ) : (
-          <Table data-testid="workspace-projects-recovery">
-            <TableHeader>
-              <TableRow>
-                <TableHead className="text-foreground font-medium">
-                  {t("workspace:projects.title")}
-                </TableHead>
-                <TableHead className="text-foreground font-medium">
-                  {t("workspace:projects.status")}
-                </TableHead>
-                <TableHead className="text-foreground font-medium">
-                  {t("workspace:projects.actions")}
-                </TableHead>
-              </TableRow>
-            </TableHeader>
+          <ProjectsTable recovery>
             <TableBody>
               {projects.map((project) => {
                 const IconComponent =
@@ -459,9 +589,11 @@ export default function ProjectsPage({
                 return (
                   <TableRow key={project.id}>
                     <TableCell className="py-3">
-                      <div className="flex items-center gap-3">
-                        <IconComponent className="w-5 h-5 text-muted-foreground" />
-                        <span className="font-medium">{project.name}</span>
+                      <div className="flex flex-wrap items-center gap-3">
+                        <IconComponent className="w-5 h-5 shrink-0 text-muted-foreground" />
+                        <span className="min-w-0 font-medium">
+                          {project.name}
+                        </span>
                         <Badge variant="outline">
                           {t("workspace:projects.deletedBadge")}
                         </Badge>
@@ -496,7 +628,7 @@ export default function ProjectsPage({
                 );
               })}
             </TableBody>
-          </Table>
+          </ProjectsTable>
         )}
         <PageTitle title={t("workspace:projects.pageTitle")} />
         <h1 className="sr-only">{t("workspace:projects.pageTitle")}</h1>
@@ -668,27 +800,7 @@ export default function ProjectsPage({
               document.body.classList.remove("taskdesk-dragging")
             }
           >
-            <Table
-              data-testid="g13-projects-content"
-              scrollLabel={t("workspace:projects.pageTitle")}
-              className="max-sm:mx-4 max-sm:w-[calc(100%-2rem)]"
-            >
-              <TableHeader className="p-4">
-                <TableRow>
-                  <TableHead className="text-foreground font-medium">
-                    {t("workspace:projects.title")}
-                  </TableHead>
-                  <TableHead className="text-foreground font-medium">
-                    {t("workspace:projects.progress")}
-                  </TableHead>
-                  <TableHead className="text-foreground font-medium">
-                    {t("workspace:projects.dueDate")}
-                  </TableHead>
-                  <TableHead className="text-foreground font-medium">
-                    {t("workspace:projects.status")}
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
+            <ProjectsTable>
               <TableBody>
                 <SortableContext
                   items={visibleProjects?.map((project) => project.id) ?? []}
@@ -725,11 +837,11 @@ export default function ProjectsPage({
                       >
                         <TableCell className="py-3">
                           <div className="flex flex-wrap items-center gap-3">
-                            <IconComponent className="w-5 h-5 text-muted-foreground" />
+                            <IconComponent className="w-5 h-5 shrink-0 text-muted-foreground" />
                             <Link
                               to="/agent/projects/$projectKey"
                               params={{ projectKey: project.slug }}
-                              className="rounded-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                              className="min-w-0 rounded-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                               onClick={(event) => event.stopPropagation()}
                             >
                               {project.name}
@@ -766,13 +878,13 @@ export default function ProjectsPage({
                         </TableCell>
                         <TableCell className="py-3">
                           <div className="flex flex-col gap-2">
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                               <Progress
                                 aria-label={t("workspace:projects.completion", {
                                   name: project.name,
                                 })}
                                 value={project.statistics.completionPercentage}
-                                className="w-16 h-2"
+                                className="w-16 h-2 shrink-0"
                               />
                               <span className="text-sm text-muted-foreground">
                                 {project.statistics.completionPercentage}%
@@ -780,7 +892,7 @@ export default function ProjectsPage({
                             </div>
                             {project.descendantStatistics ? (
                               <div
-                                className="flex items-center gap-2"
+                                className="flex flex-wrap items-center gap-2"
                                 data-testid="project-visible-tree-progress"
                               >
                                 <Progress
@@ -792,9 +904,9 @@ export default function ProjectsPage({
                                     project.descendantStatistics
                                       .completionPercentage
                                   }
-                                  className="w-16 h-2"
+                                  className="w-16 h-2 shrink-0"
                                 />
-                                <span className="text-xs text-muted-foreground">
+                                <span className="min-w-0 text-xs text-muted-foreground">
                                   {t(
                                     "workspace:projects.visibleTreeStatistics",
                                     {
@@ -830,7 +942,7 @@ export default function ProjectsPage({
                   })}
                 </SortableContext>
               </TableBody>
-            </Table>
+            </ProjectsTable>
           </DndContext>
         )}
         <PageTitle title={t("workspace:projects.pageTitle")} />

@@ -14,11 +14,11 @@ function GodModeWebhooksRoute() {
   const isAdmin = useInstanceAdminSignal();
 
   return (
-    <section className="min-w-0 flex-1 space-y-6 p-5 lg:p-8">
+    <section className="min-w-0 flex-1 space-y-6 p-4 sm:p-6 lg:p-8">
       <PageTitle title={t("title")} />
       <div className="space-y-1">
-        <h1 className="text-2xl font-semibold">{t("title")}</h1>
-        <p className="text-sm text-muted-foreground">{t("description")}</p>
+        <h1 className="text-xl/7 font-semibold">{t("title")}</h1>
+        <p className="text-sm/5.5 text-muted-foreground">{t("description")}</p>
       </div>
       {isAdmin ? <WebhookSecurityPosturePanel /> : <IdentityAccessDenied />}
     </section>

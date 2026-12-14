@@ -10,14 +10,22 @@ import {
 } from "@testing-library/react";
 import { useRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PendingActionStepUpError } from "@/fetchers/pending-actions";
 import { useOpenPendingAction } from "@/hooks/use-open-pending-action";
 import usePendingActionDialogStore from "@/store/pending-action-dialog";
+import { PendingActionApproval } from "./pending-action-approval";
 import PendingActionApprovalDialog from "./pending-action-approval-dialog";
 
 const mocks = vi.hoisted(() => ({
   cache: null as null | import("@tanstack/react-query").MutationCache,
+  client: null as null | import("@tanstack/react-query").QueryClient,
+  onlineManager: null as
+    | null
+    | typeof import("@tanstack/react-query").onlineManager,
   targetType: "label",
+  useRealActionQuery: false,
   action: { current: null as Record<string, unknown> | null },
+  getAction: vi.fn(),
   factor: {
     enabled: false,
     required: false,
@@ -25,6 +33,7 @@ const mocks = vi.hoisted(() => ({
   },
   approve: vi.fn(),
   proof: vi.fn(),
+  sendEmailOtp: vi.fn(),
   cancel: vi.fn(),
   navigate: vi.fn(),
   toast: vi.fn(),
@@ -96,10 +105,27 @@ vi.mock("@tanstack/react-query", async (importOriginal) => {
   const client = new actual.QueryClient({
     defaultOptions: { mutations: { retry: false } },
   });
+  mocks.client = client;
+  mocks.onlineManager = actual.onlineManager;
   mocks.cache = client.getMutationCache();
   return {
-    useQuery: ({ queryKey }: { queryKey: unknown[] }) =>
-      queryKey[0] === "me"
+    useQuery: (options: Parameters<typeof actual.useQuery>[0]) => {
+      const queryKey = options.queryKey as unknown[];
+      const useReal = mocks.useRealActionQuery && queryKey[0] === "me";
+      const realResult = actual.useQuery(
+        useReal
+          ? options
+          : {
+              ...options,
+              queryKey: ["mock-noop", ...queryKey],
+              enabled: false,
+            },
+        client,
+      );
+      if (useReal) {
+        return realResult;
+      }
+      return queryKey[0] === "me"
         ? {
             data: mocks.action.current ?? {
               id: String(queryKey[2]),
@@ -122,8 +148,28 @@ vi.mock("@tanstack/react-query", async (importOriginal) => {
               isLoading: false,
               isError: false,
             }
-          : { data: undefined, isLoading: false, isError: false },
-    useQueryClient: () => ({ invalidateQueries: mocks.invalidate }),
+          : { data: undefined, isLoading: false, isError: false };
+    },
+    useQueryClient: () => ({
+      cancelQueries: (filters?: Parameters<typeof client.cancelQueries>[0]) =>
+        client.cancelQueries(filters),
+      getQueryData: (queryKey: Parameters<typeof client.getQueryData>[0]) =>
+        client.getQueryData(queryKey),
+      invalidateQueries: (
+        filters?: Parameters<typeof client.invalidateQueries>[0],
+      ) => {
+        mocks.invalidate(filters);
+        return mocks.useRealActionQuery
+          ? client.invalidateQueries(filters)
+          : undefined;
+      },
+      setQueryData: (
+        queryKey: Parameters<typeof client.setQueryData>[0],
+        updater: Parameters<typeof client.setQueryData>[1],
+      ) => client.setQueryData(queryKey, updater),
+    }),
+    useIsMutating: (filters?: Parameters<typeof actual.useIsMutating>[0]) =>
+      actual.useIsMutating(filters, client),
     useMutation: (options: Parameters<typeof actual.useMutation>[0]) =>
       actual.useMutation(options, client),
   };
@@ -163,12 +209,18 @@ vi.mock("@/fetchers/god-mode/instance-users", () => ({
   getCurrentFactorStatus: vi.fn(),
   getInstanceUser: vi.fn(),
 }));
-vi.mock("@/fetchers/pending-actions", () => ({
-  approveOwnPendingAction: (value: unknown) => mocks.approve(value),
-  cancelOwnPendingAction: (value: unknown) => mocks.cancel(value),
-  createPendingActionProof: (value: unknown) => mocks.proof(value),
-  getOwnPendingAction: vi.fn(),
-}));
+vi.mock("@/fetchers/pending-actions", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/fetchers/pending-actions")>();
+  return {
+    ...actual,
+    approveOwnPendingAction: (value: unknown) => mocks.approve(value),
+    cancelOwnPendingAction: (value: unknown) => mocks.cancel(value),
+    createPendingActionProof: (value: unknown) => mocks.proof(value),
+    getOwnPendingAction: (value: unknown) => mocks.getAction(value),
+    sendPendingActionEmailOtp: (value: unknown) => mocks.sendEmailOtp(value),
+  };
+});
 vi.mock("@/hooks/queries/god-mode/use-instance-users", () => ({
   instanceUsersKey: ["instance-users"],
 }));
@@ -178,22 +230,35 @@ vi.mock("@/hooks/queries/workspace/use-active-workspace", () => ({
 
 describe("in-place deletion approval", () => {
   beforeEach(() => {
+    mocks.client?.clear();
     mocks.cache?.clear();
+    mocks.useRealActionQuery = false;
     mocks.targetType = "label";
     mocks.action.current = null;
+    mocks.getAction.mockReset();
     usePendingActionDialogStore.setState({
       pendingActionId: null,
       finalFocus: null,
     });
+    mocks.factor = {
+      enabled: false,
+      required: false,
+      availableMethods: ["password"],
+    };
     mocks.approve.mockReset().mockResolvedValue({ state: "executed" });
     mocks.proof.mockReset().mockResolvedValue("proof-1");
+    mocks.sendEmailOtp.mockReset();
     mocks.cancel.mockReset().mockResolvedValue({});
     mocks.navigate.mockReset();
     mocks.toast.mockReset();
     mocks.invalidate.mockReset();
     mocks.pathname = "/agent/dashboard";
   });
-  afterEach(() => cleanup());
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
 
   it("opens from the hook without leaving the current screen", async () => {
     const { result } = renderHook(() => useOpenPendingAction());
@@ -846,5 +911,933 @@ describe("in-place deletion approval", () => {
       screen.queryByLabelText("pendingActions:dynamic.accountPassword"),
     ).toBeNull();
     expect(document.querySelector('input[type="password"]')).toBeNull();
+  });
+
+  it("keeps the relation removal action name and stable busy state without switching to Deleting", async () => {
+    const deferred = deferredRequest();
+    mocks.approve.mockImplementationOnce(async () => {
+      await deferred.promise;
+      return { state: "executed" };
+    });
+    mocks.action.current = {
+      id: "pa-relation",
+      action: "delete",
+      targetType: "relation",
+      targetIds: ["rel-1"],
+      summary: {
+        sourceKey: "WLP-1",
+        targetKey: "WLP-2",
+        relationType: "blocks",
+        sourceTitle: "First",
+        targetTitle: "Second",
+      },
+      approvalSupported: true,
+      confirmation: "click",
+      state: "pending",
+      origin: "web",
+      expiresAt: "2026-10-26T00:00:00.000Z",
+    };
+    usePendingActionDialogStore.setState({ pendingActionId: "pa-relation" });
+    render(<PendingActionApprovalDialog />);
+
+    const removeButton = await screen.findByRole("button", {
+      name: "tasksExtra:relations.removeRelation",
+    });
+    fireEvent.click(removeButton);
+
+    await waitFor(() => {
+      expect(removeButton).toHaveAttribute("aria-busy", "true");
+    });
+    expect(removeButton).not.toHaveAttribute("data-loading");
+    expect(removeButton).toBeDisabled();
+    expect(removeButton).toHaveTextContent(
+      "tasksExtra:relations.removeRelation",
+    );
+    expect(removeButton).not.toHaveTextContent("common:actions.deleting");
+    expect(
+      removeButton.querySelector('[data-slot="button-loading-indicator"]'),
+    ).not.toBeNull();
+    expect(screen.queryByText("common:actions.deleting")).toBeNull();
+
+    await act(async () => deferred.resolve());
+    await waitFor(() =>
+      expect(usePendingActionDialogStore.getState().pendingActionId).toBeNull(),
+    );
+  });
+
+  it("retains the Delete label with spinner and announces Deleting for destructive deletions", async () => {
+    const deferred = deferredRequest();
+    mocks.approve.mockImplementationOnce(async () => {
+      await deferred.promise;
+      return { state: "executed" };
+    });
+    mocks.targetType = "label";
+    usePendingActionDialogStore.setState({ pendingActionId: "pa-delete-busy" });
+    render(<PendingActionApprovalDialog />);
+
+    const deleteButton = await screen.findByRole("button", {
+      name: "common:actions.delete",
+    });
+    expect(
+      deleteButton.querySelector('[data-slot="button-loading-indicator"]'),
+    ).toBeNull();
+    expect(deleteButton.className).not.toContain("px-1 gap-1");
+    fireEvent.click(deleteButton);
+
+    await waitFor(() => {
+      expect(deleteButton).toHaveAttribute("aria-busy", "true");
+    });
+    expect(deleteButton).not.toHaveAttribute("data-loading");
+    expect(deleteButton).toHaveTextContent("common:actions.delete");
+    expect(deleteButton.className).toContain("gap-1 px-1");
+    const spinner = deleteButton.querySelector(
+      '[data-slot="button-loading-indicator"]',
+    );
+    expect(spinner).not.toBeNull();
+    expect(spinner?.getAttribute("class")).toContain("size-3.5");
+    const progress = screen.getByRole("status");
+    expect(progress).toHaveTextContent("common:actions.deleting");
+    expect(progress).not.toHaveClass("sr-only");
+
+    await act(async () => deferred.resolve());
+    await waitFor(() =>
+      expect(usePendingActionDialogStore.getState().pendingActionId).toBeNull(),
+    );
+  });
+
+  it("enforces Retry-After cooldown and resets expired or failed email OTP challenges", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-14T10:00:00.000Z"));
+    const originalGetAnimations = Element.prototype.getAnimations;
+    Object.defineProperty(Element.prototype, "getAnimations", {
+      configurable: true,
+      value: () => [],
+    });
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    try {
+      mocks.factor = {
+        enabled: false,
+        required: false,
+        availableMethods: ["email_otp"],
+      };
+      mocks.action.current = {
+        id: "pa-email-otp",
+        action: "delete",
+        targetType: "label",
+        targetIds: ["label-1"],
+        summary: { name: "Urgent" },
+        approvalSupported: true,
+        confirmation: "typed_name_step_up",
+        state: "pending",
+        origin: "web",
+        expiresAt: "2026-12-26T00:00:00.000Z",
+      };
+      mocks.sendEmailOtp.mockRejectedValueOnce(
+        new PendingActionStepUpError(429, "step_up_rate_limited", 120),
+      );
+      usePendingActionDialogStore.setState({ pendingActionId: "pa-email-otp" });
+      render(<PendingActionApprovalDialog />);
+
+      const sendButton = screen.getByRole("button", {
+        name: "identityConnections:stepUp.sendCode",
+      });
+      await act(async () => {
+        fireEvent.click(sendButton);
+      });
+
+      expect(mocks.sendEmailOtp).toHaveBeenCalledTimes(1);
+      expect(sendButton).toBeDisabled();
+      expect(sendButton).toHaveTextContent(
+        "identityConnections:stepUp.sendCode (120s)",
+      );
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "pendingActions:stepUp.attemptLimit",
+      );
+      fireEvent.click(sendButton);
+      expect(mocks.sendEmailOtp).toHaveBeenCalledTimes(1);
+
+      act(() => {
+        vi.advanceTimersByTime(120_000);
+      });
+      expect(sendButton).toBeEnabled();
+
+      const serverNow = Date.now();
+      const expiresAt = new Date(serverNow + 5 * 60_000).toISOString();
+      mocks.sendEmailOtp.mockResolvedValueOnce({
+        challengeId: "ch-1",
+        nonce: "n-1",
+        expiresAt,
+        serverDate: new Date(serverNow).toUTCString(),
+      });
+      await act(async () => {
+        fireEvent.click(sendButton);
+      });
+      expect(sendButton).toHaveTextContent("identityConnections:stepUp.resend");
+      expect(mocks.approve).not.toHaveBeenCalled();
+
+      fireEvent.change(
+        screen.getByLabelText("pendingActions:registered.confirmName"),
+        {
+          target: { value: "Urgent" },
+        },
+      );
+      const otpInput = document.querySelector("#pending-action-step-up-secret");
+      expect(otpInput).not.toBeNull();
+      fireEvent.change(otpInput as HTMLInputElement, {
+        target: { value: "123456" },
+      });
+      expect(otpInput).toHaveValue("123456");
+
+      act(() => {
+        vi.advanceTimersByTime(5 * 60_000);
+      });
+      expect(sendButton).toHaveTextContent(
+        "identityConnections:stepUp.sendCode",
+      );
+      expect(otpInput).toHaveValue("");
+      expect(
+        screen.getByRole("button", { name: "common:actions.delete" }),
+      ).toBeDisabled();
+      expect(mocks.approve).not.toHaveBeenCalled();
+
+      mocks.sendEmailOtp.mockResolvedValueOnce({
+        challengeId: "ch-2",
+        nonce: "n-2",
+        expiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+      });
+      await act(async () => {
+        fireEvent.click(sendButton);
+      });
+      act(() => {
+        vi.advanceTimersByTime(30_000);
+      });
+      fireEvent.change(otpInput as HTMLInputElement, {
+        target: { value: "654321" },
+      });
+      mocks.sendEmailOtp.mockRejectedValueOnce(new Error("SMTP failed"));
+      await act(async () => {
+        fireEvent.click(sendButton);
+      });
+      expect(sendButton).toHaveTextContent(
+        "identityConnections:stepUp.sendCode",
+      );
+      expect(otpInput).toHaveValue("");
+      expect(mocks.approve).not.toHaveBeenCalled();
+    } finally {
+      if (originalGetAnimations) {
+        Object.defineProperty(Element.prototype, "getAnimations", {
+          configurable: true,
+          value: originalGetAnimations,
+        });
+      } else {
+        Reflect.deleteProperty(Element.prototype, "getAnimations");
+      }
+    }
+  });
+
+  it("keeps email OTP challenges usable under a fast clock via server Date and resets on actual server error when Date is absent", async () => {
+    vi.useFakeTimers();
+    const originalGetAnimations = Element.prototype.getAnimations;
+    Object.defineProperty(Element.prototype, "getAnimations", {
+      configurable: true,
+      value: () => [],
+    });
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    try {
+      const serverNow = Date.parse("2026-12-14T10:00:00.000Z");
+      vi.setSystemTime(serverNow + 6 * 60_000);
+      mocks.factor = {
+        enabled: false,
+        required: false,
+        availableMethods: ["email_otp"],
+      };
+      mocks.action.current = {
+        id: "pa-clock-skew",
+        action: "delete",
+        targetType: "label",
+        targetIds: ["label-1"],
+        summary: { name: "Urgent" },
+        approvalSupported: true,
+        confirmation: "typed_name_step_up",
+        state: "pending",
+        origin: "web",
+        expiresAt: "2026-12-26T00:00:00.000Z",
+      };
+
+      mocks.sendEmailOtp.mockResolvedValueOnce({
+        challengeId: "ch-skew",
+        nonce: "n-skew",
+        expiresAt: new Date(serverNow + 5 * 60_000).toISOString(),
+        serverDate: new Date(serverNow).toUTCString(),
+      });
+      mocks.proof.mockResolvedValueOnce("proof-skew");
+      mocks.approve.mockResolvedValueOnce({ state: "executed" });
+
+      render(<PendingActionApproval id="pa-clock-skew" layout="page" />);
+      const sendButton = screen.getByRole("button", {
+        name: "identityConnections:stepUp.sendCode",
+      });
+      await act(async () => {
+        fireEvent.click(sendButton);
+      });
+      expect(sendButton).toHaveTextContent("identityConnections:stepUp.resend");
+
+      fireEvent.change(
+        screen.getByLabelText("pendingActions:registered.confirmName"),
+        { target: { value: "Urgent" } },
+      );
+      const otpInput = document.querySelector(
+        "#pending-action-step-up-secret",
+      ) as HTMLInputElement;
+      fireEvent.change(otpInput, { target: { value: "123456" } });
+      const deleteButton = screen.getByRole("button", {
+        name: "common:actions.delete",
+      });
+      expect(deleteButton).toBeEnabled();
+      await act(async () => {
+        fireEvent.click(deleteButton);
+      });
+      expect(mocks.proof).toHaveBeenCalledTimes(1);
+      expect(mocks.approve).toHaveBeenCalledTimes(1);
+
+      mocks.sendEmailOtp.mockResolvedValueOnce({
+        challengeId: "ch-no-date",
+        nonce: "n-no-date",
+        expiresAt: new Date(serverNow + 5 * 60_000).toISOString(),
+        serverDate: null,
+      });
+      mocks.proof.mockRejectedValueOnce(
+        new PendingActionStepUpError(403, "step_up_unavailable"),
+      );
+
+      act(() => {
+        vi.advanceTimersByTime(30_000);
+      });
+      await act(async () => {
+        fireEvent.click(sendButton);
+      });
+      expect(mocks.sendEmailOtp).toHaveBeenCalledTimes(2);
+      expect(sendButton).toHaveTextContent("identityConnections:stepUp.resend");
+      act(() => {
+        vi.advanceTimersByTime(5 * 60_000);
+      });
+      expect(sendButton).toHaveTextContent("identityConnections:stepUp.resend");
+
+      fireEvent.change(
+        screen.getByLabelText("pendingActions:registered.confirmName"),
+        { target: { value: "Urgent" } },
+      );
+      fireEvent.change(otpInput, { target: { value: "654321" } });
+      await act(async () => {
+        fireEvent.click(deleteButton);
+      });
+      expect(mocks.proof).toHaveBeenCalledTimes(2);
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "pendingActions:stepUp.proofRejected",
+      );
+      expect(otpInput).toHaveValue("");
+      expect(sendButton).toHaveTextContent(
+        "identityConnections:stepUp.sendCode",
+      );
+    } finally {
+      vi.unstubAllGlobals();
+      if (originalGetAnimations) {
+        Object.defineProperty(Element.prototype, "getAnimations", {
+          configurable: true,
+          value: originalGetAnimations,
+        });
+      } else {
+        Reflect.deleteProperty(Element.prototype, "getAnimations");
+      }
+    }
+  });
+
+  it("keeps B locked when stale approval A or code send A settles after navigating A to B", async () => {
+    const originalGetAnimations = Element.prototype.getAnimations;
+    Object.defineProperty(Element.prototype, "getAnimations", {
+      configurable: true,
+      value: () => [],
+    });
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    try {
+      const proofA = deferredRequest();
+      const proofB = deferredRequest();
+      const sendA = deferredRequest();
+      const sendB = deferredRequest();
+      mocks.factor = {
+        enabled: false,
+        required: false,
+        availableMethods: ["password"],
+      };
+      mocks.action.current = {
+        id: "pa-a",
+        action: "delete",
+        targetType: "label",
+        targetIds: ["label-1"],
+        summary: { name: "Bug" },
+        approvalSupported: true,
+        confirmation: "typed_name_step_up",
+        state: "pending",
+        origin: "web",
+        expiresAt: "2026-10-12T00:00:00.000Z",
+      };
+      mocks.proof
+        .mockImplementationOnce(async () => {
+          await proofA.promise;
+          return "proof-a";
+        })
+        .mockImplementationOnce(async () => {
+          await proofB.promise;
+          return "proof-b";
+        });
+      mocks.approve.mockResolvedValue({ state: "executed" });
+
+      const { rerender } = render(
+        <PendingActionApproval id="pa-a" layout="page" />,
+      );
+      fireEvent.change(
+        screen.getByLabelText("pendingActions:registered.confirmName"),
+        { target: { value: "Bug" } },
+      );
+      fireEvent.change(
+        document.querySelector(
+          "#pending-action-step-up-secret",
+        ) as HTMLInputElement,
+        { target: { value: crypto.randomUUID() } },
+      );
+      const deleteA = await screen.findByRole("button", {
+        name: "common:actions.delete",
+      });
+      fireEvent.click(deleteA);
+      await waitFor(() => expect(mocks.proof).toHaveBeenCalledTimes(1));
+
+      mocks.action.current = { ...mocks.action.current, id: "pa-b" };
+      rerender(<PendingActionApproval id="pa-b" layout="page" />);
+      fireEvent.change(
+        screen.getByLabelText("pendingActions:registered.confirmName"),
+        { target: { value: "Bug" } },
+      );
+      fireEvent.change(
+        document.querySelector(
+          "#pending-action-step-up-secret",
+        ) as HTMLInputElement,
+        { target: { value: crypto.randomUUID() } },
+      );
+      const deleteB = await screen.findByRole("button", {
+        name: "common:actions.delete",
+      });
+      expect(deleteB).toBeEnabled();
+      expect(deleteB).not.toHaveAttribute("aria-busy");
+
+      fireEvent.click(deleteB);
+      await waitFor(() => expect(mocks.proof).toHaveBeenCalledTimes(2));
+      expect(deleteB).toHaveAttribute("aria-busy", "true");
+      expect(deleteB).toBeDisabled();
+
+      await act(async () => proofA.resolve());
+      expect(deleteB).toHaveAttribute("aria-busy", "true");
+      expect(deleteB).toBeDisabled();
+      fireEvent.click(deleteB);
+      expect(mocks.proof).toHaveBeenCalledTimes(2);
+
+      await act(async () => proofB.resolve());
+      await waitFor(() => expect(mocks.approve).toHaveBeenCalledTimes(1));
+
+      mocks.action.current = {
+        id: "pa-send-a",
+        action: "delete",
+        targetType: "label",
+        targetIds: ["label-1"],
+        summary: { name: "Bug" },
+        approvalSupported: true,
+        confirmation: "typed_name_step_up",
+        state: "pending",
+        origin: "web",
+        expiresAt: "2026-10-12T00:00:00.000Z",
+      };
+      mocks.factor = {
+        enabled: false,
+        required: false,
+        availableMethods: ["email_otp"],
+      };
+      mocks.sendEmailOtp
+        .mockImplementationOnce(async () => {
+          await sendA.promise;
+          return {
+            challengeId: "ch-a",
+            nonce: "n-a",
+            expiresAt: "2030-01-01T00:00:00.000Z",
+            serverDate: null,
+          };
+        })
+        .mockImplementationOnce(async () => {
+          await sendB.promise;
+          return {
+            challengeId: "ch-b",
+            nonce: "n-b",
+            expiresAt: "2030-01-01T00:00:00.000Z",
+            serverDate: null,
+          };
+        });
+
+      rerender(<PendingActionApproval id="pa-send-a" layout="page" />);
+      const sendButton = screen.getByRole("button", {
+        name: "identityConnections:stepUp.sendCode",
+      });
+      fireEvent.click(sendButton);
+      await waitFor(() => expect(mocks.sendEmailOtp).toHaveBeenCalledTimes(1));
+
+      mocks.action.current = {
+        ...mocks.action.current,
+        id: "pa-send-b",
+      };
+      rerender(<PendingActionApproval id="pa-send-b" layout="page" />);
+      expect(sendButton).toBeEnabled();
+      fireEvent.click(sendButton);
+      await waitFor(() => expect(mocks.sendEmailOtp).toHaveBeenCalledTimes(2));
+      expect(sendButton).toBeDisabled();
+
+      await act(async () => sendA.resolve());
+      expect(sendButton).toBeDisabled();
+      fireEvent.click(sendButton);
+      expect(mocks.sendEmailOtp).toHaveBeenCalledTimes(2);
+
+      await act(async () => sendB.resolve());
+      await waitFor(() =>
+        expect(sendButton).toHaveTextContent(
+          "identityConnections:stepUp.resend",
+        ),
+      );
+    } finally {
+      vi.unstubAllGlobals();
+      if (originalGetAnimations) {
+        Object.defineProperty(Element.prototype, "getAnimations", {
+          configurable: true,
+          value: originalGetAnimations,
+        });
+      } else {
+        Reflect.deleteProperty(Element.prototype, "getAnimations");
+      }
+    }
+  });
+
+  it.each(["workspace", "project", "workspace_role"] as const)(
+    "honors offline queued %s approval A on reconnect after switching to B without navigating away or showing stale feedback",
+    async (targetType) => {
+      try {
+        mocks.onlineManager?.setOnline(false);
+        mocks.approve.mockResolvedValue({ state: "executed" });
+        mocks.action.current = {
+          id: `pa-offline-${targetType}`,
+          action: "delete",
+          targetType,
+          targetIds: [`target-${targetType}`],
+          summary: { name: "Queued Target" },
+          approvalSupported: true,
+          confirmation: "click",
+          state: "pending",
+          origin: "web",
+          expiresAt: "2026-10-12T00:00:00.000Z",
+        };
+
+        const { rerender } = render(
+          <PendingActionApproval
+            id={`pa-offline-${targetType}`}
+            layout="page"
+          />,
+        );
+        const deleteA = await screen.findByRole("button", {
+          name: "common:actions.delete",
+        });
+        fireEvent.click(deleteA);
+        await waitFor(() =>
+          expect(mocks.cache?.getAll().some((m) => m.state.isPaused)).toBe(
+            true,
+          ),
+        );
+        expect(mocks.approve).not.toHaveBeenCalled();
+
+        mocks.action.current = {
+          id: `pa-next-${targetType}`,
+          action: "delete",
+          targetType: "label",
+          targetIds: ["label-2"],
+          summary: { name: "Current Label" },
+          approvalSupported: true,
+          confirmation: "click",
+          state: "pending",
+          origin: "web",
+          expiresAt: "2026-10-12T00:00:00.000Z",
+        };
+        rerender(
+          <PendingActionApproval id={`pa-next-${targetType}`} layout="page" />,
+        );
+        const deleteB = await screen.findByRole("button", {
+          name: "common:actions.delete",
+        });
+        expect(deleteB).toBeEnabled();
+        expect(deleteB).not.toHaveAttribute("aria-busy");
+
+        mocks.onlineManager?.setOnline(true);
+        await act(async () => {
+          await mocks.client?.resumePausedMutations();
+        });
+
+        await waitFor(() =>
+          expect(mocks.approve).toHaveBeenCalledExactlyOnceWith({
+            id: `pa-offline-${targetType}`,
+          }),
+        );
+        expect(mocks.navigate).not.toHaveBeenCalled();
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(deleteB).toBeEnabled();
+      } finally {
+        mocks.onlineManager?.setOnline(true);
+      }
+    },
+  );
+
+  it("keeps queued A locked across A -> B -> A offline switch, prevents duplicate submit and stale cancel, and clears busy on reconnect", async () => {
+    try {
+      mocks.onlineManager?.setOnline(false);
+      mocks.approve.mockResolvedValue({ state: "executed" });
+      const actionA = {
+        id: "pa-aba-a",
+        action: "delete",
+        targetType: "workspace",
+        targetIds: ["ws-a"],
+        summary: { name: "Workspace A" },
+        approvalSupported: true,
+        confirmation: "click",
+        state: "pending",
+        origin: "web",
+        expiresAt: "2026-10-12T00:00:00.000Z",
+      };
+      const actionB = {
+        id: "pa-aba-b",
+        action: "delete",
+        targetType: "label",
+        targetIds: ["lbl-b"],
+        summary: { name: "Label B" },
+        approvalSupported: true,
+        confirmation: "click",
+        state: "pending",
+        origin: "web",
+        expiresAt: "2026-10-12T00:00:00.000Z",
+      };
+
+      mocks.action.current = actionA;
+      const { rerender } = render(
+        <PendingActionApproval id="pa-aba-a" layout="page" />,
+      );
+      fireEvent.click(
+        await screen.findByRole("button", { name: "common:actions.delete" }),
+      );
+      await waitFor(() =>
+        expect(mocks.cache?.getAll().some((m) => m.state.isPaused)).toBe(true),
+      );
+
+      mocks.action.current = actionB;
+      rerender(<PendingActionApproval id="pa-aba-b" layout="page" />);
+      const deleteB = await screen.findByRole("button", {
+        name: "common:actions.delete",
+      });
+      expect(deleteB).toBeEnabled();
+      fireEvent.click(deleteB);
+      await waitFor(() =>
+        expect(
+          mocks.cache?.getAll().filter((m) => m.state.isPaused),
+        ).toHaveLength(2),
+      );
+
+      mocks.action.current = actionA;
+      rerender(<PendingActionApproval id="pa-aba-a" layout="page" />);
+      const deleteAAgain = await screen.findByRole("button", {
+        name: "common:actions.delete",
+      });
+      const cancelA = screen.getByRole("button", {
+        name: "pendingActions:copy.84837a216817",
+      });
+      expect(deleteAAgain).toBeDisabled();
+      expect(deleteAAgain).toHaveAttribute("aria-busy", "true");
+      expect(cancelA).toBeDisabled();
+
+      fireEvent.click(deleteAAgain);
+      fireEvent.click(cancelA);
+      expect(mocks.cancel).not.toHaveBeenCalled();
+      expect(
+        mocks.cache?.getAll().filter((m) => m.state.isPaused),
+      ).toHaveLength(2);
+
+      mocks.onlineManager?.setOnline(true);
+      await act(async () => {
+        await mocks.client?.resumePausedMutations();
+      });
+
+      await waitFor(() => expect(mocks.approve).toHaveBeenCalledTimes(2));
+      expect(mocks.approve).toHaveBeenNthCalledWith(1, { id: "pa-aba-a" });
+      expect(mocks.approve).toHaveBeenNthCalledWith(2, { id: "pa-aba-b" });
+      expect(mocks.navigate).not.toHaveBeenCalled();
+      expect(mocks.cancel).not.toHaveBeenCalled();
+      await waitFor(() => {
+        expect(deleteAAgain).not.toHaveAttribute("aria-busy");
+      });
+      expect(deleteAAgain).toBeEnabled();
+      expect(cancelA).toBeEnabled();
+    } finally {
+      mocks.onlineManager?.setOnline(true);
+    }
+  });
+
+  it("reconciles cached A state in onSuccess before lock release, cancels stale detail GET, leaves missing cache un-synthesized, and keeps A locked during deferred refresh", async () => {
+    mocks.useRealActionQuery = true;
+    const actionA = {
+      id: "pa-reconcile-a",
+      action: "delete",
+      targetType: "workspace",
+      targetIds: ["ws-a"],
+      summary: { name: "Workspace A" },
+      approvalSupported: true,
+      confirmation: "click",
+      state: "pending",
+      origin: "web",
+      expiresAt: "2026-10-12T00:00:00.000Z",
+    };
+    const actionB = {
+      id: "pa-reconcile-b",
+      action: "delete",
+      targetType: "label",
+      targetIds: ["lbl-b"],
+      summary: { name: "Label B" },
+      approvalSupported: true,
+      confirmation: "click",
+      state: "pending",
+      origin: "web",
+      expiresAt: "2026-10-12T00:00:00.000Z",
+    };
+    mocks.client?.setQueryData(
+      ["me", "pending-action", "pa-reconcile-a"],
+      actionA,
+    );
+    mocks.client?.setQueryData(
+      ["me", "pending-action", "pa-reconcile-b"],
+      actionB,
+    );
+
+    let resolveApproveA!: (value: unknown) => void;
+    const approveAPromise = new Promise((resolve) => {
+      resolveApproveA = resolve;
+    });
+    let resolveStaleGet!: (value: unknown) => void;
+    const staleGetPromise = new Promise((resolve) => {
+      resolveStaleGet = resolve;
+    });
+    let resolveDeferredRefresh!: (value: unknown) => void;
+    const deferredRefreshPromise = new Promise((resolve) => {
+      resolveDeferredRefresh = resolve;
+    });
+    let getCountA = 0;
+    mocks.getAction.mockImplementation((id: unknown) => {
+      if (id === "pa-reconcile-a") {
+        getCountA += 1;
+        return getCountA === 1 ? staleGetPromise : deferredRefreshPromise;
+      }
+      return Promise.resolve(actionB);
+    });
+    mocks.approve.mockImplementation(async (payload: { id: string }) => {
+      if (payload.id === "pa-reconcile-a") {
+        return approveAPromise;
+      }
+      return { id: payload.id, state: "executed" };
+    });
+
+    try {
+      mocks.onlineManager?.setOnline(false);
+      const { rerender } = render(
+        <PendingActionApproval id="pa-reconcile-a" layout="page" />,
+      );
+      fireEvent.click(
+        await screen.findByRole("button", { name: "common:actions.delete" }),
+      );
+      await waitFor(() =>
+        expect(mocks.cache?.getAll().some((m) => m.state.isPaused)).toBe(true),
+      );
+
+      rerender(<PendingActionApproval id="pa-reconcile-b" layout="page" />);
+      fireEvent.click(
+        await screen.findByRole("button", { name: "common:actions.delete" }),
+      );
+      await waitFor(() =>
+        expect(
+          mocks.cache?.getAll().filter((m) => m.state.isPaused),
+        ).toHaveLength(2),
+      );
+
+      rerender(<PendingActionApproval id="pa-reconcile-a" layout="page" />);
+      expect(
+        await screen.findByRole("button", { name: "common:actions.delete" }),
+      ).toBeDisabled();
+
+      mocks.invalidate.mockClear();
+      mocks.onlineManager?.setOnline(true);
+      const staleFetch = mocks.client?.invalidateQueries({
+        queryKey: ["me", "pending-action", "pa-reconcile-a"],
+        exact: true,
+      });
+      const resumePromise = mocks.client?.resumePausedMutations();
+
+      // Confirm stale in-flight GET for A and POST /approve for A are both in flight before A settles.
+      await waitFor(() => expect(getCountA).toBe(1));
+      await waitFor(() =>
+        expect(mocks.approve).toHaveBeenCalledWith({ id: "pa-reconcile-a" }),
+      );
+
+      await act(async () => {
+        resolveApproveA({ id: "pa-reconcile-a", state: "executed" });
+        await resumePromise;
+      });
+
+      await waitFor(() => expect(mocks.approve).toHaveBeenCalledTimes(2));
+      await waitFor(() => {
+        expect(mocks.invalidate).toHaveBeenCalledWith({
+          queryKey: ["me", "pending-action", "pa-reconcile-a"],
+        });
+      });
+
+      // Stale GET was cancelled by onSuccess and invalidateQueries kicked off deferred refresh #2.
+      await waitFor(() => expect(getCountA).toBe(2));
+      expect(
+        mocks.client?.getQueryData(["me", "pending-action", "pa-reconcile-a"]),
+      ).toEqual({
+        ...actionA,
+        state: "executed",
+      });
+
+      // Resolving the cancelled stale GET with "pending" must not revert executed cache or UI.
+      await act(async () => {
+        resolveStaleGet(actionA);
+        await staleFetch?.catch(() => undefined);
+      });
+
+      // While post-approve refresh #2 is still deferred, lock has already released and A shows executed UI.
+      await waitFor(() => {
+        expect(
+          mocks.cache?.getAll().filter((m) => m.state.status === "pending"),
+        ).toHaveLength(0);
+      });
+      expect(
+        mocks.client?.getQueryData(["me", "pending-action", "pa-reconcile-a"]),
+      ).toEqual({
+        ...actionA,
+        state: "executed",
+      });
+      expect(
+        screen.queryByRole("button", {
+          name: "common:actions.delete",
+        }),
+      ).toBeNull();
+      expect(
+        screen.queryByRole("button", {
+          name: "pendingActions:copy.84837a216817",
+        }),
+      ).toBeNull();
+
+      await act(async () => {
+        resolveDeferredRefresh({ ...actionA, state: "executed" });
+        await Promise.resolve();
+      });
+      expect(mocks.approve).toHaveBeenCalledTimes(2);
+      expect(mocks.approve).toHaveBeenNthCalledWith(1, {
+        id: "pa-reconcile-a",
+      });
+      expect(mocks.approve).toHaveBeenNthCalledWith(2, {
+        id: "pa-reconcile-b",
+      });
+      expect(mocks.cancel).not.toHaveBeenCalled();
+    } finally {
+      mocks.onlineManager?.setOnline(true);
+    }
+  });
+
+  it("does not synthesize missing cache entries or overwrite mismatched cache records on approve onSuccess", async () => {
+    mocks.useRealActionQuery = true;
+    const pendingAction = {
+      id: "pa-missing-record",
+      action: "delete",
+      targetType: "label",
+      targetIds: ["lbl-1"],
+      summary: { name: "Bug" },
+      approvalSupported: true,
+      confirmation: "click",
+      state: "pending",
+      origin: "web",
+      expiresAt: "2026-10-12T00:00:00.000Z",
+    };
+    mocks.client?.setQueryData(
+      ["me", "pending-action", "pa-missing-record"],
+      pendingAction,
+    );
+    mocks.getAction.mockResolvedValue(pendingAction);
+    mocks.approve.mockResolvedValue({
+      id: "pa-missing-record",
+      state: "executed",
+    });
+
+    try {
+      mocks.onlineManager?.setOnline(false);
+      const { unmount } = render(
+        <PendingActionApproval id="pa-missing-record" layout="page" />,
+      );
+      fireEvent.click(
+        await screen.findByRole("button", { name: "common:actions.delete" }),
+      );
+      await waitFor(() =>
+        expect(mocks.cache?.getAll().some((m) => m.state.isPaused)).toBe(true),
+      );
+
+      unmount();
+      // Remove cached detail before reconnect so onSuccess receives current === undefined.
+      mocks.client?.removeQueries({
+        queryKey: ["me", "pending-action", "pa-missing-record"],
+        exact: true,
+      });
+
+      mocks.onlineManager?.setOnline(true);
+      await act(async () => {
+        await mocks.client?.resumePausedMutations();
+      });
+
+      await waitFor(() => expect(mocks.approve).toHaveBeenCalledTimes(1));
+      expect(
+        mocks.client?.getQueryData([
+          "me",
+          "pending-action",
+          "pa-missing-record",
+        ]),
+      ).toBeUndefined();
+    } finally {
+      mocks.onlineManager?.setOnline(true);
+    }
   });
 });

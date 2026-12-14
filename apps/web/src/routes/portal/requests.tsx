@@ -295,7 +295,7 @@ function PortalRequestsPage() {
           <h1 className="font-semibold text-xl">
             {backlogMode ? t("requests.backlog") : t("cases.listTitle")}
           </h1>
-          <p className="text-muted-foreground text-sm">
+          <p className="text-sm/5.5 text-muted-foreground">
             {backlogMode
               ? t("requests.backlogDescription")
               : t("cases.listDescription")}

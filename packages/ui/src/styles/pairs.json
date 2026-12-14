@@ -8667,7 +8667,9 @@
 			"apps/web/src/components/work-item/work-item-attachments-uploads.tsx::UploadRow::li[0]/div[0]/span[1]/span[0]::text-destructive-foreground#0",
 			"apps/web/src/components/work-item/work-item-attachments.tsx::WorkItemAttachments::section[0]/p[0]::text-destructive-foreground#0",
 			"apps/web/src/lib/priority.tsx::getPriorityIcon::CircleAlert[0]::text-destructive-foreground#0",
-			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/workspace/create.tsx::RouteComponent::div[0]/div[0]/Card[0]/CardContent[0]/form[0]/div[0]/div[0]/p[0]::text-destructive-foreground#0"
+			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/workspace/create.tsx::RouteComponent::div[0]/div[0]/Card[0]/CardContent[0]/form[0]/div[0]/div[0]/p[0]::text-destructive-foreground#0",
+			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/audit.tsx::GodModeAuditRoute::div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]::text-destructive-foreground#0",
+			"apps/web/src/components/god-mode/identity-connection-editor.tsx::IdentityConnectionEditor::section[0]/dl[0]/div[1]/dd[0]/p[0]::text-destructive-foreground#0"
 		],
 		"occurrences": [
 			{
@@ -9182,6 +9184,49 @@
 				"id": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/workspace/create.tsx::RouteComponent::div[0]/div[0]/Card[0]/CardContent[0]/form[0]/div[0]/div[0]/p[0]::text-destructive-foreground#0",
 				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/workspace/create.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/audit.tsx:/_layout/_authenticated/god-mode/audit",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode.tsx:/_layout/_authenticated/god-mode",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/god-mode/audit.tsx::GodModeAuditRoute::div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]::text-destructive-foreground#0",
+				"surfaceContext": "route-layout-body",
+				"usage": "apps/web/src/routes/agent/_layout/_authenticated/god-mode/audit.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/authentication/$id.tsx:/_layout/_authenticated/god-mode/authentication/$id",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/authentication.tsx:/_layout/_authenticated/god-mode/authentication",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode.tsx:/_layout/_authenticated/god-mode",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/god-mode/identity-connection-editor.tsx::IdentityConnectionEditor::section[0]/dl[0]/div[1]/dd[0]/p[0]::text-destructive-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/identity-connection-editor.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/$id/identity.tsx:/_layout/_authenticated/god-mode/organisations/$id/identity",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode.tsx:/_layout/_authenticated/god-mode",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/god-mode/identity-connection-editor.tsx::IdentityConnectionEditor::section[0]/dl[0]/div[1]/dd[0]/p[0]::text-destructive-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/identity-connection-editor.tsx"
 			}
 		]
 	},
@@ -9215,7 +9260,9 @@
 			"apps/web/src/components/work-item/work-item-attachments-uploads.tsx::UploadRow::li[0]/div[0]/span[1]/span[0]::text-destructive-foreground#0",
 			"apps/web/src/components/work-item/work-item-attachments.tsx::WorkItemAttachments::section[0]/p[0]::text-destructive-foreground#0",
 			"apps/web/src/lib/priority.tsx::getPriorityIcon::CircleAlert[0]::text-destructive-foreground#0",
-			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/workspace/create.tsx::RouteComponent::div[0]/div[0]/Card[0]/CardContent[0]/form[0]/div[0]/div[0]/p[0]::text-destructive-foreground#0"
+			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/workspace/create.tsx::RouteComponent::div[0]/div[0]/Card[0]/CardContent[0]/form[0]/div[0]/div[0]/p[0]::text-destructive-foreground#0",
+			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/audit.tsx::GodModeAuditRoute::div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]::text-destructive-foreground#0",
+			"apps/web/src/components/god-mode/identity-connection-editor.tsx::IdentityConnectionEditor::section[0]/dl[0]/div[1]/dd[0]/p[0]::text-destructive-foreground#0"
 		],
 		"occurrences": [
 			{
@@ -9730,6 +9777,49 @@
 				"id": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/workspace/create.tsx::RouteComponent::div[0]/div[0]/Card[0]/CardContent[0]/form[0]/div[0]/div[0]/p[0]::text-destructive-foreground#0",
 				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/workspace/create.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/audit.tsx:/_layout/_authenticated/god-mode/audit",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode.tsx:/_layout/_authenticated/god-mode",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/god-mode/audit.tsx::GodModeAuditRoute::div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]::text-destructive-foreground#0",
+				"surfaceContext": "route-layout-body",
+				"usage": "apps/web/src/routes/agent/_layout/_authenticated/god-mode/audit.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/authentication/$id.tsx:/_layout/_authenticated/god-mode/authentication/$id",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/authentication.tsx:/_layout/_authenticated/god-mode/authentication",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode.tsx:/_layout/_authenticated/god-mode",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/god-mode/identity-connection-editor.tsx::IdentityConnectionEditor::section[0]/dl[0]/div[1]/dd[0]/p[0]::text-destructive-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/identity-connection-editor.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/$id/identity.tsx:/_layout/_authenticated/god-mode/organisations/$id/identity",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode.tsx:/_layout/_authenticated/god-mode",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/god-mode/identity-connection-editor.tsx::IdentityConnectionEditor::section[0]/dl[0]/div[1]/dd[0]/p[0]::text-destructive-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/god-mode/identity-connection-editor.tsx"
 			}
 		]
 	},
@@ -20974,17 +21064,10 @@
 			"apps/web/src/components/notification/notification-inbox.tsx::NotificationInbox::div[0]/ul[0]/li[0]/Button[0]/div[0]/div[0]/span[0]::text-foreground#0",
 			"apps/web/src/components/portal/cases/portal-case-table.tsx::PortalCaseTable::Frame[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[1]/div[0]/span[1]::text-foreground#0",
 			"apps/web/src/components/portal/portal-kpi-card.tsx::PortalKpiCard::Card[0]/span[1]/span[1]::text-foreground#0",
-			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[0]::text-foreground#0",
-			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[1]::text-foreground#0",
-			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[2]::text-foreground#0",
-			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[3]::text-foreground#0",
 			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/LoadingStatus[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[0]::text-foreground#0",
 			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/LoadingStatus[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[1]::text-foreground#0",
 			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/LoadingStatus[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[2]::text-foreground#0",
 			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/LoadingStatus[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[3]::text-foreground#0",
-			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[0]::text-foreground#0",
-			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[1]::text-foreground#0",
-			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[2]::text-foreground#0",
 			"apps/web/src/components/project/project-timeline.tsx::ProjectTimeline::div[0]/div[0]/div[0]/div[0]/h1[0]::text-foreground#0",
 			"apps/web/src/components/project/project-timeline.tsx::ProjectTimeline::div[0]/div[0]/div[0]/div[1]/div[1]/div[0]/div[0]/Button[0]/p[0]::text-foreground#0",
 			"apps/web/src/components/project/project-timeline.tsx::ProjectTimeline::div[0]/div[0]/div[0]/h2[0]::text-foreground#0",
@@ -21062,7 +21145,9 @@
 			"packages/ui/src/components/number-field.tsx::NumberFieldGroup::NumberFieldPrimitive.Group[0]::text-foreground#0",
 			"packages/ui/src/components/select.tsx::SelectPopup::SelectPrimitive.Portal[0]/SelectPrimitive.Positioner[0]/SelectPrimitive.Popup[0]::text-foreground#0",
 			"packages/ui/src/components/separator.stories.tsx::<module>::div[0]::text-foreground#0",
-			"packages/ui/src/components/textarea.tsx::Textarea::span[0]::text-foreground#0"
+			"packages/ui/src/components/textarea.tsx::Textarea::span[0]::text-foreground#0",
+			"apps/web/src/components/project-list/projects-page.tsx::ProjectsTable::Table[0]/TableHeader[0]/TableRow[0]/TableHead[0]::text-foreground#0",
+			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/audit.tsx::GodModeAuditRoute::div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]/code[0]::text-foreground#0"
 		],
 		"occurrences": [
 			{
@@ -21536,54 +21621,6 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/DndContext[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[0]",
-					"WorkspaceLayout->apps/web/src/components/common/workspace-layout.tsx:default>bg-background"
-				],
-				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[0]::text-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/project-list/projects-page.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/DndContext[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[1]",
-					"WorkspaceLayout->apps/web/src/components/common/workspace-layout.tsx:default>bg-background"
-				],
-				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[1]::text-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/project-list/projects-page.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/DndContext[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[2]",
-					"WorkspaceLayout->apps/web/src/components/common/workspace-layout.tsx:default>bg-background"
-				],
-				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[2]::text-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/project-list/projects-page.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/DndContext[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[3]",
-					"WorkspaceLayout->apps/web/src/components/common/workspace-layout.tsx:default>bg-background"
-				],
-				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[3]::text-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/project-list/projects-page.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
 					"jsx:WorkspaceLayout[0]/LoadingStatus[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[0]",
 					"WorkspaceLayout->apps/web/src/components/common/workspace-layout.tsx:default>bg-background"
 				],
@@ -21624,42 +21661,6 @@
 					"WorkspaceLayout->apps/web/src/components/common/workspace-layout.tsx:default>bg-background"
 				],
 				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/LoadingStatus[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[3]::text-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/project-list/projects-page.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[0]",
-					"WorkspaceLayout->apps/web/src/components/common/workspace-layout.tsx:default>bg-background"
-				],
-				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[0]::text-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/project-list/projects-page.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[1]",
-					"WorkspaceLayout->apps/web/src/components/common/workspace-layout.tsx:default>bg-background"
-				],
-				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[1]::text-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/project-list/projects-page.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[2]",
-					"WorkspaceLayout->apps/web/src/components/common/workspace-layout.tsx:default>bg-background"
-				],
-				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[2]::text-foreground#0",
 				"surfaceContext": "imported-opaque-wrapper",
 				"usage": "apps/web/src/components/project-list/projects-page.tsx"
 			},
@@ -23962,6 +23963,74 @@
 				"id": "packages/ui/src/components/textarea.tsx::Textarea::span[0]::text-foreground#0",
 				"surfaceContext": "same-element",
 				"usage": "packages/ui/src/components/textarea.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
+					"jsx:WorkspaceLayout[0]/DndContext[0]/ProjectsTable[0]",
+					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
+					"component-slot:apps/web/src/components/common/layout.tsx:default.children",
+					"component-slot:apps/web/src/components/common/layout.tsx:LayoutShell.children"
+				],
+				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsTable::Table[0]/TableHeader[0]/TableRow[0]/TableHead[0]::text-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project-list/projects-page.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
+					"jsx:WorkspaceLayout[0]/DndContext[0]/ProjectsTable[0]",
+					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
+					"component-slot:apps/web/src/components/common/layout.tsx:default.children"
+				],
+				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsTable::Table[0]/TableHeader[0]/TableRow[0]/TableHead[0]::text-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project-list/projects-page.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
+					"jsx:WorkspaceLayout[0]/ProjectsTable[0]",
+					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
+					"component-slot:apps/web/src/components/common/layout.tsx:default.children",
+					"component-slot:apps/web/src/components/common/layout.tsx:LayoutShell.children"
+				],
+				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsTable::Table[0]/TableHeader[0]/TableRow[0]/TableHead[0]::text-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project-list/projects-page.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
+					"jsx:WorkspaceLayout[0]/ProjectsTable[0]",
+					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
+					"component-slot:apps/web/src/components/common/layout.tsx:default.children"
+				],
+				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsTable::Table[0]/TableHeader[0]/TableRow[0]/TableHead[0]::text-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project-list/projects-page.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/audit.tsx:/_layout/_authenticated/god-mode/audit",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode.tsx:/_layout/_authenticated/god-mode",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/god-mode/audit.tsx::GodModeAuditRoute::div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]/code[0]::text-foreground#0",
+				"surfaceContext": "route-layout-body",
+				"usage": "apps/web/src/routes/agent/_layout/_authenticated/god-mode/audit.tsx"
 			}
 		]
 	},
@@ -24176,17 +24245,10 @@
 			"apps/web/src/components/notification/notification-inbox.tsx::NotificationInbox::div[0]/ul[0]/li[0]/Button[0]/div[0]/div[0]/span[0]::text-foreground#0",
 			"apps/web/src/components/portal/cases/portal-case-table.tsx::PortalCaseTable::Frame[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[1]/div[0]/span[1]::text-foreground#0",
 			"apps/web/src/components/portal/portal-kpi-card.tsx::PortalKpiCard::Card[0]/span[1]/span[1]::text-foreground#0",
-			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[0]::text-foreground#0",
-			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[1]::text-foreground#0",
-			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[2]::text-foreground#0",
-			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[3]::text-foreground#0",
 			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/LoadingStatus[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[0]::text-foreground#0",
 			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/LoadingStatus[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[1]::text-foreground#0",
 			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/LoadingStatus[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[2]::text-foreground#0",
 			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/LoadingStatus[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[3]::text-foreground#0",
-			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[0]::text-foreground#0",
-			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[1]::text-foreground#0",
-			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[2]::text-foreground#0",
 			"apps/web/src/components/project/project-timeline.tsx::ProjectTimeline::div[0]/div[0]/div[0]/div[0]/h1[0]::text-foreground#0",
 			"apps/web/src/components/project/project-timeline.tsx::ProjectTimeline::div[0]/div[0]/div[0]/div[1]/div[1]/div[0]/div[0]/Button[0]/p[0]::text-foreground#0",
 			"apps/web/src/components/project/project-timeline.tsx::ProjectTimeline::div[0]/div[0]/div[0]/h2[0]::text-foreground#0",
@@ -24265,7 +24327,9 @@
 			"packages/ui/src/components/select.tsx::SelectPopup::SelectPrimitive.Portal[0]/SelectPrimitive.Positioner[0]/SelectPrimitive.Popup[0]::text-foreground#0",
 			"packages/ui/src/components/separator.stories.tsx::<module>::div[0]::text-foreground#0",
 			"packages/ui/src/components/tabs.tsx::TabsTab::TabsPrimitive.Tab[0]::data-active:text-foreground#0",
-			"packages/ui/src/components/textarea.tsx::Textarea::span[0]::text-foreground#0"
+			"packages/ui/src/components/textarea.tsx::Textarea::span[0]::text-foreground#0",
+			"apps/web/src/components/project-list/projects-page.tsx::ProjectsTable::Table[0]/TableHeader[0]/TableRow[0]/TableHead[0]::text-foreground#0",
+			"apps/web/src/routes/agent/_layout/_authenticated/god-mode/audit.tsx::GodModeAuditRoute::div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]/code[0]::text-foreground#0"
 		],
 		"occurrences": [
 			{
@@ -24739,54 +24803,6 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/DndContext[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[0]",
-					"WorkspaceLayout->apps/web/src/components/common/workspace-layout.tsx:default>bg-background"
-				],
-				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[0]::text-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/project-list/projects-page.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/DndContext[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[1]",
-					"WorkspaceLayout->apps/web/src/components/common/workspace-layout.tsx:default>bg-background"
-				],
-				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[1]::text-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/project-list/projects-page.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/DndContext[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[2]",
-					"WorkspaceLayout->apps/web/src/components/common/workspace-layout.tsx:default>bg-background"
-				],
-				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[2]::text-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/project-list/projects-page.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/DndContext[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[3]",
-					"WorkspaceLayout->apps/web/src/components/common/workspace-layout.tsx:default>bg-background"
-				],
-				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[3]::text-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/project-list/projects-page.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
 					"jsx:WorkspaceLayout[0]/LoadingStatus[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[0]",
 					"WorkspaceLayout->apps/web/src/components/common/workspace-layout.tsx:default>bg-background"
 				],
@@ -24827,42 +24843,6 @@
 					"WorkspaceLayout->apps/web/src/components/common/workspace-layout.tsx:default>bg-background"
 				],
 				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/LoadingStatus[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[3]::text-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/project-list/projects-page.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[0]",
-					"WorkspaceLayout->apps/web/src/components/common/workspace-layout.tsx:default>bg-background"
-				],
-				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[0]::text-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/project-list/projects-page.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[1]",
-					"WorkspaceLayout->apps/web/src/components/common/workspace-layout.tsx:default>bg-background"
-				],
-				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[1]::text-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/project-list/projects-page.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[2]",
-					"WorkspaceLayout->apps/web/src/components/common/workspace-layout.tsx:default>bg-background"
-				],
-				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[2]::text-foreground#0",
 				"surfaceContext": "imported-opaque-wrapper",
 				"usage": "apps/web/src/components/project-list/projects-page.tsx"
 			},
@@ -27263,6 +27243,74 @@
 				"id": "packages/ui/src/components/textarea.tsx::Textarea::span[0]::text-foreground#0",
 				"surfaceContext": "same-element",
 				"usage": "packages/ui/src/components/textarea.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
+					"jsx:WorkspaceLayout[0]/DndContext[0]/ProjectsTable[0]",
+					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
+					"component-slot:apps/web/src/components/common/layout.tsx:default.children",
+					"component-slot:apps/web/src/components/common/layout.tsx:LayoutShell.children"
+				],
+				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsTable::Table[0]/TableHeader[0]/TableRow[0]/TableHead[0]::text-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project-list/projects-page.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
+					"jsx:WorkspaceLayout[0]/DndContext[0]/ProjectsTable[0]",
+					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
+					"component-slot:apps/web/src/components/common/layout.tsx:default.children"
+				],
+				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsTable::Table[0]/TableHeader[0]/TableRow[0]/TableHead[0]::text-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project-list/projects-page.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
+					"jsx:WorkspaceLayout[0]/ProjectsTable[0]",
+					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
+					"component-slot:apps/web/src/components/common/layout.tsx:default.children",
+					"component-slot:apps/web/src/components/common/layout.tsx:LayoutShell.children"
+				],
+				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsTable::Table[0]/TableHeader[0]/TableRow[0]/TableHead[0]::text-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project-list/projects-page.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
+					"jsx:WorkspaceLayout[0]/ProjectsTable[0]",
+					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
+					"component-slot:apps/web/src/components/common/layout.tsx:default.children"
+				],
+				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsTable::Table[0]/TableHeader[0]/TableRow[0]/TableHead[0]::text-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project-list/projects-page.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/audit.tsx:/_layout/_authenticated/god-mode/audit",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode.tsx:/_layout/_authenticated/god-mode",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/god-mode/audit.tsx::GodModeAuditRoute::div[0]/div[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]/code[0]::text-foreground#0",
+				"surfaceContext": "route-layout-body",
+				"usage": "apps/web/src/routes/agent/_layout/_authenticated/god-mode/audit.tsx"
 			}
 		]
 	},
@@ -40392,8 +40440,6 @@
 			"apps/web/src/components/portal/requests/portal-request-details.tsx::Files::section[0]/ul[0]/li[0]/span[0]/span[1]::text-muted-foreground#0",
 			"apps/web/src/components/portal/requests/portal-request-details.tsx::PortalRequestDetails::PageContainer[0]/section[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/requests/request-conversation.tsx::RequestConversation::header[0]/div[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]/IconComponent[0]::text-muted-foreground#0",
-			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[1]/span[0]::text-muted-foreground#0",
 			"apps/web/src/components/project/join-project.tsx::JoinProject::span[0]/span[0]::text-muted-foreground#0",
 			"apps/web/src/components/project/members/project-members-settings.tsx::ProjectMembersSettings::section[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/project/overview/documents-page.tsx::DocumentsPage::div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
@@ -40743,7 +40789,9 @@
 			"packages/ui/src/components/select.tsx::SelectValue::SelectPrimitive.Value[0]::data-placeholder:text-muted-foreground#0",
 			"packages/ui/src/components/table.tsx::TableCaption::caption[0]::text-muted-foreground#0",
 			"packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
-			"packages/ui/src/components/timeline.tsx::TimelineContent::div[0]::text-muted-foreground#0"
+			"packages/ui/src/components/timeline.tsx::TimelineContent::div[0]::text-muted-foreground#0",
+			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/ProjectsTable[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]/IconComponent[0]::text-muted-foreground#0",
+			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/ProjectsTable[0]/TableBody[0]/TableRow[0]/TableCell[1]/span[0]::text-muted-foreground#0"
 		],
 		"occurrences": [
 			{
@@ -44546,30 +44594,6 @@
 				"id": "apps/web/src/components/portal/requests/request-conversation.tsx::RequestConversation::header[0]/div[0]/p[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "apps/web/src/components/portal/requests/request-conversation.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]/IconComponent[0]",
-					"WorkspaceLayout->apps/web/src/components/common/workspace-layout.tsx:default>bg-background"
-				],
-				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]/IconComponent[0]::text-muted-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/project-list/projects-page.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[1]/span[0]",
-					"WorkspaceLayout->apps/web/src/components/common/workspace-layout.tsx:default>bg-background"
-				],
-				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[1]/span[0]::text-muted-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/project-list/projects-page.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -54577,114 +54601,6 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/DndContext[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[0]",
-					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:LayoutShell.children"
-				],
-				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/table.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/DndContext[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[0]",
-					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:default.children"
-				],
-				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/table.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/DndContext[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[1]",
-					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:LayoutShell.children"
-				],
-				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/table.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/DndContext[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[1]",
-					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:default.children"
-				],
-				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/table.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/DndContext[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[2]",
-					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:LayoutShell.children"
-				],
-				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/table.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/DndContext[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[2]",
-					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:default.children"
-				],
-				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/table.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/DndContext[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[3]",
-					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:LayoutShell.children"
-				],
-				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/table.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/DndContext[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[3]",
-					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:default.children"
-				],
-				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/table.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
 					"jsx:WorkspaceLayout[0]/LoadingStatus[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[0]",
 					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
 					"component-slot:apps/web/src/components/common/layout.tsx:default.children",
@@ -54781,87 +54697,6 @@
 				"chain": [
 					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
 					"jsx:WorkspaceLayout[0]/LoadingStatus[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[3]",
-					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:default.children"
-				],
-				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/table.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[0]",
-					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:LayoutShell.children"
-				],
-				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/table.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[0]",
-					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:default.children"
-				],
-				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/table.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[1]",
-					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:LayoutShell.children"
-				],
-				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/table.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[1]",
-					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:default.children"
-				],
-				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/table.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[2]",
-					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:LayoutShell.children"
-				],
-				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/table.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[2]",
 					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
 					"component-slot:apps/web/src/components/common/layout.tsx:default.children"
 				],
@@ -55533,6 +55368,84 @@
 				"id": "packages/ui/src/components/timeline.tsx::TimelineContent::div[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "packages/ui/src/components/timeline.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
+					"jsx:WorkspaceLayout[0]/ProjectsTable[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]/IconComponent[0]",
+					"WorkspaceLayout->apps/web/src/components/common/workspace-layout.tsx:default>bg-background"
+				],
+				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/ProjectsTable[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]/IconComponent[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/project-list/projects-page.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
+					"jsx:WorkspaceLayout[0]/ProjectsTable[0]/TableBody[0]/TableRow[0]/TableCell[1]/span[0]",
+					"WorkspaceLayout->apps/web/src/components/common/workspace-layout.tsx:default>bg-background"
+				],
+				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/ProjectsTable[0]/TableBody[0]/TableRow[0]/TableCell[1]/span[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/project-list/projects-page.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
+					"jsx:WorkspaceLayout[0]/DndContext[0]/ProjectsTable[0]",
+					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
+					"component-slot:apps/web/src/components/common/layout.tsx:default.children",
+					"component-slot:apps/web/src/components/common/layout.tsx:LayoutShell.children"
+				],
+				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/table.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
+					"jsx:WorkspaceLayout[0]/DndContext[0]/ProjectsTable[0]",
+					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
+					"component-slot:apps/web/src/components/common/layout.tsx:default.children"
+				],
+				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/table.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
+					"jsx:WorkspaceLayout[0]/ProjectsTable[0]",
+					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
+					"component-slot:apps/web/src/components/common/layout.tsx:default.children",
+					"component-slot:apps/web/src/components/common/layout.tsx:LayoutShell.children"
+				],
+				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/table.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
+					"jsx:WorkspaceLayout[0]/ProjectsTable[0]",
+					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
+					"component-slot:apps/web/src/components/common/layout.tsx:default.children"
+				],
+				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/table.tsx"
 			}
 		]
 	},
@@ -55795,8 +55708,6 @@
 			"apps/web/src/components/portal/requests/portal-request-details.tsx::Files::section[0]/ul[0]/li[0]/span[0]/span[1]::text-muted-foreground#0",
 			"apps/web/src/components/portal/requests/portal-request-details.tsx::PortalRequestDetails::PageContainer[0]/section[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/requests/request-conversation.tsx::RequestConversation::header[0]/div[0]/p[0]::text-muted-foreground#0",
-			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]/IconComponent[0]::text-muted-foreground#0",
-			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[1]/span[0]::text-muted-foreground#0",
 			"apps/web/src/components/project/join-project.tsx::JoinProject::span[0]/span[0]::text-muted-foreground#0",
 			"apps/web/src/components/project/members/project-members-settings.tsx::ProjectMembersSettings::section[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/project/overview/documents-page.tsx::DocumentsPage::div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
@@ -56147,7 +56058,9 @@
 			"packages/ui/src/components/table.tsx::TableCaption::caption[0]::text-muted-foreground#0",
 			"packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
 			"packages/ui/src/components/tabs.tsx::TabsTab::TabsPrimitive.Tab[0]::hover:text-muted-foreground#0",
-			"packages/ui/src/components/timeline.tsx::TimelineContent::div[0]::text-muted-foreground#0"
+			"packages/ui/src/components/timeline.tsx::TimelineContent::div[0]::text-muted-foreground#0",
+			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/ProjectsTable[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]/IconComponent[0]::text-muted-foreground#0",
+			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/ProjectsTable[0]/TableBody[0]/TableRow[0]/TableCell[1]/span[0]::text-muted-foreground#0"
 		],
 		"occurrences": [
 			{
@@ -59950,30 +59863,6 @@
 				"id": "apps/web/src/components/portal/requests/request-conversation.tsx::RequestConversation::header[0]/div[0]/p[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "apps/web/src/components/portal/requests/request-conversation.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]/IconComponent[0]",
-					"WorkspaceLayout->apps/web/src/components/common/workspace-layout.tsx:default>bg-background"
-				],
-				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]/IconComponent[0]::text-muted-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/project-list/projects-page.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[1]/span[0]",
-					"WorkspaceLayout->apps/web/src/components/common/workspace-layout.tsx:default>bg-background"
-				],
-				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/Table[0]/TableBody[0]/TableRow[0]/TableCell[1]/span[0]::text-muted-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/project-list/projects-page.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -70087,114 +69976,6 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/DndContext[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[0]",
-					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:LayoutShell.children"
-				],
-				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/table.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/DndContext[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[0]",
-					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:default.children"
-				],
-				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/table.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/DndContext[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[1]",
-					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:LayoutShell.children"
-				],
-				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/table.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/DndContext[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[1]",
-					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:default.children"
-				],
-				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/table.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/DndContext[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[2]",
-					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:LayoutShell.children"
-				],
-				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/table.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/DndContext[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[2]",
-					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:default.children"
-				],
-				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/table.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/DndContext[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[3]",
-					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:LayoutShell.children"
-				],
-				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/table.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/DndContext[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[3]",
-					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:default.children"
-				],
-				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/table.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
 					"jsx:WorkspaceLayout[0]/LoadingStatus[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[0]",
 					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
 					"component-slot:apps/web/src/components/common/layout.tsx:default.children",
@@ -70291,87 +70072,6 @@
 				"chain": [
 					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
 					"jsx:WorkspaceLayout[0]/LoadingStatus[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[3]",
-					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:default.children"
-				],
-				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/table.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[0]",
-					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:LayoutShell.children"
-				],
-				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/table.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[0]",
-					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:default.children"
-				],
-				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/table.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[1]",
-					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:LayoutShell.children"
-				],
-				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/table.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[1]",
-					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:default.children"
-				],
-				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/table.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[2]",
-					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:LayoutShell.children"
-				],
-				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "packages/ui/src/components/table.tsx"
-			},
-			{
-				"backdropLayers": [],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/Table[0]/TableHeader[0]/TableRow[0]/TableHead[2]",
 					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
 					"component-slot:apps/web/src/components/common/layout.tsx:default.children"
 				],
@@ -71141,6 +70841,84 @@
 				"id": "packages/ui/src/components/timeline.tsx::TimelineContent::div[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "packages/ui/src/components/timeline.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
+					"jsx:WorkspaceLayout[0]/ProjectsTable[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]/IconComponent[0]",
+					"WorkspaceLayout->apps/web/src/components/common/workspace-layout.tsx:default>bg-background"
+				],
+				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/ProjectsTable[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]/IconComponent[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/project-list/projects-page.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
+					"jsx:WorkspaceLayout[0]/ProjectsTable[0]/TableBody[0]/TableRow[0]/TableCell[1]/span[0]",
+					"WorkspaceLayout->apps/web/src/components/common/workspace-layout.tsx:default>bg-background"
+				],
+				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/ProjectsTable[0]/TableBody[0]/TableRow[0]/TableCell[1]/span[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/project-list/projects-page.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
+					"jsx:WorkspaceLayout[0]/DndContext[0]/ProjectsTable[0]",
+					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
+					"component-slot:apps/web/src/components/common/layout.tsx:default.children",
+					"component-slot:apps/web/src/components/common/layout.tsx:LayoutShell.children"
+				],
+				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/table.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
+					"jsx:WorkspaceLayout[0]/DndContext[0]/ProjectsTable[0]",
+					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
+					"component-slot:apps/web/src/components/common/layout.tsx:default.children"
+				],
+				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/table.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
+					"jsx:WorkspaceLayout[0]/ProjectsTable[0]",
+					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
+					"component-slot:apps/web/src/components/common/layout.tsx:default.children",
+					"component-slot:apps/web/src/components/common/layout.tsx:LayoutShell.children"
+				],
+				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/table.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
+					"jsx:WorkspaceLayout[0]/ProjectsTable[0]",
+					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
+					"component-slot:apps/web/src/components/common/layout.tsx:default.children"
+				],
+				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/table.tsx"
 			}
 		]
 	},
@@ -103315,101 +103093,18 @@
 		},
 		"surfaceContext": "imported-opaque-wrapper",
 		"occurrenceIds": [
-			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/Table[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[0]/div[0]/IconComponent[0]::text-muted-foreground#0",
-			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/Table[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[1]/div[0]/div[0]/span[0]::text-muted-foreground#0",
-			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/Table[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[1]/div[0]/div[0]/span[0]::text-muted-foreground#1",
-			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/Table[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[2]/span[0]::text-muted-foreground#0",
-			"apps/web/src/components/project/join-project.tsx::JoinProject::span[0]/span[0]::text-muted-foreground#0",
 			"apps/web/src/components/team/members-table.tsx::MembersTable::Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]/div[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/workspace/create.tsx::RouteComponent::div[0]/div[0]/Card[0]/CardContent[0]/div[0]/div[0]/div[0]/Building2[0]::text-muted-foreground#0",
 			"apps/web/src/routes/portal/catalogue.tsx::PortalCatalogueContent::PageContainer[0]/div[0]/section[0]/ul[0]/li[0]/Button[0]/span[0]::text-muted-foreground#0",
 			"packages/ui/src/components/tabs.tsx::TabsList::TabsPrimitive.List[0]::text-muted-foreground#0",
-			"packages/ui/src/components/tabs.tsx::TabsTab::TabsPrimitive.Tab[0]::hover:text-muted-foreground#0"
+			"packages/ui/src/components/tabs.tsx::TabsTab::TabsPrimitive.Tab[0]::hover:text-muted-foreground#0",
+			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/ProjectsTable[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[0]/div[0]/IconComponent[0]::text-muted-foreground#0",
+			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/ProjectsTable[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[1]/div[0]/div[0]/span[0]::text-muted-foreground#0",
+			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/ProjectsTable[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[1]/div[0]/div[0]/span[0]::text-muted-foreground#1",
+			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/ProjectsTable[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[2]/span[0]::text-muted-foreground#0",
+			"apps/web/src/components/project/join-project.tsx::JoinProject::span[0]/span[0]::text-muted-foreground#0"
 		],
 		"occurrences": [
-			{
-				"backdropLayers": ["bg-background"],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/DndContext[0]/Table[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[0]/div[0]/IconComponent[0]",
-					"SortableProjectRow->apps/web/src/components/project-list/projects-page.tsx:SortableProjectRow>bg-muted"
-				],
-				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/Table[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[0]/div[0]/IconComponent[0]::text-muted-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/project-list/projects-page.tsx"
-			},
-			{
-				"backdropLayers": ["bg-background"],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/DndContext[0]/Table[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[1]/div[0]/div[0]/span[0]",
-					"SortableProjectRow->apps/web/src/components/project-list/projects-page.tsx:SortableProjectRow>bg-muted"
-				],
-				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/Table[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[1]/div[0]/div[0]/span[0]::text-muted-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/project-list/projects-page.tsx"
-			},
-			{
-				"backdropLayers": ["bg-background"],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/DndContext[0]/Table[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[1]/div[0]/div[0]/span[0]",
-					"SortableProjectRow->apps/web/src/components/project-list/projects-page.tsx:SortableProjectRow>bg-muted"
-				],
-				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/Table[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[1]/div[0]/div[0]/span[0]::text-muted-foreground#1",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/project-list/projects-page.tsx"
-			},
-			{
-				"backdropLayers": ["bg-background"],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/DndContext[0]/Table[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[2]/span[0]",
-					"SortableProjectRow->apps/web/src/components/project-list/projects-page.tsx:SortableProjectRow>bg-muted"
-				],
-				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/Table[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[2]/span[0]::text-muted-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/project-list/projects-page.tsx"
-			},
-			{
-				"backdropLayers": ["bg-background"],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/DndContext[0]/Table[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[0]/div[0]/JoinProject[0]",
-					"component-slot:apps/web/src/components/project-list/projects-page.tsx:SortableProjectRow.children",
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/DndContext[0]/Table[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[0]/div[0]/JoinProject[0]",
-					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:LayoutShell.children",
-					"opaque-backdrop:bg-background"
-				],
-				"id": "apps/web/src/components/project/join-project.tsx::JoinProject::span[0]/span[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/project/join-project.tsx"
-			},
-			{
-				"backdropLayers": ["bg-background"],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/DndContext[0]/Table[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[0]/div[0]/JoinProject[0]",
-					"component-slot:apps/web/src/components/project-list/projects-page.tsx:SortableProjectRow.children",
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/DndContext[0]/Table[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[0]/div[0]/JoinProject[0]",
-					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:default.children",
-					"opaque-backdrop:bg-background"
-				],
-				"id": "apps/web/src/components/project/join-project.tsx::JoinProject::span[0]/span[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/project/join-project.tsx"
-			},
 			{
 				"backdropLayers": ["bg-background"],
 				"category": "body",
@@ -104010,6 +103705,89 @@
 				"id": "packages/ui/src/components/tabs.tsx::TabsTab::TabsPrimitive.Tab[0]::hover:text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "packages/ui/src/components/tabs.tsx"
+			},
+			{
+				"backdropLayers": ["bg-background"],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
+					"jsx:WorkspaceLayout[0]/DndContext[0]/ProjectsTable[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[0]/div[0]/IconComponent[0]",
+					"SortableProjectRow->apps/web/src/components/project-list/projects-page.tsx:SortableProjectRow>bg-muted"
+				],
+				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/ProjectsTable[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[0]/div[0]/IconComponent[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/project-list/projects-page.tsx"
+			},
+			{
+				"backdropLayers": ["bg-background"],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
+					"jsx:WorkspaceLayout[0]/DndContext[0]/ProjectsTable[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[1]/div[0]/div[0]/span[0]",
+					"SortableProjectRow->apps/web/src/components/project-list/projects-page.tsx:SortableProjectRow>bg-muted"
+				],
+				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/ProjectsTable[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[1]/div[0]/div[0]/span[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/project-list/projects-page.tsx"
+			},
+			{
+				"backdropLayers": ["bg-background"],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
+					"jsx:WorkspaceLayout[0]/DndContext[0]/ProjectsTable[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[1]/div[0]/div[0]/span[0]",
+					"SortableProjectRow->apps/web/src/components/project-list/projects-page.tsx:SortableProjectRow>bg-muted"
+				],
+				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/ProjectsTable[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[1]/div[0]/div[0]/span[0]::text-muted-foreground#1",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/project-list/projects-page.tsx"
+			},
+			{
+				"backdropLayers": ["bg-background"],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
+					"jsx:WorkspaceLayout[0]/DndContext[0]/ProjectsTable[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[2]/span[0]",
+					"SortableProjectRow->apps/web/src/components/project-list/projects-page.tsx:SortableProjectRow>bg-muted"
+				],
+				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/ProjectsTable[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[2]/span[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/project-list/projects-page.tsx"
+			},
+			{
+				"backdropLayers": ["bg-background"],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
+					"jsx:WorkspaceLayout[0]/DndContext[0]/ProjectsTable[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[0]/div[0]/JoinProject[0]",
+					"component-slot:apps/web/src/components/project-list/projects-page.tsx:SortableProjectRow.children",
+					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
+					"jsx:WorkspaceLayout[0]/DndContext[0]/ProjectsTable[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[0]/div[0]/JoinProject[0]",
+					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
+					"component-slot:apps/web/src/components/common/layout.tsx:default.children",
+					"component-slot:apps/web/src/components/common/layout.tsx:LayoutShell.children",
+					"opaque-backdrop:bg-background"
+				],
+				"id": "apps/web/src/components/project/join-project.tsx::JoinProject::span[0]/span[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project/join-project.tsx"
+			},
+			{
+				"backdropLayers": ["bg-background"],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
+					"jsx:WorkspaceLayout[0]/DndContext[0]/ProjectsTable[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[0]/div[0]/JoinProject[0]",
+					"component-slot:apps/web/src/components/project-list/projects-page.tsx:SortableProjectRow.children",
+					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
+					"jsx:WorkspaceLayout[0]/DndContext[0]/ProjectsTable[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[0]/div[0]/JoinProject[0]",
+					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
+					"component-slot:apps/web/src/components/common/layout.tsx:default.children",
+					"opaque-backdrop:bg-background"
+				],
+				"id": "apps/web/src/components/project/join-project.tsx::JoinProject::span[0]/span[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project/join-project.tsx"
 			}
 		],
 		"backdropLayers": ["bg-background"]
@@ -105019,101 +104797,18 @@
 		},
 		"surfaceContext": "imported-opaque-wrapper",
 		"occurrenceIds": [
-			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/Table[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[0]/div[0]/IconComponent[0]::text-muted-foreground#0",
-			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/Table[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[1]/div[0]/div[0]/span[0]::text-muted-foreground#0",
-			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/Table[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[1]/div[0]/div[0]/span[0]::text-muted-foreground#1",
-			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/Table[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[2]/span[0]::text-muted-foreground#0",
-			"apps/web/src/components/project/join-project.tsx::JoinProject::span[0]/span[0]::text-muted-foreground#0",
 			"apps/web/src/components/team/members-table.tsx::MembersTable::Table[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]/div[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/workspace/create.tsx::RouteComponent::div[0]/div[0]/Card[0]/CardContent[0]/div[0]/div[0]/div[0]/Building2[0]::text-muted-foreground#0",
 			"apps/web/src/routes/portal/catalogue.tsx::PortalCatalogueContent::PageContainer[0]/div[0]/section[0]/ul[0]/li[0]/Button[0]/span[0]::text-muted-foreground#0",
 			"packages/ui/src/components/tabs.tsx::TabsList::TabsPrimitive.List[0]::text-muted-foreground#0",
-			"packages/ui/src/components/tabs.tsx::TabsTab::TabsPrimitive.Tab[0]::hover:text-muted-foreground#0"
+			"packages/ui/src/components/tabs.tsx::TabsTab::TabsPrimitive.Tab[0]::hover:text-muted-foreground#0",
+			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/ProjectsTable[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[0]/div[0]/IconComponent[0]::text-muted-foreground#0",
+			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/ProjectsTable[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[1]/div[0]/div[0]/span[0]::text-muted-foreground#0",
+			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/ProjectsTable[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[1]/div[0]/div[0]/span[0]::text-muted-foreground#1",
+			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/ProjectsTable[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[2]/span[0]::text-muted-foreground#0",
+			"apps/web/src/components/project/join-project.tsx::JoinProject::span[0]/span[0]::text-muted-foreground#0"
 		],
 		"occurrences": [
-			{
-				"backdropLayers": ["bg-background"],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/DndContext[0]/Table[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[0]/div[0]/IconComponent[0]",
-					"SortableProjectRow->apps/web/src/components/project-list/projects-page.tsx:SortableProjectRow>bg-muted"
-				],
-				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/Table[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[0]/div[0]/IconComponent[0]::text-muted-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/project-list/projects-page.tsx"
-			},
-			{
-				"backdropLayers": ["bg-background"],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/DndContext[0]/Table[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[1]/div[0]/div[0]/span[0]",
-					"SortableProjectRow->apps/web/src/components/project-list/projects-page.tsx:SortableProjectRow>bg-muted"
-				],
-				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/Table[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[1]/div[0]/div[0]/span[0]::text-muted-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/project-list/projects-page.tsx"
-			},
-			{
-				"backdropLayers": ["bg-background"],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/DndContext[0]/Table[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[1]/div[0]/div[0]/span[0]",
-					"SortableProjectRow->apps/web/src/components/project-list/projects-page.tsx:SortableProjectRow>bg-muted"
-				],
-				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/Table[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[1]/div[0]/div[0]/span[0]::text-muted-foreground#1",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/project-list/projects-page.tsx"
-			},
-			{
-				"backdropLayers": ["bg-background"],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/DndContext[0]/Table[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[2]/span[0]",
-					"SortableProjectRow->apps/web/src/components/project-list/projects-page.tsx:SortableProjectRow>bg-muted"
-				],
-				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/Table[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[2]/span[0]::text-muted-foreground#0",
-				"surfaceContext": "imported-opaque-wrapper",
-				"usage": "apps/web/src/components/project-list/projects-page.tsx"
-			},
-			{
-				"backdropLayers": ["bg-background"],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/DndContext[0]/Table[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[0]/div[0]/JoinProject[0]",
-					"component-slot:apps/web/src/components/project-list/projects-page.tsx:SortableProjectRow.children",
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/DndContext[0]/Table[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[0]/div[0]/JoinProject[0]",
-					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:LayoutShell.children",
-					"opaque-backdrop:bg-background"
-				],
-				"id": "apps/web/src/components/project/join-project.tsx::JoinProject::span[0]/span[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/project/join-project.tsx"
-			},
-			{
-				"backdropLayers": ["bg-background"],
-				"category": "body",
-				"chain": [
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/DndContext[0]/Table[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[0]/div[0]/JoinProject[0]",
-					"component-slot:apps/web/src/components/project-list/projects-page.tsx:SortableProjectRow.children",
-					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
-					"jsx:WorkspaceLayout[0]/DndContext[0]/Table[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[0]/div[0]/JoinProject[0]",
-					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
-					"component-slot:apps/web/src/components/common/layout.tsx:default.children",
-					"opaque-backdrop:bg-background"
-				],
-				"id": "apps/web/src/components/project/join-project.tsx::JoinProject::span[0]/span[0]::text-muted-foreground#0",
-				"surfaceContext": "caller-chain",
-				"usage": "apps/web/src/components/project/join-project.tsx"
-			},
 			{
 				"backdropLayers": ["bg-background"],
 				"category": "body",
@@ -105714,6 +105409,89 @@
 				"id": "packages/ui/src/components/tabs.tsx::TabsTab::TabsPrimitive.Tab[0]::hover:text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "packages/ui/src/components/tabs.tsx"
+			},
+			{
+				"backdropLayers": ["bg-background"],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
+					"jsx:WorkspaceLayout[0]/DndContext[0]/ProjectsTable[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[0]/div[0]/IconComponent[0]",
+					"SortableProjectRow->apps/web/src/components/project-list/projects-page.tsx:SortableProjectRow>bg-muted"
+				],
+				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/ProjectsTable[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[0]/div[0]/IconComponent[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/project-list/projects-page.tsx"
+			},
+			{
+				"backdropLayers": ["bg-background"],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
+					"jsx:WorkspaceLayout[0]/DndContext[0]/ProjectsTable[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[1]/div[0]/div[0]/span[0]",
+					"SortableProjectRow->apps/web/src/components/project-list/projects-page.tsx:SortableProjectRow>bg-muted"
+				],
+				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/ProjectsTable[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[1]/div[0]/div[0]/span[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/project-list/projects-page.tsx"
+			},
+			{
+				"backdropLayers": ["bg-background"],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
+					"jsx:WorkspaceLayout[0]/DndContext[0]/ProjectsTable[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[1]/div[0]/div[0]/span[0]",
+					"SortableProjectRow->apps/web/src/components/project-list/projects-page.tsx:SortableProjectRow>bg-muted"
+				],
+				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/ProjectsTable[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[1]/div[0]/div[0]/span[0]::text-muted-foreground#1",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/project-list/projects-page.tsx"
+			},
+			{
+				"backdropLayers": ["bg-background"],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
+					"jsx:WorkspaceLayout[0]/DndContext[0]/ProjectsTable[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[2]/span[0]",
+					"SortableProjectRow->apps/web/src/components/project-list/projects-page.tsx:SortableProjectRow>bg-muted"
+				],
+				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/DndContext[0]/ProjectsTable[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[2]/span[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/project-list/projects-page.tsx"
+			},
+			{
+				"backdropLayers": ["bg-background"],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
+					"jsx:WorkspaceLayout[0]/DndContext[0]/ProjectsTable[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[0]/div[0]/JoinProject[0]",
+					"component-slot:apps/web/src/components/project-list/projects-page.tsx:SortableProjectRow.children",
+					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
+					"jsx:WorkspaceLayout[0]/DndContext[0]/ProjectsTable[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[0]/div[0]/JoinProject[0]",
+					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
+					"component-slot:apps/web/src/components/common/layout.tsx:default.children",
+					"component-slot:apps/web/src/components/common/layout.tsx:LayoutShell.children",
+					"opaque-backdrop:bg-background"
+				],
+				"id": "apps/web/src/components/project/join-project.tsx::JoinProject::span[0]/span[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project/join-project.tsx"
+			},
+			{
+				"backdropLayers": ["bg-background"],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
+					"jsx:WorkspaceLayout[0]/DndContext[0]/ProjectsTable[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[0]/div[0]/JoinProject[0]",
+					"component-slot:apps/web/src/components/project-list/projects-page.tsx:SortableProjectRow.children",
+					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
+					"jsx:WorkspaceLayout[0]/DndContext[0]/ProjectsTable[0]/TableBody[0]/SortableContext[0]/SortableProjectRow[0]/TableCell[0]/div[0]/JoinProject[0]",
+					"component-slot:apps/web/src/components/common/workspace-layout.tsx:default.children",
+					"component-slot:apps/web/src/components/common/layout.tsx:default.children",
+					"opaque-backdrop:bg-background"
+				],
+				"id": "apps/web/src/components/project/join-project.tsx::JoinProject::span[0]/span[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project/join-project.tsx"
 			}
 		],
 		"backdropLayers": ["bg-background"]
@@ -130857,7 +130635,8 @@
 		},
 		"surfaceContext": "caller-chain",
 		"occurrenceIds": [
-			"packages/ui/src/components/circular-progress.tsx::CircularProgress::svg[0]/circle[0]::text-success-foreground#0"
+			"packages/ui/src/components/circular-progress.tsx::CircularProgress::svg[0]/circle[0]::text-success-foreground#0",
+			"packages/ui/src/components/copy-button.tsx::CopyButton::Button[0]/CheckIcon[0]::text-success-foreground#0"
 		],
 		"occurrences": [
 			{
@@ -130870,6 +130649,49 @@
 				"id": "packages/ui/src/components/circular-progress.tsx::CircularProgress::svg[0]/circle[0]::text-success-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "packages/ui/src/components/circular-progress.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "non-text",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/audit.tsx:/_layout/_authenticated/god-mode/audit",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode.tsx:/_layout/_authenticated/god-mode",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "packages/ui/src/components/copy-button.tsx::CopyButton::Button[0]/CheckIcon[0]::text-success-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/copy-button.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "non-text",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/authentication/$id.tsx:/_layout/_authenticated/god-mode/authentication/$id",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/authentication.tsx:/_layout/_authenticated/god-mode/authentication",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode.tsx:/_layout/_authenticated/god-mode",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "packages/ui/src/components/copy-button.tsx::CopyButton::Button[0]/CheckIcon[0]::text-success-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/copy-button.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "non-text",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/$id/identity.tsx:/_layout/_authenticated/god-mode/organisations/$id/identity",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode.tsx:/_layout/_authenticated/god-mode",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "packages/ui/src/components/copy-button.tsx::CopyButton::Button[0]/CheckIcon[0]::text-success-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/copy-button.tsx"
 			}
 		]
 	},
@@ -130887,7 +130709,8 @@
 		},
 		"surfaceContext": "caller-chain",
 		"occurrenceIds": [
-			"packages/ui/src/components/circular-progress.tsx::CircularProgress::svg[0]/circle[0]::text-success-foreground#0"
+			"packages/ui/src/components/circular-progress.tsx::CircularProgress::svg[0]/circle[0]::text-success-foreground#0",
+			"packages/ui/src/components/copy-button.tsx::CopyButton::Button[0]/CheckIcon[0]::text-success-foreground#0"
 		],
 		"occurrences": [
 			{
@@ -130900,6 +130723,49 @@
 				"id": "packages/ui/src/components/circular-progress.tsx::CircularProgress::svg[0]/circle[0]::text-success-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "packages/ui/src/components/circular-progress.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "non-text",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/audit.tsx:/_layout/_authenticated/god-mode/audit",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode.tsx:/_layout/_authenticated/god-mode",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "packages/ui/src/components/copy-button.tsx::CopyButton::Button[0]/CheckIcon[0]::text-success-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/copy-button.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "non-text",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/authentication/$id.tsx:/_layout/_authenticated/god-mode/authentication/$id",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/authentication.tsx:/_layout/_authenticated/god-mode/authentication",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode.tsx:/_layout/_authenticated/god-mode",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "packages/ui/src/components/copy-button.tsx::CopyButton::Button[0]/CheckIcon[0]::text-success-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/copy-button.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "non-text",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode/organisations/$id/identity.tsx:/_layout/_authenticated/god-mode/organisations/$id/identity",
+					"apps/web/src/routes/agent/_layout/_authenticated/god-mode.tsx:/_layout/_authenticated/god-mode",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "packages/ui/src/components/copy-button.tsx::CopyButton::Button[0]/CheckIcon[0]::text-success-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/copy-button.tsx"
 			}
 		]
 	},

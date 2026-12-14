@@ -5,6 +5,7 @@ import {
   Badge,
   Button,
   Checkbox,
+  CopyButton,
   Input,
   Label,
   SaveButton,
@@ -108,6 +109,12 @@ export function IdentityConnectionEditor({
   const [unchanged, setUnchanged] = useState(false);
   const [deletionBusy, setDeletionBusy] = useState(false);
   const [deletionFailed, setDeletionFailed] = useState(false);
+  const [failedRedirectUri, setFailedRedirectUri] = useState<string | null>(
+    null,
+  );
+  const redirectCopyFailed = base
+    ? failedRedirectUri === base.redirectUri
+    : false;
 
   async function requestDeletion() {
     if (!base || deletionBusy || step.busy) return;
@@ -230,7 +237,26 @@ export function IdentityConnectionEditor({
             <dt className="text-muted-foreground">
               {t("editor.facts.redirectUri")}
             </dt>
-            <dd className="break-all">{base.redirectUri}</dd>
+            <dd className="flex flex-wrap items-center gap-2">
+              <span className="break-all">{base.redirectUri}</span>
+              <CopyButton
+                value={base.redirectUri}
+                label={t("common:actions.copy")}
+                copiedLabel={t("common:actions.copied")}
+                copyFailedLabel={t("common:error.copyReferenceFailed")}
+                onCopied={() => setFailedRedirectUri(null)}
+                onError={() => setFailedRedirectUri(base.redirectUri)}
+              />
+              {redirectCopyFailed ? (
+                <p
+                  aria-hidden="true"
+                  className="w-full text-xs text-destructive-foreground"
+                  data-testid="identity-redirect-copy-error"
+                >
+                  {t("common:error.copyReferenceFailed")}
+                </p>
+              ) : null}
+            </dd>
           </div>
           <div>
             <dt className="text-muted-foreground">

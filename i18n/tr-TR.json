@@ -4,6 +4,8 @@
 		"managedServiceUnused": "Yönetilen hizmetlerde döngüler ve bitiş tarihi kullanılmaz. Önceden var olanlar burada görünmeye devam eder ve asla kaldırılmaz.",
 		"pageLoading": "Loading page",
 		"actions": {
+			"copy": "Kopyala",
+			"copied": "Kopyalandı",
 			"cancel": "İptal",
 			"close": "Kapat",
 			"clearAll": "Tümünü temizle",
@@ -26,6 +28,8 @@
 			"refresh": "Refresh"
 		},
 		"a11y": {
+			"resizeColumn": "{{column}} sütununun boyutunu değiştir",
+			"resizeSidebar": "Kenar çubuğunun boyutunu değiştir",
 			"toggleSidebar": "Kenar çubuğunu aç/kapat",
 			"dnd": {
 				"cancelled": "Moving {{item}} was cancelled.",
@@ -3603,7 +3607,7 @@
 			"customFieldPersonUnavailable": "Unavailable person",
 			"editTitle": "Edit title",
 			"reload": "Reload",
-			"resizeColumn": "Resize {{column}} column",
+			"resizeColumn": "{{column}} sütununun boyutunu değiştir",
 			"resizingWidths": "Saving column widths…",
 			"sortColumnAria": "{{column}}, {{direction}}, sort priority {{priority}}",
 			"widthSaveFailed": "Column widths could not be saved. Try resizing again.",
@@ -6118,6 +6122,7 @@
 			"emailOtp": "Email code",
 			"emailOtpSent": "Enter the 6-digit code sent to your email address.",
 			"emailOtpReady": "Submit to send a 6-digit verification code to your email.",
+			"resend": "Yeniden gönder",
 			"sendCode": "Send code"
 		},
 		"organisation": {

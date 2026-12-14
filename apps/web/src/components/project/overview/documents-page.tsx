@@ -148,7 +148,7 @@ export function DocumentsPage({ projectKey }: { projectKey: string }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 flex-1">
           <h1 className="font-semibold text-lg">{t("documents.title")}</h1>
-          <p className="text-muted-foreground text-sm">
+          <p className="text-sm/5.5 text-muted-foreground">
             {t("documents.description")}
           </p>
         </div>

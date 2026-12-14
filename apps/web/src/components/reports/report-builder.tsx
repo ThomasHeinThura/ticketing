@@ -306,7 +306,7 @@ function ReportBuilderScreen({ search }: { search: ReportBuilderSearch }) {
             <ChevronLeft aria-hidden="true" className="size-4" />
             {t("reports:detail.back")}
           </Link>
-          <h1 className="font-semibold text-2xl">
+          <h1 className="font-semibold text-xl/7">
             {t("reports:builder.title")}
           </h1>
           <p className="max-w-2xl text-muted-foreground text-sm">

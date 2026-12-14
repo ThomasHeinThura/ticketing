@@ -12,7 +12,7 @@ const httpError = (message: string, status: number) =>
   Object.assign(new Error(message), { status });
 
 const mocks = vi.hoisted(() => ({
-  copyToClipboard: vi.fn(),
+  copyToClipboardStatus: vi.fn(),
   copyCustomerLink: vi.fn(),
   copyStaffLink: vi.fn(),
   toastSuccess: vi.fn(),
@@ -20,7 +20,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/copy-to-clipboard", () => ({
-  copyToClipboard: (text: string) => mocks.copyToClipboard(text),
+  copyToClipboardStatus: (text: string) => mocks.copyToClipboardStatus(text),
 }));
 
 vi.mock("@/fetchers/customer-invitation", () => ({
@@ -65,7 +65,7 @@ describe("InvitationResultCard", () => {
   it("shows 'Email sent' for synchronous staff sends, waits for the copy endpoint before revealing or copying, and audits staff link copies", async () => {
     const serverLink =
       "https://agent.example.test/invitation/accept/inv-staff-1";
-    mocks.copyToClipboard.mockResolvedValue(true);
+    mocks.copyToClipboardStatus.mockResolvedValue("copied");
     mocks.copyStaffLink.mockResolvedValue({
       link: serverLink,
       expiresAt: "2026-12-14T10:00:00.000Z",
@@ -97,7 +97,7 @@ describe("InvitationResultCard", () => {
       expect(mocks.copyStaffLink).toHaveBeenCalledWith("ws-1", "inv-staff-1"),
     );
     await waitFor(() =>
-      expect(mocks.copyToClipboard).toHaveBeenCalledWith(serverLink),
+      expect(mocks.copyToClipboardStatus).toHaveBeenCalledWith(serverLink),
     );
     expect(screen.getByRole("textbox")).toHaveValue(serverLink);
     await waitFor(() =>
@@ -133,7 +133,7 @@ describe("InvitationResultCard", () => {
       link: "https://portal.example.test/invite/inv-cust-1#t=derived_secret_token",
       expiresAt: "2026-12-14T10:00:00.000Z",
     });
-    mocks.copyToClipboard.mockResolvedValue(true);
+    mocks.copyToClipboardStatus.mockResolvedValue("copied");
 
     render(
       <InvitationResultCard
@@ -168,7 +168,7 @@ describe("InvitationResultCard", () => {
       ),
     );
     await waitFor(() =>
-      expect(mocks.copyToClipboard).toHaveBeenCalledWith(
+      expect(mocks.copyToClipboardStatus).toHaveBeenCalledWith(
         "https://portal.example.test/invite/inv-cust-1#t=derived_secret_token",
       ),
     );
@@ -189,7 +189,7 @@ describe("InvitationResultCard", () => {
       link,
       expiresAt: "2026-12-14T10:00:00.000Z",
     });
-    mocks.copyToClipboard.mockResolvedValue(false);
+    mocks.copyToClipboardStatus.mockResolvedValue("failed");
 
     render(
       <InvitationResultCard
@@ -214,6 +214,39 @@ describe("InvitationResultCard", () => {
     expect(input).toHaveValue(link);
     expect(input.selectionStart).toBe(0);
     expect(input.selectionEnd).toBe(link.length);
+  });
+
+  it("silently ignores a superseded customer link copy without error or copied feedback", async () => {
+    const link =
+      "https://portal.example.test/invite/inv-cust-3#t=superseded_token";
+    mocks.copyCustomerLink.mockResolvedValue({
+      link,
+      expiresAt: "2026-12-14T10:00:00.000Z",
+    });
+    mocks.copyToClipboardStatus.mockResolvedValue("superseded");
+
+    render(
+      <InvitationResultCard
+        kind="customer"
+        invitationId="inv-cust-3"
+        workspaceId="ws-1"
+        organisationId="org-1"
+        email="customer@example.test"
+        delivered={false}
+        expiresAt="2026-12-14T10:00:00.000Z"
+      />,
+    );
+
+    const button = screen.getByRole("button");
+    fireEvent.click(button);
+
+    await waitFor(() =>
+      expect(mocks.copyToClipboardStatus).toHaveBeenCalledWith(link),
+    );
+    await waitFor(() => expect(button).not.toBeDisabled());
+    expect(mocks.toastError).not.toHaveBeenCalled();
+    expect(mocks.toastSuccess).not.toHaveBeenCalled();
+    expect(button).toHaveTextContent("customerInvitations:actions.copyLink");
   });
 
   it.each([
@@ -259,7 +292,7 @@ describe("InvitationResultCard", () => {
       await waitFor(() =>
         expect(mocks.toastError).toHaveBeenCalledWith(expectedKey),
       );
-      expect(mocks.copyToClipboard).not.toHaveBeenCalled();
+      expect(mocks.copyToClipboardStatus).not.toHaveBeenCalled();
       expect(screen.getByRole("textbox")).toHaveValue("");
     },
   );

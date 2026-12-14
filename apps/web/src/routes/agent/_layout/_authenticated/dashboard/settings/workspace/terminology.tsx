@@ -45,12 +45,12 @@ function WorkspaceTerminology() {
       <PageTitle
         title={t("settings:terminology.title", { defaultValue: "Terminology" })}
       />
-      <div className="mx-auto max-w-4xl space-y-8">
+      <div className="mx-auto max-w-4xl space-y-6">
         <div className="space-y-2">
-          <h1 className="text-2xl font-semibold">
+          <h1 className="text-xl/7 font-semibold">
             {t("settings:terminology.title", { defaultValue: "Terminology" })}
           </h1>
-          <p className="text-muted-foreground">
+          <p className="text-sm/5.5 text-muted-foreground">
             {t("settings:terminology.description", {
               defaultValue:
                 "Set the visible noun forms used in this instance or workspace.",

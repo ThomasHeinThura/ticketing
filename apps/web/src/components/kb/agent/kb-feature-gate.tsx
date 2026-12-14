@@ -96,7 +96,7 @@ function Shell({ children }: { children: ReactNode }) {
     <>
       <PageTitle title={t("kb:list.title")} />
       <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-6">
-        <h1 className="text-2xl font-semibold">{t("kb:list.title")}</h1>
+        <h1 className="text-xl/7 font-semibold">{t("kb:list.title")}</h1>
         {children}
       </div>
     </>

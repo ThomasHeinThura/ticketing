@@ -92,7 +92,8 @@ const InsideLayoutContext = createContext(false);
 
 function LayoutShell({ children, className }: LayoutProps) {
   const { t } = useTranslation();
-  const { sidebarDefaultOpen } = useUserPreferencesStore();
+  const { sidebarDefaultOpen, sidebarWidth } = useUserPreferencesStore();
+  const [previewWidth, setPreviewWidth] = useState<number>();
   const sheetSidebar = useIsMobile(SIDEBAR_SHEET_BREAKPOINT);
   // The page paints first (on the work list and boards, its rows); the sidebar mounts once
   // the main thread is idle after that (G11).
@@ -132,13 +133,17 @@ function LayoutShell({ children, className }: LayoutProps) {
   return (
     <div className="flex w-full bg-background">
       <SidebarProvider
+        data-resizing={previewWidth !== undefined ? "" : undefined}
         defaultOpen={sidebarDefaultOpen}
         mobileBreakpoint={SIDEBAR_SHEET_BREAKPOINT}
         // WCAG 2.4.1: the first Tab stop skips the sidebar to the inset `main`.
         skipLinkLabel={t("common:a11y.skipToContent")}
         style={
           {
-            "--sidebar-width": "calc(var(--spacing) * 60)",
+            "--sidebar-width":
+              previewWidth === undefined && !Number.isFinite(sidebarWidth)
+                ? "calc(var(--spacing) * 60)"
+                : `clamp(200px, ${previewWidth ?? sidebarWidth}px, min(800px, 100vw - 560px))`,
             "--header-height": "calc(var(--spacing) * 12)",
           } as React.CSSProperties
         }
@@ -146,7 +151,7 @@ function LayoutShell({ children, className }: LayoutProps) {
         <CloseSidebarSheetOnNavigate />
         {showSidebar ? (
           <Suspense fallback={placeholder}>
-            <AppSidebar.Component />
+            <AppSidebar.Component onResizePreview={setPreviewWidth} />
           </Suspense>
         ) : (
           placeholder

@@ -4,6 +4,8 @@
 		"managedServiceUnused": "Cycli en een einddatum worden niet gebruikt voor managed services. Bestaande blijven hier zichtbaar en worden nooit verwijderd.",
 		"pageLoading": "Loading page",
 		"actions": {
+			"copy": "Kopiëren",
+			"copied": "Gekopieerd",
 			"cancel": "Annuleren",
 			"close": "Sluiten",
 			"clearAll": "Alles wissen",
@@ -26,6 +28,8 @@
 			"refresh": "Refresh"
 		},
 		"a11y": {
+			"resizeColumn": "Grootte van kolom {{column}} wijzigen",
+			"resizeSidebar": "Grootte van zijbalk wijzigen",
 			"toggleSidebar": "Zijbalk in-/uitschakelen",
 			"dnd": {
 				"cancelled": "Moving {{item}} was cancelled.",
@@ -3603,7 +3607,7 @@
 			"customFieldPersonUnavailable": "Unavailable person",
 			"editTitle": "Edit title",
 			"reload": "Reload",
-			"resizeColumn": "Resize {{column}} column",
+			"resizeColumn": "Grootte van kolom {{column}} wijzigen",
 			"resizingWidths": "Saving column widths…",
 			"sortColumnAria": "{{column}}, {{direction}}, sort priority {{priority}}",
 			"widthSaveFailed": "Column widths could not be saved. Try resizing again.",
@@ -6118,6 +6122,7 @@
 			"emailOtp": "Email code",
 			"emailOtpSent": "Enter the 6-digit code sent to your email address.",
 			"emailOtpReady": "Submit to send a 6-digit verification code to your email.",
+			"resend": "Opnieuw versturen",
 			"sendCode": "Send code"
 		},
 		"organisation": {

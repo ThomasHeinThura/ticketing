@@ -14,6 +14,9 @@ const KEYBOARD_LARGE_STEP = 32;
 
 type Props = {
   label: string;
+  testId?: string;
+  onReset?: () => void;
+  edge?: boolean;
   currentWidth?: number;
   minWidth?: number;
   maxWidth?: number;
@@ -31,7 +34,15 @@ type ActiveResize = {
   startX: number;
   originalWidth: number;
   width: number;
+  table: HTMLTableElement | null;
 };
+
+const activeTableResizes = new WeakMap<HTMLTableElement, ActiveResize>();
+
+function hasActiveTableResize(element: HTMLElement | null) {
+  const table = element?.closest("table");
+  return Boolean(table && activeTableResizes.has(table));
+}
 
 function clampWidth(width: number, minWidth = MIN_WIDTH, maxWidth = MAX_WIDTH) {
   return Math.max(minWidth, Math.min(maxWidth, Math.round(width)));
@@ -53,6 +64,9 @@ function measuredColumnWidth(
 /** Keyboard and pointer resize semantics for Kaneo table columns. */
 export default function WorkItemColumnResizeHandle({
   label,
+  testId = "work-item-column-resize-handle",
+  onReset,
+  edge,
   currentWidth,
   minWidth = MIN_WIDTH,
   maxWidth = MAX_WIDTH,
@@ -81,20 +95,32 @@ export default function WorkItemColumnResizeHandle({
     escapeListener.current = undefined;
   }, []);
 
+  const releaseActive = useCallback(
+    (resize: ActiveResize | undefined) => {
+      removeEscapeListener();
+      if (resize?.table && activeTableResizes.get(resize.table) === resize) {
+        activeTableResizes.delete(resize.table);
+      }
+      if (active.current === resize) active.current = undefined;
+      if (resize) {
+        try {
+          handleRef.current?.releasePointerCapture?.(resize.pointerId);
+        } catch {
+          // The capture may already have been released by the browser.
+        }
+      }
+    },
+    [removeEscapeListener],
+  );
+
   useEffect(
     () => () => {
-      removeEscapeListener();
       const resize = active.current;
-      active.current = undefined;
+      releaseActive(resize);
       if (!resize) return;
-      try {
-        handleRef.current?.releasePointerCapture?.(resize.pointerId);
-      } catch {
-        // The capture may already have been released by the browser.
-      }
       onCancelRef.current(clampWidth(resize.originalWidth, minWidth, maxWidth));
     },
-    [maxWidth, minWidth, removeEscapeListener],
+    [maxWidth, minWidth, releaseActive],
   );
 
   useLayoutEffect(() => {
@@ -102,29 +128,31 @@ export default function WorkItemColumnResizeHandle({
       setWidth(clampWidth(currentWidth, minWidth, maxWidth));
       return;
     }
-    if (handleRef.current)
-      setWidth(measuredColumnWidth(handleRef.current, minWidth, maxWidth));
-  }, [currentWidth, maxWidth, minWidth]);
+    const element = handleRef.current;
+    if (!element) return;
+    const measure = () =>
+      setWidth(measuredColumnWidth(element, minWidth, maxWidth));
+    measure();
+    const header = element.closest("th");
+    if (!edge || !header || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, [currentWidth, maxWidth, minWidth, edge]);
 
   useLayoutEffect(() => {
     if (previousScopeKey.current === scopeKey) return;
     previousScopeKey.current = scopeKey;
     const resize = active.current;
     if (resize) {
-      removeEscapeListener();
-      active.current = undefined;
-      try {
-        handleRef.current?.releasePointerCapture?.(resize.pointerId);
-      } catch {
-        // The capture may already have been released by the browser.
-      }
+      releaseActive(resize);
       onCancelRef.current(clampWidth(resize.originalWidth, minWidth, maxWidth));
     }
     if (currentWidth !== undefined)
       setWidth(clampWidth(currentWidth, minWidth, maxWidth));
     else if (handleRef.current)
       setWidth(measuredColumnWidth(handleRef.current, minWidth, maxWidth));
-  }, [currentWidth, maxWidth, minWidth, removeEscapeListener, scopeKey]);
+  }, [currentWidth, maxWidth, minWidth, releaseActive, scopeKey]);
 
   const update = (nextWidth: number) => {
     const next = clampWidth(nextWidth, minWidth, maxWidth);
@@ -134,38 +162,27 @@ export default function WorkItemColumnResizeHandle({
   };
 
   const cancel = (originalWidth: number) => {
-    const resize = active.current;
-    removeEscapeListener();
-    if (resize) {
-      try {
-        handleRef.current?.releasePointerCapture?.(resize.pointerId);
-      } catch {
-        // The capture may already have been released by the browser.
-      }
-    }
-    active.current = undefined;
-    setWidth(clampWidth(originalWidth, minWidth, maxWidth));
-    onCancel(clampWidth(originalWidth, minWidth, maxWidth));
+    releaseActive(active.current);
+    const original = clampWidth(originalWidth, minWidth, maxWidth);
+    setWidth(original);
+    onCancel(original);
   };
 
   const commit = (nextWidth: number, originalWidth: number) => {
-    removeEscapeListener();
-    active.current = undefined;
+    releaseActive(active.current);
     const next = clampWidth(nextWidth, minWidth, maxWidth);
+    const original = clampWidth(originalWidth, minWidth, maxWidth);
     setWidth(next);
-    if (next === clampWidth(originalWidth, minWidth, maxWidth)) {
-      onCancel(clampWidth(originalWidth, minWidth, maxWidth));
+    if (next === original) {
+      onCancel(original);
       return;
     }
     try {
-      const result = onCommit(
-        next,
-        clampWidth(originalWidth, minWidth, maxWidth),
-      );
+      const result = onCommit(next, original);
       if (result && typeof result.then === "function")
-        void result.catch(() => cancel(originalWidth));
+        void result.catch(() => cancel(original));
     } catch {
-      cancel(originalWidth);
+      cancel(original);
     }
   };
 
@@ -181,10 +198,25 @@ export default function WorkItemColumnResizeHandle({
       aria-valuenow={clampWidth(width, minWidth, maxWidth)}
       aria-disabled={disabled || undefined}
       tabIndex={disabled ? -1 : 0}
-      data-testid="work-item-column-resize-handle"
-      className={`relative z-10 data-[orientation=vertical]:w-3 cursor-col-resize touch-none bg-transparent before:absolute before:left-1/2 before:w-px before:-translate-x-1/2 before:bg-border hover:before:bg-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ${stretch ? "h-full before:top-0 before:h-full" : "h-7 before:top-1 before:h-5"}`}
+      data-testid={testId}
+      onDoubleClick={
+        disabled || !onReset
+          ? undefined
+          : () => {
+              if (active.current || hasActiveTableResize(handleRef.current))
+                return;
+              onReset();
+            }
+      }
+      onLostPointerCapture={(event) => {
+        const resize = active.current;
+        if (resize?.pointerId === event.pointerId) cancel(resize.originalWidth);
+      }}
+      className={`${edge ? "absolute top-0 -right-1.5 z-20 data-[orientation=vertical]:w-3 before:opacity-0 hover:before:opacity-100 focus-visible:before:opacity-100 in-[th]:before:opacity-100 in-[th]:right-0 in-[th]:before:h-5 in-[th]:before:top-2.5" : "relative z-10 data-[orientation=vertical]:w-3"} cursor-col-resize touch-none bg-transparent before:absolute before:left-1/2 before:w-px before:-translate-x-1/2 before:bg-border hover:before:bg-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ${stretch ? "h-full before:top-0 before:h-full" : "h-7 before:top-1 before:h-5"}`}
       onPointerDown={(event) => {
-        if (disabled || event.button !== 0) return;
+        if (disabled || active.current || event.button !== 0) return;
+        const table = event.currentTarget.closest("table");
+        if (table && activeTableResizes.has(table)) return;
         event.preventDefault();
         event.stopPropagation();
         const startWidth =
@@ -192,14 +224,16 @@ export default function WorkItemColumnResizeHandle({
             ? measuredColumnWidth(event.currentTarget, minWidth, maxWidth)
             : clampWidth(currentWidth, minWidth, maxWidth);
         setWidth(startWidth);
-        active.current = {
+        const resize: ActiveResize = {
           pointerId: event.pointerId,
           startX: event.clientX,
           originalWidth: startWidth,
           width: startWidth,
+          table,
         };
+        active.current = resize;
+        if (table) activeTableResizes.set(table, resize);
         removeEscapeListener();
-        const resize = active.current;
         const onDocumentKeyDown = (keyEvent: KeyboardEvent) => {
           if (keyEvent.key !== "Escape" || active.current !== resize) return;
           keyEvent.preventDefault();
@@ -231,11 +265,6 @@ export default function WorkItemColumnResizeHandle({
           minWidth,
           maxWidth,
         );
-        try {
-          event.currentTarget.releasePointerCapture?.(event.pointerId);
-        } catch {
-          // The pointer may already have been released by the browser.
-        }
         commit(next, resize.originalWidth);
       }}
       onPointerCancel={(event) => {
@@ -250,6 +279,13 @@ export default function WorkItemColumnResizeHandle({
           event.preventDefault();
           event.stopPropagation();
           cancel(active.current.originalWidth);
+          return;
+        }
+        if (active.current || hasActiveTableResize(handleRef.current)) return;
+        if (onReset && event.key === "Enter") {
+          event.preventDefault();
+          event.stopPropagation();
+          onReset();
           return;
         }
         const step = event.shiftKey ? KEYBOARD_LARGE_STEP : KEYBOARD_STEP;

@@ -48,8 +48,10 @@ export function PortalReleasesList({
   return (
     <PageContainer scroll={false} gutter="default" width="4xl">
       <header className="space-y-1">
-        <h1 className="font-semibold text-2xl">{t("portal:releases.title")}</h1>
-        <p className="text-muted-foreground">
+        <h1 className="font-semibold text-xl/7">
+          {t("portal:releases.title")}
+        </h1>
+        <p className="text-sm/5.5 text-muted-foreground">
           {t("portal:releases.description")}
         </p>
       </header>

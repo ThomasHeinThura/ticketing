@@ -161,7 +161,7 @@ export function PrerequisitesPage({ projectKey }: { projectKey: string }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-semibold text-lg">{t("prerequisites.title")}</h1>
-          <p className="text-muted-foreground text-sm">
+          <p className="text-sm/5.5 text-muted-foreground">
             {t("prerequisites.summary", {
               outstanding,
               total: items.length,

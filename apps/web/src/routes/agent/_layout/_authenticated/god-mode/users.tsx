@@ -300,11 +300,11 @@ function InstanceUsersPage() {
     actions.impersonate.isPending;
 
   return (
-    <div className="flex min-h-full w-full flex-col gap-5 p-5 lg:p-8">
+    <div className="flex min-h-full w-full flex-col gap-5 p-4 sm:p-6 lg:p-8">
       <PageTitle title={t("instanceUsers:copy.d094be66b726")} />
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">
+          <h1 className="text-xl/7 font-semibold">
             {t("instanceUsers:copy.d094be66b726")}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -533,7 +533,7 @@ function InstanceUsersPage() {
                             </Badge>
                           )}
                           {user.isSuspended && (
-                            <Badge variant="destructive">
+                            <Badge variant="warning">
                               {t("instanceUsers:copy.794696a72066")}
                             </Badge>
                           )}
@@ -544,7 +544,7 @@ function InstanceUsersPage() {
                           )}
                           {!user.isSuspended &&
                             (!user.person || user.person.active) && (
-                              <Badge variant="outline">
+                              <Badge variant="success">
                                 {t("instanceUsers:dynamic.personActive")}
                               </Badge>
                             )}

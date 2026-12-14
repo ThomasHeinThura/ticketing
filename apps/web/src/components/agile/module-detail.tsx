@@ -196,7 +196,7 @@ export function ModuleDetailScreen({
               {t(`modules.state.${module.state}`)}
             </Badge>
           </h1>
-          <p className="text-muted-foreground text-sm">
+          <p className="text-sm/5.5 text-muted-foreground">
             {module.lead
               ? t("modules.lead", { name: module.lead.name ?? "-" })
               : t("modules.noLead")}

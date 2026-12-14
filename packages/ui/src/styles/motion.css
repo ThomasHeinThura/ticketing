@@ -8,14 +8,8 @@
  * transitions and animations stop; control state, focus and colour still change instantly.
  */
 
-/* Press feedback (design-and-decisions.md#motion-press-feedback): the one shared press rule.
-   Down is instant (0 ms: the pressed style paints on the first frame); pointer release takes
-   --duration-fast, while keyboard activation keeps --tw-duration at 0 ms through release so
-   keyboard actions never animate (plan section 6 rule 8). It sets --tw-duration / --tw-ease,
-   the variables Tailwind's `transition-*` utilities read, so each consumer keeps its own
-   `transition-[...]` property list and never sets `duration-*` / `ease-*` itself (those write
-   a literal and would beat these). --press-scale is the pressed size; disabled controls and
-   active drags never scale. */
+/* Non-button surfaces keep instant press and fast release. Button variants own
+   their transition properties even when a caller supplies transition-colors. */
 @utility press-feedback {
   --tw-duration: var(--duration-fast);
   --tw-ease: var(--ease-out);
@@ -23,6 +17,22 @@
   &[data-pressed] {
     --tw-duration: 0ms;
     scale: var(--press-scale, 0.97);
+  }
+  &.button-feedback {
+    transition-property: background-color, border-color, box-shadow, scale;
+    transition-duration: var(--tw-duration);
+    transition-timing-function: var(--ease-out);
+    --tw-duration: var(--duration-button-release);
+
+    &:active:not([data-keyboard-press], :disabled, [data-disabled], [aria-disabled="true"], [data-dragging], [data-task-dragging="true"]) {
+      --tw-duration: var(--duration-button-press);
+      --tw-inset-shadow: inset 0 2px 4px color-mix(in srgb, var(--foreground) 16%, transparent);
+    }
+
+    /* Keyboard release remains instant until the next pointer interaction. */
+    &[data-keyboard-press] {
+      --tw-duration: 0ms;
+    }
   }
   &[data-keyboard-press] {
     --tw-duration: 0ms;

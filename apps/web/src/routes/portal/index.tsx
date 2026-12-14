@@ -100,7 +100,7 @@ function PortalHome() {
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-semibold text-xl">{t("home.dashboardTitle")}</h1>
-          <p className="text-muted-foreground text-sm">
+          <p className="text-sm/5.5 text-muted-foreground">
             {t("home.dashboardDescription")}
           </p>
         </div>

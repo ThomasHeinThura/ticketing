@@ -4,6 +4,8 @@
 		"managedServiceUnused": "Οι κύκλοι και η ημερομηνία λήξης δεν χρησιμοποιούνται στις διαχειριζόμενες υπηρεσίες. Όσα υπάρχουν ήδη παραμένουν ορατά εδώ και δεν αφαιρούνται ποτέ.",
 		"pageLoading": "Loading page",
 		"actions": {
+			"copy": "Αντιγραφή",
+			"copied": "Αντιγράφηκε",
 			"cancel": "Ακύρωση",
 			"close": "Κλείσιμο",
 			"clearAll": "Εκκαθάριση όλων",
@@ -26,6 +28,8 @@
 			"refresh": "Refresh"
 		},
 		"a11y": {
+			"resizeColumn": "Αλλαγή μεγέθους στήλης {{column}}",
+			"resizeSidebar": "Αλλαγή μεγέθους πλαϊνής μπάρας",
 			"toggleSidebar": "Εναλλαγή πλαϊνής μπάρας",
 			"dnd": {
 				"cancelled": "Moving {{item}} was cancelled.",
@@ -3603,7 +3607,7 @@
 			"customFieldPersonUnavailable": "Unavailable person",
 			"editTitle": "Edit title",
 			"reload": "Reload",
-			"resizeColumn": "Resize {{column}} column",
+			"resizeColumn": "Αλλαγή μεγέθους στήλης {{column}}",
 			"resizingWidths": "Saving column widths…",
 			"sortColumnAria": "{{column}}, {{direction}}, sort priority {{priority}}",
 			"widthSaveFailed": "Column widths could not be saved. Try resizing again.",
@@ -6118,6 +6122,7 @@
 			"emailOtp": "Email code",
 			"emailOtpSent": "Enter the 6-digit code sent to your email address.",
 			"emailOtpReady": "Submit to send a 6-digit verification code to your email.",
+			"resend": "Επανάληψη αποστολής",
 			"sendCode": "Send code"
 		},
 		"organisation": {

@@ -19,7 +19,7 @@ describe("Button", () => {
   it("shows instantaneous press feedback on Enter and Space and ignores disabled or loading buttons", async () => {
     const styles = await mountCompiledMotionStyles([
       "press-feedback",
-      "transition-[box-shadow,scale]",
+      "transition-[background-color,border-color,box-shadow,scale]",
       "data-pressed:bg-primary/90",
     ]);
 
@@ -30,7 +30,7 @@ describe("Button", () => {
       expect(getComputedStyle(button).scale).toBe("none");
       expect(
         getComputedStyle(button).getPropertyValue("--tw-duration").trim(),
-      ).toBe("var(--duration-fast)");
+      ).toBe("var(--duration-button-release)");
 
       fireEvent.keyDown(button, { key: "Enter" });
       expect(button).toHaveAttribute("data-pressed", "");
@@ -50,12 +50,12 @@ describe("Button", () => {
         getComputedStyle(button).getPropertyValue("--tw-duration").trim(),
       ).toMatch(/^0m?s$/);
 
-      // A subsequent pointer interaction restores --duration-fast for pointer release.
+      // A subsequent pointer interaction restores --duration-button-release for pointer release.
       fireEvent.pointerDown(button);
       expect(button).not.toHaveAttribute("data-keyboard-press");
       expect(
         getComputedStyle(button).getPropertyValue("--tw-duration").trim(),
-      ).toBe("var(--duration-fast)");
+      ).toBe("var(--duration-button-release)");
 
       fireEvent.keyDown(button, { key: " " });
       expect(button).toHaveAttribute("data-pressed", "");
@@ -83,6 +83,7 @@ describe("Button", () => {
       const loadingButton = screen.getByRole("button", {
         name: /Save changes/,
       });
+      expect(loadingButton).toHaveAttribute("aria-busy", "true");
       fireEvent.keyDown(loadingButton, { key: "Enter" });
       fireEvent.keyDown(loadingButton, { key: " " });
       expect(loadingButton).not.toHaveAttribute("data-pressed");

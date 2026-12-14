@@ -6,7 +6,8 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useUserPreferencesStore } from "@/store/user-preferences";
 import { translate } from "@/test/en-translation";
 import ProjectsPage from "./projects-page";
 
@@ -81,10 +82,22 @@ vi.mock("@/hooks/use-keyboard-shortcuts", () => ({
 }));
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
+beforeEach(() => {
+  vi.stubGlobal("matchMedia", () => ({
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+});
+
 afterEach(() => {
+  vi.unstubAllGlobals();
   cleanup();
   mocks.projects = [];
   mocks.canArchive = true;
+  useUserPreferencesStore.setState({
+    projectColumns: undefined,
+    recoveryColumns: undefined,
+  });
   vi.clearAllMocks();
 });
 
@@ -465,5 +478,123 @@ describe("ProjectsPage engagement kind (S5)", () => {
     fireEvent.click(option);
     await waitFor(() => expect(screen.queryByText("Portal build")).toBeNull());
     expect(screen.getByText("Acme support")).toBeInTheDocument();
+  });
+});
+
+describe("ProjectsPage column resize isolation (Sol #1455)", () => {
+  const project = {
+    ...deletedProject,
+    id: "project-resize-1",
+    slug: "RSZ",
+    name: "Resize project",
+    deletedAt: null,
+    purgeAfter: null,
+  };
+
+  it("ignores a keyboard resize or second touch while another column drag is active and respects Escape", () => {
+    mocks.projects = [project];
+    useUserPreferencesStore.setState({
+      projectColumns: [200, 160, 140, 140],
+    });
+    render(<ProjectsPage workspaceId="workspace-1" />);
+
+    const title = screen.getByTestId("projects-resize-title");
+    const progress = screen.getByTestId("projects-resize-progress");
+
+    progress.focus();
+    fireEvent.pointerDown(title, { pointerId: 1, button: 0, clientX: 100 });
+    fireEvent.pointerMove(title, { pointerId: 1, clientX: 190 });
+    expect(title).toHaveAttribute("aria-valuenow", "290");
+
+    // Keyboard resize on the previously focused Progress divider and a second touch
+    // pointer must not commit the unfinished Title preview or mutate widths.
+    fireEvent.keyDown(progress, { key: "ArrowRight" });
+    fireEvent.pointerDown(progress, { pointerId: 2, button: 0, clientX: 200 });
+    fireEvent.pointerMove(progress, { pointerId: 2, clientX: 240 });
+    fireEvent.pointerUp(progress, { pointerId: 2, clientX: 240 });
+
+    expect(useUserPreferencesStore.getState().projectColumns).toEqual([
+      200, 160, 140, 140,
+    ]);
+    expect(progress).toHaveAttribute("aria-valuenow", "160");
+
+    fireEvent.keyDown(progress, { key: "Escape" });
+    fireEvent.pointerUp(title, { pointerId: 1, clientX: 190 });
+
+    expect(useUserPreferencesStore.getState().projectColumns).toEqual([
+      200, 160, 140, 140,
+    ]);
+    expect(title).toHaveAttribute("aria-valuenow", "200");
+    expect(progress).toHaveAttribute("aria-valuenow", "160");
+
+    // After Escape cancels the drag, a standalone keyboard resize commits normally.
+    fireEvent.keyDown(progress, { key: "ArrowRight" });
+    expect(useUserPreferencesStore.getState().projectColumns).toEqual([
+      200, 168, 140, 140,
+    ]);
+  });
+
+  it("wraps recovery title and tree progress at column minima, keeps widths dense, and disables resize handles on phones", () => {
+    mocks.projects = [
+      {
+        ...deletedProject,
+        id: "project-tree-1",
+        name: "Very long project name for narrow column wrapping",
+        deletedAt: null,
+        purgeAfter: null,
+        statistics: { completionPercentage: 25, totalTasks: 4, dueDate: null },
+        descendantStatistics: {
+          completionPercentage: 75,
+          totalTasks: 8,
+          dueDate: null,
+        },
+      },
+    ];
+    useUserPreferencesStore.setState({ projectColumns: undefined });
+    render(<ProjectsPage workspaceId="workspace-1" />);
+
+    const treeRow = screen.getByTestId("project-visible-tree-progress");
+    expect(treeRow).toHaveClass("flex-wrap");
+    expect(treeRow.querySelector('[role="progressbar"]')).toHaveClass(
+      "shrink-0",
+    );
+
+    // Committing a resize on Progress when jsdom cells report 0 width must yield
+    // a dense 4-element bounded array (never a sparse array).
+    const progressHandle = screen.getByTestId("projects-resize-progress");
+    fireEvent.keyDown(progressHandle, { key: "ArrowRight" });
+    const saved = useUserPreferencesStore.getState().projectColumns;
+    expect(saved).toEqual([160, 144, 112, 112]);
+    expect(saved?.every((width) => Number.isFinite(width))).toBe(true);
+    expect(screen.getByTestId("g13-projects-content")).not.toHaveClass(
+      "max-sm:mx-4",
+    );
+
+    // On mobile viewports (< 768px), resize handles are omitted.
+    const originalInnerWidth = window.innerWidth;
+    Object.defineProperty(window, "innerWidth", {
+      configurable: true,
+      value: 390,
+    });
+    try {
+      cleanup();
+      render(<ProjectsPage workspaceId="workspace-1" />);
+      expect(screen.queryByTestId("projects-resize-title")).toBeNull();
+    } finally {
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        value: originalInnerWidth,
+      });
+    }
+
+    cleanup();
+    mocks.projects = [deletedProject];
+    render(<ProjectsPage workspaceId="workspace-1" recoveryMode />);
+    const recoveryName = screen.getByText("Old project");
+    expect(recoveryName).toHaveClass("min-w-0");
+    expect(recoveryName.parentElement).toHaveClass("flex-wrap");
+    expect(recoveryName.parentElement?.querySelector("svg")).toHaveClass(
+      "shrink-0",
+    );
   });
 });

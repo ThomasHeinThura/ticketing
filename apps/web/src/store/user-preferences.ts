@@ -41,6 +41,11 @@ type UserPreferencesStore = {
   toggleTaskItemCounts: () => void;
   resetDisplayPreferences: () => void;
 
+  sidebarWidth?: number;
+  setSidebarWidth: (width?: number) => void;
+  projectColumns?: number[];
+  recoveryColumns?: number[];
+  setProjectColumns: (recovery: boolean, widths?: number[]) => void;
   sidebarDefaultOpen: boolean;
   setSidebarDefaultOpen: (open: boolean) => void;
 
@@ -121,6 +126,11 @@ export const useUserPreferencesStore = create<UserPreferencesStore>()(
           showTaskItemCounts: true,
         }),
 
+      setSidebarWidth: (sidebarWidth) => set({ sidebarWidth }),
+      setProjectColumns: (recovery, widths) =>
+        set(
+          recovery ? { recoveryColumns: widths } : { projectColumns: widths },
+        ),
       sidebarDefaultOpen: true,
       setSidebarDefaultOpen: (open) => set({ sidebarDefaultOpen: open }),
 

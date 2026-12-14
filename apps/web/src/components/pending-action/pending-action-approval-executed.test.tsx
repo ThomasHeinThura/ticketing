@@ -63,6 +63,7 @@ vi.mock("@tanstack/react-query", () => ({
         ? mocks.cachedProject.current
         : mocks.cachedTask.current,
   }),
+  useIsMutating: () => 0,
   useMutation: ({
     mutationFn,
     meta,

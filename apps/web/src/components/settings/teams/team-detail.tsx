@@ -484,7 +484,7 @@ export function TeamDetailView({
             {t("teams:detail.allTeams")}
           </Button>
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-2xl font-semibold">
+            <h1 className="text-xl/7 font-semibold">
               {team.data?.name ?? t("teams:detail.pageTitle")}
             </h1>
             {team.data?.isCab ? (

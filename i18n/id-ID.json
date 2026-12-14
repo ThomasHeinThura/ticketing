@@ -4,6 +4,8 @@
 		"managedServiceUnused": "Siklus dan tanggal akhir tidak digunakan untuk layanan terkelola. Yang sudah ada tetap terlihat di sini dan tidak pernah dihapus.",
 		"pageLoading": "Loading page",
 		"actions": {
+			"copy": "Salin",
+			"copied": "Disalin",
 			"cancel": "Batal",
 			"close": "Tutup",
 			"clearAll": "Hapus semua",
@@ -26,6 +28,8 @@
 			"refresh": "Refresh"
 		},
 		"a11y": {
+			"resizeColumn": "Ubah ukuran kolom {{column}}",
+			"resizeSidebar": "Ubah ukuran bilah sisi",
 			"toggleSidebar": "Tampilkan/sembunyikan panel samping",
 			"dnd": {
 				"cancelled": "Moving {{item}} was cancelled.",
@@ -3592,7 +3596,7 @@
 			"customFieldPersonUnavailable": "Unavailable person",
 			"editTitle": "Edit title",
 			"reload": "Reload",
-			"resizeColumn": "Resize {{column}} column",
+			"resizeColumn": "Ubah ukuran kolom {{column}}",
 			"resizingWidths": "Saving column widths…",
 			"sortColumnAria": "{{column}}, {{direction}}, sort priority {{priority}}",
 			"widthSaveFailed": "Column widths could not be saved. Try resizing again.",
@@ -6095,6 +6099,7 @@
 			"emailOtp": "Email code",
 			"emailOtpSent": "Enter the 6-digit code sent to your email address.",
 			"emailOtpReady": "Submit to send a 6-digit verification code to your email.",
+			"resend": "Kirim ulang",
 			"sendCode": "Send code"
 		},
 		"organisation": {

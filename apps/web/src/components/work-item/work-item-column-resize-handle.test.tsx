@@ -181,4 +181,129 @@ describe("WorkItemColumnResizeHandle", () => {
     expect(onCancel).toHaveBeenCalledWith(120);
     expect(onCommit).not.toHaveBeenCalled();
   });
+
+  it("allows only one resize gesture per table across keyboard, multi-touch, and double-click", () => {
+    const titleCallbacks = {
+      onPreview: vi.fn(),
+      onCommit: vi.fn(),
+      onCancel: vi.fn(),
+      onReset: vi.fn(),
+    };
+    const progressCallbacks = {
+      onPreview: vi.fn(),
+      onCommit: vi.fn(),
+      onCancel: vi.fn(),
+      onReset: vi.fn(),
+    };
+    const otherTableCallbacks = {
+      onPreview: vi.fn(),
+      onCommit: vi.fn(),
+      onCancel: vi.fn(),
+    };
+
+    render(
+      <>
+        <table>
+          <thead>
+            <tr>
+              <th>
+                <WorkItemColumnResizeHandle
+                  label="Resize Title column"
+                  currentWidth={160}
+                  {...titleCallbacks}
+                />
+              </th>
+              <th>
+                <WorkItemColumnResizeHandle
+                  label="Resize Progress column"
+                  currentWidth={140}
+                  {...progressCallbacks}
+                />
+              </th>
+            </tr>
+          </thead>
+        </table>
+        <table>
+          <thead>
+            <tr>
+              <th>
+                <WorkItemColumnResizeHandle
+                  label="Resize Other column"
+                  currentWidth={150}
+                  {...otherTableCallbacks}
+                />
+              </th>
+            </tr>
+          </thead>
+        </table>
+      </>,
+    );
+
+    const title = screen.getByRole("separator", {
+      name: "Resize Title column",
+    });
+    const progress = screen.getByRole("separator", {
+      name: "Resize Progress column",
+    });
+    const other = screen.getByRole("separator", {
+      name: "Resize Other column",
+    });
+
+    progress.focus();
+    fireEvent.pointerDown(title, { pointerId: 1, button: 0, clientX: 100 });
+    fireEvent.pointerMove(title, { pointerId: 1, clientX: 150 });
+    expect(titleCallbacks.onPreview).toHaveBeenLastCalledWith(210);
+
+    // Multi-touch on the active handle or another handle in the same table is ignored.
+    fireEvent.pointerDown(title, { pointerId: 2, button: 0, clientX: 100 });
+    fireEvent.pointerDown(progress, { pointerId: 3, button: 0, clientX: 200 });
+    fireEvent.pointerMove(progress, { pointerId: 3, clientX: 240 });
+    fireEvent.pointerUp(progress, { pointerId: 3, clientX: 240 });
+
+    // Keyboard resize, reset, and double-click on another column in the same table are blocked.
+    fireEvent.keyDown(progress, { key: "ArrowRight" });
+    fireEvent.keyDown(progress, { key: "Enter" });
+    fireEvent.doubleClick(progress);
+    expect(progressCallbacks.onPreview).not.toHaveBeenCalled();
+    expect(progressCallbacks.onCommit).not.toHaveBeenCalled();
+    expect(progressCallbacks.onReset).not.toHaveBeenCalled();
+
+    // A separate table is unaffected.
+    fireEvent.keyDown(other, { key: "ArrowRight" });
+    expect(otherTableCallbacks.onCommit).toHaveBeenCalledWith(158, 150);
+
+    // Escape pressed while another handle holds focus cancels the active table drag.
+    fireEvent.keyDown(progress, { key: "Escape" });
+    fireEvent.pointerUp(title, { pointerId: 1, clientX: 150 });
+    expect(titleCallbacks.onCancel).toHaveBeenCalledWith(160);
+    expect(titleCallbacks.onCommit).not.toHaveBeenCalled();
+
+    // Once cancelled, keyboard resize on Progress works again.
+    fireEvent.keyDown(progress, { key: "ArrowRight" });
+    expect(progressCallbacks.onCommit).toHaveBeenCalledWith(148, 140);
+  });
+
+  it("ignores synchronous lostpointercapture fired during releasePointerCapture on commit and cancel", () => {
+    const { handle, onCommit, onCancel, rerender } = mount();
+    handle.setPointerCapture = vi.fn();
+    handle.releasePointerCapture = vi.fn((pointerId: number) => {
+      fireEvent.lostPointerCapture(handle, { pointerId });
+    });
+
+    fireEvent.pointerDown(handle, { pointerId: 11, button: 0, clientX: 100 });
+    fireEvent.pointerMove(handle, { pointerId: 11, clientX: 140 });
+    fireEvent.pointerUp(handle, { pointerId: 11, clientX: 140 });
+
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(onCommit).toHaveBeenCalledWith(160, 120);
+    expect(onCancel).not.toHaveBeenCalled();
+
+    rerender({ currentWidth: 160 });
+    fireEvent.pointerDown(handle, { pointerId: 12, button: 0, clientX: 100 });
+    fireEvent.pointerMove(handle, { pointerId: 12, clientX: 150 });
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onCancel).toHaveBeenCalledWith(160);
+  });
 });

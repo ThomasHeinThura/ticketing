@@ -93,7 +93,7 @@ export function PortalAnnouncementDetail({
       {back}
       <header className="space-y-2">
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="font-semibold text-2xl">{entry.title}</h1>
+          <h1 className="font-semibold text-xl/7">{entry.title}</h1>
           <AnnouncementSeverityBadge
             severity={entry.severity}
             label={t(`portal:announcements.severity.${entry.severity}`)}

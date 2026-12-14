@@ -31,7 +31,7 @@ function WorkspaceAutomationsRoute() {
     );
   if (!workspace) return null;
   return (
-    <div className="flex h-full w-full min-w-0 flex-col overflow-y-auto p-6">
+    <div className="flex h-full w-full min-w-0 flex-col overflow-y-auto p-4 sm:p-6 lg:p-8">
       <AutomationRulesPanel
         scope={{ kind: "workspace", workspaceId: workspace.id }}
         workspaceId={workspace.id}

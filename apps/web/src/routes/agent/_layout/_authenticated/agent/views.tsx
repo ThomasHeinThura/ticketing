@@ -211,8 +211,10 @@ function SavedViewsIndexRoute() {
         <div className="flex min-h-full w-full flex-col gap-5 p-5 lg:p-8">
           <PageTitle title={t("title")} />
           <header className="space-y-1">
-            <h1 className="font-semibold text-2xl">{t("title")}</h1>
-            <p className="text-muted-foreground text-sm">{t("description")}</p>
+            <h1 className="font-semibold text-xl/7">{t("title")}</h1>
+            <p className="text-sm/5.5 text-muted-foreground">
+              {t("description")}
+            </p>
           </header>
           {capabilityCheckFailed ? (
             <SettingsAccessError />
@@ -228,8 +230,8 @@ function SavedViewsIndexRoute() {
     <div className="flex min-h-full w-full flex-col gap-5 p-5 lg:p-8">
       <PageTitle title={t("title")} />
       <header className="space-y-1">
-        <h1 className="font-semibold text-2xl">{t("title")}</h1>
-        <p className="text-muted-foreground text-sm">{t("description")}</p>
+        <h1 className="font-semibold text-xl/7">{t("title")}</h1>
+        <p className="text-sm/5.5 text-muted-foreground">{t("description")}</p>
       </header>
       <Input
         aria-label={t("search")}

@@ -92,7 +92,7 @@ export function RequestConversation({
             <h1
               ref={header.headingRef}
               tabIndex={header.headingRef ? -1 : undefined}
-              className="break-words rounded-md font-semibold text-2xl focus-visible:outline-2 focus-visible:outline-ring"
+              className="break-words rounded-md font-semibold text-xl/7 focus-visible:outline-2 focus-visible:outline-ring"
             >
               {header.title}
             </h1>

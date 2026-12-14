@@ -16,10 +16,12 @@ function GodModePluginsRoute() {
   return (
     <>
       <PageTitle title={t("title")} />
-      <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-6">
+      <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-4 sm:p-6 lg:p-8">
         <header className="flex flex-col gap-1">
-          <h1 className="text-2xl font-semibold">{t("title")}</h1>
-          <p className="text-sm text-muted-foreground">{t("description")}</p>
+          <h1 className="text-xl/7 font-semibold">{t("title")}</h1>
+          <p className="text-sm/5.5 text-muted-foreground">
+            {t("description")}
+          </p>
         </header>
         {isAdmin ? <PluginsCatalog /> : <IdentityAccessDenied />}
       </div>

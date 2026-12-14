@@ -4,6 +4,8 @@
 		"managedServiceUnused": "Циклусите и крајниот датум не се користат за управуваните услуги. Оние што веќе постојат остануваат видливи овде и никогаш не се отстрануваат.",
 		"pageLoading": "Loading page",
 		"actions": {
+			"copy": "Копирај",
+			"copied": "Копирано",
 			"cancel": "Откажи",
 			"close": "Затвори",
 			"clearAll": "Исчисти се",
@@ -26,6 +28,8 @@
 			"refresh": "Refresh"
 		},
 		"a11y": {
+			"resizeColumn": "Промени големина на колоната {{column}}",
+			"resizeSidebar": "Промени големина на страничната лента",
 			"toggleSidebar": "Вклучи/исклучи странична лента",
 			"dnd": {
 				"cancelled": "Moving {{item}} was cancelled.",
@@ -3603,7 +3607,7 @@
 			"customFieldPersonUnavailable": "Unavailable person",
 			"editTitle": "Edit title",
 			"reload": "Reload",
-			"resizeColumn": "Resize {{column}} column",
+			"resizeColumn": "Промени големина на колоната {{column}}",
 			"resizingWidths": "Saving column widths…",
 			"sortColumnAria": "{{column}}, {{direction}}, sort priority {{priority}}",
 			"widthSaveFailed": "Column widths could not be saved. Try resizing again.",
@@ -6118,6 +6122,7 @@
 			"emailOtp": "Email code",
 			"emailOtpSent": "Enter the 6-digit code sent to your email address.",
 			"emailOtpReady": "Submit to send a 6-digit verification code to your email.",
+			"resend": "Испрати повторно",
 			"sendCode": "Send code"
 		},
 		"organisation": {

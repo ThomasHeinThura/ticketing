@@ -834,7 +834,7 @@ function CustomFieldEditorContent({ fieldId }: { fieldId: string }) {
             <ArrowLeft aria-hidden="true" />
             {t("customFields:editor.allFields")}
           </Button>
-          <h1 className="text-2xl font-semibold">{title}</h1>
+          <h1 className="text-xl/7 font-semibold">{title}</h1>
         </div>
         {!canManage && !isCheckingPermissions ? (
           <Alert variant="info">

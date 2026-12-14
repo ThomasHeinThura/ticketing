@@ -888,15 +888,15 @@ export function WorkspaceStateTemplatesPage() {
   return (
     <>
       <PageTitle title={t("settings:workspaceStateTemplates.title")} />
-      <div className="mx-auto max-w-4xl space-y-8">
+      <div className="mx-auto max-w-4xl space-y-6">
         <div className="space-y-2">
           <h1
             id="workspace-state-templates-title"
-            className="text-2xl font-semibold"
+            className="text-xl/7 font-semibold"
           >
             {t("settings:workspaceStateTemplates.title")}
           </h1>
-          <p className="text-muted-foreground">
+          <p className="text-sm/5.5 text-muted-foreground">
             {t("settings:workspaceStateTemplates.description")}
           </p>
         </div>

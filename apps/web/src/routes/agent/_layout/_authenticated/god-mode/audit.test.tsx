@@ -1,4 +1,10 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const fakeQuery = vi.hoisted(() => ({
@@ -82,5 +88,64 @@ describe("GodModeAuditRoute", () => {
 
     expect(screen.getByRole("alert")).toBeTruthy();
     expect(screen.getByText("list.deniedTitle")).toBeTruthy();
+  });
+
+  it("reveals a visible selectable reference when both clipboard paths fail and clears it on retry success", async () => {
+    fakeIsAdmin = true;
+    const originalClipboard = navigator.clipboard;
+    const originalExecCommand = Object.getOwnPropertyDescriptor(
+      document,
+      "execCommand",
+    );
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: vi.fn().mockRejectedValue(new Error("denied")) },
+    });
+    Object.defineProperty(document, "execCommand", {
+      configurable: true,
+      value: vi.fn(() => false),
+    });
+
+    try {
+      const Component = Route as unknown as React.ComponentType;
+      render(<Component />);
+
+      expect(screen.queryByTestId("audit-copy-fallback-audit-1")).toBeNull();
+
+      const copyButton = screen.getByRole("button", {
+        name: "common:error.copyReference · audit-1",
+      });
+      expect(copyButton).toHaveAttribute(
+        "title",
+        "common:error.copyReference · audit-1",
+      );
+      await act(async () => {
+        fireEvent.click(copyButton);
+      });
+
+      const fallback = screen.getByTestId("audit-copy-fallback-audit-1");
+      expect(fallback).toBeInTheDocument();
+      const referenceCode = fallback.querySelector("code");
+      expect(referenceCode).toHaveTextContent("audit-1");
+      expect(referenceCode).toHaveClass("select-all");
+      expect(referenceCode).not.toHaveClass("sr-only");
+
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: { writeText: vi.fn().mockResolvedValue(undefined) },
+      });
+      await act(async () => {
+        fireEvent.click(copyButton);
+      });
+      expect(screen.queryByTestId("audit-copy-fallback-audit-1")).toBeNull();
+    } finally {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: originalClipboard,
+      });
+      if (originalExecCommand)
+        Object.defineProperty(document, "execCommand", originalExecCommand);
+      else Reflect.deleteProperty(document, "execCommand");
+    }
   });
 });

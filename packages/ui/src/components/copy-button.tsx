@@ -3,6 +3,7 @@
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "../lib/cn";
+import { copyToClipboardStatus } from "../lib/copy-to-clipboard";
 import { Button, type ButtonProps } from "./button";
 
 const COPY_FEEDBACK_MS = 1500;
@@ -35,15 +36,18 @@ export function CopyButton({
   ...props
 }: CopyButtonProps) {
   const [status, setStatus] = useState<"idle" | "copied" | "error">("idle");
-  const [prevValue, setPrevValue] = useState(value);
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const mountedRef = useRef(true);
+  const request = useRef(0);
+  const lastValueRef = useRef(value);
 
-  if (prevValue !== value) {
-    setPrevValue(value);
+  useEffect(() => {
+    if (lastValueRef.current === value) return;
+    lastValueRef.current = value;
+    request.current++;
     clearTimeout(timerRef.current);
     setStatus("idle");
-  }
+  }, [value]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -55,23 +59,32 @@ export function CopyButton({
 
   async function handleCopy() {
     if (disabled || !value) return;
+    const current = ++request.current;
+    const isCurrent = () => mountedRef.current && current === request.current;
+    clearTimeout(timerRef.current);
+    setStatus("idle");
     try {
-      if (!navigator.clipboard?.writeText) {
+      const result = await copyToClipboardStatus(value, { isCurrent });
+      if (result === "superseded" || !isCurrent()) return;
+      if (result === "failed") {
         throw new Error("Clipboard API unavailable");
       }
-      await navigator.clipboard.writeText(value);
-      if (!mountedRef.current) return;
       clearTimeout(timerRef.current);
       setStatus("copied");
       onCopied?.(value);
       timerRef.current = setTimeout(() => {
-        if (mountedRef.current) setStatus("idle");
+        if (mountedRef.current && current === request.current)
+          setStatus("idle");
       }, COPY_FEEDBACK_MS);
     } catch (error) {
-      if (!mountedRef.current) return;
+      if (!isCurrent()) return;
       clearTimeout(timerRef.current);
       setStatus("error");
       onError?.(error);
+      timerRef.current = setTimeout(() => {
+        if (mountedRef.current && current === request.current)
+          setStatus("idle");
+      }, COPY_FEEDBACK_MS);
     }
   }
 
@@ -95,7 +108,25 @@ export function CopyButton({
         ) : (
           <CopyIcon aria-hidden="true" />
         )}
-        {children ?? <span>{copied ? copiedLabel : label}</span>}
+        {children ?? (
+          <span className="inline-grid">
+            <span
+              className="col-start-1 row-start-1 invisible"
+              aria-hidden="true"
+            >
+              {label}
+            </span>
+            <span
+              className="col-start-1 row-start-1 invisible"
+              aria-hidden="true"
+            >
+              {copiedLabel}
+            </span>
+            <span className="col-start-1 row-start-1">
+              {copied ? copiedLabel : label}
+            </span>
+          </span>
+        )}
       </Button>
       <span aria-live="polite" className="sr-only">
         {status === "copied"

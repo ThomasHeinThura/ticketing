@@ -2,9 +2,11 @@ import { client } from "@taskdesk/libs";
 import type { InferResponseType } from "hono/client";
 import type { StepUpMethod } from "@/fetchers/god-mode/instance-users";
 import { ROLE_REFUSAL_CODES } from "@/fetchers/workspace-roles/refusal-codes";
-import { HttpError, readErrorDetail } from "@/lib/http-error";
+import { HttpError } from "@/lib/http-error";
 
 const pendingActions = client.me["pending-actions"];
+const MAX_RETRY_AFTER_SECONDS = 86_400;
+const MAX_ERROR_DETAIL_LENGTH = 512;
 
 export type OwnPendingActions = InferResponseType<
   typeof pendingActions.$get,
@@ -28,8 +30,48 @@ export class PendingActionRefusal extends HttpError {
   }
 }
 
+/** A step-up refusal carrying an optional `Retry-After` delay on `429`. */
+export class PendingActionStepUpError extends HttpError {
+  readonly retryAfterSeconds: number | null;
+
+  constructor(
+    status: number,
+    message: string,
+    retryAfterSeconds: number | null = null,
+  ) {
+    super(status, message);
+    this.name = "PendingActionStepUpError";
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
+
 async function ensureOk(response: Response, message: string) {
   if (!response.ok) throw new HttpError(response.status, message);
+}
+
+function parsePositiveRetrySeconds(value: unknown): number | null {
+  if (typeof value === "number") {
+    return Number.isInteger(value) && value > 0
+      ? Math.min(value, MAX_RETRY_AFTER_SECONDS)
+      : null;
+  }
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!/^\d{1,6}$/u.test(trimmed)) return null;
+  const seconds = Number(trimmed);
+  return seconds > 0 ? Math.min(seconds, MAX_RETRY_AFTER_SECONDS) : null;
+}
+
+function sanitizeErrorDetail(value: unknown, fallback: string): string {
+  if (typeof value !== "string") return fallback;
+  const trimmed = value.trim();
+  if (
+    trimmed.length === 0 ||
+    trimmed.length > MAX_ERROR_DETAIL_LENGTH ||
+    [...trimmed].some((character) => character.charCodeAt(0) < 32)
+  )
+    return fallback;
+  return trimmed;
 }
 
 /**
@@ -39,10 +81,39 @@ async function ensureOk(response: Response, message: string) {
  */
 async function ensureProofOk(response: Response, message: string) {
   if (response.ok) return;
-  const detail = await readErrorDetail(response, message);
-  throw new HttpError(
+  const headerRetryAfter =
+    response.status === 429
+      ? parsePositiveRetrySeconds(response.headers?.get?.("Retry-After"))
+      : null;
+  let text = "";
+  try {
+    text = await response.text();
+  } catch {
+    throw new PendingActionStepUpError(
+      response.status,
+      message,
+      headerRetryAfter,
+    );
+  }
+  let rawDetail: unknown = text;
+  let bodyRetryAfter: number | null = null;
+  try {
+    const body = JSON.parse(text) as {
+      message?: unknown;
+      detail?: unknown;
+      retryAfterSeconds?: unknown;
+    };
+    rawDetail = body.message ?? body.detail;
+    if (response.status === 429)
+      bodyRetryAfter = parsePositiveRetrySeconds(body.retryAfterSeconds);
+  } catch {
+    // Not JSON: the text itself is the message.
+  }
+  const detail = sanitizeErrorDetail(rawDetail, message);
+  throw new PendingActionStepUpError(
     response.status,
     response.status === 403 || response.status === 429 ? detail : message,
+    response.status === 429 ? (headerRetryAfter ?? bodyRetryAfter) : null,
   );
 }
 
@@ -74,7 +145,12 @@ export async function cancelOwnPendingAction(id: string) {
 
 export async function sendPendingActionEmailOtp(
   pendingActionId: string,
-): Promise<{ challengeId: string; nonce: string; expiresAt: string }> {
+): Promise<{
+  challengeId: string;
+  nonce: string;
+  expiresAt: string;
+  serverDate: string | null;
+}> {
   const binding = {
     kind: "pending_action" as const,
     pendingActionId,
@@ -96,6 +172,7 @@ export async function sendPendingActionEmailOtp(
     challengeId: challenge.challengeId,
     nonce: challenge.nonce,
     expiresAt: sent.expiresAt,
+    serverDate: sendResponse.headers?.get?.("Date") ?? null,
   };
 }
 

@@ -4,6 +4,8 @@
 		"managedServiceUnused": "I cicli e la data di fine non sono usati per i servizi gestiti. Quelli già esistenti restano visibili qui e non vengono mai rimossi.",
 		"pageLoading": "Loading page",
 		"actions": {
+			"copy": "Copia",
+			"copied": "Copiato",
 			"cancel": "Annulla",
 			"close": "Chiudi",
 			"clearAll": "Cancella tutto",
@@ -26,6 +28,8 @@
 			"refresh": "Refresh"
 		},
 		"a11y": {
+			"resizeColumn": "Ridimensiona colonna {{column}}",
+			"resizeSidebar": "Ridimensiona barra laterale",
 			"toggleSidebar": "Attiva/disattiva barra laterale",
 			"dnd": {
 				"cancelled": "Moving {{item}} was cancelled.",
@@ -3614,7 +3618,7 @@
 			"customFieldPersonUnavailable": "Unavailable person",
 			"editTitle": "Edit title",
 			"reload": "Reload",
-			"resizeColumn": "Resize {{column}} column",
+			"resizeColumn": "Ridimensiona colonna {{column}}",
 			"resizingWidths": "Saving column widths…",
 			"sortColumnAria": "{{column}}, {{direction}}, sort priority {{priority}}",
 			"widthSaveFailed": "Column widths could not be saved. Try resizing again.",
@@ -6144,6 +6148,7 @@
 			"emailOtp": "Email code",
 			"emailOtpSent": "Enter the 6-digit code sent to your email address.",
 			"emailOtpReady": "Submit to send a 6-digit verification code to your email.",
+			"resend": "Invia di nuovo",
 			"sendCode": "Send code"
 		},
 		"organisation": {

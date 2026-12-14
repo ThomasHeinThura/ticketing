@@ -7,6 +7,7 @@ import {
   Button,
   Card,
   CardContent,
+  CopyButton,
   Empty,
   EmptyDescription,
   EmptyHeader,
@@ -22,6 +23,7 @@ import {
   TableRow,
   useDelayedPending,
 } from "@taskdesk/ui";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PickerPopover } from "@/components/common/picker-popover";
 import { IdentityAccessDenied } from "@/components/god-mode/identity-access-denied";
@@ -40,6 +42,9 @@ function GodModeAuditRoute() {
   const isAdmin = useInstanceAdminSignal();
   const { action: actionFilter, limit } = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
+  const [failedCopyIds, setFailedCopyIds] = useState<Set<string>>(
+    () => new Set(),
+  );
 
   const query = useInstanceAudit(isAdmin, {
     limit,
@@ -55,8 +60,8 @@ function GodModeAuditRoute() {
         <PageTitle
           title={t("common:navigation.auditLog", { defaultValue: "Audit log" })}
         />
-        <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-6">
-          <h1 className="text-2xl font-semibold">
+        <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-4 sm:p-6 lg:p-8">
+          <h1 className="text-xl/7 font-semibold">
             {t("common:navigation.auditLog", { defaultValue: "Audit log" })}
           </h1>
           <IdentityAccessDenied />
@@ -72,12 +77,12 @@ function GodModeAuditRoute() {
       <PageTitle
         title={t("common:navigation.auditLog", { defaultValue: "Audit log" })}
       />
-      <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-6">
+      <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-4 sm:p-6 lg:p-8">
         <header className="flex flex-col gap-1">
-          <h1 className="text-2xl font-semibold">
+          <h1 className="text-xl/7 font-semibold">
             {t("common:navigation.auditLog", { defaultValue: "Audit log" })}
           </h1>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm/5.5 text-muted-foreground">
             {t("common:audit.description", {
               defaultValue:
                 "Immutable trail of instance-wide administrative, security, and lifecycle events.",
@@ -205,7 +210,52 @@ function GodModeAuditRoute() {
                 {rows.map((row) => (
                   <TableRow key={row.id}>
                     <TableCell className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">
-                      {new Date(row.createdAt).toLocaleString()}
+                      <div className="flex items-center gap-2">
+                        {new Date(row.createdAt).toLocaleString()}
+                        <CopyButton
+                          size="icon-xs"
+                          variant="ghost"
+                          value={row.id}
+                          aria-label={`${t("common:error.copyReference")} · ${row.id}`}
+                          title={`${t("common:error.copyReference")} · ${row.id}`}
+                          label={t("common:actions.copy")}
+                          copiedLabel={t("common:actions.copied")}
+                          copyFailedLabel={t(
+                            "common:error.copyReferenceFailed",
+                          )}
+                          onCopied={() =>
+                            setFailedCopyIds((prev) => {
+                              if (!prev.has(row.id)) return prev;
+                              const next = new Set(prev);
+                              next.delete(row.id);
+                              return next;
+                            })
+                          }
+                          onError={() =>
+                            setFailedCopyIds((prev) => {
+                              if (prev.has(row.id)) return prev;
+                              const next = new Set(prev);
+                              next.add(row.id);
+                              return next;
+                            })
+                          }
+                        >
+                          <span className="sr-only">{row.id}</span>
+                        </CopyButton>
+                      </div>
+                      {failedCopyIds.has(row.id) ? (
+                        <div
+                          className="mt-1 flex flex-col gap-0.5 whitespace-normal text-xs text-destructive-foreground"
+                          data-testid={`audit-copy-fallback-${row.id}`}
+                        >
+                          <span aria-hidden="true">
+                            {t("common:error.copyReferenceFailed")}
+                          </span>
+                          <code className="select-all break-all font-mono text-foreground">
+                            {row.id}
+                          </code>
+                        </div>
+                      ) : null}
                     </TableCell>
                     <TableCell className="whitespace-nowrap font-mono text-xs">
                       <Badge variant="outline">{row.action}</Badge>

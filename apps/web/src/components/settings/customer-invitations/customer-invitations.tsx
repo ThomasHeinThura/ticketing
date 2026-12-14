@@ -63,7 +63,7 @@ import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
 import { copyInvitationErrorKey } from "@/hooks/use-copy-invitation-link";
 import { useOpenPendingAction } from "@/hooks/use-open-pending-action";
 import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
-import { copyToClipboard } from "@/lib/copy-to-clipboard";
+import { copyToClipboardStatus } from "@/lib/copy-to-clipboard";
 import { formatDateTime } from "@/lib/format";
 import { routes } from "@/lib/routes";
 import { toast } from "@/lib/toast";
@@ -335,8 +335,9 @@ function InvitationRow({
     mutationFn: () =>
       copyCustomerInvitationLink(workspaceId, organisationId, invitation.id),
     onSuccess: async ({ link }) => {
-      const ok = await copyToClipboard(link);
-      if (!ok) {
+      const status = await copyToClipboardStatus(link);
+      if (status === "superseded") return;
+      if (status === "failed") {
         toast.error(t("customerInvitations:toasts.copyFailed"));
         return;
       }
@@ -495,7 +496,7 @@ function CustomerInvitationsContent({
         ) : null}
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
-            <h1 className="text-2xl font-semibold">
+            <h1 className="text-xl/7 font-semibold">
               {t("customerInvitations:title")}
             </h1>
             <p className="max-w-2xl text-sm text-muted-foreground">

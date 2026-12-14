@@ -118,11 +118,11 @@ export function PortalNotificationInbox({
           <div className="min-w-0">
             <h1
               id="portal-notifications-title"
-              className="text-2xl font-semibold"
+              className="text-xl/7 font-semibold"
             >
               {t("notifications.title")}
             </h1>
-            <p className="text-sm text-muted-foreground" aria-live="polite">
+            <p className="text-sm/5.5 text-muted-foreground" aria-live="polite">
               {t("notifications.unreadCount", { count: unreadCount })}
             </p>
           </div>
