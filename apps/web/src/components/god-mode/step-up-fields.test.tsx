@@ -38,6 +38,8 @@ function makeAction(overrides: Partial<StepUpAction> = {}): StepUpAction {
     availableMethods: ["password"],
     stepUpRequired: true,
     emailChallengeSent: false,
+    resendCode: vi.fn(),
+    resendCooldown: 0,
     needsFactorEnrollment: false,
     canRun: false,
     clearFailure: vi.fn(),
@@ -49,6 +51,30 @@ function makeAction(overrides: Partial<StepUpAction> = {}): StepUpAction {
 describe("StepUpFields", () => {
   afterEach(() => {
     cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps resend disabled during cooldown", () => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    render(
+      <StepUpFields
+        idPrefix="verify"
+        action={makeAction({
+          method: "email_otp",
+          availableMethods: ["email_otp"],
+          emailChallengeSent: true,
+          resendCooldown: 30,
+        })}
+      />,
+    );
+    expect(screen.getByRole("button", { name: /Resend .*30s/ })).toBeDisabled();
   });
 
   it("hides password input and shows Account security link when no methods are available", () => {

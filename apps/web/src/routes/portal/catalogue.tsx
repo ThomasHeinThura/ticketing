@@ -445,13 +445,13 @@ function PortalCatalogueContent() {
       />
       <header>
         <h1
-          className="font-semibold text-2xl outline-none"
+          className="font-semibold text-xl/7 outline-none"
           ref={listHeadingRef}
           tabIndex={-1}
         >
           {t("portal:intake.catalogueTitle")}
         </h1>
-        <p className="text-muted-foreground">
+        <p className="text-sm/5.5 text-muted-foreground">
           {t("portal:intake.catalogueDescription")}
         </p>
       </header>

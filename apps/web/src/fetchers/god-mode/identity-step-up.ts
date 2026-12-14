@@ -188,6 +188,13 @@ export async function sendEmailOtpStepUpCode(
     challengeId: string;
     nonce: string;
   };
+  return resendEmailOtpStepUpCode(challenge);
+}
+
+export async function resendEmailOtpStepUpCode(challenge: {
+  challengeId: string;
+  nonce: string;
+}) {
   const sendResponse = await stepUp["email-otp"].send.$post({
     json: { challengeId: challenge.challengeId, nonce: challenge.nonce },
   });

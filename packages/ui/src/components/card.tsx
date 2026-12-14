@@ -96,7 +96,7 @@ function CardFrameDescription({
   ...props
 }: useRender.ComponentProps<"div">) {
   const defaultProps = {
-    className: cn("text-muted-foreground text-sm/5", className),
+    className: cn("text-muted-foreground text-sm/5.5", className),
     "data-slot": "card-frame-description",
   };
 
@@ -167,7 +167,7 @@ function CardDescription({
   ...props
 }: useRender.ComponentProps<"div">) {
   const defaultProps = {
-    className: cn("text-muted-foreground text-sm/5", className),
+    className: cn("text-muted-foreground text-sm/5.5", className),
     "data-slot": "card-description",
   };
 

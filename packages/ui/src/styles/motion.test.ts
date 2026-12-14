@@ -64,7 +64,9 @@ function componentSource(file: string): string {
 }
 
 describe("motion tokens (D-H)", () => {
-  it("declares the three durations next to the easings", () => {
+  it("declares the shared durations next to the easings", () => {
+    expect(themeToken("--duration-button-press")).toBe("55ms");
+    expect(themeToken("--duration-button-release")).toBe("160ms");
     expect(themeToken("--duration-fast")).toBe("120ms");
     expect(themeToken("--duration-base")).toBe("200ms");
     expect(themeToken("--duration-slow")).toBe("300ms");

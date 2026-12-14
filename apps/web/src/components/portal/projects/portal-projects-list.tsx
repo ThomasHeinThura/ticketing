@@ -124,8 +124,8 @@ export function PortalProjectsList({
     <PageContainer scroll={false} gutter="responsive" width="6xl">
       <PortalPageTitle title={t("projects.title")} />
       <header className="flex flex-col gap-1 border-b border-border pb-4">
-        <h1 className="font-semibold text-2xl">{t("projects.title")}</h1>
-        <p className="text-muted-foreground text-sm">
+        <h1 className="font-semibold text-xl/7">{t("projects.title")}</h1>
+        <p className="text-sm/5.5 text-muted-foreground">
           {t("projects.description")}
         </p>
       </header>

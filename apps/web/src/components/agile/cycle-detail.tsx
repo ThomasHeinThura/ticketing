@@ -336,7 +336,7 @@ export function CycleDetailScreen({
               {t(`cycles.status.${cycle.status}`)}
             </Badge>
           </h1>
-          <p className="text-muted-foreground text-sm">
+          <p className="text-sm/5.5 text-muted-foreground">
             {formatCalendarDate(cycle.startDate, i18n.language)}
             {" – "}
             {formatCalendarDate(cycle.endDate, i18n.language)}

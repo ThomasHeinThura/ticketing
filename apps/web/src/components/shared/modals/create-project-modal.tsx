@@ -302,7 +302,7 @@ function CreateProjectModal({
                 onChange={handleNameChange}
                 autoFocus
                 placeholder={t("common:modals.createProject.projectName")}
-                className="w-full [&_[data-slot=input]]:h-auto [&_[data-slot=input]]:px-0 [&_[data-slot=input]]:py-2 [&_[data-slot=input]]:text-2xl [&_[data-slot=input]]:leading-tight [&_[data-slot=input]]:font-semibold [&_[data-slot=input]]:tracking-tight [&_[data-slot=input]]:text-foreground [&_[data-slot=input]]:placeholder:text-muted-foreground [&_[data-slot=input]]:outline-none"
+                className="w-full [&_[data-slot=input]]:h-auto [&_[data-slot=input]]:px-0 [&_[data-slot=input]]:py-2 [&_[data-slot=input]]:text-xl/7 [&_[data-slot=input]]:font-semibold [&_[data-slot=input]]:tracking-tight [&_[data-slot=input]]:text-foreground [&_[data-slot=input]]:placeholder:text-muted-foreground [&_[data-slot=input]]:outline-none"
                 required
               />
             </div>
@@ -483,6 +483,7 @@ function CreateProjectModal({
             </Button>
             <Button
               type="submit"
+              loading={isPending}
               disabled={!canSubmit}
               size="sm"
               className="bg-primary hover:bg-primary/90  disabled:opacity-50"

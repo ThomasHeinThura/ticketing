@@ -118,7 +118,7 @@ export function ProfileSetupFlow() {
           <h1 className="text-xl font-semibold text-foreground mb-2">
             {t("auth:profileSetup.completeTitle")}
           </h1>
-          <p className="text-muted-foreground text-sm">
+          <p className="text-sm/5.5 text-muted-foreground">
             {t("auth:profileSetup.subtitle")}
           </p>
         </div>
@@ -181,7 +181,7 @@ export function ProfileSetupFlow() {
             <h1 className="text-xl font-semibold text-foreground">
               {t("auth:profileSetup.welcome", { name: userName })}
             </h1>
-            <p className="text-muted-foreground text-sm">
+            <p className="text-sm/5.5 text-muted-foreground">
               {t("auth:profileSetup.redirecting")}
             </p>
           </div>

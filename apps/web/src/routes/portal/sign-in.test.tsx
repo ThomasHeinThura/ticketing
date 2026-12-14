@@ -816,15 +816,12 @@ describe("portal sign-in", () => {
         },
       }),
     );
+    expect(
+      screen.getByRole("button", { name: /auth:verifyOtp.resend/ }),
+    ).toBeDisabled();
     fireEvent.change(screen.getByLabelText("auth:forms.verificationCode"), {
       target: { value: "123456" },
     });
-    fireEvent.submit(
-      screen
-        .getByLabelText("auth:forms.verificationCode")
-        .closest("form") as HTMLFormElement,
-    );
-
     await waitFor(() =>
       expect(mocks.emailOtpSignIn).toHaveBeenCalledWith({
         email: "customer@example.test",

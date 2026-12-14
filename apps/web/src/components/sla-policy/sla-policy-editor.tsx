@@ -375,7 +375,7 @@ export function SlaPolicyEditor({ id }: { id: string }) {
               {t("editor.back")}
             </Button>
             <div>
-              <h1 className="text-2xl font-semibold">
+              <h1 className="text-xl/7 font-semibold">
                 {isNew ? t("editor.newTitle") : policy?.name}
               </h1>
               {policy ? (

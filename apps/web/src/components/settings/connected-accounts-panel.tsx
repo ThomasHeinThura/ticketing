@@ -114,7 +114,7 @@ export function ConnectedAccountsPanel({
     <Card>
       <CardContent className="space-y-4">
         <div className="space-y-1">
-          <h2 className="text-lg font-medium">
+          <h2 className="text-base/6 font-semibold tracking-tight">
             {t("auth:accountSecurity.identityLinks.title")}
           </h2>
           <p className="text-sm text-muted-foreground">

@@ -586,6 +586,7 @@ export {
   TooltipTrigger,
 } from "./components/tooltip";
 export { cn } from "./lib/cn";
+export { copyToClipboard } from "./lib/copy-to-clipboard";
 export { DelayedSuspense } from "./lib/delayed-suspense";
 export { springSettle } from "./lib/motion";
 export {

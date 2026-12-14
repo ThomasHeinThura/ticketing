@@ -212,7 +212,7 @@ export function DeliveryHistory({ webhookId }: { webhookId: string }) {
           <ArrowLeft aria-hidden="true" />
           {t("deliveries.back")}
         </Button>
-        <h1 className="text-2xl font-semibold">{t("deliveries.title")}</h1>
+        <h1 className="text-xl/7 font-semibold">{t("deliveries.title")}</h1>
         <p className="max-w-2xl text-sm text-muted-foreground">
           {t("deliveries.description")}
         </p>

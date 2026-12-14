@@ -151,7 +151,7 @@ function InvitationsPage() {
             <h1 className="text-3xl font-semibold">
               {t("invitations:pendingInvitations")}
             </h1>
-            <p className="text-sm text-muted-foreground">
+            <p className="text-sm/5.5 text-muted-foreground">
               {t("invitations:acceptSubtitle")}
             </p>
           </div>

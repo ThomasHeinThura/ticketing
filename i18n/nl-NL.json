@@ -4,6 +4,8 @@
 		"managedServiceUnused": "Cycli en een einddatum worden niet gebruikt voor managed services. Bestaande blijven hier zichtbaar en worden nooit verwijderd.",
 		"pageLoading": "Loading page",
 		"actions": {
+			"copy": "Kopiëren",
+			"copied": "Gekopieerd",
 			"cancel": "Annuleren",
 			"close": "Sluiten",
 			"clearAll": "Alles wissen",
@@ -26,6 +28,7 @@
 			"refresh": "Refresh"
 		},
 		"a11y": {
+			"resizeColumn": "Resize {{column}} column",
 			"toggleSidebar": "Zijbalk in-/uitschakelen",
 			"dnd": {
 				"cancelled": "Moving {{item}} was cancelled.",
@@ -6118,6 +6121,7 @@
 			"emailOtp": "Email code",
 			"emailOtpSent": "Enter the 6-digit code sent to your email address.",
 			"emailOtpReady": "Submit to send a 6-digit verification code to your email.",
+			"resend": "Opnieuw versturen",
 			"sendCode": "Send code"
 		},
 		"organisation": {

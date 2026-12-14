@@ -67,7 +67,7 @@ function OrganisationIdentityRoute() {
     return (
       <>
         <PageTitle title={t("organisation.title")} />
-        <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-6">
+        <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-4 sm:p-6 lg:p-8">
           <div>{back}</div>
           <IdentityAccessDenied asHeading />
         </div>
@@ -80,10 +80,10 @@ function OrganisationIdentityRoute() {
   return (
     <>
       <PageTitle title={connection?.displayName ?? t("organisation.title")} />
-      <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-6">
+      <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-4 sm:p-6 lg:p-8">
         <div>{back}</div>
         <header className="space-y-1">
-          <h1 className="text-2xl font-semibold">{t("organisation.title")}</h1>
+          <h1 className="text-xl/7 font-semibold">{t("organisation.title")}</h1>
           <p className="max-w-3xl text-sm text-muted-foreground">
             {t("organisation.description")}
           </p>

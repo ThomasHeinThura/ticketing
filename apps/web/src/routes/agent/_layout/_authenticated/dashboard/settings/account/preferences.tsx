@@ -102,13 +102,13 @@ function RouteComponent() {
   const selectedLocale: AppLocale = locale ?? defaultLocale;
 
   return (
-    <div className="max-w-4xl mx-auto space-y-8">
+    <div className="max-w-4xl mx-auto space-y-6">
       <PageTitle title={t("settings:preferencesPage.title")} />
       <div className="space-y-2">
-        <h1 className="text-2xl font-semibold">
+        <h1 className="text-xl/7 font-semibold">
           {t("settings:preferencesPage.title")}
         </h1>
-        <p className="text-muted-foreground">
+        <p className="text-sm/5.5 text-muted-foreground">
           {t("settings:preferencesPage.subtitle")}
         </p>
       </div>

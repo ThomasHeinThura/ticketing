@@ -60,7 +60,7 @@ function PendingActionsList() {
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
       <PageTitle title={t("pendingActions:copy.8008829bb5ed")} />
       <header>
-        <h1 className="text-2xl font-semibold">
+        <h1 className="text-xl/7 font-semibold">
           {t("pendingActions:copy.8008829bb5ed")}
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">

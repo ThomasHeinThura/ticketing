@@ -7,6 +7,15 @@
 @source not "./components/agent";
 @source not "./components/agile";
 @source not "./components/app-shell";
+/* The Agent sidebar and its project controls have a separate Portal counterpart. */
+@source not "./components/app-sidebar.tsx";
+@source not "./components/common/layout.tsx";
+@source not "./components/keyboard-shortcuts-help.tsx";
+@source not "./components/nav-main.tsx";
+@source not "./components/nav-projects-sortable.tsx";
+@source not "./components/nav-projects.tsx";
+@source not "./components/search.tsx";
+@source not "./components/workspace-switcher.tsx";
 @source not "./components/automation";
 @source not "./components/avatar";
 @source not "./components/board";
@@ -93,6 +102,7 @@
 @source not "../../../packages/ui/src/components/circular-progress.tsx";
 @source not "../../../packages/ui/src/components/combobox.tsx";
 @source not "../../../packages/ui/src/components/context-menu.tsx";
+@source not "../../../packages/ui/src/components/copy-button.tsx";
 @source not "../../../packages/ui/src/components/error-boundary.tsx";
 @source not "../../../packages/ui/src/components/field.tsx";
 @source not "../../../packages/ui/src/components/fieldset.tsx";

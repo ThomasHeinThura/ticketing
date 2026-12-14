@@ -252,7 +252,7 @@ export function WebhookEditor({ id }: { id: string }) {
             <ArrowLeft aria-hidden="true" />
             {t("editor.back")}
           </Button>
-          <h1 className="text-2xl font-semibold">
+          <h1 className="text-xl/7 font-semibold">
             {isNew ? t("editor.newTitle") : webhook?.name}
           </h1>
           <p className="max-w-2xl text-sm text-muted-foreground">

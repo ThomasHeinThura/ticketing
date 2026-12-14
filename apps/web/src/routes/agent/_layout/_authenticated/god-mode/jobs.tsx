@@ -16,10 +16,10 @@ function GodModeJobsRoute() {
   return (
     <>
       <PageTitle title={title} />
-      <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-6">
+      <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-4 sm:p-6 lg:p-8">
         <header className="flex flex-col gap-1">
-          <h1 className="text-2xl font-semibold">{title}</h1>
-          <p className="text-sm text-muted-foreground">
+          <h1 className="text-xl/7 font-semibold">{title}</h1>
+          <p className="text-sm/5.5 text-muted-foreground">
             {t("godModeJobs:description", {
               defaultValue:
                 "Review registered jobs, schedules, and recent run status.",

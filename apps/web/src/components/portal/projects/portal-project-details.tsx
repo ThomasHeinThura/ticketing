@@ -272,10 +272,10 @@ export function PortalProjectDetails({
       </div>
       {notFound ? (
         <section className="flex flex-col gap-1">
-          <h1 className="font-semibold text-2xl">
+          <h1 className="font-semibold text-xl/7">
             {t("projects.detail.notFound.title")}
           </h1>
-          <p className="text-muted-foreground text-sm">
+          <p className="text-sm/5.5 text-muted-foreground">
             {t("projects.detail.notFound.description")}
           </p>
         </section>
@@ -311,7 +311,7 @@ export function PortalProjectDetails({
           <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div className="flex min-w-0 flex-col gap-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="break-words font-semibold text-2xl">
+                <h1 className="break-words font-semibold text-xl/7">
                   {project.name}
                 </h1>
                 <Badge variant="outline" className="font-mono">

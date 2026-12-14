@@ -134,7 +134,7 @@ export function SettingsShell({
 
             {/* The settings area's name, not the page's heading: each settings page renders its
                 own h1, so the page has exactly one (axe page-has-heading-one). */}
-            <p className="mt-4 hidden pl-1 text-2xl font-semibold lg:block">
+            <p className="mt-4 hidden pl-1 text-xl/7 font-semibold lg:block">
               {title}
             </p>
           </header>

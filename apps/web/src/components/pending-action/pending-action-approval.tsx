@@ -22,6 +22,7 @@ import {
   SelectTrigger,
   SelectValue,
   Skeleton,
+  Spinner,
   useDelayedPending,
 } from "@taskdesk/ui";
 import { useEffect, useRef, useState } from "react";
@@ -51,6 +52,7 @@ import {
 import { instanceUsersKey } from "@/hooks/queries/god-mode/use-instance-users";
 import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
 import { useIntentLifecycle } from "@/hooks/use-intent-lifecycle";
+import { useOtpCooldown } from "@/hooks/use-otp-cooldown";
 import { HttpError } from "@/lib/http-error";
 import { routes } from "@/lib/routes";
 import type { HistoryTarget } from "@/query-client/settings-history-key";
@@ -251,6 +253,7 @@ export function PendingActionApproval({
   const [typedCount, setTypedCount] = useState("");
   const [secret, setSecret] = useState("");
   const [method, setMethod] = useState<StepUpMethod>("password");
+  const [resendCooldown, setResendCooldown] = useOtpCooldown();
   const [emailChallenge, setEmailChallenge] = useState<{
     challengeId: string;
     nonce: string;
@@ -261,6 +264,8 @@ export function PendingActionApproval({
   const [notice, setNotice] = useState<string | null>(null);
   const intent = id;
   const actionLifecycle = useIntentLifecycle(intent, () => {
+    setSendingEmailCode(false);
+    setResendCooldown(0);
     setTypedName("");
     setTypedCount("");
     setSecret("");
@@ -983,10 +988,15 @@ export function PendingActionApproval({
     }
   }
 
+  const approving = submitting || approve.isPending;
+  const deleting =
+    approving &&
+    (action.data.action === "delete" || isBulkDeletion || isHardPurgeTypedName);
   const actionButtons = (
     <div className="flex flex-wrap gap-2">
       <Button
-        loading={submitting || approve.isPending}
+        aria-busy={approving || undefined}
+        loading={approving && !deleting}
         disabled={
           submitting ||
           approve.isPending ||
@@ -999,7 +1009,8 @@ export function PendingActionApproval({
           (isImportRun && typedCount !== String(importRunSummary.totalCount)) ||
           (needsStepUp &&
             (factorUnavailable ||
-              (effectiveMethod === "email_otp" && !emailChallenge) ||
+              (effectiveMethod === "email_otp" &&
+                (sendingEmailCode || !emailChallenge)) ||
               (effectiveMethod !== "sso_prompt_login" && secret.length === 0)))
         }
         onClick={() => void approveAction()}
@@ -1014,26 +1025,35 @@ export function PendingActionApproval({
             : "default"
         }
       >
-        {isClickContract ||
-        isBulkDeletion ||
-        isImportChunk ||
-        isImportRun ||
-        isRegisteredTypedName ||
-        isHardPurgeTypedName
-          ? isImportRun
-            ? t("pendingActions:importRun.approve")
-            : isImportChunk
-              ? t(
-                  importChunkSummary.operation === "records"
-                    ? "pendingActions:importChunk.approveRecords"
-                    : "pendingActions:importChunk.approveLinks",
-                )
-              : t(
-                  action.data.targetType === "relation"
-                    ? "tasksExtra:relations.removeRelation"
-                    : "common:actions.delete",
-                )
-          : t("pendingActions:copy.a2b52d875e8b")}
+        {deleting ? (
+          <>
+            <Spinner />
+            {t("common:actions.deleting")}
+          </>
+        ) : isClickContract ||
+          isBulkDeletion ||
+          isImportChunk ||
+          isImportRun ||
+          isRegisteredTypedName ||
+          isHardPurgeTypedName ? (
+          isImportRun ? (
+            t("pendingActions:importRun.approve")
+          ) : isImportChunk ? (
+            t(
+              importChunkSummary.operation === "records"
+                ? "pendingActions:importChunk.approveRecords"
+                : "pendingActions:importChunk.approveLinks",
+            )
+          ) : (
+            t(
+              action.data.targetType === "relation"
+                ? "tasksExtra:relations.removeRelation"
+                : "common:actions.delete",
+            )
+          )
+        ) : (
+          t("pendingActions:copy.a2b52d875e8b")
+        )}
       </Button>
       <Button
         variant="outline"
@@ -1726,6 +1746,9 @@ export function PendingActionApproval({
                     {t("pendingActions:copy.3a725803c822")}
                   </Label>
                   <Select
+                    disabled={
+                      sendingEmailCode || submitting || approve.isPending
+                    }
                     value={method}
                     onValueChange={(value) => {
                       if (availableMethods.includes(value as StepUpMethod)) {
@@ -1799,7 +1822,9 @@ export function PendingActionApproval({
                     <div className="flex flex-wrap items-center gap-2">
                       {effectiveMethod === "email_otp" ? (
                         <SegmentedOtpInput
-                          disabled={submitting || approve.isPending}
+                          disabled={
+                            sendingEmailCode || submitting || approve.isPending
+                          }
                           id="pending-action-step-up-secret"
                           onChange={setSecret}
                           value={secret}
@@ -1826,32 +1851,43 @@ export function PendingActionApproval({
                         <Button
                           type="button"
                           variant="outline"
-                          disabled={sendingEmailCode}
+                          className="tabular-nums"
+                          disabled={
+                            sendingEmailCode ||
+                            submitting ||
+                            approve.isPending ||
+                            resendCooldown > 0
+                          }
                           onClick={async () => {
                             setError(null);
+                            const captured = actionLifecycle.capture();
                             setSendingEmailCode(true);
                             try {
                               const sent = await sendPendingActionEmailOtp(id);
+                              if (!actionLifecycle.isCurrent(captured)) return;
+                              setSecret("");
+                              setResendCooldown(30);
                               setEmailChallenge({
                                 challengeId: sent.challengeId,
                                 nonce: sent.nonce,
                               });
                             } catch (err) {
+                              if (!actionLifecycle.isCurrent(captured)) return;
                               setError(
                                 err instanceof Error
                                   ? err.message
                                   : "Unable to send verification code",
                               );
                             } finally {
-                              setSendingEmailCode(false);
+                              if (actionLifecycle.isCurrent(captured))
+                                setSendingEmailCode(false);
                             }
                           }}
                         >
-                          {t("identityConnections:stepUp.sendCode", {
-                            defaultValue: emailChallenge
-                              ? "Resend code"
-                              : "Send code",
-                          })}
+                          {emailChallenge
+                            ? t("identityConnections:stepUp.resend")
+                            : t("identityConnections:stepUp.sendCode")}
+                          {resendCooldown > 0 && ` (${resendCooldown}s)`}
                         </Button>
                       ) : null}
                     </div>
@@ -1912,7 +1948,7 @@ export function PendingActionApproval({
     <div className="flex min-h-full w-full flex-col gap-5 p-5 lg:p-8">
       <PageTitle title={t("pendingActions:copy.a93eb80c8601")} />
       <header>
-        <h1 className="text-2xl font-semibold">{heading}</h1>
+        <h1 className="text-xl/7 font-semibold">{heading}</h1>
         <p className="mt-1 text-sm text-muted-foreground">{requestedFrom}</p>
       </header>
       <Card>

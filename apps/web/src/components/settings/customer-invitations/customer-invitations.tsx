@@ -495,7 +495,7 @@ function CustomerInvitationsContent({
         ) : null}
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
-            <h1 className="text-2xl font-semibold">
+            <h1 className="text-xl/7 font-semibold">
               {t("customerInvitations:title")}
             </h1>
             <p className="max-w-2xl text-sm text-muted-foreground">

@@ -8,6 +8,7 @@ import {
 import {
   type IdentityOperationBinding,
   proveIdentityOperation,
+  resendEmailOtpStepUpCode,
   sendEmailOtpStepUpCode,
 } from "@/fetchers/god-mode/identity-step-up";
 import {
@@ -15,6 +16,7 @@ import {
   getScopedFactorStatus,
   type StepUpMethod,
 } from "@/fetchers/god-mode/instance-users";
+import { useOtpCooldown } from "@/hooks/use-otp-cooldown";
 
 export type StepUpFailure = {
   kind: IdentityAdminFailureKind | "factor_required";
@@ -41,6 +43,7 @@ export function useStepUpAction(
 ) {
   const [method, setMethodState] = useState<StepUpMethod>("password");
   const [secret, setSecret] = useState("");
+  const [resendCooldown, setResendCooldown] = useOtpCooldown();
   const [emailChallenge, setEmailChallenge] = useState<{
     challengeId: string;
     nonce: string;
@@ -101,6 +104,53 @@ export function useStepUpAction(
     setEmailChallenge(null);
   }
 
+  async function sendCode(
+    send: () => ReturnType<typeof sendEmailOtpStepUpCode>,
+  ) {
+    try {
+      const sent = await send();
+      if (mounted.current) {
+        setSecret("");
+        setResendCooldown(30);
+        setEmailChallenge({
+          challengeId: sent.challengeId,
+          nonce: sent.nonce,
+        });
+      }
+      return { ok: false } as const;
+    } catch (error) {
+      if (mounted.current)
+        setFailure({
+          kind: identityAdminFailureKind(error),
+          currentVersion:
+            error instanceof IdentityAdminError ? error.currentVersion : null,
+          retryAfterSeconds:
+            error instanceof IdentityAdminError
+              ? error.retryAfterSeconds
+              : null,
+        });
+      return { ok: false } as const;
+    } finally {
+      busyRef.current = false;
+      if (mounted.current) setBusy(false);
+    }
+  }
+
+  function resendCode() {
+    if (
+      busyRef.current ||
+      resendCooldown ||
+      !stepUpRequired ||
+      effectiveMethod !== "email_otp" ||
+      !availableMethods.includes("email_otp") ||
+      !emailChallenge
+    )
+      return;
+    busyRef.current = true;
+    setBusy(true);
+    setFailure(null);
+    return sendCode(() => resendEmailOtpStepUpCode(emailChallenge));
+  }
   /**
    * Proves `binding` and runs `execute` with the single-use token. By default every failure,
    * including the protected write's own, becomes `failure`. A screen that has its own, richer
@@ -152,31 +202,7 @@ export function useStepUpAction(
     setBusy(true);
     setFailure(null);
     if (effectiveMethod === "email_otp" && !emailChallenge) {
-      try {
-        const sent = await sendEmailOtpStepUpCode(binding);
-        if (mounted.current) {
-          setEmailChallenge({
-            challengeId: sent.challengeId,
-            nonce: sent.nonce,
-          });
-        }
-        return { ok: false };
-      } catch (error) {
-        if (mounted.current)
-          setFailure({
-            kind: identityAdminFailureKind(error),
-            currentVersion:
-              error instanceof IdentityAdminError ? error.currentVersion : null,
-            retryAfterSeconds:
-              error instanceof IdentityAdminError
-                ? error.retryAfterSeconds
-                : null,
-          });
-        return { ok: false };
-      } finally {
-        busyRef.current = false;
-        if (mounted.current) setBusy(false);
-      }
+      return sendCode(() => sendEmailOtpStepUpCode(binding));
     }
     const submitted = secret;
     const activeEmailChallenge = emailChallenge;
@@ -223,6 +249,8 @@ export function useStepUpAction(
     isPending: factor.isPending,
     availableMethods,
     stepUpRequired,
+    resendCooldown,
+    resendCode,
     emailChallengeSent: emailChallenge !== null,
     needsFactorEnrollment:
       options.requireSecondFactor === true &&

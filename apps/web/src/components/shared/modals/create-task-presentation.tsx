@@ -17,6 +17,7 @@ import {
   DialogHeader,
   DialogTitle,
   Input,
+  Spinner,
 } from "@taskdesk/ui";
 import type { ComponentProps, ReactNode } from "react";
 
@@ -75,7 +76,7 @@ export function CreateTaskTitleInput(props: ComponentProps<typeof Input>) {
     <Input
       {...props}
       unstyled
-      className="w-full [&_[data-slot=input]]:h-auto [&_[data-slot=input]]:px-0 [&_[data-slot=input]]:py-3 [&_[data-slot=input]]:text-2xl [&_[data-slot=input]]:leading-tight [&_[data-slot=input]]:font-semibold [&_[data-slot=input]]:tracking-tight [&_[data-slot=input]]:text-foreground [&_[data-slot=input]]:placeholder:text-muted-foreground [&_[data-slot=input]]:outline-none"
+      className="w-full [&_[data-slot=input]]:h-auto [&_[data-slot=input]]:px-0 [&_[data-slot=input]]:py-3 [&_[data-slot=input]]:text-xl/7 [&_[data-slot=input]]:font-semibold [&_[data-slot=input]]:tracking-tight [&_[data-slot=input]]:text-foreground [&_[data-slot=input]]:placeholder:text-muted-foreground [&_[data-slot=input]]:outline-none"
     />
   );
 }
@@ -136,12 +137,13 @@ export function CreateTaskFooter({
       </Button>
       <Button
         type="submit"
-        disabled={disabled}
+        disabled={disabled || pending}
         size="sm"
         className="disabled:opacity-50"
         aria-busy={pending || undefined}
         data-testid={submitTestId}
       >
+        {pending && <Spinner />}
         {submitLabel}
       </Button>
     </DialogFooter>

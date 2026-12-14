@@ -27,10 +27,10 @@ function GodModeImportsRoute() {
   if (pathname.startsWith(`${routes.godModeImports.path}/`)) return <Outlet />;
 
   return (
-    <section className="min-w-0 flex-1 space-y-6 p-5 lg:p-8">
+    <section className="min-w-0 flex-1 space-y-6 p-4 sm:p-6 lg:p-8">
       <PageTitle title={t("title")} />
       <header className="space-y-1">
-        <h1 className="text-2xl font-semibold">{t("title")}</h1>
+        <h1 className="text-xl/7 font-semibold">{t("title")}</h1>
         <p className="max-w-3xl text-muted-foreground text-sm">
           {t("description")}
         </p>

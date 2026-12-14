@@ -4,6 +4,8 @@
 		"managedServiceUnused": "Yönetilen hizmetlerde döngüler ve bitiş tarihi kullanılmaz. Önceden var olanlar burada görünmeye devam eder ve asla kaldırılmaz.",
 		"pageLoading": "Loading page",
 		"actions": {
+			"copy": "Kopyala",
+			"copied": "Kopyalandı",
 			"cancel": "İptal",
 			"close": "Kapat",
 			"clearAll": "Tümünü temizle",
@@ -26,6 +28,7 @@
 			"refresh": "Refresh"
 		},
 		"a11y": {
+			"resizeColumn": "Resize {{column}} column",
 			"toggleSidebar": "Kenar çubuğunu aç/kapat",
 			"dnd": {
 				"cancelled": "Moving {{item}} was cancelled.",
@@ -6118,6 +6121,7 @@
 			"emailOtp": "Email code",
 			"emailOtpSent": "Enter the 6-digit code sent to your email address.",
 			"emailOtpReady": "Submit to send a 6-digit verification code to your email.",
+			"resend": "Yeniden gönder",
 			"sendCode": "Send code"
 		},
 		"organisation": {

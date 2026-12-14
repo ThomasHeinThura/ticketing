@@ -45,6 +45,34 @@ describe("CopyButton", () => {
     expect(button.getAttribute("data-copied")).toBeNull();
   });
 
+  it("copies outside secure contexts and restores focus without leaving the value in the DOM", async () => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: undefined,
+    });
+    const old = Object.getOwnPropertyDescriptor(document, "execCommand");
+    const copy = vi.fn(() => true);
+    Object.defineProperty(document, "execCommand", {
+      configurable: true,
+      value: copy,
+    });
+    try {
+      render(<CopyButton label="Copy ID" value="example-id" />);
+      const button = screen.getByRole("button", { name: "Copy ID" });
+      button.focus();
+      await act(async () => {
+        fireEvent.click(button);
+      });
+      expect(copy).toHaveBeenCalledWith("copy");
+      expect(button).toHaveFocus();
+      expect(button).toHaveAttribute("data-copied", "true");
+      expect(document.querySelector("textarea")).toBeNull();
+    } finally {
+      if (old) Object.defineProperty(document, "execCommand", old);
+      else Reflect.deleteProperty(document, "execCommand");
+    }
+  });
+
   it("calls onError and never fakes copied when clipboard write fails or is unavailable", async () => {
     const onCopied = vi.fn();
     const onError = vi.fn();

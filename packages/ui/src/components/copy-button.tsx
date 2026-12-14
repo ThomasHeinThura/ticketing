@@ -3,6 +3,7 @@
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "../lib/cn";
+import { copyToClipboard } from "../lib/copy-to-clipboard";
 import { Button, type ButtonProps } from "./button";
 
 const COPY_FEEDBACK_MS = 1500;
@@ -38,8 +39,10 @@ export function CopyButton({
   const [prevValue, setPrevValue] = useState(value);
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const mountedRef = useRef(true);
+  const request = useRef(0);
 
   if (prevValue !== value) {
+    request.current++;
     setPrevValue(value);
     clearTimeout(timerRef.current);
     setStatus("idle");
@@ -55,12 +58,12 @@ export function CopyButton({
 
   async function handleCopy() {
     if (disabled || !value) return;
+    const current = ++request.current;
     try {
-      if (!navigator.clipboard?.writeText) {
+      if (!(await copyToClipboard(value))) {
         throw new Error("Clipboard API unavailable");
       }
-      await navigator.clipboard.writeText(value);
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || current !== request.current) return;
       clearTimeout(timerRef.current);
       setStatus("copied");
       onCopied?.(value);
@@ -68,7 +71,7 @@ export function CopyButton({
         if (mountedRef.current) setStatus("idle");
       }, COPY_FEEDBACK_MS);
     } catch (error) {
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || current !== request.current) return;
       clearTimeout(timerRef.current);
       setStatus("error");
       onError?.(error);
@@ -95,7 +98,25 @@ export function CopyButton({
         ) : (
           <CopyIcon aria-hidden="true" />
         )}
-        {children ?? <span>{copied ? copiedLabel : label}</span>}
+        {children ?? (
+          <span className="inline-grid">
+            <span
+              className="col-start-1 row-start-1 invisible"
+              aria-hidden="true"
+            >
+              {label}
+            </span>
+            <span
+              className="col-start-1 row-start-1 invisible"
+              aria-hidden="true"
+            >
+              {copiedLabel}
+            </span>
+            <span className="col-start-1 row-start-1">
+              {copied ? copiedLabel : label}
+            </span>
+          </span>
+        )}
       </Button>
       <span aria-live="polite" className="sr-only">
         {status === "copied"

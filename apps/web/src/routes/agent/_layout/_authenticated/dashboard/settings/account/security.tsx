@@ -153,7 +153,7 @@ function AccountSecurity() {
           <h1 className="text-xl/7 font-semibold tracking-tight">
             {t("auth:accountSecurity.pageTitle")}
           </h1>
-          <p className="text-sm/5 text-muted-foreground">
+          <p className="text-sm/5.5 text-muted-foreground">
             {status && status.hasLocalPassword === false
               ? t("auth:accountSecurity.descriptionNoPassword", {
                   defaultValue:
@@ -229,7 +229,7 @@ function AccountSecurity() {
         ) : status?.enabled ? (
           <Card>
             <CardContent className="space-y-3">
-              <h2 className="text-lg font-medium">
+              <h2 className="text-base/6 font-semibold tracking-tight">
                 {t("auth:accountSecurity.enabled")}
               </h2>
               <p className="text-sm text-muted-foreground">
@@ -240,7 +240,7 @@ function AccountSecurity() {
         ) : totpUri ? (
           <Card>
             <CardContent className="space-y-4">
-              <h2 className="text-lg font-medium">
+              <h2 className="text-base/6 font-semibold tracking-tight">
                 {t("auth:accountSecurity.scanTitle")}
               </h2>
               <p className="text-sm text-muted-foreground">
@@ -279,7 +279,7 @@ function AccountSecurity() {
         ) : status ? (
           <Card>
             <CardContent className="space-y-3">
-              <h2 className="text-lg font-medium">
+              <h2 className="text-base/6 font-semibold tracking-tight">
                 {t("auth:accountSecurity.setupTitle")}
               </h2>
               <p className="text-sm text-muted-foreground">

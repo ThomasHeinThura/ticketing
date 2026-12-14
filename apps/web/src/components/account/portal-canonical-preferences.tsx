@@ -106,10 +106,10 @@ export function PortalCanonicalPreferencesPage({
   return (
     <PageContainer scroll={false} gutter="default" width="4xl">
       <header className="border-b border-border pb-4">
-        <h1 className="text-2xl font-semibold">
+        <h1 className="text-xl/7 font-semibold">
           {t("portal:account.notifications.title")}
         </h1>
-        <p className="text-sm text-muted-foreground">
+        <p className="text-sm/5.5 text-muted-foreground">
           {t("portal:account.notifications.description")}
         </p>
         <p className="text-sm text-muted-foreground">

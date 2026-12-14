@@ -85,7 +85,7 @@ export function WorkspaceMembersSettings({
   return (
     <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <h1 className="text-2xl font-semibold">
+        <h1 className="text-xl/7 font-semibold">
           {t("team:members.pageTitle")}
         </h1>
         <WorkspaceMembersInviteButton onInvite={() => setIsInviteOpen(true)} />

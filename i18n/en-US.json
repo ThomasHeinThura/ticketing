@@ -28,6 +28,8 @@
 			"false": "False"
 		},
 		"actions": {
+			"copy": "Copy",
+			"copied": "Copied",
 			"cancel": "Cancel",
 			"close": "Close",
 			"clearAll": "Clear all",
@@ -50,6 +52,7 @@
 			"refresh": "Refresh"
 		},
 		"a11y": {
+			"resizeColumn": "Resize {{column}} column",
 			"toggleSidebar": "Toggle sidebar",
 			"dnd": {
 				"instructions": "To pick up an item, press Space. Use the arrow keys to move it, press Space or Enter to drop it, or Escape to cancel.",
@@ -6476,6 +6479,7 @@
 			"emailOtp": "Email code",
 			"emailOtpSent": "Enter the 6-digit code sent to your email address.",
 			"emailOtpReady": "Submit to send a 6-digit verification code to your email.",
+			"resend": "Resend",
 			"sendCode": "Send code"
 		},
 		"errors": {

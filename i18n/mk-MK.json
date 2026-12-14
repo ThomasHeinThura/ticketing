@@ -4,6 +4,8 @@
 		"managedServiceUnused": "Циклусите и крајниот датум не се користат за управуваните услуги. Оние што веќе постојат остануваат видливи овде и никогаш не се отстрануваат.",
 		"pageLoading": "Loading page",
 		"actions": {
+			"copy": "Копирај",
+			"copied": "Копирано",
 			"cancel": "Откажи",
 			"close": "Затвори",
 			"clearAll": "Исчисти се",
@@ -26,6 +28,7 @@
 			"refresh": "Refresh"
 		},
 		"a11y": {
+			"resizeColumn": "Resize {{column}} column",
 			"toggleSidebar": "Вклучи/исклучи странична лента",
 			"dnd": {
 				"cancelled": "Moving {{item}} was cancelled.",
@@ -6118,6 +6121,7 @@
 			"emailOtp": "Email code",
 			"emailOtpSent": "Enter the 6-digit code sent to your email address.",
 			"emailOtpReady": "Submit to send a 6-digit verification code to your email.",
+			"resend": "Испрати повторно",
 			"sendCode": "Send code"
 		},
 		"organisation": {

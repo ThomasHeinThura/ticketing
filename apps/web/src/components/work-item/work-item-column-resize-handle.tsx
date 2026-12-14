@@ -14,6 +14,9 @@ const KEYBOARD_LARGE_STEP = 32;
 
 type Props = {
   label: string;
+  testId?: string;
+  onReset?: () => void;
+  edge?: boolean;
   currentWidth?: number;
   minWidth?: number;
   maxWidth?: number;
@@ -53,6 +56,9 @@ function measuredColumnWidth(
 /** Keyboard and pointer resize semantics for Kaneo table columns. */
 export default function WorkItemColumnResizeHandle({
   label,
+  testId = "work-item-column-resize-handle",
+  onReset,
+  edge,
   currentWidth,
   minWidth = MIN_WIDTH,
   maxWidth = MAX_WIDTH,
@@ -102,9 +108,17 @@ export default function WorkItemColumnResizeHandle({
       setWidth(clampWidth(currentWidth, minWidth, maxWidth));
       return;
     }
-    if (handleRef.current)
-      setWidth(measuredColumnWidth(handleRef.current, minWidth, maxWidth));
-  }, [currentWidth, maxWidth, minWidth]);
+    const element = handleRef.current;
+    if (!element) return;
+    const measure = () =>
+      setWidth(measuredColumnWidth(element, minWidth, maxWidth));
+    measure();
+    const header = element.closest("th");
+    if (!edge || !header || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, [currentWidth, maxWidth, minWidth, edge]);
 
   useLayoutEffect(() => {
     if (previousScopeKey.current === scopeKey) return;
@@ -181,10 +195,15 @@ export default function WorkItemColumnResizeHandle({
       aria-valuenow={clampWidth(width, minWidth, maxWidth)}
       aria-disabled={disabled || undefined}
       tabIndex={disabled ? -1 : 0}
-      data-testid="work-item-column-resize-handle"
-      className={`relative z-10 data-[orientation=vertical]:w-3 cursor-col-resize touch-none bg-transparent before:absolute before:left-1/2 before:w-px before:-translate-x-1/2 before:bg-border hover:before:bg-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ${stretch ? "h-full before:top-0 before:h-full" : "h-7 before:top-1 before:h-5"}`}
+      data-testid={testId}
+      onDoubleClick={disabled ? undefined : onReset}
+      onLostPointerCapture={(event) => {
+        const resize = active.current;
+        if (resize?.pointerId === event.pointerId) cancel(resize.originalWidth);
+      }}
+      className={`${edge ? "absolute top-0 -right-1.5 z-20 data-[orientation=vertical]:w-3 before:opacity-0 hover:before:opacity-100 focus-visible:before:opacity-100 in-[th]:before:opacity-100 in-[th]:right-0 in-[th]:before:h-5 in-[th]:before:top-2.5" : "relative z-10 data-[orientation=vertical]:w-3"} cursor-col-resize touch-none bg-transparent before:absolute before:left-1/2 before:w-px before:-translate-x-1/2 before:bg-border hover:before:bg-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ${stretch ? "h-full before:top-0 before:h-full" : "h-7 before:top-1 before:h-5"}`}
       onPointerDown={(event) => {
-        if (disabled || event.button !== 0) return;
+        if (disabled || active.current || event.button !== 0) return;
         event.preventDefault();
         event.stopPropagation();
         const startWidth =
@@ -250,6 +269,12 @@ export default function WorkItemColumnResizeHandle({
           event.preventDefault();
           event.stopPropagation();
           cancel(active.current.originalWidth);
+          return;
+        }
+        if (onReset && !active.current && event.key === "Enter") {
+          event.preventDefault();
+          event.stopPropagation();
+          onReset();
           return;
         }
         const step = event.shiftKey ? KEYBOARD_LARGE_STEP : KEYBOARD_STEP;

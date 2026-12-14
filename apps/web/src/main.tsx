@@ -6,7 +6,7 @@ import { createRoot } from "react-dom/client";
 import { useTranslation } from "react-i18next";
 import queryClient from "@/query-client";
 import { IdentityQueryProvider } from "@/query-client/identity-boundary";
-import "@/index.css";
+import "@/agent.css";
 import { useAuth } from "@/components/providers/auth-provider/hooks/use-auth";
 import { AppErrorBoundary } from "./components/app-error-boundary";
 import { ServerErrorNotifications } from "./components/errors/server-error-notifications";
@@ -141,7 +141,7 @@ function bootstrapApplication() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background p-6">
         <div className="max-w-md text-center">
-          <h1 className="text-2xl font-semibold text-foreground">
+          <h1 className="text-xl/7 font-semibold text-foreground">
             {t("common:error.title")}
           </h1>
           <p className="mt-2 text-sm text-muted-foreground">

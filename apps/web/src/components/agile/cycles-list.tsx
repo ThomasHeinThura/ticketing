@@ -126,7 +126,7 @@ export function CyclesList({ projectKey }: { projectKey: string }) {
           >
             {t("cycles.title")}
           </h1>
-          <p className="text-muted-foreground text-sm">
+          <p className="text-sm/5.5 text-muted-foreground">
             {t("cycles.velocity.label")}:{" "}
             <VelocityText velocity={meta.velocity} />
           </p>

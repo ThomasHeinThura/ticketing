@@ -5,6 +5,7 @@ import {
   Badge,
   Button,
   Checkbox,
+  CopyButton,
   Input,
   Label,
   SaveButton,
@@ -230,7 +231,15 @@ export function IdentityConnectionEditor({
             <dt className="text-muted-foreground">
               {t("editor.facts.redirectUri")}
             </dt>
-            <dd className="break-all">{base.redirectUri}</dd>
+            <dd className="flex flex-wrap items-center gap-2">
+              <span className="break-all">{base.redirectUri}</span>
+              <CopyButton
+                value={base.redirectUri}
+                label={t("common:actions.copy")}
+                copiedLabel={t("common:actions.copied")}
+                copyFailedLabel={t("common:error.copyReferenceFailed")}
+              />
+            </dd>
           </div>
           <div>
             <dt className="text-muted-foreground">

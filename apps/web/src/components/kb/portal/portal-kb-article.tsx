@@ -188,7 +188,7 @@ export function PortalKbArticleView({
         ← {t("kb:portal.backToKb")}
       </Button>
       <header className="space-y-2">
-        <h1 className="font-semibold text-2xl">{data.title}</h1>
+        <h1 className="font-semibold text-xl/7">{data.title}</h1>
         {data.categoryName ? (
           <Badge variant="outline">{data.categoryName}</Badge>
         ) : null}

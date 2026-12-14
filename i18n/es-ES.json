@@ -4,6 +4,8 @@
 		"managedServiceUnused": "Los ciclos y la fecha de fin no se usan en los servicios gestionados. Los que ya existen siguen visibles aquí y nunca se eliminan.",
 		"pageLoading": "Loading page",
 		"actions": {
+			"copy": "Copiar",
+			"copied": "Copiada",
 			"cancel": "Cancelar",
 			"close": "Cerrar",
 			"clearAll": "Limpiar todo",
@@ -26,6 +28,7 @@
 			"refresh": "Refresh"
 		},
 		"a11y": {
+			"resizeColumn": "Resize {{column}} column",
 			"toggleSidebar": "Mostrar barra lateral",
 			"dnd": {
 				"cancelled": "Moving {{item}} was cancelled.",
@@ -6144,6 +6147,7 @@
 			"emailOtp": "Email code",
 			"emailOtpSent": "Enter the 6-digit code sent to your email address.",
 			"emailOtpReady": "Submit to send a 6-digit verification code to your email.",
+			"resend": "Volver a enviar",
 			"sendCode": "Send code"
 		},
 		"organisation": {

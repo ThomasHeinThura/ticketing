@@ -426,12 +426,14 @@ function RequestTypesEditor() {
   );
   if (isForbiddenError(types.error)) return <NoAccessPage />;
   return (
-    <div className="flex h-full flex-col gap-6 overflow-y-auto p-6">
+    <div className="flex h-full flex-col gap-6 overflow-y-auto p-4 sm:p-6 lg:p-8">
       <PageTitle title={t("title")} />
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold">{t("title")}</h1>
-          <p className="text-sm text-muted-foreground">{t("description")}</p>
+          <h1 className="text-xl/7 font-semibold">{t("title")}</h1>
+          <p className="text-sm/5.5 text-muted-foreground">
+            {t("description")}
+          </p>
         </div>
         <Button onClick={() => void choose(null)}>{t("new")}</Button>
       </header>

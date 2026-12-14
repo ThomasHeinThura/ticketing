@@ -47,7 +47,7 @@ const InputOTPSlot = React.forwardRef<
       ref={ref}
       aria-hidden="true"
       className={cn(
-        "relative flex h-11 w-10 items-center justify-center rounded-xl border border-foreground/30 bg-background text-base font-medium tabular-nums shadow-xs/5 transition-[border-color,box-shadow] sm:w-11 dark:border-input dark:bg-input/32",
+        "relative flex h-11 w-[min(10vw,2.5rem)] items-center justify-center rounded-xl border border-foreground/30 bg-background text-base font-medium tabular-nums shadow-xs/5 transition-[border-color,box-shadow] sm:w-11 dark:border-input dark:bg-input/32",
         isActive &&
           "z-10 border-foreground ring-2 ring-foreground/20 forced-colors:outline-2 forced-colors:outline-offset-1 forced-colors:outline-[Highlight]",
         className,

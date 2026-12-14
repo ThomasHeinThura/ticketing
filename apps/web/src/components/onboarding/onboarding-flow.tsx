@@ -143,7 +143,7 @@ export function OnboardingFlow() {
           <h1 className="text-xl font-semibold text-foreground mb-2">
             {t("auth:onboarding.createWorkspaceTitle")}
           </h1>
-          <p className="text-muted-foreground text-sm">
+          <p className="text-sm/5.5 text-muted-foreground">
             {t("auth:onboarding.createWorkspaceSubtitle")}
           </p>
         </div>
@@ -260,7 +260,7 @@ export function OnboardingFlow() {
             <h1 className="text-xl font-semibold text-foreground">
               {t("auth:onboarding.workspaceCreatedTitle")}
             </h1>
-            <p className="text-muted-foreground text-sm">
+            <p className="text-sm/5.5 text-muted-foreground">
               <Trans
                 i18nKey="auth:onboarding.redirectingToWorkspace"
                 values={{ name: createdWorkspaceName }}

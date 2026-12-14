@@ -13,11 +13,13 @@ function GodModeApiKeysRoute() {
   const { t } = useTranslation("settings");
   const isAdmin = useInstanceAdminSignal();
   return (
-    <section className="min-w-0 flex-1 space-y-6 p-5 lg:p-8">
+    <section className="min-w-0 flex-1 space-y-6 p-4 sm:p-6 lg:p-8">
       <PageTitle title={t("instanceApiKeys.title")} />
       <div className="space-y-1">
-        <h1 className="text-2xl font-semibold">{t("instanceApiKeys.title")}</h1>
-        <p className="text-sm text-muted-foreground">
+        <h1 className="text-xl/7 font-semibold">
+          {t("instanceApiKeys.title")}
+        </h1>
+        <p className="text-sm/5.5 text-muted-foreground">
           {t("instanceApiKeys.description")}
         </p>
       </div>

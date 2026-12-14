@@ -13,9 +13,9 @@ function GodModeFeaturesRoute() {
   const { t } = useTranslation("featureFlags");
   const isAdmin = useInstanceAdminSignal();
   return (
-    <section className="min-w-0 flex-1 space-y-6 p-5 lg:p-8">
+    <section className="min-w-0 flex-1 space-y-6 p-4 sm:p-6 lg:p-8">
       <PageTitle title={t("page.godModeTitle")} />
-      <h1 className="text-2xl font-semibold">{t("page.godModeTitle")}</h1>
+      <h1 className="text-xl/7 font-semibold">{t("page.godModeTitle")}</h1>
       {isAdmin ? (
         <FeatureFlagsPanel target={{ level: "instance" }} />
       ) : (

@@ -22,6 +22,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getPortalAuthMethods } from "@/fetchers/customer-invitation";
 import { getPublicBranding } from "@/fetchers/god-mode/instance-branding";
+import { useOtpCooldown } from "@/hooks/use-otp-cooldown";
 import { portalAuthClient } from "@/lib/portal-auth-client";
 import { routes } from "@/lib/portal-route-builders";
 import {
@@ -98,6 +99,9 @@ function PortalSignIn() {
   const [email, setEmail] = useState(readStoredEmail);
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
+  const verifyingCode = useRef(false);
+  const [resendCooldown, setResendCooldown] = useOtpCooldown(0);
+  const coolingDown = resendCooldown > 0;
   const [magicLinkSent, setMagicLinkSent] = useState(false);
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(
@@ -273,6 +277,7 @@ function PortalSignIn() {
         return;
       }
       storeEmail(email);
+      setResendCooldown(30);
       updateStage("otp");
     } catch {
       fail();
@@ -281,9 +286,10 @@ function PortalSignIn() {
     }
   }
 
-  async function submitEmailOtp(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (pending || !email || code.trim().length < 6) return;
+  async function submitEmailOtp(otp: string) {
+    if (verifyingCode.current || pending || !email || !/^\d{6}$/.test(otp))
+      return;
+    verifyingCode.current = true;
     setPending(true);
     setFailed(false);
     try {
@@ -292,7 +298,7 @@ function PortalSignIn() {
       );
       const result = await portalProviderAuthClient.signIn.emailOtp({
         email,
-        otp: code,
+        otp,
         fetchOptions: search.invitationId
           ? { headers: { "x-taskdesk-invitation-id": search.invitationId } }
           : undefined,
@@ -310,6 +316,7 @@ function PortalSignIn() {
     } catch {
       fail();
     } finally {
+      verifyingCode.current = false;
       setPending(false);
     }
   }
@@ -582,7 +589,13 @@ function PortalSignIn() {
               ) : null
             ) : null}
             {stage === "otp" ? (
-              <form className="space-y-4" onSubmit={submitEmailOtp}>
+              <form
+                className="space-y-4"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void submitEmailOtp(code);
+                }}
+              >
                 <div className="space-y-2">
                   <Label htmlFor="portal-email-otp">
                     {t("auth:forms.verificationCode")}
@@ -591,6 +604,7 @@ function PortalSignIn() {
                     className="justify-center"
                     disabled={pending}
                     id="portal-email-otp"
+                    onComplete={(otp) => void submitEmailOtp(otp)}
                     onChange={setCode}
                     value={code}
                   />
@@ -604,10 +618,22 @@ function PortalSignIn() {
                     ? t("auth:twoFactor.verifying")
                     : t("auth:twoFactor.verify")}
                 </Button>
+                {authMethods.data?.emailOtp && (
+                  <Button
+                    variant="ghost"
+                    className="w-full tabular-nums"
+                    disabled={pending || coolingDown}
+                    onClick={() => void sendEmailOtp()}
+                  >
+                    {t("auth:verifyOtp.resend")}
+                    {coolingDown && ` (${resendCooldown}s)`}
+                  </Button>
+                )}
                 <Button
                   type="button"
                   variant="link"
                   className="w-full"
+                  disabled={pending}
                   onClick={() => updateStage("email")}
                 >
                   {t("auth:verifyOtp.changeEmail")}

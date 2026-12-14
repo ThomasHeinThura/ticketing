@@ -182,7 +182,7 @@ export function RoleDetailView({
             {t("roles:detail.allRoles")}
           </Button>
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-2xl font-semibold">
+            <h1 className="text-xl/7 font-semibold">
               {role.data?.name ?? t("roles:detail.pageTitle")}
             </h1>
             {role.data ? (

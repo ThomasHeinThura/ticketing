@@ -471,7 +471,7 @@ export default function SavedViewDetail({
         <div className="flex min-h-full w-full flex-col gap-5 p-5 lg:p-8">
           <PageTitle title={title} />
           <header className="space-y-1">
-            <h1 className="font-semibold text-2xl">{title}</h1>
+            <h1 className="font-semibold text-xl/7">{title}</h1>
           </header>
           {capabilityCheckFailed ? (
             <SettingsAccessError />
@@ -488,8 +488,8 @@ export default function SavedViewDetail({
       <PageTitle title={title} />
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-semibold text-2xl">{title}</h1>
-          <p className="text-muted-foreground text-sm" role="status">
+          <h1 className="font-semibold text-xl/7">{title}</h1>
+          <p className="text-sm/5.5 text-muted-foreground" role="status">
             {total === undefined
               ? canRun
                 ? t("countLoading")

@@ -158,7 +158,7 @@ export function TeamPage({ projectKey }: { projectKey: string }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-semibold text-lg">{t("team.title")}</h1>
-          <p className="text-muted-foreground text-sm">
+          <p className="text-sm/5.5 text-muted-foreground">
             {t("team.description")}
           </p>
         </div>

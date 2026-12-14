@@ -119,7 +119,7 @@ function PortalApprovals() {
       <PortalPageTitle title={t("approvals.title")} />
       <header>
         <h1 className="font-semibold text-lg">{t("approvals.title")}</h1>
-        <p className="text-sm text-muted-foreground">
+        <p className="text-sm/5.5 text-muted-foreground">
           {t("approvals.description")}
         </p>
       </header>

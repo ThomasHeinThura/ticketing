@@ -22,6 +22,7 @@ import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { z } from "zod/v4";
 import PageTitle from "@/components/page-title";
+import { useOtpCooldown } from "@/hooks/use-otp-cooldown";
 import { authClient } from "@/lib/auth-client";
 import { getSafeRedirectPath } from "@/lib/safe-redirect";
 import { signInRefusalKey } from "@/lib/sign-in-refusal";
@@ -45,16 +46,8 @@ function VerifyOtp() {
   });
   const [isPending, setIsPending] = useState(false);
   const [isResending, setIsResending] = useState(false);
-  const [resendCooldown, setResendCooldown] = useState(30);
+  const [resendCooldown, setResendCooldown] = useOtpCooldown(30);
   const coolingDown = resendCooldown > 0;
-
-  useEffect(() => {
-    if (!coolingDown) return;
-    const timer = setInterval(() => {
-      setResendCooldown((prev) => (prev > 1 ? prev - 1 : 0));
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [coolingDown]);
 
   const verifyOtpSchema = useMemo(
     () =>

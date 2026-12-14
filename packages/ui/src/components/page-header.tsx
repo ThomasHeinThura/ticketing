@@ -127,7 +127,7 @@ function PageHeader({
           </Heading>
           {description ? (
             <p
-              className="max-w-2xl text-muted-foreground text-sm/5"
+              className="max-w-2xl text-muted-foreground text-sm/5.5"
               data-slot="page-header-description"
             >
               {description}

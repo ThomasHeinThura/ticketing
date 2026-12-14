@@ -481,10 +481,10 @@ function PortalSubmissionContent() {
       </div>
       {notFound ? (
         <section className="flex flex-col gap-1">
-          <h1 className="font-semibold text-2xl">
+          <h1 className="font-semibold text-xl/7">
             {t("portal:requestPage.notFound.title")}
           </h1>
-          <p className="text-muted-foreground text-sm">
+          <p className="text-sm/5.5 text-muted-foreground">
             {t("portal:requestPage.notFound.description")}
           </p>
         </section>

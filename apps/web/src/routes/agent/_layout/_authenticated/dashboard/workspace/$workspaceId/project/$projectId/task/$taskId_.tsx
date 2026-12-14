@@ -82,7 +82,7 @@ function RouteComponent() {
         </LoadingStatus>
       ) : (
         <div className="flex h-full flex-col items-center justify-center gap-4 px-4 py-12 text-center">
-          <h1 className="text-2xl font-bold">
+          <h1 className="text-xl/7 font-bold">
             {t("tasksExtra:common.taskNotFound")}
           </h1>
           <p className="text-muted-foreground max-w-md">

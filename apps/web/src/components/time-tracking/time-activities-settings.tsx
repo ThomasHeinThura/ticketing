@@ -447,7 +447,7 @@ function TimeActivitiesSettingsFrame({
       <PageTitle title={t("timeTracking:activities.title")} />
       <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-6">
         <div className="space-y-1">
-          <h1 className="font-semibold text-2xl">
+          <h1 className="font-semibold text-xl/7">
             {t("timeTracking:activities.title")}
           </h1>
           <p className="max-w-2xl text-muted-foreground text-sm">

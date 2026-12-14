@@ -4,6 +4,8 @@
 		"managedServiceUnused": "マネージドサービスではサイクルと終了日は使用しません。すでにあるものはここに表示されたままで、削除されることはありません。",
 		"pageLoading": "Loading page",
 		"actions": {
+			"copy": "コピー",
+			"copied": "コピー完了",
 			"cancel": "キャンセル",
 			"close": "閉じる",
 			"clearAll": "すべてクリア",
@@ -26,6 +28,7 @@
 			"refresh": "Refresh"
 		},
 		"a11y": {
+			"resizeColumn": "Resize {{column}} column",
 			"toggleSidebar": "サイドバーを切り替え",
 			"dnd": {
 				"cancelled": "Moving {{item}} was cancelled.",
@@ -6095,6 +6098,7 @@
 			"emailOtp": "Email code",
 			"emailOtpSent": "Enter the 6-digit code sent to your email address.",
 			"emailOtpReady": "Submit to send a 6-digit verification code to your email.",
+			"resend": "再送信",
 			"sendCode": "Send code"
 		},
 		"organisation": {

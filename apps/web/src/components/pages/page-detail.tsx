@@ -545,7 +545,7 @@ function PageView({ projectKey, page }: { projectKey: string; page: Page }) {
               />
             </div>
           ) : (
-            <h1 className="min-w-0 truncate font-semibold text-2xl">
+            <h1 className="min-w-0 truncate font-semibold text-xl/7">
               {page.title}
             </h1>
           )}

@@ -4,6 +4,8 @@
 		"managedServiceUnused": "Siklus dan tanggal akhir tidak digunakan untuk layanan terkelola. Yang sudah ada tetap terlihat di sini dan tidak pernah dihapus.",
 		"pageLoading": "Loading page",
 		"actions": {
+			"copy": "Salin",
+			"copied": "Disalin",
 			"cancel": "Batal",
 			"close": "Tutup",
 			"clearAll": "Hapus semua",
@@ -26,6 +28,7 @@
 			"refresh": "Refresh"
 		},
 		"a11y": {
+			"resizeColumn": "Resize {{column}} column",
 			"toggleSidebar": "Tampilkan/sembunyikan panel samping",
 			"dnd": {
 				"cancelled": "Moving {{item}} was cancelled.",
@@ -6095,6 +6098,7 @@
 			"emailOtp": "Email code",
 			"emailOtpSent": "Enter the 6-digit code sent to your email address.",
 			"emailOtpReady": "Submit to send a 6-digit verification code to your email.",
+			"resend": "Kirim ulang",
 			"sendCode": "Send code"
 		},
 		"organisation": {

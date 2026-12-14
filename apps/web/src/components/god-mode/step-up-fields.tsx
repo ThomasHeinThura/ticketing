@@ -153,6 +153,19 @@ export function StepUpFields({
                       })}
                 </p>
               ) : null}
+              {action.method === "email_otp" && action.emailChallengeSent && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="tabular-nums"
+                  onClick={action.resendCode}
+                  disabled={action.busy || action.resendCooldown > 0}
+                >
+                  {t("stepUp.resend")}
+                  {action.resendCooldown > 0 && ` (${action.resendCooldown}s)`}
+                </Button>
+              )}
             </div>
           ) : (
             <p className="text-sm text-muted-foreground sm:col-span-2">

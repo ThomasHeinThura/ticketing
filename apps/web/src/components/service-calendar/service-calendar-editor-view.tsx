@@ -143,7 +143,7 @@ export function ServiceCalendarEditorView({
               <ArrowLeft aria-hidden="true" />
               {t("editor.allCalendars")}
             </Button>
-            <h1 className="text-2xl font-semibold">
+            <h1 className="text-xl/7 font-semibold">
               {isNew
                 ? t("editor.newTitle")
                 : (calendar?.name ?? t("editor.pageTitle"))}

@@ -116,8 +116,10 @@ export function PortalKbBrowse({
       width="5xl"
     >
       <header className="space-y-1">
-        <h1 className="font-semibold text-2xl">{t("kb:portal.title")}</h1>
-        <p className="text-muted-foreground">{t("kb:portal.description")}</p>
+        <h1 className="font-semibold text-xl/7">{t("kb:portal.title")}</h1>
+        <p className="text-sm/5.5 text-muted-foreground">
+          {t("kb:portal.description")}
+        </p>
       </header>
       <div className="space-y-1">
         <Label htmlFor="portal-kb-search">{t("kb:portal.search")}</Label>

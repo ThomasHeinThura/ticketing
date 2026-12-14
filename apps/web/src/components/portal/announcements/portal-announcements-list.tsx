@@ -70,10 +70,10 @@ export function PortalAnnouncementsList({
     <PageContainer scroll={false} gutter="responsive" width="4xl">
       <PortalPageTitle title={t("portal:announcements.title")} />
       <header className="space-y-1">
-        <h1 className="font-semibold text-2xl">
+        <h1 className="font-semibold text-xl/7">
           {t("portal:announcements.title")}
         </h1>
-        <p className="text-muted-foreground">
+        <p className="text-sm/5.5 text-muted-foreground">
           {t("portal:announcements.description")}
         </p>
       </header>

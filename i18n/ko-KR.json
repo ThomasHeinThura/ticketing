@@ -4,6 +4,8 @@
 		"managedServiceUnused": "매니지드 서비스에는 사이클과 종료일을 사용하지 않습니다. 이미 있는 항목은 여기에 계속 표시되며 삭제되지 않습니다.",
 		"pageLoading": "Loading page",
 		"actions": {
+			"copy": "복사",
+			"copied": "복사됨",
 			"cancel": "취소",
 			"close": "닫기",
 			"clearAll": "모두 지우기",
@@ -26,6 +28,7 @@
 			"refresh": "Refresh"
 		},
 		"a11y": {
+			"resizeColumn": "Resize {{column}} column",
 			"toggleSidebar": "사이드바 토글",
 			"dnd": {
 				"cancelled": "Moving {{item}} was cancelled.",
@@ -6095,6 +6098,7 @@
 			"emailOtp": "Email code",
 			"emailOtpSent": "Enter the 6-digit code sent to your email address.",
 			"emailOtpReady": "Submit to send a 6-digit verification code to your email.",
+			"resend": "재전송",
 			"sendCode": "Send code"
 		},
 		"organisation": {

@@ -10,7 +10,7 @@ import {
   useSidebar,
 } from "@taskdesk/ui";
 import type * as React from "react";
-import { Suspense, useEffect } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { NavMain } from "@/components/nav-main";
 import { ThemeToggleDropdown } from "@/components/theme-toggle-dropdown";
@@ -20,7 +20,9 @@ import { shortcuts } from "@/constants/shortcuts";
 import { useRegisterShortcuts } from "@/hooks/use-keyboard-shortcuts";
 import { resettableLazy } from "@/lib/lazy-retry";
 import { markSidebarShown } from "@/lib/sidebar-shown";
+import { useUserPreferencesStore } from "@/store/user-preferences";
 import Search from "./search";
+import ResizeHandle from "./work-item/work-item-column-resize-handle";
 
 // Replaced after a failed import, so a later render imports the project list afresh.
 const NavProjects = resettableLazy(() =>
@@ -43,9 +45,43 @@ type AppSidebarProps = Omit<
   "closeLabel" | "mobileDescription" | "mobileTitle"
 >;
 
-export function AppSidebar({ ...props }: AppSidebarProps) {
+function SidebarResize({ preview }: { preview: (width?: number) => void }) {
   const { t } = useTranslation();
-  const { toggleSidebar } = useSidebar();
+  const { sidebarWidth, setSidebarWidth } = useUserPreferencesStore();
+  const [viewport, setViewport] = useState(window.innerWidth);
+  useEffect(() => {
+    const update = () => setViewport(window.innerWidth);
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
+  return (
+    <ResizeHandle
+      label={t("common:a11y.resizeColumn", {
+        column: t("common:sidebar.title"),
+      })}
+      testId="sidebar-resize"
+      stretch
+      edge
+      currentWidth={Number.isFinite(sidebarWidth) ? sidebarWidth : 240}
+      minWidth={200}
+      maxWidth={Math.max(200, Math.min(800, viewport - 560))}
+      onPreview={preview}
+      onCancel={() => preview()}
+      onCommit={(width) => {
+        setSidebarWidth(width);
+        preview();
+      }}
+      onReset={() => setSidebarWidth(undefined)}
+    />
+  );
+}
+
+export function AppSidebar({
+  onResizePreview,
+  ...props
+}: AppSidebarProps & { onResizePreview?: (width?: number) => void }) {
+  const { t } = useTranslation();
+  const { toggleSidebar, isMobile, open } = useSidebar();
 
   useRegisterShortcuts({
     modifierShortcuts: {
@@ -95,6 +131,9 @@ export function AppSidebar({ ...props }: AppSidebarProps) {
           <ThemeToggleDropdown />
         </div>
       </SidebarFooter>
+      {open && !isMobile && onResizePreview && (
+        <SidebarResize preview={onResizePreview} />
+      )}
     </Sidebar>
   );
 }

@@ -39,7 +39,7 @@ function ToolUsageTable({
   if (tools.length === 0) return <p>{t("toolsEmpty")}</p>;
   return (
     <Frame className="min-w-0 overflow-x-auto">
-      <Table>
+      <Table className="tabular-nums">
         <TableHeader>
           <TableRow>
             {(
@@ -145,7 +145,7 @@ export function McpUsagePanel() {
         </Frame>
       ) : (
         <Frame className="min-w-0 overflow-x-auto">
-          <Table>
+          <Table className="tabular-nums">
             <TableHeader>
               <TableRow>
                 <TableHead>{t("columns.key")}</TableHead>

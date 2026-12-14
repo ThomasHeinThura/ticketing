@@ -61,12 +61,12 @@ function RouteComponent() {
   return (
     <>
       <PageTitle title={t("settings:developerPage.pageTitle")} />
-      <div className="max-w-4xl mx-auto space-y-8">
+      <div className="max-w-4xl mx-auto space-y-6">
         <div className="space-y-2">
-          <h1 className="text-2xl font-semibold">
+          <h1 className="text-xl/7 font-semibold">
             {t("settings:developerPage.title")}
           </h1>
-          <p className="text-muted-foreground">
+          <p className="text-sm/5.5 text-muted-foreground">
             {t("settings:developerPage.subtitle")}
           </p>
         </div>

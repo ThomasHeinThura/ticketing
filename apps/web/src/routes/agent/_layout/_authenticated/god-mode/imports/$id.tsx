@@ -22,11 +22,11 @@ function GodModeImportRunRoute() {
   const navigate = useNavigate({ from: Route.fullPath });
 
   return (
-    <section className="min-w-0 flex-1 space-y-6 p-5 lg:p-8">
+    <section className="min-w-0 flex-1 space-y-6 p-4 sm:p-6 lg:p-8">
       <PageTitle title={t("detailTitle")} />
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
-          <h1 className="text-2xl font-semibold">{t("detailTitle")}</h1>
+          <h1 className="text-xl/7 font-semibold">{t("detailTitle")}</h1>
           <p className="max-w-3xl text-muted-foreground text-sm">
             {t("detailDescription")}
           </p>

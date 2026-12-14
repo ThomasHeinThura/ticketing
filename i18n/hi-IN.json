@@ -4,6 +4,8 @@
 		"managedServiceUnused": "प्रबंधित सेवाओं के लिए साइकिल और समाप्ति तिथि का उपयोग नहीं होता। जो पहले से मौजूद हैं वे यहाँ दिखते रहेंगे और कभी हटाए नहीं जाएँगे।",
 		"pageLoading": "Loading page",
 		"actions": {
+			"copy": "कॉपी करें",
+			"copied": "कॉपी किया",
 			"cancel": "रद्द करें",
 			"close": "बंद करें",
 			"clearAll": "सभी साफ़ करें",
@@ -26,6 +28,7 @@
 			"refresh": "Refresh"
 		},
 		"a11y": {
+			"resizeColumn": "Resize {{column}} column",
 			"toggleSidebar": "साइडबार टॉगल करें",
 			"dnd": {
 				"cancelled": "Moving {{item}} was cancelled.",
@@ -6118,6 +6121,7 @@
 			"emailOtp": "Email code",
 			"emailOtpSent": "Enter the 6-digit code sent to your email address.",
 			"emailOtpReady": "Submit to send a 6-digit verification code to your email.",
+			"resend": "पुनः भेजें",
 			"sendCode": "Send code"
 		},
 		"organisation": {

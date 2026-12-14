@@ -508,7 +508,7 @@ export function McpConnectors() {
           </Frame>
         ) : (
           <Frame className="min-w-0 overflow-x-auto">
-            <Table>
+            <Table className="tabular-nums">
               <TableHeader>
                 <TableRow>
                   <TableHead>{t("connectors.grants.client")}</TableHead>
