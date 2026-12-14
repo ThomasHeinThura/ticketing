@@ -33,7 +33,7 @@ const sendVerificationOtp = vi.fn();
 const push = vi.fn();
 
 let search: {
-  email: string;
+  email?: string;
   invitationId?: string;
   redirect?: string;
 } = { email: "invitee@taskdesk.test" };
@@ -316,5 +316,35 @@ describe("VerifyOtp", () => {
     } finally {
       fetchSpy.mockRestore();
     }
+  });
+
+  it("preserves invitationId and safe redirect on Change email including missing-address recovery", () => {
+    search = {
+      email: undefined,
+      invitationId: "fixture-invite",
+      redirect: "/projects/one?tab=board",
+    };
+    const view = render(<VerifyOtp />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "auth:verifyOtp.changeEmail" }),
+    );
+    expect(push).toHaveBeenCalledWith(
+      "/auth/sign-in?invitationId=fixture-invite&redirect=%2Fprojects%2Fone%3Ftab%3Dboard",
+    );
+    view.unmount();
+
+    push.mockReset();
+    search = {
+      email: "invitee@taskdesk.test",
+      invitationId: "fixture-invite",
+      redirect: "/projects/one",
+    };
+    render(<VerifyOtp />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "auth:verifyOtp.changeEmail" }),
+    );
+    expect(push).toHaveBeenCalledWith(
+      "/auth/sign-in?invitationId=fixture-invite&redirect=%2Fprojects%2Fone",
+    );
   });
 });

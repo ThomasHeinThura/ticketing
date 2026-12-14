@@ -6,6 +6,7 @@ import {
   screen,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { copyToClipboard } from "../lib/copy-to-clipboard";
 import { CopyButton } from "./copy-button";
 
 describe("CopyButton", () => {
@@ -262,5 +263,58 @@ describe("CopyButton", () => {
         Object.defineProperty(document, "execCommand", oldExecCommand);
       else Reflect.deleteProperty(document, "execCommand");
     }
+  });
+
+  it("suppresses stale CopyButton feedback on both native rejection and resolution after a newer standalone copy", async () => {
+    let rejectFirst!: (reason?: unknown) => void;
+    let resolveSecond!: () => void;
+    const firstWrite = new Promise<void>((_, reject) => {
+      rejectFirst = reject;
+    });
+    const secondWrite = new Promise<void>((resolve) => {
+      resolveSecond = resolve;
+    });
+    let calls = 0;
+    writeText.mockImplementation(() => {
+      calls += 1;
+      if (calls === 1) return firstWrite;
+      if (calls === 3) return secondWrite;
+      return Promise.resolve();
+    });
+
+    const onCopied = vi.fn();
+    const onError = vi.fn();
+    render(
+      <CopyButton
+        copiedLabel="Copied"
+        copyFailedLabel="Copy failed"
+        label="Copy"
+        onCopied={onCopied}
+        onError={onError}
+        value="button-val"
+      />,
+    );
+
+    const button = screen.getByRole("button", { name: "Copy" });
+
+    // 1) Button copy fails after a newer standalone copy succeeds -> no error feedback.
+    fireEvent.click(button);
+    await expect(copyToClipboard("standalone-1")).resolves.toBe(true);
+    await act(async () => {
+      rejectFirst(new Error("denied"));
+      await Promise.resolve();
+    });
+    expect(onError).not.toHaveBeenCalled();
+    expect(screen.queryByText("Copy failed")).toBeNull();
+
+    // 2) Button copy succeeds after a newer standalone copy succeeds -> no copied feedback.
+    fireEvent.click(button);
+    await expect(copyToClipboard("standalone-2")).resolves.toBe(true);
+    await act(async () => {
+      resolveSecond();
+      await Promise.resolve();
+    });
+    expect(onCopied).not.toHaveBeenCalled();
+    expect(button.getAttribute("data-copied")).toBeNull();
   });
 });

@@ -585,6 +585,7 @@ function PortalSignIn() {
                     autoComplete="email"
                     placeholder={t("auth:forms.emailPlaceholder")}
                     value={email}
+                    disabled={pending || resending}
                     onChange={(event) => setEmail(event.target.value)}
                     required
                   />

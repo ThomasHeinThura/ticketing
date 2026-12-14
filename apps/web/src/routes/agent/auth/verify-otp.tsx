@@ -37,8 +37,9 @@ export const Route = createFileRoute("/auth/verify-otp")({
   component: VerifyOtp,
   validateSearch: (search: Record<string, unknown>) => ({
     email: typeof search.email === "string" ? search.email.trim() : "",
-    invitationId: search.invitationId as string | undefined,
-    redirect: search.redirect as string | undefined,
+    invitationId:
+      typeof search.invitationId === "string" ? search.invitationId : undefined,
+    redirect: typeof search.redirect === "string" ? search.redirect : undefined,
   }),
 });
 
@@ -50,7 +51,7 @@ function VerifyOtp() {
   });
   const [isPending, setIsPending] = useState(false);
   const [isResending, setIsResending] = useState(false);
-  const normalizedEmail = email.trim().toLowerCase();
+  const normalizedEmail = (email ?? "").trim().toLowerCase();
   const [emailCooldown, setEmailCooldown, getRemainingEmailCooldown] =
     useOtpCooldown(30);
   const [lockoutCooldown, setLockoutCooldown, getRemainingLockout] =
@@ -99,12 +100,16 @@ function VerifyOtp() {
   const safeRedirect = useMemo(() => getSafeRedirectPath(redirect), [redirect]);
 
   const signInPath = useMemo(() => {
-    if (!redirect) {
-      return "/auth/sign-in";
+    const params = new URLSearchParams();
+    if (invitationId) {
+      params.set("invitationId", invitationId);
     }
-
-    return `/auth/sign-in?redirect=${encodeURIComponent(redirect)}`;
-  }, [redirect]);
+    if (safeRedirect) {
+      params.set("redirect", safeRedirect);
+    }
+    const query = params.toString();
+    return query ? `/auth/sign-in?${query}` : "/auth/sign-in";
+  }, [invitationId, safeRedirect]);
 
   const onSubmit = useCallback(
     async (data: VerifyOtpFormValues) => {

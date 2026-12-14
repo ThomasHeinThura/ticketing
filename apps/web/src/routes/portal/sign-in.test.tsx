@@ -1332,4 +1332,41 @@ describe("portal sign-in", () => {
     await waitFor(() => expect(sendButton).toHaveTextContent("(60s)"));
     expect(sendButton).toBeDisabled();
   });
+
+  it("disables email editing while Send email code is in flight", async () => {
+    mocks.authMethods.mockResolvedValue({
+      password: false,
+      magicLink: false,
+      emailOtp: true,
+    });
+    let resolveSend!: (value: { error: null }) => void;
+    mocks.emailOtpSend.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveSend = resolve;
+        }),
+    );
+
+    renderSignIn();
+    const emailInput = screen.getByLabelText("auth:forms.email");
+    const sendButton = await screen.findByRole("button", {
+      name: "auth:signInForm.sendEmailCode",
+    });
+
+    fireEvent.change(emailInput, { target: { value: "alice@example.test" } });
+    fireEvent.click(sendButton);
+
+    await waitFor(() => {
+      expect(mocks.emailOtpSend).toHaveBeenCalledTimes(1);
+    });
+    expect(emailInput).toBeDisabled();
+    await act(async () => {
+      resolveSend({ error: null });
+    });
+    await waitFor(() =>
+      expect(
+        screen.getByLabelText("auth:forms.verificationCode"),
+      ).toBeInTheDocument(),
+    );
+  });
 });

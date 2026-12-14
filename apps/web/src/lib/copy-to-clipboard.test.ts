@@ -244,4 +244,22 @@ describe("copyToClipboard", () => {
     await expect(first).resolves.toBe(false);
     expect(execCommand).not.toHaveBeenCalled();
   });
+
+  it("returns false for a superseded native write that later resolves", async () => {
+    let resolveFirst!: () => void;
+    const firstWrite = new Promise<void>((resolve) => {
+      resolveFirst = resolve;
+    });
+    setClipboard({
+      writeText: vi.fn((text: string) =>
+        text === "first" ? firstWrite : Promise.resolve(),
+      ),
+    });
+
+    const first = copyToClipboard("first");
+    await expect(copyToClipboard("second")).resolves.toBe(true);
+    resolveFirst();
+
+    await expect(first).resolves.toBe(false);
+  });
 });

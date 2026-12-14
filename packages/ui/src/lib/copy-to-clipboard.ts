@@ -13,28 +13,34 @@ export type CopyToClipboardOptions = {
   isCurrent?: () => boolean;
 };
 
+export type CopyClipboardStatus = "copied" | "failed" | "superseded";
+
 let latestCopyGeneration = 0;
 
-export async function copyToClipboard(
+/**
+ * Copies text to the clipboard while distinguishing superseded writes from
+ * clipboard failures across all callers sharing `latestCopyGeneration`.
+ */
+export async function copyToClipboardStatus(
   text: string,
   options?: CopyToClipboardOptions,
-): Promise<boolean> {
+): Promise<CopyClipboardStatus> {
   const isCurrent = options?.isCurrent ?? (() => true);
-  if (!isCurrent()) return false;
+  if (!isCurrent()) return "superseded";
   const generation = ++latestCopyGeneration;
   const isLatest = () => generation === latestCopyGeneration && isCurrent();
 
   if (navigator.clipboard?.writeText) {
     try {
       await navigator.clipboard.writeText(text);
-      return true;
+      return isLatest() ? "copied" : "superseded";
     } catch {
       // Permission denied or a transient failure: fall through to the legacy path
       // only while this copy request is still the latest across all callers.
     }
   }
 
-  if (!isLatest()) return false;
+  if (!isLatest()) return "superseded";
 
   const previousFocus = document.activeElement;
   const host =
@@ -57,13 +63,22 @@ export async function copyToClipboard(
   try {
     scratch.select();
     scratch.setSelectionRange(0, text.length);
-    return document.execCommand("copy");
+    const copied = document.execCommand("copy");
+    if (!isLatest()) return "superseded";
+    return copied ? "copied" : "failed";
   } catch {
-    return false;
+    return isLatest() ? "failed" : "superseded";
   } finally {
     scratch.remove();
     if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
       previousFocus.focus({ preventScroll: true });
     }
   }
+}
+
+export async function copyToClipboard(
+  text: string,
+  options?: CopyToClipboardOptions,
+): Promise<boolean> {
+  return (await copyToClipboardStatus(text, options)) === "copied";
 }

@@ -18,6 +18,10 @@ import PendingActionApprovalDialog from "./pending-action-approval-dialog";
 
 const mocks = vi.hoisted(() => ({
   cache: null as null | import("@tanstack/react-query").MutationCache,
+  client: null as null | import("@tanstack/react-query").QueryClient,
+  onlineManager: null as
+    | null
+    | typeof import("@tanstack/react-query").onlineManager,
   targetType: "label",
   action: { current: null as Record<string, unknown> | null },
   factor: {
@@ -99,6 +103,8 @@ vi.mock("@tanstack/react-query", async (importOriginal) => {
   const client = new actual.QueryClient({
     defaultOptions: { mutations: { retry: false } },
   });
+  mocks.client = client;
+  mocks.onlineManager = actual.onlineManager;
   mocks.cache = client.getMutationCache();
   return {
     useQuery: ({ queryKey }: { queryKey: unknown[] }) =>
@@ -932,6 +938,10 @@ describe("in-place deletion approval", () => {
     const deleteButton = await screen.findByRole("button", {
       name: "common:actions.delete",
     });
+    expect(
+      deleteButton.querySelector('[data-slot="button-loading-indicator"]'),
+    ).toBeNull();
+    expect(deleteButton.className).not.toContain("px-1 gap-1");
     fireEvent.click(deleteButton);
 
     await waitFor(() => {
@@ -939,9 +949,12 @@ describe("in-place deletion approval", () => {
     });
     expect(deleteButton).not.toHaveAttribute("data-loading");
     expect(deleteButton).toHaveTextContent("common:actions.delete");
-    expect(
-      deleteButton.querySelector('[data-slot="button-loading-indicator"]'),
-    ).not.toBeNull();
+    expect(deleteButton.className).toContain("gap-1 px-1");
+    const spinner = deleteButton.querySelector(
+      '[data-slot="button-loading-indicator"]',
+    );
+    expect(spinner).not.toBeNull();
+    expect(spinner?.getAttribute("class")).toContain("size-3.5");
     const progress = screen.getByRole("status");
     expect(progress).toHaveTextContent("common:actions.deleting");
     expect(progress).not.toHaveClass("sr-only");
@@ -1235,7 +1248,7 @@ describe("in-place deletion approval", () => {
       mocks.factor = {
         enabled: false,
         required: false,
-        availableMethods: ["password", "email_otp"],
+        availableMethods: ["password"],
       };
       mocks.action.current = {
         id: "pa-a",
@@ -1271,7 +1284,7 @@ describe("in-place deletion approval", () => {
         document.querySelector(
           "#pending-action-step-up-secret",
         ) as HTMLInputElement,
-        { target: { value: "pw-a" } },
+        { target: { value: crypto.randomUUID() } },
       );
       const deleteA = await screen.findByRole("button", {
         name: "common:actions.delete",
@@ -1289,7 +1302,7 @@ describe("in-place deletion approval", () => {
         document.querySelector(
           "#pending-action-step-up-secret",
         ) as HTMLInputElement,
-        { target: { value: "pw-b" } },
+        { target: { value: crypto.randomUUID() } },
       );
       const deleteB = await screen.findByRole("button", {
         name: "common:actions.delete",
@@ -1388,4 +1401,80 @@ describe("in-place deletion approval", () => {
       }
     }
   });
+
+  it.each(["workspace", "project", "workspace_role"] as const)(
+    "honors offline queued %s approval A on reconnect after switching to B without navigating away or showing stale feedback",
+    async (targetType) => {
+      try {
+        mocks.onlineManager?.setOnline(false);
+        mocks.approve.mockResolvedValue({ state: "executed" });
+        mocks.action.current = {
+          id: `pa-offline-${targetType}`,
+          action: "delete",
+          targetType,
+          targetIds: [`target-${targetType}`],
+          summary: { name: "Queued Target" },
+          approvalSupported: true,
+          confirmation: "click",
+          state: "pending",
+          origin: "web",
+          expiresAt: "2026-10-12T00:00:00.000Z",
+        };
+
+        const { rerender } = render(
+          <PendingActionApproval
+            id={`pa-offline-${targetType}`}
+            layout="page"
+          />,
+        );
+        const deleteA = await screen.findByRole("button", {
+          name: "common:actions.delete",
+        });
+        fireEvent.click(deleteA);
+        await waitFor(() =>
+          expect(mocks.cache?.getAll().some((m) => m.state.isPaused)).toBe(
+            true,
+          ),
+        );
+        expect(mocks.approve).not.toHaveBeenCalled();
+
+        mocks.action.current = {
+          id: `pa-next-${targetType}`,
+          action: "delete",
+          targetType: "label",
+          targetIds: ["label-2"],
+          summary: { name: "Current Label" },
+          approvalSupported: true,
+          confirmation: "click",
+          state: "pending",
+          origin: "web",
+          expiresAt: "2026-10-12T00:00:00.000Z",
+        };
+        rerender(
+          <PendingActionApproval id={`pa-next-${targetType}`} layout="page" />,
+        );
+        const deleteB = await screen.findByRole("button", {
+          name: "common:actions.delete",
+        });
+        expect(deleteB).toBeEnabled();
+        expect(deleteB).not.toHaveAttribute("aria-busy");
+
+        mocks.onlineManager?.setOnline(true);
+        await act(async () => {
+          await mocks.client?.resumePausedMutations();
+        });
+
+        await waitFor(() =>
+          expect(mocks.approve).toHaveBeenCalledExactlyOnceWith({
+            id: `pa-offline-${targetType}`,
+          }),
+        );
+        expect(mocks.navigate).not.toHaveBeenCalled();
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(deleteB).toBeEnabled();
+      } finally {
+        mocks.onlineManager?.setOnline(true);
+      }
+    },
+  );
 });

@@ -3,11 +3,10 @@
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "../lib/cn";
-import { copyToClipboard } from "../lib/copy-to-clipboard";
+import { copyToClipboardStatus } from "../lib/copy-to-clipboard";
 import { Button, type ButtonProps } from "./button";
 
 const COPY_FEEDBACK_MS = 1500;
-let latestButtonRequest = 0;
 
 export type CopyButtonProps = Omit<ButtonProps, "value" | "onClick"> & {
   value: string;
@@ -61,18 +60,15 @@ export function CopyButton({
   async function handleCopy() {
     if (disabled || !value) return;
     const current = ++request.current;
-    const globalCurrent = ++latestButtonRequest;
-    const isCurrent = () =>
-      mountedRef.current &&
-      current === request.current &&
-      globalCurrent === latestButtonRequest;
+    const isCurrent = () => mountedRef.current && current === request.current;
     clearTimeout(timerRef.current);
     setStatus("idle");
     try {
-      if (!(await copyToClipboard(value, { isCurrent }))) {
+      const result = await copyToClipboardStatus(value, { isCurrent });
+      if (result === "superseded" || !isCurrent()) return;
+      if (result === "failed") {
         throw new Error("Clipboard API unavailable");
       }
-      if (!isCurrent()) return;
       clearTimeout(timerRef.current);
       setStatus("copied");
       onCopied?.(value);
