@@ -334,17 +334,17 @@ export function PendingActionApproval({
         action.data?.confirmation === "typed_name_step_up") ||
       isHardPurgeTypedName ||
       action.data?.confirmation === "typed_count_step_up");
-  const targetUserId = isUserDeactivation
-    ? action.data?.targetIds[0]
-    : undefined;
+  // Release the detail observer on completion so the directory can refresh inactive users.
+  const targetUserId =
+    isUserDeactivation &&
+    action.data?.approvalSupported &&
+    action.data.state === "pending"
+      ? action.data.targetIds[0]
+      : undefined;
   const currentTarget = useQuery({
     queryKey: [...instanceUsersKey, "detail", targetUserId],
     queryFn: () => getInstanceUser(targetUserId as string),
-    enabled: Boolean(
-      targetUserId &&
-        action.data?.approvalSupported &&
-        action.data.state === "pending",
-    ),
+    enabled: Boolean(targetUserId),
   });
   const factor = useQuery({
     queryKey: ["god-mode", "step-up-factor"],
@@ -386,6 +386,29 @@ export function PendingActionApproval({
       const entry = pendingApprovalRequests.current.get(requestId);
       if (!entry) throw new Error("No approval pending");
       return approveOwnPendingAction(entry.payload);
+    },
+    onSuccess: async (approved, variables) => {
+      const nextState =
+        approved &&
+        typeof approved === "object" &&
+        "state" in approved &&
+        (approved.state === "executed" || approved.state === "expired") &&
+        (!("id" in approved) ||
+          approved.id === undefined ||
+          approved.id === variables.id)
+          ? approved.state
+          : null;
+      if (!nextState) return;
+      const detailKey = ["me", "pending-action", variables.id] as const;
+      await queryClient.cancelQueries?.({
+        queryKey: detailKey,
+        exact: true,
+      });
+      queryClient.setQueryData?.<OwnPendingAction>(detailKey, (current) =>
+        !current || current.id !== variables.id
+          ? current
+          : { ...current, state: nextState },
+      );
     },
     meta: {
       audits: {

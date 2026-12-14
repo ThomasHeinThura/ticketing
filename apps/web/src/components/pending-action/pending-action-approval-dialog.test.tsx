@@ -23,7 +23,9 @@ const mocks = vi.hoisted(() => ({
     | null
     | typeof import("@tanstack/react-query").onlineManager,
   targetType: "label",
+  useRealActionQuery: false,
   action: { current: null as Record<string, unknown> | null },
+  getAction: vi.fn(),
   factor: {
     enabled: false,
     required: false,
@@ -107,8 +109,23 @@ vi.mock("@tanstack/react-query", async (importOriginal) => {
   mocks.onlineManager = actual.onlineManager;
   mocks.cache = client.getMutationCache();
   return {
-    useQuery: ({ queryKey }: { queryKey: unknown[] }) =>
-      queryKey[0] === "me"
+    useQuery: (options: Parameters<typeof actual.useQuery>[0]) => {
+      const queryKey = options.queryKey as unknown[];
+      const useReal = mocks.useRealActionQuery && queryKey[0] === "me";
+      const realResult = actual.useQuery(
+        useReal
+          ? options
+          : {
+              ...options,
+              queryKey: ["mock-noop", ...queryKey],
+              enabled: false,
+            },
+        client,
+      );
+      if (useReal) {
+        return realResult;
+      }
+      return queryKey[0] === "me"
         ? {
             data: mocks.action.current ?? {
               id: String(queryKey[2]),
@@ -131,8 +148,26 @@ vi.mock("@tanstack/react-query", async (importOriginal) => {
               isLoading: false,
               isError: false,
             }
-          : { data: undefined, isLoading: false, isError: false },
-    useQueryClient: () => ({ invalidateQueries: mocks.invalidate }),
+          : { data: undefined, isLoading: false, isError: false };
+    },
+    useQueryClient: () => ({
+      cancelQueries: (filters?: Parameters<typeof client.cancelQueries>[0]) =>
+        client.cancelQueries(filters),
+      getQueryData: (queryKey: Parameters<typeof client.getQueryData>[0]) =>
+        client.getQueryData(queryKey),
+      invalidateQueries: (
+        filters?: Parameters<typeof client.invalidateQueries>[0],
+      ) => {
+        mocks.invalidate(filters);
+        return mocks.useRealActionQuery
+          ? client.invalidateQueries(filters)
+          : undefined;
+      },
+      setQueryData: (
+        queryKey: Parameters<typeof client.setQueryData>[0],
+        updater: Parameters<typeof client.setQueryData>[1],
+      ) => client.setQueryData(queryKey, updater),
+    }),
     useIsMutating: (filters?: Parameters<typeof actual.useIsMutating>[0]) =>
       actual.useIsMutating(filters, client),
     useMutation: (options: Parameters<typeof actual.useMutation>[0]) =>
@@ -182,7 +217,7 @@ vi.mock("@/fetchers/pending-actions", async (importOriginal) => {
     approveOwnPendingAction: (value: unknown) => mocks.approve(value),
     cancelOwnPendingAction: (value: unknown) => mocks.cancel(value),
     createPendingActionProof: (value: unknown) => mocks.proof(value),
-    getOwnPendingAction: vi.fn(),
+    getOwnPendingAction: (value: unknown) => mocks.getAction(value),
     sendPendingActionEmailOtp: (value: unknown) => mocks.sendEmailOtp(value),
   };
 });
@@ -195,9 +230,12 @@ vi.mock("@/hooks/queries/workspace/use-active-workspace", () => ({
 
 describe("in-place deletion approval", () => {
   beforeEach(() => {
+    mocks.client?.clear();
     mocks.cache?.clear();
+    mocks.useRealActionQuery = false;
     mocks.targetType = "label";
     mocks.action.current = null;
+    mocks.getAction.mockReset();
     usePendingActionDialogStore.setState({
       pendingActionId: null,
       finalFocus: null,
@@ -1567,6 +1605,237 @@ describe("in-place deletion approval", () => {
       });
       expect(deleteAAgain).toBeEnabled();
       expect(cancelA).toBeEnabled();
+    } finally {
+      mocks.onlineManager?.setOnline(true);
+    }
+  });
+
+  it("reconciles cached A state in onSuccess before lock release, cancels stale detail GET, leaves missing cache un-synthesized, and keeps A locked during deferred refresh", async () => {
+    mocks.useRealActionQuery = true;
+    const actionA = {
+      id: "pa-reconcile-a",
+      action: "delete",
+      targetType: "workspace",
+      targetIds: ["ws-a"],
+      summary: { name: "Workspace A" },
+      approvalSupported: true,
+      confirmation: "click",
+      state: "pending",
+      origin: "web",
+      expiresAt: "2026-10-12T00:00:00.000Z",
+    };
+    const actionB = {
+      id: "pa-reconcile-b",
+      action: "delete",
+      targetType: "label",
+      targetIds: ["lbl-b"],
+      summary: { name: "Label B" },
+      approvalSupported: true,
+      confirmation: "click",
+      state: "pending",
+      origin: "web",
+      expiresAt: "2026-10-12T00:00:00.000Z",
+    };
+    mocks.client?.setQueryData(
+      ["me", "pending-action", "pa-reconcile-a"],
+      actionA,
+    );
+    mocks.client?.setQueryData(
+      ["me", "pending-action", "pa-reconcile-b"],
+      actionB,
+    );
+
+    let resolveApproveA!: (value: unknown) => void;
+    const approveAPromise = new Promise((resolve) => {
+      resolveApproveA = resolve;
+    });
+    let resolveStaleGet!: (value: unknown) => void;
+    const staleGetPromise = new Promise((resolve) => {
+      resolveStaleGet = resolve;
+    });
+    let resolveDeferredRefresh!: (value: unknown) => void;
+    const deferredRefreshPromise = new Promise((resolve) => {
+      resolveDeferredRefresh = resolve;
+    });
+    let getCountA = 0;
+    mocks.getAction.mockImplementation((id: unknown) => {
+      if (id === "pa-reconcile-a") {
+        getCountA += 1;
+        return getCountA === 1 ? staleGetPromise : deferredRefreshPromise;
+      }
+      return Promise.resolve(actionB);
+    });
+    mocks.approve.mockImplementation(async (payload: { id: string }) => {
+      if (payload.id === "pa-reconcile-a") {
+        return approveAPromise;
+      }
+      return { id: payload.id, state: "executed" };
+    });
+
+    try {
+      mocks.onlineManager?.setOnline(false);
+      const { rerender } = render(
+        <PendingActionApproval id="pa-reconcile-a" layout="page" />,
+      );
+      fireEvent.click(
+        await screen.findByRole("button", { name: "common:actions.delete" }),
+      );
+      await waitFor(() =>
+        expect(mocks.cache?.getAll().some((m) => m.state.isPaused)).toBe(true),
+      );
+
+      rerender(<PendingActionApproval id="pa-reconcile-b" layout="page" />);
+      fireEvent.click(
+        await screen.findByRole("button", { name: "common:actions.delete" }),
+      );
+      await waitFor(() =>
+        expect(
+          mocks.cache?.getAll().filter((m) => m.state.isPaused),
+        ).toHaveLength(2),
+      );
+
+      rerender(<PendingActionApproval id="pa-reconcile-a" layout="page" />);
+      expect(
+        await screen.findByRole("button", { name: "common:actions.delete" }),
+      ).toBeDisabled();
+
+      mocks.invalidate.mockClear();
+      mocks.onlineManager?.setOnline(true);
+      const staleFetch = mocks.client?.invalidateQueries({
+        queryKey: ["me", "pending-action", "pa-reconcile-a"],
+        exact: true,
+      });
+      const resumePromise = mocks.client?.resumePausedMutations();
+
+      // Confirm stale in-flight GET for A and POST /approve for A are both in flight before A settles.
+      await waitFor(() => expect(getCountA).toBe(1));
+      await waitFor(() =>
+        expect(mocks.approve).toHaveBeenCalledWith({ id: "pa-reconcile-a" }),
+      );
+
+      await act(async () => {
+        resolveApproveA({ id: "pa-reconcile-a", state: "executed" });
+        await resumePromise;
+      });
+
+      await waitFor(() => expect(mocks.approve).toHaveBeenCalledTimes(2));
+      await waitFor(() => {
+        expect(mocks.invalidate).toHaveBeenCalledWith({
+          queryKey: ["me", "pending-action", "pa-reconcile-a"],
+        });
+      });
+
+      // Stale GET was cancelled by onSuccess and invalidateQueries kicked off deferred refresh #2.
+      await waitFor(() => expect(getCountA).toBe(2));
+      expect(
+        mocks.client?.getQueryData(["me", "pending-action", "pa-reconcile-a"]),
+      ).toEqual({
+        ...actionA,
+        state: "executed",
+      });
+
+      // Resolving the cancelled stale GET with "pending" must not revert executed cache or UI.
+      await act(async () => {
+        resolveStaleGet(actionA);
+        await staleFetch?.catch(() => undefined);
+      });
+
+      // While post-approve refresh #2 is still deferred, lock has already released and A shows executed UI.
+      await waitFor(() => {
+        expect(
+          mocks.cache?.getAll().filter((m) => m.state.status === "pending"),
+        ).toHaveLength(0);
+      });
+      expect(
+        mocks.client?.getQueryData(["me", "pending-action", "pa-reconcile-a"]),
+      ).toEqual({
+        ...actionA,
+        state: "executed",
+      });
+      expect(
+        screen.queryByRole("button", {
+          name: "common:actions.delete",
+        }),
+      ).toBeNull();
+      expect(
+        screen.queryByRole("button", {
+          name: "pendingActions:copy.84837a216817",
+        }),
+      ).toBeNull();
+
+      await act(async () => {
+        resolveDeferredRefresh({ ...actionA, state: "executed" });
+        await Promise.resolve();
+      });
+      expect(mocks.approve).toHaveBeenCalledTimes(2);
+      expect(mocks.approve).toHaveBeenNthCalledWith(1, {
+        id: "pa-reconcile-a",
+      });
+      expect(mocks.approve).toHaveBeenNthCalledWith(2, {
+        id: "pa-reconcile-b",
+      });
+      expect(mocks.cancel).not.toHaveBeenCalled();
+    } finally {
+      mocks.onlineManager?.setOnline(true);
+    }
+  });
+
+  it("does not synthesize missing cache entries or overwrite mismatched cache records on approve onSuccess", async () => {
+    mocks.useRealActionQuery = true;
+    const pendingAction = {
+      id: "pa-missing-record",
+      action: "delete",
+      targetType: "label",
+      targetIds: ["lbl-1"],
+      summary: { name: "Bug" },
+      approvalSupported: true,
+      confirmation: "click",
+      state: "pending",
+      origin: "web",
+      expiresAt: "2026-10-12T00:00:00.000Z",
+    };
+    mocks.client?.setQueryData(
+      ["me", "pending-action", "pa-missing-record"],
+      pendingAction,
+    );
+    mocks.getAction.mockResolvedValue(pendingAction);
+    mocks.approve.mockResolvedValue({
+      id: "pa-missing-record",
+      state: "executed",
+    });
+
+    try {
+      mocks.onlineManager?.setOnline(false);
+      const { unmount } = render(
+        <PendingActionApproval id="pa-missing-record" layout="page" />,
+      );
+      fireEvent.click(
+        await screen.findByRole("button", { name: "common:actions.delete" }),
+      );
+      await waitFor(() =>
+        expect(mocks.cache?.getAll().some((m) => m.state.isPaused)).toBe(true),
+      );
+
+      unmount();
+      // Remove cached detail before reconnect so onSuccess receives current === undefined.
+      mocks.client?.removeQueries({
+        queryKey: ["me", "pending-action", "pa-missing-record"],
+        exact: true,
+      });
+
+      mocks.onlineManager?.setOnline(true);
+      await act(async () => {
+        await mocks.client?.resumePausedMutations();
+      });
+
+      await waitFor(() => expect(mocks.approve).toHaveBeenCalledTimes(1));
+      expect(
+        mocks.client?.getQueryData([
+          "me",
+          "pending-action",
+          "pa-missing-record",
+        ]),
+      ).toBeUndefined();
     } finally {
       mocks.onlineManager?.setOnline(true);
     }
