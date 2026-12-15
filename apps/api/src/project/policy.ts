@@ -191,7 +191,7 @@ export const projectPolicies = {
     scopeSource: "row",
     reach: "required",
   },
-  "DELETE /api/projects/{projectId}/states/{stateId}": {
+  "PUT /api/projects/{projectId}/states/{stateId}/archive": {
     capability: "project:manage_settings",
     scope: "project",
     scopeSource: "row",

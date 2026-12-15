@@ -43,7 +43,7 @@ import {
   useDelayedPending,
 } from "@taskdesk/ui";
 import { GripVertical, Plus, Trash2 } from "lucide-react";
-import { type CSSProperties, useCallback, useState } from "react";
+import { type CSSProperties, useCallback, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { EntityHistoryButton } from "@/components/settings/entity-history-button";
 import {
@@ -73,6 +73,8 @@ type StateFailure =
   | "inUse"
   | "isDefault"
   | "lastActive"
+  | "scheduledTransition"
+  | "workflowRequired"
   | "generic";
 
 function classifyStateFailure(
@@ -84,6 +86,10 @@ function classifyStateFailure(
     if (message?.includes("project_state_in_use")) return "inUse";
     if (message?.includes("project_state_is_default")) return "isDefault";
     if (message?.includes("project_state_last_active")) return "lastActive";
+    if (message?.includes("project_state_scheduled_transition"))
+      return "scheduledTransition";
+    if (message?.includes("project_state_workflow_required"))
+      return "workflowRequired";
     return "exists";
   }
   if (status === 422 && message?.includes("PR-17")) return "noTransition";
@@ -184,7 +190,7 @@ export default function ProjectStatesEditor({
     },
   });
   const { canManageProjectSettings, canManageWorkspaceSettings } =
-    useWorkspacePermission();
+    useWorkspacePermission(workspaceId, projectId);
   const canEdit = canManageProjectSettings();
   const canManageTemplates = canManageWorkspaceSettings();
   const {
@@ -217,9 +223,11 @@ export default function ProjectStatesEditor({
     base: unknown;
   } | null>(null);
   const [templateId, setTemplateId] = useState<string>(NONE);
+  const editorRef = useRef<HTMLDivElement>(null);
   const [toRemove, setToRemove] = useState<{ id: string; name: string } | null>(
     null,
   );
+  const [removeFailure, setRemoveFailure] = useState<StateFailure | null>(null);
   const [failure, setFailure] = useState<StateFailure | null>(null);
   const [inheritanceFailure, setInheritanceFailure] = useState<
     "forbidden" | "stale" | "generic" | null
@@ -250,6 +258,12 @@ export default function ProjectStatesEditor({
       }),
       queryClient.invalidateQueries({
         queryKey: inheritanceKey,
+      }),
+      queryClient.invalidateQueries({
+        queryKey: ["work-items", "transitions"],
+      }),
+      queryClient.invalidateQueries({
+        queryKey: ["combined-board"],
       }),
     ]);
   };
@@ -383,18 +397,33 @@ export default function ProjectStatesEditor({
     if (!toRemove || !canEdit || isArchiving) return;
     const target = toRemove;
     setFailure(null);
+    setRemoveFailure(null);
     try {
-      await archiveState({
+      const remainingStates = await archiveState({
         workspaceId,
         projectId,
         stateId: target.id,
       });
+      queryClient.setQueryData(
+        ["projects", projectId, "states"],
+        remainingStates,
+      );
       setToRemove(null);
+      setRemoveFailure(null);
       await refresh();
+      editorRef.current?.focus();
       toast.success(t("settings:projectStates.removed"));
     } catch (error) {
-      setToRemove(null);
-      reportFailure(error);
+      const next =
+        error instanceof HttpError
+          ? classifyStateFailure(error.status, error.message)
+          : "generic";
+      setRemoveFailure(next);
+      if (next === "forbidden") {
+        void queryClient.invalidateQueries({
+          queryKey: ["workspace-capabilities", workspaceId],
+        });
+      }
     }
   };
 
@@ -434,7 +463,12 @@ export default function ProjectStatesEditor({
   };
 
   return (
-    <div className="space-y-3" data-testid="project-states-editor">
+    <div
+      ref={editorRef}
+      tabIndex={-1}
+      className="space-y-3 outline-none"
+      data-testid="project-states-editor"
+    >
       {inheritance.data && (
         <div
           className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-sidebar p-3"
@@ -645,7 +679,12 @@ export default function ProjectStatesEditor({
 
       <AlertDialog
         open={toRemove !== null}
-        onOpenChange={(open) => !open && setToRemove(null)}
+        onOpenChange={(open) => {
+          if (!open && !isArchiving) {
+            setToRemove(null);
+            setRemoveFailure(null);
+          }
+        }}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -658,6 +697,13 @@ export default function ProjectStatesEditor({
               })}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {removeFailure && (
+            <Alert variant="error" role="alert">
+              <AlertDescription>
+                {t(`settings:projectStates.failure.${removeFailure}`)}
+              </AlertDescription>
+            </Alert>
+          )}
           <AlertDialogFooter>
             <AlertDialogClose
               render={
@@ -666,19 +712,16 @@ export default function ProjectStatesEditor({
             >
               {t("common:actions.cancel")}
             </AlertDialogClose>
-            <AlertDialogClose
-              render={
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  disabled={isArchiving}
-                  onClick={() => void handleRemove()}
-                />
-              }
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              disabled={isArchiving}
+              onClick={() => void handleRemove()}
             >
               <Trash2 className="mr-1.5 size-3.5" />
               {t("settings:projectStates.remove")}
-            </AlertDialogClose>
+            </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

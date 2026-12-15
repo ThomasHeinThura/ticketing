@@ -1,4 +1,5 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import { createApp } from "../../apps/api/src/index";
@@ -42,8 +43,8 @@ async function setupTwoProjects() {
   return { owner, projectA, projectB };
 }
 
-describe("DELETE /api/projects/{projectId}/states/{stateId} (#1459)", () => {
-  it("archives a non-default unused state for one project only, compacts positions, audits, and allows re-adding", async () => {
+describe("PUT /api/projects/{projectId}/states/{stateId}/archive (#1459)", () => {
+  it("archives a non-default unused state for one project only, compacts positions, audits archive + restore, and exposes archived states only with includeArchived=true", async () => {
     const { owner, projectA, projectB } = await setupTwoProjects();
     const { app } = createApp();
     mockAuthenticatedSession(owner.user);
@@ -56,7 +57,8 @@ describe("DELETE /api/projects/{projectId}/states/{stateId} (#1459)", () => {
           eq(schema.stateTable.projectId, projectA.id),
           isNull(schema.stateTable.archivedAt),
         ),
-      );
+      )
+      .orderBy(asc(schema.stateTable.position), asc(schema.stateTable.id));
     const statesBBefore = await db
       .select()
       .from(schema.stateTable)
@@ -65,15 +67,16 @@ describe("DELETE /api/projects/{projectId}/states/{stateId} (#1459)", () => {
           eq(schema.stateTable.projectId, projectB.id),
           isNull(schema.stateTable.archivedAt),
         ),
-      );
+      )
+      .orderBy(asc(schema.stateTable.position), asc(schema.stateTable.id));
     const target = requireRow(
       statesBefore.filter((s) => !s.isDefault),
       "non-default state",
     );
 
     const res = await app.request(
-      `/api/projects/${projectA.id}/states/${target.id}`,
-      { method: "DELETE" },
+      `/api/projects/${projectA.id}/states/${target.id}/archive`,
+      { method: "PUT" },
     );
     expect(res.status).toBe(200);
     const remaining = (await res.json()) as Array<{
@@ -86,7 +89,7 @@ describe("DELETE /api/projects/{projectId}/states/{stateId} (#1459)", () => {
       remaining.map((_, i) => i),
     );
 
-    // Other project in the same workspace is untouched.
+    // Other project in the same workspace is completely untouched (row-by-row).
     const statesBAfter = await db
       .select()
       .from(schema.stateTable)
@@ -95,8 +98,26 @@ describe("DELETE /api/projects/{projectId}/states/{stateId} (#1459)", () => {
           eq(schema.stateTable.projectId, projectB.id),
           isNull(schema.stateTable.archivedAt),
         ),
-      );
-    expect(statesBAfter).toHaveLength(statesBBefore.length);
+      )
+      .orderBy(asc(schema.stateTable.position), asc(schema.stateTable.id));
+    expect(statesBAfter).toEqual(statesBBefore);
+
+    // Active GET hides archived state; includeArchived=true exposes it for audit history.
+    const activeGet = await app.request(`/api/projects/${projectA.id}/states`);
+    expect(activeGet.status).toBe(200);
+    const activeIds = ((await activeGet.json()) as Array<{ id: string }>).map(
+      (s) => s.id,
+    );
+    expect(activeIds).not.toContain(target.id);
+
+    const allGet = await app.request(
+      `/api/projects/${projectA.id}/states?includeArchived=true`,
+    );
+    expect(allGet.status).toBe(200);
+    const allIds = ((await allGet.json()) as Array<{ id: string }>).map(
+      (s) => s.id,
+    );
+    expect(allIds).toContain(target.id);
 
     // Project stateSetMode is now override.
     const [projRow] = await db
@@ -123,11 +144,11 @@ describe("DELETE /api/projects/{projectId}/states/{stateId} (#1459)", () => {
     ).toContain("archivedAt");
 
     // Archiving again returns 404.
-    const secondDelete = await app.request(
-      `/api/projects/${projectA.id}/states/${target.id}`,
-      { method: "DELETE" },
+    const secondArchive = await app.request(
+      `/api/projects/${projectA.id}/states/${target.id}/archive`,
+      { method: "PUT" },
     );
-    expect(secondDelete.status).toBe(404);
+    expect(secondArchive.status).toBe(404);
 
     // Template is now available to add back.
     const tplRes = await app.request(
@@ -141,7 +162,7 @@ describe("DELETE /api/projects/{projectId}/states/{stateId} (#1459)", () => {
     const archivedTpl = templates.find((t) => t.id === target.stateTemplateId);
     expect(archivedTpl?.inUse).toBe(false);
 
-    // Re-adding unarchives the existing row without duplicating it.
+    // Re-adding unarchives the existing row without duplicating it and records archivedAt in audit.
     const readdRes = await app.request(`/api/projects/${projectA.id}/states`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -159,9 +180,26 @@ describe("DELETE /api/projects/{projectId}/states/{stateId} (#1459)", () => {
       );
     expect(rowsForTemplate).toHaveLength(1);
     expect(rowsForTemplate[0]?.archivedAt).toBeNull();
+
+    const auditAfterRestore = await db
+      .select()
+      .from(schema.auditLogTable)
+      .where(
+        and(
+          eq(schema.auditLogTable.projectId, projectA.id),
+          eq(schema.auditLogTable.action, "project.states_updated"),
+        ),
+      );
+    expect(
+      (
+        auditAfterRestore[auditAfterRestore.length - 1]?.after as {
+          changedFields?: string[];
+        } | null
+      )?.changedFields,
+    ).toContain("archivedAt");
   });
 
-  it("refuses 409 for default state, in-use state, and last active state", async () => {
+  it("refuses 409 for default, in-use, pending scheduled transition, workflow-required exit, and last active state", async () => {
     const { owner, projectA } = await setupTwoProjects();
     const { app } = createApp();
     mockAuthenticatedSession(owner.user);
@@ -184,8 +222,8 @@ describe("DELETE /api/projects/{projectId}/states/{stateId} (#1459)", () => {
 
     // 1. Default state -> 409 project_state_is_default
     const defaultRes = await app.request(
-      `/api/projects/${projectA.id}/states/${defaultState.id}`,
-      { method: "DELETE" },
+      `/api/projects/${projectA.id}/states/${defaultState.id}/archive`,
+      { method: "PUT" },
     );
     expect(defaultRes.status).toBe(409);
     expect(await defaultRes.text()).toContain("project_state_is_default");
@@ -217,39 +255,108 @@ describe("DELETE /api/projects/{projectId}/states/{stateId} (#1459)", () => {
       .where(eq(schema.workItemTable.id, item.id));
 
     const inUseRes = await app.request(
-      `/api/projects/${projectA.id}/states/${inUseState.id}`,
-      { method: "DELETE" },
+      `/api/projects/${projectA.id}/states/${inUseState.id}/archive`,
+      { method: "PUT" },
     );
     expect(inUseRes.status).toBe(409);
     expect(await inUseRes.text()).toContain("project_state_in_use");
 
-    // Move item back to default, then archive every non-default state to test last_active.
+    // 3. Pending scheduled transition targeting the state -> 409 project_state_scheduled_transition
     await db
       .update(schema.workItemTable)
       .set({ stateId: defaultState.id })
       .where(eq(schema.workItemTable.id, item.id));
+    const [anyTransition] = await db
+      .select({ id: schema.workflowTransitionTable.id })
+      .from(schema.workflowTransitionTable)
+      .limit(1);
+    const [scheduled] = await db
+      .insert(schema.scheduledTransitionTable)
+      .values({
+        projectId: projectA.id,
+        workItemId: item.id,
+        transitionId: requireRow(
+          anyTransition ? [anyTransition] : [],
+          "workflow transition",
+        ).id,
+        fromStateId: defaultState.id,
+        toStateId: inUseState.id,
+        dueAt: new Date(Date.now() + 60_000),
+        state: "pending",
+      })
+      .returning({ id: schema.scheduledTransitionTable.id });
+
+    const scheduledRes = await app.request(
+      `/api/projects/${projectA.id}/states/${inUseState.id}/archive`,
+      { method: "PUT" },
+    );
+    expect(scheduledRes.status).toBe(409);
+    expect(await scheduledRes.text()).toContain(
+      "project_state_scheduled_transition",
+    );
+    await db
+      .update(schema.scheduledTransitionTable)
+      .set({ state: "cancelled" })
+      .where(
+        eq(
+          schema.scheduledTransitionTable.id,
+          requireRow(scheduled ? [scheduled] : [], "scheduled").id,
+        ),
+      );
+
+    // 4. Removing the last remaining workflow exit from the default state -> 409 project_state_workflow_required
+    let workflowBlocked = false;
     for (const s of nonDefaults) {
       const r = await app.request(
-        `/api/projects/${projectA.id}/states/${s.id}`,
-        { method: "DELETE" },
+        `/api/projects/${projectA.id}/states/${s.id}/archive`,
+        { method: "PUT" },
       );
-      expect(r.status).toBe(200);
+      if (r.status === 409) {
+        expect(await r.text()).toContain("project_state_workflow_required");
+        workflowBlocked = true;
+      } else {
+        expect(r.status).toBe(200);
+      }
     }
+    expect(workflowBlocked).toBe(true);
+
+    // 5. Last active state in a single-state project -> 409 project_state_last_active
+    const { project: soloProject } = await createProjectFixture({
+      workspaceId: owner.workspace.id,
+    });
+    await grantProjectRole(owner.user.id, soloProject.id, [
+      "project:read",
+      "project:manage_settings",
+    ]);
+    const [soloState] = await db
+      .insert(schema.stateTable)
+      .values({
+        projectId: soloProject.id,
+        stateTemplateId: defaultState.stateTemplateId,
+        position: 0,
+        isDefault: true,
+      })
+      .returning({ id: schema.stateTable.id });
     const lastRes = await app.request(
-      `/api/projects/${projectA.id}/states/${defaultState.id}`,
-      { method: "DELETE" },
+      `/api/projects/${soloProject.id}/states/${requireRow(soloState ? [soloState] : [], "soloState").id}/archive`,
+      { method: "PUT" },
     );
     expect(lastRes.status).toBe(409);
     expect(await lastRes.text()).toContain("project_state_last_active");
   });
 
-  it("denies members (403) and cross-workspace callers (404)", async () => {
-    const { owner, projectA } = await setupTwoProjects();
+  it("denies members (403), cross-workspace callers (404), and mismatched state IDs from sibling/foreign projects (404)", async () => {
+    const { owner, projectA, projectB } = await setupTwoProjects();
     const member = await addMember(owner.workspace.id, "member");
     await grantProjectRole(member.user.id, projectA.id, ["project:read"]);
     const outsider = await createWorkspaceMember({ role: "owner" });
+    await seedWorkspaceDefaults(outsider.workspace.id);
+    const { project: foreignProject } = await createProjectFixture({
+      workspaceId: outsider.workspace.id,
+    });
+    await seedProjectStates(foreignProject.id, outsider.workspace.id);
 
-    const states = await db
+    const statesA = await db
       .select()
       .from(schema.stateTable)
       .where(
@@ -258,24 +365,72 @@ describe("DELETE /api/projects/{projectId}/states/{stateId} (#1459)", () => {
           isNull(schema.stateTable.archivedAt),
         ),
       );
-    const target = requireRow(
-      states.filter((s) => !s.isDefault),
-      "non-default state",
+    const statesB = await db
+      .select()
+      .from(schema.stateTable)
+      .where(
+        and(
+          eq(schema.stateTable.projectId, projectB.id),
+          isNull(schema.stateTable.archivedAt),
+        ),
+      );
+    const foreignStates = await db
+      .select()
+      .from(schema.stateTable)
+      .where(
+        and(
+          eq(schema.stateTable.projectId, foreignProject.id),
+          isNull(schema.stateTable.archivedAt),
+        ),
+      );
+    const targetA = requireRow(
+      statesA.filter((s) => !s.isDefault),
+      "non-default state A",
+    );
+    const targetB = requireRow(
+      statesB.filter((s) => !s.isDefault),
+      "non-default state B",
+    );
+    const foreignState = requireRow(
+      foreignStates.filter((s) => !s.isDefault),
+      "foreign state",
     );
 
     const { app } = createApp();
     mockAuthenticatedSession(member.user);
     const memberRes = await app.request(
-      `/api/projects/${projectA.id}/states/${target.id}`,
-      { method: "DELETE" },
+      `/api/projects/${projectA.id}/states/${targetA.id}/archive`,
+      { method: "PUT" },
     );
     expect(memberRes.status).toBe(403);
 
     mockAuthenticatedSession(outsider.user);
     const outsiderRes = await app.request(
-      `/api/projects/${projectA.id}/states/${target.id}`,
-      { method: "DELETE" },
+      `/api/projects/${projectA.id}/states/${targetA.id}/archive`,
+      { method: "PUT" },
     );
     expect(outsiderRes.status).toBe(404);
+
+    // Authorized owner on projectA supplying a sibling project's stateId -> 404
+    mockAuthenticatedSession(owner.user);
+    const siblingMismatch = await app.request(
+      `/api/projects/${projectA.id}/states/${targetB.id}/archive`,
+      { method: "PUT" },
+    );
+    expect(siblingMismatch.status).toBe(404);
+
+    // Authorized owner on projectA supplying another workspace's stateId -> 404
+    const foreignMismatch = await app.request(
+      `/api/projects/${projectA.id}/states/${foreignState.id}/archive`,
+      { method: "PUT" },
+    );
+    expect(foreignMismatch.status).toBe(404);
+
+    // Non-existent random UUID -> 404
+    const missingRes = await app.request(
+      `/api/projects/${projectA.id}/states/${randomUUID()}/archive`,
+      { method: "PUT" },
+    );
+    expect(missingRes.status).toBe(404);
   });
 });

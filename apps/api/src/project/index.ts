@@ -380,12 +380,14 @@ const listProjectStatesRoute = createRoute({
     // legacy better-auth statement map (#708).
     requireWorkspaceCapability("project:read"),
   ] as const,
-  request: { params: z.object({ projectId: z.string() }) },
+  request: {
+    params: z.object({ projectId: z.string() }),
+    query: z.object({
+      includeArchived: z.enum(["true", "false"]).optional(),
+    }),
+  },
   responses: {
-    200: jsonResponse(
-      "The project's active states",
-      z.array(projectStateSchema),
-    ),
+    200: jsonResponse("The project's states", z.array(projectStateSchema)),
     400: errorResponse("Malformed project ID (including a NUL byte)"),
     403: errorResponse("Missing project:read capability"),
     404: errorResponse("Project not found or out of reach"),
@@ -1725,9 +1727,9 @@ const updateProjectStateRoute = createRoute({
 });
 
 const archiveProjectStateRoute = createRoute({
-  method: "delete",
+  method: "put",
   operationId: "archiveProjectState",
-  path: "/{projectId}/states/{stateId}",
+  path: "/{projectId}/states/{stateId}/archive",
   tags: ["Projects"],
   summary: "Archive (remove) a project state",
   description:
@@ -2054,7 +2056,14 @@ export const projectStates = apiRouter<
 >()
   .openapi(listProjectStatesRoute, async (c) => {
     const { projectId } = c.req.valid("param");
-    const states = await listProjectStatesCtrl(projectId, c.get("workspaceId"));
+    const { includeArchived } = c.req.valid("query");
+    const states = await listProjectStatesCtrl(
+      projectId,
+      c.get("workspaceId"),
+      {
+        includeArchived: includeArchived === "true",
+      },
+    );
     return c.json(states, 200);
   })
   .openapi(listProjectStateTemplatesRoute, async (c) => {

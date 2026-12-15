@@ -370,22 +370,40 @@ const WRITES: Case[] = [
     },
   },
   {
-    matrixKey: "DELETE /api/projects/{projectId}/states/{stateId}",
-    call: async (app, _w, i) => {
-      const [state] = await db
-        .select({ id: schema.stateTable.id })
-        .from(schema.stateTable)
-        .where(
-          and(
-            eq(schema.stateTable.projectId, i.projectId),
-            eq(schema.stateTable.isDefault, false),
-          ),
-        )
-        .limit(1);
+    matrixKey: "PUT /api/projects/{projectId}/states/{stateId}/archive",
+    call: async (app, w, i) => {
+      if (i.projectId !== w.project.id) {
+        return json(
+          app,
+          "PUT",
+          `/api/projects/${i.projectId}/states/missing/archive`,
+        );
+      }
+      const [spareTemplate] = await db
+        .insert(schema.stateTemplateTable)
+        .values({
+          workspaceId: w.workspaceId,
+          key: `spare-${crypto.randomUUID().slice(0, 8)}`,
+          name: "Spare",
+          group: "unstarted",
+          colour: "#6b7280",
+        })
+        .returning({ id: schema.stateTemplateTable.id });
+      const [spareState] = spareTemplate
+        ? await db
+            .insert(schema.stateTable)
+            .values({
+              projectId: i.projectId,
+              stateTemplateId: spareTemplate.id,
+              position: 99,
+              isDefault: false,
+            })
+            .returning({ id: schema.stateTable.id })
+        : [];
       return json(
         app,
-        "DELETE",
-        `/api/projects/${i.projectId}/states/${state?.id ?? "missing"}`,
+        "PUT",
+        `/api/projects/${i.projectId}/states/${spareState?.id ?? "missing"}/archive`,
       );
     },
   },

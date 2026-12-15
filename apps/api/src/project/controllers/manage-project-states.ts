@@ -13,10 +13,13 @@ import {
 } from "../../database/schema";
 import { appendAuditSavepoint } from "../../events/audit-savepoint";
 import { notifyCurrentInstanceAdminsOfAuditFailure } from "../../instance/observability/audit-failure-notifier";
+import { canLeaveDefaultState } from "../../work-item/creation-workflow";
 import {
   archiveProjectStateRow,
+  countPendingScheduledTransitionsToState,
   countWorkItemsInState,
   findArchivedProjectStateForTemplate,
+  listWorkflowReachabilityInputs,
   lockActiveProjectStates,
   markProjectStateSetOverride,
   unarchiveProjectStateRow,
@@ -253,6 +256,7 @@ export async function createProjectState(
         stateId: created.id,
         changedFields: [
           ...(project.stateSetMode === "override" ? [] : ["stateSetMode"]),
+          ...(archivedPrior ? ["archivedAt"] : []),
           "position",
           ...(active.length ? [] : ["isDefault"]),
         ],
@@ -381,9 +385,78 @@ export async function archiveProjectState(
       throw new HTTPException(409, { message: "project_state_in_use" });
     }
 
-    await archiveProjectStateRow(tx, projectId, stateId, new Date());
+    const pendingScheduled = await countPendingScheduledTransitionsToState(
+      tx,
+      projectId,
+      stateId,
+    );
+    if (pendingScheduled > 0) {
+      throw new HTTPException(409, {
+        message: "project_state_scheduled_transition",
+      });
+    }
 
     const remaining = active.filter((row) => row.id !== stateId);
+    const beforeTemplates = new Set(active.map((row) => row.templateId));
+    const afterTemplates = new Set(remaining.map((row) => row.templateId));
+    const templateByStateId = new Map(
+      active.map((row) => [row.id, row.templateId] as const),
+    );
+    const reachability = await listWorkflowReachabilityInputs(
+      tx,
+      projectId,
+      workspaceId,
+    );
+    const defaultRow = remaining.find((row) => row.isDefault);
+    if (defaultRow) {
+      for (const workflowId of reachability.boundWorkflowIds) {
+        const wfEdges = reachability.edgesByWorkflow.get(workflowId) ?? [];
+        if (
+          canLeaveDefaultState(
+            defaultRow.templateId,
+            beforeTemplates,
+            reachability.liveTemplateIds,
+            wfEdges,
+          ) &&
+          !canLeaveDefaultState(
+            defaultRow.templateId,
+            afterTemplates,
+            reachability.liveTemplateIds,
+            wfEdges,
+          )
+        ) {
+          throw new HTTPException(409, {
+            message: "project_state_workflow_required",
+          });
+        }
+      }
+    }
+    for (const occupied of reachability.occupiedStateWorkflows) {
+      const occupiedTemplateId = templateByStateId.get(occupied.stateId);
+      if (!occupiedTemplateId) continue;
+      const wfEdges =
+        reachability.edgesByWorkflow.get(occupied.workflowId) ?? [];
+      if (
+        canLeaveDefaultState(
+          occupiedTemplateId,
+          beforeTemplates,
+          reachability.liveTemplateIds,
+          wfEdges,
+        ) &&
+        !canLeaveDefaultState(
+          occupiedTemplateId,
+          afterTemplates,
+          reachability.liveTemplateIds,
+          wfEdges,
+        )
+      ) {
+        throw new HTTPException(409, {
+          message: "project_state_workflow_required",
+        });
+      }
+    }
+
+    await archiveProjectStateRow(tx, projectId, stateId, new Date());
     for (const [index, row] of remaining.entries()) {
       if (row.position !== index) {
         await updateProjectStatePosition(tx, projectId, row.id, index);

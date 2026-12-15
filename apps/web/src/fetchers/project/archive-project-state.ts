@@ -1,8 +1,8 @@
 import { client } from "@taskdesk/libs";
 import { HttpError } from "@/lib/http-error";
 
-/** `DELETE /api/projects/{projectId}/states/{stateId}` (PR-17 / ADR 0011): archive one of a
- * project's concrete states. Returns the project's remaining active states. */
+/** `PUT /api/projects/{projectId}/states/{stateId}/archive` (PR-17 / ADR 0011): archive one
+ * of a project's concrete states. Returns the project's remaining active states. */
 export default async function archiveProjectState({
   projectId,
   stateId,
@@ -12,7 +12,7 @@ export default async function archiveProjectState({
 }) {
   const response = await client.projects[":projectId"].states[
     ":stateId"
-  ].$delete({
+  ].archive.$put({
     param: { projectId, stateId },
   });
   if (!response.ok) {

@@ -1621,7 +1621,7 @@
 				"outOfReach": "404 not_found"
 			}
 		},
-		"DELETE /api/projects/{projectId}/states/{stateId}": {
+		"PUT /api/projects/{projectId}/states/{stateId}/archive": {
 			"instance_admin": {
 				"inReach": "403 forbidden",
 				"outOfReach": "404 not_found"

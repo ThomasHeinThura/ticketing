@@ -16212,11 +16212,23 @@
             "required": true,
             "name": "projectId",
             "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            },
+            "required": false,
+            "name": "includeArchived",
+            "in": "query"
           }
         ],
         "responses": {
           "200": {
-            "description": "The project's active states",
+            "description": "The project's states",
             "content": {
               "application/json": {
                 "schema": {
@@ -16538,8 +16550,10 @@
             }
           }
         }
-      },
-      "delete": {
+      }
+    },
+    "/projects/{projectId}/states/{stateId}/archive": {
+      "put": {
         "operationId": "archiveProjectState",
         "tags": [
           "Projects"

@@ -77,7 +77,10 @@ import { resolveAssigneeEligibility } from "../assignee-eligibility";
 import { requireCommentPerson } from "../comment-access";
 import { ensureImplicitAssigneeWatcher } from "../implicit-watcher";
 import { publishWorkItemHint, recordWorkItemEvent } from "../native-event";
-import { isTargetStateAndWorkflowStillValid } from "../repository";
+import {
+  isTargetStateAndWorkflowStillValid,
+  lockProjectShareForTransition,
+} from "../repository";
 import { cancelPendingScheduledTransitions } from "../scheduled-transition-cancel";
 import { plainTextNoteDocument } from "../transition-note-document";
 import {
@@ -651,6 +654,11 @@ export async function transitionWorkItem(
         .limit(1);
       if (!workspace)
         throw new HTTPException(404, { message: "Work item not found" });
+      // Share-lock the project row so concurrent project-state archival (which takes
+      // project FOR UPDATE) serializes with transitions and scheduled-transition inserts.
+      if (!(await lockProjectShareForTransition(tx, ctx.workItem.projectId))) {
+        throw new HTTPException(404, { message: "Work item not found" });
+      }
       await lockRelationGraph(tx, ctx.workItem.workspaceId);
       // B1: lock the row FIRST, before deciding anything guard-shaped. Every fact below is
       // read from THIS locked row, never from `ctx`'s earlier, unlocked read.
@@ -1203,6 +1211,17 @@ export async function transitionWorkItem(
           // Structurally the validation panel's own job to catch before publish
           // (`WF-9`-adjacent) -- skipped here rather than failing an otherwise-legal
           // transition over a workflow-authoring gap in an unrelated effect.
+          continue;
+        }
+        const scheduleTargetValid = await isTargetStateAndWorkflowStillValid(
+          tx,
+          {
+            projectId: ctx.workItem.projectId,
+            toStateId: scheduleResolution.stateId,
+            expectedActiveVersionId: null,
+          },
+        );
+        if (!scheduleTargetValid) {
           continue;
         }
         // Opus security review of PR #457, N7: `afterMinutes` carries no schema upper

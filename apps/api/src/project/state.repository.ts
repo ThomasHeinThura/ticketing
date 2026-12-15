@@ -1,8 +1,21 @@
 import { and, asc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type db from "../database";
-import { projectTable, stateTable, workItemTable } from "../database/schema";
+import {
+  projectTable,
+  scheduledTransitionTable,
+  stateTable,
+  stateTemplateTable,
+  workflowTable,
+  workflowTransitionTable,
+  workflowVersionTable,
+  workItemTable,
+  workItemTypeTable,
+} from "../database/schema";
 
-type Executor = Pick<typeof db, "select" | "insert" | "update" | "execute">;
+type Executor = Pick<
+  typeof db,
+  "select" | "selectDistinct" | "insert" | "update" | "execute"
+>;
 
 export async function findArchivedProjectStateForTemplate(
   tx: Executor,
@@ -43,6 +56,7 @@ export async function lockActiveProjectStates(tx: Executor, projectId: string) {
   return tx
     .select({
       id: stateTable.id,
+      templateId: stateTable.stateTemplateId,
       position: stateTable.position,
       isDefault: stateTable.isDefault,
     })
@@ -69,6 +83,125 @@ export async function countWorkItemsInState(
       ),
     );
   return row?.count ?? 0;
+}
+
+export async function countPendingScheduledTransitionsToState(
+  tx: Executor,
+  projectId: string,
+  stateId: string,
+) {
+  const [row] = await tx
+    .select({ count: sql<number>`count(*)::int` })
+    .from(scheduledTransitionTable)
+    .where(
+      and(
+        eq(scheduledTransitionTable.projectId, projectId),
+        eq(scheduledTransitionTable.toStateId, stateId),
+        eq(scheduledTransitionTable.state, "pending"),
+      ),
+    );
+  return row?.count ?? 0;
+}
+
+export async function listWorkflowReachabilityInputs(
+  tx: Executor,
+  projectId: string,
+  workspaceId: string,
+) {
+  const [liveTemplates, publishedEdges, boundTypes, occupiedItems] =
+    await Promise.all([
+      tx
+        .select({ id: stateTemplateTable.id })
+        .from(stateTemplateTable)
+        .where(
+          and(
+            eq(stateTemplateTable.workspaceId, workspaceId),
+            isNull(stateTemplateTable.archivedAt),
+            isNull(stateTemplateTable.deletedAt),
+          ),
+        ),
+      tx
+        .select({
+          workflowId: workflowTable.id,
+          fromStateTemplateId: workflowTransitionTable.fromStateTemplateId,
+          toStateTemplateId: workflowTransitionTable.toStateTemplateId,
+        })
+        .from(workflowTable)
+        .innerJoin(
+          workflowVersionTable,
+          and(
+            eq(workflowVersionTable.id, workflowTable.activeVersionId),
+            eq(workflowVersionTable.workflowId, workflowTable.id),
+            isNotNull(workflowVersionTable.publishedAt),
+          ),
+        )
+        .innerJoin(
+          workflowTransitionTable,
+          eq(workflowTransitionTable.versionId, workflowVersionTable.id),
+        )
+        .where(eq(workflowTable.workspaceId, workspaceId)),
+      tx
+        .select({
+          typeId: workItemTypeTable.id,
+          workflowId: workItemTypeTable.workflowId,
+        })
+        .from(workItemTypeTable)
+        .where(
+          and(
+            eq(workItemTypeTable.workspaceId, workspaceId),
+            isNotNull(workItemTypeTable.workflowId),
+          ),
+        ),
+      tx
+        .selectDistinct({
+          stateId: workItemTable.stateId,
+          typeId: workItemTable.typeId,
+        })
+        .from(workItemTable)
+        .where(
+          and(
+            eq(workItemTable.projectId, projectId),
+            isNull(workItemTable.deletedAt),
+            isNull(workItemTable.archivedAt),
+          ),
+        ),
+    ]);
+
+  const edgesByWorkflow = new Map<
+    string,
+    Array<{ fromStateTemplateId: string | null; toStateTemplateId: string }>
+  >();
+  for (const edge of publishedEdges) {
+    const list = edgesByWorkflow.get(edge.workflowId) ?? [];
+    list.push({
+      fromStateTemplateId: edge.fromStateTemplateId,
+      toStateTemplateId: edge.toStateTemplateId,
+    });
+    edgesByWorkflow.set(edge.workflowId, list);
+  }
+
+  const workflowByType = new Map<string, string>();
+  const boundWorkflowIds = new Set<string>();
+  for (const row of boundTypes) {
+    if (row.workflowId) {
+      workflowByType.set(row.typeId, row.workflowId);
+      boundWorkflowIds.add(row.workflowId);
+    }
+  }
+
+  return {
+    liveTemplateIds: new Set(liveTemplates.map((row) => row.id)),
+    edgesByWorkflow,
+    boundWorkflowIds,
+    occupiedStateWorkflows: occupiedItems
+      .map((item) => {
+        const workflowId = workflowByType.get(item.typeId);
+        return workflowId ? { stateId: item.stateId, workflowId } : null;
+      })
+      .filter((entry): entry is { stateId: string; workflowId: string } =>
+        Boolean(entry),
+      ),
+  };
 }
 
 export async function archiveProjectStateRow(

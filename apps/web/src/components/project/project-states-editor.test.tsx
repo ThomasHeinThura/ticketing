@@ -350,7 +350,7 @@ describe("project states editor remove (PR-17 / ADR 0011)", () => {
         stateId: "b",
       }),
     );
-    await waitFor(() => expect(mocks.invalidate).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(mocks.invalidate).toHaveBeenCalledTimes(5));
   });
 
   it("shows the in-use error when the server refuses to remove a state with work items", async () => {
@@ -372,5 +372,8 @@ describe("project states editor remove (PR-17 / ADR 0011)", () => {
         "settings:projectStates.failure.inUse",
       ),
     );
+    expect(
+      screen.getByText("settings:projectStates.removeDialogTitle"),
+    ).toBeInTheDocument();
   });
 });

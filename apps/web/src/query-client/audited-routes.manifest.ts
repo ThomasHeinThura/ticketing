@@ -612,7 +612,7 @@ export const AUDITED_ROUTES: AuditedRoute[] = [
     mutations: [`${H}project/use-update-project-state.ts`],
   },
   {
-    route: "DELETE /projects/{projectId}/states/{stateId}",
+    route: "PUT /projects/{projectId}/states/{stateId}/archive",
     op: "archiveProjectState",
     api: "project/index.ts",
     actions: ["project.states_updated"],
