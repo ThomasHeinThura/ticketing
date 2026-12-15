@@ -125,7 +125,7 @@ test.describe("Project Overview (S3)", () => {
     await page.goto("/agent/projects/WLP");
     await page.getByTestId("project-overview-edit-summary").click();
     const dialog = page.getByRole("dialog", { name: "Edit summary" });
-    await dialog.getByLabel("Objective").fill("Run first-line support");
+    await dialog.getByLabel("Overview").fill("Run first-line support");
     await dialog.getByRole("button", { name: "Save summary" }).click();
     await expect(dialog).toBeHidden();
     await expect(page.getByTestId("project-summary-panel")).toContainText(

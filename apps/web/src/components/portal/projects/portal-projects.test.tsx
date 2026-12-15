@@ -528,6 +528,38 @@ describe("PortalProjectDetails", () => {
     expect(await screen.findByText("Migration")).toBeInTheDocument();
   });
 
+  it("labels the objective field Overview and links URLs in the summary", async () => {
+    getPortalProject.mockResolvedValue(
+      detail({
+        summary: {
+          objective: "Plan: https://a.example/plan.",
+          inScope: "See https://gitlab.com/acme/app/-/issues/42",
+          outOfScope: "run javascript:alert(1)",
+          successCriteria: null,
+        },
+      }),
+    );
+    wrap(<Details projectKey="CON" />);
+    fireEvent.click(await screen.findByTestId("portal-project-summary-toggle"));
+    expect(
+      await screen.findByText("projects.detail.summary.objective"),
+    ).toBeInTheDocument();
+    const links = screen
+      .getAllByRole("link")
+      .filter((link) => link.getAttribute("href")?.startsWith("https://"));
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      "https://a.example/plan",
+      "https://gitlab.com/acme/app/-/issues/42",
+    ]);
+    for (const link of links) {
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    }
+    // The non-http(s) text stays text; only the sentence's URLs become links.
+    expect(screen.getByText(/javascript:alert/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /javascript:/ })).toBeNull();
+  });
+
   it("shows at most three upcoming milestones, earliest first, on Overview", async () => {
     const planned = (id: string, name: string, date: string) => ({
       id,

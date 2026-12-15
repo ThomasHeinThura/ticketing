@@ -128664,7 +128664,8 @@
 			"apps/web/src/components/auth/toggle.tsx::AuthToggle::div[0]/Link[0]::hover:text-primary#0",
 			"apps/web/src/components/portal/projects/portal-project-details.tsx::DocumentsCard::Section[0]/ul[0]/li[0]/div[0]/a[0]::text-primary#0",
 			"apps/web/src/components/portal/projects/portal-project-overview.tsx::ContactsCard::Section[0]/ul[0]/li[0]/a[0]::text-primary#0",
-			"packages/ui/src/components/empty.tsx::EmptyDescription::div[0]::[&>a:hover]:text-primary#0"
+			"packages/ui/src/components/empty.tsx::EmptyDescription::div[0]::[&>a:hover]:text-primary#0",
+			"apps/web/src/components/common/linkified-text.tsx::LinkifiedText::a[0]::text-primary#0"
 		],
 		"occurrences": [
 			{
@@ -129548,6 +129549,28 @@
 				"id": "packages/ui/src/components/empty.tsx::EmptyDescription::div[0]::[&>a:hover]:text-primary#0",
 				"surfaceContext": "caller-chain",
 				"usage": "packages/ui/src/components/empty.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:SummaryCard",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "apps/web/src/components/common/linkified-text.tsx::LinkifiedText::a[0]::text-primary#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/common/linkified-text.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project/overview/project-overview-page.tsx:SummaryPanel",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "apps/web/src/components/common/linkified-text.tsx::LinkifiedText::a[0]::text-primary#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/common/linkified-text.tsx"
 			}
 		]
 	},
@@ -129568,7 +129591,8 @@
 			"apps/web/src/components/auth/toggle.tsx::AuthToggle::div[0]/Link[0]::hover:text-primary#0",
 			"apps/web/src/components/portal/projects/portal-project-details.tsx::DocumentsCard::Section[0]/ul[0]/li[0]/div[0]/a[0]::text-primary#0",
 			"apps/web/src/components/portal/projects/portal-project-overview.tsx::ContactsCard::Section[0]/ul[0]/li[0]/a[0]::text-primary#0",
-			"packages/ui/src/components/empty.tsx::EmptyDescription::div[0]::[&>a:hover]:text-primary#0"
+			"packages/ui/src/components/empty.tsx::EmptyDescription::div[0]::[&>a:hover]:text-primary#0",
+			"apps/web/src/components/common/linkified-text.tsx::LinkifiedText::a[0]::text-primary#0"
 		],
 		"occurrences": [
 			{
@@ -130452,6 +130476,28 @@
 				"id": "packages/ui/src/components/empty.tsx::EmptyDescription::div[0]::[&>a:hover]:text-primary#0",
 				"surfaceContext": "caller-chain",
 				"usage": "packages/ui/src/components/empty.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:SummaryCard",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "apps/web/src/components/common/linkified-text.tsx::LinkifiedText::a[0]::text-primary#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/common/linkified-text.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project/overview/project-overview-page.tsx:SummaryPanel",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "apps/web/src/components/common/linkified-text.tsx::LinkifiedText::a[0]::text-primary#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/common/linkified-text.tsx"
 			}
 		]
 	},
