@@ -12,6 +12,7 @@ vi.mock("@tanstack/react-router", () => ({
   Link: ({ children }: { children?: React.ReactNode }) => (
     <a href="/">{children}</a>
   ),
+  useParams: () => ({ projectKey: "PROJ" }),
 }));
 vi.mock("react-i18next", async () => ({
   ...(await vi.importActual<typeof import("react-i18next")>("react-i18next")),

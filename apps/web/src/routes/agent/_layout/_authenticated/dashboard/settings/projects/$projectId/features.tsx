@@ -32,15 +32,15 @@ function RouteComponent() {
   const { t } = useTranslation();
   const { projectId } = Route.useParams();
   const { data: workspace } = useActiveWorkspace();
-  const { data: project } = useGetProject({
-    id: projectId,
-    workspaceId: workspace?.id ?? "",
-  });
-  const isArchived = project?.archivedAt != null;
   const access = useSettingsAccess(
     (permission) => permission.canManageProjectSettings(),
     projectId,
   );
+  const { data: project } = useGetProject({
+    id: projectId,
+    workspaceId: access === "allowed" ? (workspace?.id ?? "") : "",
+  });
+  const isArchived = project?.archivedAt != null;
 
   const target: FeatureLevel = { level: "project", projectId };
   const features = useQuery({
