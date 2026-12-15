@@ -43,6 +43,7 @@ const { mocks } = vi.hoisted(() => ({
     updateState: vi.fn(),
     archiveState: vi.fn(),
     invalidate: vi.fn(),
+    removeQueries: vi.fn(),
     setQueryData: vi.fn(),
     inheritStateSet: vi.fn(),
     onDragEnd: undefined as ((event: unknown) => void) | undefined,
@@ -82,6 +83,7 @@ vi.mock("@tanstack/react-query", () => ({
   }),
   useQueryClient: () => ({
     invalidateQueries: mocks.invalidate,
+    removeQueries: mocks.removeQueries,
     setQueryData: mocks.setQueryData,
   }),
   useQuery: () => ({
@@ -166,6 +168,7 @@ beforeEach(() => {
   mocks.updateState.mockReset().mockResolvedValue({});
   mocks.archiveState.mockReset().mockResolvedValue({});
   mocks.invalidate.mockReset().mockResolvedValue(undefined);
+  mocks.removeQueries.mockReset();
   mocks.inheritStateSet.mockReset().mockResolvedValue(mocks.inheritance);
   mocks.setQueryData.mockReset();
 });
@@ -371,6 +374,51 @@ describe("project states editor remove (PR-17 / ADR 0011)", () => {
       predicate: expect.any(Function),
       refetchType: "all",
     });
+  });
+
+  // refetchType "all" refetches inactive caches too; if that background refetch fails the
+  // query keeps old data under an error status, and refetchOnMount is off app-wide, so a
+  // reopened board would sit on the cached error and fire no request. The refresh evicts
+  // an inactive query left in error so the next mount fetches fresh.
+  it("evicts an inactive errored combined-board query so reopening the board fetches fresh", async () => {
+    render(<ProjectStatesEditor projectId="p1" workspaceId="w1" />);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "settings:projectStates.removeNamed:Doing",
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "settings:projectStates.remove" }),
+    );
+    await waitFor(() => expect(mocks.removeQueries).toHaveBeenCalled());
+    expect(mocks.removeQueries).toHaveBeenCalledWith({
+      queryKey: ["projects", "p1", "states"],
+      type: "inactive",
+      predicate: expect.any(Function),
+    });
+    expect(mocks.removeQueries).toHaveBeenCalledWith({
+      queryKey: ["work-items", "transitions"],
+      type: "inactive",
+      predicate: expect.any(Function),
+    });
+    const combinedCall = mocks.removeQueries.mock.calls.find(
+      ([arg]) => arg?.type === "inactive" && !("queryKey" in arg),
+    );
+    const predicate = combinedCall?.[0].predicate;
+    // The filter's `type: "inactive"` already limits the sweep to queries with no
+    // observer; the predicate only needs the board-key match and the error status.
+    const boardQuery = (status: string) => ({
+      queryKey: ["work-items", "p1", "combined", "descendants"],
+      state: { status },
+    });
+    expect(predicate?.(boardQuery("error"))).toBe(true);
+    expect(predicate?.(boardQuery("success"))).toBe(false);
+    expect(
+      predicate?.({
+        queryKey: ["work-items", "p1", "list"],
+        state: { status: "error" },
+      }),
+    ).toBe(false);
   });
 
   it("shows the in-use error when the server refuses to remove a state with work items", async () => {

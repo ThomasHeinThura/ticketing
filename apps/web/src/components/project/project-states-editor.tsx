@@ -272,6 +272,27 @@ export default function ProjectStatesEditor({
         refetchType: "all",
       }),
     ]);
+    // refetchType "all" refetches inactive caches too; a failed background refetch keeps
+    // old data under an error status, and refetchOnMount is off app-wide, so reopening the
+    // screen would sit on that cached error and fire no request. An inactive query left in
+    // error is evicted so the next mount fetches fresh; an active one keeps its error for
+    // the mounted screen's own retry.
+    const errored = (query: { state: { status: string } }) =>
+      query.state.status === "error";
+    queryClient.removeQueries({
+      queryKey: ["projects", projectId, "states"],
+      type: "inactive",
+      predicate: errored,
+    });
+    queryClient.removeQueries({
+      queryKey: ["work-items", "transitions"],
+      type: "inactive",
+      predicate: errored,
+    });
+    queryClient.removeQueries({
+      type: "inactive",
+      predicate: (query) => isCombinedBoardQuery(query) && errored(query),
+    });
   };
 
   const reportFailure = (error: unknown) => {
