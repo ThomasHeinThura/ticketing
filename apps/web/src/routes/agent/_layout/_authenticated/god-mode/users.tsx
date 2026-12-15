@@ -32,10 +32,15 @@ import {
   TableRow,
   useDelayedPending,
 } from "@taskdesk/ui";
+import { Users } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DateTimePicker } from "@/components/common/date-time-picker";
 import { PickerPopover } from "@/components/common/picker-popover";
+import {
+  GOD_MODE_WIDE_PAGE_CLASS,
+  GodModeIconTile,
+} from "@/components/god-mode/god-mode-surface";
 import PageTitle from "@/components/page-title";
 import {
   createUserOperationProof,
@@ -300,25 +305,34 @@ function InstanceUsersPage() {
     actions.impersonate.isPending;
 
   return (
-    <div className="flex min-h-full w-full flex-col gap-5 p-4 sm:p-6 lg:p-8">
+    <div className={GOD_MODE_WIDE_PAGE_CLASS}>
       <PageTitle title={t("instanceUsers:copy.d094be66b726")} />
       <header className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl/7 font-semibold">
+        <div className="space-y-1">
+          <h1 className="text-xl/7 font-semibold tracking-tight">
             {t("instanceUsers:copy.d094be66b726")}
           </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="text-sm/5.5 text-muted-foreground">
             {t("instanceUsers:copy.211715f3fe3d")}
           </p>
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => void directory.refetch()}
-          disabled={directory.isFetching}
-        >
-          {t("instanceUsers:copy.56e3badc4e6c")}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            render={<Link to={routes.pendingActions.path as never} />}
+          >
+            {t("instanceUsers:copy.8008829bb5ed")}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void directory.refetch()}
+            disabled={directory.isFetching}
+          >
+            {t("instanceUsers:copy.56e3badc4e6c")}
+          </Button>
+        </div>
       </header>
 
       {notice && (
@@ -331,12 +345,6 @@ function InstanceUsersPage() {
           )}
         </p>
       )}
-      <Link
-        className="text-sm underline"
-        to={routes.pendingActions.path as never}
-      >
-        {t("instanceUsers:copy.8008829bb5ed")}
-      </Link>
 
       <section
         aria-label={t("instanceUsers:copy.4f6c2db66053")}
@@ -449,10 +457,10 @@ function InstanceUsersPage() {
       ) : (
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(20rem,28rem)]">
           <Card className="min-w-0 overflow-hidden">
-            <CardContent className="p-0">
+            <CardContent className="p-2 sm:p-3">
               <Table
                 scrollLabel={t("instanceUsers:copy.d094be66b726")}
-                className="sm:min-w-[44rem] sm:table-fixed"
+                className="tabular-nums sm:min-w-[44rem] sm:table-fixed"
               >
                 <TableHeader>
                   <TableRow>
@@ -554,8 +562,8 @@ function InstanceUsersPage() {
                   ))}
                 </TableBody>
               </Table>
-              <div className="flex items-center justify-between border-t px-4 py-3 text-sm">
-                <span className="text-muted-foreground">
+              <div className="flex items-center justify-between border-t border-border px-3 py-3 text-sm sm:px-2">
+                <span className="text-xs text-muted-foreground">
                   {t("instanceUsers:dynamic.usersOnPage", {
                     count: directory.data.data.length,
                   })}
@@ -738,13 +746,18 @@ function UserDetails({
   const eligibleForImpersonation = eligibleForAdmin;
   return (
     <Card className="h-fit" data-testid="instance-user-details">
-      <CardContent className="space-y-4 p-5">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <h2 className="break-words text-lg font-semibold">{user.name}</h2>
-            <p className="break-all text-sm text-muted-foreground">
-              {user.email}
-            </p>
+      <CardContent className="space-y-4 p-4 sm:p-5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 items-start gap-3">
+            <GodModeIconTile icon={Users} tone="info" />
+            <div className="min-w-0">
+              <h2 className="break-words text-base/6 font-semibold tracking-tight">
+                {user.name}
+              </h2>
+              <p className="break-all text-xs/4.5 text-muted-foreground">
+                {user.email}
+              </p>
+            </div>
           </div>
           <Button size="sm" variant="ghost" onClick={onClose}>
             {t("instanceUsers:copy.bbfa773e5a63")}

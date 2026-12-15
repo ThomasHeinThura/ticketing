@@ -19,6 +19,7 @@ type CalendarToolbarProps = {
   onToday: () => void;
   /** Extra controls placed before the range navigation (the selection switch). */
   actions?: ReactNode;
+  /** Optional inline search control placed beside the heading. */
   headingLevel?: 1 | 2;
 };
 
@@ -61,21 +62,21 @@ export default function CalendarToolbar({
   const Heading = headingLevel === 1 ? "h1" : "h2";
 
   return (
-    <div className="border-b border-border/80 px-3 py-3 sm:px-4">
+    <div className="px-4 pt-4 pb-3 md:px-8 md:pt-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1 sm:w-auto">
-          <Heading className="text-sm font-semibold text-foreground">
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-3 sm:w-auto">
+          <Heading className="text-2xl font-semibold tracking-tight text-foreground">
             {t("tasksExtra:calendar.title")}
           </Heading>
           <span
-            className="text-sm text-muted-foreground"
+            className="text-base text-muted-foreground"
             data-testid="calendar-month-label"
           >
             {rangeLabel(view, visibleMonth, anchor, rangeDays)}
           </span>
         </div>
 
-        <div className="flex w-full min-w-0 flex-wrap items-center gap-1 sm:w-auto">
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-1.5 sm:w-auto">
           {actions ? (
             <div className="[&_button]:min-h-11 [&_button]:min-w-11 sm:[&_button]:min-h-0 sm:[&_button]:min-w-0">
               {actions}
@@ -84,14 +85,14 @@ export default function CalendarToolbar({
           {onViewChange ? (
             <fieldset
               aria-label={t("tasksExtra:calendar.viewGroup")}
-              className="m-0 inline-flex min-w-0 items-center gap-1 border-0 p-0"
+              className="m-0 inline-flex min-w-0 items-center gap-0.5 rounded-[10px] border-0 bg-muted p-[3px]"
             >
               {CALENDAR_VIEWS.map((mode) => (
                 <Button
                   key={mode}
                   variant="ghost"
                   type="button"
-                  className={`inline-flex min-h-11 min-w-11 items-center gap-1 rounded-md px-2 text-xs font-medium transition-colors sm:h-6 sm:min-h-0 sm:min-w-0 ${view === mode ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"}`}
+                  className={`inline-flex min-h-11 min-w-11 items-center gap-1 rounded-lg px-2.5 text-xs font-medium transition-colors sm:h-7 sm:min-h-0 sm:min-w-0 ${view === mode ? "bg-card text-foreground shadow-xs/5" : "text-muted-foreground hover:text-foreground"}`}
                   aria-pressed={view === mode}
                   onClick={() => onViewChange(mode)}
                 >
@@ -102,9 +103,9 @@ export default function CalendarToolbar({
           ) : null}
           <div className="flex items-center gap-1">
             <Button
-              variant="outline"
+              variant="ghost"
               size="icon-xs"
-              className="min-h-11 min-w-11 touch-manipulation sm:min-h-0 sm:min-w-0"
+              className="min-h-11 min-w-11 touch-manipulation sm:h-7 sm:w-7 sm:min-h-0 sm:min-w-0"
               aria-label={t(
                 view === "month"
                   ? "tasksExtra:calendar.previousMonth"
@@ -117,17 +118,17 @@ export default function CalendarToolbar({
               <ChevronLeft />
             </Button>
             <Button
-              variant="outline"
+              variant="ghost"
               size="xs"
-              className="min-h-11 min-w-11 touch-manipulation sm:min-h-0 sm:min-w-0"
+              className="min-h-11 min-w-11 touch-manipulation sm:h-7 sm:min-h-0 sm:min-w-0 sm:px-2.5"
               onClick={onToday}
             >
               {t("tasksExtra:calendar.today")}
             </Button>
             <Button
-              variant="outline"
+              variant="ghost"
               size="icon-xs"
-              className="min-h-11 min-w-11 touch-manipulation sm:min-h-0 sm:min-w-0"
+              className="min-h-11 min-w-11 touch-manipulation sm:h-7 sm:w-7 sm:min-h-0 sm:min-w-0"
               aria-label={t(
                 view === "month"
                   ? "tasksExtra:calendar.nextMonth"

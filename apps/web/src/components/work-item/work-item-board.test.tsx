@@ -389,12 +389,13 @@ describe("WorkItemBoard layout (VW-8)", () => {
     ).toBeNull();
   });
 
-  it("caps each column to the screen below md and snaps to column starts there, keeping Kaneo's widths from md up", () => {
+  it("caps each column to the screen below md and snaps to column starts there, keeping flexible prototype widths from md up", () => {
     board();
     const open = column("Open");
     expect(open).toHaveClass(
-      "max-w-96",
-      "min-w-80",
+      "md:min-w-[200px]",
+      "md:max-w-[480px]",
+      "md:flex-1",
       "max-md:min-w-[calc(100vw-4rem)]",
       "max-md:max-w-[calc(100vw-4rem)]",
       "max-md:snap-start",

@@ -18,9 +18,9 @@ function RouteComponent() {
   return (
     <>
       <PageTitle title={t("settings:projectWorkflow.pageTitle")} />
-      <div className="max-w-4xl mx-auto space-y-6">
-        <div className="space-y-2">
-          <h1 className="text-xl/7 font-semibold">
+      <div className="w-full max-w-[960px] space-y-6">
+        <div className="space-y-1.5">
+          <h1 className="text-xl/7 font-semibold tracking-tight">
             {t("settings:projectWorkflow.title")}
           </h1>
           <p className="text-sm/5.5 text-muted-foreground">
@@ -31,10 +31,10 @@ function RouteComponent() {
         {workspace?.id && (
           <div className="space-y-6">
             <div className="space-y-1">
-              <h2 className="text-md font-medium">
+              <h2 className="text-base/6 font-semibold tracking-tight">
                 {t("settings:projectWorkflow.statesTitle")}
               </h2>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs/4.5 text-muted-foreground">
                 {t("settings:projectWorkflow.statesDescription")}
               </p>
             </div>

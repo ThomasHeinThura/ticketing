@@ -26,6 +26,7 @@ import {
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PickerPopover } from "@/components/common/picker-popover";
+import { GOD_MODE_WIDE_PAGE_CLASS } from "@/components/god-mode/god-mode-surface";
 import { IdentityAccessDenied } from "@/components/god-mode/identity-access-denied";
 import PageTitle from "@/components/page-title";
 import { useInstanceAudit } from "@/hooks/queries/god-mode/use-instance-audit";
@@ -60,8 +61,8 @@ function GodModeAuditRoute() {
         <PageTitle
           title={t("common:navigation.auditLog", { defaultValue: "Audit log" })}
         />
-        <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-4 sm:p-6 lg:p-8">
-          <h1 className="text-xl/7 font-semibold">
+        <div className={GOD_MODE_WIDE_PAGE_CLASS}>
+          <h1 className="text-xl/7 font-semibold tracking-tight">
             {t("common:navigation.auditLog", { defaultValue: "Audit log" })}
           </h1>
           <IdentityAccessDenied />
@@ -77,21 +78,31 @@ function GodModeAuditRoute() {
       <PageTitle
         title={t("common:navigation.auditLog", { defaultValue: "Audit log" })}
       />
-      <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-4 sm:p-6 lg:p-8">
-        <header className="flex flex-col gap-1">
-          <h1 className="text-xl/7 font-semibold">
-            {t("common:navigation.auditLog", { defaultValue: "Audit log" })}
-          </h1>
-          <p className="text-sm/5.5 text-muted-foreground">
-            {t("common:audit.description", {
-              defaultValue:
-                "Immutable trail of instance-wide administrative, security, and lifecycle events.",
-            })}
-          </p>
+      <div className={GOD_MODE_WIDE_PAGE_CLASS}>
+        <header className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1">
+            <h1 className="text-xl/7 font-semibold tracking-tight">
+              {t("common:navigation.auditLog", { defaultValue: "Audit log" })}
+            </h1>
+            <p className="text-sm/5.5 text-muted-foreground">
+              {t("common:audit.description", {
+                defaultValue:
+                  "Immutable trail of instance-wide administrative, security, and lifecycle events.",
+              })}
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void query.refetch()}
+            disabled={query.isFetching}
+          >
+            {t("common:actions.refresh", { defaultValue: "Refresh" })}
+          </Button>
         </header>
 
         <div className="flex flex-wrap items-center gap-3">
-          <div className="w-64">
+          <div className="w-full sm:w-64">
             <Input
               placeholder={t("common:audit.filterAction", {
                 defaultValue: "Filter by action…",
@@ -108,7 +119,7 @@ function GodModeAuditRoute() {
               })}
             />
           </div>
-          <div className="w-32">
+          <div className="w-36">
             <PickerPopover
               value={String(limit)}
               onChange={(val) =>
@@ -127,14 +138,6 @@ function GodModeAuditRoute() {
               ]}
             />
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => void query.refetch()}
-            disabled={query.isFetching}
-          >
-            {t("common:actions.refresh", { defaultValue: "Refresh" })}
-          </Button>
         </div>
 
         {query.isError ? (
@@ -191,8 +194,9 @@ function GodModeAuditRoute() {
             </CardContent>
           </Card>
         ) : (
-          <div className="min-w-0 overflow-hidden rounded-md border border-border">
+          <Card className="min-w-0 overflow-hidden p-2 sm:p-3">
             <Table
+              className="tabular-nums"
               scrollLabel={t("common:navigation.auditLog", {
                 defaultValue: "Audit log",
               })}
@@ -283,7 +287,7 @@ function GodModeAuditRoute() {
                 ))}
               </TableBody>
             </Table>
-          </div>
+          </Card>
         )}
       </div>
     </>

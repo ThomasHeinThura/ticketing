@@ -543,7 +543,7 @@ function ProjectGeneral() {
         <h1 className="sr-only">{t("settings:projectGeneral.title")}</h1>
         <div
           aria-label={t("common:empty.loading")}
-          className="max-w-4xl mx-auto"
+          className="w-full max-w-[960px]"
           data-testid="project-general-loading"
           role="status"
         >
@@ -558,7 +558,7 @@ function ProjectGeneral() {
       <>
         <PageTitle title={t("settings:projectGeneral.pageTitle")} />
         <h1 className="sr-only">{t("settings:projectGeneral.title")}</h1>
-        <div className="max-w-4xl mx-auto">
+        <div className="w-full max-w-[960px]">
           <ErrorDisplay
             error={workspaceError}
             onRetry={() =>
@@ -588,7 +588,7 @@ function ProjectGeneral() {
       <>
         <PageTitle title={t("settings:projectGeneral.pageTitle")} />
         <h1 className="sr-only">{t("settings:projectGeneral.title")}</h1>
-        <div className="max-w-4xl mx-auto">
+        <div className="w-full max-w-[960px]">
           <ErrorDisplay
             error={projectError}
             onRetry={() => void refetchProject()}
@@ -603,7 +603,7 @@ function ProjectGeneral() {
       <>
         <PageTitle title={t("settings:projectGeneral.pageTitle")} />
         <h1 className="sr-only">{t("settings:projectGeneral.title")}</h1>
-        <ProjectNotFound className="max-w-4xl mx-auto" />
+        <ProjectNotFound className="w-full max-w-[960px]" />
       </>
     );
   }
@@ -611,9 +611,9 @@ function ProjectGeneral() {
   return (
     <>
       <PageTitle title={t("settings:projectGeneral.pageTitle")} />
-      <div className="max-w-4xl mx-auto space-y-6">
-        <div className="space-y-2">
-          <h1 className="text-xl/7 font-semibold">
+      <div className="w-full max-w-[960px] space-y-6">
+        <div className="space-y-1.5">
+          <h1 className="text-xl/7 font-semibold tracking-tight">
             {t("settings:projectGeneral.title")}
           </h1>
           <p className="text-sm/5.5 text-muted-foreground">
@@ -623,10 +623,10 @@ function ProjectGeneral() {
 
         <div className="space-y-6">
           <div className="space-y-1">
-            <h2 className="text-md font-medium">
+            <h2 className="text-base/6 font-semibold tracking-tight">
               {t("settings:projectGeneral.projectInfoTitle")}
             </h2>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs/4.5 text-muted-foreground">
               {t("settings:projectGeneral.projectInfoSubtitle")}
             </p>
           </div>
@@ -647,7 +647,7 @@ function ProjectGeneral() {
               />
             </Suspense>
           ) : null}
-          <div className="space-y-4 border border-border rounded-md p-4 bg-sidebar">
+          <div className="space-y-4 rounded-2xl border border-border bg-card p-4 sm:p-5">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
               <div className="space-y-0.5">
                 <p className="text-sm font-medium">
@@ -977,7 +977,7 @@ function ProjectGeneral() {
               </p>
             </div>
 
-            <div className="space-y-4 border border-border rounded-md p-4 bg-sidebar">
+            <div className="space-y-4 rounded-2xl border border-border bg-card p-4 sm:p-5">
               <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                 <div className="space-y-0.5">
                   <p className="text-sm font-medium">

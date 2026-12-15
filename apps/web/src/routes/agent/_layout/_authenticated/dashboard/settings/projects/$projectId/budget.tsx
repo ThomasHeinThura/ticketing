@@ -50,9 +50,9 @@ function RouteComponent() {
     return <NoAccessPage />;
   if (!checking && isForbiddenError(budget.error)) return <NoAccessPage />;
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
+    <div className="w-full max-w-[960px] space-y-6">
       <PageTitle title={t("timeTracking:budget.title")} />
-      <h1 className="text-xl/7 font-semibold">
+      <h1 className="text-xl/7 font-semibold tracking-tight">
         {t("timeTracking:budget.title")}
       </h1>
       {failed ? (

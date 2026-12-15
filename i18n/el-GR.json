@@ -2366,6 +2366,21 @@
 			"writeHelp": "Lets the app create and change items as you. Asks you to confirm it is you again.",
 			"writeLabel": "Also allow changes",
 			"wrongAccount": "This request belongs to another account. Sign out, then start the connection again from the app."
+		},
+		"accountSecurityGroups": {
+			"signInMethods": "Μέθοδοι σύνδεσης",
+			"twoFactor": "Έλεγχος ταυτότητας δύο παραγόντων"
+		},
+		"featureFlagFilter": {
+			"overridesOnly": "Παρακάμψεις ({{count}})"
+		},
+		"featureFlagGroups": {
+			"collaboration": "Συνεργασία",
+			"integrations": "Ενσωματώσεις",
+			"other": "Άλλα",
+			"planning": "Σχεδιασμός",
+			"serviceDelivery": "Παροχή υπηρεσιών",
+			"workManagement": "Διαχείριση εργασιών"
 		}
 	},
 	"navigation": {

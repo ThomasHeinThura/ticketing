@@ -23,8 +23,10 @@ import {
   Switch,
   useDelayedPending,
 } from "@taskdesk/ui";
+import { KeyRound, Mail, ShieldCheck, UserPlus } from "lucide-react";
 import { lazy, Suspense, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { GodModeIconTile } from "@/components/god-mode/god-mode-surface";
 import { identityAdminFailureKind } from "@/fetchers/god-mode/identity-admin-error";
 import {
   type LocalAuthConfiguration,
@@ -231,14 +233,17 @@ export function LocalSignInMethodsCard() {
         ) : null}
       </CardContent>
       <CardContent className="space-y-4">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="font-medium text-sm">
-              {t("signInMethods.staffRegistration")}
-            </p>
-            <p className="text-sm">
-              {t("signInMethods.staffRegistrationDescription")}
-            </p>
+        <div className="flex items-start justify-between gap-4 border-t border-border pt-4">
+          <div className="flex min-w-0 items-start gap-3">
+            <GodModeIconTile icon={UserPlus} tone="warning" />
+            <div className="min-w-0">
+              <p className="text-sm/5 font-medium">
+                {t("signInMethods.staffRegistration")}
+              </p>
+              <p className="mt-0.5 text-xs/4.5 text-muted-foreground">
+                {t("signInMethods.staffRegistrationDescription")}
+              </p>
+            </div>
           </div>
           <Switch
             aria-label={t("signInMethods.staffRegistration")}
@@ -249,9 +254,11 @@ export function LocalSignInMethodsCard() {
             }
           />
         </div>
-        <p className="text-sm">{t("signInMethods.customerInvitationOnly")}</p>
+        <p className="text-xs/4.5 text-muted-foreground">
+          {t("signInMethods.customerInvitationOnly")}
+        </p>
         {query.data.staffRegistrationDisabledByEnvironment && (
-          <p className="text-sm">
+          <p className="text-xs/4.5 text-muted-foreground">
             {t("signInMethods.registrationEnvironmentDisabled")}
           </p>
         )}
@@ -327,13 +334,24 @@ function MethodRow({
 }) {
   const { t } = useTranslation("identityConnections");
   const id = useId();
+  const icon =
+    method === "password"
+      ? KeyRound
+      : method === "magicLink"
+        ? Mail
+        : ShieldCheck;
   return (
-    <li className="grid gap-3 py-3 sm:grid-cols-[minmax(0,1fr)_6rem_6rem] sm:items-center sm:gap-4">
-      <div className="min-w-0 space-y-0.5">
-        <p className="font-medium text-sm">{t(`signInMethods.${method}`)}</p>
-        <p className="text-muted-foreground text-xs">
-          {t(`signInMethods.${method}Description`)}
-        </p>
+    <li className="grid gap-3 py-4 sm:grid-cols-[minmax(0,1fr)_6rem_6rem] sm:items-center sm:gap-4">
+      <div className="flex min-w-0 items-start gap-3 sm:items-center">
+        <GodModeIconTile icon={icon} tone="info" />
+        <div className="min-w-0 space-y-0.5">
+          <p className="text-sm/5 font-medium">
+            {t(`signInMethods.${method}`)}
+          </p>
+          <p className="text-xs/4.5 text-muted-foreground">
+            {t(`signInMethods.${method}Description`)}
+          </p>
+        </div>
       </div>
       <div className="grid grid-cols-2 gap-4 sm:contents">
         {AUDIENCES.map((audience) => {

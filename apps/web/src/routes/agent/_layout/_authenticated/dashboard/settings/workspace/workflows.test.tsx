@@ -469,6 +469,15 @@ describe("workflow settings (WF-9)", () => {
     );
   });
 
+  it("names both scroll regions for keyboard users", async () => {
+    renderPage();
+    for (const section of ["versions", "transitions"]) {
+      const name = `settings:workflows.${section}.title`;
+      const region = await screen.findByRole("region", { name });
+      expect(within(region).getByRole("table", { name })).toBeInTheDocument();
+    }
+  });
+
   it("saves a removed transition as a new draft and keeps the guards it did not touch", async () => {
     renderPage();
     // The mocked `t` returns the key, so both rows' remove buttons share one name.

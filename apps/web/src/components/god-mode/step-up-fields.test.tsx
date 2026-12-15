@@ -1,5 +1,5 @@
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StepUpAction } from "@/hooks/use-step-up-action";
 import { translate } from "@/test/en-translation";
 import { StepUpFields } from "./step-up-fields";
@@ -49,8 +49,18 @@ function makeAction(overrides: Partial<StepUpAction> = {}): StepUpAction {
 }
 
 describe("StepUpFields", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
   afterEach(() => {
     cleanup();
+    // Flush input-otp selection callbacks before Vitest removes the DOM.
+    try {
+      vi.runOnlyPendingTimers();
+    } finally {
+      vi.useRealTimers();
+    }
     vi.unstubAllGlobals();
   });
 

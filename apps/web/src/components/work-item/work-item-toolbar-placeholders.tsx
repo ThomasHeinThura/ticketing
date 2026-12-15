@@ -11,7 +11,7 @@ export function WorkItemSelectionTogglePlaceholder() {
   const { t } = useTranslation();
   return (
     <Button
-      variant="outline"
+      variant="ghost"
       size="sm"
       className="invisible"
       aria-hidden="true"
@@ -72,7 +72,7 @@ export function WorkItemSortControlPlaceholder() {
   return (
     <Button
       variant="ghost"
-      className="invisible inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium"
+      className="invisible inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium"
       aria-hidden="true"
       tabIndex={-1}
       disabled

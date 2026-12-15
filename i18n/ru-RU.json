@@ -2384,6 +2384,21 @@
 			"writeHelp": "Lets the app create and change items as you. Asks you to confirm it is you again.",
 			"writeLabel": "Also allow changes",
 			"wrongAccount": "This request belongs to another account. Sign out, then start the connection again from the app."
+		},
+		"accountSecurityGroups": {
+			"signInMethods": "Способы входа",
+			"twoFactor": "Двухфакторная аутентификация"
+		},
+		"featureFlagFilter": {
+			"overridesOnly": "Переопределения ({{count}})"
+		},
+		"featureFlagGroups": {
+			"collaboration": "Совместная работа",
+			"integrations": "Интеграции",
+			"other": "Другое",
+			"planning": "Планирование",
+			"serviceDelivery": "Оказание услуг",
+			"workManagement": "Управление работой"
 		}
 	},
 	"navigation": {

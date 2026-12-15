@@ -2366,6 +2366,21 @@
 			"writeHelp": "Lets the app create and change items as you. Asks you to confirm it is you again.",
 			"writeLabel": "Also allow changes",
 			"wrongAccount": "This request belongs to another account. Sign out, then start the connection again from the app."
+		},
+		"accountSecurityGroups": {
+			"signInMethods": "Начини на најава",
+			"twoFactor": "Двофакторска автентикација"
+		},
+		"featureFlagFilter": {
+			"overridesOnly": "Исклучоци ({{count}})"
+		},
+		"featureFlagGroups": {
+			"collaboration": "Соработка",
+			"integrations": "Интеграции",
+			"other": "Друго",
+			"planning": "Планирање",
+			"serviceDelivery": "Испорака на услуги",
+			"workManagement": "Управување со работата"
 		}
 	},
 	"navigation": {

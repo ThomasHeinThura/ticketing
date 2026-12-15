@@ -39,14 +39,14 @@ function RouteComponent() {
   if (pending || (placeholderVisible && project))
     return (
       <LoadingStatus visible={placeholderVisible} label={t("list.loading")}>
-        <div className="max-w-4xl mx-auto">
+        <div className="w-full max-w-[960px]">
           <Skeleton className="h-24 w-full" />
         </div>
       </LoadingStatus>
     );
   if (!project)
     return (
-      <div className="max-w-4xl mx-auto">
+      <div className="w-full max-w-[960px]">
         <Alert variant="error">
           <AlertTitle>{t("project.notFoundTitle")}</AlertTitle>
           <AlertDescription>
@@ -56,7 +56,7 @@ function RouteComponent() {
       </div>
     );
   return (
-    <div className="max-w-4xl mx-auto">
+    <div className="w-full max-w-[960px]">
       <AutomationRulesPanel
         scope={{ kind: "project", projectKey: project.slug }}
         workspaceId={workspace.id}
