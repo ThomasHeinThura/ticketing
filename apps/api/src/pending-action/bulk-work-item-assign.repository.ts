@@ -220,3 +220,27 @@ export async function findRosteredPersonUser(
     .limit(1);
   return row;
 }
+
+export async function lockPendingActionRequester(
+  tx: PendingActionTransaction,
+  requesterPersonId: string,
+) {
+  const [requester] = await tx
+    .select({
+      userId: schema.personTable.userId,
+      active: schema.personTable.active,
+      actorName: schema.userTable.name,
+      banned: schema.userTable.banned,
+      role: schema.userTable.role,
+      side: schema.personTable.side,
+    })
+    .from(schema.personTable)
+    .innerJoin(
+      schema.userTable,
+      eq(schema.userTable.id, schema.personTable.userId),
+    )
+    .where(eq(schema.personTable.id, requesterPersonId))
+    .for("update")
+    .limit(1);
+  return requester;
+}

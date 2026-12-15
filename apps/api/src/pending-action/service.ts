@@ -62,6 +62,7 @@ import {
   attachmentDeletionReadSummary,
   resolveAttachmentDeletionRequestScope,
 } from "./attachment-deletion-target";
+import { lockPendingActionRequester } from "./bulk-work-item-assign.repository";
 import {
   BULK_WORK_ITEM_ASSIGN_ROUTE,
   BULK_WORK_ITEM_ASSIGN_TARGET,
@@ -2825,20 +2826,10 @@ async function resolveUserDeactivationScope(
       message: "Pending action target not found",
     });
   }
-  const [requester] = await tx
-    .select({
-      userId: personTable.userId,
-      active: personTable.active,
-      actorName: userTable.name,
-      banned: userTable.banned,
-      role: userTable.role,
-      side: personTable.side,
-    })
-    .from(personTable)
-    .innerJoin(userTable, eq(userTable.id, personTable.userId))
-    .where(eq(personTable.id, input.requesterPersonId))
-    .for("update")
-    .limit(1);
+  const requester = await lockPendingActionRequester(
+    tx,
+    input.requesterPersonId,
+  );
   if (
     !requester?.userId ||
     !requester.active ||
