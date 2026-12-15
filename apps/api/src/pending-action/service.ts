@@ -61,6 +61,11 @@ import {
   resolveAttachmentDeletionRequestScope,
 } from "./attachment-deletion-target";
 import {
+  BULK_WORK_ITEM_ASSIGN_ROUTE,
+  BULK_WORK_ITEM_ASSIGN_TARGET,
+  resolveBulkWorkItemAssignRequestScope,
+} from "./bulk-work-item-assign-target";
+import {
   BULK_WORK_ITEM_DELETION_ROUTE,
   bulkWorkItemDeletionReadSummary,
   resolveBulkWorkItemDeletionRequestScope,
@@ -141,6 +146,11 @@ export type CreatePendingActionInput = {
     totalCount: number;
     mappingVersion: number;
     writes: number;
+  };
+  /** Internal server-side MC-7 bulk-assign binding; never accepted from a request body. */
+  bulkAssign?: {
+    assigneeId: string;
+    expectedCurrentAssigneeIds?: Record<string, string | null>;
   };
   /** Rejected until PA-6 defines a target-version encoding. */
   targetVersions?: Record<string, unknown> | null;
@@ -1909,6 +1919,13 @@ async function resolveRequestScope(
     input.targetIds.length === 1
   )
     return resolveCommentDeletionRequestScope(tx, input);
+
+  if (
+    input.action === "mcp_destructive" &&
+    input.targetType === BULK_WORK_ITEM_ASSIGN_TARGET &&
+    input.routeKey === BULK_WORK_ITEM_ASSIGN_ROUTE
+  )
+    return resolveBulkWorkItemAssignRequestScope(tx, input);
 
   if (
     input.action === "bulk_delete" &&

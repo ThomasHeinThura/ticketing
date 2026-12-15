@@ -22,31 +22,8 @@ import {
 import { hasProjectReadCapability } from "../../utils/has-project-reach";
 import { isCustomerPrincipal } from "../../utils/is-customer-principal";
 import { apiKeyHasCapabilityScope } from "../../utils/require-api-key-permission-scope";
-import {
-  assertCallerHasCapability,
-  capabilityCredential,
-} from "../../utils/require-workspace-capability";
 import { resolveMembershipRole } from "../../utils/workspace-member-roles";
 import { customFieldColumnKeys } from "./custom-field-filter";
-
-async function hasWorkspaceUpdateCapability(
-  workspaceId: string,
-  userId: string,
-  apiKey: AuthenticatedApiKey | undefined,
-): Promise<boolean> {
-  try {
-    await assertCallerHasCapability(
-      workspaceId,
-      userId,
-      "work_item:update",
-      capabilityCredential(apiKey),
-    );
-    return true;
-  } catch (error) {
-    if (error instanceof HTTPException && error.status === 403) return false;
-    throw error;
-  }
-}
 
 async function resolveCustomFieldPersonAuthorityContext(
   identity: ResolvedIdentity,
@@ -67,11 +44,6 @@ async function resolveCustomFieldPersonAuthorityContext(
   if (!membership.ok) return null;
   const canAssignKey = apiKeyHasCapabilityScope(apiKey, "work_item:assign");
   const canUpdateKey = apiKeyHasCapabilityScope(apiKey, "work_item:update");
-  const canWorkspaceUpdate = await hasWorkspaceUpdateCapability(
-    workspaceId,
-    identity.userId,
-    apiKey,
-  );
   return {
     canViewAssignable: (facts: ProjectReachFacts) =>
       canAssignKey &&
@@ -83,7 +55,6 @@ async function resolveCustomFieldPersonAuthorityContext(
       ),
     canViewSelf: (facts: ProjectReachFacts) =>
       canUpdateKey &&
-      canWorkspaceUpdate &&
       Boolean(identity.personId) &&
       hasProjectReadCapability(
         identity,

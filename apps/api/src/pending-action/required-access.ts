@@ -52,6 +52,11 @@ import {
   apiKeyScopeFromStoredPermissions,
 } from "../utils/require-api-key-permission-scope";
 import { evaluateAttachmentDeletionAccess } from "./attachment-deletion-target";
+import {
+  BULK_WORK_ITEM_ASSIGN_ROUTE,
+  BULK_WORK_ITEM_ASSIGN_TARGET,
+  evaluateBulkWorkItemAssignAccess,
+} from "./bulk-work-item-assign-target";
 import { evaluateBulkWorkItemDeletionAccess } from "./bulk-work-item-deletion-target";
 import { evaluateCommentDeletionAccess } from "./comment-deletion-target";
 import {
@@ -217,6 +222,13 @@ export async function evaluateActionRequiredAccess(
       capabilityPolicy,
       options.readOnly === true,
     );
+
+  if (
+    input.action === "mcp_destructive" &&
+    input.targetType === BULK_WORK_ITEM_ASSIGN_TARGET &&
+    input.routeKey === BULK_WORK_ITEM_ASSIGN_ROUTE
+  )
+    return evaluateBulkWorkItemAssignAccess(tx, input, identity);
 
   if (input.targetType === "work_item" && input.action === "bulk_delete")
     return evaluateBulkWorkItemDeletionAccess(tx, input, identity);

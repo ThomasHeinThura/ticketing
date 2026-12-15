@@ -86,14 +86,43 @@ export type AssignedWorkItem = {
   version: number;
 };
 
-export async function assignWorkItem(
+type AssignTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/** The post-commit side effects of a committed assignment: the realtime fan-out inputs
+ * the caller must only publish after its own transaction commits. Absent on the no-op
+ * path (nothing was written, so nothing is published). */
+export type AssignWorkItemEffects = {
+  workItemId: string;
+  key: string;
+  workspaceId: string;
+  projectId: string;
+  assigneeId: string;
+  previousAssigneeId: string | null;
+  actorId: string;
+  actorType: ActivityActorType;
+  realtimeEvent: Awaited<ReturnType<typeof recordWorkItemEvent>> | undefined;
+};
+
+/**
+ * The whole assign operation (read, plan, eligibility, conditional write, activity,
+ * audit, watcher, durable event) inside the caller's transaction. Extracted for the
+ * pending-action bulk-assign executor, which runs each item in a savepoint of the
+ * approval transaction -- one body of rules, never a second copy (the Opus review's S5
+ * on `planAssignment` settled that shape). `assignWorkItem` remains the request-time
+ * entry: it wraps this in its own transaction and then publishes the realtime events.
+ */
+export async function assignWorkItemInTransaction(
+  tx: AssignTransaction,
   key: string,
   workspaceId: string,
   actorId: string,
   actorType: ActivityActorType,
   actorPersonId: string | null,
   input: AssignWorkItemInput,
-): Promise<AssignedWorkItem> {
+): Promise<{
+  assigned: AssignedWorkItem;
+  effects?: AssignWorkItemEffects;
+}> {
   // Opus security review of PR #433, F1: `requireWorkItemReach()` enforces the
   // #202/#204 soft-deleted-project freeze for single-item routes via this same
   // join, but the bulk route calls this controller directly with `middleware: []`
@@ -101,7 +130,7 @@ export async function assignWorkItem(
   // `findFirst`, since no relations are declared on these tables) so every caller
   // -- including bulk -- is covered regardless of which middleware chain it went
   // through.
-  const item = await findActiveWorkItemForAssign(db, key);
+  const item = await findActiveWorkItemForAssign(tx, key);
 
   if (
     !item ||
@@ -125,10 +154,12 @@ export async function assignWorkItem(
   );
   if (plan.action === "noop") {
     return {
-      key: item.key,
-      assigneeId: input.assigneeId,
-      previousAssigneeId: item.assigneeId,
-      version: item.version,
+      assigned: {
+        key: item.key,
+        assigneeId: input.assigneeId,
+        previousAssigneeId: item.assigneeId,
+        version: item.version,
+      },
     };
   }
 
@@ -137,7 +168,7 @@ export async function assignWorkItem(
   // and active. One source, one reason -- also reused by the workflow-transition route's
   // `set_assignee` effect (Opus security review of PR #457, B2).
   const eligibility = await resolveAssigneeEligibility(
-    db,
+    tx,
     item.projectId,
     input.assigneeId,
   );
@@ -159,133 +190,170 @@ export async function assignWorkItem(
   // `expectedCurrentAssigneeId` correctly becomes `null` (matching `IS NULL`).
   const previousAssigneeId = input.expectedCurrentAssigneeId ?? null;
 
-  let realtimeEvent:
-    | Awaited<ReturnType<typeof recordWorkItemEvent>>
-    | undefined;
-  const assigned = await db.transaction(async (tx) => {
-    await assertProjectStillLive(tx, item.projectId);
-    const updated = await updateWorkItemAssigneeIfMatch(tx, {
-      id: item.id,
-      workspaceId,
-      projectId: item.projectId,
-      expectedAssigneeId: input.expectedCurrentAssigneeId ?? null,
-      nextAssigneeId: input.assigneeId,
-      now: new Date(),
-    });
+  await assertProjectStillLive(tx, item.projectId);
+  const updated = await updateWorkItemAssigneeIfMatch(tx, {
+    id: item.id,
+    workspaceId,
+    projectId: item.projectId,
+    expectedAssigneeId: input.expectedCurrentAssigneeId ?? null,
+    nextAssigneeId: input.assigneeId,
+    now: new Date(),
+  });
 
-    if (!updated) {
-      const current = await findWorkItemAssignmentScopeById(tx, item.id);
-      if (
-        !current ||
-        current.workspaceId !== workspaceId ||
-        current.projectId !== item.projectId
-      ) {
-        throw new HTTPException(404, { message: "Work item not found" });
-      }
-      throw new WorkItemAssigneeConflictError(key, current.assigneeId);
+  if (!updated) {
+    const current = await findWorkItemAssignmentScopeById(tx, item.id);
+    if (
+      !current ||
+      current.workspaceId !== workspaceId ||
+      current.projectId !== item.projectId
+    ) {
+      throw new HTTPException(404, { message: "Work item not found" });
     }
+    throw new WorkItemAssigneeConflictError(key, current.assigneeId);
+  }
 
-    // The reminder marker is per item, not per assignee: re-arm it for the new holder.
-    await clearWorkItemReminders(item.id, tx);
+  // The reminder marker is per item, not per assignee: re-arm it for the new holder.
+  await clearWorkItemReminders(item.id, tx);
 
-    // `WI-6`: an assignment change is a field change and gets an `activity` row, with the
-    // same shape `diffWorkItemFieldChanges` produces for every other field (`verb:
-    // "updated"`, the column name as `field`). `resolveVisibility` decides public vs
-    // internal from the `(verb, field)` pair inside `recordWorkItemActivity` -- one
-    // allowlist, never a second one invented here.
-    const activityRow: NewActivityInput = {
-      workspaceId,
-      workItemId: item.id,
-      actorId,
-      actorType,
-      verb: "updated",
-      field: "assigneeId",
-      oldValue: previousAssigneeId,
-      newValue: input.assigneeId,
-    };
-    await recordWorkItemActivity(tx, [activityRow]);
+  // `WI-6`: an assignment change is a field change and gets an `activity` row, with the
+  // same shape `diffWorkItemFieldChanges` produces for every other field (`verb:
+  // "updated"`, the column name as `field`). `resolveVisibility` decides public vs
+  // internal from the `(verb, field)` pair inside `recordWorkItemActivity` -- one
+  // allowlist, never a second one invented here.
+  const activityRow: NewActivityInput = {
+    workspaceId,
+    workItemId: item.id,
+    actorId,
+    actorType,
+    verb: "updated",
+    field: "assigneeId",
+    oldValue: previousAssigneeId,
+    newValue: input.assigneeId,
+  };
+  await recordWorkItemActivity(tx, [activityRow]);
 
-    // Audit trail (audit-trail.md's action catalogue: "Where a domain event exists for
-    // the mutation, the audit action is that event's key" -- this route's own event,
-    // `work_item.assigned`, published below regardless of whether this was a first
-    // assign or a reassign). `projectId` is #344/AU-10's own point: a project-scoped
-    // mutation must record it so a workspace audit READ can be reach-filtered to the
-    // projects the reader can see. This is the first mutation route to call
-    // `appendAuditLog` -- #344 landing (PR #375, `audit_log.project_id`) is what
-    // unblocked it (decision log, 2026-09-23, "It must land before the first
-    // project-scoped audit writer merges"). Same transaction as the conditional UPDATE
-    // and the activity row above -- `appendAuditLog` takes its own
-    // `pg_advisory_xact_lock` internally (see `audit-writer.ts`'s doc comment), so
-    // nothing further is needed here for hash-chain serialisation.
-    await appendAuditLog(tx, {
-      actorId,
-      actorType,
-      workspaceId,
-      projectId: item.projectId,
-      action: "work_item.assigned",
-      entityType: "work_item",
-      entityId: item.id,
-      before: { assigneeId: previousAssigneeId },
-      after: {
-        assigneeId: input.assigneeId,
-        ...(input.auditOrigin ? { origin: input.auditOrigin } : {}),
-      },
-    });
+  // Audit trail (audit-trail.md's action catalogue: "Where a domain event exists for
+  // the mutation, the audit action is that event's key" -- this route's own event,
+  // `work_item.assigned`, published below regardless of whether this was a first
+  // assign or a reassign). `projectId` is #344/AU-10's own point: a project-scoped
+  // mutation must record it so a workspace audit READ can be reach-filtered to the
+  // projects the reader can see. This is the first mutation route to call
+  // `appendAuditLog` -- #344 landing (PR #375, `audit_log.project_id`) is what
+  // unblocked it (decision log, 2026-09-23, "It must land before the first
+  // project-scoped audit writer merges"). Same transaction as the conditional UPDATE
+  // and the activity row above -- `appendAuditLog` takes its own
+  // `pg_advisory_xact_lock` internally (see `audit-writer.ts`'s doc comment), so
+  // nothing further is needed here for hash-chain serialisation.
+  await appendAuditLog(tx, {
+    actorId,
+    actorType,
+    workspaceId,
+    projectId: item.projectId,
+    action: "work_item.assigned",
+    entityType: "work_item",
+    entityId: item.id,
+    before: { assigneeId: previousAssigneeId },
+    after: {
+      assigneeId: input.assigneeId,
+      ...(input.auditOrigin ? { origin: input.auditOrigin } : {}),
+    },
+  });
 
-    // `WI-29`: the new assignee is an implicit watcher (never un-mutes an opt-out).
-    await ensureImplicitAssigneeWatcher(tx, item.id, input.assigneeId);
+  // `WI-29`: the new assignee is an implicit watcher (never un-mutes an opt-out).
+  await ensureImplicitAssigneeWatcher(tx, item.id, input.assigneeId);
 
-    // `AS-16`/`AS-18`/`AS-3`/`WI-28`: the event and its notification fan-out commit with
-    // the assignment (`notify` replaces the bare outbox write, never adds to it).
-    realtimeEvent = await recordWorkItemEvent(tx, {
-      kind: "work_item.assigned",
-      notify: { resolveRecipients: resolveWorkItemEventRecipients },
+  // `AS-16`/`AS-18`/`AS-3`/`WI-28`: the event and its notification fan-out commit with
+  // the assignment (`notify` replaces the bare outbox write, never adds to it).
+  const realtimeEvent = await recordWorkItemEvent(tx, {
+    kind: "work_item.assigned",
+    notify: { resolveRecipients: resolveWorkItemEventRecipients },
+    workItemId: item.id,
+    key: updated.key,
+    workspaceId,
+    projectId: item.projectId,
+    actorId,
+    actorType,
+    customerVisible: true,
+    payload: {
       workItemId: item.id,
       key: updated.key,
-      workspaceId,
-      projectId: item.projectId,
-      actorId,
-      actorType,
-      customerVisible: true,
-      payload: {
-        workItemId: item.id,
-        key: updated.key,
-        url: `/agent/work-items/${encodeURIComponent(updated.key)}`,
-        assigneeId: input.assigneeId,
-        previousAssigneeId,
-      },
-    });
+      url: `/agent/work-items/${encodeURIComponent(updated.key)}`,
+      assigneeId: input.assigneeId,
+      previousAssigneeId,
+    },
+  });
 
-    return {
+  return {
+    assigned: {
       key: updated.key,
       assigneeId: input.assigneeId,
       previousAssigneeId,
       version: updated.version,
-    };
-  });
-
-  // `AS-16`/`AS-17`'s declared event (`events.md`: `assigneeId`, `previousAssigneeId`),
-  // emitted AFTER commit -- the same after-commit placement every other `publishEvent`
-  // in this codebase uses. The durable notification fan-out already committed above.
-  await publishEvent("work_item.assigned", {
-    workItemId: item.id,
-    key: item.key,
-    workspaceId,
-    projectId: item.projectId,
-    assigneeId: input.assigneeId,
-    previousAssigneeId,
-    actorId,
-    actorType,
-  });
-  if (realtimeEvent) {
-    await publishWorkItemHint(realtimeEvent, {
-      kind: "work_item.assigned",
-      key: item.key,
+    },
+    effects: {
+      workItemId: item.id,
+      key: updated.key,
+      workspaceId,
       projectId: item.projectId,
+      assigneeId: input.assigneeId,
+      previousAssigneeId,
+      actorId,
+      actorType,
+      realtimeEvent,
+    },
+  };
+}
+
+/**
+ * `AS-16`/`AS-17`'s declared event (`events.md`: `assigneeId`, `previousAssigneeId`),
+ * emitted AFTER commit -- the same after-commit placement every other `publishEvent`
+ * in this codebase uses. The durable notification fan-out already committed inside the
+ * assignment transaction. Shared by `assignWorkItem` and the pending-action bulk-assign
+ * executor (which publishes its per-item effects after the approval commit).
+ */
+export async function publishAssignedWorkItem(
+  effects: AssignWorkItemEffects,
+): Promise<void> {
+  await publishEvent("work_item.assigned", {
+    workItemId: effects.workItemId,
+    key: effects.key,
+    workspaceId: effects.workspaceId,
+    projectId: effects.projectId,
+    assigneeId: effects.assigneeId,
+    previousAssigneeId: effects.previousAssigneeId,
+    actorId: effects.actorId,
+    actorType: effects.actorType,
+  });
+  if (effects.realtimeEvent) {
+    await publishWorkItemHint(effects.realtimeEvent, {
+      kind: "work_item.assigned",
+      key: effects.key,
+      projectId: effects.projectId,
       customerVisible: true,
     });
   }
+}
 
+export async function assignWorkItem(
+  key: string,
+  workspaceId: string,
+  actorId: string,
+  actorType: ActivityActorType,
+  actorPersonId: string | null,
+  input: AssignWorkItemInput,
+): Promise<AssignedWorkItem> {
+  const { assigned, effects } = await db.transaction((tx) =>
+    assignWorkItemInTransaction(
+      tx,
+      key,
+      workspaceId,
+      actorId,
+      actorType,
+      actorPersonId,
+      input,
+    ),
+  );
+  if (effects) await publishAssignedWorkItem(effects);
   return assigned;
 }
 

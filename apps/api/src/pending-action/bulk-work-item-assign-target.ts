@@ -1,0 +1,471 @@
+import {
+  can,
+  evaluatePolicy,
+  type ResolvedIdentity,
+  reaches,
+  workspaceScopeFromRequest,
+} from "@taskdesk/permissions";
+import { HTTPException } from "hono/http-exception";
+import { appendAuditLog } from "../audit/audit-writer";
+import db from "../database";
+import { policyRegistry } from "../policy-registry";
+import {
+  projectAncestryFor,
+  projectOwnerTeamFor,
+} from "../utils/project-ancestry";
+import {
+  type AssignWorkItemEffects,
+  assignWorkItemInTransaction,
+  publishAssignedWorkItem,
+} from "../work-item/controllers/assign-work-item";
+import {
+  type BulkAssignTarget,
+  findBulkAssignTarget,
+  findPersonUser,
+  findWorkspaceOrganisationId,
+} from "./bulk-work-item-assign.repository";
+import {
+  approveClickDeletion,
+  type ClickDeletionApprovalInput,
+} from "./click-deletion-executor";
+import { failOnExecutorError } from "./execution-failure";
+import {
+  type ActionRequiredAccessInput,
+  type RequiredAccessDecision,
+  resolvePendingActionCredentialIdentity,
+} from "./required-access";
+import {
+  type CreatePendingActionInput,
+  createPendingAction,
+  type PendingActionTransaction,
+} from "./service";
+
+export const BULK_WORK_ITEM_ASSIGN_ROUTE = "POST /api/work-items/bulk" as const;
+export const BULK_WORK_ITEM_ASSIGN_TARGET = "work_item_bulk_assign" as const;
+
+export type BulkAssignResult = {
+  succeeded: string[];
+  failed: Array<{ id: string; reason: string }>;
+};
+
+class NoEligibleBulkAssignTargets extends Error {
+  constructor(readonly failed: BulkAssignResult["failed"]) {
+    super("No eligible bulk assign targets");
+  }
+}
+
+function ordinaryObject(value: unknown): Record<string, unknown> | undefined {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+/**
+ * The flat route's own policy (`work_item:read` at workspace scope, `scopeSource:
+ * "request"`) plus reach -- the batch-level gate the direct route also applies before
+ * per-item checks. Per-item `work_item:assign` is verified per target below, exactly as
+ * `workItemBulkAuthoriser` decides it for the direct path.
+ */
+function batchAssignRouteAccess(
+  identity: ResolvedIdentity,
+  workspaceId: string,
+): RequiredAccessDecision {
+  const route = policyRegistry.get(BULK_WORK_ITEM_ASSIGN_ROUTE);
+  if (
+    route?.kind !== "capability" ||
+    !("capability" in route.policy) ||
+    route.policy.capability !== "work_item:read" ||
+    route.policy.scope !== "workspace" ||
+    route.policy.scopeSource !== "request" ||
+    route.policy.reach !== "required"
+  )
+    return { allowed: false, failure: "unsupported", status: 403 };
+  const inReach =
+    identity.reach.kind === "all" ||
+    (identity.reach.kind !== "organisation" &&
+      ((identity.reach.kind === "membership_with_workspaces" &&
+        identity.reach.workspaceIds.includes(workspaceId)) ||
+        identity.memberships.some(
+          (m) => m.scope === "workspace" && m.scopeId === workspaceId,
+        )));
+  const decision = evaluatePolicy(route.policy, {
+    identity,
+    target: { workspaceId },
+    scope: workspaceScopeFromRequest({ workspaceId }),
+    inReach,
+  });
+  if (!decision.allowed)
+    return {
+      allowed: false,
+      failure: decision.status === 404 ? "reach" : "capability",
+      status: decision.status,
+    };
+  return { allowed: true };
+}
+
+/**
+ * The same two questions `workItemBulkAuthoriser` answers per item on the direct path --
+ * project reach, then `work_item:assign` at the item's own project authority -- evaluated
+ * against the persisted credential's resolved identity (whose API-key ceiling is already
+ * intersected by `resolvePendingActionCredentialIdentity`).
+ */
+async function workItemAssignAccess(
+  executor: typeof db | PendingActionTransaction,
+  identity: ResolvedIdentity,
+  target: BulkAssignTarget,
+): Promise<RequiredAccessDecision> {
+  const ancestorProjectIds = await projectAncestryFor(
+    executor,
+    identity,
+    target.workspaceId,
+    target.projectId,
+  );
+  const ownerTeamId = await projectOwnerTeamFor(
+    executor,
+    identity,
+    target.workspaceId,
+    target.projectId,
+  );
+  if (
+    !reaches(identity, {
+      projectId: target.projectId,
+      workspaceId: target.workspaceId,
+      organisationId: target.projectOrganisationId,
+      ancestorProjectIds,
+      ownerTeamId,
+    })
+  )
+    return { allowed: false, failure: "reach", status: 404 };
+  return can(identity, "work_item:assign", "work_item", {
+    workItemId: target.id,
+    workItemProjectId: target.projectId,
+    workspaceId: target.workspaceId,
+    ancestorProjectIds,
+  })
+    ? { allowed: true }
+    : { allowed: false, failure: "capability", status: 403 };
+}
+
+/** The requested assign parameters frozen per key at request time; read back verbatim at
+ * approval so the conditional write still guards assignee drift (AS-3's expected-holder
+ * contract survives the approval delay). */
+function readBulkAssignVersion(stored: unknown):
+  | {
+      projectId: string;
+      organisationId: string | null;
+      assigneeId: string;
+      expectedAssigneeId: string | null;
+    }
+  | undefined {
+  const record = ordinaryObject(stored);
+  if (
+    !record ||
+    typeof record.projectId !== "string" ||
+    !(
+      record.organisationId === null ||
+      typeof record.organisationId === "string"
+    ) ||
+    typeof record.assigneeId !== "string" ||
+    !(
+      record.expectedAssigneeId === null ||
+      typeof record.expectedAssigneeId === "string"
+    )
+  )
+    return undefined;
+  return record as {
+    projectId: string;
+    organisationId: string | null;
+    assigneeId: string;
+    expectedAssigneeId: string | null;
+  };
+}
+
+export async function resolveBulkWorkItemAssignRequestScope(
+  tx: PendingActionTransaction,
+  input: CreatePendingActionInput,
+) {
+  if (
+    !input.workspaceId ||
+    input.projectId != null ||
+    // MC-7: the pending-action path exists only above the direct route's 50-item cap.
+    input.targetIds.length <= 50 ||
+    input.targetIds.length > 500 ||
+    new Set(input.targetIds).size !== input.targetIds.length ||
+    !input.bulkAssign ||
+    typeof input.bulkAssign.assigneeId !== "string" ||
+    input.bulkAssign.assigneeId.length === 0
+  )
+    throw new HTTPException(400, { message: "Invalid bulk assign targets" });
+  if (input.credentialType !== "api_key" || input.origin !== "mcp")
+    throw new HTTPException(403, {
+      message: "pending_action_credential_unsupported",
+    });
+  const identity = await resolvePendingActionCredentialIdentity(tx, {
+    requestedByPersonId: input.requesterPersonId,
+    credentialType: input.credentialType,
+    credentialId: input.credentialId,
+  });
+  if (!("authority" in identity))
+    throw new HTTPException(403, { message: "Forbidden" });
+  const access = batchAssignRouteAccess(identity, input.workspaceId);
+  if (!access.allowed)
+    throw new HTTPException(access.status === 404 ? 404 : 403, {
+      message: "Forbidden",
+    });
+  const workspaceOrganisationId = await findWorkspaceOrganisationId(
+    tx,
+    input.workspaceId,
+  );
+  const actor = await findPersonUser(tx, input.requesterPersonId);
+  if (
+    !workspaceOrganisationId ||
+    !actor ||
+    (input.actorId !== actor.userId &&
+      !(
+        input.actorType === "person" &&
+        input.actorId === input.requesterPersonId
+      ))
+  )
+    throw new HTTPException(403, { message: "Forbidden" });
+  if (
+    input.organisationId !== undefined &&
+    input.organisationId !== workspaceOrganisationId
+  )
+    throw new HTTPException(404, { message: "Work item not found" });
+
+  const bulkAssign = input.bulkAssign;
+  const assignee = await findPersonUser(tx, bulkAssign.assigneeId);
+
+  const targets: BulkAssignTarget[] = [];
+  const failed: BulkAssignResult["failed"] = [];
+  for (const key of [...input.targetIds].sort()) {
+    const target = await findBulkAssignTarget(tx, input.workspaceId, key);
+    const permission = target
+      ? await workItemAssignAccess(tx, identity, target)
+      : undefined;
+    if (!target || !permission?.allowed)
+      failed.push({
+        id: key,
+        reason:
+          permission?.failure === "capability"
+            ? "Insufficient permissions"
+            : "Work item not found",
+      });
+    else targets.push(target);
+  }
+  if (!targets.length) throw new NoEligibleBulkAssignTargets(failed);
+  const projects = new Map<
+    string,
+    { id: string; name: string; count: number }
+  >();
+  for (const target of targets) {
+    const project = projects.get(target.projectId) ?? {
+      id: target.projectId,
+      name: target.projectName,
+      count: 0,
+    };
+    project.count++;
+    projects.set(project.id, project);
+  }
+  const executionTargetIds = targets.map((t) => t.key);
+  return {
+    workspaceId: input.workspaceId,
+    projectId: null,
+    organisationId: workspaceOrganisationId,
+    actorName: actor.name,
+    executionTargetIds,
+    summary: {
+      operation: "assign",
+      selectedCount: input.targetIds.length,
+      affectedCount: targets.length,
+      assignee: {
+        personId: bulkAssign.assigneeId,
+        name: assignee?.name ?? null,
+      },
+      selection: { kind: "keys", keys: executionTargetIds },
+      projects: [...projects.values()],
+      representativeTargets: targets.slice(0, 10).map((t) => ({
+        key: t.key,
+        title: t.title,
+        projectName: t.projectName,
+      })),
+      failed,
+      requesterName: actor.name,
+    },
+    targetVersions: Object.fromEntries(
+      targets.map((t) => [
+        t.key,
+        {
+          projectId: t.projectId,
+          organisationId: t.projectOrganisationId,
+          assigneeId: bulkAssign.assigneeId,
+          expectedAssigneeId:
+            bulkAssign.expectedCurrentAssigneeIds?.[t.key] ?? null,
+        },
+      ]),
+    ),
+  };
+}
+
+export async function requestBulkWorkItemAssign(
+  input: CreatePendingActionInput,
+) {
+  try {
+    return { kind: "pending" as const, data: await createPendingAction(input) };
+  } catch (error) {
+    if (!(error instanceof NoEligibleBulkAssignTargets)) throw error;
+    await appendAuditLog(db, {
+      actorId: input.actorId,
+      actorType: input.actorType,
+      workspaceId: input.workspaceId ?? null,
+      action: "bulk.performed",
+      entityType: "workspace",
+      entityId: input.workspaceId ?? "",
+      before: null,
+      after: {
+        operation: "assign",
+        requested: input.targetIds.length,
+        succeeded: 0,
+        failed: error.failed.length,
+      },
+    });
+    return {
+      kind: "empty" as const,
+      data: {
+        succeeded: [],
+        failed: error.failed,
+      } satisfies BulkAssignResult,
+    };
+  }
+}
+
+export async function evaluateBulkWorkItemAssignAccess(
+  tx: PendingActionTransaction,
+  input: ActionRequiredAccessInput,
+  identity: ResolvedIdentity,
+): Promise<RequiredAccessDecision> {
+  if (
+    input.action !== "mcp_destructive" ||
+    input.targetType !== BULK_WORK_ITEM_ASSIGN_TARGET ||
+    input.routeKey !== BULK_WORK_ITEM_ASSIGN_ROUTE ||
+    input.confirmationRequired !== "click" ||
+    !input.workspaceId ||
+    input.projectId !== null ||
+    // row.targetIds stores only the request-time eligible keys (the >50 cap is on the
+    // request itself, enforced in resolveBulkWorkItemAssignRequestScope).
+    !input.targetIds.length
+  )
+    return { allowed: false, failure: "unsupported", status: 403 };
+  const routeAccess = batchAssignRouteAccess(identity, input.workspaceId);
+  if (!routeAccess.allowed) return routeAccess;
+  const workspaceOrganisationId = await findWorkspaceOrganisationId(
+    tx,
+    input.workspaceId,
+  );
+  if (
+    !workspaceOrganisationId ||
+    workspaceOrganisationId !== input.organisationId
+  )
+    return { allowed: false, failure: "target_scope", status: 409 };
+  const versions = ordinaryObject(input.targetVersions);
+  if (!versions || Object.keys(versions).length !== input.targetIds.length)
+    return { allowed: false, failure: "target_version", status: 409 };
+  for (const key of [...input.targetIds].sort()) {
+    const stored = readBulkAssignVersion(versions[key]);
+    if (!stored)
+      return { allowed: false, failure: "target_version", status: 409 };
+    const target = await findBulkAssignTarget(tx, input.workspaceId, key);
+    if (
+      !target ||
+      stored.projectId !== target.projectId ||
+      stored.organisationId !== target.projectOrganisationId
+    )
+      return { allowed: false, failure: "target_scope", status: 409 };
+    const permission = await workItemAssignAccess(tx, identity, target);
+    if (!permission.allowed) return permission;
+  }
+  return { allowed: true };
+}
+
+export async function approveBulkWorkItemAssign(
+  input: ClickDeletionApprovalInput,
+) {
+  const approved = await approveClickDeletion<{
+    result: BulkAssignResult;
+    effects: AssignWorkItemEffects[];
+  }>(input, {
+    action: "mcp_destructive",
+    targetType: BULK_WORK_ITEM_ASSIGN_TARGET,
+    routeKey: BULK_WORK_ITEM_ASSIGN_ROUTE,
+    confirmation: ["click"],
+    execute: failOnExecutorError(async (tx, row) => {
+      const summary = ordinaryObject(row.payloadSummary);
+      const initialFailures = Array.isArray(summary?.failed)
+        ? summary.failed.filter(
+            (f): f is { id: string; reason: string } =>
+              !!f &&
+              typeof f === "object" &&
+              typeof f.id === "string" &&
+              typeof f.reason === "string",
+          )
+        : [];
+      const result: BulkAssignResult = {
+        succeeded: [],
+        failed: [...initialFailures],
+      };
+      const effects: AssignWorkItemEffects[] = [];
+      const versions = ordinaryObject(row.targetVersions) ?? {};
+      for (const key of row.targetIds) {
+        const stored = readBulkAssignVersion(versions[key]);
+        if (!stored) {
+          result.failed.push({ id: key, reason: "failed" });
+          continue;
+        }
+        const { assigneeId, expectedAssigneeId } = stored;
+        try {
+          const outcome = await tx.transaction((itemTx) =>
+            assignWorkItemInTransaction(
+              itemTx,
+              key,
+              row.workspaceId ?? "",
+              input.userId,
+              "person",
+              input.requesterPersonId,
+              {
+                assigneeId,
+                expectedCurrentAssigneeId: expectedAssigneeId,
+                auditOrigin: "mcp",
+              },
+            ),
+          );
+          result.succeeded.push(key);
+          if (outcome.effects) effects.push(outcome.effects);
+        } catch {
+          result.failed.push({ id: key, reason: "failed" });
+        }
+      }
+      await appendAuditLog(tx, {
+        actorId: input.userId,
+        actorType: "person",
+        workspaceId: row.workspaceId,
+        action: "bulk.performed",
+        entityType: "workspace",
+        entityId: row.workspaceId ?? "",
+        before: null,
+        after: {
+          operation: "assign",
+          requested: row.targetIds.length + initialFailures.length,
+          succeeded: result.succeeded.length,
+          failed: result.failed.length,
+        },
+      });
+      return { result, effects };
+    }),
+    summaryResult: (value) => value.result,
+    afterCommit: async (value) => {
+      for (const effects of value.effects)
+        await publishAssignedWorkItem(effects);
+    },
+  });
+  return { ...approved, result: approved.executionResult?.result };
+}

@@ -1547,7 +1547,7 @@ describe("API integration: work item assignment (#30, assignment.md)", () => {
     expect(response.status).toBe(403);
   });
 
-  it("refuses 403 self-assign for a workspace viewer given project-member (UI parity)", async () => {
+  it("permits 200 self-assign for a workspace viewer given project-member (UI parity)", async () => {
     const { creator, workspace, project, type } = await setupProject();
     const viewer = await addWorkspaceMember(workspace.id, "viewer", false);
     await grantProjectRole(viewer.id, project.id, [
@@ -1557,15 +1557,23 @@ describe("API integration: work item assignment (#30, assignment.md)", () => {
       userId: viewer.id,
       projectId: project.id,
     });
+    const teammate = await addPersonOnRoster({ projectId: project.id });
 
     mockAuthenticatedSession(creator);
     const { app } = createApp();
     const { key } = await createWorkItem(app, project.id, type.id);
+    const { key: otherKey } = await createWorkItem(app, project.id, type.id);
 
     mockAuthenticatedSession(viewer);
+    // AS-2's self branch needs project-scoped work_item:update alone -- the
+    // project-member grant supplies it even though the workspace role is viewer.
     const response = await assignRequest(app, key, {
       assigneeId: viewerPerson.id,
     });
-    expect(response.status).toBe(403);
+    expect(response.status).toBe(200);
+    // The grant carries no work_item:assign, so assigning someone else stays 403.
+    expect(
+      (await assignRequest(app, otherKey, { assigneeId: teammate.id })).status,
+    ).toBe(403);
   });
 });

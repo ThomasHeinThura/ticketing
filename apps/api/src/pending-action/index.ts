@@ -17,6 +17,7 @@ import { normaliseTraceId } from "../permissions/shadow-middleware";
 import { requireSessionOnly } from "../utils/require-session-only";
 import { resolvePendingActionApprovalContract } from "./approval-contract";
 import { approveAttachmentDeletion } from "./attachment-deletion-target";
+import { approveBulkWorkItemAssign } from "./bulk-work-item-assign-target";
 import { approveBulkWorkItemDeletion } from "./bulk-work-item-deletion-target";
 import { approveCommentDeletion } from "./comment-deletion-target";
 import {
@@ -283,30 +284,32 @@ const pendingAction = apiRouter()
                             stepUpToken:
                               c.req.valid("header")["x-taskdesk-step-up-token"],
                           })
-                        : contract.executor === "mcp_approval_decision"
-                          ? approveMcpApprovalDecision(executionInput)
-                          : contract.executor === "import_run"
-                            ? approveImportRun({
-                                ...executionInput,
-                                typedCount: c.req.valid("json").typedCount,
-                                stepUpToken:
-                                  c.req.valid("header")[
-                                    "x-taskdesk-step-up-token"
-                                  ],
-                              })
-                            : contract.executor === "import_chunk"
-                              ? approveImportChunk({
+                        : contract.executor === "mcp_bulk_work_item_assign"
+                          ? approveBulkWorkItemAssign(executionInput)
+                          : contract.executor === "mcp_approval_decision"
+                            ? approveMcpApprovalDecision(executionInput)
+                            : contract.executor === "import_run"
+                              ? approveImportRun({
                                   ...executionInput,
-                                  routeKey: executionTarget.routeKey as
-                                    | "POST /api/imports/{id}/records"
-                                    | "POST /api/imports/{id}/links",
                                   typedCount: c.req.valid("json").typedCount,
                                   stepUpToken:
                                     c.req.valid("header")[
                                       "x-taskdesk-step-up-token"
                                     ],
                                 })
-                              : approveSavedViewDeletion(executionInput),
+                              : contract.executor === "import_chunk"
+                                ? approveImportChunk({
+                                    ...executionInput,
+                                    routeKey: executionTarget.routeKey as
+                                      | "POST /api/imports/{id}/records"
+                                      | "POST /api/imports/{id}/links",
+                                    typedCount: c.req.valid("json").typedCount,
+                                    stepUpToken:
+                                      c.req.valid("header")[
+                                        "x-taskdesk-step-up-token"
+                                      ],
+                                  })
+                                : approveSavedViewDeletion(executionInput),
     );
     setShadowLegacyAuthorization(c, "allowed");
     return c.json(

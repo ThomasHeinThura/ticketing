@@ -25,9 +25,13 @@ import {
   jsonResponse,
   z,
 } from "../openapi";
+import {
+  BULK_WORK_ITEM_ASSIGN_TARGET,
+  requestBulkWorkItemAssign,
+} from "../pending-action/bulk-work-item-assign-target";
 import { requestBulkWorkItemDeletion } from "../pending-action/bulk-work-item-deletion-target";
 import {
-  pendingBulkDeletionRequestSchema,
+  pendingBulkWorkItemRequestSchema,
   pendingDeletionRequestSchema,
 } from "../pending-action/response";
 import {
@@ -48,10 +52,7 @@ import {
 } from "../utils/has-project-reach";
 import { isCustomerPrincipal } from "../utils/is-customer-principal";
 import { markReach } from "../utils/reach-mark";
-import {
-  type ApiKeyPermissionScope,
-  apiKeyHasCapabilityScope,
-} from "../utils/require-api-key-permission-scope";
+import { apiKeyHasCapabilityScope } from "../utils/require-api-key-permission-scope";
 import {
   assertCallerHasCapability,
   capabilityCredential,
@@ -270,27 +271,6 @@ function resolveActor(
   };
 }
 
-async function hasWorkspaceUpdateCapability(
-  workspaceId: string,
-  userId: string,
-  apiKey: ApiKeyPermissionScope | undefined,
-): Promise<boolean> {
-  try {
-    await assertCallerHasCapability(
-      workspaceId,
-      userId,
-      "work_item:update",
-      capabilityCredential(apiKey),
-    );
-    return true;
-  } catch (error) {
-    if (error instanceof HTTPException && error.status === 403) {
-      return false;
-    }
-    throw error;
-  }
-}
-
 async function resolveWorkItemProjectAuthority(
   c: Context,
   userId: string,
@@ -310,12 +290,10 @@ async function resolveWorkItemProjectAuthority(
     return null;
   }
   const apiKey = c.get("apiKey") as ApiKey | undefined;
-  const [ancestorProjectIds, ownerTeamId, canWorkspaceUpdate] =
-    await Promise.all([
-      loadProjectAncestorIdsFor(c, db, identity, workspaceId, projectId),
-      loadProjectOwnerTeamIdFor(db, identity, workspaceId, projectId),
-      hasWorkspaceUpdateCapability(workspaceId, userId, apiKey),
-    ]);
+  const [ancestorProjectIds, ownerTeamId] = await Promise.all([
+    loadProjectAncestorIdsFor(c, db, identity, workspaceId, projectId),
+    loadProjectOwnerTeamIdFor(db, identity, workspaceId, projectId),
+  ]);
   const facts = {
     projectId,
     workspaceId,
@@ -328,7 +306,6 @@ async function resolveWorkItemProjectAuthority(
     identity,
     can: (capability: "work_item:assign" | "work_item:update") =>
       apiKeyHasCapabilityScope(apiKey, capability) &&
-      (capability !== "work_item:update" || canWorkspaceUpdate) &&
       hasProjectReadCapability(identity, capability, "work_item", facts),
   };
 }
@@ -398,16 +375,13 @@ async function assertCanBulkAssign(
   c: Context,
   workspaceId: string,
   userId: string,
-  uniqueTargetCount: number,
 ): Promise<void> {
-  const apiKey = c.get("apiKey") as ApiKey | undefined;
-  await hasBulkAssignAuthority(c, workspaceId, userId, apiKey);
-  if (apiKey?.isMcp === true && uniqueTargetCount > 50) {
-    throw new HTTPException(403, {
-      message:
-        "Bulk assignment above 50 items from an MCP key requires human approval",
-    });
-  }
+  await hasBulkAssignAuthority(
+    c,
+    workspaceId,
+    userId,
+    c.get("apiKey") as ApiKey | undefined,
+  );
 }
 
 const createWorkItemRoute = createRoute({
@@ -1519,8 +1493,8 @@ const bulkWorkItemsRoute = createRoute({
       bulkWorkItemsResponseSchema,
     ),
     202: jsonResponse(
-      "Pending bulk deletion; items unchanged",
-      pendingBulkDeletionRequestSchema,
+      "Pending bulk deletion or MCP bulk assign; items unchanged",
+      pendingBulkWorkItemRequestSchema,
     ),
     400: errorResponse("Invalid body"),
     409: errorResponse("An equivalent deletion is already pending"),
@@ -2801,12 +2775,7 @@ const workItem = apiRouter<
     // this (the same reason `PATCH /api/work-items/{key}`'s `work_item:set_priority`
     // check lives here instead of a second policy entry).
     if (operation === "assign") {
-      await assertCanBulkAssign(
-        c,
-        workspaceId,
-        userId,
-        new Set(workItemKeys).size,
-      );
+      await assertCanBulkAssign(c, workspaceId, userId);
     } else {
       await assertCallerHasCapability(
         workspaceId,
@@ -2820,6 +2789,44 @@ const workItem = apiRouter<
       c.get("userId"),
       c.get("apiKey"),
     );
+
+    // MC-7: an MCP key assigning more than 50 work items does not write directly --
+    // the request opens a pending action the key's owner approves in the agent UI.
+    const apiKey = c.get("apiKey") as ApiKey | undefined;
+    const uniqueWorkItemKeys = [...new Set(workItemKeys)];
+    if (
+      operation === "assign" &&
+      apiKey?.isMcp === true &&
+      uniqueWorkItemKeys.length > 50
+    ) {
+      const requesterPersonId = await requirePendingActionRequesterIdentity(
+        userId,
+        apiKey,
+      );
+      const result = await requestBulkWorkItemAssign({
+        requesterPersonId,
+        credentialType: "api_key",
+        credentialId: apiKey.id,
+        origin: "api",
+        action: "mcp_destructive",
+        routeKey: "POST /api/work-items/bulk",
+        targetType: BULK_WORK_ITEM_ASSIGN_TARGET,
+        targetIds: uniqueWorkItemKeys,
+        workspaceId,
+        bulkAssign: {
+          assigneeId: assigneeId as string,
+          ...(expectedCurrentAssigneeIds !== undefined
+            ? { expectedCurrentAssigneeIds }
+            : {}),
+        },
+        actorId,
+        actorType: "api_key",
+        actorIp: clientIpForContext(c),
+        userAgent: c.req.header("user-agent") ?? null,
+      });
+      if (result.kind === "empty") return c.json(result.data, 200);
+      return c.json(pendingMcpActionRequestSchema.parse(result.data), 202);
+    }
 
     if (operation === "delete") {
       const apiKey = c.get("apiKey");

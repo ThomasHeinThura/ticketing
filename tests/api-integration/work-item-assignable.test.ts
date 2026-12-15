@@ -1053,21 +1053,31 @@ describe("API integration: assignable people (#30, assignment.md)", () => {
     expect(await response.json()).toEqual([]);
   });
 
-  it("keeps workspace viewer promoted only to project-member aligned with UI (no self-assign)", async () => {
+  it("a workspace viewer promoted to project-member sees only themselves (AS-2 parity)", async () => {
     const { workspace, project } = await setup();
     const viewer = await addWorkspaceMember(workspace.id, "viewer");
-    await addNamedPersonOnRoster({
+    const self = await addNamedPersonOnRoster({
       name: "Vera Viewer",
       projectId: project.id,
       linkedUserId: viewer.id,
       capabilities: [...BUILT_IN_ROLES.member.capabilities],
+    });
+    await addNamedPersonOnRoster({
+      name: "Colleague",
+      projectId: project.id,
     });
 
     mockAuthenticatedSession(viewer);
     const { app } = createApp();
     const response = await assignableRequest(app, project.id);
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual([]);
+    // AS-2's "assign to me" candidate list: project-member supplies scoped
+    // work_item:update, so the viewer sees themselves and nobody else.
+    expect(
+      (await response.json()).map(
+        (entry: { personId: string }) => entry.personId,
+      ),
+    ).toEqual([self.person.id]);
   });
 
   it("returns an empty list for an archived project even for a project-lead", async () => {

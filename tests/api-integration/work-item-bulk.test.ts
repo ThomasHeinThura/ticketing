@@ -17,6 +17,7 @@ import {
   grantWorkItemProjectAccess,
   prepareAuthenticatedApiFixture,
 } from "./helpers/fixtures";
+import { ensureAgentSession } from "./helpers/pending-deletion";
 import { makeApiKey } from "./helpers/reach-world";
 import { ensureCreationWorkflow } from "./helpers/workflow";
 
@@ -1428,7 +1429,7 @@ describe("API integration: bulk work item operations (#23 fourth slice)", () => 
     expect(response.status).toBe(403);
   });
 
-  it("MC-7: allows MCP bulk assignment up to 50 unique keys and refuses above 50 with zero writes", async () => {
+  it("MC-7: allows MCP bulk assignment up to 50 unique keys and returns a pending action above 50", async () => {
     const { creator, project, type } = await setupProjectWithDefaultState();
     const memberUser = await addWorkspaceMember(creator.workspace.id, "member");
     await grantProjectRole(memberUser.id, project.id, [
@@ -1512,6 +1513,8 @@ describe("API integration: bulk work item operations (#23 fourth slice)", () => 
       after: { assigneeId: assignee.id, origin: "mcp" },
     });
 
+    // MC-7: above 50 targets from an MCP key the route does not write -- it opens a
+    // pending action (202) the key's owner approves in the agent UI.
     const overLimit = await bulkRequest(
       app,
       {
@@ -1528,15 +1531,68 @@ describe("API integration: bulk work item operations (#23 fourth slice)", () => 
         "idempotency-key": randomUUID(),
       },
     );
-    expect(overLimit.status).toBe(403);
-    expect(await overLimit.text()).toContain(
-      "Bulk assignment above 50 items from an MCP key requires human approval",
-    );
+    expect(overLimit.status).toBe(202);
+    const pending = (await overLimit.json()) as {
+      pendingActionId: string;
+      action: string;
+      confirmation: string;
+      approveUrl: string;
+    };
+    expect(pending.action).toBe("mcp_destructive");
+    expect(pending.confirmation).toBe("click");
+    expect(pending.pendingActionId).toBeTruthy();
 
+    // Zero writes before approval, and the pending row names only the eligible
+    // target (the fifty missing keys land in the summary's `failed`).
     const [unchanged] = await db
       .select({ assigneeId: schema.workItemTable.assigneeId })
       .from(schema.workItemTable)
       .where(eq(schema.workItemTable.key, itemOverLimit.key));
     expect(unchanged?.assigneeId).toBeNull();
+    const [pendingRow] = await db
+      .select()
+      .from(schema.pendingActionTable)
+      .where(eq(schema.pendingActionTable.id, pending.pendingActionId));
+    expect(pendingRow).toMatchObject({
+      action: "mcp_destructive",
+      targetType: "work_item_bulk_assign",
+      routeKey: "POST /api/work-items/bulk",
+      targetIds: [itemOverLimit.key],
+      origin: "mcp",
+      credentialType: "api_key",
+      state: "pending",
+      confirmationRequired: "click",
+    });
+
+    // The key owner's own session approves; the eligible item is assigned and the
+    // missing keys report their request-time failures.
+    mockAuthenticatedSession(memberUser);
+    await ensureAgentSession(memberUser.id);
+    const approved = await app.request(
+      `/api/me/pending-actions/${pending.pendingActionId}/approve`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({}),
+      },
+    );
+    expect(approved.status).toBe(200);
+    const approval = (await approved.json()) as {
+      result?: { succeeded: string[]; failed: Array<{ id: string }> };
+    };
+    expect(approval.result?.succeeded).toEqual([itemOverLimit.key]);
+    expect(approval.result?.failed).toHaveLength(50);
+
+    const [assigned] = await db
+      .select({ assigneeId: schema.workItemTable.assigneeId })
+      .from(schema.workItemTable)
+      .where(eq(schema.workItemTable.key, itemOverLimit.key));
+    expect(assigned?.assigneeId).toBe(assignee.id);
+
+    const bulkAudits = await db
+      .select({ action: schema.auditLogTable.action })
+      .from(schema.auditLogTable)
+      .where(eq(schema.auditLogTable.action, "bulk.performed"));
+    expect(bulkAudits.length).toBeGreaterThan(0);
   });
 });
