@@ -20,6 +20,7 @@ import {
 } from "../utils/require-api-key-permission-scope";
 import { resolveAssigneeEligibility } from "./assignee-eligibility";
 import { canLeaveDefaultState } from "./creation-workflow";
+import { listActiveProjectStatesForProject } from "./repository";
 
 export type CreateAuthorization = {
   userId: string;
@@ -206,12 +207,9 @@ export async function prepareWorkItemCreation(
     throw new HTTPException(400, {
       message: "Work item type does not belong to the project's workspace",
     });
-  const states = await tx
-    .select()
-    .from(schema.stateTable)
-    .where(eq(schema.stateTable.projectId, project.id))
-    .orderBy(schema.stateTable.id)
-    .for("share");
+  const states = await listActiveProjectStatesForProject(tx, project.id, {
+    shareLock: true,
+  });
   const defaultState = states.find((state) => state.isDefault);
   if (!defaultState)
     throw new HTTPException(400, {

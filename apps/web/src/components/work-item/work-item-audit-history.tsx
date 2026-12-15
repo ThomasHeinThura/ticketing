@@ -65,7 +65,9 @@ function WorkItemAuditHistory({
     },
   );
   const fields = Object.entries(snapshot.data?.snapshot?.fields ?? {});
-  const states = useGetProjectStates(projectId, open);
+  const states = useGetProjectStates(projectId, open, {
+    includeArchived: true,
+  });
   const people = useGetActiveWorkspaceUsers(workspaceId ?? "", open);
   const approvals = useGetWorkItemApprovals({
     key: workItemKey,

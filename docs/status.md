@@ -1,5 +1,7 @@
 # Current status
 
+**15 Dec · In progress.** Per-project workflow state removal (`#1459`, `PUT /api/projects/{projectId}/states/{stateId}/archive` + Project settings → Workflow states remove action) is implemented on `feat/project-state-archive`; independent high-tier review and CI remain open.
+
 **14 Dec · Local verification.** [Balanced button feedback and typography](technical/ui-ux-rules.md), adjustable Agent sidebar and Projects columns are on a feature branch. Independent review, full SIT coverage and CI remain open. No release or deployment.
 
 **Current (10 Dec 2026).** `origin/main` is ready for **`v2.0.0-rc.1`** pre-release after merging `#1425` (post-Entra-SSO active-workspace activation), `#1426` (finalized guides with 15 red-box screenshots and Thomas's formal all-screens sign-off), `#1427` (zero-config Remote MCP OAuth Dynamic Client Registration + God Mode **Connect AI clients** guide card), `#1428` (raising OAuth `redirect_uris` cap to 20 for multi-redirect clients), and `#1429` (`a0f2d0d7b`, `v2.0.0-rc.1` default image tag + Perplexity default DCR redirect hosts migration `0245`). On UAT, SMTP email delivery, Entra SSO (newly invited staff + existing-account security linking), all agent/portal screens, and zero-config OAuth MCP across **ChatGPT**, **Perplexity**, and **Antigravity** are verified live (`87` users, `9` workspaces, `72` projects, `2,717` work items preserved). `pnpm audit --prod` reports `0` known vulnerabilities. `#626` remains open for the deferred GA rehearsal gates.

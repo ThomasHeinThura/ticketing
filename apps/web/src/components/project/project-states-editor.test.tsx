@@ -41,8 +41,11 @@ const { mocks } = vi.hoisted(() => ({
       },
     },
     updateState: vi.fn(),
+    archiveState: vi.fn(),
     invalidate: vi.fn(),
+    removeQueries: vi.fn(),
     setQueryData: vi.fn(),
+    queryClient: undefined as unknown,
     inheritStateSet: vi.fn(),
     onDragEnd: undefined as ((event: unknown) => void) | undefined,
     sensors: undefined as unknown,
@@ -79,10 +82,16 @@ vi.mock("@tanstack/react-query", () => ({
   useMutation: (options: { mutationFn: (v: unknown) => unknown }) => ({
     mutateAsync: (v: unknown) => options.mutationFn(v),
   }),
-  useQueryClient: () => ({
-    invalidateQueries: mocks.invalidate,
-    setQueryData: mocks.setQueryData,
-  }),
+  useQueryClient: () =>
+    mocks.queryClient ?? {
+      invalidateQueries: mocks.invalidate,
+      removeQueries: mocks.removeQueries,
+      setQueryData: mocks.setQueryData,
+      getQueryCache: () => ({
+        findAll: () => [],
+        subscribe: () => () => {},
+      }),
+    },
   useQuery: () => ({
     data: mocks.inheritance,
     isLoading: false,
@@ -127,6 +136,9 @@ vi.mock("@/hooks/mutations/project/use-create-project-state", () => ({
 vi.mock("@/hooks/mutations/project/use-update-project-state", () => ({
   default: () => ({ mutateAsync: mocks.updateState }),
 }));
+vi.mock("@/hooks/mutations/project/use-archive-project-state", () => ({
+  default: () => ({ mutateAsync: mocks.archiveState, isPending: false }),
+}));
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/fetchers/project-settings-inheritance", () => ({
   getProjectSettingsInheritance: vi.fn(async () => mocks.inheritance),
@@ -160,7 +172,10 @@ beforeEach(() => {
     state("c", "Done"),
   ];
   mocks.updateState.mockReset().mockResolvedValue({});
+  mocks.archiveState.mockReset().mockResolvedValue({});
   mocks.invalidate.mockReset().mockResolvedValue(undefined);
+  mocks.removeQueries.mockReset();
+  mocks.queryClient = undefined;
   mocks.inheritStateSet.mockReset().mockResolvedValue(mocks.inheritance);
   mocks.setQueryData.mockReset();
 });
@@ -287,4 +302,384 @@ it("links workspace settings admins to state templates", () => {
       name: "settings:projectStates.manageTemplates",
     }),
   ).toBeNull();
+});
+
+describe("project states editor remove (PR-17 / ADR 0011)", () => {
+  it("shows a remove button only for non-default states when editable and more than one state exists", () => {
+    render(<ProjectStatesEditor projectId="p1" workspaceId="w1" />);
+    expect(
+      screen.queryByRole("button", {
+        name: "settings:projectStates.removeNamed:Open",
+      }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: "settings:projectStates.removeNamed:Doing",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: "settings:projectStates.removeNamed:Done",
+      }),
+    ).toBeInTheDocument();
+
+    cleanup();
+    mocks.canManage = false;
+    render(<ProjectStatesEditor projectId="p1" workspaceId="w1" />);
+    expect(
+      screen.queryByRole("button", {
+        name: /settings:projectStates.removeNamed/,
+      }),
+    ).not.toBeInTheDocument();
+
+    cleanup();
+    mocks.canManage = true;
+    mocks.states = [state("a", "Open", false)];
+    render(<ProjectStatesEditor projectId="p1" workspaceId="w1" />);
+    expect(
+      screen.queryByRole("button", {
+        name: /settings:projectStates.removeNamed/,
+      }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("confirms and archives a non-default state, then invalidates state queries", async () => {
+    render(<ProjectStatesEditor projectId="p1" workspaceId="w1" />);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "settings:projectStates.removeNamed:Doing",
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "settings:projectStates.remove" }),
+    );
+    await waitFor(() =>
+      expect(mocks.archiveState).toHaveBeenCalledWith({
+        workspaceId: "w1",
+        projectId: "p1",
+        stateId: "b",
+      }),
+    );
+    await waitFor(() => expect(mocks.invalidate).toHaveBeenCalledTimes(6));
+    const combinedCall = mocks.invalidate.mock.calls.find(
+      ([arg]) => typeof arg?.predicate === "function",
+    );
+    expect(
+      combinedCall?.[0].predicate({
+        queryKey: ["work-items", "p1", "combined", "descendants"],
+      }),
+    ).toBe(true);
+    expect(mocks.invalidate).toHaveBeenCalledWith({
+      queryKey: ["projects", "p1", "states"],
+    });
+    expect(mocks.invalidate).toHaveBeenCalledWith({
+      queryKey: ["projects", "p1", "state-templates"],
+    });
+    expect(mocks.invalidate).toHaveBeenCalledWith({
+      queryKey: ["projects", "p1", "settings-inheritance"],
+    });
+    expect(mocks.invalidate).toHaveBeenCalledWith({
+      queryKey: ["project-overview", "p1", "overview"],
+    });
+    expect(mocks.invalidate).toHaveBeenCalledWith({
+      queryKey: ["work-items", "transitions"],
+    });
+    expect(mocks.invalidate).toHaveBeenCalledWith({
+      predicate: expect.any(Function),
+    });
+  });
+
+  // refetchType "all" used to start a background refetch on inactive caches; one that
+  // began paused offline and failed after reconnect left old data under an error
+  // status, and refetchOnMount is off app-wide, so a reopened board sat on the cached
+  // error and fired no request. The refresh now evicts inactive queries before
+  // awaiting, so a remount always fetches fresh. Runs against a real QueryClient.
+  it("evicts an inactive errored combined-board query so reopening the board fetches fresh", async () => {
+    const { QueryClient, QueryObserver } = await vi.importActual<
+      typeof import("@tanstack/react-query")
+    >("@tanstack/react-query");
+    const realClient = new QueryClient({
+      defaultOptions: { queries: { refetchOnMount: false, retry: false } },
+    });
+    mocks.queryClient = realClient;
+    const boardKey = ["work-items", "p1", "combined", "descendants"];
+    // An earlier board visit left an inactive query: data cached, then a background
+    // refetch failed after a reconnect, leaving old data under an error status.
+    realClient.setQueryData(boardKey, { items: ["stale"] });
+    const boardFetch = vi.fn(() => Promise.reject(new Error("offline")));
+    await realClient
+      .fetchQuery({ queryKey: boardKey, queryFn: boardFetch })
+      .catch(() => {});
+    expect(realClient.getQueryState(boardKey)?.status).toBe("error");
+    realClient.setQueryData(["work-items", "p1", "list"], { kept: true });
+
+    render(<ProjectStatesEditor projectId="p1" workspaceId="w1" />);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "settings:projectStates.removeNamed:Doing",
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "settings:projectStates.remove" }),
+    );
+
+    // The inactive errored board query is gone before the invalidations run, so no
+    // background refetch was ever started on it; an unrelated inactive query stays.
+    await waitFor(() =>
+      expect(realClient.getQueryState(boardKey)).toBeUndefined(),
+    );
+    expect(boardFetch).toHaveBeenCalledTimes(1);
+    expect(realClient.getQueryData(["work-items", "p1", "list"])).toEqual({
+      kept: true,
+    });
+
+    // A fresh observer finds no stale or errored cache to serve, so it fetches even
+    // though refetchOnMount is off.
+    const fetchFn = vi.fn(async () => ({ items: ["fresh"] }));
+    const observer = new QueryObserver(realClient, {
+      queryKey: boardKey,
+      queryFn: fetchFn,
+      refetchOnMount: false,
+      staleTime: Number.POSITIVE_INFINITY,
+      retry: false,
+    });
+    const unsubscribe = observer.subscribe(() => {});
+    await waitFor(() =>
+      expect(observer.getCurrentResult().data).toEqual({ items: ["fresh"] }),
+    );
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    unsubscribe();
+  });
+
+  // The same trap for a query still active when the refresh starts (Sol's
+  // scenario): the invalidation starts its refetch, the screen unmounts while it
+  // is in flight (offline pause or slow network), and the fetch then fails with
+  // nobody watching. refetchOnMount is off app-wide, so without eviction a
+  // remounted screen sits on the cached error or stale data and fires no
+  // request. Runs against a real QueryClient.
+  it("evicts an active query whose refresh fetch fails after its observer unmounts", async () => {
+    const { QueryClient, QueryObserver } = await vi.importActual<
+      typeof import("@tanstack/react-query")
+    >("@tanstack/react-query");
+    const realClient = new QueryClient({
+      defaultOptions: { queries: { refetchOnMount: false, retry: false } },
+    });
+    mocks.queryClient = realClient;
+    const boardKey = ["work-items", "p1", "combined", "descendants"];
+    realClient.setQueryData(boardKey, { items: ["old"] });
+    let failFetch: (error: Error) => void = () => {};
+    const boardFetch = vi.fn(
+      () =>
+        new Promise<never>((_, reject) => {
+          failFetch = reject;
+        }),
+    );
+    const observer = new QueryObserver(realClient, {
+      queryKey: boardKey,
+      queryFn: boardFetch,
+      refetchOnMount: false,
+      staleTime: Number.POSITIVE_INFINITY,
+      retry: false,
+    });
+    const unsubscribeObserver = observer.subscribe(() => {});
+
+    render(<ProjectStatesEditor projectId="p1" workspaceId="w1" />);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "settings:projectStates.removeNamed:Doing",
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "settings:projectStates.remove" }),
+    );
+
+    // The active board query was invalidated and its refetch is in flight.
+    await waitFor(() => expect(boardFetch).toHaveBeenCalledTimes(1));
+    expect(realClient.getQueryState(boardKey)?.fetchStatus).toBe("fetching");
+
+    // The user navigates away mid-fetch, then the fetch fails with no observer.
+    unsubscribeObserver();
+    failFetch(new Error("late failure"));
+    await waitFor(() =>
+      expect(realClient.getQueryState(boardKey)).toBeUndefined(),
+    );
+
+    // A fresh observer finds no cached error to serve, so it fetches even
+    // though refetchOnMount is off.
+    const fetchFn = vi.fn(async () => ({ items: ["fresh"] }));
+    const remount = new QueryObserver(realClient, {
+      queryKey: boardKey,
+      queryFn: fetchFn,
+      refetchOnMount: false,
+      staleTime: Number.POSITIVE_INFINITY,
+      retry: false,
+    });
+    const unsubscribeRemount = remount.subscribe(() => {});
+    await waitFor(() =>
+      expect(remount.getCurrentResult().data).toEqual({ items: ["fresh"] }),
+    );
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    unsubscribeRemount();
+  });
+
+  it("shows the in-use error when the server refuses to remove a state with work items", async () => {
+    const { HttpError } = await import("@/lib/http-error");
+    mocks.archiveState.mockRejectedValueOnce(
+      new HttpError(409, "project_state_in_use"),
+    );
+    render(<ProjectStatesEditor projectId="p1" workspaceId="w1" />);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "settings:projectStates.removeNamed:Doing",
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "settings:projectStates.remove" }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "settings:projectStates.failure.inUse",
+      ),
+    );
+    expect(
+      screen.getByText("settings:projectStates.removeDialogTitle"),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("refresh active-query tracking", () => {
+  // Every refresh used to stack a new QueryCache listener, and a tracked query
+  // that never settled healthy kept all of them alive: 10 refreshes meant 10
+  // listeners. The watcher is now one shared subscription per QueryClient that
+  // repeated refreshes add their matching queries to.
+  it("keeps a single query-cache listener across repeated refreshes on a stuck active query", async () => {
+    const { QueryClient, QueryObserver } = await vi.importActual<
+      typeof import("@tanstack/react-query")
+    >("@tanstack/react-query");
+    const realClient = new QueryClient({
+      defaultOptions: { queries: { refetchOnMount: false, retry: false } },
+    });
+    mocks.queryClient = realClient;
+    const boardKey = ["work-items", "p1", "combined", "descendants"];
+    realClient.setQueryData(boardKey, { items: ["old"] });
+    const cache = realClient.getQueryCache();
+    const originalSubscribe = cache.subscribe.bind(cache);
+    let liveListeners = 0;
+    const subscribeSpy = vi
+      .spyOn(cache, "subscribe")
+      .mockImplementation((listener) => {
+        liveListeners += 1;
+        const unsubscribe = originalSubscribe(listener);
+        return () => {
+          liveListeners -= 1;
+          unsubscribe();
+        };
+      });
+
+    // An active board query whose refetch never settles stays tracked, so
+    // without dedup every refresh below would stack one more live listener.
+    const boardFetch = vi.fn(() => new Promise<unknown>(() => {}));
+    const observer = new QueryObserver(realClient, {
+      queryKey: boardKey,
+      queryFn: boardFetch,
+      refetchOnMount: false,
+      staleTime: Number.POSITIVE_INFINITY,
+      retry: false,
+    });
+    const unsubscribeObserver = observer.subscribe(() => {});
+
+    render(<ProjectStatesEditor projectId="p1" workspaceId="w1" />);
+    const makeDefault = () =>
+      screen.getAllByRole("button", {
+        name: "settings:projectStates.makeDefault",
+      })[0];
+    for (let refreshIndex = 1; refreshIndex <= 5; refreshIndex++) {
+      fireEvent.click(makeDefault());
+      // Each refresh invalidates the board query, so the observer refetches.
+      await waitFor(() =>
+        expect(boardFetch).toHaveBeenCalledTimes(refreshIndex),
+      );
+    }
+
+    expect(subscribeSpy).toHaveBeenCalledTimes(1);
+    expect(liveListeners).toBe(1);
+    unsubscribeObserver();
+  });
+
+  // The offline variant of the unwatched-failure race: the refetch pauses while
+  // offline, the observer unmounts before it resumes, and the late failure must
+  // still evict the query so a remount fetches instead of serving the cached
+  // error (refetchOnMount is off app-wide). Runs against a real QueryClient.
+  it("evicts an active query that pauses offline and fails after reconnect with no observer", async () => {
+    const { QueryClient, QueryObserver, onlineManager } = await vi.importActual<
+      typeof import("@tanstack/react-query")
+    >("@tanstack/react-query");
+    const realClient = new QueryClient({
+      defaultOptions: {
+        queries: { refetchOnMount: false, retry: false },
+      },
+    });
+    // QueryClientProvider mounts the client in the app; the mount subscribes it
+    // to onlineManager so reconnects resume paused fetches.
+    realClient.mount();
+    mocks.queryClient = realClient;
+    const boardKey = ["work-items", "p1", "combined", "descendants"];
+    realClient.setQueryData(boardKey, { items: ["old"] });
+    const boardFetch = vi.fn(() => Promise.reject(new Error("late failure")));
+    const observer = new QueryObserver(realClient, {
+      queryKey: boardKey,
+      queryFn: boardFetch,
+      refetchOnMount: false,
+      staleTime: Number.POSITIVE_INFINITY,
+      retry: false,
+    });
+    const unsubscribeObserver = observer.subscribe(() => {});
+
+    render(<ProjectStatesEditor projectId="p1" workspaceId="w1" />);
+    try {
+      onlineManager.setOnline(false);
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "settings:projectStates.removeNamed:Doing",
+        }),
+      );
+      fireEvent.click(
+        screen.getByRole("button", { name: "settings:projectStates.remove" }),
+      );
+
+      // The invalidation starts a refetch that stays paused while offline.
+      await waitFor(() =>
+        expect(realClient.getQueryState(boardKey)?.fetchStatus).toBe("paused"),
+      );
+
+      // The board unmounts mid-pause, then the connection returns and the fetch
+      // fails with nobody watching: the tracked query is evicted.
+      unsubscribeObserver();
+      onlineManager.setOnline(true);
+      await waitFor(() =>
+        expect(realClient.getQueryState(boardKey)).toBeUndefined(),
+      );
+      expect(boardFetch).toHaveBeenCalled();
+
+      // A fresh observer finds no cached error to serve, so it fetches even
+      // though refetchOnMount is off.
+      const fetchFn = vi.fn(async () => ({ items: ["fresh"] }));
+      const remount = new QueryObserver(realClient, {
+        queryKey: boardKey,
+        queryFn: fetchFn,
+        refetchOnMount: false,
+        staleTime: Number.POSITIVE_INFINITY,
+        retry: false,
+      });
+      const unsubscribeRemount = remount.subscribe(() => {});
+      await waitFor(() =>
+        expect(remount.getCurrentResult().data).toEqual({ items: ["fresh"] }),
+      );
+      expect(fetchFn).toHaveBeenCalledTimes(1);
+      unsubscribeRemount();
+    } finally {
+      onlineManager.setOnline(true);
+      realClient.unmount();
+    }
+  });
 });

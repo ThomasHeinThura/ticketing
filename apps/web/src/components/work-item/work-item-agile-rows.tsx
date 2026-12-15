@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@taskdesk/ui";
 import { Layers, Repeat, Ruler } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { memo, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { agileFieldsOf } from "@/components/agile/work-item-agile-fields";
 import {
@@ -246,7 +246,7 @@ function ModuleRow({ item, compact }: RowProps) {
  * support queue never sees them. An item is in at most one cycle and one module; the estimate is
  * a point of the project's scale and a parent shows its roll-up beside its own estimate.
  */
-export default function WorkItemAgileRows({ item, compact }: RowProps) {
+function WorkItemAgileRows({ item, compact }: RowProps) {
   const { features } = useAgileFeatures(item.projectId);
   const cyclesOffered = useCyclesOffered(
     item.projectId,
@@ -263,3 +263,16 @@ export default function WorkItemAgileRows({ item, compact }: RowProps) {
     </>
   );
 }
+
+export default memo(
+  WorkItemAgileRows,
+  (previous, next) =>
+    previous.compact === next.compact &&
+    previous.item.id === next.item.id &&
+    previous.item.key === next.item.key &&
+    previous.item.workspaceId === next.item.workspaceId &&
+    previous.item.projectId === next.item.projectId &&
+    previous.item.version === next.item.version &&
+    previous.item.cycleId === next.item.cycleId &&
+    previous.item.moduleId === next.item.moduleId,
+);

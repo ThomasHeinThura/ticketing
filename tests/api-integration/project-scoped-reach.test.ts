@@ -370,6 +370,44 @@ const WRITES: Case[] = [
     },
   },
   {
+    matrixKey: "PUT /api/projects/{projectId}/states/{stateId}/archive",
+    call: async (app, w, i) => {
+      if (i.projectId !== w.project.id) {
+        return json(
+          app,
+          "PUT",
+          `/api/projects/${i.projectId}/states/missing/archive`,
+        );
+      }
+      const [spareTemplate] = await db
+        .insert(schema.stateTemplateTable)
+        .values({
+          workspaceId: w.workspaceId,
+          key: `spare-${crypto.randomUUID().slice(0, 8)}`,
+          name: "Spare",
+          group: "unstarted",
+          colour: "#6b7280",
+        })
+        .returning({ id: schema.stateTemplateTable.id });
+      const [spareState] = spareTemplate
+        ? await db
+            .insert(schema.stateTable)
+            .values({
+              projectId: i.projectId,
+              stateTemplateId: spareTemplate.id,
+              position: 99,
+              isDefault: false,
+            })
+            .returning({ id: schema.stateTable.id })
+        : [];
+      return json(
+        app,
+        "PUT",
+        `/api/projects/${i.projectId}/states/${spareState?.id ?? "missing"}/archive`,
+      );
+    },
+  },
+  {
     // ST-2: a flag override. `enabled: null` clears the project override, so the success path
     // changes nothing yet still passes through reach and `project:manage_settings`.
     matrixKey: "PATCH /api/projects/{projectId}/features",

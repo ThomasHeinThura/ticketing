@@ -153,17 +153,21 @@ function startChange(
               page?.items.some((row) => row.key === item.key),
             ),
         );
-      await Promise.all([
-        client.cancelQueries({
-          queryKey: workItemDetailKey(item.key),
-          exact: true,
-        }),
-        ...lists.map(([queryKey]) =>
-          client.cancelQueries({ queryKey, exact: true }),
-        ),
-      ]);
-      const snapshots: Snapshot[] = [];
       const detailKey = workItemDetailKey(item.key);
+      // Skip awaiting cancelQueries when nothing is in flight so setQueryData lands in the
+      // same event turn as the click and batches into one render/paint (G11).
+      const fetchingKeys = [
+        detailKey,
+        ...lists.map(([queryKey]) => queryKey),
+      ].filter((queryKey) => client.isFetching({ queryKey, exact: true }) > 0);
+      if (fetchingKeys.length > 0) {
+        await Promise.all(
+          fetchingKeys.map((queryKey) =>
+            client.cancelQueries({ queryKey, exact: true }),
+          ),
+        );
+      }
+      const snapshots: Snapshot[] = [];
       client.setQueryData<WorkItemDetailRow>(detailKey, (old) => {
         if (!old) return old;
         snapshots.push({ queryKey: detailKey, fields: pick(old, fields) });

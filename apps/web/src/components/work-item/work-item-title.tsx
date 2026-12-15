@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { TaskTitlePresentation } from "@/components/task/task-detail-presentation";
 import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
@@ -24,7 +24,7 @@ export const TITLE_SAVE_DELAY_MS = 800;
  * the field returns to the server's title; any other failure keeps the text, says it is
  * not saved, and tries again on blur.
  */
-export default function WorkItemTitle({
+function WorkItemTitle({
   item,
   onAccessLost,
   readOnly = false,
@@ -161,3 +161,15 @@ export default function WorkItemTitle({
     </div>
   );
 }
+
+export default memo(
+  WorkItemTitle,
+  (previous, next) =>
+    previous.readOnly === next.readOnly &&
+    previous.onAccessLost === next.onAccessLost &&
+    previous.item.key === next.item.key &&
+    previous.item.workspaceId === next.item.workspaceId &&
+    previous.item.projectId === next.item.projectId &&
+    previous.item.version === next.item.version &&
+    previous.item.title === next.item.title,
+);

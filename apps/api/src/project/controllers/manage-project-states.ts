@@ -13,6 +13,19 @@ import {
 } from "../../database/schema";
 import { appendAuditSavepoint } from "../../events/audit-savepoint";
 import { notifyCurrentInstanceAdminsOfAuditFailure } from "../../instance/observability/audit-failure-notifier";
+import { canLeaveDefaultState } from "../../work-item/creation-workflow";
+import {
+  archiveProjectStateRow,
+  countPendingScheduledTransitionsToState,
+  countWorkItemsInState,
+  findArchivedProjectStateForTemplate,
+  listWorkflowReachabilityInputs,
+  lockActiveProjectStates,
+  lockWorkspaceAndWorkflowsForShare,
+  markProjectStateSetOverride,
+  unarchiveProjectStateRow,
+  updateProjectStatePosition,
+} from "../state.repository";
 import {
   moveStateToPosition,
   templateHasOutboundTransition,
@@ -200,16 +213,31 @@ export async function createProjectState(
 
     const nextPosition =
       active.reduce((max, row) => Math.max(max, row.position), -1) + 1;
-    const [created] = await tx
-      .insert(stateTable)
-      .values({
-        projectId,
-        stateTemplateId,
-        position: nextPosition,
-        // A project's first state becomes its default (WI-4 needs exactly one).
-        isDefault: active.length === 0,
-      })
-      .returning({ id: stateTable.id });
+    const archivedPrior = await findArchivedProjectStateForTemplate(
+      tx,
+      projectId,
+      stateTemplateId,
+    );
+    const created = archivedPrior
+      ? await unarchiveProjectStateRow(
+          tx,
+          projectId,
+          archivedPrior.id,
+          nextPosition,
+          active.length === 0,
+        )
+      : (
+          await tx
+            .insert(stateTable)
+            .values({
+              projectId,
+              stateTemplateId,
+              position: nextPosition,
+              // A project's first state becomes its default (WI-4 needs exactly one).
+              isDefault: active.length === 0,
+            })
+            .returning({ id: stateTable.id })
+        )[0];
     if (!created) throw new Error("Failed to create project state");
     await tx
       .update(projectTable)
@@ -229,6 +257,7 @@ export async function createProjectState(
         stateId: created.id,
         changedFields: [
           ...(project.stateSetMode === "override" ? [] : ["stateSetMode"]),
+          ...(archivedPrior ? ["archivedAt"] : []),
           "position",
           ...(active.length ? [] : ["isDefault"]),
         ],
@@ -322,6 +351,168 @@ export async function updateProjectState(
           after: { stateId, changedFields },
         })
       : false;
+    return { auditFailed };
+  });
+  if (result.auditFailed)
+    await notifyCurrentInstanceAdminsOfAuditFailure("mutation");
+  return { id: stateId };
+}
+
+/** Archive (remove) one of a project's concrete states (PR-17, ADR 0011).
+ * Refused (409) when the state is the last active state, the project default, or still
+ * referenced by work items. */
+export async function archiveProjectState(
+  projectId: string,
+  workspaceId: string,
+  stateId: string,
+  actor: AuditActor,
+) {
+  const result = await db.transaction(async (tx) => {
+    await lockWorkspaceAndWorkflowsForShare(tx, workspaceId);
+    const project = await lockLiveProject(tx, projectId, workspaceId);
+
+    const active = await lockActiveProjectStates(tx, projectId);
+    const target = active.find((row) => row.id === stateId);
+    if (!target) throw new HTTPException(404, { message: "State not found" });
+
+    if (active.length <= 1) {
+      throw new HTTPException(409, { message: "project_state_last_active" });
+    }
+    if (target.isDefault) {
+      throw new HTTPException(409, { message: "project_state_is_default" });
+    }
+
+    const itemCount = await countWorkItemsInState(tx, projectId, stateId);
+    if (itemCount > 0) {
+      throw new HTTPException(409, { message: "project_state_in_use" });
+    }
+
+    const pendingScheduled = await countPendingScheduledTransitionsToState(
+      tx,
+      projectId,
+      stateId,
+    );
+    if (pendingScheduled > 0) {
+      throw new HTTPException(409, {
+        message: "project_state_scheduled_transition",
+      });
+    }
+
+    const remaining = active.filter((row) => row.id !== stateId);
+    const beforeTemplates = new Set(active.map((row) => row.templateId));
+    const afterTemplates = new Set(remaining.map((row) => row.templateId));
+    const templateByStateId = new Map(
+      active.map((row) => [row.id, row.templateId] as const),
+    );
+    const reachability = await listWorkflowReachabilityInputs(
+      tx,
+      projectId,
+      workspaceId,
+    );
+    const offerableEdges = (workflowId: string, isChange: boolean) => {
+      const wfEdges = reachability.edgesByWorkflow.get(workflowId) ?? [];
+      // Non-change items resolve changeRiskLevel to null, so a
+      // change_risk_at_most guard fails closed at runtime just like a CAB gate.
+      return isChange
+        ? wfEdges
+        : wfEdges.filter((edge) => !edge.requiresCab && !edge.riskGated);
+    };
+    const defaultRow = remaining.find((row) => row.isDefault);
+    if (defaultRow) {
+      for (const bound of reachability.boundWorkflowTypes) {
+        const wfEdges = offerableEdges(bound.workflowId, bound.isChange);
+        if (
+          canLeaveDefaultState(
+            defaultRow.templateId,
+            beforeTemplates,
+            reachability.liveTemplateIds,
+            wfEdges,
+          ) &&
+          !canLeaveDefaultState(
+            defaultRow.templateId,
+            afterTemplates,
+            reachability.liveTemplateIds,
+            wfEdges,
+          )
+        ) {
+          throw new HTTPException(409, {
+            message: "project_state_workflow_required",
+          });
+        }
+      }
+    }
+    for (const occupied of reachability.occupiedStateWorkflows) {
+      const occupiedTemplateId = templateByStateId.get(occupied.stateId);
+      if (!occupiedTemplateId) continue;
+      const wfEdges = offerableEdges(occupied.workflowId, occupied.isChange);
+      // Runtime transitions resolve concrete active states even if their workspace
+      // template was later archived (only deleted templates are unusable).
+      if (
+        canLeaveDefaultState(
+          occupiedTemplateId,
+          beforeTemplates,
+          reachability.nonDeletedTemplateIds,
+          wfEdges,
+        ) &&
+        !canLeaveDefaultState(
+          occupiedTemplateId,
+          afterTemplates,
+          reachability.nonDeletedTemplateIds,
+          wfEdges,
+        )
+      ) {
+        throw new HTTPException(409, {
+          message: "project_state_workflow_required",
+        });
+      }
+    }
+
+    // Refuse removing a state targeted by a schedule_transition effect on any
+    // published edge that remains usable in this project.
+    for (const bound of reachability.boundWorkflowTypes) {
+      const wfEdges = offerableEdges(bound.workflowId, bound.isChange);
+      for (const edge of wfEdges) {
+        const edgeUsable =
+          (edge.fromStateTemplateId === null ||
+            afterTemplates.has(edge.fromStateTemplateId)) &&
+          afterTemplates.has(edge.toStateTemplateId) &&
+          reachability.nonDeletedTemplateIds.has(edge.toStateTemplateId);
+        if (!edgeUsable) continue;
+        const targetsArchived = edge.scheduledTargetTemplateIds.includes(
+          target.templateId,
+        );
+        if (targetsArchived) {
+          throw new HTTPException(409, {
+            message: "project_state_scheduled_transition",
+          });
+        }
+      }
+    }
+
+    await archiveProjectStateRow(tx, projectId, stateId, new Date());
+    for (const [index, row] of remaining.entries()) {
+      if (row.position !== index) {
+        await updateProjectStatePosition(tx, projectId, row.id, index);
+      }
+    }
+
+    await markProjectStateSetOverride(tx, projectId);
+
+    const auditFailed = await appendAuditSavepoint(tx, {
+      ...actor,
+      workspaceId,
+      projectId,
+      action: "project.states_updated",
+      entityType: "project",
+      entityId: projectId,
+      after: {
+        stateId,
+        changedFields: [
+          ...(project.stateSetMode === "override" ? [] : ["stateSetMode"]),
+          "archivedAt",
+        ],
+      },
+    });
     return { auditFailed };
   });
   if (result.auditFailed)

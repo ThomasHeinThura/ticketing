@@ -61,6 +61,7 @@ import listPrerequisitesCtrl from "./controllers/list-prerequisites";
 import listProjectStatesCtrl from "./controllers/list-project-states";
 import listStakeholdersCtrl from "./controllers/list-stakeholders";
 import {
+  archiveProjectState,
   createProjectState,
   listProjectStateTemplates,
   updateProjectState,
@@ -379,12 +380,14 @@ const listProjectStatesRoute = createRoute({
     // legacy better-auth statement map (#708).
     requireWorkspaceCapability("project:read"),
   ] as const,
-  request: { params: z.object({ projectId: z.string() }) },
+  request: {
+    params: z.object({ projectId: z.string() }),
+    query: z.object({
+      includeArchived: z.enum(["true", "false"]).optional(),
+    }),
+  },
   responses: {
-    200: jsonResponse(
-      "The project's active states",
-      z.array(projectStateSchema),
-    ),
+    200: jsonResponse("The project's states", z.array(projectStateSchema)),
     400: errorResponse("Malformed project ID (including a NUL byte)"),
     403: errorResponse("Missing project:read capability"),
     404: errorResponse("Project not found or out of reach"),
@@ -1723,6 +1726,37 @@ const updateProjectStateRoute = createRoute({
   },
 });
 
+const archiveProjectStateRoute = createRoute({
+  method: "put",
+  operationId: "archiveProjectState",
+  path: "/{projectId}/states/{stateId}/archive",
+  tags: ["Projects"],
+  summary: "Archive (remove) a project state",
+  description:
+    "PR-17 / ADR 0011: archive one of a project's concrete states so it is removed from " +
+    "this project without affecting other projects in the workspace. Refused (409) when it " +
+    "is the project's default state, the last active state, or still referenced by work items. " +
+    "Returns the project's remaining active states. Needs project:manage_settings.",
+  middleware: [
+    workspaceAccess.fromProject("projectId", { requireProjectReach: true }),
+  ] as const,
+  request: {
+    params: projectStateParam,
+  },
+  responses: {
+    200: jsonResponse(
+      "The project's remaining active states",
+      z.array(projectStateSchema),
+    ),
+    400: errorResponse("Malformed project or state ID"),
+    403: errorResponse("Missing project:manage_settings capability"),
+    404: errorResponse("Project or state not found, or project out of reach"),
+    409: errorResponse(
+      "State is the project default, the last active state, or still referenced by work items",
+    ),
+  },
+});
+
 const updateProjectOwnershipRoute = createRoute({
   method: "patch",
   operationId: "updateProjectOwnership",
@@ -2022,7 +2056,14 @@ export const projectStates = apiRouter<
 >()
   .openapi(listProjectStatesRoute, async (c) => {
     const { projectId } = c.req.valid("param");
-    const states = await listProjectStatesCtrl(projectId, c.get("workspaceId"));
+    const { includeArchived } = c.req.valid("query");
+    const states = await listProjectStatesCtrl(
+      projectId,
+      c.get("workspaceId"),
+      {
+        includeArchived: includeArchived === "true",
+      },
+    );
     return c.json(states, 200);
   })
   .openapi(listProjectStateTemplatesRoute, async (c) => {
@@ -2053,6 +2094,17 @@ export const projectStates = apiRouter<
       workspaceId,
       stateId,
       body,
+      requestAuditActor(c),
+    );
+    return c.json(await listProjectStatesCtrl(projectId, workspaceId), 200);
+  })
+  .openapi(archiveProjectStateRoute, async (c) => {
+    const { projectId, stateId } = c.req.valid("param");
+    const workspaceId = c.get("workspaceId");
+    await archiveProjectState(
+      projectId,
+      workspaceId,
+      stateId,
       requestAuditActor(c),
     );
     return c.json(await listProjectStatesCtrl(projectId, workspaceId), 200);

@@ -8,6 +8,7 @@
 1. Cut the signed **`v2.0.0-rc.1`** pre-release via `release.yml` and verify it on Local SIT.
 2. Deploy **`v2.0.0-rc.1`** for the internal BIM production pre-release run on `appservice` (`ticket.bimats.com` / `portal.bimats.com`).
 3. Complete the remaining `#626` GA recovery rehearsal gates.
+4. Per-project workflow state removal (`#1459`, `PR-17` / ADR 0011) — archive a non-default unused state for a single project without affecting other projects in the workspace.
 
 **Direction (Thomas, 28 Oct 2026):** phases ended after P6. P0–P6 are implemented, independently AI-reviewed and accepted by Thomas (27 Oct, with open lows) and merged to `main` (28 Oct). All further work is one ordered backlog of fixes, bugs and features, worked top to bottom under [AGENTS.md](../AGENTS.md). Original Kaneo (`42bb8011`) stays the interface; real persisted data only; status counts come from the requirement index and evidence, never invented percentages. Progress is shown in the [report](archive/reports/report.html) and [status](status.md).
 

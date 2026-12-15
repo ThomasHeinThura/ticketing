@@ -612,6 +612,15 @@ export const AUDITED_ROUTES: AuditedRoute[] = [
     mutations: [`${H}project/use-update-project-state.ts`],
   },
   {
+    route: "PUT /projects/{projectId}/states/{stateId}/archive",
+    op: "archiveProjectState",
+    api: "project/index.ts",
+    actions: ["project.states_updated"],
+    producers: ["project/controllers/manage-project-states.ts"],
+    fetchers: [`${F}project/archive-project-state.ts#default`],
+    mutations: [`${H}project/use-archive-project-state.ts`],
+  },
+  {
     route: "PUT /projects/{projectId}/customers/{personId}",
     op: "grantProjectCustomerAccess",
     api: "project/index.ts",

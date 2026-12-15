@@ -7,7 +7,7 @@ import {
   SidebarTrigger,
   useDelayedPending,
 } from "@taskdesk/ui";
-import { lazy, useCallback, useEffect, useState } from "react";
+import { lazy, memo, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Layout from "@/components/common/layout";
 import { TaskPageFrame } from "@/components/common/task-layout";
@@ -283,76 +283,88 @@ function WorkItemDetailWithProject({
   );
 }
 
-function CanonicalWorkItemHeader({
-  workItemKey,
-  item,
-  project,
-  onAccessLost,
-}: {
-  workItemKey: string;
-  item?: WorkItemDetailRow;
-  project?: { name: string; slug: string };
-  onAccessLost: () => void;
-}) {
-  const { t } = useTranslation();
-  const search = Route.useSearch();
-  const navigate = Route.useNavigate();
-  return (
-    <Layout.Header className="h-11 border-border/80 px-2">
-      <div className="flex w-full items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <SidebarTrigger
-            className="-ml-1 h-7 w-7 cursor-pointer text-foreground hover:text-foreground"
-            toggleLabel={t("common:a11y.toggleSidebar")}
-          />
-          <div className="h-4 w-px shrink-0 bg-border/80" />
-          <div className="flex min-w-0 items-center gap-1.5">
-            {project ? (
-              <Link
-                to={routes.workItemList.path}
-                params={{ projectKey: project.slug }}
-                className="max-w-40 truncate text-left text-xs text-foreground hover:underline"
-              >
-                {project.name}
-              </Link>
-            ) : (
-              <span className="text-xs text-foreground">
-                {t("navigation:sidebar.projects")}
-              </span>
-            )}
-            <span className="text-xs text-foreground">/</span>
-            {item ? (
-              <WorkItemCrumbSelect
-                itemKey={workItemKey}
-                workspaceId={item.workspaceId}
-                projectId={item.projectId}
-                onSelect={(key) => {
-                  void navigate({
-                    to: routes.workItemDetail.path,
-                    params: { key },
-                    search: parseWorkItemDetailSearch({
-                      activity: search.activity,
-                    }),
-                  });
-                }}
+const CanonicalWorkItemHeader = memo(
+  function CanonicalWorkItemHeader({
+    workItemKey,
+    item,
+    project,
+    onAccessLost,
+  }: {
+    workItemKey: string;
+    item?: WorkItemDetailRow;
+    project?: { name: string; slug: string };
+    onAccessLost: () => void;
+  }) {
+    const { t } = useTranslation();
+    const search = Route.useSearch();
+    const navigate = Route.useNavigate();
+    return (
+      <Layout.Header className="h-11 border-border/80 px-2">
+        <div className="flex w-full items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <SidebarTrigger
+              className="-ml-1 h-7 w-7 cursor-pointer text-foreground hover:text-foreground"
+              toggleLabel={t("common:a11y.toggleSidebar")}
+            />
+            <div className="h-4 w-px shrink-0 bg-border/80" />
+            <div className="flex min-w-0 items-center gap-1.5">
+              {project ? (
+                <Link
+                  to={routes.workItemList.path}
+                  params={{ projectKey: project.slug }}
+                  className="max-w-40 truncate text-left text-xs text-foreground hover:underline"
+                >
+                  {project.name}
+                </Link>
+              ) : (
+                <span className="text-xs text-foreground">
+                  {t("navigation:sidebar.projects")}
+                </span>
+              )}
+              <span className="text-xs text-foreground">/</span>
+              {item ? (
+                <WorkItemCrumbSelect
+                  itemKey={workItemKey}
+                  workspaceId={item.workspaceId}
+                  projectId={item.projectId}
+                  onSelect={(key) => {
+                    void navigate({
+                      to: routes.workItemDetail.path,
+                      params: { key },
+                      search: parseWorkItemDetailSearch({
+                        activity: search.activity,
+                      }),
+                    });
+                  }}
+                />
+              ) : (
+                <span className="truncate text-xs font-medium text-foreground">
+                  {workItemKey}
+                </span>
+              )}
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {item && !item.archivedAt ? (
+              <WorkItemActions
+                item={item}
+                onAccessLost={onAccessLost}
+                variant="delete"
               />
-            ) : (
-              <span className="truncate text-xs font-medium text-foreground">
-                {workItemKey}
-              </span>
-            )}
+            ) : null}
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1.5">
-          {item && !item.archivedAt ? (
-            <WorkItemActions
-              item={item}
-              onAccessLost={onAccessLost}
-              variant="delete"
-            />
-          ) : null}
-        </div>
-      </div>
-    </Layout.Header>
-  );
-}
+      </Layout.Header>
+    );
+  },
+  (previous, next) =>
+    previous.workItemKey === next.workItemKey &&
+    previous.onAccessLost === next.onAccessLost &&
+    previous.project?.name === next.project?.name &&
+    previous.project?.slug === next.project?.slug &&
+    previous.item?.key === next.item?.key &&
+    previous.item?.workspaceId === next.item?.workspaceId &&
+    previous.item?.projectId === next.item?.projectId &&
+    previous.item?.archivedAt === next.item?.archivedAt &&
+    previous.item?.version === next.item?.version,
+);
