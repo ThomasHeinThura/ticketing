@@ -31,9 +31,9 @@ const NO_FEEDBACK: WorkItemFeedback = {
  * a React context update to every detail child (G11 assign/state click-to-paint).
  */
 function WorkItemLiveRegion({
-  register,
+  onMount,
 }: {
-  register: (setter: ((message: string) => void) | null) => void;
+  onMount: (setter: ((message: string) => void) | null) => void;
 }) {
   const [announcement, setAnnouncement] = useState("");
   const setMessage = useCallback((message: string) => {
@@ -41,15 +41,15 @@ function WorkItemLiveRegion({
       previous === message ? `${message}\u200B` : message,
     );
   }, []);
-  const registerRef = useCallback(
+  const bindRef = useCallback(
     (_node: HTMLParagraphElement | null) => {
-      register(_node ? setMessage : null);
+      onMount(_node ? setMessage : null);
     },
-    [register, setMessage],
+    [onMount, setMessage],
   );
   return (
     <p
-      ref={registerRef}
+      ref={bindRef}
       role="status"
       className="sr-only"
       data-testid="work-item-status"
@@ -70,9 +70,12 @@ export function WorkItemFeedbackProvider({
   children: ReactNode;
 }) {
   const setterRef = useRef<((message: string) => void) | null>(null);
-  const register = useCallback((setter: ((message: string) => void) | null) => {
-    setterRef.current = setter;
-  }, []);
+  const attachLiveRegion = useCallback(
+    (setter: ((message: string) => void) | null) => {
+      setterRef.current = setter;
+    },
+    [],
+  );
   // A live region only speaks when its text changes, so a repeated message ("Changes
   // saved." twice) alternates a zero-width space to be announced again.
   const announce = useCallback((message: string) => {
@@ -92,7 +95,7 @@ export function WorkItemFeedbackProvider({
   );
   return (
     <WorkItemFeedbackContext.Provider value={value}>
-      <WorkItemLiveRegion register={register} />
+      <WorkItemLiveRegion onMount={attachLiveRegion} />
       {children}
     </WorkItemFeedbackContext.Provider>
   );
