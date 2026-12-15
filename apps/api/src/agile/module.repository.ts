@@ -12,7 +12,7 @@ import { moduleTable } from "../database/schema-p5-agile";
 import { assertRowNotUnderLegalHold } from "../utils/workspace-legal-hold";
 import type { AgileActor } from "./audit";
 import { auditAgile } from "./audit";
-import { VersionConflictError } from "./estimate.repository";
+import { lockProjectShared, VersionConflictError } from "./estimate.repository";
 import {
   type ItemFact,
   itemsByKeys,
@@ -193,6 +193,7 @@ export async function createModule(
   actor: AgileActor,
 ) {
   return db.transaction(async (tx) => {
+    await lockProjectShared(tx, scope.projectId);
     if (input.leadId) await assertLead(tx, scope.workspaceId, input.leadId);
     const [row] = await tx
       .insert(moduleTable)
@@ -234,6 +235,13 @@ export async function updateModule(
   actor: AgileActor,
 ) {
   return db.transaction(async (tx) => {
+    const [peek] = await tx
+      .select({ projectId: moduleTable.projectId })
+      .from(moduleTable)
+      .where(eq(moduleTable.id, id))
+      .limit(1);
+    if (!peek) return undefined;
+    await lockProjectShared(tx, peek.projectId);
     const [existing] = await tx
       .select()
       .from(moduleTable)
@@ -295,6 +303,13 @@ export async function addItemsToModule(
   now: Date,
 ) {
   return db.transaction(async (tx) => {
+    const [peek] = await tx
+      .select({ projectId: moduleTable.projectId })
+      .from(moduleTable)
+      .where(eq(moduleTable.id, moduleId))
+      .limit(1);
+    if (!peek) return undefined;
+    await lockProjectShared(tx, peek.projectId);
     const [mod] = await tx
       .select()
       .from(moduleTable)
@@ -356,6 +371,13 @@ export async function removeItemFromModule(
   now: Date,
 ): Promise<"removed" | "not_in_module" | undefined> {
   return db.transaction(async (tx) => {
+    const [peek] = await tx
+      .select({ projectId: moduleTable.projectId })
+      .from(moduleTable)
+      .where(eq(moduleTable.id, moduleId))
+      .limit(1);
+    if (!peek) return undefined;
+    await lockProjectShared(tx, peek.projectId);
     const [mod] = await tx
       .select()
       .from(moduleTable)

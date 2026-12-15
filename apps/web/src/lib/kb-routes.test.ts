@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { portalRouteBuilders } from "./portal-route-builders";
+import { parsePortalKbSearch } from "./portal-route-search";
 import {
   parseKbArticleSearch,
   parseKbEditorSearch,
   parseKbListSearch,
-  parsePortalKbSearch,
   routes,
 } from "./routes";
 

@@ -21,6 +21,7 @@ vi.mock("@/hooks/queries/project/use-get-projects", () => ({
   default: () => ({
     data: [{ id: "p1", slug: "NEWK", workspaceId: "ws_1" }],
     isLoading: false,
+    isSuccess: true,
   }),
 }));
 

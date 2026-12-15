@@ -8,7 +8,7 @@ import {
 import { requireActiveProject } from "../require-active-project";
 
 async function listStakeholders(projectId: string, workspaceId: string) {
-  await requireActiveProject(projectId, workspaceId);
+  await requireActiveProject(projectId, workspaceId, { allowArchived: true });
 
   // The Overview's Team tab names each stakeholder. A stakeholder may be a placeholder person
   // with no login, so the name falls back from the person's display name to the user's name.

@@ -1,4 +1,7 @@
 import type { SearchMiddleware } from "@tanstack/react-router";
+import { kbText } from "./kb-search-helpers";
+
+export { kbQuery, kbText } from "./kb-search-helpers";
 export type PortalCatalogueSearch = PortalProjectSearch & {
   q?: string;
   key?: string;
@@ -9,15 +12,6 @@ export type PortalKbSearch = PortalProjectSearch & {
   category?: string;
 };
 
-export function kbText(value: unknown, max = 200) {
-  return typeof value === "string" &&
-    value.length > 0 &&
-    value.length <= max &&
-    !value.includes("\u0000")
-    ? value
-    : undefined;
-}
-
 export function parsePortalKbSearch(raw: unknown): PortalKbSearch {
   const value = (raw ?? {}) as Record<string, unknown>;
   const q = kbText(value.q);
@@ -27,14 +21,6 @@ export function parsePortalKbSearch(raw: unknown): PortalKbSearch {
     ...(category ? { category } : {}),
     ...parsePortalProjectSearch(raw),
   };
-}
-
-export function kbQuery(entries: Record<string, string | undefined>) {
-  const query = new URLSearchParams();
-  for (const [key, entry] of Object.entries(entries))
-    if (entry) query.set(key, entry);
-  const suffix = query.toString();
-  return suffix ? `?${suffix}` : "";
 }
 
 export type PortalInboxSearch = PortalProjectSearch & {

@@ -258,4 +258,26 @@ describe("project capability flags follow the ancestor chain (PR-2/PR-3)", () =>
       expect(call[3]).toMatchObject({ ancestorProjectIds: ["parent-project"] });
     }
   });
+
+  it("scopes archiveProjects to the requested project using project:archive", async () => {
+    mocks.projectCapability.mockImplementation(
+      (_identity: unknown, capability: string) =>
+        capability !== "project:archive",
+    );
+    const result = await scopeWorkCapabilitiesToProject(
+      context(),
+      { archiveProjects: true } as never,
+      "requested-project",
+    );
+    expect(result.archiveProjects).toBe(false);
+    expect(mocks.projectCapability).toHaveBeenCalledWith(
+      { personId: "person" },
+      "project:archive",
+      "project",
+      expect.objectContaining({
+        projectId: "requested-project",
+        workspaceId: "requested-workspace",
+      }),
+    );
+  });
 });

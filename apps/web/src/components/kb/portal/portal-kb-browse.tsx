@@ -30,7 +30,7 @@ import {
   type PortalKbCategory,
 } from "@/fetchers/kb/portal";
 import { portalRouteBuilders } from "@/lib/portal-route-builders";
-import type { PortalKbSearch } from "@/lib/routes";
+import type { PortalKbSearch } from "@/lib/portal-route-search";
 
 function flatten(categories: PortalKbCategory[]) {
   const children = new Map<string | null, PortalKbCategory[]>();

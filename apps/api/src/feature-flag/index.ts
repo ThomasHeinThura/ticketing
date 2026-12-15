@@ -57,6 +57,7 @@ import {
   patchInstanceFeaturesBody,
   patchLevelFeaturesBody,
   portalFeatureStateSchema,
+  projectFeatureConflictSchema,
   resolvedFeaturesQuery,
   resolvedFeaturesSchema,
   workspaceResolvedFeaturesSchema,
@@ -242,7 +243,10 @@ const patchProjectRoute = createRoute({
     200: jsonResponse("Updated project flags", levelFeaturesSchema),
     403: errorResponse("Missing project:manage_settings permission"),
     404: errorResponse("Project not found or out of reach"),
-    409: jsonResponse("Locked flag or version conflict", featureConflictSchema),
+    409: jsonResponse(
+      "Locked flag, version conflict, or archived project",
+      projectFeatureConflictSchema,
+    ),
     422: jsonResponse(
       "The flag exists at instance level only",
       featureScopeErrorSchema,
@@ -404,18 +408,22 @@ const routes = apiRouter<BaseVariables & { workspaceId: string }>()
     const { projectId } = c.req.valid("param");
     const workspaceId = c.get("workspaceId");
     const actor = await writeActor(c);
+    const changes = c.req.valid("json").changes;
     try {
-      await patchProjectFeatures(
-        projectId,
-        workspaceId,
-        c.req.valid("json").changes,
-        actor,
-      );
+      await patchProjectFeatures(projectId, workspaceId, changes, actor);
     } catch (error) {
       if (error instanceof FeatureFlagScopeError)
         return c.json(scopeError(error), 422);
       if (error instanceof FeatureFlagConflictError)
         return c.json(conflict(error), 409);
+      if (error instanceof HTTPException && error.status === 409)
+        return c.json(
+          {
+            message: "project_archived" as const,
+            key: changes[0]?.key ?? "feature.pages",
+          },
+          409,
+        );
       throw error;
     }
     return c.json(

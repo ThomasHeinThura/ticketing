@@ -16183,6 +16183,16 @@
               }
             }
           },
+          "409": {
+            "description": "Project is archived",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "422": {
             "description": "End date before start date",
             "content": {
@@ -105722,7 +105732,7 @@
             }
           },
           "409": {
-            "description": "Locked flag or version conflict",
+            "description": "Locked flag, version conflict, or archived project",
             "content": {
               "application/json": {
                 "schema": {
@@ -105732,7 +105742,8 @@
                       "type": "string",
                       "enum": [
                         "feature_locked",
-                        "version_conflict"
+                        "version_conflict",
+                        "project_archived"
                       ]
                     },
                     "key": {

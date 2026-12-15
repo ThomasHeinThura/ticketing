@@ -52,12 +52,14 @@ export default function WorkItemBoardView({
   onOpenItem,
   scope,
   combined = false,
+  readOnly = false,
   onCreateInState,
 }: {
-  project: { id: string; slug?: string };
+  project: { id: string; slug?: string; archivedAt?: string | null };
   /** P5 agile: show only the members of one cycle or module. */
   scope?: WorkItemAgileScope;
   combined?: boolean;
+  readOnly?: boolean;
   workspaceId?: string;
   filter?: string;
   sort?: WorkItemSortField;
@@ -86,6 +88,7 @@ export default function WorkItemBoardView({
   ) => void;
 }) {
   const { t } = useTranslation();
+  const isReadOnly = readOnly || project.archivedAt != null;
   const {
     canCreateTasks,
     canTransitionTasks,
@@ -266,13 +269,19 @@ export default function WorkItemBoardView({
           onLoadMore={() => {
             void items.fetchNextPage();
           }}
-          canSelect={canSelect}
+          canSelect={!isReadOnly && canSelect}
           canAssign={
-            !isCheckingPermissions && (canAssignTasks() || canUpdateTasks())
+            !isReadOnly &&
+            !isCheckingPermissions &&
+            (canAssignTasks() || canUpdateTasks())
           }
-          canUnassignAny={!isCheckingPermissions && canAssignTasks()}
-          canUpdate={!isCheckingPermissions && canUpdateTasks()}
-          canSetPriority={!isCheckingPermissions && canSetPriorityTasks()}
+          canUnassignAny={
+            !isReadOnly && !isCheckingPermissions && canAssignTasks()
+          }
+          canUpdate={!isReadOnly && !isCheckingPermissions && canUpdateTasks()}
+          canSetPriority={
+            !isReadOnly && !isCheckingPermissions && canSetPriorityTasks()
+          }
           selectedKeys={selectedKeys}
           onSelectionChange={onSelectionChange}
           onOpenItem={onOpenItem}
@@ -305,16 +314,20 @@ export default function WorkItemBoardView({
             if (combined) void combinedItems.fetchNextPage();
             else void items.fetchNextPage();
           }}
-          canSelect={canSelect}
+          canSelect={!isReadOnly && canSelect}
           canTransition={
-            combined
-              ? combinedCanTransition
-              : !isCheckingPermissions && canTransitionTasks()
+            isReadOnly
+              ? false
+              : combined
+                ? combinedCanTransition
+                : !isCheckingPermissions && canTransitionTasks()
           }
           canRank={
-            combined
-              ? combinedCanRank
-              : !isCheckingPermissions && canRankTasks()
+            isReadOnly
+              ? false
+              : combined
+                ? combinedCanRank
+                : !isCheckingPermissions && canRankTasks()
           }
           selectedKeys={selectedKeys}
           onSelectionChange={onSelectionChange}
@@ -322,7 +335,10 @@ export default function WorkItemBoardView({
           combinedColumns={combined ? combinedPages?.[0]?.columns : undefined}
           combinedCapabilities={combined ? combinedCapabilities : undefined}
           onCreateInState={
-            !combined && !isCheckingPermissions && canCreateTasks()
+            !isReadOnly &&
+            !combined &&
+            !isCheckingPermissions &&
+            canCreateTasks()
               ? onCreateInState
               : undefined
           }

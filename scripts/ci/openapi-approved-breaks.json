@@ -1072,6 +1072,14 @@
 		"decision": "Owner-approved 10 Dec 2026 \u2014 feature.security_confirmation default off, feature_no_project_override scope guard, and email_otp step-up method"
 	},
 	{
+		"operation": "PATCH /projects/{projectId}/features",
+		"rule": "response-property-enum-value-added",
+		"fingerprint": "b31e125bda67",
+		"pr": 1463,
+		"reason": "Additive 409 enum value (project_archived) when patching features on an archived project.",
+		"decision": "Approved in PR #1463 — archived projects reject feature flag mutations with 409 project_archived"
+	},
+	{
 		"operation": "POST /work-items/bulk",
 		"rule": "response-property-enum-value-added",
 		"fingerprint": "d40ce7b33b0a",

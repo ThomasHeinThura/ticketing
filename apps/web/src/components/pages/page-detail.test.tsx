@@ -15,6 +15,7 @@ import type { Page } from "@/fetchers/pages";
 import { headingLevels } from "@/test/headings";
 
 const mocks = vi.hoisted(() => ({
+  archivedAt: null as string | null,
   getPage: vi.fn(),
   getPages: vi.fn(),
   getPageVersions: vi.fn(),
@@ -45,6 +46,12 @@ vi.mock("react-i18next", () => ({
 vi.mock("@/components/page-title", () => ({ default: () => null }));
 vi.mock("@/components/agile/use-can-manage-project-features", () => ({
   useCanManageProjectFeatures: () => false,
+}));
+vi.mock("@/hooks/queries/agile/use-project-by-key", () => ({
+  default: () => ({
+    project: { id: "p1", slug: "HELP", archivedAt: mocks.archivedAt },
+    isLoading: false,
+  }),
 }));
 // The real editor is covered by document-editor.test.tsx; this one records its props and mounts.
 vi.mock("@/components/editor/document-editor", () => ({
@@ -151,6 +158,7 @@ function setup(canEdit: boolean) {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  mocks.archivedAt = null;
   for (const mock of Object.values(mocks))
     if (typeof mock === "function") mock.mockReset();
   mocks.editor.current = null;
@@ -209,6 +217,18 @@ describe("PageDetail", () => {
     expect(screen.queryByRole("textbox", { name: "fields.title" })).toBeNull();
     expect(screen.queryByTestId("editor")).toBeNull();
     expect(screen.queryByText("delete.action")).toBeNull();
+  });
+
+  it("renders the page read-only when the project is archived even if canEdit is true", async () => {
+    mocks.archivedAt = "2026-10-01T00:00:00.000Z";
+    setup(true);
+    renderDetail();
+    await screen.findByText("Step one");
+    expect(screen.getByRole("heading", { name: "Runbook" })).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "fields.title" })).toBeNull();
+    expect(screen.queryByTestId("editor")).toBeNull();
+    expect(screen.queryByText("delete.action")).toBeNull();
+    expect(screen.queryByText("share.addToDocuments")).toBeNull();
   });
 
   it("PG-3: edits inline for a caller who can edit: title and body, no Edit or Save button", async () => {

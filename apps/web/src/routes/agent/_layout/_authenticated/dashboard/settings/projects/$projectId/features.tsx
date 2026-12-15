@@ -12,6 +12,7 @@ import {
 } from "@/components/settings/settings-access";
 import { SettingsAccessPage } from "@/components/settings/settings-access-page";
 import { type FeatureLevel, getFeatures } from "@/fetchers/feature-flags";
+import useGetProject from "@/hooks/queries/project/use-get-project";
 import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
 import type { HistoryTarget } from "@/query-client/settings-history-key";
 
@@ -35,6 +36,11 @@ function RouteComponent() {
     (permission) => permission.canManageProjectSettings(),
     projectId,
   );
+  const { data: project } = useGetProject({
+    id: projectId,
+    workspaceId: access === "allowed" ? (workspace?.id ?? "") : "",
+  });
+  const isArchived = project?.archivedAt != null;
 
   const target: FeatureLevel = { level: "project", projectId };
   const features = useQuery({
@@ -83,6 +89,7 @@ function RouteComponent() {
           <FeatureFlagsPanel
             target={{ level: "project", projectId }}
             history={history}
+            readOnly={isArchived}
           />
         </SettingsAccessGate>
       </div>
