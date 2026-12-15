@@ -1,7 +1,10 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import type db from "../database";
 import { schema } from "../database";
-import { loadProjectAncestorIds } from "../project/hierarchy.repository";
+import {
+  loadProjectAncestorIds,
+  lockProjectHierarchy,
+} from "../project/hierarchy.repository";
 import { rosterWhere } from "../work-item/assignee-eligibility";
 import type { PendingActionTransaction } from "./service";
 
@@ -93,6 +96,32 @@ export async function findBulkAssignReadTargets(
         isNull(schema.projectTable.archivedAt),
       ),
     );
+}
+
+/**
+ * Acquire project-level locks before any `work_item` row lock (matching `move-work-item.ts`'s
+ * project-before-item lock order) and serialize against workspace project reparenting
+ * (`lockProjectHierarchy`) so inherited project-lead authority cannot change mid-approval.
+ */
+export async function lockBulkAssignProjects(
+  tx: PendingActionTransaction,
+  workspaceId: string,
+  projectIds: readonly string[],
+) {
+  await lockProjectHierarchy(tx, workspaceId);
+  const uniqueIds = [...new Set(projectIds)].sort();
+  if (uniqueIds.length === 0) return;
+  await tx
+    .select({ id: schema.projectTable.id })
+    .from(schema.projectTable)
+    .where(
+      and(
+        eq(schema.projectTable.workspaceId, workspaceId),
+        inArray(schema.projectTable.id, uniqueIds),
+      ),
+    )
+    .orderBy(asc(schema.projectTable.id))
+    .for("share");
 }
 
 export async function findWorkspaceOrganisationId(

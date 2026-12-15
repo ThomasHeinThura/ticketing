@@ -26,12 +26,16 @@ import {
   findPersonUser,
   findRosteredPersonUser,
   findWorkspaceOrganisationId,
+  lockBulkAssignProjects,
 } from "./bulk-work-item-assign.repository";
 import {
   approveClickDeletion,
   type ClickDeletionApprovalInput,
 } from "./click-deletion-executor";
-import { failOnExecutorError } from "./execution-failure";
+import {
+  failOnExecutorError,
+  transientExecutionRefusal,
+} from "./execution-failure";
 import {
   type ActionRequiredAccessInput,
   type RequiredAccessDecision,
@@ -388,8 +392,26 @@ export async function evaluateBulkWorkItemAssignAccess(
   const versions = ordinaryObject(input.targetVersions);
   if (!versions || Object.keys(versions).length !== input.targetIds.length)
     return { allowed: false, failure: "target_version", status: 409 };
-  for (const key of [...input.targetIds].sort()) {
+  const sortedKeys = [...input.targetIds].sort();
+  const storedByKey = new Map<
+    string,
+    NonNullable<ReturnType<typeof readBulkAssignVersion>>
+  >();
+  for (const key of sortedKeys) {
     const stored = readBulkAssignVersion(versions[key]);
+    if (!stored)
+      return { allowed: false, failure: "target_version", status: 409 };
+    storedByKey.set(key, stored);
+  }
+  if (!readOnly) {
+    await lockBulkAssignProjects(
+      tx,
+      input.workspaceId,
+      [...storedByKey.values()].map((s) => s.projectId),
+    );
+  }
+  for (const key of sortedKeys) {
+    const stored = storedByKey.get(key);
     if (!stored)
       return { allowed: false, failure: "target_version", status: 409 };
     const target = await findBulkAssignTarget(tx, input.workspaceId, key, {
@@ -541,7 +563,8 @@ export async function approveBulkWorkItemAssign(
           );
           result.succeeded.push(key);
           if (outcome.effects) effects.push(outcome.effects);
-        } catch {
+        } catch (error) {
+          if (transientExecutionRefusal(error)) throw error;
           result.failed.push({ id: key, reason: "failed" });
         }
       }

@@ -697,7 +697,12 @@ export async function revalidatePendingActionIdempotentReplay(
   c: Context,
   replay: Response,
 ): Promise<Response> {
-  if (replay.status !== 202) return replay;
+  if (replay.status !== 202 && replay.status !== 200) return replay;
+  const isApprovalReplay =
+    replay.status === 200 &&
+    /^\/api\/me\/pending-actions\/[^/]+\/approve$/.test(c.req.path);
+  if (replay.status === 200 && !isApprovalReplay) return replay;
+
   let parsed: unknown;
   try {
     parsed = await replay.clone().json();
@@ -708,13 +713,28 @@ export async function revalidatePendingActionIdempotentReplay(
     parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
       : undefined;
-  if (!body || typeof body.pendingActionId !== "string" || !("summary" in body))
+  if (!body) return replay;
+
+  if (replay.status === 202) {
+    if (typeof body.pendingActionId !== "string" || !("summary" in body))
+      return replay;
+  } else if (
+    typeof body.id !== "string" ||
+    typeof body.state !== "string" ||
+    !("result" in body)
+  ) {
     return replay;
+  }
+
+  const actionId =
+    replay.status === 202
+      ? (body.pendingActionId as string)
+      : (body.id as string);
 
   const [row] = await db
     .select()
     .from(pendingActionTable)
-    .where(eq(pendingActionTable.id, body.pendingActionId))
+    .where(eq(pendingActionTable.id, actionId))
     .limit(1);
 
   const userId = c.get("userId") as string | undefined;
@@ -723,23 +743,36 @@ export async function revalidatePendingActionIdempotentReplay(
     ? await resolvePendingActionViewerIdentity(userId, apiKey)
     : null;
 
-  let summary: Record<string, unknown>;
-  if (row && viewer && row.requestedByPersonId === viewer.personId) {
-    const fields = await publicPendingActionFields(row, db, viewer);
-    summary = fields.summary;
-  } else {
-    summary = {
-      redacted: true,
-      targetCount: row?.targetIds.length ?? 0,
-    };
-  }
+  const fields =
+    row && viewer && row.requestedByPersonId === viewer.personId
+      ? await publicPendingActionFields(row, db, viewer)
+      : undefined;
 
   const headers = new Headers(replay.headers);
   headers.delete("content-length");
-  return new Response(JSON.stringify({ ...body, summary }), {
-    status: replay.status,
-    headers,
-  });
+
+  if (replay.status === 202) {
+    const summary = fields
+      ? fields.summary
+      : {
+          redacted: true,
+          targetCount: row?.targetIds.length ?? 0,
+        };
+    return new Response(JSON.stringify({ ...body, summary }), {
+      status: replay.status,
+      headers,
+    });
+  }
+
+  if (!fields || fields.summary.redacted === true) {
+    const { result: _dropped, ...withoutResult } = body;
+    return new Response(JSON.stringify(withoutResult), {
+      status: replay.status,
+      headers,
+    });
+  }
+
+  return replay;
 }
 
 export async function getOwnPendingActions(

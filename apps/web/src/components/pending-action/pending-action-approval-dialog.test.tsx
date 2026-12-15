@@ -1922,4 +1922,83 @@ describe("in-place deletion approval", () => {
     ).toBeNull();
     expect(mocks.approve).not.toHaveBeenCalled();
   });
+
+  it("disables approval when MCP bulk-assign has a redacted assignee name (name: null)", async () => {
+    mocks.action.current = {
+      id: "pa-bulk-assign-redacted-assignee",
+      action: "mcp_destructive",
+      targetType: "work_item_bulk_assign",
+      targetIds: ["TD-1", "TD-2"],
+      summary: {
+        operation: "assign",
+        selectedCount: 2,
+        affectedCount: 2,
+        selection: { kind: "keys", keys: ["TD-1", "TD-2"] },
+        representativeTargets: [
+          { key: "TD-1", title: "First" },
+          { key: "TD-2", title: "Second" },
+        ],
+        assignee: { personId: "person-9", name: null },
+        projects: [{ id: "p1", name: "Core", count: 2 }],
+        failed: [],
+        requesterName: "mcp-key",
+      },
+      approvalSupported: true,
+      confirmation: "click",
+      state: "pending",
+      origin: "mcp",
+      expiresAt: "2026-11-16T00:00:00.000Z",
+    };
+    usePendingActionDialogStore.setState({
+      pendingActionId: "pa-bulk-assign-redacted-assignee",
+    });
+    render(<PendingActionApprovalDialog />);
+    await screen.findByRole("dialog");
+    expect(
+      screen.getByText("pendingActions:bulkAssign.hidden"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", {
+        name: "pendingActions:bulkAssign.approve",
+      }),
+    ).toBeNull();
+    expect(mocks.approve).not.toHaveBeenCalled();
+  });
+
+  it("allows approval for MCP bulk-assign unassign when assignee is null", async () => {
+    mocks.action.current = {
+      id: "pa-bulk-unassign",
+      action: "mcp_destructive",
+      targetType: "work_item_bulk_assign",
+      targetIds: ["TD-1"],
+      summary: {
+        operation: "assign",
+        selectedCount: 1,
+        affectedCount: 1,
+        selection: { kind: "keys", keys: ["TD-1"] },
+        representativeTargets: [{ key: "TD-1", title: "First" }],
+        assignee: null,
+        projects: [{ id: "p1", name: "Core", count: 1 }],
+        failed: [],
+        requesterName: "mcp-key",
+      },
+      approvalSupported: true,
+      confirmation: "click",
+      state: "pending",
+      origin: "mcp",
+      expiresAt: "2026-11-16T00:00:00.000Z",
+    };
+    usePendingActionDialogStore.setState({
+      pendingActionId: "pa-bulk-unassign",
+    });
+    render(<PendingActionApprovalDialog />);
+    const approveButton = await screen.findByRole("button", {
+      name: "pendingActions:bulkAssign.approve",
+    });
+    expect(approveButton).toBeEnabled();
+    fireEvent.click(approveButton);
+    await waitFor(() =>
+      expect(mocks.approve).toHaveBeenCalledWith({ id: "pa-bulk-unassign" }),
+    );
+  });
 });

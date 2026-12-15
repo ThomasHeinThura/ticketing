@@ -2517,4 +2517,266 @@ describe("API integration: bulk work item operations (#23 fourth slice)", () => 
       .where(eq(schema.workItemTable.key, liveItem.key));
     expect(assignedLive?.assigneeId).toBe(assignee.id);
   });
+
+  it("MC-7: concurrent reparent revoking inherited project-lead authority blocks approval", async () => {
+    const {
+      creator,
+      project: parentProject,
+      type,
+    } = await setupProjectWithDefaultState();
+    const { project: childProject } = await createProjectFixture({
+      workspaceId: creator.workspace.id,
+    });
+    await db
+      .update(schema.projectTable)
+      .set({ parentId: parentProject.id })
+      .where(eq(schema.projectTable.id, childProject.id));
+    const childState = await makeDefaultState(
+      creator.workspace.id,
+      childProject.id,
+    );
+
+    const memberUser = await addWorkspaceMember(creator.workspace.id, "member");
+    // Grant lead only on parentProject; childProject inherits it via parentId.
+    await grantProjectRole(memberUser.id, parentProject.id, [
+      ...BUILT_IN_ROLES.lead.capabilities,
+    ]);
+    const assignee = await addPersonOnRoster(childProject.id);
+
+    const [creatorPerson] = await db
+      .select({ id: schema.personTable.id })
+      .from(schema.personTable)
+      .where(eq(schema.personTable.userId, creator.user.id));
+    if (!creatorPerson) throw new Error("creator person");
+
+    const childKey = `CHD-${randomUUID().slice(0, 8)}`;
+    const now = new Date();
+    await db.insert(schema.workItemTable).values({
+      workspaceId: creator.workspace.id,
+      projectId: childProject.id,
+      typeId: type.id,
+      stateId: childState.id,
+      key: childKey,
+      number: 1,
+      title: "Inherited authority target",
+      requesterId: creatorPerson.id,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    await db
+      .insert(schema.instanceFeatureFlagTable)
+      .values({ featureKey: "feature.mcp", enabled: true })
+      .onConflictDoUpdate({
+        target: schema.instanceFeatureFlagTable.featureKey,
+        set: { enabled: true },
+      });
+    const mcpKey = await createPersonalApiKey(
+      { userId: memberUser.id },
+      {
+        name: "MCP inherited lead",
+        isMcp: true,
+        capabilities: [
+          "workspace:read",
+          "project:read",
+          "work_item:read",
+          "work_item:assign",
+        ],
+      },
+    );
+
+    mockAnonymousSession();
+    const { app } = createApp();
+    const created = await bulkRequest(
+      app,
+      {
+        workspaceId: creator.workspace.id,
+        workItemKeys: [
+          childKey,
+          ...Array.from({ length: 50 }, (_, index) => `FAKE-${index + 1}`),
+        ],
+        operation: "assign",
+        assigneeId: assignee.id,
+      },
+      { "x-api-key": mcpKey.key, "idempotency-key": randomUUID() },
+    );
+    expect(created.status).toBe(202);
+    const pending = (await created.json()) as { pendingActionId: string };
+
+    // Concurrent reparent detaches childProject from parentProject while holding hierarchy lock.
+    let lockAcquired!: () => void;
+    const lockAcquiredPromise = new Promise<void>((resolve) => {
+      lockAcquired = resolve;
+    });
+    let releaseReparent!: () => void;
+    const releaseReparentPromise = new Promise<void>((resolve) => {
+      releaseReparent = resolve;
+    });
+
+    const concurrentReparent = db.transaction(async (tx) => {
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(1527, hashtext(${creator.workspace.id}))`,
+      );
+      await tx
+        .update(schema.projectTable)
+        .set({ parentId: null })
+        .where(eq(schema.projectTable.id, childProject.id));
+      lockAcquired();
+      await releaseReparentPromise;
+    });
+
+    await lockAcquiredPromise;
+    mockAuthenticatedSession(memberUser);
+    await ensureAgentSession(memberUser.id);
+    const approvalPromise = app.request(
+      `/api/me/pending-actions/${pending.pendingActionId}/approve`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({}),
+      },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    releaseReparent();
+
+    const [, approved] = await Promise.all([
+      concurrentReparent,
+      approvalPromise,
+    ]);
+    expect(approved.status).toBe(409);
+    expect(await approved.text()).toContain("pending_action_target_changed");
+
+    const [invalidatedRow] = await db
+      .select({
+        state: schema.pendingActionTable.state,
+        reason: schema.pendingActionTable.invalidationReason,
+      })
+      .from(schema.pendingActionTable)
+      .where(eq(schema.pendingActionTable.id, pending.pendingActionId));
+    expect(invalidatedRow).toMatchObject({
+      state: "invalidated",
+      reason: "reach_lost",
+    });
+
+    const [unchanged] = await db
+      .select({ assigneeId: schema.workItemTable.assigneeId })
+      .from(schema.workItemTable)
+      .where(eq(schema.workItemTable.key, childKey));
+    expect(unchanged?.assigneeId).toBeNull();
+  });
+
+  it("MC-7: idempotent replay of 200 approval redacts result once requester loses project reach", async () => {
+    const { creator, project, type } = await setupProjectWithDefaultState();
+    const memberUser = await addWorkspaceMember(creator.workspace.id, "member");
+    await grantProjectRole(memberUser.id, project.id, [
+      ...BUILT_IN_ROLES.lead.capabilities,
+    ]);
+    const assignee = await addPersonOnRoster(project.id);
+
+    mockAuthenticatedSession(creator.user);
+    const { app } = createApp();
+    const item = (await (
+      await createWorkItemRequest(app, project.id, {
+        typeId: type.id,
+        title: "Approval replay redaction target",
+      })
+    ).json()) as { key: string };
+
+    await db
+      .insert(schema.instanceFeatureFlagTable)
+      .values({ featureKey: "feature.mcp", enabled: true })
+      .onConflictDoUpdate({
+        target: schema.instanceFeatureFlagTable.featureKey,
+        set: { enabled: true },
+      });
+    const mcpKey = await createPersonalApiKey(
+      { userId: memberUser.id },
+      {
+        name: "MCP approval replay",
+        isMcp: true,
+        capabilities: [
+          "workspace:read",
+          "project:read",
+          "work_item:read",
+          "work_item:assign",
+        ],
+      },
+    );
+
+    mockAnonymousSession();
+    const created = await bulkRequest(
+      app,
+      {
+        workspaceId: creator.workspace.id,
+        workItemKeys: [
+          item.key,
+          ...Array.from({ length: 50 }, (_, index) => `FAKE-${index + 1}`),
+        ],
+        operation: "assign",
+        assigneeId: assignee.id,
+      },
+      { "x-api-key": mcpKey.key, "idempotency-key": randomUUID() },
+    );
+    expect(created.status).toBe(202);
+    const pending = (await created.json()) as { pendingActionId: string };
+
+    mockAuthenticatedSession(memberUser);
+    await ensureAgentSession(memberUser.id);
+    const approveIdemKey = randomUUID();
+    const firstApprove = await app.request(
+      `/api/me/pending-actions/${pending.pendingActionId}/approve`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "idempotency-key": approveIdemKey,
+        },
+        body: JSON.stringify({}),
+      },
+    );
+    expect(firstApprove.status).toBe(200);
+    const firstBody = (await firstApprove.json()) as {
+      id: string;
+      state: string;
+      result?: { succeeded: string[] };
+    };
+    expect(firstBody.result?.succeeded).toEqual([item.key]);
+
+    // Revoke requester's project role; replaying the 200 approval must strip `result`.
+    const [memberPerson] = await db
+      .select({ id: schema.personTable.id })
+      .from(schema.personTable)
+      .where(eq(schema.personTable.userId, memberUser.id));
+    if (!memberPerson) throw new Error("member person");
+    await db
+      .delete(schema.membershipTable)
+      .where(
+        and(
+          eq(schema.membershipTable.personId, memberPerson.id),
+          eq(schema.membershipTable.scope, "project"),
+        ),
+      );
+
+    const replayApprove = await app.request(
+      `/api/me/pending-actions/${pending.pendingActionId}/approve`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "idempotency-key": approveIdemKey,
+        },
+        body: JSON.stringify({}),
+      },
+    );
+    expect(replayApprove.status).toBe(200);
+    expect(replayApprove.headers.get("idempotent-replayed")).toBe("true");
+    const replayBody = (await replayApprove.json()) as {
+      id: string;
+      state: string;
+      result?: unknown;
+    };
+    expect(replayBody.id).toBe(pending.pendingActionId);
+    expect(replayBody.state).toBe("executed");
+    expect(replayBody.result).toBeUndefined();
+  });
 });

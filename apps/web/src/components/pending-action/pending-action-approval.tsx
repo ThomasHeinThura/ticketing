@@ -643,11 +643,23 @@ export function PendingActionApproval({
       !Array.isArray(summary.assignee)
         ? (summary.assignee as Record<string, unknown>)
         : null;
+    const hasAssigneeTarget = Boolean(
+      assignee &&
+        ((typeof assignee.personId === "string" &&
+          assignee.personId.length > 0) ||
+          (typeof assignee.id === "string" && assignee.id.length > 0)),
+    );
+    const assigneeName =
+      assignee &&
+      typeof assignee.name === "string" &&
+      assignee.name.trim().length > 0
+        ? assignee.name
+        : null;
     return {
       count: summary.affectedCount,
       keys,
-      assigneeName:
-        assignee && typeof assignee.name === "string" ? assignee.name : null,
+      assigneeName,
+      assigneeRedacted: hasAssigneeTarget && assigneeName === null,
       targets: summaryRows(summary.representativeTargets).filter(
         (row) => typeof row.key === "string" && typeof row.title === "string",
       ),
@@ -663,7 +675,8 @@ export function PendingActionApproval({
     isBulkAssign &&
     (!bulkAssignSummary ||
       bulkAssignSummary.keys.length !== bulkAssignSummary.count ||
-      new Set(bulkAssignSummary.keys).size !== bulkAssignSummary.count);
+      new Set(bulkAssignSummary.keys).size !== bulkAssignSummary.count ||
+      bulkAssignSummary.assigneeRedacted);
   const bulkAssignStoredResult =
     !bulkAssignRedacted && isBulkAssign && action.data.state === "executed"
       ? action.data.summary?.result
