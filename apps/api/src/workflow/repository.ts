@@ -2,6 +2,7 @@ import type { JsonValue } from "@taskdesk/domain";
 import type { ResolvedIdentity } from "@taskdesk/permissions";
 import {
   and,
+  asc,
   eq,
   exists,
   inArray,
@@ -29,6 +30,7 @@ import {
   workflowTransitionTable,
   workflowVersionTable,
   workItemTable,
+  workItemTypeTable,
   workspaceTable,
   workspaceUserTable,
 } from "../database/schema";
@@ -642,4 +644,147 @@ export async function listVersionStateTemplateIds(
     }
   }
   return [...ids].sort();
+}
+
+/**
+ * Share-locks live projects in the workspace (in id order, after workflow FOR UPDATE)
+ * and checks whether activating `candidateVersionId` would strand any live work item
+ * of a work item type bound to `workflowId` that currently has an active exit under
+ * `currentActiveVersionId`.
+ */
+export async function wouldPublishStrandProjectWorkItems(
+  tx: Executor,
+  workspaceId: string,
+  workflowId: string,
+  candidateVersionId: string,
+): Promise<boolean> {
+  const [wf] = await tx
+    .select({ activeVersionId: workflowTable.activeVersionId })
+    .from(workflowTable)
+    .where(eq(workflowTable.id, workflowId))
+    .limit(1);
+  const currentActiveVersionId = wf?.activeVersionId ?? null;
+  if (!currentActiveVersionId) return false;
+  const projects = await tx
+    .select({ id: projectTable.id })
+    .from(projectTable)
+    .where(
+      and(
+        eq(projectTable.workspaceId, workspaceId),
+        isNull(projectTable.deletedAt),
+      ),
+    )
+    .orderBy(asc(projectTable.id))
+    .for("share");
+  if (projects.length === 0) return false;
+
+  const boundTypes = await tx
+    .select({ id: workItemTypeTable.id })
+    .from(workItemTypeTable)
+    .where(
+      and(
+        eq(workItemTypeTable.workspaceId, workspaceId),
+        eq(workItemTypeTable.workflowId, workflowId),
+      ),
+    );
+  if (boundTypes.length === 0) return false;
+  const boundTypeIds = boundTypes.map((row) => row.id);
+  const projectIds = projects.map((row) => row.id);
+
+  const [occupied, activeStates, nonDeletedTemplates, currentEdges, nextEdges] =
+    await Promise.all([
+      tx
+        .selectDistinct({
+          projectId: workItemTable.projectId,
+          stateId: workItemTable.stateId,
+        })
+        .from(workItemTable)
+        .where(
+          and(
+            inArray(workItemTable.projectId, projectIds),
+            inArray(workItemTable.typeId, boundTypeIds),
+            isNull(workItemTable.deletedAt),
+            isNull(workItemTable.archivedAt),
+          ),
+        ),
+      tx
+        .select({
+          id: stateTable.id,
+          projectId: stateTable.projectId,
+          templateId: stateTable.stateTemplateId,
+        })
+        .from(stateTable)
+        .where(
+          and(
+            inArray(stateTable.projectId, projectIds),
+            isNull(stateTable.archivedAt),
+          ),
+        ),
+      tx
+        .select({ id: stateTemplateTable.id })
+        .from(stateTemplateTable)
+        .where(
+          and(
+            eq(stateTemplateTable.workspaceId, workspaceId),
+            isNull(stateTemplateTable.deletedAt),
+          ),
+        ),
+      tx
+        .select({
+          fromStateTemplateId: workflowTransitionTable.fromStateTemplateId,
+          toStateTemplateId: workflowTransitionTable.toStateTemplateId,
+        })
+        .from(workflowTransitionTable)
+        .where(eq(workflowTransitionTable.versionId, currentActiveVersionId)),
+      tx
+        .select({
+          fromStateTemplateId: workflowTransitionTable.fromStateTemplateId,
+          toStateTemplateId: workflowTransitionTable.toStateTemplateId,
+        })
+        .from(workflowTransitionTable)
+        .where(eq(workflowTransitionTable.versionId, candidateVersionId)),
+    ]);
+
+  if (occupied.length === 0) return false;
+
+  const nonDeletedSet = new Set(nonDeletedTemplates.map((row) => row.id));
+  const templatesByProject = new Map<string, Set<string>>();
+  const templateByStateId = new Map<string, string>();
+  for (const state of activeStates) {
+    templateByStateId.set(state.id, state.templateId);
+    const set = templatesByProject.get(state.projectId) ?? new Set<string>();
+    set.add(state.templateId);
+    templatesByProject.set(state.projectId, set);
+  }
+
+  const hasExit = (
+    fromTemplateId: string,
+    projectTemplates: Set<string>,
+    edges: Array<{
+      fromStateTemplateId: string | null;
+      toStateTemplateId: string;
+    }>,
+  ) =>
+    nonDeletedSet.has(fromTemplateId) &&
+    edges.some(
+      (edge) =>
+        (edge.fromStateTemplateId === null ||
+          edge.fromStateTemplateId === fromTemplateId) &&
+        edge.toStateTemplateId !== fromTemplateId &&
+        nonDeletedSet.has(edge.toStateTemplateId) &&
+        projectTemplates.has(edge.toStateTemplateId),
+    );
+
+  for (const row of occupied) {
+    const fromTemplateId = templateByStateId.get(row.stateId);
+    const projectTemplates = templatesByProject.get(row.projectId);
+    if (!fromTemplateId || !projectTemplates) continue;
+    if (
+      hasExit(fromTemplateId, projectTemplates, currentEdges) &&
+      !hasExit(fromTemplateId, projectTemplates, nextEdges)
+    ) {
+      return true;
+    }
+  }
+  return false;
 }

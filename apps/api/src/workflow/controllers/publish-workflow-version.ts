@@ -16,6 +16,7 @@ import {
   lockWorkspaceForShare,
   setActiveWorkflowVersion,
   stampVersionPublished,
+  wouldPublishStrandProjectWorkItems,
 } from "../repository";
 
 /**
@@ -89,6 +90,18 @@ async function publishWorkflowVersion(
                   message: "workflow_state_template_deleted",
                 });
               }
+            }
+            if (
+              await wouldPublishStrandProjectWorkItems(
+                tx,
+                workflow.workspaceId,
+                workflowId,
+                version.id,
+              )
+            ) {
+              throw new HTTPException(409, {
+                message: "workflow_version_strands_work_items",
+              });
             }
           }
           const published = await stampVersionPublished(

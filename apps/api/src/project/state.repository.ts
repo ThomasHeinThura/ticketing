@@ -103,30 +103,36 @@ export async function countPendingScheduledTransitionsToState(
   return row?.count ?? 0;
 }
 
-export async function listWorkflowReachabilityInputs(
+export async function lockWorkspaceWorkflowsForShare(
   tx: Executor,
-  projectId: string,
   workspaceId: string,
 ) {
-  // Share-lock the workspace's workflow rows in id order so a concurrent
-  // publishWorkflowVersion (which takes workflow FOR UPDATE) cannot activate a
-  // new version between this reachability check and archival commit.
+  // Share-lock workspace workflows in id order BEFORE locking project FOR UPDATE
+  // so this matches publishWorkflowVersion's workflow -> project lock order.
   await tx
     .select({ id: workflowTable.id })
     .from(workflowTable)
     .where(eq(workflowTable.workspaceId, workspaceId))
     .orderBy(asc(workflowTable.id))
     .for("share");
+}
 
-  const [liveTemplates, publishedEdges, boundTypes, occupiedItems] =
+export async function listWorkflowReachabilityInputs(
+  tx: Executor,
+  projectId: string,
+  workspaceId: string,
+) {
+  const [nonDeletedTemplates, publishedEdges, boundTypes, occupiedItems] =
     await Promise.all([
       tx
-        .select({ id: stateTemplateTable.id })
+        .select({
+          id: stateTemplateTable.id,
+          archivedAt: stateTemplateTable.archivedAt,
+        })
         .from(stateTemplateTable)
         .where(
           and(
             eq(stateTemplateTable.workspaceId, workspaceId),
-            isNull(stateTemplateTable.archivedAt),
             isNull(stateTemplateTable.deletedAt),
           ),
         ),
@@ -135,6 +141,7 @@ export async function listWorkflowReachabilityInputs(
           workflowId: workflowTable.id,
           fromStateTemplateId: workflowTransitionTable.fromStateTemplateId,
           toStateTemplateId: workflowTransitionTable.toStateTemplateId,
+          effects: workflowTransitionTable.effects,
         })
         .from(workflowTable)
         .innerJoin(
@@ -179,13 +186,34 @@ export async function listWorkflowReachabilityInputs(
 
   const edgesByWorkflow = new Map<
     string,
-    Array<{ fromStateTemplateId: string | null; toStateTemplateId: string }>
+    Array<{
+      fromStateTemplateId: string | null;
+      toStateTemplateId: string;
+      scheduledTargetTemplateIds: string[];
+    }>
   >();
   for (const edge of publishedEdges) {
+    const scheduledTargetTemplateIds: string[] = [];
+    if (Array.isArray(edge.effects)) {
+      for (const effect of edge.effects) {
+        if (
+          effect &&
+          typeof effect === "object" &&
+          (effect as { kind?: unknown }).kind === "schedule_transition" &&
+          typeof (effect as { toStateTemplateId?: unknown })
+            .toStateTemplateId === "string"
+        ) {
+          scheduledTargetTemplateIds.push(
+            (effect as { toStateTemplateId: string }).toStateTemplateId,
+          );
+        }
+      }
+    }
     const list = edgesByWorkflow.get(edge.workflowId) ?? [];
     list.push({
       fromStateTemplateId: edge.fromStateTemplateId,
       toStateTemplateId: edge.toStateTemplateId,
+      scheduledTargetTemplateIds,
     });
     edgesByWorkflow.set(edge.workflowId, list);
   }
@@ -200,7 +228,12 @@ export async function listWorkflowReachabilityInputs(
   }
 
   return {
-    liveTemplateIds: new Set(liveTemplates.map((row) => row.id)),
+    liveTemplateIds: new Set(
+      nonDeletedTemplates
+        .filter((row) => row.archivedAt === null)
+        .map((row) => row.id),
+    ),
+    nonDeletedTemplateIds: new Set(nonDeletedTemplates.map((row) => row.id)),
     edgesByWorkflow,
     boundWorkflowIds,
     occupiedStateWorkflows: occupiedItems

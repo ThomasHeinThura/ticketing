@@ -21,6 +21,7 @@ import {
   findArchivedProjectStateForTemplate,
   listWorkflowReachabilityInputs,
   lockActiveProjectStates,
+  lockWorkspaceWorkflowsForShare,
   markProjectStateSetOverride,
   unarchiveProjectStateRow,
   updateProjectStatePosition,
@@ -170,6 +171,7 @@ export async function createProjectState(
   actor: AuditActor,
 ) {
   const result = await db.transaction(async (tx) => {
+    await lockWorkspaceWorkflowsForShare(tx, workspaceId);
     const project = await lockLiveProject(tx, projectId, workspaceId);
 
     const [template] = await tx
@@ -436,23 +438,47 @@ export async function archiveProjectState(
       if (!occupiedTemplateId) continue;
       const wfEdges =
         reachability.edgesByWorkflow.get(occupied.workflowId) ?? [];
+      // Runtime transitions resolve concrete active states even if their workspace
+      // template was later archived (only deleted templates are unusable).
       if (
         canLeaveDefaultState(
           occupiedTemplateId,
           beforeTemplates,
-          reachability.liveTemplateIds,
+          reachability.nonDeletedTemplateIds,
           wfEdges,
         ) &&
         !canLeaveDefaultState(
           occupiedTemplateId,
           afterTemplates,
-          reachability.liveTemplateIds,
+          reachability.nonDeletedTemplateIds,
           wfEdges,
         )
       ) {
         throw new HTTPException(409, {
           message: "project_state_workflow_required",
         });
+      }
+    }
+
+    // Refuse removing a state targeted by a schedule_transition effect on any
+    // published edge that remains usable in this project.
+    for (const workflowId of reachability.boundWorkflowIds) {
+      const wfEdges = reachability.edgesByWorkflow.get(workflowId) ?? [];
+      for (const edge of wfEdges) {
+        const edgeUsable =
+          (edge.fromStateTemplateId === null ||
+            afterTemplates.has(edge.fromStateTemplateId)) &&
+          afterTemplates.has(edge.toStateTemplateId) &&
+          reachability.nonDeletedTemplateIds.has(edge.toStateTemplateId);
+        if (!edgeUsable) continue;
+        const targetsArchived = edge.scheduledTargetTemplateIds.includes(
+          target.templateId,
+        );
+        if (targetsArchived) {
+          throw new HTTPException(409, {
+            message: "project_state_scheduled_transition",
+          });
+        }
       }
     }
 
