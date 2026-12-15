@@ -341,7 +341,9 @@ describe("ProjectOverviewPage", () => {
         expect(link).toHaveAttribute("rel", "noopener noreferrer");
       }
       // Sentence punctuation after the note's URL stays text, outside the link.
-      expect(panel).toHaveTextContent("incident.");
+      const statusLink = links.at(-1) as HTMLElement;
+      expect(statusLink.textContent?.endsWith(".")).toBe(false);
+      expect(statusLink.parentElement?.textContent?.endsWith(".")).toBe(true);
     } finally {
       project.objective = objective;
       project.statusNote = statusNote;

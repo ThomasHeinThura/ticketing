@@ -342,7 +342,12 @@ function SummaryCard({ project }: { project: PortalProjectDetail }) {
                       {t(`projects.detail.summary.${field}`)}
                     </dt>
                     <dd className="whitespace-pre-line text-muted-foreground text-sm">
-                      <LinkifiedText text={project.summary[field] ?? ""} />
+                      <LinkifiedText
+                        text={project.summary[field] ?? ""}
+                        newTabLabel={t(
+                          "projects.detail.documents.opensInNewTab",
+                        )}
+                      />
                     </dd>
                   </div>
                 ))}

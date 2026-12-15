@@ -118,10 +118,12 @@ function SummaryField({
   label,
   value,
   emptyLabel,
+  linkLabel,
 }: {
   label: string;
   value: string | null;
   emptyLabel: string;
+  linkLabel: string;
 }) {
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2.5 first:pt-1 last:pb-0">
@@ -133,7 +135,11 @@ function SummaryField({
             : "text-sm text-muted-foreground"
         }
       >
-        {value ? <LinkifiedText text={value} /> : emptyLabel}
+        {value ? (
+          <LinkifiedText text={value} newTabLabel={linkLabel} />
+        ) : (
+          emptyLabel
+        )}
       </dd>
     </div>
   );
@@ -153,6 +159,7 @@ function FactRow({ label, value }: { label: string; value: ReactNode }) {
 function SummaryPanel({ project }: { project: ProjectDetail }) {
   const { t, i18n } = useTranslation("projectOverview");
   const empty = t("summary.empty");
+  const linkLabel = t("documents.opensInNewTab");
   return (
     <Panel
       title={t("summary.title")}
@@ -165,21 +172,25 @@ function SummaryPanel({ project }: { project: ProjectDetail }) {
           label={t("summary.objective")}
           value={project.objective}
           emptyLabel={empty}
+          linkLabel={linkLabel}
         />
         <SummaryField
           label={t("summary.inScope")}
           value={project.inScope}
           emptyLabel={empty}
+          linkLabel={linkLabel}
         />
         <SummaryField
           label={t("summary.outOfScope")}
           value={project.outOfScope}
           emptyLabel={empty}
+          linkLabel={linkLabel}
         />
         <SummaryField
           label={t("summary.successCriteria")}
           value={project.successCriteria}
           emptyLabel={empty}
+          linkLabel={linkLabel}
         />
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2.5 first:pt-1 last:pb-0">
           <dt className="flex shrink-0 flex-wrap items-baseline gap-2 text-foreground text-sm">
@@ -202,7 +213,10 @@ function SummaryPanel({ project }: { project: ProjectDetail }) {
             }
           >
             {project.statusNote ? (
-              <LinkifiedText text={project.statusNote} />
+              <LinkifiedText
+                text={project.statusNote}
+                newTabLabel={linkLabel}
+              />
             ) : (
               empty
             )}
