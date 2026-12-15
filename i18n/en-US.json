@@ -5114,6 +5114,19 @@
 			"succeeded_other": "{{count}} {{term_work_item_other}} deleted",
 			"action": "Delete {{term_work_item_other}}"
 		},
+		"bulkAssign": {
+			"count_one": "Assign {{count}} {{term_work_item_one}}",
+			"count_other": "Assign {{count}} {{term_work_item_other}}",
+			"assignee": "to {{name}}",
+			"targets": "Exact {{term_work_item_other}} selected for assignment",
+			"hidden": "This assignment summary is no longer available to you.",
+			"excluded": "{{count}} selected items were excluded from this request.",
+			"result": "{{succeeded}} assigned; {{failed}} could not be assigned.",
+			"succeeded_one": "{{count}} {{term_work_item_one}} assigned",
+			"succeeded_other": "{{count}} {{term_work_item_other}} assigned",
+			"action": "Assign {{term_work_item_other}}",
+			"approve": "Approve assignment"
+		},
 		"comment": {
 			"action": "Delete comment",
 			"hidden": "This comment is no longer available to you.",

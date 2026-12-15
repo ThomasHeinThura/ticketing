@@ -5336,6 +5336,23 @@
 			"import_chunk": "Import MCP data",
 			"saved_view": "Delete saved view",
 			"service_calendar": "Delete service calendar"
+		},
+		"bulkAssign": {
+			"action": "Assign {{term_work_item_other}}",
+			"approve": "Approve assignment",
+			"assignee": "to {{name}}",
+			"count_few": "Assign {{count}} {{term_work_item_other}}",
+			"count_many": "Assign {{count}} {{term_work_item_other}}",
+			"count_one": "Assign {{count}} {{term_work_item_one}}",
+			"count_other": "Assign {{count}} {{term_work_item_other}}",
+			"excluded": "{{count}} selected items were excluded from this request.",
+			"hidden": "This assignment summary is no longer available to you.",
+			"result": "{{succeeded}} assigned; {{failed}} could not be assigned.",
+			"succeeded_few": "{{count}} {{term_work_item_other}} assigned",
+			"succeeded_many": "{{count}} {{term_work_item_other}} assigned",
+			"succeeded_one": "{{count}} {{term_work_item_one}} assigned",
+			"succeeded_other": "{{count}} {{term_work_item_other}} assigned",
+			"targets": "Exact {{term_work_item_other}} selected for assignment"
 		}
 	},
 	"intake": {

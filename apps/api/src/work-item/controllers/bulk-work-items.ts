@@ -76,6 +76,7 @@ export type BulkWorkItemOperation =
       operation: "assign";
       assigneeId: string;
       expectedCurrentAssigneeIds?: Record<string, string | null>;
+      auditOrigin?: "mcp";
     }
   | { operation: "add_label"; labelId: string }
   | { operation: "remove_label"; labelId: string }
@@ -387,6 +388,7 @@ async function runOne(
   actorId: string,
   actorType: ActivityActorType,
   op: BulkWorkItemOperation,
+  expectedProjectId?: string,
 ): Promise<void> {
   if (op.operation === "delete") {
     throw new HTTPException(409, { message: "pending_action_required" });
@@ -394,9 +396,11 @@ async function runOne(
   if (op.operation === "assign") {
     const input: AssignWorkItemInput = {
       assigneeId: op.assigneeId,
+      ...(expectedProjectId ? { expectedProjectId } : {}),
       ...(op.expectedCurrentAssigneeIds
         ? { expectedCurrentAssigneeId: op.expectedCurrentAssigneeIds[id] }
         : {}),
+      ...(op.auditOrigin ? { auditOrigin: op.auditOrigin } : {}),
     };
     await assignWorkItem(id, workspaceId, actorId, actorType, null, input);
     return;
@@ -456,7 +460,9 @@ export async function bulkWorkItems(
       if (decision === "forbidden") {
         throw new HTTPException(403, { message: "Insufficient permissions" });
       }
-      await runOne(key, workspaceId, actorId, actorType, op);
+      const expectedProjectId =
+        typeof decision === "object" ? decision.projectId : undefined;
+      await runOne(key, workspaceId, actorId, actorType, op, expectedProjectId);
       succeeded.push(key);
     } catch (error) {
       if (error instanceof HTTPException) {

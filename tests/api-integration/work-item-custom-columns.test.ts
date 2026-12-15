@@ -1,3 +1,4 @@
+import { BUILT_IN_ROLES, type ResolvedIdentity } from "@taskdesk/permissions";
 import { and, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
@@ -7,6 +8,10 @@ import {
   customFieldValueTable,
 } from "../../apps/api/src/database/migration-schema";
 import { createApp } from "../../apps/api/src/index";
+import {
+  customFieldSortProjectAuthority,
+  projectCustomFieldColumns,
+} from "../../apps/api/src/work-item/search/custom-field-projection";
 import { mockAuthenticatedSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
 import {
@@ -595,5 +600,215 @@ describe("work-item search custom columns (VW-19, VW-22, CF-3, CF-6, CF-10)", ()
     };
     expect(body.customFieldColumns).toBeUndefined();
     expect(body.data[0]).not.toHaveProperty("customFieldValues");
+  });
+
+  it("projects customFieldPeople roster names for a workspace member granted project-lead", async () => {
+    const owner = await createWorkspaceMember({ role: "owner" });
+    const { project } = await createProjectFixture({
+      workspaceId: owner.workspace.id,
+    });
+    const rosterMember = await createWorkspaceMember();
+    await grantProjectRole(rosterMember.user.id, project.id, [
+      "work_item:read",
+    ]);
+    const rows = await workItemWorld(owner.workspace.id, project.id);
+    const field = await makeCustomField(owner.workspace.id, rows.type.id, {
+      key: "owner_ref",
+      format: "user",
+    });
+    const item = await rows.makeItem("Project-lead custom field");
+    const person = await db.query.personTable.findFirst({
+      where: eq(schema.personTable.userId, rosterMember.user.id),
+    });
+    if (!person) throw new Error("roster person missing");
+    await setCustomValue(owner.workspace.id, field.id, item, person.id);
+
+    const promotedMember = await createWorkspaceMember({ role: "member" });
+    await db.insert(schema.workspaceUserTable).values({
+      workspaceId: owner.workspace.id,
+      userId: promotedMember.user.id,
+      role: "member",
+      joinedAt: new Date(),
+    });
+    await db.insert(schema.workspaceRoleTable).values({
+      workspaceId: owner.workspace.id,
+      role: "member",
+      permission: JSON.stringify({}),
+      isSystem: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    await grantProjectRole(promotedMember.user.id, project.id, [
+      ...BUILT_IN_ROLES.lead.capabilities,
+    ]);
+
+    mockAuthenticatedSession(promotedMember.user);
+    const { app } = createApp();
+    const response = await app.request("/api/work-items/search", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        workspaceId: owner.workspace.id,
+        query: { entity: "work_item", columns: ["cf.owner_ref"] },
+      }),
+    });
+    expect(response.status, await response.clone().text()).toBe(200);
+    const body = (await response.json()) as {
+      customFieldPeople?: Array<{
+        projectId: string;
+        personId: string;
+        name: string | null;
+      }>;
+    };
+    expect(body.customFieldPeople).toEqual([
+      {
+        projectId: project.id,
+        personId: person.id,
+        name: rosterMember.user.name,
+      },
+    ]);
+  });
+
+  it("does not return customFieldPeople for a staff-side workspace customer role or duplicated workspace_member rows even with project-lead", async () => {
+    const owner = await createWorkspaceMember({ role: "owner" });
+    const { project } = await createProjectFixture({
+      workspaceId: owner.workspace.id,
+    });
+    const rosterMember = await createWorkspaceMember();
+    await grantProjectRole(rosterMember.user.id, project.id, [
+      "work_item:read",
+    ]);
+    const rows = await workItemWorld(owner.workspace.id, project.id);
+    const field = await makeCustomField(owner.workspace.id, rows.type.id, {
+      key: "owner_ref",
+      format: "user",
+    });
+    const item = await rows.makeItem("Restricted custom field");
+    const person = await db.query.personTable.findFirst({
+      where: eq(schema.personTable.userId, rosterMember.user.id),
+    });
+    if (!person) throw new Error("roster person missing");
+    await setCustomValue(owner.workspace.id, field.id, item, person.id);
+
+    const legacyCustomer = await createWorkspaceMember({ role: "member" });
+    await db.insert(schema.workspaceUserTable).values({
+      workspaceId: owner.workspace.id,
+      userId: legacyCustomer.user.id,
+      role: "customer",
+      joinedAt: new Date(),
+    });
+    await grantProjectRole(legacyCustomer.user.id, project.id, [
+      ...BUILT_IN_ROLES.lead.capabilities,
+    ]);
+
+    const duplicateMember = await createWorkspaceMember({ role: "member" });
+    await db.insert(schema.workspaceUserTable).values([
+      {
+        workspaceId: owner.workspace.id,
+        userId: duplicateMember.user.id,
+        role: "member",
+        joinedAt: new Date(),
+      },
+      {
+        workspaceId: owner.workspace.id,
+        userId: duplicateMember.user.id,
+        role: "member",
+        joinedAt: new Date(),
+      },
+    ]);
+    await db.insert(schema.workspaceRoleTable).values({
+      workspaceId: owner.workspace.id,
+      role: "member",
+      permission: JSON.stringify({}),
+      isSystem: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    await grantProjectRole(duplicateMember.user.id, project.id, [
+      ...BUILT_IN_ROLES.lead.capabilities,
+    ]);
+
+    const [itemRow] = await db
+      .select({
+        id: schema.workItemTable.id,
+        projectId: schema.workItemTable.projectId,
+        typeId: schema.workItemTable.typeId,
+        organisationId: schema.projectTable.organisationId,
+      })
+      .from(schema.workItemTable)
+      .innerJoin(
+        schema.projectTable,
+        eq(schema.workItemTable.projectId, schema.projectTable.id),
+      )
+      .where(eq(schema.workItemTable.id, item.id));
+    if (!itemRow) throw new Error("restricted item row missing");
+
+    const { app } = createApp();
+    const cases = [
+      { actor: legacyCustomer.user, expectedStatus: 403 },
+      { actor: duplicateMember.user, expectedStatus: 200 },
+    ] as const;
+    for (const { actor, expectedStatus } of cases) {
+      mockAuthenticatedSession(actor);
+      const response = await app.request("/api/work-items/search", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          workspaceId: owner.workspace.id,
+          query: { entity: "work_item", columns: ["cf.owner_ref"] },
+        }),
+      });
+      expect(response.status, await response.clone().text()).toBe(
+        expectedStatus,
+      );
+      if (expectedStatus === 200) {
+        const body = (await response.json()) as { customFieldPeople?: unknown };
+        expect(body.customFieldPeople).toBeUndefined();
+      }
+
+      const syntheticIdentity: ResolvedIdentity = {
+        userId: actor.id,
+        personId: person.id,
+        side: "staff",
+        organisationId: itemRow.organisationId ?? "org-internal",
+        portal: "agent",
+        credential: "session",
+        memberships: [
+          { scope: "project", scopeId: project.id, seesAll: false },
+        ],
+        teamIds: [],
+        reach: { kind: "membership" },
+        authority: [
+          {
+            roleKey: "lead",
+            scope: "project",
+            scopeId: project.id,
+            rank: 40,
+            capabilities: [...BUILT_IN_ROLES.lead.capabilities],
+          },
+        ],
+      };
+      const projected = await projectCustomFieldColumns(
+        syntheticIdentity,
+        actor.id,
+        undefined,
+        owner.workspace.id,
+        [itemRow],
+        ["cf.owner_ref"],
+      );
+      expect(projected?.people).toBeUndefined();
+      const sortAuthority = await customFieldSortProjectAuthority({
+        identity: syntheticIdentity,
+        workspaceId: owner.workspace.id,
+        projects: [
+          {
+            projectId: project.id,
+            ancestorProjectIds: [],
+            ownerTeamId: null,
+          },
+        ],
+      });
+      expect(sortAuthority).toEqual([]);
+    }
   });
 });
