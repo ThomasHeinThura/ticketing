@@ -27,7 +27,7 @@ test("maintained environment contract preserves bootstrap and external-reader bo
       "TASKDESK_PORTAL_URL",
     ],
   );
-  assert.equal(reference.optional.size, 15);
+  assert.equal(reference.optional.size, 17);
   for (const name of [
     "TASKDESK_MIGRATION_DATABASE_URL",
     "TASKDESK_LOCAL_MAILPIT_CAPTURE",
@@ -37,6 +37,8 @@ test("maintained environment contract preserves bootstrap and external-reader bo
     "TASKDESK_POLICY_SHADOW",
     "TASKDESK_POLICY_ENFORCE",
     "TASKDESK_SEED_CONFIRM_DATABASE",
+    "VERSION",
+    "GIT_SHA",
   ])
     assert.ok(reference.optional.has(name));
   assert.deepEqual(
@@ -140,7 +142,7 @@ test("reader runs in an isolated checkout without archive and fails if the maint
     path.join(await realpath(scratch), "docs/technical/configuration.md"),
   );
   assert.equal(result.required.length, 5);
-  assert.equal(result.optional.length, 15);
+  assert.equal(result.optional.length, 17);
   await rename(
     path.join(scratch, "docs/technical/configuration.md"),
     path.join(scratch, "docs/technical/configuration.missing"),
