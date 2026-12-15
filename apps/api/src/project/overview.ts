@@ -640,7 +640,7 @@ async function updateSummary(
       .limit(1);
     if (!current)
       throw new HTTPException(404, { message: "Project not found" });
-    if (current.archivedAt !== null) {
+    if (current.archivedAt != null) {
       throw new HTTPException(409, { message: "Project is archived" });
     }
 
@@ -806,7 +806,7 @@ async function putContract(
       .limit(1);
     if (!project)
       throw new HTTPException(404, { message: "Project not found" });
-    if (project.archivedAt !== null) {
+    if (project.archivedAt != null) {
       throw new HTTPException(409, { message: "Project is archived" });
     }
     const [before] = await tx
@@ -949,6 +949,7 @@ const putProjectContractRoute = createRoute({
     400: errorResponse("Invalid body"),
     403: errorResponse("Missing project:manage_settings capability"),
     404: errorResponse("Project not found or out of reach"),
+    409: errorResponse("Project is archived"),
     422: errorResponse("End date before start date"),
   },
 });

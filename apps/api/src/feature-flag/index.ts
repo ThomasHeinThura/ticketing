@@ -379,6 +379,8 @@ const routes = apiRouter<BaseVariables & { workspaceId: string }>()
         return c.json(scopeError(error), 422);
       if (error instanceof FeatureFlagConflictError)
         return c.json(conflict(error), 409);
+      if (error instanceof HTTPException && error.status === 409)
+        return c.json({ message: "Project is archived" }, 409) as never;
       throw error;
     }
     return c.json(
@@ -416,6 +418,8 @@ const routes = apiRouter<BaseVariables & { workspaceId: string }>()
         return c.json(scopeError(error), 422);
       if (error instanceof FeatureFlagConflictError)
         return c.json(conflict(error), 409);
+      if (error instanceof HTTPException && error.status === 409)
+        return c.json({ message: "Project is archived" }, 409) as never;
       throw error;
     }
     return c.json(

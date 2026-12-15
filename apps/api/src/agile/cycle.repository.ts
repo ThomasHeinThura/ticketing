@@ -625,7 +625,8 @@ export async function addItemsToCycle(
 ): Promise<AddItemsResult | undefined> {
   const today = todayUtc(now);
   return db.transaction(async (tx) => {
-    // Lock order: project (FOR SHARE) -> cycles (id order) -> items (id order), matching cycleDeletionTarget.
+    // Lock order: project (FOR SHARE) -> items (id order) -> cycles (id order), matching
+    // move-work-item and cycleDeletionTarget.execute.
     const [peek] = await tx
       .select({ projectId: cycleTable.projectId })
       .from(cycleTable)
@@ -633,17 +634,21 @@ export async function addItemsToCycle(
       .limit(1);
     if (!peek) return undefined;
     await lockProjectShared(tx, peek.projectId);
+    const unique = [...new Set(keys)];
+    await lockItemsByKeys(tx, peek.projectId, unique);
+    const facts = await itemsByKeys(tx, peek.projectId, unique);
+    const otherCycleIds = new Set<string>();
+    for (const fact of facts)
+      if (fact.cycleId && fact.cycleId !== cycleId)
+        otherCycleIds.add(fact.cycleId);
     const lockedCycles = await tx
       .select()
       .from(cycleTable)
-      .where(eq(cycleTable.projectId, peek.projectId))
+      .where(inArray(cycleTable.id, [cycleId, ...otherCycleIds]))
       .orderBy(asc(cycleTable.id))
       .for("update");
     const cycle = lockedCycles.find((row) => row.id === cycleId);
     if (!cycle) return undefined;
-    const unique = [...new Set(keys)];
-    await lockItemsByKeys(tx, peek.projectId, unique);
-    const facts = await itemsByKeys(tx, peek.projectId, unique);
     const byKey = new Map(facts.map((fact) => [fact.key, fact]));
     const result: AddItemsResult = {
       added: [],
@@ -729,6 +734,7 @@ export async function removeItemFromCycle(
       .limit(1);
     if (!peek) return undefined;
     await lockProjectShared(tx, peek.projectId);
+    await lockItemsByKeys(tx, peek.projectId, [key]);
     const [cycle] = await tx
       .select()
       .from(cycleTable)
@@ -736,7 +742,6 @@ export async function removeItemFromCycle(
       .for("update")
       .limit(1);
     if (!cycle) return undefined;
-    await lockItemsByKeys(tx, cycle.projectId, [key]);
     const [fact] = await itemsByKeys(tx, cycle.projectId, [key]);
     if (!fact || fact.cycleId !== cycle.id) return "not_in_cycle";
     await recordEvent(tx, cycle, fact.id, "removed", actor, today, now);

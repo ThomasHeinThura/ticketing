@@ -29,21 +29,16 @@ export const cycleDeletionTarget: RegisteredDeletionTarget = {
   sessionOnly: false,
   notFound: "Cycle not found",
   load: async (tx, id) => {
-    const [anchor] = await tx
-      .select({
-        projectId: cycleTable.projectId,
-        workspaceId: cycleTable.workspaceId,
-      })
+    const [cycle] = await tx
+      .select()
       .from(cycleTable)
       .where(eq(cycleTable.id, id))
       .limit(1);
-    if (!anchor) return undefined;
-    await requireActiveProject(anchor.projectId, anchor.workspaceId, {
+    if (!cycle) return undefined;
+    await requireActiveProject(cycle.projectId, cycle.workspaceId, {
       tx,
       lock: "share",
     });
-    const cycle = await lockCycle(tx, id);
-    if (!cycle) return undefined;
     return {
       id: cycle.id,
       workspaceId: cycle.workspaceId,
@@ -86,13 +81,13 @@ export const cycleDeletionTarget: RegisteredDeletionTarget = {
       throw new HTTPException(409, { message: "legal_hold" });
   },
   execute: async (tx, { loaded, identity }) => {
-    // Lock order: project (FOR SHARE in load) -> cycle -> items, matching addItemsToCycle / removeItemFromCycle.
+    // Lock order: project (FOR SHARE in load) -> items -> cycle, matching addItemsToCycle / removeItemFromCycle.
+    await lockItemsOfCycle(tx, loaded.id);
     const cycle = await lockCycle(tx, loaded.id);
-    if (!cycle)
+    if (!cycle || registeredDeletionFingerprint(cycle) !== loaded.version)
       throw new HTTPException(409, {
         message: "pending_action_target_changed",
       });
-    await lockItemsOfCycle(tx, loaded.id);
     if (await cycleUnderOpenHold(tx, cycle.id))
       throw new HTTPException(409, { message: "legal_hold" });
     const deleted = await deleteCycleRow(tx, cycle, {

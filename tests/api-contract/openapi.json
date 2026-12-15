@@ -16183,6 +16183,16 @@
               }
             }
           },
+          "409": {
+            "description": "Project is archived",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "422": {
             "description": "End date before start date",
             "content": {
