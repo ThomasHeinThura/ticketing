@@ -22,6 +22,13 @@ import { Link } from "@tanstack/react-router";
 import {
   Alert,
   AlertDescription,
+  AlertDialog,
+  AlertDialogClose,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
   Badge,
   Button,
   LoadingStatus,
@@ -35,7 +42,7 @@ import {
   Skeleton,
   useDelayedPending,
 } from "@taskdesk/ui";
-import { GripVertical, Plus } from "lucide-react";
+import { GripVertical, Plus, Trash2 } from "lucide-react";
 import { type CSSProperties, useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { EntityHistoryButton } from "@/components/settings/entity-history-button";
@@ -44,6 +51,7 @@ import {
   inheritProjectStateSet,
   WorkspaceSettingsError,
 } from "@/fetchers/project-settings-inheritance";
+import useArchiveProjectState from "@/hooks/mutations/project/use-archive-project-state";
 import useCreateProjectState from "@/hooks/mutations/project/use-create-project-state";
 import useUpdateProjectState from "@/hooks/mutations/project/use-update-project-state";
 import useGetProjectStateTemplates from "@/hooks/queries/project/use-get-project-state-templates";
@@ -58,14 +66,26 @@ import StateWipLimitField from "./state-wip-limit-field";
 
 const NONE = "none";
 
-type StateFailure = "forbidden" | "noTransition" | "exists" | "generic";
+type StateFailure =
+  | "forbidden"
+  | "noTransition"
+  | "exists"
+  | "inUse"
+  | "isDefault"
+  | "lastActive"
+  | "generic";
 
 function classifyStateFailure(
   status: number | undefined,
   message: string | undefined,
 ): StateFailure {
   if (status === 403) return "forbidden";
-  if (status === 409) return "exists";
+  if (status === 409) {
+    if (message?.includes("project_state_in_use")) return "inUse";
+    if (message?.includes("project_state_is_default")) return "isDefault";
+    if (message?.includes("project_state_last_active")) return "lastActive";
+    return "exists";
+  }
   if (status === 422 && message?.includes("PR-17")) return "noTransition";
   return "generic";
 }
@@ -133,9 +153,8 @@ function SortableStateRow({
  * Project settings -> States (PR-17): the project's own concrete states, each mapped to a
  * workspace state template. Reorder with dnd-kit sortable, as the board and list do (mouse,
  * touch and keyboard), make one the default for new work items, and add a state from a template that has an
- * outbound workflow transition (WF-2). Needs the strict `project:manage_settings`; the server
- * decides and a 403 is handled. Archiving a state is not offered: its rule for states that
- * still hold work items is not specified yet.
+ * outbound workflow transition (WF-2), or remove a non-default unused state (ADR 0011).
+ * Needs the strict `project:manage_settings`; the server decides and a 403 is handled.
  */
 export default function ProjectStatesEditor({
   projectId,
@@ -188,6 +207,8 @@ export default function ProjectStatesEditor({
   const { mutateAsync: createState, isPending: isCreating } =
     useCreateProjectState();
   const { mutateAsync: updateState } = useUpdateProjectState();
+  const { mutateAsync: archiveState, isPending: isArchiving } =
+    useArchiveProjectState();
 
   // The local drag order is only valid for the server list it was made from: a refetch
   // (`states` is a new array) discards it, so it can never outlive a server change.
@@ -196,6 +217,9 @@ export default function ProjectStatesEditor({
     base: unknown;
   } | null>(null);
   const [templateId, setTemplateId] = useState<string>(NONE);
+  const [toRemove, setToRemove] = useState<{ id: string; name: string } | null>(
+    null,
+  );
   const [failure, setFailure] = useState<StateFailure | null>(null);
   const [inheritanceFailure, setInheritanceFailure] = useState<
     "forbidden" | "stale" | "generic" | null
@@ -355,6 +379,25 @@ export default function ProjectStatesEditor({
     }
   };
 
+  const handleRemove = async () => {
+    if (!toRemove || !canEdit || isArchiving) return;
+    const target = toRemove;
+    setFailure(null);
+    try {
+      await archiveState({
+        workspaceId,
+        projectId,
+        stateId: target.id,
+      });
+      setToRemove(null);
+      await refresh();
+      toast.success(t("settings:projectStates.removed"));
+    } catch (error) {
+      setToRemove(null);
+      reportFailure(error);
+    }
+  };
+
   const handleInheritStateSet = async () => {
     const current = inheritance.data;
     if (!current || !canEdit || syncingInheritance) return;
@@ -496,15 +539,34 @@ export default function ProjectStatesEditor({
                   </Badge>
                 ) : (
                   canEdit && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="h-7"
-                      onClick={() => void handleDefault(state.id)}
-                    >
-                      {t("settings:projectStates.makeDefault")}
-                    </Button>
+                    <>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-7"
+                        onClick={() => void handleDefault(state.id)}
+                      >
+                        {t("settings:projectStates.makeDefault")}
+                      </Button>
+                      {shown.length > 1 && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          className="size-7 text-muted-foreground hover:text-destructive"
+                          aria-label={t("settings:projectStates.removeNamed", {
+                            name: state.name,
+                          })}
+                          disabled={isArchiving}
+                          onClick={() =>
+                            setToRemove({ id: state.id, name: state.name })
+                          }
+                        >
+                          <Trash2 className="size-3.5" />
+                        </Button>
+                      )}
+                    </>
                   )
                 )}
               </SortableStateRow>
@@ -580,6 +642,46 @@ export default function ProjectStatesEditor({
           </AlertDescription>
         </Alert>
       )}
+
+      <AlertDialog
+        open={toRemove !== null}
+        onOpenChange={(open) => !open && setToRemove(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t("settings:projectStates.removeDialogTitle")}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("settings:projectStates.removeDialogDescription", {
+                name: toRemove?.name ?? "",
+              })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogClose
+              render={
+                <Button variant="outline" size="sm" disabled={isArchiving} />
+              }
+            >
+              {t("common:actions.cancel")}
+            </AlertDialogClose>
+            <AlertDialogClose
+              render={
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  disabled={isArchiving}
+                  onClick={() => void handleRemove()}
+                />
+              }
+            >
+              <Trash2 className="mr-1.5 size-3.5" />
+              {t("settings:projectStates.remove")}
+            </AlertDialogClose>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

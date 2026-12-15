@@ -14,6 +14,15 @@ import {
 import { appendAuditSavepoint } from "../../events/audit-savepoint";
 import { notifyCurrentInstanceAdminsOfAuditFailure } from "../../instance/observability/audit-failure-notifier";
 import {
+  archiveProjectStateRow,
+  countWorkItemsInState,
+  findArchivedProjectStateForTemplate,
+  lockActiveProjectStates,
+  markProjectStateSetOverride,
+  unarchiveProjectStateRow,
+  updateProjectStatePosition,
+} from "../state.repository";
+import {
   moveStateToPosition,
   templateHasOutboundTransition,
 } from "../state-guard";
@@ -200,16 +209,31 @@ export async function createProjectState(
 
     const nextPosition =
       active.reduce((max, row) => Math.max(max, row.position), -1) + 1;
-    const [created] = await tx
-      .insert(stateTable)
-      .values({
-        projectId,
-        stateTemplateId,
-        position: nextPosition,
-        // A project's first state becomes its default (WI-4 needs exactly one).
-        isDefault: active.length === 0,
-      })
-      .returning({ id: stateTable.id });
+    const archivedPrior = await findArchivedProjectStateForTemplate(
+      tx,
+      projectId,
+      stateTemplateId,
+    );
+    const created = archivedPrior
+      ? await unarchiveProjectStateRow(
+          tx,
+          projectId,
+          archivedPrior.id,
+          nextPosition,
+          active.length === 0,
+        )
+      : (
+          await tx
+            .insert(stateTable)
+            .values({
+              projectId,
+              stateTemplateId,
+              position: nextPosition,
+              // A project's first state becomes its default (WI-4 needs exactly one).
+              isDefault: active.length === 0,
+            })
+            .returning({ id: stateTable.id })
+        )[0];
     if (!created) throw new Error("Failed to create project state");
     await tx
       .update(projectTable)
@@ -322,6 +346,67 @@ export async function updateProjectState(
           after: { stateId, changedFields },
         })
       : false;
+    return { auditFailed };
+  });
+  if (result.auditFailed)
+    await notifyCurrentInstanceAdminsOfAuditFailure("mutation");
+  return { id: stateId };
+}
+
+/** Archive (remove) one of a project's concrete states (PR-17, ADR 0011).
+ * Refused (409) when the state is the last active state, the project default, or still
+ * referenced by work items. */
+export async function archiveProjectState(
+  projectId: string,
+  workspaceId: string,
+  stateId: string,
+  actor: AuditActor,
+) {
+  const result = await db.transaction(async (tx) => {
+    const project = await lockLiveProject(tx, projectId, workspaceId);
+
+    const active = await lockActiveProjectStates(tx, projectId);
+    const target = active.find((row) => row.id === stateId);
+    if (!target) throw new HTTPException(404, { message: "State not found" });
+
+    if (active.length <= 1) {
+      throw new HTTPException(409, { message: "project_state_last_active" });
+    }
+    if (target.isDefault) {
+      throw new HTTPException(409, { message: "project_state_is_default" });
+    }
+
+    const itemCount = await countWorkItemsInState(tx, projectId, stateId);
+    if (itemCount > 0) {
+      throw new HTTPException(409, { message: "project_state_in_use" });
+    }
+
+    await archiveProjectStateRow(tx, projectId, stateId, new Date());
+
+    const remaining = active.filter((row) => row.id !== stateId);
+    for (const [index, row] of remaining.entries()) {
+      if (row.position !== index) {
+        await updateProjectStatePosition(tx, projectId, row.id, index);
+      }
+    }
+
+    await markProjectStateSetOverride(tx, projectId);
+
+    const auditFailed = await appendAuditSavepoint(tx, {
+      ...actor,
+      workspaceId,
+      projectId,
+      action: "project.states_updated",
+      entityType: "project",
+      entityId: projectId,
+      after: {
+        stateId,
+        changedFields: [
+          ...(project.stateSetMode === "override" ? [] : ["stateSetMode"]),
+          "archivedAt",
+        ],
+      },
+    });
     return { auditFailed };
   });
   if (result.auditFailed)

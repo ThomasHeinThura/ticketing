@@ -52,6 +52,7 @@ const LABELLED_FIELDS: Partial<Record<string, Record<string, string>>> = {
     stateSetMode: "settings:history.fields.stateSetMode",
     position: "settings:history.fields.position",
     isDefault: "settings:history.fields.isDefault",
+    archivedAt: "settings:history.fields.archived",
     featureFlag: "settings:history.fields.featureFlag",
   },
   // The six `portal.method` markers the API projects for the local sign-in switches.

@@ -1873,7 +1873,10 @@
 				"exists": "This {{term_project_one}} already has a state for that template.",
 				"forbidden": "You do not have permission to change {{term_project_one}} states.",
 				"generic": "Could not change the {{term_project_one}} states.",
-				"noTransition": "No workflow has a transition out of that state template, so a state cannot be created for it."
+				"noTransition": "No workflow has a transition out of that state template, so a state cannot be created for it.",
+				"inUse": "Move or delete all {{term_work_item_other}} in this state before removing it.",
+				"isDefault": "Choose another default state before removing this one.",
+				"lastActive": "A {{term_project_one}} must keep at least one active state."
 			},
 			"groups": {
 				"backlog": "Backlog",
@@ -1895,7 +1898,12 @@
 				"save": "Save limit",
 				"saved": "Limit for {{name}} saved."
 			},
-			"manageTemplates": "Manage state templates"
+			"manageTemplates": "Manage state templates",
+			"remove": "Remove",
+			"removeNamed": "Remove {{name}}",
+			"removed": "State removed from this {{term_project_one}}",
+			"removeDialogTitle": "Remove state from {{term_project_one}}?",
+			"removeDialogDescription": "Remove \"{{name}}\" from this {{term_project_one}}? Other {{term_project_other}} in the workspace are not affected, and you can add it back from a template later."
 		},
 		"workItemTemplates": {
 			"archived": "Archived. {{term_work_item_other}} already created from it are unchanged.",

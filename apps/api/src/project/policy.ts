@@ -191,6 +191,12 @@ export const projectPolicies = {
     scopeSource: "row",
     reach: "required",
   },
+  "DELETE /api/projects/{projectId}/states/{stateId}": {
+    capability: "project:manage_settings",
+    scope: "project",
+    scopeSource: "row",
+    reach: "required",
+  },
   "GET /api/projects/{projectId}/settings/inheritance": {
     capability: "project:read",
     scope: "project",

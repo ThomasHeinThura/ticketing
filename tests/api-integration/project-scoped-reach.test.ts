@@ -370,6 +370,26 @@ const WRITES: Case[] = [
     },
   },
   {
+    matrixKey: "DELETE /api/projects/{projectId}/states/{stateId}",
+    call: async (app, _w, i) => {
+      const [state] = await db
+        .select({ id: schema.stateTable.id })
+        .from(schema.stateTable)
+        .where(
+          and(
+            eq(schema.stateTable.projectId, i.projectId),
+            eq(schema.stateTable.isDefault, false),
+          ),
+        )
+        .limit(1);
+      return json(
+        app,
+        "DELETE",
+        `/api/projects/${i.projectId}/states/${state?.id ?? "missing"}`,
+      );
+    },
+  },
+  {
     // ST-2: a flag override. `enabled: null` clears the project override, so the success path
     // changes nothing yet still passes through reach and `project:manage_settings`.
     matrixKey: "PATCH /api/projects/{projectId}/features",

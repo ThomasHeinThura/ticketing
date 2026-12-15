@@ -41,6 +41,7 @@ const { mocks } = vi.hoisted(() => ({
       },
     },
     updateState: vi.fn(),
+    archiveState: vi.fn(),
     invalidate: vi.fn(),
     setQueryData: vi.fn(),
     inheritStateSet: vi.fn(),
@@ -127,6 +128,9 @@ vi.mock("@/hooks/mutations/project/use-create-project-state", () => ({
 vi.mock("@/hooks/mutations/project/use-update-project-state", () => ({
   default: () => ({ mutateAsync: mocks.updateState }),
 }));
+vi.mock("@/hooks/mutations/project/use-archive-project-state", () => ({
+  default: () => ({ mutateAsync: mocks.archiveState, isPending: false }),
+}));
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/fetchers/project-settings-inheritance", () => ({
   getProjectSettingsInheritance: vi.fn(async () => mocks.inheritance),
@@ -160,6 +164,7 @@ beforeEach(() => {
     state("c", "Done"),
   ];
   mocks.updateState.mockReset().mockResolvedValue({});
+  mocks.archiveState.mockReset().mockResolvedValue({});
   mocks.invalidate.mockReset().mockResolvedValue(undefined);
   mocks.inheritStateSet.mockReset().mockResolvedValue(mocks.inheritance);
   mocks.setQueryData.mockReset();
@@ -287,4 +292,85 @@ it("links workspace settings admins to state templates", () => {
       name: "settings:projectStates.manageTemplates",
     }),
   ).toBeNull();
+});
+
+describe("project states editor remove (PR-17 / ADR 0011)", () => {
+  it("shows a remove button only for non-default states when editable and more than one state exists", () => {
+    render(<ProjectStatesEditor projectId="p1" workspaceId="w1" />);
+    expect(
+      screen.queryByRole("button", {
+        name: "settings:projectStates.removeNamed:Open",
+      }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: "settings:projectStates.removeNamed:Doing",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: "settings:projectStates.removeNamed:Done",
+      }),
+    ).toBeInTheDocument();
+
+    cleanup();
+    mocks.canManage = false;
+    render(<ProjectStatesEditor projectId="p1" workspaceId="w1" />);
+    expect(
+      screen.queryByRole("button", {
+        name: /settings:projectStates.removeNamed/,
+      }),
+    ).not.toBeInTheDocument();
+
+    cleanup();
+    mocks.canManage = true;
+    mocks.states = [state("a", "Open", false)];
+    render(<ProjectStatesEditor projectId="p1" workspaceId="w1" />);
+    expect(
+      screen.queryByRole("button", {
+        name: /settings:projectStates.removeNamed/,
+      }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("confirms and archives a non-default state, then invalidates state queries", async () => {
+    render(<ProjectStatesEditor projectId="p1" workspaceId="w1" />);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "settings:projectStates.removeNamed:Doing",
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "settings:projectStates.remove" }),
+    );
+    await waitFor(() =>
+      expect(mocks.archiveState).toHaveBeenCalledWith({
+        workspaceId: "w1",
+        projectId: "p1",
+        stateId: "b",
+      }),
+    );
+    await waitFor(() => expect(mocks.invalidate).toHaveBeenCalledTimes(3));
+  });
+
+  it("shows the in-use error when the server refuses to remove a state with work items", async () => {
+    const { HttpError } = await import("@/lib/http-error");
+    mocks.archiveState.mockRejectedValueOnce(
+      new HttpError(409, "project_state_in_use"),
+    );
+    render(<ProjectStatesEditor projectId="p1" workspaceId="w1" />);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "settings:projectStates.removeNamed:Doing",
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "settings:projectStates.remove" }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "settings:projectStates.failure.inUse",
+      ),
+    );
+  });
 });

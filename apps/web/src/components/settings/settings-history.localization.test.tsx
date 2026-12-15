@@ -804,6 +804,7 @@ const INVENTORY: Inventory = [
       ["stateSetMode", "stateSetMode"],
       ["position", "position"],
       ["isDefault", "isDefault"],
+      ["archivedAt", "archived"],
     ],
   },
   {
