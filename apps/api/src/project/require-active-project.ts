@@ -3,6 +3,8 @@ import { HTTPException } from "hono/http-exception";
 import db from "../database";
 import { projectTable } from "../database/schema";
 
+type ProjectReader = Pick<typeof db, "select">;
+
 /**
  * Shared existence check for issue #25's project sub-resource routes (stakeholders,
  * milestones, prerequisites, document links). `workspaceAccess.fromProject()`
@@ -16,9 +18,14 @@ import { projectTable } from "../database/schema";
 export async function requireActiveProject(
   id: string,
   workspaceId: string,
-  options?: { allowArchived?: boolean },
+  options?: {
+    allowArchived?: boolean;
+    tx?: ProjectReader;
+    lock?: "share" | "update";
+  },
 ) {
-  const [project] = await db
+  const reader = options?.tx ?? db;
+  const query = reader
     .select({
       id: projectTable.id,
       archivedAt: projectTable.archivedAt,
@@ -30,8 +37,11 @@ export async function requireActiveProject(
         eq(projectTable.workspaceId, workspaceId),
         isNull(projectTable.deletedAt),
       ),
-    )
-    .limit(1);
+    );
+  const [project] = await (options?.lock
+    ? query.for(options.lock)
+    : query
+  ).limit(1);
 
   if (!project) {
     throw new HTTPException(404, { message: "Project not found" });

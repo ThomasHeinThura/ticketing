@@ -21,9 +21,8 @@ async function updateDocumentLink(
   input: UpdateDocumentLinkInput,
   actor: DocumentLinkActor,
 ) {
-  await requireActiveProject(projectId, workspaceId);
-
   return db.transaction(async (tx) => {
+    await requireActiveProject(projectId, workspaceId, { tx, lock: "share" });
     const scope = and(
       eq(documentLinkTable.id, documentLinkId),
       eq(documentLinkTable.projectId, projectId),

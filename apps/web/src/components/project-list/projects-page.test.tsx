@@ -324,6 +324,25 @@ describe("ProjectsPage recovery mode", () => {
     expect(screen.queryByRole("button", { name: "Restore" })).toBeNull();
   });
 
+  it("renders restore in deleted view using workspace capability when project-level capability is unavailable", async () => {
+    mocks.projects = [deletedProject];
+    mocks.canArchive = (projectId) => projectId === undefined;
+    render(
+      <ProjectsPage
+        workspaceId="workspace-1"
+        view="deleted"
+        onViewChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Restore" })).toBeInTheDocument();
+    expect(mocks.permissionCalls).toContainEqual(["workspace-1", undefined]);
+    expect(mocks.permissionCalls).not.toContainEqual([
+      "workspace-1",
+      "project-deleted",
+    ]);
+  });
+
   it("offers recovery from the active list", async () => {
     render(
       <ProjectsPage

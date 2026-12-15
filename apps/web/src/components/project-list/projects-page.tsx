@@ -299,7 +299,7 @@ function ProjectArchiveActionButton({
   onClick,
 }: {
   workspaceId: string;
-  projectId: string;
+  projectId?: string;
   disabled: boolean;
   label: string;
   onClick: (event: React.MouseEvent) => void;
@@ -677,7 +677,6 @@ export default function ProjectsPage({
                     <TableCell className="py-3">
                       <ProjectArchiveActionButton
                         workspaceId={project.workspaceId}
-                        projectId={project.id}
                         disabled={restoreProject.isPending}
                         label={t("workspace:projects.restore")}
                         onClick={() => handleRestoreProject(project.id)}

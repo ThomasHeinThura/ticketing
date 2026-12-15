@@ -6,6 +6,7 @@ import {
   type RegisteredDeletionTarget,
   registeredDeletionFingerprint,
 } from "../pending-action/click-deletion-executor";
+import { requireActiveProject } from "../project/require-active-project";
 import { cycleUnderOpenHold, deleteCycleRow } from "./cycle.repository";
 import { lockItemsOfCycle } from "./item-facts.repository";
 import { deleteModuleRow } from "./module.repository";
@@ -30,6 +31,10 @@ export const cycleDeletionTarget: RegisteredDeletionTarget = {
   load: async (tx, id) => {
     const cycle = await lockCycle(tx, id);
     if (!cycle) return undefined;
+    await requireActiveProject(cycle.projectId, cycle.workspaceId, {
+      tx,
+      lock: "share",
+    });
     return {
       id: cycle.id,
       workspaceId: cycle.workspaceId,
@@ -104,6 +109,10 @@ export const moduleDeletionTarget: RegisteredDeletionTarget = {
   load: async (tx, id) => {
     const mod = await lockModule(tx, id);
     if (!mod) return undefined;
+    await requireActiveProject(mod.projectId, mod.workspaceId, {
+      tx,
+      lock: "share",
+    });
     return {
       id: mod.id,
       workspaceId: mod.workspaceId,

@@ -39,6 +39,7 @@ import {
   pageKeys,
   undeletePage,
 } from "@/fetchers/pages";
+import useProjectByKey from "@/hooks/queries/agile/use-project-by-key";
 import { HttpError } from "@/lib/http-error";
 import { routes } from "@/lib/routes";
 import { toast } from "@/lib/toast";
@@ -169,6 +170,7 @@ export function PagesList({ projectKey }: { projectKey: string }) {
   const [creating, setCreating] = useState(false);
   const createTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [recoveryMode, setRecoveryMode] = useState(false);
+  const { project } = useProjectByKey(projectKey);
   const cache = useQueryClient();
   const query = useQuery({
     queryKey: pageKeys.list(projectKey, recoveryMode),
@@ -233,7 +235,8 @@ export function PagesList({ projectKey }: { projectKey: string }) {
       </div>
     );
 
-  const { pages, canEdit } = query.data;
+  const { pages } = query.data;
+  const canEdit = query.data.canEdit && project?.archivedAt == null;
   const rows = flattenPageTree(pages);
   const deletedIds = new Set(pages.map((page) => page.id));
   const dates = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" });

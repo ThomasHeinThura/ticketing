@@ -111,6 +111,22 @@ export async function authorisePages(
   if (!facts || !reaches(identity, facts)) throw notFound();
   if (!hasProjectReadCapability(identity, capability, "project", facts))
     throw new HTTPException(403, { message: "Insufficient permissions" });
+  const [project] = await db
+    .select({ archivedAt: projectTable.archivedAt })
+    .from(projectTable)
+    .where(
+      and(
+        eq(projectTable.id, scope.projectId),
+        eq(projectTable.workspaceId, scope.workspaceId),
+        isNull(projectTable.deletedAt),
+      ),
+    )
+    .limit(1);
+  if (!project) throw notFound();
+  const isArchived = project.archivedAt !== null;
+  if (capability === "project:update" && isArchived) {
+    throw new HTTPException(409, { message: "Project is archived" });
+  }
   // `feature.pages` off (default): the routes answer 404 `feature_disabled` like the agile gates;
   // rows are retained and return on re-enable. Decided after reach so it reveals nothing.
   const enabled = await projectsWithFeature(
@@ -125,12 +141,9 @@ export async function authorisePages(
     scope,
     identity,
     facts,
-    canEdit: hasProjectReadCapability(
-      identity,
-      "project:update",
-      "project",
-      facts,
-    ),
+    canEdit:
+      !isArchived &&
+      hasProjectReadCapability(identity, "project:update", "project", facts),
     actor: {
       userId: c.get("userId"),
       personId: identity.personId,

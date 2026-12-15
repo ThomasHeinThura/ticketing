@@ -24,9 +24,8 @@ async function updateMilestone(
   input: UpdateMilestoneInput,
   actor: DocumentLinkActor,
 ) {
-  await requireActiveProject(projectId, workspaceId);
-
   return db.transaction(async (tx) => {
+    await requireActiveProject(projectId, workspaceId, { tx, lock: "share" });
     const wasVisible = await lockMilestoneVisibility(
       tx,
       projectId,

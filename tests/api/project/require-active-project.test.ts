@@ -47,4 +47,27 @@ describe("requireActiveProject", () => {
     mocks.rows = [{ id: "p1", archivedAt: null }];
     await expect(requireActiveProject("p1", "ws1")).resolves.toBeUndefined();
   });
+
+  it("locks the project row inside a provided transaction when lock is set", async () => {
+    const lockSpy = vi.fn(() => ({
+      limit: async () => [{ id: "p1", archivedAt: null }],
+    }));
+    const tx = {
+      select: () => ({
+        from: () => ({
+          where: () => ({
+            for: lockSpy,
+            limit: async () => [],
+          }),
+        }),
+      }),
+    };
+    await expect(
+      requireActiveProject("p1", "ws1", {
+        tx: tx as never,
+        lock: "share",
+      }),
+    ).resolves.toBeUndefined();
+    expect(lockSpy).toHaveBeenCalledWith("share");
+  });
 });

@@ -1,0 +1,185 @@
+import type { Context } from "hono";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  projectRows: [] as Array<{
+    id: string;
+    workspaceId: string;
+    organisationId: string | null;
+    name: string;
+    archivedAt: Date | null;
+  }>,
+  anchorRows: [] as Array<{ projectId: string }>,
+  requireActiveProject: vi.fn(),
+  projectsWithFeature: vi.fn(),
+}));
+
+vi.mock("../../../apps/api/src/database", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../../../apps/api/src/database")>();
+  return {
+    ...actual,
+    default: {
+      select: () => ({
+        from: () => ({
+          where: () => ({
+            limit: async () => mocks.projectRows,
+          }),
+        }),
+      }),
+    },
+  };
+});
+
+vi.mock("../../../apps/api/src/automation/access", () => ({
+  projectFacts: async () => ({
+    workspaceId: "ws1",
+    projectId: "p1",
+    organisationId: null,
+    isPublic: false,
+    creatorId: "u1",
+  }),
+  projectFromKeyParam: () => async () => {},
+}));
+
+vi.mock("../../../apps/api/src/utils/has-project-reach", () => ({
+  resolveCallerIdentity: async () => ({
+    side: "staff",
+    userId: "u1",
+    personId: "person1",
+  }),
+  hasProjectReadCapability: () => true,
+}));
+
+vi.mock("@taskdesk/permissions", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@taskdesk/permissions")>()),
+  reaches: () => true,
+}));
+
+vi.mock("../../../apps/api/src/project/require-active-project", () => ({
+  requireActiveProject: (...args: unknown[]) =>
+    mocks.requireActiveProject(...args),
+}));
+
+vi.mock("../../../apps/api/src/feature-flag/repository", () => ({
+  projectsWithFeature: (...args: unknown[]) =>
+    mocks.projectsWithFeature(...args),
+}));
+
+import { HTTPException } from "hono/http-exception";
+import { authoriseProject } from "../../../apps/api/src/agile/access";
+import { schema } from "../../../apps/api/src/database";
+import { authorisePages } from "../../../apps/api/src/pages/access";
+import { milestoneDeletionTarget } from "../../../apps/api/src/project/project-deletion-target";
+
+function fakeContext() {
+  const store: Record<string, unknown> = {
+    userId: "u1",
+    workspaceId: "ws1",
+    projectId: "p1",
+  };
+  return {
+    get: (key: string) => store[key],
+  } as unknown as Context;
+}
+
+describe("archived project freeze", () => {
+  beforeEach(() => {
+    mocks.projectRows = [];
+    mocks.anchorRows = [];
+    mocks.requireActiveProject.mockReset();
+    mocks.projectsWithFeature.mockReset().mockResolvedValue(["p1"]);
+  });
+
+  it("rejects agile write capabilities on archived projects with 409 while allowing reads", async () => {
+    mocks.requireActiveProject.mockRejectedValue(
+      new HTTPException(409, { message: "Project is archived" }),
+    );
+
+    await expect(
+      authoriseProject(
+        fakeContext(),
+        { workspaceId: "ws1", projectId: "p1" },
+        "project:read",
+      ),
+    ).resolves.toMatchObject({ actor: { userId: "u1" } });
+
+    await expect(
+      authoriseProject(
+        fakeContext(),
+        { workspaceId: "ws1", projectId: "p1" },
+        "work_item:read",
+      ),
+    ).resolves.toMatchObject({ actor: { userId: "u1" } });
+
+    await expect(
+      authoriseProject(
+        fakeContext(),
+        { workspaceId: "ws1", projectId: "p1" },
+        "project:manage_settings",
+      ),
+    ).rejects.toMatchObject({ status: 409 });
+
+    await expect(
+      authoriseProject(
+        fakeContext(),
+        { workspaceId: "ws1", projectId: "p1" },
+        "work_item:update",
+      ),
+    ).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("rejects pages project:update on archived projects with 409 and sets canEdit=false on reads", async () => {
+    mocks.projectRows = [
+      {
+        id: "p1",
+        workspaceId: "ws1",
+        organisationId: null,
+        name: "Archived",
+        archivedAt: new Date("2026-10-01T00:00:00Z"),
+      },
+    ];
+
+    const readResult = await authorisePages(fakeContext(), "project:read");
+    expect(readResult.canEdit).toBe(false);
+
+    await expect(
+      authorisePages(fakeContext(), "project:update"),
+    ).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("rejects sub-resource pending deletion load on archived projects with 409", async () => {
+    const tx = {
+      select: () => ({
+        from: (table: unknown) => {
+          if (table === schema.milestoneTable) {
+            return {
+              where: () => ({
+                limit: async () => [{ projectId: "p1" }],
+              }),
+            };
+          }
+          return {
+            where: () => ({
+              for: () => ({
+                limit: async () => [
+                  {
+                    id: "p1",
+                    workspaceId: "ws1",
+                    organisationId: null,
+                    name: "Archived",
+                    archivedAt: new Date("2026-10-01T00:00:00Z"),
+                  },
+                ],
+              }),
+            }),
+          };
+        },
+      }),
+    };
+
+    await expect(
+      milestoneDeletionTarget.load(tx as never, "m1"),
+    ).rejects.toMatchObject({ status: 409 });
+  });
+});

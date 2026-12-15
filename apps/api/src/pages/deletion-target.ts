@@ -7,6 +7,7 @@ import {
   type RegisteredDeletionTarget,
   registeredDeletionFingerprint,
 } from "../pending-action/click-deletion-executor";
+import { requireActiveProject } from "../project/require-active-project";
 import {
   liveChildCount,
   lockPageForDeletion,
@@ -34,6 +35,10 @@ export const pageDeletionTarget: RegisteredDeletionTarget = {
   load: async (tx, id) => {
     const page = await lockPageForDeletion(tx, id);
     if (!page) return undefined;
+    await requireActiveProject(page.projectId, page.workspaceId, {
+      tx,
+      lock: "share",
+    });
     return {
       id: page.id,
       workspaceId: page.workspaceId,

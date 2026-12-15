@@ -10,6 +10,7 @@ import {
   markShadowLegacyAuthorizationUnknown,
   setShadowLegacyAuthorization,
 } from "../permissions/shadow-context";
+import { requireActiveProject } from "../project/require-active-project";
 import {
   hasProjectReadCapability,
   resolveCallerIdentity,
@@ -49,6 +50,9 @@ export async function authoriseProject(
     throw new HTTPException(404, { message: "Project not found" });
   if (!hasProjectReadCapability(identity, capability, "project", facts))
     throw new HTTPException(403, { message: "Insufficient permissions" });
+  if (capability !== "project:read" && capability !== "work_item:read") {
+    await requireActiveProject(scope.projectId, scope.workspaceId);
+  }
   const apiKey = c.get("apiKey") as { id: string } | undefined;
   return {
     identity,
