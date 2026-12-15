@@ -71,6 +71,7 @@ describe("useUnarchiveProject + useGetProject cache refresh", () => {
     await act(async () => {
       await mutation.result.current.mutateAsync({ id: "p1" });
     });
+    expect(queryClient.getQueryData(["projects", "ws1", "p1"])).toBeUndefined();
 
     const second = renderHook(
       () => useGetProject({ id: "p1", workspaceId: "ws1" }),

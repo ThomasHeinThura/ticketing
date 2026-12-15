@@ -9,6 +9,7 @@ import {
 } from "../pending-action/click-deletion-executor";
 import { requireActiveProject } from "../project/require-active-project";
 import {
+  findPageDeletionAnchor,
   liveChildCount,
   lockPageForDeletion,
   softDeletePage,
@@ -33,16 +34,7 @@ export const pageDeletionTarget: RegisteredDeletionTarget = {
   sessionOnly: false,
   notFound: "Not found",
   load: async (tx, id) => {
-    const [anchor] = await tx
-      .select({
-        projectId: projectPageTable.projectId,
-        workspaceId: projectPageTable.workspaceId,
-      })
-      .from(projectPageTable)
-      .where(
-        and(eq(projectPageTable.id, id), isNull(projectPageTable.deletedAt)),
-      )
-      .limit(1);
+    const anchor = await findPageDeletionAnchor(tx, id);
     if (!anchor) return undefined;
     await requireActiveProject(anchor.projectId, anchor.workspaceId, {
       tx,

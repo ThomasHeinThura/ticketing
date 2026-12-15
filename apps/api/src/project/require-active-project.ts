@@ -1,9 +1,8 @@
-import { and, eq, isNull } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
-import db from "../database";
-import { projectTable } from "../database/schema";
-
-type ProjectReader = Pick<typeof db, "select">;
+import {
+  findActiveProjectRecord,
+  type ProjectReader,
+} from "./active-project.repository";
 
 /**
  * Shared existence check for issue #25's project sub-resource routes (stakeholders,
@@ -24,24 +23,7 @@ export async function requireActiveProject(
     lock?: "share" | "update";
   },
 ) {
-  const reader = options?.tx ?? db;
-  const query = reader
-    .select({
-      id: projectTable.id,
-      archivedAt: projectTable.archivedAt,
-    })
-    .from(projectTable)
-    .where(
-      and(
-        eq(projectTable.id, id),
-        eq(projectTable.workspaceId, workspaceId),
-        isNull(projectTable.deletedAt),
-      ),
-    );
-  const [project] = await (options?.lock
-    ? query.for(options.lock)
-    : query
-  ).limit(1);
+  const project = await findActiveProjectRecord(id, workspaceId, options);
 
   if (!project) {
     throw new HTTPException(404, { message: "Project not found" });

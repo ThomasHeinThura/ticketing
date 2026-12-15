@@ -168,6 +168,7 @@ describe("archived project freeze", () => {
 
   it("rejects sub-resource pending deletion load on archived projects with 409", async () => {
     const tx = {
+      execute: async () => {},
       select: () => ({
         from: (table: unknown) => {
           if (table === schema.milestoneTable) {
@@ -208,6 +209,7 @@ describe("archived project freeze", () => {
       throw new HTTPException(409, { message: "Project is archived" });
     });
     const tx = {
+      execute: async () => {},
       select: () => ({
         from: () => ({
           where: () => ({

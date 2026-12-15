@@ -448,6 +448,7 @@ export function ProjectOverviewPage({
       // The default project list leaves archived projects out, so this page cannot stay.
       await navigate({ to: routes.agentHome.path });
       cache.removeQueries({ queryKey: pageKeys.all, type: "inactive" });
+      cache.removeQueries({ queryKey: ["projects"], type: "inactive" });
       cache.removeQueries({
         queryKey: ["project", projectId],
         type: "inactive",

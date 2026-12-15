@@ -10,6 +10,10 @@ function useUnarchiveProject() {
     onSuccess: async (project) => {
       queryClient.removeQueries({ queryKey: pageKeys.all, type: "inactive" });
       queryClient.removeQueries({
+        queryKey: ["projects"],
+        type: "inactive",
+      });
+      queryClient.removeQueries({
         queryKey: ["project", project.id],
         type: "inactive",
       });

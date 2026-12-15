@@ -1,6 +1,4 @@
-import { eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
-import { cycleTable, moduleTable } from "../database/schema-p5-agile";
 import {
   type RegisteredDeletionReadScope,
   type RegisteredDeletionTarget,
@@ -10,7 +8,15 @@ import { requireActiveProject } from "../project/require-active-project";
 import { cycleUnderOpenHold, deleteCycleRow } from "./cycle.repository";
 import { lockItemsOfCycle } from "./item-facts.repository";
 import { deleteModuleRow } from "./module.repository";
-import { lockCycle, lockModule } from "./scope.repository";
+import {
+  findCycleForDeletion,
+  findCycleReadScope,
+  findModuleAnchor,
+  findModuleReadScope,
+  lockCycle,
+  lockModule,
+  lockWorkItemHierarchyForCycleProject,
+} from "./scope.repository";
 
 export const CYCLE_DELETION_ROUTE = "DELETE /api/cycles/{id}" as const;
 export const MODULE_DELETION_ROUTE = "DELETE /api/modules/{id}" as const;
@@ -29,15 +35,12 @@ export const cycleDeletionTarget: RegisteredDeletionTarget = {
   sessionOnly: false,
   notFound: "Cycle not found",
   load: async (tx, id) => {
-    const [cycle] = await tx
-      .select()
-      .from(cycleTable)
-      .where(eq(cycleTable.id, id))
-      .limit(1);
+    const cycle = await findCycleForDeletion(tx, id);
     if (!cycle) return undefined;
+    await lockWorkItemHierarchyForCycleProject(tx, cycle.projectId);
     await requireActiveProject(cycle.projectId, cycle.workspaceId, {
       tx,
-      lock: "share",
+      lock: "update",
     });
     return {
       id: cycle.id,
@@ -58,15 +61,7 @@ export const cycleDeletionTarget: RegisteredDeletionTarget = {
     tx,
     id,
   ): Promise<RegisteredDeletionReadScope | undefined> => {
-    const [cycle] = await tx
-      .select({
-        id: cycleTable.id,
-        workspaceId: cycleTable.workspaceId,
-        projectId: cycleTable.projectId,
-      })
-      .from(cycleTable)
-      .where(eq(cycleTable.id, id))
-      .limit(1);
+    const cycle = await findCycleReadScope(tx, id);
     return cycle
       ? {
           id: cycle.id,
@@ -81,7 +76,14 @@ export const cycleDeletionTarget: RegisteredDeletionTarget = {
       throw new HTTPException(409, { message: "legal_hold" });
   },
   execute: async (tx, { loaded, identity }) => {
-    // Lock order: project (FOR SHARE in load) -> items -> cycle, matching addItemsToCycle / removeItemFromCycle.
+    // Lock order: advisory hierarchy lock -> project (FOR UPDATE) -> items -> cycle.
+    if (loaded.projectId) {
+      await lockWorkItemHierarchyForCycleProject(tx, loaded.projectId);
+      await requireActiveProject(loaded.projectId, loaded.workspaceId, {
+        tx,
+        lock: "update",
+      });
+    }
     await lockItemsOfCycle(tx, loaded.id);
     const cycle = await lockCycle(tx, loaded.id);
     if (!cycle || registeredDeletionFingerprint(cycle) !== loaded.version)
@@ -111,14 +113,7 @@ export const moduleDeletionTarget: RegisteredDeletionTarget = {
   sessionOnly: false,
   notFound: "Module not found",
   load: async (tx, id) => {
-    const [anchor] = await tx
-      .select({
-        projectId: moduleTable.projectId,
-        workspaceId: moduleTable.workspaceId,
-      })
-      .from(moduleTable)
-      .where(eq(moduleTable.id, id))
-      .limit(1);
+    const anchor = await findModuleAnchor(tx, id);
     if (!anchor) return undefined;
     await requireActiveProject(anchor.projectId, anchor.workspaceId, {
       tx,
@@ -140,15 +135,7 @@ export const moduleDeletionTarget: RegisteredDeletionTarget = {
     tx,
     id,
   ): Promise<RegisteredDeletionReadScope | undefined> => {
-    const [mod] = await tx
-      .select({
-        id: moduleTable.id,
-        workspaceId: moduleTable.workspaceId,
-        projectId: moduleTable.projectId,
-      })
-      .from(moduleTable)
-      .where(eq(moduleTable.id, id))
-      .limit(1);
+    const mod = await findModuleReadScope(tx, id);
     return mod
       ? {
           id: mod.id,

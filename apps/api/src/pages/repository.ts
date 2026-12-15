@@ -11,7 +11,7 @@ import {
 import { HTTPException } from "hono/http-exception";
 import db from "../database";
 import type { Executor } from "../database/executor";
-import { personTable } from "../database/schema";
+import { personTable, projectTable } from "../database/schema";
 import {
   projectPageTable,
   projectPageVersionTable,
@@ -593,4 +593,34 @@ export async function undeletePage(
     });
     return row;
   });
+}
+
+export async function findPageDeletionAnchor(tx: Executor, id: string) {
+  const [anchor] = await tx
+    .select({
+      projectId: projectPageTable.projectId,
+      workspaceId: projectPageTable.workspaceId,
+    })
+    .from(projectPageTable)
+    .where(and(eq(projectPageTable.id, id), isNull(projectPageTable.deletedAt)))
+    .limit(1);
+  return anchor;
+}
+
+export async function findProjectArchiveState(
+  projectId: string,
+  workspaceId: string,
+) {
+  const [project] = await db
+    .select({ archivedAt: projectTable.archivedAt })
+    .from(projectTable)
+    .where(
+      and(
+        eq(projectTable.id, projectId),
+        eq(projectTable.workspaceId, workspaceId),
+        isNull(projectTable.deletedAt),
+      ),
+    )
+    .limit(1);
+  return project;
 }

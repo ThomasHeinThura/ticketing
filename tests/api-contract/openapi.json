@@ -105730,7 +105730,7 @@
             }
           },
           "409": {
-            "description": "Locked flag or version conflict",
+            "description": "Locked flag, version conflict, or archived project",
             "content": {
               "application/json": {
                 "schema": {
@@ -105740,7 +105740,8 @@
                       "type": "string",
                       "enum": [
                         "feature_locked",
-                        "version_conflict"
+                        "version_conflict",
+                        "project_archived"
                       ]
                     },
                     "key": {
