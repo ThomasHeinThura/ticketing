@@ -2366,6 +2366,21 @@
 			"writeHelp": "Lets the app create and change items as you. Asks you to confirm it is you again.",
 			"writeLabel": "Also allow changes",
 			"wrongAccount": "This request belongs to another account. Sign out, then start the connection again from the app."
+		},
+		"accountSecurityGroups": {
+			"signInMethods": "Способи входу",
+			"twoFactor": "Двофакторна автентифікація"
+		},
+		"featureFlagFilter": {
+			"overridesOnly": "Перевизначення ({{count}})"
+		},
+		"featureFlagGroups": {
+			"collaboration": "Співпраця",
+			"integrations": "Інтеграції",
+			"other": "Інше",
+			"planning": "Планування",
+			"serviceDelivery": "Надання послуг",
+			"workManagement": "Керування роботою"
 		}
 	},
 	"navigation": {
@@ -4820,7 +4835,7 @@
 				"summary": {
 					"inScope": "In scope",
 					"none": "No summary has been written yet.",
-					"objective": "Objective",
+					"objective": "Огляд",
 					"outOfScope": "Out of scope",
 					"successCriteria": "Success criteria",
 					"title": "About this project"
@@ -11399,7 +11414,7 @@
 			"edit": "Edit summary",
 			"empty": "Not written yet",
 			"inScope": "In scope",
-			"objective": "Objective",
+			"objective": "Огляд",
 			"outOfScope": "Out of scope",
 			"status": "Status",
 			"statusNote": "Status note",

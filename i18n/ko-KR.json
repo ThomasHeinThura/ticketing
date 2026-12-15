@@ -2351,6 +2351,21 @@
 			"writeHelp": "Lets the app create and change items as you. Asks you to confirm it is you again.",
 			"writeLabel": "Also allow changes",
 			"wrongAccount": "This request belongs to another account. Sign out, then start the connection again from the app."
+		},
+		"accountSecurityGroups": {
+			"signInMethods": "로그인 방법",
+			"twoFactor": "2단계 인증"
+		},
+		"featureFlagFilter": {
+			"overridesOnly": "재정의 ({{count}})"
+		},
+		"featureFlagGroups": {
+			"collaboration": "협업",
+			"integrations": "통합",
+			"other": "기타",
+			"planning": "계획",
+			"serviceDelivery": "서비스 제공",
+			"workManagement": "업무 관리"
 		}
 	},
 	"navigation": {
@@ -4767,7 +4782,7 @@
 				"summary": {
 					"inScope": "In scope",
 					"none": "No summary has been written yet.",
-					"objective": "Objective",
+					"objective": "개요",
 					"outOfScope": "Out of scope",
 					"successCriteria": "Success criteria",
 					"title": "About this project"
@@ -11090,7 +11105,7 @@
 			"edit": "Edit summary",
 			"empty": "Not written yet",
 			"inScope": "In scope",
-			"objective": "Objective",
+			"objective": "개요",
 			"outOfScope": "Out of scope",
 			"status": "Status",
 			"statusNote": "Status note",

@@ -315,6 +315,41 @@ describe("ProjectOverviewPage", () => {
     expect(screen.queryByTestId("project-service-levels-panel")).toBeNull();
   });
 
+  it("labels the first summary field Overview and links URLs in the summary and status note", async () => {
+    const objective = project.objective;
+    const statusNote = project.statusNote;
+    project.objective =
+      "Board pack: https://contoso.sharepoint.com/:f:/g/sites/delivery/EaBc?e=xYz1 and https://gitlab.com/acme/app/-/issues/42";
+    project.statusNote = "Waiting on https://status.example/incident.";
+    try {
+      renderPage();
+      const panel = await screen.findByTestId("project-summary-panel");
+      const objectiveRow = within(panel)
+        .getByText("summary.objective")
+        .closest("div");
+      expect(objectiveRow?.querySelector("dt")).toHaveTextContent(
+        "summary.objective",
+      );
+      const links = within(panel).getAllByRole("link");
+      expect(links.map((link) => link.getAttribute("href"))).toEqual([
+        "https://contoso.sharepoint.com/:f:/g/sites/delivery/EaBc?e=xYz1",
+        "https://gitlab.com/acme/app/-/issues/42",
+        "https://status.example/incident",
+      ]);
+      for (const link of links) {
+        expect(link).toHaveAttribute("target", "_blank");
+        expect(link).toHaveAttribute("rel", "noopener noreferrer");
+      }
+      // Sentence punctuation after the note's URL stays text, outside the link.
+      const statusLink = links.at(-1) as HTMLElement;
+      expect(statusLink.textContent?.endsWith(".")).toBe(false);
+      expect(statusLink.parentElement?.textContent?.endsWith(".")).toBe(true);
+    } finally {
+      project.objective = objective;
+      project.statusNote = statusNote;
+    }
+  });
+
   it("states that there was no first response in the last 30 days", async () => {
     mocks.getProjectOverview.mockResolvedValue({
       ...overview(),

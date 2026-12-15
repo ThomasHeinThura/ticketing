@@ -2351,6 +2351,21 @@
 			"writeHelp": "Lets the app create and change items as you. Asks you to confirm it is you again.",
 			"writeLabel": "Also allow changes",
 			"wrongAccount": "This request belongs to another account. Sign out, then start the connection again from the app."
+		},
+		"accountSecurityGroups": {
+			"signInMethods": "登录方式",
+			"twoFactor": "双因素身份验证"
+		},
+		"featureFlagFilter": {
+			"overridesOnly": "覆盖设置 ({{count}})"
+		},
+		"featureFlagGroups": {
+			"collaboration": "协作",
+			"integrations": "集成",
+			"other": "其他",
+			"planning": "规划",
+			"serviceDelivery": "服务交付",
+			"workManagement": "工作管理"
 		}
 	},
 	"navigation": {
@@ -4767,7 +4782,7 @@
 				"summary": {
 					"inScope": "In scope",
 					"none": "No summary has been written yet.",
-					"objective": "Objective",
+					"objective": "概览",
 					"outOfScope": "Out of scope",
 					"successCriteria": "Success criteria",
 					"title": "About this project"
@@ -11090,7 +11105,7 @@
 			"edit": "Edit summary",
 			"empty": "Not written yet",
 			"inScope": "In scope",
-			"objective": "Objective",
+			"objective": "概览",
 			"outOfScope": "Out of scope",
 			"status": "Status",
 			"statusNote": "Status note",

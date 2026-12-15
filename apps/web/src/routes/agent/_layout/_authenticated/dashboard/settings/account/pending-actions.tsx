@@ -14,6 +14,7 @@ import {
   Skeleton,
   useDelayedPending,
 } from "@taskdesk/ui";
+import { ShieldAlert, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import PageTitle from "@/components/page-title";
 import { pendingActionLabelKey } from "@/components/pending-action/pending-action-label";
@@ -57,13 +58,13 @@ function PendingActionsList() {
   const page = pendingActions.data;
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
+    <div className="flex w-full max-w-[960px] flex-col gap-6">
       <PageTitle title={t("pendingActions:copy.8008829bb5ed")} />
-      <header>
-        <h1 className="text-xl/7 font-semibold">
+      <header className="space-y-1">
+        <h1 className="text-xl/7 font-semibold tracking-tight">
           {t("pendingActions:copy.8008829bb5ed")}
         </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
+        <p className="text-sm/5.5 text-muted-foreground">
           {t("pendingActions:copy.eeab44be9789")}
         </p>
       </header>
@@ -89,49 +90,69 @@ function PendingActionsList() {
           </CardContent>
         </Card>
       ) : (
-        <section
-          aria-label={t("pendingActions:copy.bc2597b55c34")}
-          className="grid gap-3"
-        >
-          {page.data.map((item) => {
-            const email =
-              typeof item.summary.email === "string"
-                ? item.summary.email
-                : null;
-            return (
-              <Card key={item.id}>
-                <CardContent className="flex flex-wrap items-center justify-between gap-4 py-4">
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="font-medium">
-                        {item.action === "delete" && item.targetType === "user"
-                          ? t("pendingActions:dynamic.deactivatePerson", {
-                              email: email ? ` · ${email}` : "",
-                            })
-                          : t(pendingActionLabelKey(item))}
-                      </h2>
-                      <Badge variant="outline">{item.origin}</Badge>
-                    </div>
-                    <p className="text-sm text-muted-foreground">
-                      {t("pendingActions:dynamic.requestedFrom", {
-                        origin: t(
-                          `pendingActions:dynamic.origins.${item.origin}`,
-                        ),
-                      })}{" "}
-                      {new Intl.DateTimeFormat(undefined, {
-                        dateStyle: "medium",
-                        timeStyle: "short",
-                      }).format(new Date(item.expiresAt))}
-                    </p>
-                    {item.action === "delete" && item.targetType === "user" && (
-                      <p className="text-sm text-muted-foreground">
-                        {t("pendingActions:copy.b7bd2b2fc798")}
+        <section aria-label={t("pendingActions:copy.bc2597b55c34")}>
+          <Card className="divide-y divide-border px-4 sm:px-5">
+            {page.data.map((item) => {
+              const email =
+                typeof item.summary.email === "string"
+                  ? item.summary.email
+                  : null;
+              const isDestructive =
+                item.action === "delete" ||
+                item.action === "bulk_delete" ||
+                item.action === "purge";
+              const Icon = isDestructive ? Trash2 : ShieldAlert;
+              return (
+                <div
+                  key={item.id}
+                  className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+                >
+                  <div className="flex min-w-0 flex-1 items-start gap-2.5 sm:items-center sm:gap-3.5">
+                    <span
+                      aria-hidden="true"
+                      className={
+                        isDestructive
+                          ? "grid size-8 shrink-0 place-items-center rounded-[10px] bg-destructive/10 text-destructive-foreground sm:size-9"
+                          : "grid size-8 shrink-0 place-items-center rounded-[10px] bg-warning/10 text-warning-foreground sm:size-9"
+                      }
+                    >
+                      <Icon className="size-[18px]" />
+                    </span>
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="text-sm/5 font-medium">
+                          {item.action === "delete" &&
+                          item.targetType === "user"
+                            ? t("pendingActions:dynamic.deactivatePerson", {
+                                email: email ? ` · ${email}` : "",
+                              })
+                            : t(pendingActionLabelKey(item))}
+                        </h2>
+                        <Badge variant="outline">{item.origin}</Badge>
+                      </div>
+                      <p className="text-xs/4.5 text-muted-foreground">
+                        {t("pendingActions:dynamic.requestedFrom", {
+                          origin: t(
+                            `pendingActions:dynamic.origins.${item.origin}`,
+                          ),
+                        })}{" "}
+                        {new Intl.DateTimeFormat(undefined, {
+                          dateStyle: "medium",
+                          timeStyle: "short",
+                        }).format(new Date(item.expiresAt))}
                       </p>
-                    )}
+                      {item.action === "delete" &&
+                        item.targetType === "user" && (
+                          <p className="text-xs/4.5 text-muted-foreground">
+                            {t("pendingActions:copy.b7bd2b2fc798")}
+                          </p>
+                        )}
+                    </div>
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex shrink-0 flex-wrap gap-2 self-end sm:self-center">
                     <Button
                       variant="outline"
+                      size="sm"
                       render={
                         <Link
                           to={
@@ -144,16 +165,17 @@ function PendingActionsList() {
                     </Button>
                     <Button
                       variant="outline"
+                      size="sm"
                       disabled={cancel.isPending}
                       onClick={() => cancel.mutate(item.id)}
                     >
                       {t("pendingActions:copy.77dfd2135f4d")}
                     </Button>
                   </div>
-                </CardContent>
-              </Card>
-            );
-          })}
+                </div>
+              );
+            })}
+          </Card>
         </section>
       )}
       {page?.page.hasMore && page.page.nextCursor && (

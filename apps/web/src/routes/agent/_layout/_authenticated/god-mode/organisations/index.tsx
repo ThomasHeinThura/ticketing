@@ -20,6 +20,7 @@ import {
 } from "@taskdesk/ui";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { GOD_MODE_WIDE_PAGE_CLASS } from "@/components/god-mode/god-mode-surface";
 import { IdentityAccessDenied } from "@/components/god-mode/identity-access-denied";
 import { OrganisationProfileEditor } from "@/components/god-mode/organisation-profile-editor";
 import {
@@ -78,7 +79,7 @@ function GodModeOrganisationsRoute() {
     return (
       <>
         <PageTitle title={t("title")} />
-        <div className="flex h-full w-full min-w-0 flex-col gap-6 p-4 sm:p-6 lg:p-8">
+        <div className={GOD_MODE_WIDE_PAGE_CLASS}>
           <IdentityAccessDenied asHeading />
         </div>
       </>
@@ -94,9 +95,11 @@ function GodModeOrganisationsRoute() {
   return (
     <>
       <PageTitle title={t("title")} />
-      <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-4 sm:p-6 lg:p-8">
+      <div className={GOD_MODE_WIDE_PAGE_CLASS}>
         <header className="flex flex-col gap-1">
-          <h1 className="text-xl/7 font-semibold">{t("title")}</h1>
+          <h1 className="text-xl/7 font-semibold tracking-tight">
+            {t("title")}
+          </h1>
           <p className="max-w-3xl text-sm text-muted-foreground">
             {t("description")}
           </p>

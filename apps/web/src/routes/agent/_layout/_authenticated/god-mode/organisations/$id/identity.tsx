@@ -13,6 +13,7 @@ import {
   useDelayedPending,
 } from "@taskdesk/ui";
 import { useTranslation } from "react-i18next";
+import { GOD_MODE_PAGE_CLASS } from "@/components/god-mode/god-mode-surface";
 import { IdentityAccessDenied } from "@/components/god-mode/identity-access-denied";
 import { IdentityConnectionEditor } from "@/components/god-mode/identity-connection-editor";
 import { IdentityConnectionEvents } from "@/components/god-mode/identity-connection-events";
@@ -67,7 +68,7 @@ function OrganisationIdentityRoute() {
     return (
       <>
         <PageTitle title={t("organisation.title")} />
-        <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-4 sm:p-6 lg:p-8">
+        <div className={GOD_MODE_PAGE_CLASS}>
           <div>{back}</div>
           <IdentityAccessDenied asHeading />
         </div>
@@ -80,11 +81,13 @@ function OrganisationIdentityRoute() {
   return (
     <>
       <PageTitle title={connection?.displayName ?? t("organisation.title")} />
-      <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-4 sm:p-6 lg:p-8">
+      <div className={GOD_MODE_PAGE_CLASS}>
         <div>{back}</div>
         <header className="space-y-1">
-          <h1 className="text-xl/7 font-semibold">{t("organisation.title")}</h1>
-          <p className="max-w-3xl text-sm text-muted-foreground">
+          <h1 className="text-xl/7 font-semibold tracking-tight">
+            {t("organisation.title")}
+          </h1>
+          <p className="max-w-3xl text-sm/5.5 text-muted-foreground">
             {t("organisation.description")}
           </p>
         </header>

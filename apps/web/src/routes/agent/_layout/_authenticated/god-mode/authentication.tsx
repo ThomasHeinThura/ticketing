@@ -10,8 +10,6 @@ import {
   AlertTitle,
   Badge,
   Button,
-  Card,
-  CardContent,
   Empty,
   EmptyDescription,
   EmptyHeader,
@@ -19,7 +17,13 @@ import {
   Skeleton,
   useDelayedPending,
 } from "@taskdesk/ui";
+import { Building2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import {
+  GOD_MODE_PAGE_CLASS,
+  GodModeRow,
+  GodModeSection,
+} from "@/components/god-mode/god-mode-surface";
 import { IdentityAccessDenied } from "@/components/god-mode/identity-access-denied";
 import { LocalSignInMethodsCard } from "@/components/god-mode/local-sign-in-methods-card";
 import PageTitle from "@/components/page-title";
@@ -49,8 +53,10 @@ function IdentityConnectionsRoute() {
     return (
       <>
         <PageTitle title={t("list.title")} />
-        <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-4 sm:p-6 lg:p-8">
-          <h1 className="text-xl/7 font-semibold">{t("list.title")}</h1>
+        <div className={GOD_MODE_PAGE_CLASS}>
+          <h1 className="text-xl/7 font-semibold tracking-tight">
+            {t("list.title")}
+          </h1>
           <IdentityAccessDenied />
         </div>
       </>
@@ -63,11 +69,13 @@ function IdentityConnectionsRoute() {
   return (
     <>
       <PageTitle title={t("list.title")} />
-      <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-4 sm:p-6 lg:p-8">
+      <div className={GOD_MODE_PAGE_CLASS}>
         <header className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
-            <h1 className="text-xl/7 font-semibold">{t("list.title")}</h1>
-            <p className="max-w-3xl text-sm text-muted-foreground">
+            <h1 className="text-xl/7 font-semibold tracking-tight">
+              {t("list.title")}
+            </h1>
+            <p className="max-w-3xl text-sm/5.5 text-muted-foreground">
               {t("list.description")}
             </p>
           </div>
@@ -140,23 +148,28 @@ function IdentityConnectionsRoute() {
         {!placeholderVisible &&
         connections.isSuccess &&
         connections.data.length > 0 ? (
-          <section aria-label={t("list.configured")} className="grid gap-3">
-            {connections.data.map((connection) => {
-              const staff = connection.portalScope === "agent";
-              return (
-                <Card key={connection.id}>
-                  <CardContent className="flex flex-wrap items-center justify-between gap-4 p-4">
-                    <div className="min-w-0 space-y-1">
-                      <h2 className="font-medium">{connection.displayName}</h2>
-                      <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                        <span>{t("list.provider")}</span>
+          <GodModeSection>
+            <section
+              aria-label={t("list.configured")}
+              className="divide-y divide-border"
+            >
+              {connections.data.map((connection) => {
+                const staff = connection.portalScope === "agent";
+                return (
+                  <GodModeRow
+                    key={connection.id}
+                    icon={Building2}
+                    tone={staff ? "info" : "muted"}
+                    title={<h2>{connection.displayName}</h2>}
+                    tag={
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <Badge variant="outline">
                           {staff
                             ? t("list.staffPortal")
                             : t("list.customerPortal")}
                         </Badge>
                         <Badge
-                          variant={connection.enabled ? "success" : "outline"}
+                          variant={connection.enabled ? "success" : "secondary"}
                         >
                           {connection.enabled
                             ? t("list.enabled")
@@ -172,12 +185,14 @@ function IdentityConnectionsRoute() {
                           </Badge>
                         ) : null}
                       </div>
-                      {staff ? null : (
-                        <p className="text-sm text-muted-foreground">
-                          {t("list.customerManaged")}
-                        </p>
-                      )}
-                    </div>
+                    }
+                    description={
+                      <div className="space-y-1">
+                        <p>{t("list.provider")}</p>
+                        {staff ? null : <p>{t("list.customerManaged")}</p>}
+                      </div>
+                    }
+                  >
                     <Button
                       render={
                         staff || !connection.organisationId ? (
@@ -196,11 +211,11 @@ function IdentityConnectionsRoute() {
                     >
                       {staff ? t("list.manage") : t("list.view")}
                     </Button>
-                  </CardContent>
-                </Card>
-              );
-            })}
-          </section>
+                  </GodModeRow>
+                );
+              })}
+            </section>
+          </GodModeSection>
         ) : null}
 
         <LocalSignInMethodsCard />

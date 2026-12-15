@@ -27,6 +27,7 @@ import {
   Ellipsis,
   Pencil,
   Plus,
+  Target,
   Trash2,
   Undo2,
 } from "lucide-react";
@@ -121,6 +122,7 @@ export function MilestonesPanel({
   return (
     <Panel
       title={t("milestones.title")}
+      icon={<Target aria-hidden="true" />}
       testId="project-milestones-panel"
       actions={
         canUpdate ? (

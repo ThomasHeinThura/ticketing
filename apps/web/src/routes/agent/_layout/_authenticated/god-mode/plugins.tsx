@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
+import { GOD_MODE_PAGE_CLASS } from "@/components/god-mode/god-mode-surface";
 import { IdentityAccessDenied } from "@/components/god-mode/identity-access-denied";
 import { PluginsCatalog } from "@/components/god-mode/plugins/plugins-catalog";
 import PageTitle from "@/components/page-title";
@@ -16,9 +17,11 @@ function GodModePluginsRoute() {
   return (
     <>
       <PageTitle title={t("title")} />
-      <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-4 sm:p-6 lg:p-8">
+      <div className={GOD_MODE_PAGE_CLASS}>
         <header className="flex flex-col gap-1">
-          <h1 className="text-xl/7 font-semibold">{t("title")}</h1>
+          <h1 className="text-xl/7 font-semibold tracking-tight">
+            {t("title")}
+          </h1>
           <p className="text-sm/5.5 text-muted-foreground">
             {t("description")}
           </p>

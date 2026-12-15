@@ -15,12 +15,13 @@ import {
   TableRow,
   useDelayedPending,
 } from "@taskdesk/ui";
-import { ArrowDown, ArrowUp, ListFilter } from "lucide-react";
+import { ArrowDown, ArrowUp, Plus, SlidersHorizontal } from "lucide-react";
 import {
   lazy,
   Suspense,
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -41,6 +42,7 @@ import useGetBoardWorkItems, {
 import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
 import type { WorkItemRealtimeStatus } from "@/hooks/use-native-work-item-realtime";
 import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
+import { getColumnIcon } from "@/lib/column";
 import { afterFirstPaint } from "@/lib/i18n/after-first-paint";
 import { normalizeCanonicalWorkItemSelection } from "@/lib/normalize-canonical-work-item-selection";
 import { resolveRouteProject } from "@/lib/route-project-prefetch";
@@ -115,6 +117,7 @@ function BacklogRouteComponent() {
 
 function ProjectBacklogRoute({ projectKey }: { projectKey: string }) {
   const { t } = useTranslation();
+  const groupHeadingPrefix = useId();
   const queryClient = useQueryClient();
   const { filter, filterMode, item } = Route.useSearch();
   const navigate = Route.useNavigate();
@@ -144,6 +147,10 @@ function ProjectBacklogRoute({ projectKey }: { projectKey: string }) {
   }>();
   const [rankingBusy, setRankingBusy] = useState(false);
 
+  const [createInitialState, setCreateInitialState] = useState<{
+    id: string;
+    name: string;
+  }>();
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [CreateDialogShell, setCreateDialogShell] =
     useState<CreateDialogShellComponent>();
@@ -151,6 +158,7 @@ function ProjectBacklogRoute({ projectKey }: { projectKey: string }) {
     "idle" | "loading" | "failed"
   >("idle");
   const createTriggerRef = useRef<HTMLButtonElement>(null);
+  const groupCreateTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -174,8 +182,12 @@ function ProjectBacklogRoute({ projectKey }: { projectKey: string }) {
   });
 
   const project = projects?.find((candidate) => candidate.slug === projectKey);
-  const { canRankTasks, isCheckingPermissions } = useWorkspacePermission();
-  const canRank = !isCheckingPermissions && canRankTasks();
+  const { canCreateTasks, canRankTasks, isCheckingPermissions } =
+    useWorkspacePermission(project?.workspaceId, project?.id, {
+      enabled: Boolean(project),
+    });
+  const canCreate = !isCheckingPermissions && (canCreateTasks?.() ?? false);
+  const canRank = !isCheckingPermissions && (canRankTasks?.() ?? false);
   const canBulkAct = selectionMode && canAssign;
 
   const [realtimeStatus] = useState<WorkItemRealtimeStatus>("connecting");
@@ -197,7 +209,12 @@ function ProjectBacklogRoute({ projectKey }: { projectKey: string }) {
     );
     const byState = new Map<
       string,
-      { stateId: string; stateName: string; items: WorkItemRow[] }
+      {
+        stateId: string;
+        stateName: string;
+        stateCategory: string;
+        items: WorkItemRow[];
+      }
     >();
     for (const row of backlogItems) {
       const existing = byState.get(row.stateId);
@@ -207,6 +224,7 @@ function ProjectBacklogRoute({ projectKey }: { projectKey: string }) {
         byState.set(row.stateId, {
           stateId: row.stateId,
           stateName: row.stateName ?? "Backlog",
+          stateCategory: row.stateCategory ?? "backlog",
           items: [row],
         });
       }
@@ -257,22 +275,30 @@ function ProjectBacklogRoute({ projectKey }: { projectKey: string }) {
     );
   }, []);
 
-  const openCreateDialog = useCallback(() => {
-    if (CreateDialogShell) {
-      setIsCreateOpen(true);
-      return;
-    }
-    setCreateDialogLoad("loading");
-    void loadWorkItemCreateDialogShell()
-      .then((m) => {
-        setCreateDialogShell(() => m.default);
-        setCreateDialogLoad("idle");
+  const openCreateDialog = useCallback(
+    (
+      initialState?: { id: string; name: string },
+      trigger?: HTMLButtonElement,
+    ) => {
+      groupCreateTriggerRef.current = trigger ?? null;
+      setCreateInitialState(initialState);
+      if (CreateDialogShell) {
         setIsCreateOpen(true);
-      })
-      .catch(() => {
-        setCreateDialogLoad("failed");
-      });
-  }, [CreateDialogShell]);
+        return;
+      }
+      setCreateDialogLoad("loading");
+      void loadWorkItemCreateDialogShell()
+        .then((m) => {
+          setCreateDialogShell(() => m.default);
+          setCreateDialogLoad("idle");
+          setIsCreateOpen(true);
+        })
+        .catch(() => {
+          setCreateDialogLoad("failed");
+        });
+    },
+    [CreateDialogShell],
+  );
 
   const handleRankMove = async (
     row: WorkItemRow,
@@ -377,38 +403,25 @@ function ProjectBacklogRoute({ projectKey }: { projectKey: string }) {
         }
       />
       <div
-        className="flex h-full flex-col gap-4 overflow-y-auto p-6 w-full min-w-0"
+        className="mx-auto flex h-full w-full max-w-[1440px] min-w-0 flex-col gap-4 overflow-y-auto p-4 md:p-8"
         data-testid="project-backlog-page"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-            <h1 className="min-w-0 break-words font-semibold text-lg">
-              {project ? project.name : projectKey} ·{" "}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <h1 className="min-w-0 break-words font-semibold text-2xl tracking-tight">
+              {project?.name ?? projectKey} ·{" "}
               {t("navigation:projectList.backlog", { defaultValue: "Backlog" })}
             </h1>
             <Link
               to="/agent/projects/$projectKey/work"
               params={{ projectKey }}
-              className="text-sm underline-offset-4 hover:underline"
+              className="inline-flex items-center rounded-md bg-muted px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             >
               {t("workItems:list.heading")}
             </Link>
-          </div>
-          {/* Below `sm` the actions take their own full-width row and wrap, so the primary
-              action is never pushed past the edge. */}
-          <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
-            {project ? (
-              <Suspense fallback={null}>
-                <WorkItemSelectionToggle
-                  selectionMode={selectionMode}
-                  onToggle={toggleSelectionMode}
-                  onCapabilityChange={setCanAssign}
-                />
-              </Suspense>
-            ) : null}
             <Button
               ref={filterToggleRef}
-              variant={isFiltered ? "secondary" : "outline"}
+              variant={isFiltered ? "secondary" : "ghost"}
               size="sm"
               aria-expanded={isFilterOpen}
               aria-controls={
@@ -416,11 +429,26 @@ function ProjectBacklogRoute({ projectKey }: { projectKey: string }) {
               }
               onClick={toggleFilter}
             >
-              <ListFilter aria-hidden="true" />
+              <SlidersHorizontal aria-hidden="true" />
               {isFiltered
                 ? t("workItems:filter.toggleActive")
                 : t("workItems:filter.toggle")}
             </Button>
+          </div>
+          {/* Below `sm` the actions take their own full-width row and wrap, so the primary
+              action is never pushed past the edge. */}
+          <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
+            {project ? (
+              <Suspense fallback={null}>
+                <WorkItemSelectionToggle
+                  workspaceId={project.workspaceId}
+                  projectId={project.id}
+                  selectionMode={selectionMode}
+                  onToggle={toggleSelectionMode}
+                  onCapabilityChange={setCanAssign}
+                />
+              </Suspense>
+            ) : null}
             {project ? (
               <Suspense fallback={null}>
                 <WorkItemCreateTrigger
@@ -428,7 +456,7 @@ function ProjectBacklogRoute({ projectKey }: { projectKey: string }) {
                   projectId={project.id}
                   buttonRef={createTriggerRef}
                   pending={createDialogLoad === "loading"}
-                  onClick={openCreateDialog}
+                  onClick={() => openCreateDialog()}
                 />
               </Suspense>
             ) : null}
@@ -529,169 +557,228 @@ function ProjectBacklogRoute({ projectKey }: { projectKey: string }) {
             </AlertDescription>
           </Alert>
         ) : (
-          <div className="flex flex-col gap-6" data-testid="backlog-populated">
-            {backlogGroups.map((group) => (
-              <section
-                key={group.stateId}
-                className="flex flex-col gap-2"
-                aria-label={group.stateName}
-              >
-                <div className="flex items-center gap-2">
-                  <h2 className="font-medium text-sm">{group.stateName}</h2>
-                  <Badge variant="secondary" size="sm">
-                    {group.items.length}
-                  </Badge>
-                </div>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      {canBulkAct ? (
-                        <TableHead className="w-10">
-                          <span className="sr-only">
-                            {t("workItems:bulk.selectMode")}
-                          </span>
-                        </TableHead>
-                      ) : null}
-                      <TableHead className="w-28">
-                        {t("workItems:list.columns.key")}
-                      </TableHead>
-                      <TableHead>{t("workItems:list.columns.title")}</TableHead>
-                      <TableHead className="w-32">
-                        {t("workItems:list.columns.priority")}
-                      </TableHead>
-                      <TableHead className="w-40">
-                        {t("workItems:list.columns.assignee")}
-                      </TableHead>
-                      {canRank ? (
-                        <TableHead className="w-28 text-right">
-                          {t("workItemsExtra:backlog.rankColumn", {
-                            defaultValue: "Order",
-                          })}
-                        </TableHead>
-                      ) : null}
+          <div
+            className="flex flex-col bg-card"
+            data-testid="backlog-populated"
+          >
+            <Table className="min-w-[720px]">
+              <TableHeader>
+                <TableRow>
+                  {canBulkAct ? (
+                    <TableHead className="w-10">
+                      <span className="sr-only">
+                        {t("workItems:bulk.selectMode")}
+                      </span>
+                    </TableHead>
+                  ) : null}
+                  <TableHead className="w-28 text-muted-foreground text-xs font-normal">
+                    {t("workItems:list.columns.key")}
+                  </TableHead>
+                  <TableHead className="text-muted-foreground text-xs font-normal">
+                    {t("workItems:list.columns.title")}
+                  </TableHead>
+                  <TableHead className="w-28 text-muted-foreground text-xs font-normal">
+                    {t("workItems:list.columns.priority")}
+                  </TableHead>
+                  <TableHead className="w-40 text-muted-foreground text-xs font-normal">
+                    {t("workItems:list.columns.assignee")}
+                  </TableHead>
+                  {canRank ? (
+                    <TableHead className="w-24 text-right text-muted-foreground text-xs font-normal">
+                      {t("workItemsExtra:backlog.rankColumn", {
+                        defaultValue: "Order",
+                      })}
+                    </TableHead>
+                  ) : null}
+                </TableRow>
+              </TableHeader>
+              {backlogGroups.map((group) => {
+                const colCount = 4 + (canBulkAct ? 1 : 0) + (canRank ? 1 : 0);
+                const groupHeadingId = `${groupHeadingPrefix}-${group.stateId}`;
+                return (
+                  <TableBody
+                    key={group.stateId}
+                    aria-labelledby={groupHeadingId}
+                  >
+                    <TableRow className="border-b-0">
+                      <TableCell colSpan={colCount} className="px-0 pt-3 pb-1">
+                        <div className="flex items-center justify-between gap-2 rounded-lg bg-muted px-3 py-1.5">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <span
+                              className={
+                                group.stateCategory === "unstarted"
+                                  ? "text-info-foreground [&>svg]:text-info-foreground"
+                                  : "text-muted-foreground"
+                              }
+                            >
+                              {getColumnIcon(group.stateId, false)}
+                            </span>
+                            <h2
+                              id={groupHeadingId}
+                              className="truncate font-semibold text-sm"
+                            >
+                              {group.stateName}
+                            </h2>
+                            <Badge variant="secondary" size="sm">
+                              {group.items.length}
+                            </Badge>
+                          </div>
+                          {canCreate && project ? (
+                            <Button
+                              variant="ghost"
+                              size="icon-xs"
+                              aria-label={`${t("tasks:kanban.addTask")}: ${group.stateName}`}
+                              onClick={(event) =>
+                                openCreateDialog(
+                                  {
+                                    id: group.stateId,
+                                    name: group.stateName,
+                                  },
+                                  event.currentTarget,
+                                )
+                              }
+                            >
+                              <Plus className="size-4" aria-hidden="true" />
+                            </Button>
+                          ) : null}
+                        </div>
+                      </TableCell>
                     </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {group.items.map((row, index) => (
-                      <TableRow
-                        key={row.id}
-                        data-testid={`backlog-row-${row.key}`}
-                      >
-                        {canBulkAct ? (
-                          <TableCell>
-                            <Checkbox
-                              checked={selectedKeys.includes(row.key)}
-                              aria-label={t("workItems:bulk.selectItem", {
-                                key: row.key,
-                              })}
-                              onCheckedChange={(checked) =>
-                                handleSelectionChange(row.key, Boolean(checked))
-                              }
-                            />
-                          </TableCell>
-                        ) : null}
-                        <TableCell className="font-mono text-xs">
-                          <Button
-                            variant="ghost"
-                            size="xs"
-                            data-testid={`backlog-open-pane-${row.key}`}
-                            onClick={() => openSidePane(row.key)}
-                          >
-                            {row.key}
-                          </Button>
-                        </TableCell>
-                        <TableCell>
-                          <Link
-                            to={routes.workItemDetail.path}
-                            params={{ key: row.key }}
-                            onClick={(event) => {
-                              if (
-                                event.button === 0 &&
-                                !event.metaKey &&
-                                !event.ctrlKey &&
-                                !event.shiftKey &&
-                                !event.altKey
-                              ) {
-                                event.preventDefault();
-                                openSidePane(row.key);
-                              }
-                            }}
-                            className="font-medium text-sm hover:underline"
-                          >
-                            {row.title}
-                          </Link>
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant="outline" size="sm">
-                            {row.priority
-                              ? t(`workItemsExtra:priority.${row.priority}`)
-                              : t("workItems:list.noPriority")}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-sm">
-                          {row.assigneeName ?? t("workItems:list.unassigned")}
-                        </TableCell>
-                        {canRank ? (
-                          <TableCell className="text-right">
-                            <div className="inline-flex items-center gap-1">
-                              <Button
-                                variant="ghost"
-                                size="xs"
-                                disabled={rankingBusy || index === 0}
-                                aria-label={t("workItems:board.moveUp", {
+                    {group.items.map((row, index) => {
+                      const priorityVariant =
+                        row.priority === "urgent"
+                          ? "error"
+                          : row.priority === "high" || row.priority === "medium"
+                            ? "warning"
+                            : row.priority === "low"
+                              ? "info"
+                              : "outline";
+                      return (
+                        <TableRow
+                          key={row.id}
+                          className="min-h-13.5"
+                          data-testid={`backlog-row-${row.key}`}
+                        >
+                          {canBulkAct ? (
+                            <TableCell className="py-3">
+                              <Checkbox
+                                checked={selectedKeys.includes(row.key)}
+                                aria-label={t("workItems:bulk.selectItem", {
                                   key: row.key,
-                                  state: group.stateName,
                                 })}
-                                data-testid={`backlog-move-up-${row.key}`}
-                                onClick={() =>
-                                  void handleRankMove(
-                                    row,
-                                    group.items,
-                                    "up",
-                                    group.stateName,
+                                onCheckedChange={(checked) =>
+                                  handleSelectionChange(
+                                    row.key,
+                                    Boolean(checked),
                                   )
                                 }
-                              >
-                                <ArrowUp
-                                  className="size-3.5"
-                                  aria-hidden="true"
-                                />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="xs"
-                                disabled={
-                                  rankingBusy ||
-                                  index === group.items.length - 1
-                                }
-                                aria-label={t("workItems:board.moveDown", {
-                                  key: row.key,
-                                  state: group.stateName,
-                                })}
-                                data-testid={`backlog-move-down-${row.key}`}
-                                onClick={() =>
-                                  void handleRankMove(
-                                    row,
-                                    group.items,
-                                    "down",
-                                    group.stateName,
-                                  )
-                                }
-                              >
-                                <ArrowDown
-                                  className="size-3.5"
-                                  aria-hidden="true"
-                                />
-                              </Button>
-                            </div>
+                              />
+                            </TableCell>
+                          ) : null}
+                          <TableCell className="py-3 font-mono text-xs text-muted-foreground">
+                            <Button
+                              variant="ghost"
+                              size="xs"
+                              className="px-1.5 font-mono text-xs text-muted-foreground hover:text-foreground"
+                              data-testid={`backlog-open-pane-${row.key}`}
+                              onClick={() => openSidePane(row.key)}
+                            >
+                              {row.key}
+                            </Button>
                           </TableCell>
-                        ) : null}
-                      </TableRow>
-                    ))}
+                          <TableCell className="py-3">
+                            <Link
+                              to={routes.workItemDetail.path}
+                              params={{ key: row.key }}
+                              onClick={(event) => {
+                                if (
+                                  event.button === 0 &&
+                                  !event.metaKey &&
+                                  !event.ctrlKey &&
+                                  !event.shiftKey &&
+                                  !event.altKey
+                                ) {
+                                  event.preventDefault();
+                                  openSidePane(row.key);
+                                }
+                              }}
+                              className="font-medium text-sm text-foreground hover:underline"
+                            >
+                              {row.title}
+                            </Link>
+                          </TableCell>
+                          <TableCell className="py-3">
+                            <Badge variant={priorityVariant} size="sm">
+                              {row.priority
+                                ? t(`workItemsExtra:priority.${row.priority}`)
+                                : t("workItems:list.noPriority")}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="py-3 text-sm text-muted-foreground">
+                            {row.assigneeName ?? t("workItems:list.unassigned")}
+                          </TableCell>
+                          {canRank ? (
+                            <TableCell className="py-3 text-right">
+                              <div className="inline-flex items-center gap-1">
+                                <Button
+                                  variant="ghost"
+                                  size="xs"
+                                  disabled={rankingBusy || index === 0}
+                                  aria-label={t("workItems:board.moveUp", {
+                                    key: row.key,
+                                    state: group.stateName,
+                                  })}
+                                  data-testid={`backlog-move-up-${row.key}`}
+                                  onClick={() =>
+                                    void handleRankMove(
+                                      row,
+                                      group.items,
+                                      "up",
+                                      group.stateName,
+                                    )
+                                  }
+                                >
+                                  <ArrowUp
+                                    className="size-3.5"
+                                    aria-hidden="true"
+                                  />
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="xs"
+                                  disabled={
+                                    rankingBusy ||
+                                    index === group.items.length - 1
+                                  }
+                                  aria-label={t("workItems:board.moveDown", {
+                                    key: row.key,
+                                    state: group.stateName,
+                                  })}
+                                  data-testid={`backlog-move-down-${row.key}`}
+                                  onClick={() =>
+                                    void handleRankMove(
+                                      row,
+                                      group.items,
+                                      "down",
+                                      group.stateName,
+                                    )
+                                  }
+                                >
+                                  <ArrowDown
+                                    className="size-3.5"
+                                    aria-hidden="true"
+                                  />
+                                </Button>
+                              </div>
+                            </TableCell>
+                          ) : null}
+                        </TableRow>
+                      );
+                    })}
                   </TableBody>
-                </Table>
-              </section>
-            ))}
+                );
+              })}
+            </Table>
           </div>
         )}
 
@@ -717,8 +804,15 @@ function ProjectBacklogRoute({ projectKey }: { projectKey: string }) {
           <CreateDialogShell
             projectId={project.id}
             workspaceId={project.workspaceId}
+            initialState={createInitialState}
             onClose={() => setIsCreateOpen(false)}
-            finalFocus={() => createTriggerRef.current ?? false}
+            finalFocus={() =>
+              groupCreateTriggerRef.current?.isConnected
+                ? groupCreateTriggerRef.current
+                : createTriggerRef.current?.isConnected
+                  ? createTriggerRef.current
+                  : false
+            }
           />
         ) : null}
       </div>

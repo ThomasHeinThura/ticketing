@@ -16,14 +16,14 @@ function InvitationLinkField({ invitationId, workspaceId }: Props) {
     useCopyInvitationLink(workspaceId);
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
       <Input
         ref={inputRef}
         value={revealedLink}
         placeholder={t("team:invitations.copyFieldPlaceholder")}
         readOnly
         aria-label={t("team:invitations.linkLabel")}
-        className="font-mono text-xs"
+        className="min-w-0 flex-1 font-mono text-xs"
         onFocus={(event) => {
           if (event.currentTarget.value) {
             event.currentTarget.select();
@@ -34,7 +34,7 @@ function InvitationLinkField({ invitationId, workspaceId }: Props) {
         type="button"
         variant="outline"
         size="sm"
-        className="shrink-0 gap-1.5"
+        className="min-w-24 shrink-0 gap-1.5"
         disabled={copying}
         onClick={() => void copy(invitationId, inputRef.current)}
       >

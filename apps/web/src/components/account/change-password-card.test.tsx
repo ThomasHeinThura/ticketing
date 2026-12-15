@@ -49,6 +49,31 @@ for (const surface of ["agent", "portal"]) {
         screen.getByRole("button", { name: "auth:changePassword.submit" }),
       );
     }
+    it("defaults the card heading to h3 and allows overriding to h2", () => {
+      setup();
+      expect(
+        screen.getByRole("heading", {
+          level: 3,
+          name: "auth:changePassword.title",
+        }),
+      ).toBeInTheDocument();
+
+      cleanup();
+      render(
+        <ChangePasswordCard
+          hasLocalPassword={true}
+          changePassword={change}
+          headingLevel={2}
+        />,
+      );
+      expect(
+        screen.getByRole("heading", {
+          level: 2,
+          name: "auth:changePassword.title",
+        }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("heading", { level: 3 })).toBeNull();
+    });
     it("hides the card for SSO-only accounts", () => {
       setup(false);
       expect(

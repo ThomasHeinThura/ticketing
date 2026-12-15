@@ -63,7 +63,7 @@ function RouteComponent() {
   if (!workspace || isLoading || (placeholderVisible && project))
     return (
       <div
-        className="max-w-4xl mx-auto"
+        className="w-full max-w-[960px]"
         style={{ visibility: placeholderVisible ? "visible" : "hidden" }}
         role="status"
         aria-label={t("common.loading")}
@@ -73,7 +73,7 @@ function RouteComponent() {
     );
   if (!project)
     return (
-      <div className="max-w-4xl mx-auto">
+      <div className="w-full max-w-[960px]">
         <Alert variant="error">
           <AlertTitle>{t("estimates.notFoundTitle")}</AlertTitle>
           <AlertDescription>
@@ -84,12 +84,11 @@ function RouteComponent() {
     );
   if (isForbiddenError(estimates.error)) return <NoAccessPage />;
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
+    <div className="w-full max-w-[960px] space-y-6">
       <PageTitle title={t("estimates.pageTitle")} />
-      <h1 className="sr-only">{t("estimates.pageTitle")}</h1>
-      <div className="text-2xl font-semibold" aria-hidden="true">
+      <h1 className="text-xl/7 font-semibold tracking-tight">
         {t("estimates.pageTitle")}
-      </div>
+      </h1>
       <EstimateSettings
         projectId={project.id}
         projectKey={project.slug}

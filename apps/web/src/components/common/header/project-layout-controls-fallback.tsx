@@ -29,7 +29,7 @@ export default function ProjectLayoutControlsFallback({
     >
       <div className="hidden min-w-0 shrink-0 items-center gap-1 md:flex">
         {projectName ? (
-          <span className="max-w-32 truncate text-xs text-foreground">
+          <span className="max-w-32 truncate text-sm text-foreground">
             {projectName}
           </span>
         ) : (
@@ -43,12 +43,12 @@ export default function ProjectLayoutControlsFallback({
           aria-hidden="true"
           className="hidden min-w-44 flex-1 contain-inline-size lg:block"
         >
-          <div className="h-8 w-max max-w-full overflow-hidden rounded-lg border border-border/80 bg-background">
+          <div className="h-10 w-max max-w-full overflow-hidden rounded-lg border border-border/80 bg-background">
             <div className="inline-flex h-full w-max min-w-max items-center gap-0.5 p-0.5">
               {viewLabels.map((label, index) => (
                 <Skeleton
                   key={label}
-                  className={index === 2 ? "h-6 w-24" : "h-6 w-16"}
+                  className={index === 2 ? "h-8 w-24" : "h-8 w-16"}
                 />
               ))}
             </div>

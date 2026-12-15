@@ -42,7 +42,7 @@ export default function ProjectCrumbSelect({
           <Button
             variant="ghost"
             size="xs"
-            className="h-7 justify-between gap-2.5 px-2 text-xs text-foreground"
+            className="h-7 justify-between gap-2.5 px-2 text-sm text-foreground"
           />
         }
       >
@@ -66,7 +66,7 @@ export default function ProjectCrumbSelect({
                   key={project.id}
                   disabled={project.id === projectId}
                   onClick={() => onSelectProject(project.id)}
-                  className="h-8 gap-2 text-sm"
+                  className="min-h-10 gap-2 text-sm"
                 >
                   <span className="truncate">{project.name}</span>
                 </DropdownMenuItem>
@@ -87,9 +87,9 @@ export default function ProjectCrumbSelect({
             <DropdownMenuGroup>
               <DropdownMenuItem
                 onClick={onAddProject}
-                className="h-8 gap-2 text-sm"
+                className="min-h-10 gap-2 text-sm"
               >
-                <Plus className="size-3.5" />
+                <Plus className="size-4" />
                 {t("navigation:projectList.addProject")}
               </DropdownMenuItem>
             </DropdownMenuGroup>

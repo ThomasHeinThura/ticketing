@@ -117,7 +117,7 @@ function RouteComponent() {
   }, [location.pathname, navigate, projects]);
 
   return (
-    <div className="flex gap-6 h-full">
+    <div className="mx-auto flex h-full w-full max-w-[1248px] gap-6 lg:gap-8">
       <SettingsSidebar>
         <div className="p-2">
           <div className="mb-1 flex items-center gap-3 rounded-md px-2 py-2">
@@ -216,13 +216,14 @@ function RouteComponent() {
                           variant="ghost"
                           size="sm"
                           disabled={!selectedProject}
+                          aria-current={isActive ? "page" : undefined}
                           className={cn(
-                            "h-8 w-full justify-start gap-2 rounded-lg px-2 text-sm font-normal text-sidebar-foreground",
+                            "h-9 w-full justify-start gap-2.5 rounded-lg px-2.5 text-sm font-normal text-sidebar-foreground",
                             isActive &&
-                              "bg-sidebar-accent text-sidebar-accent-foreground",
+                              "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
                           )}
                         >
-                          <item.icon className="h-3.5 w-3.5" />
+                          <item.icon className="h-4 w-4" aria-hidden="true" />
                           <span>{item.title}</span>
                         </Button>
                       </SidebarMenuItem>
@@ -241,7 +242,7 @@ function RouteComponent() {
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a scroll region must be focusable to scroll by keyboard
         tabIndex={0}
         aria-label={t("navigation:page.settingsTitle")}
-        className="flex-1 min-w-0 overflow-y-auto px-1 sm:px-2 lg:px-4 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
+        className="flex-1 min-w-0 overflow-y-auto px-1 pb-6 sm:px-2 lg:px-0 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
       >
         {/* A project id that is neither listed nor archived is missing or out of reach: one
             denial instead of each settings panel failing its own way. */}

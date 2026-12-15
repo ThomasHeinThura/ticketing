@@ -2356,6 +2356,21 @@
 			"failed": "The request could not be completed. Start the connection again from the app.",
 			"deny": "Deny",
 			"approve": "Approve"
+		},
+		"featureFlagGroups": {
+			"planning": "Planning",
+			"workManagement": "Work management",
+			"serviceDelivery": "Service delivery",
+			"collaboration": "Collaboration",
+			"integrations": "Integrations",
+			"other": "Other"
+		},
+		"featureFlagFilter": {
+			"overridesOnly": "Overrides ({{count}})"
+		},
+		"accountSecurityGroups": {
+			"twoFactor": "Two-factor authentication",
+			"signInMethods": "Sign-in methods"
 		}
 	},
 	"navigation": {
@@ -4793,7 +4808,7 @@
 				},
 				"summary": {
 					"title": "About this project",
-					"objective": "Objective",
+					"objective": "Overview",
 					"inScope": "In scope",
 					"outOfScope": "Out of scope",
 					"successCriteria": "Success criteria",
@@ -9238,7 +9253,7 @@
 			"title": "Summary",
 			"edit": "Edit summary",
 			"status": "Status",
-			"objective": "Objective",
+			"objective": "Overview",
 			"inScope": "In scope",
 			"outOfScope": "Out of scope",
 			"successCriteria": "Success criteria",

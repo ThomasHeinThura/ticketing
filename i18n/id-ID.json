@@ -2351,6 +2351,21 @@
 			"writeHelp": "Lets the app create and change items as you. Asks you to confirm it is you again.",
 			"writeLabel": "Also allow changes",
 			"wrongAccount": "This request belongs to another account. Sign out, then start the connection again from the app."
+		},
+		"accountSecurityGroups": {
+			"signInMethods": "Metode masuk",
+			"twoFactor": "Autentikasi dua faktor"
+		},
+		"featureFlagFilter": {
+			"overridesOnly": "Penggantian pengaturan ({{count}})"
+		},
+		"featureFlagGroups": {
+			"collaboration": "Kolaborasi",
+			"integrations": "Integrasi",
+			"other": "Lainnya",
+			"planning": "Perencanaan",
+			"serviceDelivery": "Penyediaan layanan",
+			"workManagement": "Manajemen pekerjaan"
 		}
 	},
 	"navigation": {
@@ -4767,7 +4782,7 @@
 				"summary": {
 					"inScope": "In scope",
 					"none": "No summary has been written yet.",
-					"objective": "Objective",
+					"objective": "Ringkasan",
 					"outOfScope": "Out of scope",
 					"successCriteria": "Success criteria",
 					"title": "About this project"
@@ -11090,7 +11105,7 @@
 			"edit": "Edit summary",
 			"empty": "Not written yet",
 			"inScope": "In scope",
-			"objective": "Objective",
+			"objective": "Ringkasan",
 			"outOfScope": "Out of scope",
 			"status": "Status",
 			"statusNote": "Status note",

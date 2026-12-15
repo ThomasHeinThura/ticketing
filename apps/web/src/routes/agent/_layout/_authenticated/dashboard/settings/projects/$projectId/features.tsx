@@ -64,9 +64,9 @@ function RouteComponent() {
   return (
     <>
       <PageTitle title={t("settings:projectFeatures.pageTitle")} />
-      <div className="max-w-4xl mx-auto space-y-6">
-        <div className="space-y-2">
-          <h1 className="text-xl/7 font-semibold">
+      <div className="w-full max-w-[960px] space-y-6">
+        <div className="space-y-1.5">
+          <h1 className="text-xl/7 font-semibold tracking-tight">
             {t("settings:projectFeatures.title")}
           </h1>
           <p className="text-sm/5.5 text-muted-foreground">

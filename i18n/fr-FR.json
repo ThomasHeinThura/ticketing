@@ -2361,6 +2361,21 @@
 			"writeHelp": "Lets the app create and change items as you. Asks you to confirm it is you again.",
 			"writeLabel": "Also allow changes",
 			"wrongAccount": "This request belongs to another account. Sign out, then start the connection again from the app."
+		},
+		"accountSecurityGroups": {
+			"signInMethods": "Méthodes de connexion",
+			"twoFactor": "Authentification à deux facteurs"
+		},
+		"featureFlagFilter": {
+			"overridesOnly": "Dérogations ({{count}})"
+		},
+		"featureFlagGroups": {
+			"collaboration": "Collaboration",
+			"integrations": "Intégrations",
+			"other": "Autres",
+			"planning": "Planification",
+			"serviceDelivery": "Prestation de services",
+			"workManagement": "Gestion du travail"
 		}
 	},
 	"navigation": {
@@ -4802,7 +4817,7 @@
 				"summary": {
 					"inScope": "In scope",
 					"none": "No summary has been written yet.",
-					"objective": "Objective",
+					"objective": "Vue d'ensemble",
 					"outOfScope": "Out of scope",
 					"successCriteria": "Success criteria",
 					"title": "About this project"
@@ -11293,7 +11308,7 @@
 			"edit": "Edit summary",
 			"empty": "Not written yet",
 			"inScope": "In scope",
-			"objective": "Objective",
+			"objective": "Vue d'ensemble",
 			"outOfScope": "Out of scope",
 			"status": "Status",
 			"statusNote": "Status note",

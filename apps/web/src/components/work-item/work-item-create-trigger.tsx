@@ -1,4 +1,5 @@
 import { Button } from "@taskdesk/ui";
+import { Plus } from "lucide-react";
 import type { Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { ActionTooltip } from "@/components/common/action-tooltip";
@@ -42,6 +43,7 @@ export default function WorkItemCreateTrigger({
         onClick={onClick}
         data-testid="create-work-item-trigger"
       >
+        <Plus aria-hidden="true" />
         {t("workItems:create.trigger")}
       </Button>
     </ActionTooltip>

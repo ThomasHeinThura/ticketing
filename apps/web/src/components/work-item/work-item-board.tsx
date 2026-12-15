@@ -60,6 +60,10 @@ import type {
   CombinedWorkItemColumn,
   CombinedWorkItemRow,
 } from "@/types/work-item/combined";
+import {
+  BoardColumnResizeHandle,
+  useBoardColumnWidths,
+} from "./board-column-resize";
 import ColumnCountBadge from "./column-count-badge";
 import useWorkItemDragDrop from "./use-work-item-drag-drop";
 import type { VirtualizedSortableItem } from "./virtualization/virtualized-sortable-list";
@@ -275,6 +279,13 @@ export default function WorkItemBoard({
   });
   const [retainFocusId, setRetainFocusId] = useState<string>();
   const onRetainFocus = useCallback(() => setRetainFocusId(undefined), []);
+  const {
+    widths: columnWidths,
+    previewWidths,
+    previewColumnWidth,
+    setColumnWidth,
+    resetColumnWidth,
+  } = useBoardColumnWidths(projectId, combined ? "combined" : "state");
 
   if (isError || statesError) {
     return (
@@ -348,7 +359,7 @@ export default function WorkItemBoard({
               up keep Kaneo's widths and free scrolling. Proximity snapping never fights the
               drag autoscroll. */}
           <div className="min-h-0 flex-1 overflow-x-auto [-webkit-overflow-scrolling:touch] max-md:snap-x max-md:snap-proximity max-md:scroll-px-4">
-            <div className="flex h-full min-w-max gap-4 px-4 py-4 md:px-5">
+            <div className="flex h-full w-full gap-3 px-4 py-3 md:px-5">
               {states.map((state) => {
                 const stateItems = itemsByState.get(state.id) ?? [];
                 const selectable = stateItems.filter((item) => {
@@ -364,6 +375,14 @@ export default function WorkItemBoard({
                 const currentStateLabel = t("workItems:board.currentState", {
                   state: state.name,
                 });
+                const stateIconTone =
+                  state.group === "completed"
+                    ? "text-success-foreground [&>svg]:text-success-foreground"
+                    : state.group === "started"
+                      ? "text-warning-foreground [&>svg]:text-warning-foreground"
+                      : state.group === "unstarted"
+                        ? "text-info-foreground [&>svg]:text-info-foreground"
+                        : "text-muted-foreground";
                 const renderColumnCard = (
                   item: WorkItemRow,
                   virtualItem?: VirtualizedSortableItem,
@@ -418,10 +437,17 @@ export default function WorkItemBoard({
                     headingId={headingId}
                     disabled={!canTransition && !canReorder}
                     combined={combined}
+                    resizeScopeKey={`${projectId}:${combined ? "combined" : "state"}:${state.id}`}
+                    columnWidth={
+                      previewWidths[state.id] ?? columnWidths[state.id]
+                    }
+                    onPreviewColumn={previewColumnWidth}
+                    onResizeColumn={setColumnWidth}
+                    onResetColumn={resetColumnWidth}
                     header={
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex min-w-0 items-center gap-2">
-                          <span className="text-muted-foreground">
+                          <span className={stateIconTone}>
                             {getColumnIcon(
                               state.id,
                               state.group === "completed" ||
@@ -484,7 +510,7 @@ export default function WorkItemBoard({
                       strategy={verticalListSortingStrategy}
                     >
                       {stateItems.length === 0 ? (
-                        <p className="rounded-md border border-dashed border-border p-3 text-sm text-muted-foreground">
+                        <p className="px-2 py-5 text-center text-xs text-muted-foreground">
                           {t("workItems:board.emptyColumn")}
                         </p>
                       ) : stateItems.length > 50 ? (
@@ -577,6 +603,11 @@ function BoardColumn({
   children,
   disabled,
   combined = false,
+  resizeScopeKey,
+  columnWidth,
+  onPreviewColumn,
+  onResizeColumn,
+  onResetColumn,
 }: {
   state: ProjectState;
   headingId: string;
@@ -584,6 +615,11 @@ function BoardColumn({
   children: ReactNode;
   disabled: boolean;
   combined?: boolean;
+  resizeScopeKey: string;
+  columnWidth?: number;
+  onPreviewColumn: (columnId: string, width: number | undefined) => void;
+  onResizeColumn: (columnId: string, width: number) => void;
+  onResetColumn: (columnId: string) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({
     id: state.id,
@@ -598,11 +634,30 @@ function BoardColumn({
       {...(combined
         ? { "data-template-id": state.id }
         : { "data-state-id": state.id })}
-      className="m-0 h-full min-h-0 max-w-96 min-w-80 shrink-0 flex-1 border-0 p-0 max-md:min-w-[calc(100vw-4rem)] max-md:max-w-[calc(100vw-4rem)] max-md:snap-start"
+      style={
+        columnWidth !== undefined
+          ? ({ "--board-col-w": `${columnWidth}px` } as CSSProperties)
+          : undefined
+      }
+      className={cn(
+        "relative m-0 h-full min-h-0 shrink-0 border-0 p-0 max-md:min-w-[calc(100vw-4rem)] max-md:max-w-[calc(100vw-4rem)] max-md:snap-start",
+        columnWidth !== undefined
+          ? "md:w-(--board-col-w) md:min-w-(--board-col-w) md:flex-none"
+          : "md:min-w-[200px] md:max-w-[480px] md:flex-1",
+      )}
     >
       <ColumnShell header={header} isOver={isOver}>
         {children}
       </ColumnShell>
+      <BoardColumnResizeHandle
+        label={state.name}
+        columnId={state.id}
+        scopeKey={resizeScopeKey}
+        width={columnWidth}
+        onPreview={onPreviewColumn}
+        onResize={onResizeColumn}
+        onReset={onResetColumn}
+      />
     </fieldset>
   );
 }
@@ -721,7 +776,7 @@ export const BoardCard = memo(function BoardCard({
         "group/board-card flex flex-col gap-2",
         !overlay &&
           !virtualItem &&
-          "-mx-1.5 -my-1 px-1.5 py-1 [content-visibility:auto] [contain-intrinsic-size:auto_136px]",
+          "-mx-1.5 -my-1 px-1.5 py-1 min-h-30 [content-visibility:auto] [contain-intrinsic-size:auto_112px]",
         pending && "opacity-70",
       )}
     >
