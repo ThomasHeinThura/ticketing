@@ -19,6 +19,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import {
   type Query,
+  type QueryClient,
   useMutation,
   useQuery,
   useQueryClient,
@@ -100,6 +101,63 @@ function classifyStateFailure(
   }
   if (status === 422 && message?.includes("PR-17")) return "noTransition";
   return "generic";
+}
+
+const isCombinedBoardQuery = (query: { queryKey: readonly unknown[] }) =>
+  query.queryKey[0] === "work-items" && query.queryKey[2] === "combined";
+
+type ActiveQueryWatcher = {
+  tracked: Set<Query>;
+  unsubscribe: () => void;
+};
+
+// One tracked set and one QueryCache subscription per QueryClient. refresh() adds
+// its matching active queries to the shared set instead of opening a listener on
+// every call, so repeated refreshes against a query that never settles healthy
+// still leave a single listener. The subscription closes itself once nothing is
+// tracked and the WeakMap lets the whole entry die with its client.
+const activeQueryWatchers = new WeakMap<QueryClient, ActiveQueryWatcher>();
+
+function trackActiveQueries(queryClient: QueryClient, queries: Query[]) {
+  if (queries.length === 0) return;
+  let watcher = activeQueryWatchers.get(queryClient);
+  if (!watcher) {
+    const tracked = new Set<Query>();
+    const entry: ActiveQueryWatcher = { tracked, unsubscribe: () => {} };
+    entry.unsubscribe = queryClient.getQueryCache().subscribe((event) => {
+      if (
+        event.type !== "removed" &&
+        event.type !== "updated" &&
+        event.type !== "observerRemoved"
+      )
+        return;
+      const query = event.query;
+      if (!tracked.has(query)) return;
+      const { status, fetchStatus, isInvalidated } = query.state;
+      if (
+        event.type === "removed" ||
+        (status === "success" && !isInvalidated && fetchStatus === "idle")
+      ) {
+        tracked.delete(query);
+      } else if (
+        query.getObserversCount() === 0 &&
+        fetchStatus === "idle" &&
+        (status === "error" || isInvalidated)
+      ) {
+        tracked.delete(query);
+        queryClient.removeQueries({ queryKey: query.queryKey, exact: true });
+      }
+      if (tracked.size === 0) {
+        entry.unsubscribe();
+        if (activeQueryWatchers.get(queryClient) === entry) {
+          activeQueryWatchers.delete(queryClient);
+        }
+      }
+    });
+    watcher = entry;
+    activeQueryWatchers.set(queryClient, entry);
+  }
+  for (const query of queries) watcher.tracked.add(query);
 }
 
 /** One state row. The grip is the drag handle: it is the keyboard and touch activator too. */
@@ -254,9 +312,6 @@ export default function ProjectStatesEditor({
   );
   const dndAccessibility = useDndAccessibility(describeState);
 
-  const isCombinedBoardQuery = (query: { queryKey: readonly unknown[] }) =>
-    query.queryKey[0] === "work-items" && query.queryKey[2] === "combined";
-
   const refresh = async () => {
     // Inactive queries are evicted before the first await so they never start the
     // background refetches a refetchType "all" would trigger: one that begins paused
@@ -281,7 +336,7 @@ export default function ProjectStatesEditor({
     // queries until they settle healthy; any left unwatched in error or still
     // invalidated are evicted so a remount fetches fresh.
     const queryCache = queryClient.getQueryCache();
-    const watched = new Set<Query>([
+    trackActiveQueries(queryClient, [
       ...queryCache.findAll({
         queryKey: ["projects", projectId, "states"],
         type: "active",
@@ -295,33 +350,6 @@ export default function ProjectStatesEditor({
         type: "active",
       }),
     ]);
-    if (watched.size > 0) {
-      const unsubscribe = queryCache.subscribe((event) => {
-        if (
-          event.type !== "removed" &&
-          event.type !== "updated" &&
-          event.type !== "observerRemoved"
-        )
-          return;
-        const query = event.query;
-        if (!watched.has(query)) return;
-        const { status, fetchStatus, isInvalidated } = query.state;
-        if (
-          event.type === "removed" ||
-          (status === "success" && !isInvalidated && fetchStatus === "idle")
-        ) {
-          watched.delete(query);
-        } else if (
-          query.getObserversCount() === 0 &&
-          fetchStatus === "idle" &&
-          (status === "error" || isInvalidated)
-        ) {
-          watched.delete(query);
-          queryClient.removeQueries({ queryKey: query.queryKey, exact: true });
-        }
-        if (watched.size === 0) unsubscribe();
-      });
-    }
     await Promise.all([
       queryClient.invalidateQueries({
         queryKey: ["projects", projectId, "states"],
