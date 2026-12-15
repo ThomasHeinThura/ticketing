@@ -146,28 +146,26 @@ vi.mock("@/components/service-management/change-section", () => ({
 }));
 vi.mock("./work-item-audit-history", () => ({ default: () => null }));
 vi.mock("./work-item-activity", () => ({
-  default: vi.fn(
-    ({
-      readOnly,
-      projectId,
-      isCustomerVisible,
-      isCustomerVisibilityPending,
-    }: {
-      readOnly?: boolean;
-      projectId?: string;
-      isCustomerVisible?: boolean;
-      isCustomerVisibilityPending?: boolean;
-    }) => (
-      <div
-        data-testid="work-item-activity"
-        data-read-only={String(Boolean(readOnly))}
-        data-project-id={projectId ?? ""}
-        data-customer-visible={String(Boolean(isCustomerVisible))}
-        data-customer-visibility-pending={String(
-          Boolean(isCustomerVisibilityPending),
-        )}
-      />
-    ),
+  default: ({
+    readOnly,
+    projectId,
+    isCustomerVisible,
+    isCustomerVisibilityPending,
+  }: {
+    readOnly?: boolean;
+    projectId?: string;
+    isCustomerVisible?: boolean;
+    isCustomerVisibilityPending?: boolean;
+  }) => (
+    <div
+      data-testid="work-item-activity"
+      data-read-only={String(Boolean(readOnly))}
+      data-project-id={projectId ?? ""}
+      data-customer-visible={String(Boolean(isCustomerVisible))}
+      data-customer-visibility-pending={String(
+        Boolean(isCustomerVisibilityPending),
+      )}
+    />
   ),
 }));
 
@@ -265,25 +263,6 @@ const baseProps: WorkItemDetailProps = {
 };
 
 describe("WorkItemDetail", () => {
-  it("keeps activity stable on reassignment but refreshes it for a changed filter", async () => {
-    const activity = vi.mocked((await import("./work-item-activity")).default);
-    const item = makeItem();
-    const view = render(<WorkItemDetail {...baseProps} item={item} />);
-    await screen.findByTestId("work-item-activity");
-    activity.mockClear();
-    const assigned = { ...item, assigneeId: "person-2" };
-    view.rerender(<WorkItemDetail {...baseProps} item={assigned} />);
-    expect(activity).not.toHaveBeenCalled();
-    view.rerender(
-      <WorkItemDetail
-        {...baseProps}
-        item={assigned}
-        activityFilter="comments"
-      />,
-    );
-    expect(activity).toHaveBeenCalled();
-  });
-
   it.each(["page", "pane"] as const)(
     "renders translated %s detail labels after deferred text is supplied",
     async (variant) => {

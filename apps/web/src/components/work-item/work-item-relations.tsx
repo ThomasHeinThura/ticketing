@@ -25,7 +25,7 @@ import {
   Skeleton,
   useDelayedPending,
 } from "@taskdesk/ui";
-import { useEffect, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Avatar, AvatarFallback } from "@/components/avatar";
 import { PickerPopover } from "@/components/common/picker-popover";
@@ -50,7 +50,7 @@ import {
   type RelationsUrlState,
 } from "@/lib/work-item-relations-search";
 
-export default function WorkItemRelations({
+function WorkItemRelations({
   itemKey,
   workspaceId,
   projectId,
@@ -466,3 +466,5 @@ export default function WorkItemRelations({
     </>
   );
 }
+
+export default memo(WorkItemRelations);
