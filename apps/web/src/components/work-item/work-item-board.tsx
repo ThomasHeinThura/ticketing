@@ -776,7 +776,7 @@ export const BoardCard = memo(function BoardCard({
         "group/board-card flex flex-col gap-2",
         !overlay &&
           !virtualItem &&
-          "-mx-1.5 -my-1 px-1.5 py-1 [content-visibility:auto] [contain-intrinsic-size:auto_136px]",
+          "-mx-1.5 -my-1 px-1.5 py-1 min-h-30 [content-visibility:auto] [contain-intrinsic-size:auto_112px]",
         pending && "opacity-70",
       )}
     >
