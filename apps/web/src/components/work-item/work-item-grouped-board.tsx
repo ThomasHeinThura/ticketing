@@ -331,7 +331,7 @@ export default function WorkItemGroupedBoard({
             </Alert>
           ) : null}
           <div className="min-h-0 flex-1 overflow-x-auto [-webkit-overflow-scrolling:touch] max-md:snap-x max-md:snap-proximity max-md:scroll-px-4">
-            <div className="flex h-full w-max min-w-full gap-3 px-4 py-3 md:px-5">
+            <div className="flex h-full w-full gap-3 px-4 py-3 md:px-5">
               {groups.map((group) => (
                 <GroupColumn
                   key={group.id}

@@ -126,7 +126,7 @@ const ID_RULES = [
   [/pending-actions\//, "pendingAction"],
   [/workspace\/teams\//, "team"],
   [/workspace\/roles\//, "role"],
-  [/workspace\/workflows\//, "workflow"],
+  [/workspace\/workflows(?:\/|\?)/, "workflow"],
   [/workspace\/sla-policies\//, "slaPolicy"],
   [/workspace\/calendars\//, "calendar"],
   [/workspace\/custom-fields\//, "customField"],
@@ -653,7 +653,6 @@ async function main(argv) {
       const origin =
         account.host === "portal" ? opts.portalOrigin : opts.agentOrigin;
       const context = await browser.newContext({ ignoreHTTPSErrors: true });
-      contexts.set(account.role, context);
       const mine = routes.filter((r) => r.host === account.host);
       let found = {};
       try {
@@ -669,6 +668,20 @@ async function main(argv) {
             skipped: reason,
           });
         continue;
+      }
+      // Pages for the same role run concurrently. Isolate the persisted theme
+      // while sharing the authenticated session in memory.
+      const storageState = await context.storageState();
+      await context.close();
+      for (const colorScheme of opts.themes) {
+        contexts.set(
+          `${account.role}:${colorScheme}`,
+          await browser.newContext({
+            ignoreHTTPSErrors: true,
+            storageState,
+            colorScheme,
+          }),
+        );
       }
       for (const r of mine) {
         const resolved =
@@ -718,7 +731,11 @@ async function main(argv) {
       };
       cells.push(
         await withTimeout(
-          visit(contexts.get(job.role), job, axeBuilder).catch((error) => ({
+          visit(
+            contexts.get(`${job.role}:${job.theme}`),
+            job,
+            axeBuilder,
+          ).catch((error) => ({
             ...base,
             error: redactText(error),
           })),

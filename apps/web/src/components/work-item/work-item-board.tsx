@@ -359,7 +359,7 @@ export default function WorkItemBoard({
               up keep Kaneo's widths and free scrolling. Proximity snapping never fights the
               drag autoscroll. */}
           <div className="min-h-0 flex-1 overflow-x-auto [-webkit-overflow-scrolling:touch] max-md:snap-x max-md:snap-proximity max-md:scroll-px-4">
-            <div className="flex h-full w-max min-w-full gap-3 px-4 py-3 md:px-5">
+            <div className="flex h-full w-full gap-3 px-4 py-3 md:px-5">
               {states.map((state) => {
                 const stateItems = itemsByState.get(state.id) ?? [];
                 const selectable = stateItems.filter((item) => {

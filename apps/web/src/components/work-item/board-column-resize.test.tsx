@@ -224,6 +224,7 @@ describe("WorkItemBoard adjustable columns", () => {
     renderBoard([states[0]]);
     const boardColumns = screen.getAllByTestId("work-item-board-column");
     expect(boardColumns).toHaveLength(1);
+    expect(boardColumns[0].parentElement).toHaveClass("w-full");
     expect(boardColumns[0]).toHaveClass(
       "md:min-w-[200px]",
       "md:max-w-[480px]",
@@ -277,6 +278,7 @@ describe("WorkItemBoard adjustable columns", () => {
 
     const groupColumns = screen.getAllByTestId("work-item-board-column");
     expect(groupColumns).toHaveLength(1);
+    expect(groupColumns[0].parentElement).toHaveClass("w-full");
     expect(groupColumns[0]).toHaveClass(
       "md:min-w-[200px]",
       "md:max-w-[480px]",

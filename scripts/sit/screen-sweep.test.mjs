@@ -44,6 +44,14 @@ test("resolves each required parameter and encodes values", () => {
   assert.equal(resolveRoute("/projects/{key}/{id}", { key: "P" }), null);
 });
 
+test("the workflow editor resolves its query parameter from the workflow list", () => {
+  const route = "/dashboard/settings/workspace/workflows?workflowId={id}";
+  assert.equal(
+    resolveRoute(route, valuesFor(route, { workflow: "w1" })),
+    "/dashboard/settings/workspace/workflows?workflowId=w1",
+  );
+});
+
 test("{id} and {key} are filled per route, never from another resource", () => {
   const found = { key: "PRJ", workItemKey: "PRJ-1", team: "t1", article: "a1" };
   assert.equal(
