@@ -150,6 +150,7 @@ export async function listWorkflowReachabilityInputs(
           fromStateTemplateId: workflowTransitionTable.fromStateTemplateId,
           toStateTemplateId: workflowTransitionTable.toStateTemplateId,
           requiresCab: workflowTransitionTable.requiresCab,
+          guards: workflowTransitionTable.guards,
           effects: workflowTransitionTable.effects,
         })
         .from(workflowTable)
@@ -200,6 +201,7 @@ export async function listWorkflowReachabilityInputs(
       fromStateTemplateId: string | null;
       toStateTemplateId: string;
       requiresCab: boolean;
+      riskGated: boolean;
       scheduledTargetTemplateIds: string[];
     }>
   >();
@@ -220,11 +222,25 @@ export async function listWorkflowReachabilityInputs(
         }
       }
     }
+    let riskGated = false;
+    if (Array.isArray(edge.guards)) {
+      for (const guard of edge.guards) {
+        if (
+          guard &&
+          typeof guard === "object" &&
+          (guard as { type?: unknown }).type === "change_risk_at_most"
+        ) {
+          riskGated = true;
+          break;
+        }
+      }
+    }
     const list = edgesByWorkflow.get(edge.workflowId) ?? [];
     list.push({
       fromStateTemplateId: edge.fromStateTemplateId,
       toStateTemplateId: edge.toStateTemplateId,
       requiresCab: Boolean(edge.requiresCab),
+      riskGated,
       scheduledTargetTemplateIds,
     });
     edgesByWorkflow.set(edge.workflowId, list);

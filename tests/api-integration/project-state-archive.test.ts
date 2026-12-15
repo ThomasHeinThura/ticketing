@@ -44,13 +44,16 @@ async function setupTwoProjects() {
 }
 
 /** Binds a fresh work item type to a published two-edge workflow — in-progress→done
- * open, in-progress→cancelled CAB-only — and parks one item of that type in the
+ * open, in-progress→cancelled gated — and parks one item of that type in the
  * in-progress state, so archiving the done state removes the item's only offerable
- * exit for a non-change type (WF-14 filters `requiresCab` edges out). */
+ * exit for a non-change type. The spare exit is CAB-only by default; `riskGatedExit`
+ * swaps `requiresCab` for a `change_risk_at_most` guard, which non-change items
+ * equally cannot traverse (`changeRiskLevel` resolves null and fails closed). */
 async function setupCabGatedExit(input: {
   workspaceId: string;
   projectId: string;
   isChange: boolean;
+  riskGatedExit?: boolean;
 }) {
   const template = async (key: string) =>
     requireRow(
@@ -101,6 +104,12 @@ async function setupCabGatedExit(input: {
     number: 1,
     publishedAt: new Date(),
   });
+  const spareExit = input.riskGatedExit
+    ? {
+        requiresCab: false,
+        guards: [{ type: "change_risk_at_most", level: "low" }],
+      }
+    : { requiresCab: true };
   await db.insert(schema.workflowTransitionTable).values([
     {
       versionId,
@@ -112,7 +121,7 @@ async function setupCabGatedExit(input: {
       versionId,
       fromStateTemplateId: exitTemplate.id,
       toStateTemplateId: cabTemplate.id,
-      requiresCab: true,
+      ...spareExit,
     },
   ]);
   await db
@@ -553,6 +562,31 @@ describe("PUT /api/projects/{projectId}/states/{stateId}/archive (#1459)", () =>
       workspaceId: owner.workspace.id,
       projectId: projectA.id,
       isChange: false,
+    });
+    const { app } = createApp();
+    mockAuthenticatedSession(owner.user);
+
+    const res = await app.request(
+      `/api/projects/${projectA.id}/states/${archivedState.id}/archive`,
+      { method: "PUT" },
+    );
+    expect(res.status).toBe(409);
+    expect(await res.text()).toContain("project_state_workflow_required");
+
+    const [row] = await db
+      .select({ archivedAt: schema.stateTable.archivedAt })
+      .from(schema.stateTable)
+      .where(eq(schema.stateTable.id, archivedState.id));
+    expect(row?.archivedAt).toBeNull();
+  });
+
+  it("refuses 409 when archiving would leave an occupied state with only a change-risk-gated exit for a non-change type", async () => {
+    const { owner, projectA } = await setupTwoProjects();
+    const { archivedState } = await setupCabGatedExit({
+      workspaceId: owner.workspace.id,
+      projectId: projectA.id,
+      isChange: false,
+      riskGatedExit: true,
     });
     const { app } = createApp();
     mockAuthenticatedSession(owner.user);

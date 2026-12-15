@@ -411,7 +411,11 @@ export async function archiveProjectState(
     );
     const offerableEdges = (workflowId: string, isChange: boolean) => {
       const wfEdges = reachability.edgesByWorkflow.get(workflowId) ?? [];
-      return isChange ? wfEdges : wfEdges.filter((edge) => !edge.requiresCab);
+      // Non-change items resolve changeRiskLevel to null, so a
+      // change_risk_at_most guard fails closed at runtime just like a CAB gate.
+      return isChange
+        ? wfEdges
+        : wfEdges.filter((edge) => !edge.requiresCab && !edge.riskGated);
     };
     const defaultRow = remaining.find((row) => row.isDefault);
     if (defaultRow) {
