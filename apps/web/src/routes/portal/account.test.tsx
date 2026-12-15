@@ -122,6 +122,17 @@ describe("portal account password section", () => {
       target: { kind: "self", audience: "portal", section: "notifications" },
     });
   });
+  it("renders the password card with an h2 heading directly under the page h1", async () => {
+    status(true);
+    render(<Account />);
+    expect(
+      await screen.findByRole("heading", {
+        level: 2,
+        name: "auth:changePassword.title",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 3 })).toBeNull();
+  });
   it("hides for SSO-only accounts", async () => {
     status(false);
     render(<Account />);

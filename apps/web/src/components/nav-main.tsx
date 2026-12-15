@@ -11,7 +11,19 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@taskdesk/ui";
-import { ChevronRight } from "lucide-react";
+import {
+  Bookmark,
+  BookOpen,
+  ChartColumn,
+  ChevronRight,
+  CircleCheck,
+  Clock,
+  Folder,
+  Headset,
+  Inbox,
+  LayoutGrid,
+  ListFilter,
+} from "lucide-react";
 import { Fragment, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import useAuth from "@/components/providers/auth-provider/hooks/use-auth";
@@ -131,12 +143,14 @@ export function NavMain() {
 
   const navItems = [
     {
+      icon: Inbox,
       title: t("navigation:sidebar.inbox"),
       url: routes.agentInbox.path,
       isActive: path === routes.agentInbox.path,
       badge: null,
     },
     {
+      icon: CircleCheck,
       title: t("navigation:sidebar.myWork"),
       url: routes.agentMyWork.path,
       isActive: path === routes.agentMyWork.path,
@@ -145,6 +159,7 @@ export function NavMain() {
     ...(triageOn
       ? [
           {
+            icon: ListFilter,
             title: t("navigation:sidebar.triage"),
             url: routes.intakeQueue.path,
             isActive: path.startsWith(routes.intakeQueue.path),
@@ -153,6 +168,7 @@ export function NavMain() {
         ]
       : []),
     {
+      icon: Folder,
       title: t("navigation:sidebar.projects"),
       url: routes.agentHome.path,
       isActive:
@@ -161,6 +177,7 @@ export function NavMain() {
       badge: null,
     },
     {
+      icon: Bookmark,
       title: t("navigation:sidebar.savedViews"),
       url: routes.savedViews.path,
       isActive: path === routes.savedViews.path,
@@ -169,6 +186,7 @@ export function NavMain() {
     ...(knowledgeBaseOn
       ? [
           {
+            icon: BookOpen,
             title: t("navigation:sidebar.knowledgeBase"),
             url: routes.kb.path,
             isActive: path.startsWith(routes.kb.path),
@@ -179,6 +197,7 @@ export function NavMain() {
     ...(timeTrackingOn
       ? [
           {
+            icon: Clock,
             title: t("navigation:sidebar.timesheet"),
             url: routes.timesheet.path,
             isActive: path.startsWith(routes.timesheet.path),
@@ -189,12 +208,14 @@ export function NavMain() {
     ...(reportsOn
       ? [
           {
+            icon: ChartColumn,
             title: t("navigation:sidebar.reports"),
             url: routes.reports.path,
             isActive: path.startsWith(routes.reports.path),
             badge: null,
           },
           {
+            icon: LayoutGrid,
             title: t("navigation:sidebar.dashboard"),
             url: routes.agentDashboard.path,
             isActive: path.startsWith(routes.agentDashboard.path),
@@ -205,6 +226,7 @@ export function NavMain() {
     ...(serviceManagementOn
       ? [
           {
+            icon: Headset,
             title: t("navigation:sidebar.serviceManagement"),
             url: routes.serviceManagementServices.path,
             isActive: path.startsWith("/agent/service-management"),
@@ -236,11 +258,12 @@ export function NavMain() {
                       tooltip={item.title}
                       isActive={item.isActive}
                       size="default"
-                      className="h-8 ps-3.5 text-sm hover:bg-transparent hover:text-sidebar-accent-foreground active:bg-transparent"
+                      className="min-h-9 gap-2.5 ps-2 text-sm hover:bg-transparent hover:text-sidebar-accent-foreground active:bg-transparent"
                       onClick={() => navigate({ to: item.url })}
                       onMouseEnter={() => preload(item.url)}
                       onFocus={() => preload(item.url)}
                     >
+                      <item.icon aria-hidden="true" />
                       <span>{item.title}</span>
                       {item.badge !== null && (
                         <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-sm border border-sidebar-border/60 px-1 text-[11px] font-medium text-sidebar-foreground">
@@ -262,7 +285,7 @@ export function NavMain() {
                                 .split("?")[0]
                             }
                             size="default"
-                            className="h-8 ps-6 text-sm hover:bg-transparent hover:text-sidebar-accent-foreground active:bg-transparent"
+                            className="min-h-9 ps-9 text-sm hover:bg-transparent hover:text-sidebar-accent-foreground active:bg-transparent"
                             onMouseEnter={() =>
                               preload(routes.savedView.path, { id: view.id })
                             }

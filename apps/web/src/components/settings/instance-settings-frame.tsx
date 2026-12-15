@@ -121,7 +121,7 @@ export function InstanceSettingsFrame({ children }: { children: ReactNode }) {
     },
   ];
   return (
-    <div className="flex h-full min-h-0 gap-6">
+    <div className="mx-auto flex h-full min-h-0 w-full max-w-[1440px] gap-6 lg:gap-8">
       <SettingsSidebar>
         <nav aria-label={t("navigation:sidebar.godMode")}>
           <SidebarGroup className="gap-1 p-1">
@@ -130,26 +130,31 @@ export function InstanceSettingsFrame({ children }: { children: ReactNode }) {
             </SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu className="gap-0.5">
-                {items.map((item) => (
-                  <SidebarMenuItem key={item.path}>
-                    <Button
-                      render={<Link to={item.path} />}
-                      variant="ghost"
-                      size="sm"
-                      className={cn(
-                        "h-8 w-full justify-start gap-2 rounded-lg px-2 text-sm font-normal text-sidebar-foreground",
-                        (pathname === item.path ||
-                          pathname === `${item.path}/` ||
-                          (!("exact" in item) &&
-                            pathname.startsWith(`${item.path}/`))) &&
-                          "bg-sidebar-accent text-sidebar-accent-foreground",
-                      )}
-                    >
-                      <item.icon className="h-4 w-4" />
-                      <span>{item.title}</span>
-                    </Button>
-                  </SidebarMenuItem>
-                ))}
+                {items.map((item) => {
+                  const active =
+                    pathname === item.path ||
+                    pathname === `${item.path}/` ||
+                    (!("exact" in item) &&
+                      pathname.startsWith(`${item.path}/`));
+                  return (
+                    <SidebarMenuItem key={item.path}>
+                      <Button
+                        render={<Link to={item.path} />}
+                        variant="ghost"
+                        size="sm"
+                        aria-current={active ? "page" : undefined}
+                        className={cn(
+                          "h-auto min-h-9 w-full justify-start gap-2.5 whitespace-normal rounded-lg px-2.5 py-2 text-start text-sm font-normal text-sidebar-foreground",
+                          active &&
+                            "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
+                        )}
+                      >
+                        <item.icon aria-hidden="true" className="h-4 w-4" />
+                        <span>{item.title}</span>
+                      </Button>
+                    </SidebarMenuItem>
+                  );
+                })}
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>

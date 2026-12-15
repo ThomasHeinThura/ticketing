@@ -1,4 +1,12 @@
-import { Card, CardContent, Checkbox, Input, SaveButton } from "@taskdesk/ui";
+import {
+  Card,
+  CardContent,
+  Checkbox,
+  Input,
+  Label,
+  SaveButton,
+} from "@taskdesk/ui";
+import { KeyRound } from "lucide-react";
 import { type FormEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { localPasswordSchema } from "@/lib/password-schema";
@@ -15,10 +23,13 @@ type Field = "currentPassword" | "newPassword" | "confirmPassword";
 export function ChangePasswordCard({
   hasLocalPassword,
   changePassword,
+  headingLevel = 3,
 }: {
   hasLocalPassword: boolean;
   changePassword: (value: PasswordChange) => Promise<unknown>;
+  headingLevel?: 2 | 3;
 }) {
+  const Heading = headingLevel === 2 ? "h2" : "h3";
   const { t } = useTranslation();
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -87,11 +98,19 @@ export function ChangePasswordCard({
     }
   }
   return (
-    <Card>
+    <Card className="border border-border">
       <CardContent className="space-y-4">
-        <h2 className="text-lg font-medium">
-          {t("auth:changePassword.title")}
-        </h2>
+        <div className="flex items-center gap-3.5">
+          <span
+            aria-hidden="true"
+            className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-info/10 text-info-foreground"
+          >
+            <KeyRound className="size-[18px]" />
+          </span>
+          <Heading className="text-base/6 font-semibold tracking-tight">
+            {t("auth:changePassword.title")}
+          </Heading>
+        </div>
         <form className="space-y-4" onSubmit={submit} noValidate>
           {(
             [
@@ -119,12 +138,12 @@ export function ChangePasswordCard({
             ] as const
           ).map(([field, value, setValue, ref, autoComplete]) => (
             <div key={field} className="space-y-2">
-              <label
+              <Label
                 htmlFor={`change-${field}`}
                 className="block text-sm font-medium"
               >
                 {t(`auth:changePassword.${field}`)}
-              </label>
+              </Label>
               <Input
                 id={`change-${field}`}
                 ref={ref}
@@ -154,9 +173,9 @@ export function ChangePasswordCard({
               checked={revokeOtherSessions}
               onCheckedChange={setRevokeOtherSessions}
             />
-            <label htmlFor="change-revoke">
+            <Label htmlFor="change-revoke" className="text-sm font-normal">
               {t("auth:changePassword.revoke")}
-            </label>
+            </Label>
           </div>
           <SaveButton
             type="submit"

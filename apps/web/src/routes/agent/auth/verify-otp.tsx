@@ -1,8 +1,6 @@
 import { standardSchemaResolver } from "@hookform/resolvers/standard-schema";
 import { createFileRoute, useRouter, useSearch } from "@tanstack/react-router";
 import {
-  Alert,
-  AlertDescription,
   Button,
   Form,
   FormControl,
@@ -16,7 +14,7 @@ import {
   InputOTPSlot,
 } from "@taskdesk/ui";
 import { REGEXP_ONLY_DIGITS } from "input-otp";
-import { ArrowLeft, RefreshCcw } from "lucide-react";
+import { ArrowLeft, Mail, RefreshCcw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
@@ -260,12 +258,18 @@ function VerifyOtp() {
         title={t("auth:verifyOtp.title")}
         subtitle={t("auth:verifyOtp.subtitle")}
       >
-        <div className="space-y-4">
-          <Alert>
-            <AlertDescription className="text-xs">
+        <div className="space-y-5">
+          <div className="flex flex-col items-center gap-3 text-center">
+            <span
+              aria-hidden="true"
+              className="grid size-12 place-items-center rounded-2xl bg-muted text-foreground"
+            >
+              <Mail className="size-6" />
+            </span>
+            <p className="text-sm/5 text-muted-foreground break-words">
               {t("auth:verifyOtp.codeSentTo", { email })}
-            </AlertDescription>
-          </Alert>
+            </p>
+          </div>
 
           <Form {...form}>
             <form
@@ -280,13 +284,13 @@ function VerifyOtp() {
                 control={form.control}
                 name="otp"
                 render={({ field, fieldState }) => (
-                  <FormItem>
+                  <FormItem className="text-center">
                     <FormLabel className="text-sm font-medium sr-only">
                       {t("auth:verifyOtp.verificationCodeLabel")}
                     </FormLabel>
                     <FormControl>
                       <InputOTP
-                        containerClassName="justify-center"
+                        containerClassName="justify-center max-w-full"
                         maxLength={6}
                         value={field.value}
                         onChange={field.onChange}
@@ -334,7 +338,7 @@ function VerifyOtp() {
                   onClick={() => history.push(signInPath)}
                   className="w-full"
                 >
-                  <ArrowLeft className="size-4" />
+                  <ArrowLeft className="size-4" aria-hidden="true" />
                   {t("auth:verifyOtp.changeEmail")}
                 </Button>
                 <Button
@@ -344,7 +348,7 @@ function VerifyOtp() {
                   disabled={isPending || isResending || coolingDown}
                   className="w-full"
                 >
-                  <RefreshCcw className="size-4" />
+                  <RefreshCcw className="size-4" aria-hidden="true" />
                   <span className="tabular-nums">
                     {resendCooldown > 0
                       ? `${t("auth:verifyOtp.resend")} (${resendCooldown}s)`

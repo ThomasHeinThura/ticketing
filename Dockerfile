@@ -66,6 +66,8 @@ COPY . .
 # default, which every browser then tries to reach and fails.
 ARG VITE_API_URL=""
 ENV VITE_API_URL=${VITE_API_URL}
+ARG VERSION=0.0.0-dev
+ARG GIT_SHA=unknown
 RUN pnpm turbo build --ui=stream --filter=@taskdesk/api --filter=@taskdesk/web
 RUN pnpm --filter @taskdesk/api exec esbuild ../../scripts/seed-uat.mjs --bundle --platform=node --format=esm --packages=external --outfile=dist/seed-uat.js
 #   api: esbuild --bundle --platform=node --packages=external -> apps/api/dist/index.js

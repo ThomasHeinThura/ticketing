@@ -292,16 +292,16 @@ function TaskCard({
         dragListeners?.onPointerCancel?.(event);
       }}
       onClick={handleTaskCardClick}
-      className={`kanban-board-task-card group relative m-0 block w-full min-w-0 max-w-none gap-0 rounded-lg border bg-background p-3 shadow-xs/5 [contain:layout_style] transition-[background-color,border-color,box-shadow,scale] press-feedback [--press-scale:0.98] ${
+      className={`kanban-board-task-card group relative m-0 block w-full min-w-0 max-w-none gap-0 rounded-xl border bg-card p-3.5 shadow-xs/5 [contain:layout_style] transition-[background-color,border-color,box-shadow,scale] press-feedback [--press-scale:0.98] ${
         disableDragDrop ? "cursor-default" : "cursor-move"
       } ${
         isDragging
           ? "border-ring/40 data-[task-dragging=true]:bg-card shadow-lg"
-          : "hover:border-border/90 hover:bg-background hover:shadow-sm"
+          : "hover:border-border/90 hover:shadow-sm"
       } ${
         isSelected
           ? "border-ring/40 data-[task-selected=true]:not-data-[task-dragging=true]:bg-accent/50 shadow-sm ring-1 ring-inset ring-ring/30"
-          : "border-border"
+          : "border-border/80"
       } ${isFocused ? "ring-2 ring-inset ring-ring/50" : ""}`}
       data-pressed={keyboardPressProps["data-pressed"]}
       data-keyboard-press={keyboardPressProps["data-keyboard-press"]}
@@ -438,40 +438,60 @@ const TaskCardBody = memo(function TaskCardBody({
     Boolean(badges) ||
     pullRequests.length > 0;
 
+  const priorityTintClass =
+    task.priority === "urgent"
+      ? "border-destructive/25 bg-destructive/8 text-destructive-foreground"
+      : task.priority === "high" || task.priority === "medium"
+        ? "border-warning/25 bg-warning/10 text-warning-foreground"
+        : task.priority === "low"
+          ? "border-info-srgb/25 bg-info/10 text-info-foreground"
+          : "border-border/70 bg-muted/55 text-muted-foreground";
+  const priorityLabel =
+    task.priority && task.priority !== "no-priority"
+      ? t(`tasks:priority.${task.priority}`, {
+          defaultValue: task.priority,
+        })
+      : null;
+
   return (
     <>
-      {showTaskNumbers && (
-        <div className="mb-2 text-[10px] font-mono text-muted-foreground">
-          {projectSlug}-{task.number}
-        </div>
-      )}
-
-      {showAssignees && (
-        <div className="absolute top-3 right-3">
-          {task.userId || task.assigneeId ? (
-            <Avatar className="h-5 w-5">
-              <AvatarImage
-                src={assignee?.user?.image ?? ""}
-                alt={assignee?.user?.name ?? task.assigneeName ?? ""}
-              />
-              <AvatarFallback className="text-xs font-medium border border-border/30">
-                {getInitials(assignee?.user?.name ?? task.assigneeName)}
-              </AvatarFallback>
-            </Avatar>
+      {(showTaskNumbers || showAssignees) && (
+        <div className="mb-2 flex items-center justify-between gap-2">
+          {showTaskNumbers ? (
+            <span className="font-mono text-xs text-muted-foreground tabular-nums">
+              {projectSlug}-{task.number}
+            </span>
           ) : (
-            <div
-              className="flex h-5 w-5 items-center justify-center rounded-full border border-border bg-muted"
-              title={unassignedLabel ?? t("tasks:assignee.unassigned")}
-            >
-              <span className="text-[10px] font-medium text-muted-foreground">
-                ?
-              </span>
+            <span />
+          )}
+          {showAssignees && (
+            <div className="shrink-0">
+              {task.userId || task.assigneeId ? (
+                <Avatar className="h-5.5 w-5.5">
+                  <AvatarImage
+                    src={assignee?.user?.image ?? ""}
+                    alt={assignee?.user?.name ?? task.assigneeName ?? ""}
+                  />
+                  <AvatarFallback className="border border-border/30 text-[11px] font-medium">
+                    {getInitials(assignee?.user?.name ?? task.assigneeName)}
+                  </AvatarFallback>
+                </Avatar>
+              ) : (
+                <div
+                  className="flex h-5.5 w-5.5 items-center justify-center rounded-full border border-border bg-muted"
+                  title={unassignedLabel ?? t("tasks:assignee.unassigned")}
+                >
+                  <span className="text-[10px] font-medium text-muted-foreground">
+                    ?
+                  </span>
+                </div>
+              )}
             </div>
           )}
         </div>
       )}
 
-      <div className="mb-2.5 pr-6 overflow-hidden break-words leading-5 font-medium text-foreground text-[15px] line-clamp-3 hyphens-auto">
+      <div className="mb-2.5 overflow-hidden break-words text-sm leading-snug font-medium text-foreground line-clamp-3 hyphens-auto">
         {taskHref ? (
           <a
             href={taskHref}
@@ -505,10 +525,16 @@ const TaskCardBody = memo(function TaskCardBody({
       )}
 
       {hasMetadataRow && (
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           {showPriority && (
-            <span className="inline-flex items-center gap-1 rounded border border-border/70 bg-muted/55 px-2 py-1 text-[10px] font-medium text-muted-foreground h-5.5">
+            <span
+              className={cn(
+                "inline-flex h-5.5 items-center gap-1 rounded-md border px-1.5 text-[11px] font-medium",
+                priorityTintClass,
+              )}
+            >
               {getPriorityIcon(task.priority ?? "")}
+              {priorityLabel ? <span>{priorityLabel}</span> : null}
             </span>
           )}
 

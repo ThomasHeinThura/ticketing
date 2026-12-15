@@ -353,6 +353,22 @@ describe("work item comment editor lifecycle and CA-16 drafts", () => {
     window.localStorage.clear();
   });
 
+  it("skips unchanged activity reads on parent updates but reacts to filter changes", () => {
+    const props = {
+      workItemKey: "OPS-17",
+      workspaceId: "workspace-1",
+      defaultVisibility: "internal",
+      filter: "everything",
+      onFilterChange: vi.fn(),
+    } as const;
+    const view = render(<WorkItemActivity {...props} />);
+    mocks.activityRead.mockClear();
+    view.rerender(<WorkItemActivity {...props} />);
+    expect(mocks.activityRead).not.toHaveBeenCalled();
+    view.rerender(<WorkItemActivity {...props} filter="comments" />);
+    expect(mocks.activityRead).toHaveBeenCalled();
+  });
+
   it("keeps the composer above loading, empty and populated history", () => {
     const view = renderActivity();
     const composer = screen.getByTestId("work-item-comment-composer");

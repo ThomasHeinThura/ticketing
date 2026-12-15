@@ -14,6 +14,25 @@ test("Projects dividers resize independently, cancel, persist and reset", async 
   await installPerformanceApiFixture(page);
   await page.goto("/agent");
   const sidebar = page.locator('[data-slot="sidebar-container"]');
+  const row = sidebar
+    .locator('[data-sidebar="menu-item"]')
+    .filter({
+      has: page.locator('button[aria-haspopup="menu"] svg'),
+    })
+    .last();
+  await row.hover();
+  const dots = row.locator('button[aria-haspopup="menu"] svg');
+  await expect(dots).toBeVisible();
+  const center = (element: Element) => {
+    const rect = element.getBoundingClientRect();
+    return rect.top + rect.height / 2;
+  };
+  const labelY = await row
+    .locator('[data-sidebar="menu-button"] span')
+    .evaluate(center);
+  expect(Math.abs(labelY - (await dots.evaluate(center)))).toBeLessThanOrEqual(
+    1,
+  );
   const rail = page.getByTestId("sidebar-resize");
   const title = page.getByTestId("projects-resize-title");
   const headers = page

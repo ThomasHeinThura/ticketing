@@ -16,7 +16,7 @@ import {
   useDelayedPending,
 } from "@taskdesk/ui";
 import { ChevronDown, History } from "lucide-react";
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import useGetWorkItemApprovals from "@/hooks/queries/approval/use-get-work-item-approvals";
 import useGetProjectStates from "@/hooks/queries/project/use-get-project-states";
@@ -37,7 +37,7 @@ import { formatDateTime } from "@/lib/format";
  * AU-8/AU-9: the work item's audit rows, with a "state then" reconstruction replayed from the
  * activity journal as of any row's instant. Loaded only once the disclosure is opened.
  */
-export default function WorkItemAuditHistory({
+function WorkItemAuditHistory({
   workItemKey,
   workspaceId,
   projectId,
@@ -298,3 +298,5 @@ export default function WorkItemAuditHistory({
     </Collapsible>
   );
 }
+
+export default memo(WorkItemAuditHistory);

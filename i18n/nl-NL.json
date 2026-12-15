@@ -2356,6 +2356,21 @@
 			"writeHelp": "Lets the app create and change items as you. Asks you to confirm it is you again.",
 			"writeLabel": "Also allow changes",
 			"wrongAccount": "This request belongs to another account. Sign out, then start the connection again from the app."
+		},
+		"accountSecurityGroups": {
+			"signInMethods": "Aanmeldmethoden",
+			"twoFactor": "Tweefactorauthenticatie"
+		},
+		"featureFlagFilter": {
+			"overridesOnly": "Afwijkende instellingen ({{count}})"
+		},
+		"featureFlagGroups": {
+			"collaboration": "Samenwerking",
+			"integrations": "Integraties",
+			"other": "Overig",
+			"planning": "Planning",
+			"serviceDelivery": "Dienstverlening",
+			"workManagement": "Werkbeheer"
 		}
 	},
 	"navigation": {

@@ -3,12 +3,15 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
   Alert,
   AlertDescription,
+  Badge,
   Button,
   Card,
   CardContent,
   Input,
+  Label,
   useDelayedPending,
 } from "@taskdesk/ui";
+import { ShieldCheck, Smartphone } from "lucide-react";
 import type { FormEvent } from "react";
 import {
   lazy,
@@ -148,8 +151,8 @@ function AccountSecurity() {
   return (
     <>
       <PageTitle title={t("auth:accountSecurity.pageTitle")} />
-      <div className="mx-auto max-w-4xl space-y-6">
-        <header className="space-y-2">
+      <div className="w-full max-w-[960px] space-y-6">
+        <header className="space-y-1.5">
           <h1 className="text-xl/7 font-semibold tracking-tight">
             {t("auth:accountSecurity.pageTitle")}
           </h1>
@@ -167,31 +170,6 @@ function AccountSecurity() {
             target={{ kind: "self", audience: "staff", section: "security" }}
           />
         </Suspense>
-        {status && (!status.required || status.enabled) ? (
-          <>
-            <ChangePasswordCard
-              hasLocalPassword={status.hasLocalPassword === true}
-              changePassword={passwordChange.mutateAsync}
-            />
-            {status.hasLocalPassword === false &&
-            status.localPasswordEnabled === true ? (
-              <SetPasswordCard onPasswordSet={refresh} />
-            ) : null}
-            <ConnectedAccountsPanel
-              intentId={identityLinkIntent}
-              onClearIntent={() =>
-                void navigate({
-                  to: routes.accountSecurity.path,
-                  search: parseAccountSecuritySearch({
-                    ...search,
-                    identityLinkIntent: undefined,
-                  }),
-                  replace: true,
-                })
-              }
-            />
-          </>
-        ) : null}
         {(enrollmentRequired || status?.required) && !status?.enabled ? (
           <Alert>
             <AlertDescription>
@@ -219,103 +197,195 @@ function AccountSecurity() {
             </AlertDescription>
           </Alert>
         ) : null}
-        {!error && (!status || placeholderVisible) ? (
-          <p
-            role="status"
-            style={{ visibility: placeholderVisible ? "visible" : "hidden" }}
+
+        <section
+          aria-labelledby="security-two-factor-heading"
+          className="space-y-2.5"
+        >
+          <h2
+            id="security-two-factor-heading"
+            className="text-base/6 font-semibold tracking-tight"
           >
-            {t("auth:accountSecurity.loading")}
-          </p>
-        ) : status?.enabled ? (
-          <Card>
-            <CardContent className="space-y-3">
-              <h2 className="text-base/6 font-semibold tracking-tight">
-                {t("auth:accountSecurity.enabled")}
-              </h2>
-              <p className="text-sm text-muted-foreground">
-                {t("auth:accountSecurity.enabledDescription")}
-              </p>
-            </CardContent>
-          </Card>
-        ) : totpUri ? (
-          <Card>
-            <CardContent className="space-y-4">
-              <h2 className="text-base/6 font-semibold tracking-tight">
-                {t("auth:accountSecurity.scanTitle")}
-              </h2>
-              <p className="text-sm text-muted-foreground">
-                {t("auth:accountSecurity.scanDescription")}
-              </p>
-              <code className="block max-h-28 overflow-auto break-all rounded bg-muted p-3 text-xs">
-                {totpUri}
-              </code>
-              <form onSubmit={confirmEnrollment} className="space-y-3">
-                <label
-                  className="block space-y-2 text-sm font-medium"
-                  htmlFor="enrollment-code"
-                >
-                  {t("auth:accountSecurity.codeLabel")}
-                </label>
-                <Input
-                  id="enrollment-code"
-                  value={code}
-                  onChange={(event) => setCode(event.target.value)}
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  required
-                />
-                <Button type="submit" disabled={pending || code.length !== 6}>
-                  {pending
-                    ? t("auth:accountSecurity.verifying")
-                    : t("auth:accountSecurity.verify")}
-                </Button>
-              </form>
-            </CardContent>
-          </Card>
-        ) : status?.policyMode === "off" && !status.required ? (
-          <p className="text-sm text-muted-foreground">
-            {t("auth:accountSecurity.enrollmentDisabled")}
-          </p>
-        ) : status ? (
-          <Card>
-            <CardContent className="space-y-3">
-              <h2 className="text-base/6 font-semibold tracking-tight">
-                {t("auth:accountSecurity.setupTitle")}
-              </h2>
-              <p className="text-sm text-muted-foreground">
-                {t("auth:accountSecurity.setupDescription")}
-              </p>
-              {status.passwordRequiredForEnrollment ? (
-                <>
-                  <label
-                    className="block space-y-2 text-sm font-medium"
-                    htmlFor="factor-password"
+            {t("settings:accountSecurityGroups.twoFactor", {
+              defaultValue: "Two-factor authentication",
+            })}
+          </h2>
+          {!error && (!status || placeholderVisible) ? (
+            <p
+              role="status"
+              style={{ visibility: placeholderVisible ? "visible" : "hidden" }}
+            >
+              {t("auth:accountSecurity.loading")}
+            </p>
+          ) : status?.enabled ? (
+            <Card className="border border-border px-4 sm:px-5">
+              <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                <div className="flex min-w-0 flex-1 items-start gap-3 sm:items-center sm:gap-3.5">
+                  <span
+                    aria-hidden="true"
+                    className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-success/10 text-success-foreground sm:size-9"
                   >
-                    Password
-                  </label>
-                  <Input
-                    id="factor-password"
-                    type="password"
-                    autoComplete="current-password"
-                    value={password}
-                    onChange={(event) => setPassword(event.target.value)}
-                  />
-                </>
+                    <Smartphone className="size-[18px]" />
+                  </span>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-sm/5 font-medium">
+                        {t("auth:accountSecurity.enabled")}
+                      </h3>
+                      <Badge variant="success" size="sm">
+                        {t("featureFlags:stateOn", { defaultValue: "On" })}
+                      </Badge>
+                    </div>
+                    <p className="text-xs/4.5 text-muted-foreground">
+                      {t("auth:accountSecurity.enabledDescription")}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </Card>
+          ) : totpUri ? (
+            <Card className="border border-border">
+              <CardContent className="space-y-4">
+                <div className="flex items-start gap-3.5">
+                  <span
+                    aria-hidden="true"
+                    className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-info/10 text-info-foreground"
+                  >
+                    <ShieldCheck className="size-[18px]" />
+                  </span>
+                  <div className="min-w-0 space-y-1">
+                    <h3 className="text-base/6 font-semibold tracking-tight">
+                      {t("auth:accountSecurity.scanTitle")}
+                    </h3>
+                    <p className="text-sm/5 text-muted-foreground">
+                      {t("auth:accountSecurity.scanDescription")}
+                    </p>
+                  </div>
+                </div>
+                <code className="block max-h-28 overflow-auto break-all rounded-lg border border-border bg-muted p-3 text-xs">
+                  {totpUri}
+                </code>
+                <form onSubmit={confirmEnrollment} className="space-y-3">
+                  <div className="space-y-2">
+                    <Label
+                      className="block text-sm font-medium"
+                      htmlFor="enrollment-code"
+                    >
+                      {t("auth:accountSecurity.codeLabel")}
+                    </Label>
+                    <Input
+                      id="enrollment-code"
+                      value={code}
+                      onChange={(event) => setCode(event.target.value)}
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      required
+                    />
+                  </div>
+                  <Button type="submit" disabled={pending || code.length !== 6}>
+                    {pending
+                      ? t("auth:accountSecurity.verifying")
+                      : t("auth:accountSecurity.verify")}
+                  </Button>
+                </form>
+              </CardContent>
+            </Card>
+          ) : status?.policyMode === "off" && !status.required ? (
+            <Card className="border border-border px-4 sm:px-5">
+              <p className="py-4 text-sm/5 text-muted-foreground">
+                {t("auth:accountSecurity.enrollmentDisabled")}
+              </p>
+            </Card>
+          ) : status ? (
+            <Card className="border border-border">
+              <CardContent className="space-y-4">
+                <div className="flex items-start gap-3.5">
+                  <span
+                    aria-hidden="true"
+                    className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-muted text-foreground"
+                  >
+                    <Smartphone className="size-[18px]" />
+                  </span>
+                  <div className="min-w-0 space-y-1">
+                    <h3 className="text-base/6 font-semibold tracking-tight">
+                      {t("auth:accountSecurity.setupTitle")}
+                    </h3>
+                    <p className="text-sm/5 text-muted-foreground">
+                      {t("auth:accountSecurity.setupDescription")}
+                    </p>
+                  </div>
+                </div>
+                {status.passwordRequiredForEnrollment ? (
+                  <div className="space-y-2">
+                    <Label
+                      className="block text-sm font-medium"
+                      htmlFor="factor-password"
+                    >
+                      Password
+                    </Label>
+                    <Input
+                      id="factor-password"
+                      type="password"
+                      autoComplete="current-password"
+                      value={password}
+                      onChange={(event) => setPassword(event.target.value)}
+                    />
+                  </div>
+                ) : null}
+                <Button
+                  disabled={
+                    pending ||
+                    (status.passwordRequiredForEnrollment &&
+                      password.length === 0)
+                  }
+                  onClick={() => void beginEnrollment()}
+                >
+                  {pending
+                    ? t("auth:accountSecurity.starting")
+                    : t("auth:accountSecurity.setupButton")}
+                </Button>
+              </CardContent>
+            </Card>
+          ) : null}
+        </section>
+
+        {status && (!status.required || status.enabled) ? (
+          <section
+            aria-labelledby="security-signin-methods-heading"
+            className="space-y-4"
+          >
+            <h2
+              id="security-signin-methods-heading"
+              className="text-base/6 font-semibold tracking-tight"
+            >
+              {t("settings:accountSecurityGroups.signInMethods", {
+                defaultValue: "Sign-in methods",
+              })}
+            </h2>
+            <div className="space-y-4">
+              <ChangePasswordCard
+                hasLocalPassword={status.hasLocalPassword === true}
+                changePassword={passwordChange.mutateAsync}
+              />
+              {status.hasLocalPassword === false &&
+              status.localPasswordEnabled === true ? (
+                <SetPasswordCard onPasswordSet={refresh} />
               ) : null}
-              <Button
-                disabled={
-                  pending ||
-                  (status.passwordRequiredForEnrollment &&
-                    password.length === 0)
+              <ConnectedAccountsPanel
+                intentId={identityLinkIntent}
+                onClearIntent={() =>
+                  void navigate({
+                    to: routes.accountSecurity.path,
+                    search: parseAccountSecuritySearch({
+                      ...search,
+                      identityLinkIntent: undefined,
+                    }),
+                    replace: true,
+                  })
                 }
-                onClick={() => void beginEnrollment()}
-              >
-                {pending
-                  ? t("auth:accountSecurity.starting")
-                  : t("auth:accountSecurity.setupButton")}
-              </Button>
-            </CardContent>
-          </Card>
+              />
+            </div>
+          </section>
         ) : null}
       </div>
     </>

@@ -146,10 +146,11 @@ export function NavProjects() {
       <SidebarMenuButton
         isActive={isCurrentProject(project)}
         size="default"
-        className="h-8 gap-0 ps-3.5 text-sm hover:bg-transparent hover:text-sidebar-accent-foreground active:bg-transparent"
+        className="min-h-9 gap-2.5 ps-2 pe-9 text-sm hover:bg-transparent hover:text-sidebar-accent-foreground active:bg-transparent"
         onClick={() => handleProjectClick(project)}
       >
-        <span>{project.name}</span>
+        <Folder aria-hidden="true" />
+        <span title={project.name}>{project.name}</span>
       </SidebarMenuButton>
 
       <DropdownMenu>
@@ -157,14 +158,17 @@ export function NavProjects() {
           render={
             <Button
               variant="ghost"
+              size="icon-sm"
               type="button"
               onPointerDown={(event) => event.stopPropagation()}
-              className="absolute top-1.5 right-1 flex aspect-square w-5 items-center justify-center rounded-lg p-0 text-sidebar-foreground outline-hidden ring-sidebar-ring transition-transform hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 peer-hover/menu-button:text-sidebar-accent-foreground after:-inset-2 after:absolute md:after:hidden peer-data-[size=sm]/menu-button:top-1 peer-data-[size=default]/menu-button:top-1.5 peer-data-[size=lg]/menu-button:top-2.5 group-data-[collapsible=icon]:hidden group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 data-[state=open]:opacity-100 peer-data-[active=true]/menu-button:text-sidebar-accent-foreground md:opacity-0"
+              className="absolute top-1/2 -translate-y-1/2 end-1 flex size-7 items-center justify-center rounded-lg p-0 text-sidebar-foreground outline-hidden ring-sidebar-ring transition-transform hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 peer-hover/menu-button:text-sidebar-accent-foreground after:-inset-2 after:absolute md:after:hidden group-data-[collapsible=icon]:hidden group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 data-popup-open:opacity-100 peer-data-[active=true]/menu-button:text-sidebar-accent-foreground md:opacity-0"
             />
           }
         >
           <MoreHorizontal />
-          <span className="sr-only">{t("navigation:sidebar.more")}</span>
+          <span className="sr-only">
+            {t("navigation:sidebar.more")} {project.name}
+          </span>
         </DropdownMenuTrigger>
         <DropdownMenuContent
           className="min-w-44 rounded-lg"
@@ -172,14 +176,14 @@ export function NavProjects() {
           align={isMobile ? "end" : "start"}
         >
           <DropdownMenuItem
-            className="h-7 items-start cursor-pointer text-sm"
+            className="min-h-9 items-center cursor-pointer text-sm"
             onClick={() => handleProjectClick(project)}
           >
             <Folder className="text-muted-foreground" />
             <span>{t("navigation:projectList.viewProject")}</span>
           </DropdownMenuItem>
           <DropdownMenuItem
-            className="h-7 items-start cursor-pointer text-sm"
+            className="min-h-9 items-center cursor-pointer text-sm"
             onClick={() => {
               navigator.clipboard.writeText(
                 `${window.location.origin}${routes.projectOverview.build({ projectKey: project.slug })}`,
@@ -191,7 +195,7 @@ export function NavProjects() {
             <span>{t("navigation:projectList.shareProject")}</span>
           </DropdownMenuItem>
           <DropdownMenuItem
-            className="h-7 items-start cursor-pointer text-sm"
+            className="min-h-9 items-center cursor-pointer text-sm"
             onClick={() => {
               navigate({
                 to: routes.projectSettingsGeneral.path,
@@ -206,7 +210,7 @@ export function NavProjects() {
             <>
               <DropdownMenuSeparator />
               <DropdownMenuItem
-                className="h-7 items-start text-destructive cursor-pointer text-sm"
+                className="min-h-9 items-center text-destructive cursor-pointer text-sm"
                 onClick={() => void requestProjectDeletion(project.id)}
               >
                 <Trash2 className="text-destructive" />
@@ -265,7 +269,7 @@ export function NavProjects() {
                   <SidebarMenuItem className="mt-1">
                     <SidebarMenuButton
                       size="default"
-                      className="h-8 ps-3.5 text-sm hover:bg-transparent hover:text-sidebar-accent-foreground active:bg-transparent"
+                      className="min-h-9 ps-2 text-sm hover:bg-transparent hover:text-sidebar-accent-foreground active:bg-transparent"
                       onClick={() => setIsCreateProjectModalOpen(true)}
                     >
                       <span>{t("navigation:projectList.addProject")}</span>

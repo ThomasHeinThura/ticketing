@@ -371,7 +371,7 @@ test("canned response history records persisted snippet changes", async ({
             await expect(disclosure).toHaveAttribute("aria-expanded", "false");
             await page.keyboard.press("Space");
             await expect(disclosure).toHaveAttribute("aria-expanded", "true");
-            const rows = panel.locator(".border-b");
+            const rows = panel.getByTestId("settings-history-row");
             await expect(rows).toHaveCount(4);
             await expect(rows.first()).toContainText(owner);
             await expect(rows.first()).toContainText(formattedTime);

@@ -654,16 +654,16 @@ function WorkflowDetailView({
               />
             </Suspense>
           ) : null}
-          <section
-            className="space-y-3"
-            aria-label={t("settings:workflows.versions.title")}
-          >
+          <section className="space-y-3">
             <h2 className="font-medium text-lg">
               {t("settings:workflows.versions.title")}
             </h2>
             <Card>
               <CardContent className="p-0">
-                <Table aria-label={t("settings:workflows.versions.title")}>
+                <Table
+                  aria-label={t("settings:workflows.versions.title")}
+                  scrollLabel={t("settings:workflows.versions.title")}
+                >
                   <TableHeader>
                     <TableRow>
                       <TableHead>
@@ -718,10 +718,7 @@ function WorkflowDetailView({
               </CardContent>
             </Card>
           </section>
-          <section
-            className="space-y-3"
-            aria-label={t("settings:workflows.transitions.title")}
-          >
+          <section className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="space-y-1">
                 <h2 className="font-medium text-lg">
@@ -796,7 +793,10 @@ function WorkflowDetailView({
             ) : (
               <Card>
                 <CardContent className="p-0">
-                  <Table aria-label={t("settings:workflows.transitions.title")}>
+                  <Table
+                    aria-label={t("settings:workflows.transitions.title")}
+                    scrollLabel={t("settings:workflows.transitions.title")}
+                  >
                     <TableHeader>
                       <TableRow>
                         <TableHead>

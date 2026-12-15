@@ -92,7 +92,9 @@ describe("observability translations", () => {
     const { container } = renderWithQuery(<Component />);
     await waitFor(() => expect(mocks.fetch).toHaveBeenCalledTimes(2));
     expect(
-      await screen.findByText("translated:observability.factorPolicy"),
+      await screen.findByRole("heading", {
+        name: "translated:observability.factorPolicy",
+      }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", {
@@ -122,7 +124,9 @@ describe("observability translations", () => {
   it("does not reload settings when the translation function changes", async () => {
     const Component = Route as unknown as React.ComponentType;
     const { client, rerender } = renderWithQuery(<Component />);
-    await screen.findByText("translated:observability.factorPolicy");
+    await screen.findByRole("heading", {
+      name: "translated:observability.factorPolicy",
+    });
     mocks.t = (key: string) => `new-language:${key}`;
     rerender(
       <QueryClientProvider client={client}>
@@ -130,7 +134,9 @@ describe("observability translations", () => {
       </QueryClientProvider>,
     );
     expect(
-      screen.getByText("new-language:observability.factorPolicy"),
+      screen.getByRole("heading", {
+        name: "new-language:observability.factorPolicy",
+      }),
     ).toBeInTheDocument();
     expect(mocks.fetch).toHaveBeenCalledTimes(2);
   });
@@ -165,5 +171,32 @@ describe("observability translations", () => {
         name: "translated:observability.saveFactor",
       }),
     ).toBeDisabled();
+  });
+
+  it("orders log levels, metrics token, and factor policy with focus-moving jump links", async () => {
+    const Component = Route as unknown as React.ComponentType;
+    renderWithQuery(<Component />);
+    const headings = await screen.findAllByRole("heading", { level: 2 });
+    expect(headings.map((h) => h.textContent)).toEqual([
+      "translated:observability.logLevels",
+      "translated:observability.metricsToken",
+      "translated:observability.factorPolicy",
+    ]);
+    expect(
+      screen.getByText("translated:observability.description"),
+    ).toBeInTheDocument();
+    const nav = screen.getByRole("navigation", {
+      name: "translated:navigation:sidebar.observability",
+    });
+    const buttons = nav.querySelectorAll("button");
+    expect(buttons).toHaveLength(3);
+    const factorJump = Array.from(buttons).find(
+      (button) =>
+        button.textContent === "translated:observability.factorPolicy",
+    );
+    expect(factorJump).toBeDefined();
+    if (!factorJump) return;
+    fireEvent.click(factorJump);
+    expect(headings[2]).toHaveFocus();
   });
 });

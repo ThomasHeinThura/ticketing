@@ -25,12 +25,21 @@ import {
   useDelayedPending,
 } from "@taskdesk/ui";
 import {
+  Activity,
   AlertTriangle,
   Archive,
+  CheckCircle2,
+  ChevronRight,
+  Clock3,
   Ellipsis,
+  FileText,
+  History,
   Info,
+  ListChecks,
   Pencil,
   Plus,
+  Radio,
+  ShieldCheck,
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -71,26 +80,36 @@ import {
 type ProjectDetail = Awaited<ReturnType<typeof getProject>>;
 
 function Kpi({
+  icon,
   label,
   children,
   hint,
   testId,
+  className,
 }: {
+  icon: ReactNode;
   label: string;
   children: ReactNode;
   hint?: ReactNode;
   testId?: string;
+  className?: string;
 }) {
   return (
-    <Card className="min-w-0 px-4 py-3" data-testid={testId}>
-      <span className="text-muted-foreground text-xs">{label}</span>
-      <div className="mt-1 flex min-h-7 items-center gap-2 font-semibold text-lg tabular-nums">
+    <div
+      className={cn("min-w-0 px-4 py-4 sm:px-5.5 sm:py-4.5", className)}
+      data-testid={testId}
+    >
+      <div className="flex items-center gap-2 text-muted-foreground text-xs [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-info-foreground">
+        {icon}
+        <span>{label}</span>
+      </div>
+      <div className="mt-1.5 flex min-h-7 items-center gap-3 font-semibold text-xl tabular-nums">
         {children}
       </div>
       {hint ? (
         <div className="mt-1 text-muted-foreground text-xs">{hint}</div>
       ) : null}
-    </Card>
+    </div>
   );
 }
 
@@ -98,21 +117,19 @@ function SummaryField({
   label,
   value,
   emptyLabel,
-  className,
 }: {
   label: string;
   value: string | null;
   emptyLabel: string;
-  className?: string;
 }) {
   return (
-    <div className={cn("flex min-w-0 flex-col gap-0.5", className)}>
-      <dt className="font-medium text-muted-foreground text-xs">{label}</dt>
+    <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2.5 first:pt-1 last:pb-0">
+      <dt className="shrink-0 text-foreground text-sm">{label}</dt>
       <dd
         className={
           value
-            ? "whitespace-pre-wrap break-words text-sm"
-            : "text-muted-foreground text-sm italic"
+            ? "min-w-0 whitespace-pre-wrap break-words text-sm text-foreground"
+            : "text-sm text-muted-foreground"
         }
       >
         {value ?? emptyLabel}
@@ -123,9 +140,11 @@ function SummaryField({
 
 function FactRow({ label, value }: { label: string; value: ReactNode }) {
   return (
-    <div className="flex items-baseline justify-between gap-3 py-1.5">
-      <dt className="shrink-0 text-muted-foreground text-xs">{label}</dt>
-      <dd className="min-w-0 truncate text-right text-sm">{value}</dd>
+    <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2.5 first:pt-1 last:pb-0">
+      <dt className="shrink-0 text-foreground text-sm">{label}</dt>
+      <dd className="min-w-0 truncate text-right text-sm text-muted-foreground">
+        {value}
+      </dd>
     </div>
   );
 }
@@ -134,14 +153,17 @@ function SummaryPanel({ project }: { project: ProjectDetail }) {
   const { t, i18n } = useTranslation("projectOverview");
   const empty = t("summary.empty");
   return (
-    <Panel title={t("summary.title")} testId="project-summary-panel">
+    <Panel
+      title={t("summary.title")}
+      icon={<FileText aria-hidden="true" />}
+      testId="project-summary-panel"
+    >
       {/* Each dt/dd pair is a direct child of the dl (axe definition-list / dlitem). */}
-      <dl className="grid gap-3 sm:grid-cols-2">
+      <dl className="flex flex-col divide-y">
         <SummaryField
           label={t("summary.objective")}
           value={project.objective}
           emptyLabel={empty}
-          className="sm:col-span-2"
         />
         <SummaryField
           label={t("summary.inScope")}
@@ -157,13 +179,12 @@ function SummaryPanel({ project }: { project: ProjectDetail }) {
           label={t("summary.successCriteria")}
           value={project.successCriteria}
           emptyLabel={empty}
-          className="sm:col-span-2"
         />
-        <div className="flex flex-col gap-0.5 rounded-lg border px-3 py-2 sm:col-span-2">
-          <dt className="flex flex-wrap items-baseline justify-between gap-2 font-medium text-muted-foreground text-xs">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2.5 first:pt-1 last:pb-0">
+          <dt className="flex shrink-0 flex-wrap items-baseline gap-2 text-foreground text-sm">
             {t("summary.statusNote")}
             {project.statusNoteAt ? (
-              <span className="font-normal">
+              <span className="font-normal text-muted-foreground text-xs">
                 {t("summary.updated", {
                   date: new Intl.DateTimeFormat(i18n.language, {
                     dateStyle: "medium",
@@ -175,8 +196,8 @@ function SummaryPanel({ project }: { project: ProjectDetail }) {
           <dd
             className={
               project.statusNote
-                ? "whitespace-pre-wrap break-words text-sm"
-                : "text-muted-foreground text-sm italic"
+                ? "min-w-0 whitespace-pre-wrap break-words text-sm text-foreground"
+                : "text-sm text-muted-foreground"
             }
           >
             {project.statusNote ?? empty}
@@ -194,7 +215,11 @@ function FactsPanel({ overview }: { overview: ProjectOverview }) {
   );
   const { facts } = overview;
   return (
-    <Panel title={t("facts.title")} testId="project-facts-panel">
+    <Panel
+      title={t("facts.title")}
+      icon={<Info aria-hidden="true" />}
+      testId="project-facts-panel"
+    >
       <dl className="flex flex-col divide-y">
         <FactRow
           label={t("facts.customer")}
@@ -265,6 +290,7 @@ function ServiceLevelsPanel({ overview }: { overview: ProjectOverview }) {
   return (
     <Panel
       title={t("serviceLevels.title")}
+      icon={<ShieldCheck aria-hidden="true" />}
       testId="project-service-levels-panel"
     >
       <p className="text-muted-foreground text-xs">
@@ -443,9 +469,9 @@ export function ProjectOverviewPage({
     );
   if (!project || overview.isError || !overview.data) {
     return (
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4 md:p-6">
+      <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 p-4 md:p-8">
         <PageTitle title={t("pageTitle", { name: heading })} />
-        <h1 className="font-semibold text-lg">{heading}</h1>
+        <h1 className="font-semibold text-2xl tracking-tight">{heading}</h1>
         <Alert variant="error">
           <AlertDescription>
             {project ? t("loadFailed") : t("notFound")}
@@ -473,13 +499,13 @@ export function ProjectOverviewPage({
 
   return (
     <div
-      className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4 md:p-6"
+      className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 p-4 md:p-8"
       data-testid="project-overview-page"
     >
       <PageTitle title={t("pageTitle", { name: project.name })} />
       <header className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-col gap-1">
-          <h1 className="flex min-w-0 items-center gap-2 font-semibold text-lg">
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <h1 className="flex min-w-0 items-center gap-2 font-semibold text-2xl tracking-tight">
             <span className="truncate">{project.name}</span>
             {data.archived ? (
               <Badge variant="secondary">{t("header.archived")}</Badge>
@@ -527,7 +553,7 @@ export function ProjectOverviewPage({
             {canUpdate ? (
               <Button
                 size="sm"
-                variant="outline"
+                variant="ghost"
                 onClick={() => setEditingSummary(true)}
                 data-testid="project-overview-edit-summary"
               >
@@ -582,7 +608,11 @@ export function ProjectOverviewPage({
       </header>
 
       {counts.blockingPrerequisitesOutstanding > 0 ? (
-        <Alert variant="warning" data-testid="project-overview-attention">
+        <Alert
+          variant="warning"
+          className="rounded-xl px-5 py-4"
+          data-testid="project-overview-attention"
+        >
           <AlertTriangle aria-hidden="true" />
           <AlertDescription>
             {t("attention.blocking", {
@@ -592,7 +622,7 @@ export function ProjectOverviewPage({
           <AlertAction>
             <Button
               size="sm"
-              variant="outline"
+              variant="ghost"
               render={
                 <Link
                   to={routes.projectPrerequisites.path}
@@ -601,12 +631,17 @@ export function ProjectOverviewPage({
               }
             >
               {t("attention.seeWaiting")}
+              <ChevronRight aria-hidden="true" />
             </Button>
           </AlertAction>
         </Alert>
       ) : null}
       {data.compositionWarnings.length > 0 ? (
-        <Alert variant="info" data-testid="project-overview-composition">
+        <Alert
+          variant="info"
+          className="rounded-xl px-5 py-4"
+          data-testid="project-overview-composition"
+        >
           <Info aria-hidden="true" />
           <AlertTitle>{t("composition.title")}</AlertTitle>
           <AlertDescription>
@@ -622,14 +657,19 @@ export function ProjectOverviewPage({
         <ManagedServiceUnusedNotice />
       ) : null}
 
-      {/* Six figures: two rows of three on wide screens, never a short orphan row. The last two
-          apply the portal home's work item rules (U-11) to every work item of the project;
-          submissions awaiting or declined in triage are not counted here. */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-        <Kpi label={t("kpi.health")} testId="project-kpi-health">
+      {/* Six figures: two rows of three on wide screens inside one unified Card, never a short
+          orphan row. The last two apply the portal home's work item rules (U-11) to every work
+          item of the project; submissions awaiting or declined in triage are not counted here. */}
+      <Card className="grid grid-cols-2 gap-0 overflow-hidden p-0 lg:grid-cols-3">
+        <Kpi
+          icon={<Activity aria-hidden="true" />}
+          label={t("kpi.health")}
+          testId="project-kpi-health"
+        >
           <HealthBadge health={data.health} />
         </Kpi>
         <Kpi
+          icon={<Radio aria-hidden="true" />}
           label={t("kpi.status")}
           testId="project-kpi-status"
           hint={t(`kind.${data.kind}`)}
@@ -637,8 +677,10 @@ export function ProjectOverviewPage({
           <StatusBadge status={data.status} />
         </Kpi>
         <Kpi
+          icon={<CheckCircle2 aria-hidden="true" />}
           label={t("kpi.workComplete")}
           testId="project-kpi-work"
+          className="max-lg:border-t"
           hint={t("kpi.workBreakdown", {
             inProgress: counts.inProgress,
             waiting: counts.waiting,
@@ -653,16 +695,18 @@ export function ProjectOverviewPage({
           <Progress
             value={donePct}
             aria-label={t("kpi.workComplete")}
-            className="ms-auto w-16"
+            className="ms-auto w-20 sm:w-24"
           >
-            <ProgressTrack>
-              <ProgressIndicator />
+            <ProgressTrack className="h-2">
+              <ProgressIndicator className="bg-success-foreground" />
             </ProgressTrack>
           </Progress>
         </Kpi>
         <Kpi
+          icon={<ListChecks aria-hidden="true" />}
           label={t("kpi.blocking")}
           testId="project-kpi-blocking"
+          className="border-t"
           hint={t("kpi.blockingOf", { count: counts.prerequisites })}
         >
           <span
@@ -676,15 +720,19 @@ export function ProjectOverviewPage({
           </span>
         </Kpi>
         <Kpi
+          icon={<History aria-hidden="true" />}
           label={t("kpi.closed")}
           testId="project-kpi-closed"
+          className="border-t"
           hint={t("kpi.closedHint")}
         >
           {counts.closedLast30Days}
         </Kpi>
         <Kpi
+          icon={<Clock3 aria-hidden="true" />}
           label={t("kpi.firstResponse")}
           testId="project-kpi-first-response"
+          className="border-t"
           hint={
             !data.slaEnabled
               ? t("kpi.firstResponseOff")
@@ -702,10 +750,10 @@ export function ProjectOverviewPage({
             <span className="text-muted-foreground">—</span>
           )}
         </Kpi>
-      </div>
+      </Card>
 
-      <div className="grid items-start gap-4 lg:grid-cols-3">
-        <div className="flex min-w-0 flex-col gap-4 lg:col-span-2">
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        <div className="flex min-w-0 flex-col gap-4">
           <SummaryPanel project={project} />
           <MilestonesPanel projectId={project.id} canUpdate={canUpdate} />
           {data.kind === "managed_service" ? (

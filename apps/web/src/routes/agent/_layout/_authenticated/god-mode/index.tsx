@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
+import { GOD_MODE_PAGE_CLASS } from "@/components/god-mode/god-mode-surface";
 import { IdentityAccessDenied } from "@/components/god-mode/identity-access-denied";
 import { InstanceHealthPanel } from "@/components/god-mode/instance-health-panel";
 import PageTitle from "@/components/page-title";
@@ -13,9 +14,9 @@ function GodModeHomeRoute() {
   const { t } = useTranslation("godModeHealth");
   const isAdmin = useInstanceAdminSignal();
   return (
-    <section className="min-w-0 flex-1 space-y-6 p-4 sm:p-6 lg:p-8">
+    <section className={GOD_MODE_PAGE_CLASS}>
       <PageTitle title={t("title")} />
-      <h1 className="text-xl/7 font-semibold">{t("title")}</h1>
+      <h1 className="text-xl/7 font-semibold tracking-tight">{t("title")}</h1>
       {isAdmin ? <InstanceHealthPanel /> : <IdentityAccessDenied />}
     </section>
   );

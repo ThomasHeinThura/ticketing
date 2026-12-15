@@ -144,11 +144,11 @@ function InvitationsPage() {
       <PageTitle title={t("invitations:pageTitle")} />
       <main
         id="main-content"
-        className="flex w-full min-h-screen items-center justify-center p-6 bg-background"
+        className="flex w-full min-h-screen items-center justify-center p-4 sm:p-6 bg-background"
       >
-        <div className="w-full max-w-2xl space-y-8">
-          <div className="space-y-3 text-center">
-            <h1 className="text-3xl font-semibold">
+        <div className="w-full max-w-2xl space-y-6">
+          <div className="space-y-2 text-center">
+            <h1 className="text-xl/7 font-semibold tracking-tight">
               {t("invitations:pendingInvitations")}
             </h1>
             <p className="text-sm/5.5 text-muted-foreground">
@@ -187,8 +187,8 @@ function InvitationsPage() {
             </div>
           ) : (
             <div className="space-y-6">
-              <div className="rounded-lg border bg-card shadow-sm">
-                <Table>
+              <div className="rounded-2xl border border-border bg-card shadow-xs/5">
+                <Table className="tabular-nums">
                   <TableHeader>
                     <TableRow className="border-b">
                       <TableHead className="font-semibold">
@@ -249,7 +249,7 @@ function InvitationsPage() {
                             <div className="flex items-center justify-end gap-1">
                               <Button
                                 variant="ghost"
-                                size="sm"
+                                size="icon-sm"
                                 aria-label={t("invitations:actions.acceptFor", {
                                   workspace: invitation.workspaceName,
                                 })}
@@ -260,23 +260,22 @@ function InvitationsPage() {
                                   )
                                 }
                                 disabled={isProcessing}
-                                className="h-7 w-7 p-0"
                               >
                                 {isAccepting ? (
                                   <Loader2
-                                    className="h-3 w-3 animate-spin"
+                                    className="size-4 animate-spin"
                                     aria-hidden="true"
                                   />
                                 ) : (
                                   <CheckCircle
-                                    className="h-3 w-3"
+                                    className="size-4"
                                     aria-hidden="true"
                                   />
                                 )}
                               </Button>
                               <Button
                                 variant="ghost"
-                                size="sm"
+                                size="icon-sm"
                                 aria-label={t("invitations:actions.rejectFor", {
                                   workspace: invitation.workspaceName,
                                 })}
@@ -284,15 +283,15 @@ function InvitationsPage() {
                                   handleRejectInvitation(invitation.id)
                                 }
                                 disabled={isProcessing}
-                                className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive"
+                                className="text-muted-foreground hover:text-destructive"
                               >
                                 {isRejecting ? (
                                   <Loader2
-                                    className="h-3 w-3 animate-spin"
+                                    className="size-4 animate-spin"
                                     aria-hidden="true"
                                   />
                                 ) : (
-                                  <X className="h-3 w-3" aria-hidden="true" />
+                                  <X className="size-4" aria-hidden="true" />
                                 )}
                               </Button>
                             </div>

@@ -30,6 +30,7 @@ import {
   Spinner,
   useDelayedPending,
 } from "@taskdesk/ui";
+import { ShieldAlert, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import PageTitle from "@/components/page-title";
@@ -2101,15 +2102,35 @@ export function PendingActionApproval({
       </>
     );
 
+  const isDestructiveAction =
+    action.data.action === "delete" ||
+    isBulkDeletion ||
+    isHardPurge ||
+    isImportChunk ||
+    isImportRun;
+  const SummaryIcon = isDestructiveAction ? Trash2 : ShieldAlert;
+
   return (
-    <div className="flex min-h-full w-full flex-col gap-5 p-5 lg:p-8">
+    <div className="flex min-h-full w-full max-w-[960px] flex-col gap-6">
       <PageTitle title={t("pendingActions:copy.a93eb80c8601")} />
-      <header>
-        <h1 className="text-xl/7 font-semibold">{heading}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">{requestedFrom}</p>
+      <header className="flex items-start gap-3">
+        <span
+          aria-hidden="true"
+          className={
+            isDestructiveAction
+              ? "grid size-8 shrink-0 place-items-center rounded-[10px] bg-destructive/10 text-destructive-foreground sm:size-9"
+              : "grid size-8 shrink-0 place-items-center rounded-[10px] bg-warning/10 text-warning-foreground sm:size-9"
+          }
+        >
+          <SummaryIcon className="size-[18px]" />
+        </span>
+        <div className="min-w-0 flex-1 space-y-1">
+          <h1 className="text-xl/7 font-semibold tracking-tight">{heading}</h1>
+          <p className="text-sm/5.5 text-muted-foreground">{requestedFrom}</p>
+        </div>
       </header>
       <Card>
-        <CardContent className="space-y-4 py-5">{content}</CardContent>
+        <CardContent className="space-y-4 p-4 sm:p-5">{content}</CardContent>
       </Card>
     </div>
   );

@@ -9499,6 +9499,79 @@
 						"deny",
 						"approve"
 					]
+				},
+				"featureFlagGroups": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"planning": {
+							"type": "string"
+						},
+						"workManagement": {
+							"type": "string"
+						},
+						"serviceDelivery": {
+							"type": "string"
+						},
+						"collaboration": {
+							"type": "string"
+						},
+						"integrations": {
+							"type": "string"
+						},
+						"other": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"planning",
+						"workManagement",
+						"serviceDelivery",
+						"collaboration",
+						"integrations",
+						"other"
+					]
+				},
+				"featureFlagFilter": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"overridesOnly": {
+							"type": "string"
+						},
+						"overridesOnly_zero": {
+							"type": "string"
+						},
+						"overridesOnly_one": {
+							"type": "string"
+						},
+						"overridesOnly_two": {
+							"type": "string"
+						},
+						"overridesOnly_few": {
+							"type": "string"
+						},
+						"overridesOnly_many": {
+							"type": "string"
+						},
+						"overridesOnly_other": {
+							"type": "string"
+						}
+					},
+					"required": []
+				},
+				"accountSecurityGroups": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"twoFactor": {
+							"type": "string"
+						},
+						"signInMethods": {
+							"type": "string"
+						}
+					},
+					"required": ["twoFactor", "signInMethods"]
 				}
 			},
 			"required": [
@@ -9551,7 +9624,10 @@
 				"accessDenied",
 				"openSettingsMenu",
 				"connectedApps",
-				"mcpConsent"
+				"mcpConsent",
+				"featureFlagGroups",
+				"featureFlagFilter",
+				"accountSecurityGroups"
 			]
 		},
 		"navigation": {

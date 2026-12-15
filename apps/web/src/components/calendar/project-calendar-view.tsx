@@ -1,6 +1,6 @@
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useDelayedPending, useIsMobile } from "@taskdesk/ui";
-import { startOfMonth } from "date-fns";
+import { format, startOfMonth } from "date-fns";
 import { type JSX, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import CalendarToolbar from "@/components/calendar/calendar-toolbar";
@@ -260,6 +260,19 @@ export default function ProjectCalendarView({
     },
   });
 
+  const handleSelectDay = useCallback(
+    (day: Date) => {
+      onSearchChange((previous) =>
+        withProjectViewState(previous, {
+          calendarView: "day",
+          date: format(day, "yyyy-MM-dd"),
+          month: undefined,
+        }),
+      );
+    },
+    [onSearchChange],
+  );
+
   return (
     <ProjectLayout
       realtimeMode="canonical"
@@ -280,7 +293,7 @@ export default function ProjectCalendarView({
         title={t("tasksExtra:calendar.pageTitle", { name: project?.name })}
         hideAppName
       />
-      <div className="flex h-full min-h-0 flex-col bg-background">
+      <div className="mx-auto flex h-full min-h-0 w-full max-w-[1440px] flex-col bg-background">
         <CalendarToolbar
           visibleMonth={gridMonth}
           anchor={anchor}
@@ -358,6 +371,7 @@ export default function ProjectCalendarView({
               selectionMode={selection.active}
               selectedIds={selection.selectedKeys}
               today={today}
+              onSelectDay={handleSelectDay}
             />
           </>
         )}

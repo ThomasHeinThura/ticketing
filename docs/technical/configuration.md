@@ -18,6 +18,8 @@ This maintained contract registers bootstrap environment names for `check:env` a
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
+| `VERSION` | `0.0.0-dev` | Build metadata for the sidebar release label. The release workflow supplies the version without a leading v. |
+| `GIT_SHA` | `unknown` | Build metadata for the sidebar revision on edge and development builds. Only a full commit hash produces a visible revision. |
 | `TASKDESK_MIGRATION_DATABASE_URL` | Application URL fallback for the migration process only | Owner/DDL connection. Set only on `TASKDESK_ROLE=migrate`, never on serving or job processes. Run migrations and role/grant setup before starting the application role. |
 | `TASKDESK_PORT` | `5173` | HTTP bind port. |
 | `TASKDESK_VALKEY_URL` | unset | Shared coordination connection required by the multiple-replica contract. |

@@ -12,7 +12,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@taskdesk/ui";
-import { ChevronDown } from "lucide-react";
+import { Check, ChevronDown, Mail, Plus, Settings, Shield } from "lucide-react";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import NotificationDropdown from "@/components/notification/notification-dropdown";
@@ -173,7 +173,7 @@ export function WorkspaceSwitcher() {
                 />
               </DropdownMenuTrigger>
               <DropdownMenuContent
-                className="min-w-(--anchor-width) text-sidebar-foreground"
+                className="w-72 max-w-[calc(100vw-2rem)] rounded-xl p-0 text-sidebar-foreground"
                 align="start"
                 side="bottom"
                 sideOffset={4}
@@ -194,15 +194,21 @@ export function WorkspaceSwitcher() {
                         setIsOpen(false);
                       }
                     }}
-                    disabled={isSwitching || ws.id === workspace.id}
-                    className="h-7 text-sm data-highlighted:bg-sidebar-accent data-highlighted:text-sidebar-accent-foreground"
+                    disabled={isSwitching}
+                    aria-current={ws.id === workspace.id ? "true" : undefined}
+                    className="min-h-10 gap-3 rounded-lg px-3 text-sm data-highlighted:bg-sidebar-accent data-highlighted:text-sidebar-accent-foreground"
                   >
-                    <span className="flex-1 text-left">
+                    <span className="size-4 shrink-0">
+                      {ws.id === workspace.id && (
+                        <Check aria-hidden="true" className="size-4" />
+                      )}
+                    </span>
+                    <span className="min-w-0 flex-1 wrap-anywhere text-start">
                       {isSwitching && ws.id === workspace?.id
                         ? t("navigation:workspaceSwitcher.switching")
                         : ws.name}
                     </span>
-                    <DropdownMenuShortcut>
+                    <DropdownMenuShortcut className="shrink-0 whitespace-nowrap">
                       {getModifierKeyText()} {index > 8 ? "0" : index + 1}
                     </DropdownMenuShortcut>
                   </DropdownMenuItem>
@@ -217,8 +223,9 @@ export function WorkspaceSwitcher() {
                       setIsOpen(false);
                       navigate({ to: routes.workspaceGeneral.path });
                     }}
-                    className="h-7 text-sm data-highlighted:bg-sidebar-accent data-highlighted:text-sidebar-accent-foreground"
+                    className="min-h-10 gap-3 rounded-lg px-3 text-sm data-highlighted:bg-sidebar-accent data-highlighted:text-sidebar-accent-foreground"
                   >
+                    <Settings aria-hidden="true" />
                     {t("navigation:workspaceSwitcher.workspaceSettings")}
                   </DropdownMenuItem>
                   {/* Invitations the signed-in user received to other workspaces; offered only
@@ -229,12 +236,13 @@ export function WorkspaceSwitcher() {
                         setIsOpen(false);
                         navigate({ to: "/dashboard/invitations" });
                       }}
-                      className="h-7 text-sm data-highlighted:bg-sidebar-accent data-highlighted:text-sidebar-accent-foreground"
+                      className="min-h-10 gap-3 rounded-lg px-3 text-sm data-highlighted:bg-sidebar-accent data-highlighted:text-sidebar-accent-foreground"
                     >
+                      <Mail aria-hidden="true" />
                       <span className="flex-1 text-left">
                         {t("navigation:sidebar.invitations")}
                       </span>
-                      <DropdownMenuShortcut>
+                      <DropdownMenuShortcut className="shrink-0 whitespace-nowrap">
                         {pendingInvitations}
                       </DropdownMenuShortcut>
                     </DropdownMenuItem>
@@ -245,8 +253,9 @@ export function WorkspaceSwitcher() {
                         setIsOpen(false);
                         navigate({ to: routes.godModeHealth.path });
                       }}
-                      className="h-7 text-sm data-highlighted:bg-sidebar-accent data-highlighted:text-sidebar-accent-foreground"
+                      className="min-h-10 gap-3 rounded-lg px-3 text-sm data-highlighted:bg-sidebar-accent data-highlighted:text-sidebar-accent-foreground"
                     >
+                      <Shield aria-hidden="true" />
                       {t("navigation:sidebar.godMode")}
                     </DropdownMenuItem>
                   )}
@@ -260,8 +269,9 @@ export function WorkspaceSwitcher() {
                         setIsCreateWorkspaceModalOpen(true);
                         setIsOpen(false);
                       }}
-                      className="h-7 text-sm data-highlighted:bg-sidebar-accent data-highlighted:text-sidebar-accent-foreground"
+                      className="min-h-10 gap-3 rounded-lg px-3 text-sm data-highlighted:bg-sidebar-accent data-highlighted:text-sidebar-accent-foreground"
                     >
+                      <Plus aria-hidden="true" />
                       <span>
                         {t("navigation:workspaceSwitcher.addWorkspace")}
                       </span>
