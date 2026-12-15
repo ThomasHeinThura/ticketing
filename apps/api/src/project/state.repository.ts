@@ -10,6 +10,7 @@ import {
   workflowVersionTable,
   workItemTable,
   workItemTypeTable,
+  workspaceTable,
 } from "../database/schema";
 
 type Executor = Pick<
@@ -103,12 +104,19 @@ export async function countPendingScheduledTransitionsToState(
   return row?.count ?? 0;
 }
 
-export async function lockWorkspaceWorkflowsForShare(
+export async function lockWorkspaceAndWorkflowsForShare(
   tx: Executor,
   workspaceId: string,
 ) {
-  // Share-lock workspace workflows in id order BEFORE locking project FOR UPDATE
-  // so this matches publishWorkflowVersion's workflow -> project lock order.
+  // Lock workspace FOR SHARE, then workspace workflows FOR SHARE in id order,
+  // BEFORE locking project FOR UPDATE. Matches publishWorkflowVersion and
+  // workspace state-template deletion lock order (workspace -> workflow -> project).
+  await tx
+    .select({ id: workspaceTable.id })
+    .from(workspaceTable)
+    .where(eq(workspaceTable.id, workspaceId))
+    .for("share")
+    .limit(1);
   await tx
     .select({ id: workflowTable.id })
     .from(workflowTable)

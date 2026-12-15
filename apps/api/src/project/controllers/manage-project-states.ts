@@ -21,7 +21,7 @@ import {
   findArchivedProjectStateForTemplate,
   listWorkflowReachabilityInputs,
   lockActiveProjectStates,
-  lockWorkspaceWorkflowsForShare,
+  lockWorkspaceAndWorkflowsForShare,
   markProjectStateSetOverride,
   unarchiveProjectStateRow,
   updateProjectStatePosition,
@@ -171,7 +171,6 @@ export async function createProjectState(
   actor: AuditActor,
 ) {
   const result = await db.transaction(async (tx) => {
-    await lockWorkspaceWorkflowsForShare(tx, workspaceId);
     const project = await lockLiveProject(tx, projectId, workspaceId);
 
     const [template] = await tx
@@ -369,6 +368,7 @@ export async function archiveProjectState(
   actor: AuditActor,
 ) {
   const result = await db.transaction(async (tx) => {
+    await lockWorkspaceAndWorkflowsForShare(tx, workspaceId);
     const project = await lockLiveProject(tx, projectId, workspaceId);
 
     const active = await lockActiveProjectStates(tx, projectId);

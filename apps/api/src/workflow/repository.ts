@@ -647,10 +647,17 @@ export async function listVersionStateTemplateIds(
 }
 
 /**
- * Share-locks live projects in the workspace (in id order, after workflow FOR UPDATE)
- * and checks whether activating `candidateVersionId` would strand any live work item
- * of a work item type bound to `workflowId` that currently has an active exit under
- * `currentActiveVersionId`.
+ * Checks under the caller's `workflow FOR UPDATE` lock whether activating
+ * `candidateVersionId` would:
+ * 1. strand any live work item of a type bound to `workflowId` that currently
+ *    has an active exit under the current active version (share-locking those
+ *    work-item rows in id order to serialize with concurrent transitions); or
+ * 2. activate a usable `schedule_transition` effect whose target template is
+ *    explicitly archived in a live project of this workspace.
+ *
+ * Deliberately does NOT lock `project` rows so it cannot deadlock with
+ * `createWorkItem` (`project FOR SHARE` -> `workflow FOR SHARE`); serialization
+ * with `archiveProjectState` is guaranteed by `workflow` (`UPDATE` vs `SHARE`).
  */
 export async function wouldPublishStrandProjectWorkItems(
   tx: Executor,
@@ -664,7 +671,7 @@ export async function wouldPublishStrandProjectWorkItems(
     .where(eq(workflowTable.id, workflowId))
     .limit(1);
   const currentActiveVersionId = wf?.activeVersionId ?? null;
-  if (!currentActiveVersionId) return false;
+
   const projects = await tx
     .select({ id: projectTable.id })
     .from(projectTable)
@@ -674,8 +681,7 @@ export async function wouldPublishStrandProjectWorkItems(
         isNull(projectTable.deletedAt),
       ),
     )
-    .orderBy(asc(projectTable.id))
-    .for("share");
+    .orderBy(asc(projectTable.id));
   if (projects.length === 0) return false;
 
   const boundTypes = await tx
@@ -691,35 +697,38 @@ export async function wouldPublishStrandProjectWorkItems(
   const boundTypeIds = boundTypes.map((row) => row.id);
   const projectIds = projects.map((row) => row.id);
 
-  const [occupied, activeStates, nonDeletedTemplates, currentEdges, nextEdges] =
+  // Share-lock live work items in deterministic id order so concurrent transitions
+  // (which take work_item FOR UPDATE and never lock workflow) cannot move an item
+  // into a stranded state after occupancy is read.
+  const lockedItems = await tx
+    .select({
+      id: workItemTable.id,
+      projectId: workItemTable.projectId,
+      stateId: workItemTable.stateId,
+    })
+    .from(workItemTable)
+    .where(
+      and(
+        inArray(workItemTable.projectId, projectIds),
+        inArray(workItemTable.typeId, boundTypeIds),
+        isNull(workItemTable.deletedAt),
+        isNull(workItemTable.archivedAt),
+      ),
+    )
+    .orderBy(asc(workItemTable.id))
+    .for("share");
+
+  const [allProjectStates, nonDeletedTemplates, currentEdges, nextEdges] =
     await Promise.all([
-      tx
-        .selectDistinct({
-          projectId: workItemTable.projectId,
-          stateId: workItemTable.stateId,
-        })
-        .from(workItemTable)
-        .where(
-          and(
-            inArray(workItemTable.projectId, projectIds),
-            inArray(workItemTable.typeId, boundTypeIds),
-            isNull(workItemTable.deletedAt),
-            isNull(workItemTable.archivedAt),
-          ),
-        ),
       tx
         .select({
           id: stateTable.id,
           projectId: stateTable.projectId,
           templateId: stateTable.stateTemplateId,
+          archivedAt: stateTable.archivedAt,
         })
         .from(stateTable)
-        .where(
-          and(
-            inArray(stateTable.projectId, projectIds),
-            isNull(stateTable.archivedAt),
-          ),
-        ),
+        .where(inArray(stateTable.projectId, projectIds)),
       tx
         .select({ id: stateTemplateTable.id })
         .from(stateTemplateTable)
@@ -729,34 +738,80 @@ export async function wouldPublishStrandProjectWorkItems(
             isNull(stateTemplateTable.deletedAt),
           ),
         ),
+      currentActiveVersionId
+        ? tx
+            .select({
+              fromStateTemplateId: workflowTransitionTable.fromStateTemplateId,
+              toStateTemplateId: workflowTransitionTable.toStateTemplateId,
+            })
+            .from(workflowTransitionTable)
+            .where(
+              eq(workflowTransitionTable.versionId, currentActiveVersionId),
+            )
+        : Promise.resolve([]),
       tx
         .select({
           fromStateTemplateId: workflowTransitionTable.fromStateTemplateId,
           toStateTemplateId: workflowTransitionTable.toStateTemplateId,
-        })
-        .from(workflowTransitionTable)
-        .where(eq(workflowTransitionTable.versionId, currentActiveVersionId)),
-      tx
-        .select({
-          fromStateTemplateId: workflowTransitionTable.fromStateTemplateId,
-          toStateTemplateId: workflowTransitionTable.toStateTemplateId,
+          effects: workflowTransitionTable.effects,
         })
         .from(workflowTransitionTable)
         .where(eq(workflowTransitionTable.versionId, candidateVersionId)),
     ]);
 
-  if (occupied.length === 0) return false;
-
   const nonDeletedSet = new Set(nonDeletedTemplates.map((row) => row.id));
-  const templatesByProject = new Map<string, Set<string>>();
+  const activeTemplatesByProject = new Map<string, Set<string>>();
+  const archivedTemplatesByProject = new Map<string, Set<string>>();
   const templateByStateId = new Map<string, string>();
-  for (const state of activeStates) {
+  for (const state of allProjectStates) {
     templateByStateId.set(state.id, state.templateId);
-    const set = templatesByProject.get(state.projectId) ?? new Set<string>();
+    const targetMap =
+      state.archivedAt === null
+        ? activeTemplatesByProject
+        : archivedTemplatesByProject;
+    const set = targetMap.get(state.projectId) ?? new Set<string>();
     set.add(state.templateId);
-    templatesByProject.set(state.projectId, set);
+    targetMap.set(state.projectId, set);
   }
 
+  // Check 1: no usable edge in candidateVersionId schedules a transition to an
+  // explicitly archived concrete state in a live project.
+  for (const projectId of projectIds) {
+    const activeSet = activeTemplatesByProject.get(projectId) ?? new Set();
+    const archivedSet = archivedTemplatesByProject.get(projectId);
+    if (!archivedSet || archivedSet.size === 0) continue;
+    for (const edge of nextEdges) {
+      const edgeUsable =
+        (edge.fromStateTemplateId === null ||
+          activeSet.has(edge.fromStateTemplateId)) &&
+        activeSet.has(edge.toStateTemplateId) &&
+        nonDeletedSet.has(edge.toStateTemplateId);
+      if (!edgeUsable || !Array.isArray(edge.effects)) continue;
+      for (const effect of edge.effects) {
+        if (
+          effect &&
+          typeof effect === "object" &&
+          (effect as { kind?: unknown }).kind === "schedule_transition" &&
+          typeof (effect as { toStateTemplateId?: unknown })
+            .toStateTemplateId === "string"
+        ) {
+          const targetTemplate = (effect as { toStateTemplateId: string })
+            .toStateTemplateId;
+          if (
+            archivedSet.has(targetTemplate) &&
+            !activeSet.has(targetTemplate)
+          ) {
+            return true;
+          }
+        }
+      }
+    }
+  }
+
+  if (!currentActiveVersionId || lockedItems.length === 0) return false;
+
+  // Deduplicate occupied (projectId, stateId) pairs after locking the rows.
+  const seenOccupied = new Set<string>();
   const hasExit = (
     fromTemplateId: string,
     projectTemplates: Set<string>,
@@ -775,9 +830,12 @@ export async function wouldPublishStrandProjectWorkItems(
         projectTemplates.has(edge.toStateTemplateId),
     );
 
-  for (const row of occupied) {
-    const fromTemplateId = templateByStateId.get(row.stateId);
-    const projectTemplates = templatesByProject.get(row.projectId);
+  for (const item of lockedItems) {
+    const key = `${item.projectId}:${item.stateId}`;
+    if (seenOccupied.has(key)) continue;
+    seenOccupied.add(key);
+    const fromTemplateId = templateByStateId.get(item.stateId);
+    const projectTemplates = activeTemplatesByProject.get(item.projectId);
     if (!fromTemplateId || !projectTemplates) continue;
     if (
       hasExit(fromTemplateId, projectTemplates, currentEdges) &&
