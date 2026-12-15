@@ -16,7 +16,7 @@ import {
   useIsMobile,
 } from "@taskdesk/ui";
 import { ChevronDown, ChevronRight, Info, TriangleAlert } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { memo, type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { TaskPageFrame } from "@/components/common/task-layout";
 import WorkItemChangeSection, {
@@ -34,23 +34,29 @@ import {
   type WorkItemDetailSection,
 } from "@/lib/work-item-detail-sections-search";
 import { extractDescription, type WorkItemDetailRow } from "@/types/work-item";
-import WorkItemActivity, { type ActivityFilter } from "./work-item-activity";
+import WorkItemActivityPanel, {
+  type ActivityFilter,
+} from "./work-item-activity";
 import WorkItemApprovals from "./work-item-approvals";
 import WorkItemAttachments from "./work-item-attachments";
-import WorkItemAuditHistory from "./work-item-audit-history";
+import WorkItemAuditHistoryPanel from "./work-item-audit-history";
 import { WorkItemBlockedBadge } from "./work-item-blocked-badge";
 import WorkItemColumnResizeHandle from "./work-item-column-resize-handle";
 import WorkItemCustomFields from "./work-item-custom-fields";
 import WorkItemDescription from "./work-item-description";
 import WorkItemDetailLoading from "./work-item-detail-loading";
 import { WorkItemFeedbackProvider } from "./work-item-feedback";
-import WorkItemHierarchy from "./work-item-hierarchy";
+import WorkItemHierarchyPanel from "./work-item-hierarchy";
 import WorkItemProperties from "./work-item-properties";
-import WorkItemRelations from "./work-item-relations";
+import WorkItemRelationsPanel from "./work-item-relations";
 import WorkItemSla from "./work-item-sla";
 import WorkItemTitle from "./work-item-title";
 import UnavailableField from "./work-item-unavailable-field";
 
+const WorkItemActivity = memo(WorkItemActivityPanel);
+const WorkItemRelations = memo(WorkItemRelationsPanel);
+const WorkItemHierarchy = memo(WorkItemHierarchyPanel);
+const WorkItemAuditHistory = memo(WorkItemAuditHistoryPanel);
 const MIN_PROPERTIES_WIDTH = 260;
 const MAX_PROPERTIES_WIDTH = 560;
 const MIN_DETAIL_CONTENT_WIDTH = 480;

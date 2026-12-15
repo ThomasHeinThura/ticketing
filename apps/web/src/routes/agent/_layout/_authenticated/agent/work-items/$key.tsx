@@ -76,16 +76,19 @@ function WorkItemDetailRouteComponent() {
   const { activity: activityFilter, comment: focusedComment } =
     Route.useSearch();
   const navigate = Route.useNavigate();
-  const setActivityFilter = (filter: ActivityFilter) => {
-    void navigate({
-      search: (previous: WorkItemDetailSearch) => ({
-        ...previous,
-        activity: filter === "everything" ? undefined : filter,
-        comment: undefined,
-      }),
-      replace: true,
-    });
-  };
+  const setActivityFilter = useCallback(
+    (filter: ActivityFilter) => {
+      void navigate({
+        search: (previous: WorkItemDetailSearch) => ({
+          ...previous,
+          activity: filter === "everything" ? undefined : filter,
+          comment: undefined,
+        }),
+        replace: true,
+      });
+    },
+    [navigate],
+  );
   const { t } = useTranslation();
   // Set when a mutation answers 404 (access loss). Scoped to the key it happened on.
   const [accessLostKey, setAccessLostKey] = useState<string | null>(null);
