@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type db from "../database";
 import { schema } from "../database";
 import {
@@ -6,6 +6,7 @@ import {
   lockProjectHierarchy,
 } from "../project/hierarchy.repository";
 import { rosterWhere } from "../work-item/assignee-eligibility";
+import { WORK_ITEM_HIERARCHY_LOCK_NAMESPACE } from "../work-item/hierarchy-lock";
 import type { PendingActionTransaction } from "./service";
 
 export type BulkAssignTarget = {
@@ -101,7 +102,8 @@ export async function findBulkAssignReadTargets(
 /**
  * Acquire project-level locks before any `work_item` row lock (matching `move-work-item.ts`'s
  * project-before-item lock order) and serialize against workspace project reparenting
- * (`lockProjectHierarchy`) so inherited project-lead authority cannot change mid-approval.
+ * (`lockProjectHierarchy`) and work-item hierarchy moves (`WORK_ITEM_HIERARCHY_LOCK_NAMESPACE`)
+ * so inherited project-lead authority and subtree moves cannot race or deadlock with approval.
  */
 export async function lockBulkAssignProjects(
   tx: PendingActionTransaction,
@@ -111,6 +113,11 @@ export async function lockBulkAssignProjects(
   await lockProjectHierarchy(tx, workspaceId);
   const uniqueIds = [...new Set(projectIds)].sort();
   if (uniqueIds.length === 0) return;
+  for (const projectId of uniqueIds) {
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(${WORK_ITEM_HIERARCHY_LOCK_NAMESPACE}, hashtext(${projectId}))`,
+    );
+  }
   await tx
     .select({ id: schema.projectTable.id })
     .from(schema.projectTable)

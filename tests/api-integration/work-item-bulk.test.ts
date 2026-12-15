@@ -2779,4 +2779,219 @@ describe("API integration: bulk work item operations (#23 fourth slice)", () => 
     expect(replayBody.state).toBe("executed");
     expect(replayBody.result).toBeUndefined();
   });
+
+  it("MC-7: redacts summary on read after workspace membership is removed even if a project role remains", async () => {
+    const { creator, project, type } = await setupProjectWithDefaultState();
+    const memberUser = await addWorkspaceMember(creator.workspace.id, "member");
+    await grantProjectRole(memberUser.id, project.id, [
+      ...BUILT_IN_ROLES.lead.capabilities,
+    ]);
+    const assignee = await addPersonOnRoster(project.id);
+
+    mockAuthenticatedSession(creator.user);
+    const { app } = createApp();
+    const item = (await (
+      await createWorkItemRequest(app, project.id, {
+        typeId: type.id,
+        title: "Workspace removal redaction target",
+      })
+    ).json()) as { key: string };
+
+    await db
+      .insert(schema.instanceFeatureFlagTable)
+      .values({ featureKey: "feature.mcp", enabled: true })
+      .onConflictDoUpdate({
+        target: schema.instanceFeatureFlagTable.featureKey,
+        set: { enabled: true },
+      });
+    const mcpKey = await createPersonalApiKey(
+      { userId: memberUser.id },
+      {
+        name: "MCP workspace removal",
+        isMcp: true,
+        capabilities: [
+          "workspace:read",
+          "project:read",
+          "work_item:read",
+          "work_item:assign",
+        ],
+      },
+    );
+
+    mockAnonymousSession();
+    const created = await bulkRequest(
+      app,
+      {
+        workspaceId: creator.workspace.id,
+        workItemKeys: [
+          item.key,
+          ...Array.from({ length: 50 }, (_, index) => `FAKE-${index + 1}`),
+        ],
+        operation: "assign",
+        assigneeId: assignee.id,
+      },
+      { "x-api-key": mcpKey.key, "idempotency-key": randomUUID() },
+    );
+    expect(created.status).toBe(202);
+    const pending = (await created.json()) as { pendingActionId: string };
+
+    // Remove workspace_user row while leaving the project membership intact.
+    await db
+      .delete(schema.workspaceUserTable)
+      .where(
+        and(
+          eq(schema.workspaceUserTable.workspaceId, creator.workspace.id),
+          eq(schema.workspaceUserTable.userId, memberUser.id),
+        ),
+      );
+
+    mockAuthenticatedSession(memberUser);
+    await ensureAgentSession(memberUser.id);
+    const polled = await app.request(
+      `/api/me/pending-actions/${pending.pendingActionId}`,
+    );
+    expect(polled.status).toBe(200);
+    const polledBody = (await polled.json()) as {
+      summary: Record<string, unknown>;
+      targetIds: string[];
+      approvalSupported: boolean;
+    };
+    expect(polledBody.summary).toMatchObject({
+      redacted: true,
+      targetCount: 1,
+    });
+    expect(polledBody.targetIds).toEqual([]);
+    expect(polledBody.approvalSupported).toBe(false);
+  });
+
+  it("MC-7: redacts summary once requester loses reach to an excluded item's project", async () => {
+    const {
+      creator,
+      project: projectA,
+      type,
+    } = await setupProjectWithDefaultState();
+    const { project: projectB } = await createProjectFixture({
+      workspaceId: creator.workspace.id,
+    });
+    const stateB = await makeDefaultState(creator.workspace.id, projectB.id);
+    const memberUser = await addWorkspaceMember(creator.workspace.id, "member");
+    // Lead on projectA (can assign), viewer on projectB (reaches projectB, but cannot assign).
+    await grantProjectRole(memberUser.id, projectA.id, [
+      ...BUILT_IN_ROLES.lead.capabilities,
+    ]);
+    await grantProjectRole(memberUser.id, projectB.id, [
+      ...BUILT_IN_ROLES.viewer.capabilities,
+    ]);
+    const assignee = await addPersonOnRoster(projectA.id);
+
+    mockAuthenticatedSession(creator.user);
+    const { app } = createApp();
+    const itemA = (await (
+      await createWorkItemRequest(app, projectA.id, {
+        typeId: type.id,
+        title: "Eligible item A",
+      })
+    ).json()) as { key: string };
+
+    const [creatorPerson] = await db
+      .select({ id: schema.personTable.id })
+      .from(schema.personTable)
+      .where(eq(schema.personTable.userId, creator.user.id));
+    if (!creatorPerson) throw new Error("creator person");
+    const itemBKey = `PRJB-${randomUUID().slice(0, 8)}`;
+    const now = new Date();
+    await db.insert(schema.workItemTable).values({
+      workspaceId: creator.workspace.id,
+      projectId: projectB.id,
+      typeId: type.id,
+      stateId: stateB.id,
+      key: itemBKey,
+      number: 1,
+      title: "Excluded item B",
+      requesterId: creatorPerson.id,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    await db
+      .insert(schema.instanceFeatureFlagTable)
+      .values({ featureKey: "feature.mcp", enabled: true })
+      .onConflictDoUpdate({
+        target: schema.instanceFeatureFlagTable.featureKey,
+        set: { enabled: true },
+      });
+    const mcpKey = await createPersonalApiKey(
+      { userId: memberUser.id },
+      {
+        name: "MCP excluded reach",
+        isMcp: true,
+        capabilities: [
+          "workspace:read",
+          "project:read",
+          "work_item:read",
+          "work_item:assign",
+        ],
+      },
+    );
+
+    mockAnonymousSession();
+    const created = await bulkRequest(
+      app,
+      {
+        workspaceId: creator.workspace.id,
+        workItemKeys: [
+          itemA.key,
+          itemBKey,
+          ...Array.from({ length: 49 }, (_, index) => `FAKE-${index + 1}`),
+        ],
+        operation: "assign",
+        assigneeId: assignee.id,
+      },
+      { "x-api-key": mcpKey.key, "idempotency-key": randomUUID() },
+    );
+    expect(created.status).toBe(202);
+    const pending = (await created.json()) as {
+      pendingActionId: string;
+      summary: { failed: Array<{ id: string; reason: string }> };
+    };
+    expect(pending.summary.failed.find((f) => f.id === itemBKey)).toEqual({
+      id: itemBKey,
+      reason: "Insufficient permissions",
+    });
+
+    // Revoke requester's membership on projectB only; projectA remains accessible.
+    const [memberPerson] = await db
+      .select({ id: schema.personTable.id })
+      .from(schema.personTable)
+      .where(eq(schema.personTable.userId, memberUser.id));
+    if (!memberPerson) throw new Error("member person");
+    await db
+      .delete(schema.membershipTable)
+      .where(
+        and(
+          eq(schema.membershipTable.personId, memberPerson.id),
+          eq(schema.membershipTable.scope, "project"),
+          eq(schema.membershipTable.scopeId, projectB.id),
+        ),
+      );
+
+    mockAuthenticatedSession(memberUser);
+    await ensureAgentSession(memberUser.id);
+    const polled = await app.request(
+      `/api/me/pending-actions/${pending.pendingActionId}`,
+    );
+    expect(polled.status).toBe(200);
+    const polledBody = (await polled.json()) as {
+      summary: Record<string, unknown>;
+      targetIds: string[];
+    };
+    expect(polledBody.summary).toMatchObject({
+      redacted: true,
+      targetCount: 1,
+    });
+    expect(JSON.stringify(polledBody.summary)).not.toContain(
+      "Insufficient permissions",
+    );
+    expect(polledBody.targetIds).toEqual([]);
+  });
 });

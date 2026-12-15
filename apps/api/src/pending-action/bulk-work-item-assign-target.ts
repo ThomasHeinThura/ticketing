@@ -456,7 +456,20 @@ export async function bulkWorkItemAssignReadSummary(
   if (
     !identity ||
     identity.personId !== row.requestedByPersonId ||
+    !row.workspaceId ||
     !row.targetIds.length
+  )
+    return undefined;
+  // Require active workspace membership (matching `requireWorkItemReach`) as well as
+  // workspace-level route access so a stale project role after workspace removal cannot read.
+  const hasWorkspaceMembership =
+    identity.reach.kind === "all" ||
+    identity.memberships.some(
+      (m) => m.scope === "workspace" && m.scopeId === row.workspaceId,
+    );
+  if (
+    !hasWorkspaceMembership ||
+    !batchAssignRouteAccess(identity, row.workspaceId).allowed
   )
     return undefined;
   const targets = await findBulkAssignReadTargets(executor, row.targetIds);
@@ -488,6 +501,46 @@ export async function bulkWorkItemAssignReadSummary(
   }
   const summary = ordinaryObject(row.payloadSummary);
   if (!summary) return undefined;
+  // Excluded items with existence-revealing reasons (e.g. "Insufficient permissions") must
+  // also remain reachable, otherwise losing reach to an excluded item's project would still
+  // distinguish it from "Work item not found".
+  const resultObj = ordinaryObject(summary.result);
+  const failedEntries = [
+    ...(Array.isArray(summary.failed) ? summary.failed : []),
+    ...(Array.isArray(resultObj?.failed) ? resultObj.failed : []),
+  ].filter(
+    (entry): entry is { id: string; reason: string } =>
+      !!entry &&
+      typeof entry === "object" &&
+      typeof (entry as Record<string, unknown>).id === "string" &&
+      typeof (entry as Record<string, unknown>).reason === "string" &&
+      (entry as Record<string, unknown>).reason !== "Work item not found",
+  );
+  const nonNotFoundFailedKeys = [...new Set(failedEntries.map((f) => f.id))];
+  if (nonNotFoundFailedKeys.length > 0) {
+    const failedTargets = await findBulkAssignReadTargets(
+      executor,
+      nonNotFoundFailedKeys,
+    );
+    if (failedTargets.length !== nonNotFoundFailedKeys.length) return undefined;
+    for (const t of failedTargets) {
+      if (t.workspaceId !== row.workspaceId) return undefined;
+      const ancestorProjectIds = await projectAncestryFor(
+        executor,
+        identity,
+        t.workspaceId,
+        t.projectId,
+      );
+      const ownerTeamId = await projectOwnerTeamFor(
+        executor,
+        identity,
+        t.workspaceId,
+        t.projectId,
+      );
+      if (!reaches(identity, { ...t, ancestorProjectIds, ownerTeamId }))
+        return undefined;
+    }
+  }
   const assignee = ordinaryObject(summary.assignee);
   if (assignee && typeof assignee.personId === "string") {
     const liveAssignee = row.workspaceId
@@ -591,5 +644,13 @@ export async function approveBulkWorkItemAssign(
         await publishAssignedWorkItem(effects);
     },
   });
-  return { ...approved, result: approved.executionResult?.result };
+  const isRedacted =
+    approved.summary !== null &&
+    typeof approved.summary === "object" &&
+    !Array.isArray(approved.summary) &&
+    approved.summary.redacted === true;
+  return {
+    ...approved,
+    ...(isRedacted ? {} : { result: approved.executionResult?.result }),
+  };
 }

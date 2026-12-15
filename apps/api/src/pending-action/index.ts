@@ -312,11 +312,17 @@ const pendingAction = apiRouter()
                                 : approveSavedViewDeletion(executionInput),
     );
     setShadowLegacyAuthorization(c, "allowed");
+    const isRedacted =
+      "summary" in result &&
+      result.summary !== null &&
+      typeof result.summary === "object" &&
+      !Array.isArray(result.summary) &&
+      (result.summary as Record<string, unknown>).redacted === true;
     return c.json(
       {
         id: result.id,
         state: result.state as "executed" | "expired",
-        ...("result" in result && result.result
+        ...(!isRedacted && "result" in result && result.result
           ? { result: result.result }
           : {}),
       },
