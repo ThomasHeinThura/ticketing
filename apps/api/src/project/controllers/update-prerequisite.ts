@@ -19,34 +19,38 @@ async function updatePrerequisite(
   workspaceId: string,
   input: UpdatePrerequisiteInput,
 ) {
-  await requireActiveProject(projectId, workspaceId);
+  return db.transaction(async (tx) => {
+    await requireActiveProject(projectId, workspaceId, { tx, lock: "share" });
 
-  const [updated] = await db
-    .update(prerequisiteTable)
-    .set({
-      ...(input.title !== undefined ? { title: input.title } : {}),
-      ...(input.ownerSide !== undefined ? { ownerSide: input.ownerSide } : {}),
-      ...(input.dueDate !== undefined ? { dueDate: input.dueDate } : {}),
-      ...(input.isBlocking !== undefined
-        ? { isBlocking: input.isBlocking }
-        : {}),
-      ...(input.completed !== undefined
-        ? { completedAt: input.completed ? new Date() : null }
-        : {}),
-    })
-    .where(
-      and(
-        eq(prerequisiteTable.id, prerequisiteId),
-        eq(prerequisiteTable.projectId, projectId),
-      ),
-    )
-    .returning();
+    const [updated] = await tx
+      .update(prerequisiteTable)
+      .set({
+        ...(input.title !== undefined ? { title: input.title } : {}),
+        ...(input.ownerSide !== undefined
+          ? { ownerSide: input.ownerSide }
+          : {}),
+        ...(input.dueDate !== undefined ? { dueDate: input.dueDate } : {}),
+        ...(input.isBlocking !== undefined
+          ? { isBlocking: input.isBlocking }
+          : {}),
+        ...(input.completed !== undefined
+          ? { completedAt: input.completed ? new Date() : null }
+          : {}),
+      })
+      .where(
+        and(
+          eq(prerequisiteTable.id, prerequisiteId),
+          eq(prerequisiteTable.projectId, projectId),
+        ),
+      )
+      .returning();
 
-  if (!updated) {
-    throw new HTTPException(404, { message: "Prerequisite not found" });
-  }
+    if (!updated) {
+      throw new HTTPException(404, { message: "Prerequisite not found" });
+    }
 
-  return updated;
+    return updated;
+  });
 }
 
 export default updatePrerequisite;

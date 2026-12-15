@@ -165,12 +165,20 @@ export async function setAgileSettings(
 /** Serialises concurrent estimate and cycle writes for one project. */
 export async function lockProject(tx: Executor, projectId: string) {
   const [row] = await tx
-    .select({ id: projectTable.id, kind: projectTable.kind })
+    .select({
+      id: projectTable.id,
+      kind: projectTable.kind,
+      deletedAt: projectTable.deletedAt,
+      archivedAt: projectTable.archivedAt,
+    })
     .from(projectTable)
     .where(eq(projectTable.id, projectId))
     .for("update")
     .limit(1);
-  if (!row) throw new HTTPException(404, { message: "Project not found" });
+  if (!row || row.deletedAt !== null)
+    throw new HTTPException(404, { message: "Project not found" });
+  if (row.archivedAt !== null)
+    throw new HTTPException(409, { message: "Project is archived" });
   return row;
 }
 
@@ -179,14 +187,21 @@ export async function lockProject(tx: Executor, projectId: string) {
  * estimate write waits for a running estimate change and sees its committed result. Always taken
  * before any item row lock (project -> item, the order `applyEstimateChange` uses).
  */
-async function lockProjectShared(tx: Executor, projectId: string) {
+export async function lockProjectShared(tx: Executor, projectId: string) {
   const [row] = await tx
-    .select({ id: projectTable.id })
+    .select({
+      id: projectTable.id,
+      deletedAt: projectTable.deletedAt,
+      archivedAt: projectTable.archivedAt,
+    })
     .from(projectTable)
     .where(eq(projectTable.id, projectId))
     .for("share")
     .limit(1);
-  if (!row) throw new HTTPException(404, { message: "Project not found" });
+  if (!row || row.deletedAt !== null)
+    throw new HTTPException(404, { message: "Project not found" });
+  if (row.archivedAt !== null)
+    throw new HTTPException(409, { message: "Project is archived" });
 }
 
 export type EstimateChangeInput = {

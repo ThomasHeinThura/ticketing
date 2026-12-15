@@ -43,16 +43,19 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { LinkifiedText } from "@/components/common/linkified-text";
 import { PageLoading } from "@/components/page-loading";
 import PageTitle from "@/components/page-title";
 import WorkItemCreateDialogHost from "@/components/work-item/work-item-create-dialog-host";
 import { preloadWorkItemCreateDialogShell } from "@/components/work-item/work-item-create-dialog-shell-loader";
+import { pageKeys } from "@/fetchers/pages";
 import archiveProject from "@/fetchers/project/archive-project";
 import type getProject from "@/fetchers/project/get-project";
 import {
   type ProjectOverview,
   projectOverviewKeys,
 } from "@/fetchers/project/overview";
+import useUnarchiveProject from "@/hooks/mutations/project/use-unarchive-project";
 import useCycleCount from "@/hooks/queries/agile/use-cycle-count";
 import useProjectByKey from "@/hooks/queries/agile/use-project-by-key";
 import { projectOverviewOptions } from "@/hooks/queries/project/project-overview-options";
@@ -117,10 +120,12 @@ function SummaryField({
   label,
   value,
   emptyLabel,
+  linkLabel,
 }: {
   label: string;
   value: string | null;
   emptyLabel: string;
+  linkLabel: string;
 }) {
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2.5 first:pt-1 last:pb-0">
@@ -132,7 +137,11 @@ function SummaryField({
             : "text-sm text-muted-foreground"
         }
       >
-        {value ?? emptyLabel}
+        {value ? (
+          <LinkifiedText text={value} newTabLabel={linkLabel} />
+        ) : (
+          emptyLabel
+        )}
       </dd>
     </div>
   );
@@ -152,6 +161,7 @@ function FactRow({ label, value }: { label: string; value: ReactNode }) {
 function SummaryPanel({ project }: { project: ProjectDetail }) {
   const { t, i18n } = useTranslation("projectOverview");
   const empty = t("summary.empty");
+  const linkLabel = t("documents.opensInNewTab");
   return (
     <Panel
       title={t("summary.title")}
@@ -164,21 +174,25 @@ function SummaryPanel({ project }: { project: ProjectDetail }) {
           label={t("summary.objective")}
           value={project.objective}
           emptyLabel={empty}
+          linkLabel={linkLabel}
         />
         <SummaryField
           label={t("summary.inScope")}
           value={project.inScope}
           emptyLabel={empty}
+          linkLabel={linkLabel}
         />
         <SummaryField
           label={t("summary.outOfScope")}
           value={project.outOfScope}
           emptyLabel={empty}
+          linkLabel={linkLabel}
         />
         <SummaryField
           label={t("summary.successCriteria")}
           value={project.successCriteria}
           emptyLabel={empty}
+          linkLabel={linkLabel}
         />
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2.5 first:pt-1 last:pb-0">
           <dt className="flex shrink-0 flex-wrap items-baseline gap-2 text-foreground text-sm">
@@ -200,7 +214,14 @@ function SummaryPanel({ project }: { project: ProjectDetail }) {
                 : "text-sm text-muted-foreground"
             }
           >
-            {project.statusNote ?? empty}
+            {project.statusNote ? (
+              <LinkifiedText
+                text={project.statusNote}
+                newTabLabel={linkLabel}
+              />
+            ) : (
+              empty
+            )}
           </dd>
         </div>
       </dl>
@@ -426,7 +447,20 @@ export function ProjectOverviewPage({
       toast.success(t("header.archivedToast", { name: project?.name ?? "" }));
       // The default project list leaves archived projects out, so this page cannot stay.
       await navigate({ to: routes.agentHome.path });
-      await cache.invalidateQueries({ queryKey: ["projects"] });
+      cache.removeQueries({ queryKey: pageKeys.all, type: "inactive" });
+      cache.removeQueries({ queryKey: ["projects"], type: "inactive" });
+      cache.removeQueries({
+        queryKey: ["project", projectId],
+        type: "inactive",
+      });
+      cache.removeQueries({ queryKey: ["project-key"], type: "inactive" });
+      await Promise.all([
+        cache.invalidateQueries({ queryKey: ["projects"] }),
+        cache.invalidateQueries({ queryKey: ["project", projectId] }),
+        cache.invalidateQueries({ queryKey: projectOverviewKeys.all }),
+        cache.invalidateQueries({ queryKey: ["project-key"] }),
+        cache.invalidateQueries({ queryKey: pageKeys.all }),
+      ]);
     },
     onError: (error) =>
       toast.error(
@@ -435,11 +469,32 @@ export function ProjectOverviewPage({
           : failure(error),
       ),
   });
+  // The shared mutation already refreshes the lists and this overview in place.
+  const unarchive = useUnarchiveProject();
+  const handleUnarchive = () => {
+    unarchive.mutate(
+      { id: projectId },
+      {
+        onSuccess: () =>
+          toast.success(
+            t("header.unarchivedToast", { name: project?.name ?? "" }),
+          ),
+        onError: (error) =>
+          toast.error(
+            error instanceof HttpError && error.status === 409
+              ? t("header.unarchiveParentArchived")
+              : failure(error),
+          ),
+      },
+    );
+  };
   const overview = useQuery({
     ...projectOverviewOptions(projectId),
     enabled: Boolean(projectId),
-    // The route refreshes counts on entry; mounting reuses that same request.
-    refetchOnMount: prefetched ? false : "always",
+    // The route refreshes counts on entry; mounting reuses that same request unless invalidated.
+    refetchOnMount: prefetched
+      ? (query) => query.state.isInvalidated
+      : "always",
   });
   // The shared create dialog is not needed to paint, but Create should open without a network
   // wait, so fetch it once the page has painted.
@@ -511,7 +566,7 @@ export function ProjectOverviewPage({
               <Badge variant="secondary">{t("header.archived")}</Badge>
             ) : null}
           </h1>
-          {listed?.seenOnlyViaWorkspaceRole ? (
+          {!data.archived && listed?.seenOnlyViaWorkspaceRole ? (
             <JoinProject
               projectId={project.id}
               workspaceId={project.workspaceId}
@@ -545,7 +600,9 @@ export function ProjectOverviewPage({
             </span>
           </div>
         </div>
-        {canUpdate || canCreate || canArchive ? (
+        {/* Archived projects are read-only: the banner below holds the single Unarchive
+            action, so no write controls render in this row at all. */}
+        {!data.archived && (canUpdate || canCreate || canArchive) ? (
           <div
             className="flex flex-wrap items-center gap-2"
             data-testid="project-overview-actions"
@@ -606,6 +663,33 @@ export function ProjectOverviewPage({
           </div>
         ) : null}
       </header>
+
+      {data.archived ? (
+        <Alert
+          variant="info"
+          className="rounded-xl px-5 py-4"
+          data-testid="project-overview-archived-banner"
+        >
+          <Archive aria-hidden="true" />
+          <AlertTitle>{t("header.archivedBannerTitle")}</AlertTitle>
+          <AlertDescription>
+            {t("header.archivedBannerDescription")}
+          </AlertDescription>
+          {canArchive ? (
+            <AlertAction>
+              <Button
+                size="sm"
+                variant="outline"
+                loading={unarchive.isPending}
+                onClick={handleUnarchive}
+                data-testid="project-overview-unarchive"
+              >
+                {t("header.unarchive")}
+              </Button>
+            </AlertAction>
+          ) : null}
+        </Alert>
+      ) : null}
 
       {counts.blockingPrerequisitesOutstanding > 0 ? (
         <Alert
@@ -755,14 +839,20 @@ export function ProjectOverviewPage({
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-4">
           <SummaryPanel project={project} />
-          <MilestonesPanel projectId={project.id} canUpdate={canUpdate} />
+          <MilestonesPanel
+            projectId={project.id}
+            canUpdate={canUpdate && !data.archived}
+          />
           {data.kind === "managed_service" ? (
             <ServiceLevelsPanel overview={data} />
           ) : null}
         </div>
         <div className="flex min-w-0 flex-col gap-4">
           <FactsPanel overview={data} />
-          <ContractPanel projectId={project.id} canManage={canManage} />
+          <ContractPanel
+            projectId={project.id}
+            canManage={canManage && !data.archived}
+          />
         </div>
       </div>
 

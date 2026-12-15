@@ -176,7 +176,8 @@ export function CommandPalette({
   const inProject = Boolean(projectKey);
   const { project: routeProject, isLoading: isRouteProjectLoading } =
     useProjectByKey(projectKey ?? "", inProject);
-  const createProject = inProject ? routeProject : undefined;
+  const createProject =
+    inProject && routeProject?.archivedAt == null ? routeProject : undefined;
   const { canCreateTasks, isCheckingPermissions } = useWorkspacePermission(
     createProject?.workspaceId,
     createProject?.id,

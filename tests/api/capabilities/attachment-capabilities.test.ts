@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   identity: vi.fn(),
   projectCapability: vi.fn(),
   project: vi.fn(),
+  membershipRole: vi.fn(),
 }));
 vi.mock("../../../apps/api/src/utils/require-workspace-capability", () => ({
   assertCallerHasCapability: mocks.assertCapability,
@@ -38,6 +39,9 @@ vi.mock("../../../apps/api/src/project/hierarchy.repository", () => ({
 vi.mock("../../../apps/api/src/capabilities/repository", () => ({
   findCapabilityProject: mocks.project,
 }));
+vi.mock("../../../apps/api/src/utils/workspace-member-roles", () => ({
+  resolveMembershipRole: mocks.membershipRole,
+}));
 
 function context(overrides: Record<string, unknown> = {}) {
   const vars: Record<string, unknown> = {
@@ -60,6 +64,7 @@ beforeEach(() => {
     workspaceId: "requested-workspace",
   });
   mocks.projectCapability.mockReturnValue(true);
+  mocks.membershipRole.mockResolvedValue({ ok: true, role: "member" });
 });
 
 describe("strict attachment capability introspection", () => {
@@ -210,6 +215,35 @@ describe("attachment capabilities in an exact project", () => {
     ).rejects.toMatchObject({ status: 404 });
     expect(mocks.projectCapability).not.toHaveBeenCalled();
   });
+
+  it("denies assignTasks when workspace membership role is malformed even with project grant", async () => {
+    mocks.identity.mockResolvedValue({ side: "staff", personId: "person" });
+    const flags = await getCapabilities(context());
+    expect(
+      (
+        await scopeWorkCapabilitiesToProject(
+          context(),
+          flags,
+          "requested-project",
+        )
+      ).assignTasks,
+    ).toBe(true);
+
+    mocks.membershipRole.mockResolvedValue({
+      ok: false,
+      reason: "malformed-role",
+      problem: "multi-valued",
+    });
+    expect(
+      (
+        await scopeWorkCapabilitiesToProject(
+          context(),
+          flags,
+          "requested-project",
+        )
+      ).assignTasks,
+    ).toBe(false);
+  });
 });
 
 describe("project capability flags follow the ancestor chain (PR-2/PR-3)", () => {
@@ -223,5 +257,27 @@ describe("project capability flags follow the ancestor chain (PR-2/PR-3)", () =>
     for (const call of mocks.projectCapability.mock.calls) {
       expect(call[3]).toMatchObject({ ancestorProjectIds: ["parent-project"] });
     }
+  });
+
+  it("scopes archiveProjects to the requested project using project:archive", async () => {
+    mocks.projectCapability.mockImplementation(
+      (_identity: unknown, capability: string) =>
+        capability !== "project:archive",
+    );
+    const result = await scopeWorkCapabilitiesToProject(
+      context(),
+      { archiveProjects: true } as never,
+      "requested-project",
+    );
+    expect(result.archiveProjects).toBe(false);
+    expect(mocks.projectCapability).toHaveBeenCalledWith(
+      { personId: "person" },
+      "project:archive",
+      "project",
+      expect.objectContaining({
+        projectId: "requested-project",
+        workspaceId: "requested-workspace",
+      }),
+    );
   });
 });

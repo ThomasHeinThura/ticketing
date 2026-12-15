@@ -1,3 +1,4 @@
+import { reaches } from "@taskdesk/permissions";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { Context, Next } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -24,10 +25,16 @@ import {
   jsonResponse,
   z,
 } from "../openapi";
+import {
+  BULK_WORK_ITEM_ASSIGN_TARGET,
+  requestBulkWorkItemAssign,
+} from "../pending-action/bulk-work-item-assign-target";
 import { requestBulkWorkItemDeletion } from "../pending-action/bulk-work-item-deletion-target";
 import {
   pendingBulkDeletionRequestSchema,
+  pendingBulkWorkItemRequestSchema,
   pendingDeletionRequestSchema,
+  pendingMcpActionRequestSchema,
 } from "../pending-action/response";
 import {
   createPendingAction,
@@ -35,26 +42,34 @@ import {
 } from "../pending-action/service";
 import { resolveRequestIdentity } from "../permissions/resolve-request-identity";
 import {
+  findLiveProject,
   loadProjectAncestorIds,
   loadProjectAncestorIdsFor,
   loadProjectOwnerTeamIdFor,
 } from "../project/hierarchy.repository";
+import { callerReach } from "../utils/caller-reach";
 import {
   hasProjectReadCapability,
   resolveCallerIdentity,
 } from "../utils/has-project-reach";
 import { isCustomerPrincipal } from "../utils/is-customer-principal";
 import { markReach } from "../utils/reach-mark";
+import { apiKeyHasCapabilityScope } from "../utils/require-api-key-permission-scope";
 import {
   assertCallerHasCapability,
-  assertCallerHasCapabilityOrSelf,
   capabilityCredential,
   requireWorkspaceCapability,
 } from "../utils/require-workspace-capability";
 import { ServerTiming } from "../utils/server-timing";
+import {
+  serviceKeyHolds,
+  serviceKeyOfCredential,
+} from "../utils/service-key-gate";
 import { validateWorkspaceAccess } from "../utils/validate-workspace-access";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
+import { resolveMembershipRole } from "../utils/workspace-member-roles";
 import type { ActivityActorType } from "./activity";
+import { assertProjectStillLive } from "./assert-work-item-live";
 import { workItemBulkAuthoriser } from "./bulk-reach";
 import { commentSchema } from "./comment-response";
 import {
@@ -256,6 +271,119 @@ function resolveActor(
     actorId: userId,
     actorType: apiKey ? "api_key" : "person",
   };
+}
+
+async function resolveWorkItemProjectAuthority(
+  c: Context,
+  userId: string,
+  workspaceId: string,
+  projectId: string,
+  workItemId?: string,
+) {
+  if (await isCustomerPrincipal(userId, workspaceId)) {
+    return null;
+  }
+  const membership = await resolveMembershipRole(db, workspaceId, userId);
+  if (!membership.ok) {
+    return null;
+  }
+  const identity = await resolveCallerIdentity(c, userId);
+  if (identity?.side !== "staff") {
+    return null;
+  }
+  const apiKey = c.get("apiKey") as ApiKey | undefined;
+  const [ancestorProjectIds, ownerTeamId] = await Promise.all([
+    loadProjectAncestorIdsFor(c, db, identity, workspaceId, projectId),
+    loadProjectOwnerTeamIdFor(db, identity, workspaceId, projectId),
+  ]);
+  const facts = {
+    projectId,
+    workspaceId,
+    ancestorProjectIds,
+    ownerTeamId,
+    organisationId: null,
+    ...(workItemId ? { workItemId } : {}),
+  };
+  return {
+    identity,
+    can: (capability: "work_item:assign" | "work_item:update") =>
+      apiKeyHasCapabilityScope(apiKey, capability) &&
+      hasProjectReadCapability(identity, capability, "work_item", facts),
+  };
+}
+
+async function hasBulkAssignAuthority(
+  c: Context,
+  workspaceId: string,
+  userId: string,
+  apiKey: ApiKey | undefined,
+): Promise<void> {
+  const service = serviceKeyOfCredential(apiKey);
+  if (service) {
+    if (!serviceKeyHolds(service, workspaceId, "work_item:assign")) {
+      throw new HTTPException(403, { message: "Insufficient permissions" });
+    }
+    return;
+  }
+  if (apiKey && !apiKeyHasCapabilityScope(apiKey, "work_item:assign")) {
+    throw new HTTPException(403, { message: "Insufficient API key scope" });
+  }
+  const membership = await resolveMembershipRole(db, workspaceId, userId);
+  if (!membership.ok) {
+    throw new HTTPException(403, { message: "Insufficient permissions" });
+  }
+  try {
+    await assertCallerHasCapability(
+      workspaceId,
+      userId,
+      "work_item:assign",
+      capabilityCredential(apiKey),
+    );
+    return;
+  } catch (error) {
+    if (!(error instanceof HTTPException) || error.status !== 403) {
+      throw error;
+    }
+  }
+  const reach = await callerReach(c, userId);
+  const identity = reach.identity;
+  if (identity && identity.side === "staff") {
+    const projects = await reach.projectFactsFor([workspaceId]);
+    const hasProjectAssign = projects.some((project) => {
+      if (project.deleted) return false;
+      const facts = {
+        projectId: project.id,
+        workspaceId: project.workspaceId,
+        organisationId: project.organisationId,
+        ancestorProjectIds: project.ancestorProjectIds,
+        ownerTeamId: project.ownerTeamId,
+      };
+      return (
+        reaches(identity, facts) &&
+        hasProjectReadCapability(
+          identity,
+          "work_item:assign",
+          "work_item",
+          facts,
+        )
+      );
+    });
+    if (hasProjectAssign) return;
+  }
+  throw new HTTPException(403, { message: "Insufficient permissions" });
+}
+
+async function assertCanBulkAssign(
+  c: Context,
+  workspaceId: string,
+  userId: string,
+): Promise<void> {
+  await hasBulkAssignAuthority(
+    c,
+    workspaceId,
+    userId,
+    c.get("apiKey") as ApiKey | undefined,
+  );
 }
 
 const createWorkItemRoute = createRoute({
@@ -1367,8 +1495,8 @@ const bulkWorkItemsRoute = createRoute({
       bulkWorkItemsResponseSchema,
     ),
     202: jsonResponse(
-      "Pending bulk deletion; items unchanged",
-      pendingBulkDeletionRequestSchema,
+      "Pending bulk deletion or MCP bulk assign; items unchanged",
+      pendingBulkWorkItemRequestSchema,
     ),
     400: errorResponse("Invalid body"),
     409: errorResponse("An equivalent deletion is already pending"),
@@ -2042,6 +2170,14 @@ const workItem = apiRouter<
     const workspaceId = c.get("workspaceId");
     const userId = c.get("userId");
 
+    const liveProject = await findLiveProject(db, workspaceId, projectId);
+    if (!liveProject) {
+      throw new HTTPException(404, { message: "Project not found" });
+    }
+    if (liveProject.archivedAt !== null) {
+      return c.json([], 200);
+    }
+
     // The caller's personal id -- resolved as the STAFF person for this user who is on
     // THIS PROJECT'S roster, deterministically. Written this way on the PR #362
     // review's L4 ask, with one correction the review's premise needed: the reviewer
@@ -2073,49 +2209,42 @@ const workItem = apiRouter<
       .orderBy(personTable.createdAt)
       .limit(1);
 
-    // Match write authority: workspace capability, project override and key ceiling.
-    const identity = await resolveCallerIdentity(c, userId);
-    const ancestorProjectIds = identity
-      ? await loadProjectAncestorIdsFor(c, db, identity, workspaceId, projectId)
-      : [];
-    const canAssign = async (
-      capability: "work_item:assign" | "work_item:update",
-    ) => {
-      if (
-        !identity ||
-        !hasProjectReadCapability(identity, capability, "work_item", {
-          projectId,
-          workspaceId,
-          // PR-2/PR-3: assignment authority follows the same ancestor chain as the route.
-          ancestorProjectIds,
-          ownerTeamId: await loadProjectOwnerTeamIdFor(
-            db,
-            identity,
-            workspaceId,
-            projectId,
-          ),
-          organisationId: null,
+    // Match write authority: effective project role (including ancestors) and key ceiling.
+    const authority = await resolveWorkItemProjectAuthority(
+      c,
+      userId,
+      workspaceId,
+      projectId,
+    );
+    const canAssignAnyone = authority?.can("work_item:assign") ?? false;
+    const canSelfAssign = authority?.can("work_item:update") ?? false;
+
+    let readableProjectIds: string[] = [];
+    if (authority && (canAssignAnyone || canSelfAssign)) {
+      const reach = await callerReach(c, userId);
+      const projects = await reach.projectFactsFor([workspaceId]);
+      readableProjectIds = projects
+        .filter((project) => {
+          if (project.deleted) return false;
+          const facts = {
+            projectId: project.id,
+            workspaceId: project.workspaceId,
+            organisationId: project.organisationId,
+            ancestorProjectIds: project.ancestorProjectIds,
+            ownerTeamId: project.ownerTeamId,
+          };
+          return (
+            reaches(authority.identity, facts) &&
+            hasProjectReadCapability(
+              authority.identity,
+              "work_item:read",
+              "work_item",
+              facts,
+            )
+          );
         })
-      )
-        return false;
-      try {
-        await assertCallerHasCapability(
-          workspaceId,
-          userId,
-          capability,
-          capabilityCredential(c.get("apiKey")),
-        );
-        return true;
-      } catch (error) {
-        if (!(error instanceof HTTPException) || error.status !== 403)
-          throw error;
-        return false;
-      }
-    };
-    const [canAssignAnyone, canSelfAssign] = await Promise.all([
-      canAssign("work_item:assign"),
-      canAssign("work_item:update"),
-    ]);
+        .map((project) => project.id);
+    }
 
     const people = await listAssignablePeople({
       projectId,
@@ -2123,34 +2252,39 @@ const workItem = apiRouter<
       callerPersonId: callerPerson?.id ?? null,
       callerCanAssignAnyone: canAssignAnyone,
       callerCanSelfAssign: canSelfAssign,
+      readableProjectIds,
     });
     return c.json(people, 200);
   })
   .openapi(assignWorkItemRoute, async (c) => {
     const { key } = c.req.valid("param");
     const workspaceId = c.get("workspaceId");
+    const projectId = c.get("projectId");
+    const workItemId = c.get("workItemId");
     const { assigneeId, expectedCurrentAssigneeId } = c.req.valid("json");
     const userId = c.get("userId");
 
     // `AS-2`'s self-branch: `work_item:update` covers assigning the item to the CALLER.
     // The predicate is the one `./policy.ts` declares
-    // (`body.assigneeId === identity.personId`), resolved from `person.user_id` -- the
-    // same mapping the identity adapter walks (#315). A caller with no person row can
-    // never BE the target, so the branch is false and only `work_item:assign` carries
-    // them.
-    const [callerPerson] = await db
-      .select({ id: personTable.id })
-      .from(personTable)
-      .where(eq(personTable.userId, userId))
-      .limit(1);
-    await assertCallerHasCapabilityOrSelf(
-      workspaceId,
-      userId,
-      "work_item:assign",
-      "work_item:update",
-      callerPerson !== undefined && callerPerson.id === assigneeId,
-      c.get("apiKey"),
-    );
+    // (`body.assigneeId === identity.personId`), evaluated against the effective project
+    // authority (respecting `project-lead` promotions as well as project overrides).
+    const authority = projectId
+      ? await resolveWorkItemProjectAuthority(
+          c,
+          userId,
+          workspaceId,
+          projectId,
+          workItemId,
+        )
+      : null;
+    const allowed =
+      authority !== null &&
+      (authority.can("work_item:assign") ||
+        (authority.identity.personId === assigneeId &&
+          authority.can("work_item:update")));
+    if (!allowed) {
+      throw new HTTPException(403, { message: "Insufficient permissions" });
+    }
 
     const { actorId, actorType } = resolveActor(
       c.get("userId"),
@@ -2163,10 +2297,11 @@ const workItem = apiRouter<
         workspaceId,
         actorId,
         actorType,
-        callerPerson?.id ?? null,
+        authority.identity.personId,
         {
           assigneeId,
           expectedCurrentAssigneeId,
+          expectedProjectId: projectId,
           auditOrigin: auditOriginForApiKey(c.get("apiKey")),
         },
       );
@@ -2641,17 +2776,59 @@ const workItem = apiRouter<
     // comment on this route for why a single declarative policy entry cannot express
     // this (the same reason `PATCH /api/work-items/{key}`'s `work_item:set_priority`
     // check lives here instead of a second policy entry).
-    await assertCallerHasCapability(
-      workspaceId,
-      userId,
-      operationCapability,
-      capabilityCredential(c.get("apiKey")),
-    );
+    if (operation === "assign") {
+      await assertCanBulkAssign(c, workspaceId, userId);
+    } else {
+      await assertCallerHasCapability(
+        workspaceId,
+        userId,
+        operationCapability,
+        capabilityCredential(c.get("apiKey")),
+      );
+    }
 
     const { actorId, actorType } = resolveActor(
       c.get("userId"),
       c.get("apiKey"),
     );
+
+    // MC-7: an MCP key assigning more than 50 work items does not write directly --
+    // the request opens a pending action the key's owner approves in the agent UI.
+    const apiKey = c.get("apiKey") as ApiKey | undefined;
+    const uniqueWorkItemKeys = [...new Set(workItemKeys)];
+    if (
+      operation === "assign" &&
+      apiKey?.isMcp === true &&
+      uniqueWorkItemKeys.length > 50
+    ) {
+      const requesterPersonId = await requirePendingActionRequesterIdentity(
+        userId,
+        apiKey,
+      );
+      const result = await requestBulkWorkItemAssign({
+        requesterPersonId,
+        credentialType: "api_key",
+        credentialId: apiKey.id,
+        origin: "api",
+        action: "mcp_destructive",
+        routeKey: "POST /api/work-items/bulk",
+        targetType: BULK_WORK_ITEM_ASSIGN_TARGET,
+        targetIds: uniqueWorkItemKeys,
+        workspaceId,
+        bulkAssign: {
+          assigneeId: assigneeId as string,
+          ...(expectedCurrentAssigneeIds !== undefined
+            ? { expectedCurrentAssigneeIds }
+            : {}),
+        },
+        actorId,
+        actorType: "api_key",
+        actorIp: clientIpForContext(c),
+        userAgent: c.req.header("user-agent") ?? null,
+      });
+      if (result.kind === "empty") return c.json(result.data, 200);
+      return c.json(pendingMcpActionRequestSchema.parse(result.data), 202);
+    }
 
     if (operation === "delete") {
       const apiKey = c.get("apiKey");
@@ -2685,6 +2862,7 @@ const workItem = apiRouter<
         operation: "assign",
         assigneeId: assigneeId as string,
         expectedCurrentAssigneeIds,
+        auditOrigin: auditOriginForApiKey(c.get("apiKey")),
       };
     } else if (operation === "set_priority") {
       bulkOp = {
@@ -2762,17 +2940,17 @@ const workItem = apiRouter<
     const { key } = c.req.valid("param");
     const { expectedAssigneeId } = c.req.valid("query");
     const workspaceId = c.get("workspaceId");
+    const projectId = c.get("projectId");
+    const workItemId = c.get("workItemId");
     const userId = c.get("userId");
 
+    if (!projectId) {
+      throw new HTTPException(404, { message: "Work item not found" });
+    }
     // `AS-2`'s row branch: `work_item:update` covers clearing the CALLER'S OWN
     // assignment. The predicate is the one `./policy.ts` declares
     // (`row.assignee_id === identity.personId`) and the fact lives on the LOADED ROW,
-    // so -- exactly like the assign route's body branch -- the decision runs in the
-    // handler, after the middleware's reach/404 answer and before any write. A caller
-    // with no person row can never BE the holder, so the branch is false and only
-    // `work_item:assign` carries them. The read here is the row the predicate names;
-    // the controller re-loads it (same shape as the assign route) and re-scopes its own
-    // conditional write.
+    // evaluated against the effective project authority after middleware reach/404.
     const [current] = await db
       .select({ assigneeId: workItemTable.assigneeId })
       .from(workItemTable)
@@ -2780,6 +2958,7 @@ const workItem = apiRouter<
         and(
           eq(workItemTable.key, key),
           eq(workItemTable.workspaceId, workspaceId),
+          eq(workItemTable.projectId, projectId),
           isNull(workItemTable.archivedAt),
           isNull(workItemTable.deletedAt),
         ),
@@ -2788,21 +2967,26 @@ const workItem = apiRouter<
     if (current === undefined) {
       throw new HTTPException(404, { message: "Work item not found" });
     }
-    const [callerPerson] = await db
-      .select({ id: personTable.id })
-      .from(personTable)
-      .where(eq(personTable.userId, userId))
-      .limit(1);
-    await assertCallerHasCapabilityOrSelf(
-      workspaceId,
-      userId,
-      "work_item:assign",
-      "work_item:update",
-      callerPerson !== undefined &&
-        current.assigneeId !== null &&
-        callerPerson.id === current.assigneeId,
-      c.get("apiKey"),
-    );
+    const authority = projectId
+      ? await resolveWorkItemProjectAuthority(
+          c,
+          userId,
+          workspaceId,
+          projectId,
+          workItemId,
+        )
+      : null;
+    const allowed =
+      authority !== null &&
+      (authority.can("work_item:assign") ||
+        (current.assigneeId !== null &&
+          authority.identity.personId === current.assigneeId &&
+          authority.can("work_item:update")));
+    if (!allowed) {
+      throw new HTTPException(403, { message: "Insufficient permissions" });
+    }
+
+    await assertProjectStillLive(db, projectId);
 
     // #723: a caller-supplied expected holder that is not the holder now is a stale screen.
     // Refused AFTER the capability decision (so the holder is never disclosed to a caller who may not act) and BEFORE the write, naming who holds it now, so a
@@ -2839,6 +3023,7 @@ const workItem = apiRouter<
         actorId,
         actorType,
         current.assigneeId,
+        projectId,
       );
       return c.json(cleared, 200);
     } catch (error) {

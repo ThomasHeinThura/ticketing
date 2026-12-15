@@ -16,7 +16,10 @@ const mocks = vi.hoisted(() => ({
   getProjectContract: vi.fn(),
   listMilestones: vi.fn(),
   archiveProject: vi.fn(),
+  unarchiveMutate: vi.fn(),
   navigate: vi.fn(),
+  toastError: vi.fn(),
+  toastSuccess: vi.fn(),
   canUpdate: true,
   canManage: true,
   canCreate: true,
@@ -40,6 +43,15 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 vi.mock("@/fetchers/project/archive-project", () => ({
   default: (...args: unknown[]) => mocks.archiveProject(...args),
+}));
+vi.mock("@/hooks/mutations/project/use-unarchive-project", () => ({
+  default: () => ({ mutate: mocks.unarchiveMutate, isPending: false }),
+}));
+vi.mock("@/lib/toast", () => ({
+  toast: {
+    error: (...args: unknown[]) => mocks.toastError(...args),
+    success: (...args: unknown[]) => mocks.toastSuccess(...args),
+  },
 }));
 // The shared work-item create dialog (the one the work route and board open). Its loader is
 // stubbed so the test controls when the dialog code arrives.
@@ -224,6 +236,9 @@ beforeEach(() => {
   mocks.permissionTarget.mockReset();
   mocks.canArchive = true;
   mocks.archiveProject.mockReset();
+  mocks.unarchiveMutate.mockReset();
+  mocks.toastError.mockReset();
+  mocks.toastSuccess.mockReset();
   mocks.getProjectOverview.mockReset();
   mocks.getProjectContract.mockReset();
   mocks.closeCreateDialog = undefined;
@@ -313,6 +328,41 @@ describe("ProjectOverviewPage", () => {
     }
     // Delivery projects have no service-levels panel.
     expect(screen.queryByTestId("project-service-levels-panel")).toBeNull();
+  });
+
+  it("labels the first summary field Overview and links URLs in the summary and status note", async () => {
+    const objective = project.objective;
+    const statusNote = project.statusNote;
+    project.objective =
+      "Board pack: https://contoso.sharepoint.com/:f:/g/sites/delivery/EaBc?e=xYz1 and https://gitlab.com/acme/app/-/issues/42";
+    project.statusNote = "Waiting on https://status.example/incident.";
+    try {
+      renderPage();
+      const panel = await screen.findByTestId("project-summary-panel");
+      const objectiveRow = within(panel)
+        .getByText("summary.objective")
+        .closest("div");
+      expect(objectiveRow?.querySelector("dt")).toHaveTextContent(
+        "summary.objective",
+      );
+      const links = within(panel).getAllByRole("link");
+      expect(links.map((link) => link.getAttribute("href"))).toEqual([
+        "https://contoso.sharepoint.com/:f:/g/sites/delivery/EaBc?e=xYz1",
+        "https://gitlab.com/acme/app/-/issues/42",
+        "https://status.example/incident",
+      ]);
+      for (const link of links) {
+        expect(link).toHaveAttribute("target", "_blank");
+        expect(link).toHaveAttribute("rel", "noopener noreferrer");
+      }
+      // Sentence punctuation after the note's URL stays text, outside the link.
+      const statusLink = links.at(-1) as HTMLElement;
+      expect(statusLink.textContent?.endsWith(".")).toBe(false);
+      expect(statusLink.parentElement?.textContent?.endsWith(".")).toBe(true);
+    } finally {
+      project.objective = objective;
+      project.statusNote = statusNote;
+    }
   });
 
   it("states that there was no first response in the last 30 days", async () => {
@@ -558,6 +608,26 @@ describe("ProjectOverviewPage", () => {
     expect(mocks.getProjectOverview).toHaveBeenCalledTimes(1);
   });
 
+  it("refetches a prefetched overview on mount when invalidated", async () => {
+    const client = appQueryClient();
+    const { projectOverviewOptions } = await import(
+      "@/hooks/queries/project/project-overview-options"
+    );
+    await client.prefetchQuery(projectOverviewOptions("p1"));
+    await client.invalidateQueries({
+      queryKey: projectOverviewOptions("p1").queryKey,
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <ProjectOverviewPage projectKey="HELP" prefetched />
+      </QueryClientProvider>,
+    );
+    await screen.findByTestId("project-overview-header-line");
+    await waitFor(() =>
+      expect(mocks.getProjectOverview).toHaveBeenCalledTimes(2),
+    );
+  });
+
   it("offers New item without Archive to a member who may only create", async () => {
     mocks.canUpdate = false;
     mocks.canManage = false;
@@ -580,16 +650,71 @@ describe("ProjectOverviewPage", () => {
     expect(screen.queryByTestId("project-overview-archive")).toBeNull();
   });
 
-  it("offers no New item or Archive on an archived project", async () => {
+  it("renders an archived project read-only: banner with Unarchive, no write actions", async () => {
     mocks.getProjectOverview.mockResolvedValue({
       ...overview(),
       archived: true,
     });
     renderPage();
     await screen.findByTestId("project-overview-page");
-    expect(screen.getByTestId("project-overview-edit-summary")).toBeVisible();
+    expect(
+      screen.getByTestId("project-overview-archived-banner"),
+    ).toBeInTheDocument();
+    // Read-only: no action row at all (Edit summary, New item, More).
+    expect(screen.queryByTestId("project-overview-actions")).toBeNull();
+    expect(screen.queryByTestId("project-overview-edit-summary")).toBeNull();
     expect(screen.queryByTestId("project-overview-new-item")).toBeNull();
     expect(screen.queryByTestId("project-overview-more")).toBeNull();
+  });
+
+  it("unarchives in place from the banner (project:archive, A8-2)", async () => {
+    mocks.getProjectOverview.mockResolvedValue({
+      ...overview(),
+      archived: true,
+    });
+    renderPage();
+    const button = await screen.findByTestId("project-overview-unarchive");
+    fireEvent.click(button);
+    expect(mocks.unarchiveMutate).toHaveBeenCalledWith(
+      { id: "p1" },
+      expect.objectContaining({
+        onSuccess: expect.any(Function),
+        onError: expect.any(Function),
+      }),
+    );
+  });
+
+  it("reports the parent-archived conflict when unarchive returns 409", async () => {
+    mocks.getProjectOverview.mockResolvedValue({
+      ...overview(),
+      archived: true,
+    });
+    renderPage();
+    fireEvent.click(await screen.findByTestId("project-overview-unarchive"));
+    const [, options] = mocks.unarchiveMutate.mock.calls[0];
+    const { HttpError } = await import("@/lib/http-error");
+    options.onError(new HttpError(409, "conflict"));
+    expect(mocks.toastError).toHaveBeenCalledWith(
+      "header.unarchiveParentArchived",
+    );
+    mocks.toastError.mockClear();
+    options.onError(new HttpError(500, "boom"));
+    expect(mocks.toastError).not.toHaveBeenCalledWith(
+      "header.unarchiveParentArchived",
+    );
+  });
+
+  it("hides the banner's Unarchive without project:archive", async () => {
+    mocks.canArchive = false;
+    mocks.getProjectOverview.mockResolvedValue({
+      ...overview(),
+      archived: true,
+    });
+    renderPage();
+    expect(
+      await screen.findByTestId("project-overview-archived-banner"),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("project-overview-unarchive")).toBeNull();
   });
 
   it("shows a managed service as running continuously, and warns only when it keeps an end date or cycles", async () => {

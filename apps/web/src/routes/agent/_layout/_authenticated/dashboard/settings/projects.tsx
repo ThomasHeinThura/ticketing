@@ -73,7 +73,10 @@ function RouteComponent() {
     : undefined;
   const projectNotFound =
     missingFromList && listWithArchivedLoaded && !archivedProject;
-  const knownProjectId = (selectedProject ?? archivedProject)?.id;
+  // An archived project still opens its settings (read-only guards live in each panel), so
+  // the switcher label and sidebar links follow it the same way a live project does.
+  const activeProject = selectedProject ?? archivedProject;
+  const knownProjectId = activeProject?.id;
   // The budget API is project-scoped, so the Budget entry follows the selected project's own
   // capabilities (grants and ancestors) once the project is known; the workspace read is the
   // fallback until then, and for a project id that resolves to nothing.
@@ -171,7 +174,7 @@ function RouteComponent() {
                     id={projectValueId}
                     className="truncate font-normal text-foreground"
                   >
-                    {selectedProject?.name ||
+                    {activeProject?.name ||
                       (projects?.length
                         ? t("settings:projectSwitcher.selectProject")
                         : t("settings:projectSwitcher.noProjects"))}
@@ -204,8 +207,8 @@ function RouteComponent() {
               <SidebarGroupContent>
                 <SidebarMenu className="gap-0.5">
                   {menuItems.map((item) => {
-                    const toUrl = selectedProject
-                      ? `/dashboard/settings/projects/${selectedProject.id}/${item.segment}`
+                    const toUrl = activeProject
+                      ? `/dashboard/settings/projects/${activeProject.id}/${item.segment}`
                       : "/dashboard/settings/projects";
                     const isActive = selectedSegment === item.segment;
 
@@ -215,7 +218,7 @@ function RouteComponent() {
                           render={<Link to={toUrl} />}
                           variant="ghost"
                           size="sm"
-                          disabled={!selectedProject}
+                          disabled={!activeProject}
                           aria-current={isActive ? "page" : undefined}
                           className={cn(
                             "h-9 w-full justify-start gap-2.5 rounded-lg px-2.5 text-sm font-normal text-sidebar-foreground",

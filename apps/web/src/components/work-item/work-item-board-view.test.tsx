@@ -189,6 +189,39 @@ describe("WorkItemBoardView strict capability wiring", () => {
       canTransition: false,
     });
   });
+
+  it("disables board drag-and-drop, ranking, and create when readOnly or project is archived", () => {
+    state.perms = {
+      transition: true,
+      rank: true,
+      update: true,
+      assign: true,
+      setPriority: true,
+      checking: false,
+    };
+    mount({ readOnly: true, onCreateInState: vi.fn() });
+    expect(state.boardProps).toMatchObject({
+      canRank: false,
+      canTransition: false,
+      canSelect: false,
+      onCreateInState: undefined,
+    });
+    cleanup();
+    mount({
+      project: {
+        id: "proj_1",
+        slug: "WLP",
+        archivedAt: "2026-10-01T00:00:00.000Z",
+      },
+      onCreateInState: vi.fn(),
+    });
+    expect(state.boardProps).toMatchObject({
+      canRank: false,
+      canTransition: false,
+      canSelect: false,
+      onCreateInState: undefined,
+    });
+  });
 });
 
 describe("WorkItemBoardView data", () => {

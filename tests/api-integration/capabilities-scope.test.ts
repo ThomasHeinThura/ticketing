@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { defaultRolePayloads } from "@taskdesk/permissions";
+import { BUILT_IN_ROLES, defaultRolePayloads } from "@taskdesk/permissions";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { CAPABILITY_CHECKS } from "../../apps/api/src/capabilities/capability-checks";
@@ -875,6 +875,160 @@ describe("time and budget capabilities (R6-02, R6-08)", () => {
     expect(denied.status).toBe(200);
     expect(
       ((await denied.json()) as { readBudgets: boolean }).readBudgets,
+    ).toBe(false);
+  });
+});
+
+describe("project-scoped assignTasks capability", () => {
+  it("reports assignTasks true for workspace member or viewer granted project-lead, and false on member-only or narrowed projects", async () => {
+    const member = await createWorkspaceMember({ role: "member" });
+    const viewer = await createWorkspaceMember({ role: "viewer" });
+    const lead = await createWorkspaceMember({ role: "lead" });
+    const leadNow = new Date();
+    await db.insert(schema.workspaceRoleTable).values({
+      workspaceId: lead.workspace.id,
+      role: "lead",
+      permission: JSON.stringify({}),
+      isSystem: true,
+      createdAt: leadNow,
+      updatedAt: leadNow,
+    });
+
+    const memberLeadProject = await createProjectFixture({
+      workspaceId: member.workspace.id,
+    });
+    const memberPlainProject = await createProjectFixture({
+      workspaceId: member.workspace.id,
+    });
+    const viewerLeadProject = await createProjectFixture({
+      workspaceId: viewer.workspace.id,
+    });
+    const leadNarrowedProject = await createProjectFixture({
+      workspaceId: lead.workspace.id,
+    });
+
+    await grantProjectRole(member.user.id, memberLeadProject.project.id, [
+      ...BUILT_IN_ROLES.lead.capabilities,
+    ]);
+    await grantProjectRole(member.user.id, memberPlainProject.project.id, [
+      ...BUILT_IN_ROLES.member.capabilities,
+    ]);
+    await grantProjectRole(viewer.user.id, viewerLeadProject.project.id, [
+      ...BUILT_IN_ROLES.lead.capabilities,
+    ]);
+    await grantProjectRole(lead.user.id, leadNarrowedProject.project.id, [
+      ...BUILT_IN_ROLES.member.capabilities,
+    ]);
+
+    const { app } = createApp();
+
+    mockAuthenticatedSession(member.user);
+    const memberWorkspace = await app.request(
+      `/api/capabilities?workspaceId=${member.workspace.id}`,
+    );
+    expect(memberWorkspace.status).toBe(200);
+    expect(
+      ((await memberWorkspace.json()) as { assignTasks: boolean }).assignTasks,
+    ).toBe(false);
+
+    const memberLead = await app.request(
+      `/api/capabilities?workspaceId=${member.workspace.id}&projectId=${memberLeadProject.project.id}`,
+    );
+    expect(memberLead.status).toBe(200);
+    expect(
+      ((await memberLead.json()) as { assignTasks: boolean }).assignTasks,
+    ).toBe(true);
+
+    const memberPlain = await app.request(
+      `/api/capabilities?workspaceId=${member.workspace.id}&projectId=${memberPlainProject.project.id}`,
+    );
+    expect(memberPlain.status).toBe(200);
+    expect(
+      ((await memberPlain.json()) as { assignTasks: boolean }).assignTasks,
+    ).toBe(false);
+
+    mockAuthenticatedSession(viewer.user);
+    const viewerLead = await app.request(
+      `/api/capabilities?workspaceId=${viewer.workspace.id}&projectId=${viewerLeadProject.project.id}`,
+    );
+    expect(viewerLead.status).toBe(200);
+    expect(
+      ((await viewerLead.json()) as { assignTasks: boolean }).assignTasks,
+    ).toBe(true);
+
+    mockAuthenticatedSession(lead.user);
+    const leadNarrowed = await app.request(
+      `/api/capabilities?workspaceId=${lead.workspace.id}&projectId=${leadNarrowedProject.project.id}`,
+    );
+    expect(leadNarrowed.status).toBe(200);
+    expect(
+      ((await leadNarrowed.json()) as { assignTasks: boolean }).assignTasks,
+    ).toBe(false);
+  });
+
+  it("reports assignTasks false for a staff-side workspace customer role even with project-lead", async () => {
+    const owner = await createWorkspaceMember({ role: "owner" });
+    const { project } = await createProjectFixture({
+      workspaceId: owner.workspace.id,
+    });
+    const customerUser = await createWorkspaceMember({ role: "member" });
+    await db.insert(schema.workspaceUserTable).values({
+      workspaceId: owner.workspace.id,
+      userId: customerUser.user.id,
+      role: "customer",
+      joinedAt: new Date(),
+    });
+    await grantProjectRole(customerUser.user.id, project.id, [
+      ...BUILT_IN_ROLES.lead.capabilities,
+    ]);
+
+    mockAuthenticatedSession(customerUser.user);
+    const { app } = createApp();
+    const response = await app.request(
+      `/api/capabilities?workspaceId=${owner.workspace.id}&projectId=${project.id}`,
+    );
+    expect(response.status).toBe(200);
+    expect(
+      ((await response.json()) as { assignTasks: boolean }).assignTasks,
+    ).toBe(false);
+  });
+
+  it("reports assignTasks false on an archived project even for a project-lead", async () => {
+    const owner = await createWorkspaceMember({ role: "owner" });
+    const { project } = await createProjectFixture({
+      workspaceId: owner.workspace.id,
+    });
+    const leadUser = await createWorkspaceMember({ role: "member" });
+    await db.insert(schema.workspaceUserTable).values({
+      workspaceId: owner.workspace.id,
+      userId: leadUser.user.id,
+      role: "member",
+      joinedAt: new Date(),
+    });
+    await db.insert(schema.workspaceRoleTable).values({
+      workspaceId: owner.workspace.id,
+      role: "member",
+      permission: JSON.stringify({}),
+      isSystem: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    await grantProjectRole(leadUser.user.id, project.id, [
+      ...BUILT_IN_ROLES.lead.capabilities,
+    ]);
+    await db
+      .update(schema.projectTable)
+      .set({ archivedAt: new Date() })
+      .where(eq(schema.projectTable.id, project.id));
+
+    mockAuthenticatedSession(leadUser.user);
+    const { app } = createApp();
+    const response = await app.request(
+      `/api/capabilities?workspaceId=${owner.workspace.id}&projectId=${project.id}`,
+    );
+    expect(response.status).toBe(200);
+    expect(
+      ((await response.json()) as { assignTasks: boolean }).assignTasks,
     ).toBe(false);
   });
 });

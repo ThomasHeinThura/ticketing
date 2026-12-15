@@ -42057,6 +42057,7 @@
 			"apps/web/src/components/pages/page-detail.tsx::PageView::div[0]/div[1]/div[0]/span[0]::text-muted-foreground#0",
 			"apps/web/src/components/pages/pages-list.tsx::PagesList::div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/pending-action/pending-action-approval.tsx::PendingActionApproval::div[0]::text-muted-foreground#0",
+			"apps/web/src/components/pending-action/pending-action-approval.tsx::PendingActionApproval::div[0]::text-muted-foreground#1",
 			"apps/web/src/components/pending-action/pending-action-approval.tsx::PendingActionApproval::div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/pending-action/pending-action-approval.tsx::PendingActionApproval::div[0]/div[0]/p[0]::text-muted-foreground#1",
 			"apps/web/src/components/pending-action/pending-action-approval.tsx::PendingActionApproval::div[0]/header[0]/div[0]/p[0]::text-muted-foreground#0",
@@ -42108,7 +42109,9 @@
 			"apps/web/src/components/portal/requests/portal-request-details.tsx::PortalRequestDetails::PageContainer[0]/section[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/requests/request-conversation.tsx::RequestConversation::header[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/ProjectsTable[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]/IconComponent[0]::text-muted-foreground#0",
+			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/ProjectsTable[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]/IconComponent[0]::text-muted-foreground#1",
 			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/ProjectsTable[0]/TableBody[0]/TableRow[0]/TableCell[1]/span[0]::text-muted-foreground#0",
+			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/ProjectsTable[0]/TableBody[0]/TableRow[0]/TableCell[1]/span[0]::text-muted-foreground#1",
 			"apps/web/src/components/project/join-project.tsx::JoinProject::span[0]/span[0]::text-muted-foreground#0",
 			"apps/web/src/components/project/members/project-members-settings.tsx::ProjectMembersSettings::section[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/project/overview/documents-page.tsx::DocumentsPage::div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
@@ -45167,6 +45170,23 @@
 					"apps/web/src/routes/agent/_layout.tsx:/_layout",
 					"apps/web/src/index.css:body>@apply bg-background"
 				],
+				"id": "apps/web/src/components/pending-action/pending-action-approval.tsx::PendingActionApproval::div[0]::text-muted-foreground#1",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/pending-action/pending-action-approval.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/account/pending-actions/$id.tsx:/_layout/_authenticated/dashboard/settings/account/pending-actions/$id",
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/account/pending-actions.tsx:/_layout/_authenticated/dashboard/settings/account/pending-actions",
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/account.tsx:/_layout/_authenticated/dashboard/settings/account",
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings.tsx:/_layout/_authenticated/dashboard/settings",
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard.tsx:/_layout/_authenticated/dashboard",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
 				"id": "apps/web/src/components/pending-action/pending-action-approval.tsx::PendingActionApproval::div[0]/div[0]/p[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "apps/web/src/components/pending-action/pending-action-approval.tsx"
@@ -46159,10 +46179,34 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
+					"jsx:WorkspaceLayout[0]/ProjectsTable[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]/IconComponent[0]",
+					"WorkspaceLayout->apps/web/src/components/common/workspace-layout.tsx:default>bg-background"
+				],
+				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/ProjectsTable[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]/IconComponent[0]::text-muted-foreground#1",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/project-list/projects-page.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
 					"jsx:WorkspaceLayout[0]/ProjectsTable[0]/TableBody[0]/TableRow[0]/TableCell[1]/span[0]",
 					"WorkspaceLayout->apps/web/src/components/common/workspace-layout.tsx:default>bg-background"
 				],
 				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/ProjectsTable[0]/TableBody[0]/TableRow[0]/TableCell[1]/span[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/project-list/projects-page.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
+					"jsx:WorkspaceLayout[0]/ProjectsTable[0]/TableBody[0]/TableRow[0]/TableCell[1]/span[0]",
+					"WorkspaceLayout->apps/web/src/components/common/workspace-layout.tsx:default>bg-background"
+				],
+				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/ProjectsTable[0]/TableBody[0]/TableRow[0]/TableCell[1]/span[0]::text-muted-foreground#1",
 				"surfaceContext": "imported-opaque-wrapper",
 				"usage": "apps/web/src/components/project-list/projects-page.tsx"
 			},
@@ -56911,6 +56955,7 @@
 			"apps/web/src/components/pages/page-detail.tsx::PageView::div[0]/div[1]/div[0]/span[0]::text-muted-foreground#0",
 			"apps/web/src/components/pages/pages-list.tsx::PagesList::div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/pending-action/pending-action-approval.tsx::PendingActionApproval::div[0]::text-muted-foreground#0",
+			"apps/web/src/components/pending-action/pending-action-approval.tsx::PendingActionApproval::div[0]::text-muted-foreground#1",
 			"apps/web/src/components/pending-action/pending-action-approval.tsx::PendingActionApproval::div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/pending-action/pending-action-approval.tsx::PendingActionApproval::div[0]/div[0]/p[0]::text-muted-foreground#1",
 			"apps/web/src/components/pending-action/pending-action-approval.tsx::PendingActionApproval::div[0]/header[0]/div[0]/p[0]::text-muted-foreground#0",
@@ -56962,7 +57007,9 @@
 			"apps/web/src/components/portal/requests/portal-request-details.tsx::PortalRequestDetails::PageContainer[0]/section[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/portal/requests/request-conversation.tsx::RequestConversation::header[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/ProjectsTable[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]/IconComponent[0]::text-muted-foreground#0",
+			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/ProjectsTable[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]/IconComponent[0]::text-muted-foreground#1",
 			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/ProjectsTable[0]/TableBody[0]/TableRow[0]/TableCell[1]/span[0]::text-muted-foreground#0",
+			"apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/ProjectsTable[0]/TableBody[0]/TableRow[0]/TableCell[1]/span[0]::text-muted-foreground#1",
 			"apps/web/src/components/project/join-project.tsx::JoinProject::span[0]/span[0]::text-muted-foreground#0",
 			"apps/web/src/components/project/members/project-members-settings.tsx::ProjectMembersSettings::section[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/project/overview/documents-page.tsx::DocumentsPage::div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
@@ -60022,6 +60069,23 @@
 					"apps/web/src/routes/agent/_layout.tsx:/_layout",
 					"apps/web/src/index.css:body>@apply bg-background"
 				],
+				"id": "apps/web/src/components/pending-action/pending-action-approval.tsx::PendingActionApproval::div[0]::text-muted-foreground#1",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/pending-action/pending-action-approval.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/account/pending-actions/$id.tsx:/_layout/_authenticated/dashboard/settings/account/pending-actions/$id",
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/account/pending-actions.tsx:/_layout/_authenticated/dashboard/settings/account/pending-actions",
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/account.tsx:/_layout/_authenticated/dashboard/settings/account",
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings.tsx:/_layout/_authenticated/dashboard/settings",
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard.tsx:/_layout/_authenticated/dashboard",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
 				"id": "apps/web/src/components/pending-action/pending-action-approval.tsx::PendingActionApproval::div[0]/div[0]/p[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "apps/web/src/components/pending-action/pending-action-approval.tsx"
@@ -61014,10 +61078,34 @@
 				"category": "body",
 				"chain": [
 					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
+					"jsx:WorkspaceLayout[0]/ProjectsTable[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]/IconComponent[0]",
+					"WorkspaceLayout->apps/web/src/components/common/workspace-layout.tsx:default>bg-background"
+				],
+				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/ProjectsTable[0]/TableBody[0]/TableRow[0]/TableCell[0]/div[0]/IconComponent[0]::text-muted-foreground#1",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/project-list/projects-page.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
 					"jsx:WorkspaceLayout[0]/ProjectsTable[0]/TableBody[0]/TableRow[0]/TableCell[1]/span[0]",
 					"WorkspaceLayout->apps/web/src/components/common/workspace-layout.tsx:default>bg-background"
 				],
 				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/ProjectsTable[0]/TableBody[0]/TableRow[0]/TableCell[1]/span[0]::text-muted-foreground#0",
+				"surfaceContext": "imported-opaque-wrapper",
+				"usage": "apps/web/src/components/project-list/projects-page.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project-list/projects-page.tsx:ProjectsPage",
+					"jsx:WorkspaceLayout[0]/ProjectsTable[0]/TableBody[0]/TableRow[0]/TableCell[1]/span[0]",
+					"WorkspaceLayout->apps/web/src/components/common/workspace-layout.tsx:default>bg-background"
+				],
+				"id": "apps/web/src/components/project-list/projects-page.tsx::ProjectsPage::WorkspaceLayout[0]/ProjectsTable[0]/TableBody[0]/TableRow[0]/TableCell[1]/span[0]::text-muted-foreground#1",
 				"surfaceContext": "imported-opaque-wrapper",
 				"usage": "apps/web/src/components/project-list/projects-page.tsx"
 			},
@@ -72906,6 +72994,7 @@
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/account/security.tsx::AccountSecurity::div[0]/section[0]/Card[0]/div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/account/security.tsx::AccountSecurity::div[0]/section[0]/Card[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx::ProjectGeneral::div[0]/div[0]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#0",
+			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx::ProjectGeneral::div[0]/div[0]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#1",
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx::ProjectGeneral::div[0]/div[1]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx::ProjectGeneral::div[0]/div[1]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#1",
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx::ProjectGeneral::div[0]/div[1]/div[1]/Form[0]/form[0]/FormField[0]/FormItem[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
@@ -77908,6 +77997,17 @@
 					"jsx:div[0]/div[0]/div[1]/div[0]/div[0]/p[1]>bg-card"
 				],
 				"id": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx::ProjectGeneral::div[0]/div[0]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#0",
+				"surfaceContext": "nearest-opaque-ancestor",
+				"usage": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx:ProjectGeneral",
+					"jsx:div[0]/div[0]/div[1]/div[0]/div[0]/p[1]>bg-card"
+				],
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx::ProjectGeneral::div[0]/div[0]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#1",
 				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx"
 			},
@@ -80016,6 +80116,7 @@
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/account/security.tsx::AccountSecurity::div[0]/section[0]/Card[0]/div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/account/security.tsx::AccountSecurity::div[0]/section[0]/Card[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx::ProjectGeneral::div[0]/div[0]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#0",
+			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx::ProjectGeneral::div[0]/div[0]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#1",
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx::ProjectGeneral::div[0]/div[1]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#0",
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx::ProjectGeneral::div[0]/div[1]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#1",
 			"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx::ProjectGeneral::div[0]/div[1]/div[1]/Form[0]/form[0]/FormField[0]/FormItem[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
@@ -85018,6 +85119,17 @@
 					"jsx:div[0]/div[0]/div[1]/div[0]/div[0]/p[1]>bg-card"
 				],
 				"id": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx::ProjectGeneral::div[0]/div[0]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#0",
+				"surfaceContext": "nearest-opaque-ancestor",
+				"usage": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx:ProjectGeneral",
+					"jsx:div[0]/div[0]/div[1]/div[0]/div[0]/p[1]>bg-card"
+				],
+				"id": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx::ProjectGeneral::div[0]/div[0]/div[1]/div[0]/div[0]/p[1]::text-muted-foreground#1",
 				"surfaceContext": "nearest-opaque-ancestor",
 				"usage": "apps/web/src/routes/agent/_layout/_authenticated/dashboard/settings/projects/$projectId/general.tsx"
 			},
@@ -108701,6 +108813,7 @@
 			"apps/web/src/components/notification/notification-menu.tsx::NotificationMenu::DropdownMenuContent[0]/DropdownMenuGroup[0]/div[1]/DropdownMenuItem[0]/span[1]::text-muted-foreground#0",
 			"apps/web/src/components/pages/page-detail.tsx::History::div[0]/ol[0]/li[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/pending-action/pending-action-approval.tsx::PendingActionApproval::div[0]::text-muted-foreground#0",
+			"apps/web/src/components/pending-action/pending-action-approval.tsx::PendingActionApproval::div[0]::text-muted-foreground#1",
 			"apps/web/src/components/pending-action/pending-action-approval.tsx::PendingActionApproval::div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/pending-action/pending-action-approval.tsx::PendingActionApproval::div[0]/div[0]/p[0]::text-muted-foreground#1",
 			"apps/web/src/components/pending-action/pending-action-approval.tsx::PendingActionApproval::div[0]/header[0]/div[0]/p[0]::text-muted-foreground#0",
@@ -110577,6 +110690,17 @@
 					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
 				],
 				"id": "apps/web/src/components/pending-action/pending-action-approval.tsx::PendingActionApproval::div[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/pending-action/pending-action-approval.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/pending-action/pending-action-approval-dialog.tsx:PendingActionApprovalDialog",
+					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+				],
+				"id": "apps/web/src/components/pending-action/pending-action-approval.tsx::PendingActionApproval::div[0]::text-muted-foreground#1",
 				"surfaceContext": "caller-chain",
 				"usage": "apps/web/src/components/pending-action/pending-action-approval.tsx"
 			},
@@ -115055,6 +115179,7 @@
 			"apps/web/src/components/notification/notification-menu.tsx::NotificationMenu::DropdownMenuContent[0]/DropdownMenuGroup[0]/div[1]/DropdownMenuItem[0]/span[1]::text-muted-foreground#0",
 			"apps/web/src/components/pages/page-detail.tsx::History::div[0]/ol[0]/li[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/pending-action/pending-action-approval.tsx::PendingActionApproval::div[0]::text-muted-foreground#0",
+			"apps/web/src/components/pending-action/pending-action-approval.tsx::PendingActionApproval::div[0]::text-muted-foreground#1",
 			"apps/web/src/components/pending-action/pending-action-approval.tsx::PendingActionApproval::div[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/pending-action/pending-action-approval.tsx::PendingActionApproval::div[0]/div[0]/p[0]::text-muted-foreground#1",
 			"apps/web/src/components/pending-action/pending-action-approval.tsx::PendingActionApproval::div[0]/header[0]/div[0]/p[0]::text-muted-foreground#0",
@@ -116931,6 +117056,17 @@
 					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
 				],
 				"id": "apps/web/src/components/pending-action/pending-action-approval.tsx::PendingActionApproval::div[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/pending-action/pending-action-approval.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/pending-action/pending-action-approval-dialog.tsx:PendingActionApprovalDialog",
+					"DialogContent->packages/ui/src/components/dialog.tsx:DialogPopup"
+				],
+				"id": "apps/web/src/components/pending-action/pending-action-approval.tsx::PendingActionApproval::div[0]::text-muted-foreground#1",
 				"surfaceContext": "caller-chain",
 				"usage": "apps/web/src/components/pending-action/pending-action-approval.tsx"
 			},
@@ -128686,6 +128822,7 @@
 		"surfaceContext": "caller-chain",
 		"occurrenceIds": [
 			"apps/web/src/components/auth/toggle.tsx::AuthToggle::div[0]/Link[0]::hover:text-primary#0",
+			"apps/web/src/components/common/linkified-text.tsx::LinkifiedText::a[0]::text-primary#0",
 			"apps/web/src/components/portal/projects/portal-project-details.tsx::DocumentsCard::Section[0]/ul[0]/li[0]/div[0]/a[0]::text-primary#0",
 			"apps/web/src/components/portal/projects/portal-project-overview.tsx::ContactsCard::Section[0]/ul[0]/li[0]/a[0]::text-primary#0",
 			"packages/ui/src/components/empty.tsx::EmptyDescription::div[0]::[&>a:hover]:text-primary#0"
@@ -128712,6 +128849,28 @@
 				"id": "apps/web/src/components/auth/toggle.tsx::AuthToggle::div[0]/Link[0]::hover:text-primary#0",
 				"surfaceContext": "caller-chain",
 				"usage": "apps/web/src/components/auth/toggle.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:SummaryCard",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "apps/web/src/components/common/linkified-text.tsx::LinkifiedText::a[0]::text-primary#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/common/linkified-text.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project/overview/project-overview-page.tsx:SummaryPanel",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "apps/web/src/components/common/linkified-text.tsx::LinkifiedText::a[0]::text-primary#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/common/linkified-text.tsx"
 			},
 			{
 				"backdropLayers": [],
@@ -129590,6 +129749,7 @@
 		"surfaceContext": "caller-chain",
 		"occurrenceIds": [
 			"apps/web/src/components/auth/toggle.tsx::AuthToggle::div[0]/Link[0]::hover:text-primary#0",
+			"apps/web/src/components/common/linkified-text.tsx::LinkifiedText::a[0]::text-primary#0",
 			"apps/web/src/components/portal/projects/portal-project-details.tsx::DocumentsCard::Section[0]/ul[0]/li[0]/div[0]/a[0]::text-primary#0",
 			"apps/web/src/components/portal/projects/portal-project-overview.tsx::ContactsCard::Section[0]/ul[0]/li[0]/a[0]::text-primary#0",
 			"packages/ui/src/components/empty.tsx::EmptyDescription::div[0]::[&>a:hover]:text-primary#0"
@@ -129616,6 +129776,28 @@
 				"id": "apps/web/src/components/auth/toggle.tsx::AuthToggle::div[0]/Link[0]::hover:text-primary#0",
 				"surfaceContext": "caller-chain",
 				"usage": "apps/web/src/components/auth/toggle.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/portal/projects/portal-project-overview.tsx:SummaryCard",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "apps/web/src/components/common/linkified-text.tsx::LinkifiedText::a[0]::text-primary#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/common/linkified-text.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project/overview/project-overview-page.tsx:SummaryPanel",
+					"Card->packages/ui/src/components/card.tsx:Card"
+				],
+				"id": "apps/web/src/components/common/linkified-text.tsx::LinkifiedText::a[0]::text-primary#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/common/linkified-text.tsx"
 			},
 			{
 				"backdropLayers": [],

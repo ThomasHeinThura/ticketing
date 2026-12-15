@@ -47,7 +47,7 @@ import {
   useDelayedPending,
   useIsMobile,
 } from "@taskdesk/ui";
-import { LayoutGrid, Plus } from "lucide-react";
+import { Archive, LayoutGrid, Plus } from "lucide-react";
 import {
   type CSSProperties,
   lazy,
@@ -60,6 +60,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import WorkspaceLayout from "@/components/common/workspace-layout";
+import { ErrorDisplay } from "@/components/errors/error-display";
 import PageTitle from "@/components/page-title";
 import { JoinProject } from "@/components/project/join-project";
 import ResizeHandle from "@/components/work-item/work-item-column-resize-handle";
@@ -67,11 +68,13 @@ import icons from "@/constants/project-icons";
 import { shortcuts } from "@/constants/shortcuts";
 import useReorderProjects from "@/hooks/mutations/project/use-reorder-projects";
 import useRestoreProject from "@/hooks/mutations/project/use-restore-project";
+import useUnarchiveProject from "@/hooks/mutations/project/use-unarchive-project";
 import useGetProjects from "@/hooks/queries/project/use-get-projects";
 import { useRegisterShortcuts } from "@/hooks/use-keyboard-shortcuts";
 import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
 import { cn } from "@/lib/cn";
 import { formatDateMedium } from "@/lib/format";
+import { HttpError } from "@/lib/http-error";
 import { isProjectKind, type ProjectKind } from "@/lib/routes";
 import { toast } from "@/lib/toast";
 import { useUserPreferencesStore } from "@/store/user-preferences";
@@ -90,21 +93,23 @@ const minWidth = {
   actions: 128,
 };
 
+type ProjectsPageView = "active" | "archived" | "deleted";
+
 /** Preserve automatic sizing until the first adjustment, then freeze the other
  * measured columns so that resizing one divider does not move its neighbours. */
 function ProjectsTable({
-  recovery = false,
+  view = "active",
   children,
 }: {
-  recovery?: boolean;
+  view?: ProjectsPageView;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
   const isMobile = useIsMobile();
   const table = useRef<HTMLTableElement>(null);
-  const columns = recovery ? recoveryColumns : projectColumns;
+  const columns = view === "active" ? projectColumns : recoveryColumns;
   const saved = useUserPreferencesStore((state) =>
-    recovery ? state.recoveryColumns : state.projectColumns,
+    view === "active" ? state.projectColumns : state.recoveryColumns,
   );
   const save = useUserPreferencesStore((state) => state.setProjectColumns);
   const [preview, setPreview] = useState<{
@@ -134,11 +139,17 @@ function ProjectsTable({
     <Table
       ref={table}
       data-testid={
-        recovery ? "workspace-projects-recovery" : "g13-projects-content"
+        view === "active"
+          ? "g13-projects-content"
+          : view === "archived"
+            ? "workspace-projects-archived"
+            : "workspace-projects-recovery"
       }
       scrollLabel={t("workspace:projects.pageTitle")}
       className={cn(
-        !recovery && !widths && "max-sm:mx-4 max-sm:w-[calc(100%-2rem)]",
+        view === "active" &&
+          !widths &&
+          "max-sm:mx-4 max-sm:w-[calc(100%-2rem)]",
         widths &&
           "table-fixed [&_td]:whitespace-normal [&_td]:wrap-anywhere [&_[data-slot=badge]]:max-w-full [&_[data-slot=badge]]:h-auto [&_[data-slot=badge]]:whitespace-normal",
       )}
@@ -168,7 +179,7 @@ function ProjectsTable({
                     testId={`projects-resize-${column}`}
                     edge
                     stretch
-                    scopeKey={recovery ? "recovery" : "active"}
+                    scopeKey={view}
                     minWidth={minWidth[column]}
                     maxWidth={1600}
                     currentWidth={widths?.[index]}
@@ -195,7 +206,7 @@ function ProjectsTable({
                         ...(committed ?? preview?.widths ?? measureWidths()),
                       ];
                       next[index] = value;
-                      save(recovery, next);
+                      save(view !== "active", next);
                       setPreview((current) =>
                         !current || current.index === index
                           ? undefined
@@ -205,7 +216,7 @@ function ProjectsTable({
                     onReset={() => {
                       if (preview && preview.index !== index) return;
                       setPreview(undefined);
-                      save(recovery, undefined);
+                      save(view !== "active", undefined);
                     }}
                   />
                 )}
@@ -280,20 +291,48 @@ function SortableProjectRow({
 
 const ALL_KINDS = "all";
 
+function ProjectArchiveActionButton({
+  workspaceId,
+  projectId,
+  disabled,
+  label,
+  onClick,
+}: {
+  workspaceId: string;
+  projectId?: string;
+  disabled: boolean;
+  label: string;
+  onClick: (event: React.MouseEvent) => void;
+}) {
+  const { canArchiveProjects, isCheckingPermissions } = useWorkspacePermission(
+    workspaceId,
+    projectId,
+  );
+  if (isCheckingPermissions || !canArchiveProjects()) return null;
+  return (
+    <Button variant="outline" size="xs" disabled={disabled} onClick={onClick}>
+      {label}
+    </Button>
+  );
+}
+
 export default function ProjectsPage({
   workspaceId,
-  recoveryMode = false,
-  onRecoveryModeChange,
+  view = "active",
+  onViewChange,
   kindFilter: controlledKindFilter,
   onKindFilterChange,
 }: {
   workspaceId: string;
-  recoveryMode?: boolean;
-  onRecoveryModeChange?: (showDeleted: boolean) => void;
+  /** The projects view: the default active list, or archived/deleted (`?view=` on `/agent`). */
+  view?: ProjectsPageView;
+  onViewChange?: (view: ProjectsPageView) => void;
   /** Delivery projects or managed services only; URL state on `/agent` (`?kind=`). */
   kindFilter?: ProjectKind;
   onKindFilterChange?: (kind: ProjectKind | undefined) => void;
 }) {
+  const archivedMode = view === "archived";
+  const recoveryMode = view === "deleted";
   const { t } = useTranslation();
   // `/agent` keeps the filter in the URL; the legacy dashboard route keeps it in memory.
   const [localKindFilter, setLocalKindFilter] = useState<ProjectKind>();
@@ -307,16 +346,24 @@ export default function ProjectsPage({
     data: listedProjects,
     isLoading,
     isError,
+    error,
+    refetch,
   } = useGetProjects({
     workspaceId,
-    includeArchived: recoveryMode,
+    includeArchived: view !== "active",
     includeDeleted: recoveryMode,
   });
   const projects = recoveryMode
     ? listedProjects?.filter((project) => project.deletedAt !== null)
-    : listedProjects;
+    : archivedMode
+      ? listedProjects?.filter(
+          (project) =>
+            project.archivedAt !== null && project.deletedAt === null,
+        )
+      : listedProjects;
   const reorderProjects = useReorderProjects();
   const restoreProject = useRestoreProject();
+  const unarchiveProject = useUnarchiveProject();
   // PR-1: a child project names its parent next to its own name. The list keeps its flat,
   // draggable sidebar order; hierarchy is shown, not imposed on the ordering.
   const projectNameById = useMemo(
@@ -364,8 +411,7 @@ export default function ProjectsPage({
       visibleProjects?.length === 0,
   });
 
-  const { canCreateProjects, canUpdateProjects, canArchiveProjects } =
-    useWorkspacePermission();
+  const { canCreateProjects, canUpdateProjects } = useWorkspacePermission();
   const canCreate = canCreateProjects();
   // Matches the API, which gates /project/reorder on `project: ["update"]`
   // alone — not the create+update+delete bundle. A filtered list holds only part of the
@@ -413,6 +459,22 @@ export default function ProjectsPage({
       {
         onSuccess: () => toast.success(t("workspace:projects.restoreSuccess")),
         onError: () => toast.error(t("workspace:projects.restoreFailed")),
+      },
+    );
+  };
+
+  const handleUnarchiveProject = (projectId: string) => {
+    unarchiveProject.mutate(
+      { id: projectId },
+      {
+        onSuccess: () =>
+          toast.success(t("workspace:projects.unarchiveSuccess")),
+        onError: (error) =>
+          toast.error(
+            error instanceof HttpError && error.status === 409
+              ? t("workspace:projects.unarchiveParentArchived")
+              : t("workspace:projects.unarchiveFailed"),
+          ),
       },
     );
   };
@@ -560,7 +622,7 @@ export default function ProjectsPage({
           <Button
             variant="outline"
             size="xs"
-            onClick={() => onRecoveryModeChange?.(false)}
+            onClick={() => onViewChange?.("active")}
           >
             {t("workspace:projects.showActive")}
           </Button>
@@ -581,7 +643,7 @@ export default function ProjectsPage({
             </EmptyHeader>
           </Empty>
         ) : (
-          <ProjectsTable recovery>
+          <ProjectsTable view="deleted">
             <TableBody>
               {projects.map((project) => {
                 const IconComponent =
@@ -613,16 +675,106 @@ export default function ProjectsPage({
                       )}
                     </TableCell>
                     <TableCell className="py-3">
-                      {canArchiveProjects() && (
-                        <Button
-                          variant="outline"
-                          size="xs"
-                          disabled={restoreProject.isPending}
-                          onClick={() => handleRestoreProject(project.id)}
+                      <ProjectArchiveActionButton
+                        workspaceId={project.workspaceId}
+                        disabled={restoreProject.isPending}
+                        label={t("workspace:projects.restore")}
+                        onClick={() => handleRestoreProject(project.id)}
+                      />
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </ProjectsTable>
+        )}
+        <PageTitle title={t("workspace:projects.pageTitle")} />
+        <h1 className="sr-only">{t("workspace:projects.pageTitle")}</h1>
+      </WorkspaceLayout>
+    );
+  }
+
+  // Archived projects open read-only at /agent/projects/{key}; the only row action is
+  // Unarchive (project:archive, A8-2). No drag handles: the sidebar order belongs to the
+  // active list.
+  if (archivedMode) {
+    return (
+      <WorkspaceLayout
+        title={t("workspace:projects.pageTitle")}
+        headerActions={
+          <Button
+            variant="outline"
+            size="xs"
+            onClick={() => onViewChange?.("active")}
+          >
+            {t("workspace:projects.showActive")}
+          </Button>
+        }
+      >
+        {isError ? (
+          <div className="mx-auto max-w-2xl py-8">
+            <ErrorDisplay error={error} onRetry={() => void refetch()} />
+          </div>
+        ) : !visibleProjects || visibleProjects.length === 0 ? (
+          <Empty className="min-h-[60vh]">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <Archive />
+              </EmptyMedia>
+              <EmptyTitle>
+                {t("workspace:projects.archivedEmptyTitle")}
+              </EmptyTitle>
+              <EmptyDescription>
+                {t("workspace:projects.archivedEmptyDescription")}
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        ) : (
+          <ProjectsTable view="archived">
+            <TableBody>
+              {visibleProjects.map((project) => {
+                const IconComponent =
+                  icons[project.icon as keyof typeof icons] || icons.Layout;
+                return (
+                  <TableRow
+                    key={project.id}
+                    interactive
+                    onClick={() => handleProjectClick(project.slug)}
+                  >
+                    <TableCell className="py-3">
+                      <div className="flex flex-wrap items-center gap-3">
+                        <IconComponent className="w-5 h-5 shrink-0 text-muted-foreground" />
+                        <Link
+                          to="/agent/projects/$projectKey"
+                          params={{ projectKey: project.slug }}
+                          className="min-w-0 rounded-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                          onClick={(event) => event.stopPropagation()}
                         >
-                          {t("workspace:projects.restore")}
-                        </Button>
-                      )}
+                          {project.name}
+                        </Link>
+                        <Badge variant="secondary">
+                          {t("workspace:projects.archived")}
+                        </Badge>
+                      </div>
+                    </TableCell>
+                    <TableCell className="py-3">
+                      <span className="text-sm text-muted-foreground">
+                        {project.archivedAt
+                          ? formatDateMedium(project.archivedAt)
+                          : "—"}
+                      </span>
+                    </TableCell>
+                    <TableCell className="py-3">
+                      <ProjectArchiveActionButton
+                        workspaceId={project.workspaceId}
+                        projectId={project.id}
+                        disabled={unarchiveProject.isPending}
+                        label={t("workspace:projects.unarchive")}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          handleUnarchiveProject(project.id);
+                        }}
+                      />
                     </TableCell>
                   </TableRow>
                 );
@@ -644,12 +796,20 @@ export default function ProjectsPage({
           headerActions={
             <div className="flex items-center gap-2">
               {/* Kaneo's header holds only Create project; on phones the breadcrumb keeps that
-                  room and Recently deleted moves into the page. */}
+                  room and Archived/Recently deleted move into the page. */}
               <Button
                 variant="outline"
                 size="xs"
                 className="hidden sm:inline-flex"
-                onClick={() => onRecoveryModeChange?.(true)}
+                onClick={() => onViewChange?.("archived")}
+              >
+                {t("workspace:projects.showArchived")}
+              </Button>
+              <Button
+                variant="outline"
+                size="xs"
+                className="hidden sm:inline-flex"
+                onClick={() => onViewChange?.("deleted")}
               >
                 {t("workspace:projects.showDeleted")}
               </Button>
@@ -690,7 +850,15 @@ export default function ProjectsPage({
                 variant="outline"
                 size="sm"
                 className="sm:hidden"
-                onClick={() => onRecoveryModeChange?.(true)}
+                onClick={() => onViewChange?.("archived")}
+              >
+                {t("workspace:projects.showArchived")}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="sm:hidden"
+                onClick={() => onViewChange?.("deleted")}
               >
                 {t("workspace:projects.showDeleted")}
               </Button>
@@ -722,12 +890,20 @@ export default function ProjectsPage({
               {renderKindSelect("project-kind-filter", "sm:min-h-6 sm:text-xs")}
             </div>
             {/* Kaneo's header holds only Create project; on phones the breadcrumb keeps that
-                room and Recently deleted moves to the row below with the kind filter. */}
+                room and Archived/Recently deleted move to the row below with the kind filter. */}
             <Button
               variant="outline"
               size="xs"
               className="hidden sm:inline-flex"
-              onClick={() => onRecoveryModeChange?.(true)}
+              onClick={() => onViewChange?.("archived")}
+            >
+              {t("workspace:projects.showArchived")}
+            </Button>
+            <Button
+              variant="outline"
+              size="xs"
+              className="hidden sm:inline-flex"
+              onClick={() => onViewChange?.("deleted")}
             >
               {t("workspace:projects.showDeleted")}
             </Button>
@@ -762,7 +938,15 @@ export default function ProjectsPage({
             variant="outline"
             size="sm"
             className="shrink-0 sm:hidden"
-            onClick={() => onRecoveryModeChange?.(true)}
+            onClick={() => onViewChange?.("archived")}
+          >
+            {t("workspace:projects.showArchived")}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="shrink-0 sm:hidden"
+            onClick={() => onViewChange?.("deleted")}
           >
             {t("workspace:projects.showDeleted")}
           </Button>

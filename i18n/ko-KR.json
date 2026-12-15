@@ -1120,6 +1120,21 @@
 			"dangerZoneSubtitle": "되돌릴 수 없으며 파괴적인 작업입니다.",
 			"deleteProject": "{{term_project_other}} 삭제",
 			"deleteProjectDescription": "프로젝트를 영구 삭제하도록 예약합니다",
+			"archiveProject": "{{term_project_one}} 보관",
+			"archiveProjectDescription": "이 {{term_project_one}}을 목록에서 숨깁니다. 보관을 해제할 때까지 읽기 전용으로 유지됩니다.",
+			"archiving": "보관 중…",
+			"unarchiveProject": "{{term_project_one}} 보관 해제",
+			"unarchiveProjectDescription": "이 {{term_project_one}}을 활성 목록으로 되돌립니다.",
+			"unarchiving": "보관 해제 중…",
+			"archiveDialogTitle": "{{term_project_one}}을 보관할까요?",
+			"archiveDialogDescription": "{{term_project_one}}이 기본 {{term_project_one}} 목록에서 제외되고 읽기 전용이 됩니다. 나중에 보관을 해제할 수 있습니다.",
+			"archiveConfirm": "{{term_project_one}} 보관",
+			"toastArchiveSuccess": "{{term_project_one}}이 보관되었습니다",
+			"toastArchiveError": "{{term_project_one}} 보관에 실패했습니다",
+			"archiveHasActiveChildren": "하위 {{term_project_other}}을 먼저 보관하세요.",
+			"toastUnarchiveSuccess": "{{term_project_one}} 보관이 해제되었습니다",
+			"toastUnarchiveError": "{{term_project_one}} 보관 해제에 실패했습니다",
+			"unarchiveParentArchived": "상위 {{term_project_one}}의 보관을 먼저 해제하세요.",
 			"deleteModalTitle": "프로젝트를 삭제하시겠습니까?",
 			"deleteModalDescription": "이 작업은 {{term_project_other}} \"{{name}}\"과(와) 모든 데이터를 영구적으로 삭제합니다. 이 작업은 취소할 수 없습니다.",
 			"deleteModalConfirm": "{{term_project_other}} 삭제",
@@ -3366,6 +3381,7 @@
 			"restoreSuccess": "{{term_project_one}} restored",
 			"showActive": "Back to {{term_project_other}}",
 			"showDeleted": "Recently deleted",
+			"showArchived": "보관됨",
 			"visibleTreeDueDate": "Earliest due date in visible {{term_project_one}} tree",
 			"visibleTreeStatistics": "Visible {{term_project_one}} tree",
 			"filteredEmptyDescription": "Choose another kind to see more {{term_project_other}}.",
@@ -3378,6 +3394,12 @@
 			"showAllKinds": "Show all kinds",
 			"actions": "Actions",
 			"archived": "Archived",
+			"archivedEmptyTitle": "보관된 {{term_project_other}} 없음",
+			"archivedEmptyDescription": "보관된 {{term_project_other}}이(가) 여기에 표시됩니다.",
+			"unarchive": "보관 해제",
+			"unarchiveSuccess": "{{term_project_one}} 보관 해제됨",
+			"unarchiveFailed": "{{term_project_one}} 보관을 해제할 수 없습니다",
+			"unarchiveParentArchived": "먼저 상위 {{term_project_one}}의 보관을 해제하세요",
 			"completion": "{{name}} completion",
 			"joinNamed": "{{name}} 참여",
 			"joinShort": "참여"
@@ -4792,7 +4814,7 @@
 				"summary": {
 					"inScope": "In scope",
 					"none": "No summary has been written yet.",
-					"objective": "Objective",
+					"objective": "개요",
 					"outOfScope": "Out of scope",
 					"successCriteria": "Success criteria",
 					"title": "About this project"
@@ -5221,6 +5243,17 @@
 			"import_chunk": "Import MCP data",
 			"saved_view": "Delete saved view",
 			"service_calendar": "Delete service calendar"
+		},
+		"bulkAssign": {
+			"action": "Assign {{term_work_item_other}}",
+			"approve": "Approve assignment",
+			"assignee": "to {{name}}",
+			"count_other": "Assign {{count}} {{term_work_item_other}}",
+			"excluded": "{{count}} selected items were excluded from this request.",
+			"hidden": "This assignment summary is no longer available to you.",
+			"result": "{{succeeded}} assigned; {{failed}} could not be assigned.",
+			"succeeded_other": "{{count}} {{term_work_item_other}} assigned",
+			"targets": "Exact {{term_work_item_other}} selected for assignment"
 		}
 	},
 	"intake": {
@@ -10991,7 +11024,12 @@
 			"archiveDescription": "The {{term_project_one}} leaves the default {{term_project_one}} list. Its {{term_work_item_other}}, history and settings are kept.",
 			"archiveConfirm": "Archive",
 			"archivedToast": "{{name}} archived",
-			"archiveHasChildren": "Archive the child {{term_project_other}} first."
+			"archiveHasChildren": "Archive the child {{term_project_other}} first.",
+			"archivedBannerTitle": "이 {{term_project_one}}은(는) 보관되었습니다",
+			"archivedBannerDescription": "{{term_project_one}}이(가) 읽기 전용입니다. {{term_work_item_other}}을(를) 만들거나 수정하려면 보관을 해제하세요.",
+			"unarchive": "보관 해제",
+			"unarchivedToast": "{{name}} 보관 해제됨",
+			"unarchiveParentArchived": "먼저 상위 {{term_project_one}}의 보관을 해제하세요."
 		},
 		"health": {
 			"amber": "Needs attention",
@@ -11104,7 +11142,7 @@
 			"edit": "Edit summary",
 			"empty": "Not written yet",
 			"inScope": "In scope",
-			"objective": "Objective",
+			"objective": "개요",
 			"outOfScope": "Out of scope",
 			"status": "Status",
 			"statusNote": "Status note",

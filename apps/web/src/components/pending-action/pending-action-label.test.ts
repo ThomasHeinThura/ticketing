@@ -25,6 +25,7 @@ const SERVER_KINDS = [
   { action: "mcp_destructive", targetType: "approval_decision" },
   { action: "mcp_destructive", targetType: "import_chunk" },
   { action: "mcp_destructive", targetType: "import_run" },
+  { action: "mcp_destructive", targetType: "work_item_bulk_assign" },
 ];
 
 describe("pending action labels", () => {

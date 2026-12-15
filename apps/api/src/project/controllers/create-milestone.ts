@@ -16,9 +16,8 @@ async function createMilestone(
   input: CreateMilestoneInput,
   actor: DocumentLinkActor,
 ) {
-  await requireActiveProject(projectId, workspaceId);
-
   return db.transaction(async (tx) => {
+    await requireActiveProject(projectId, workspaceId, { tx, lock: "share" });
     const [created] = await tx
       .insert(milestoneTable)
       .values({

@@ -4,6 +4,7 @@ import { stateTable } from "../database/schema";
 import { stateWipLimitTable } from "../database/schema-p5-agile";
 import type { AgileActor } from "./audit";
 import { auditAgile } from "./audit";
+import { lockProjectShared } from "./estimate.repository";
 
 export async function listWipLimits(projectId: string) {
   const rows = await db
@@ -25,6 +26,7 @@ export async function setWipLimit(
   actor: AgileActor,
 ): Promise<{ stateId: string; limit: number | null } | undefined> {
   return db.transaction(async (tx) => {
+    await lockProjectShared(tx, scope.projectId);
     const [state] = await tx
       .select({ id: stateTable.id })
       .from(stateTable)

@@ -1,8 +1,6 @@
-import { and, eq, isNull, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import { appendAuditLog } from "../../audit/audit-writer";
 import db from "../../database";
-import { workItemTable } from "../../database/schema";
 import { publishEvent } from "../../events";
 import { resolveWorkItemEventRecipients } from "../../notification/work-item-recipients";
 import { clearWorkItemReminders } from "../../scheduler/repository";
@@ -11,10 +9,12 @@ import {
   type NewActivityInput,
   recordWorkItemActivity,
 } from "../activity";
+import { assertProjectStillLive } from "../assert-work-item-live";
 import {
-  assertProjectStillLive,
-  projectNotDeletedClause,
-} from "../assert-work-item-live";
+  findActiveWorkItemForUnassign,
+  findWorkItemAssignmentScopeById,
+  updateWorkItemAssigneeIfMatch,
+} from "../assignment.repository";
 import { publishWorkItemHint, recordWorkItemEvent } from "../native-event";
 // The 409 shape is the assign route's own (`assignment.md`'s conditional-write conflict:
 // "the assignee changed while this request was in flight"). One class, two action routes
@@ -74,18 +74,19 @@ export async function unassignWorkItem(
    * victim) -- the decision and the write must be made against the same observed fact.
    */
   expectedAssigneeId: string | null,
+  expectedProjectId?: string,
 ): Promise<UnassignedWorkItem> {
-  const item = await db.query.workItemTable.findFirst({
-    where: and(
-      eq(workItemTable.key, key),
-      isNull(workItemTable.archivedAt),
-      isNull(workItemTable.deletedAt),
-    ),
-  });
+  const item = await findActiveWorkItemForUnassign(db, key);
 
-  if (!item || item.workspaceId !== workspaceId) {
+  if (
+    !item ||
+    item.workspaceId !== workspaceId ||
+    (expectedProjectId !== undefined && item.projectId !== expectedProjectId)
+  ) {
     throw new HTTPException(404, { message: "Work item not found" });
   }
+
+  await assertProjectStillLive(db, item.projectId);
 
   if (item.assigneeId === null) {
     return {
@@ -110,49 +111,25 @@ export async function unassignWorkItem(
     | undefined;
   const cleared = await db.transaction(async (tx) => {
     await assertProjectStillLive(tx, item.projectId);
-    const [updated] = await tx
-      .update(workItemTable)
-      .set({
-        assigneeId: null,
-        // Same atomic increment the assign route documents: computing `item.version + 1`
-        // in JS from the pre-transaction read is a lost-update bug (#353's ordinary
-        // review caught it once already).
-        version: sql`${workItemTable.version} + 1`,
-        updatedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(workItemTable.id, item.id),
-          eq(workItemTable.assigneeId, previousAssigneeId),
-          // Issue #490: same TOCTOU class #276/#486/#488 closed elsewhere, same shape as
-          // `assign-work-item.ts`'s own fix -- the liveness check above is an unlocked
-          // pre-read outside this transaction, and `delete-work-item.ts`'s soft-delete
-          // does not bump `version`, so a concurrent soft-delete landing between that
-          // pre-read and this conditional UPDATE would otherwise still match on
-          // `assigneeId` alone and clear the assignment on a deleted/archived item.
-          isNull(workItemTable.deletedAt),
-          isNull(workItemTable.archivedAt),
-          // Issue #493's project-freeze gap, same shape as `assign-work-item.ts`'s own
-          // fix: this route's pre-read never even checked the project at all, and even if
-          // it had, that read is unlocked and outside this transaction -- a concurrent
-          // project soft-delete in the window before this UPDATE would otherwise still
-          // match. Falls into the same `!updated` -> `WorkItemAssigneeConflictError`
-          // branch below as every other reason this WHERE can fail to match.
-          projectNotDeletedClause,
-        ),
-      )
-      .returning({
-        key: workItemTable.key,
-        version: workItemTable.version,
-      });
+    const updated = await updateWorkItemAssigneeIfMatch(tx, {
+      id: item.id,
+      workspaceId,
+      projectId: item.projectId,
+      expectedAssigneeId: previousAssigneeId,
+      nextAssigneeId: null,
+      now: new Date(),
+    });
 
     if (!updated) {
-      const [current] = await tx
-        .select({ assigneeId: workItemTable.assigneeId })
-        .from(workItemTable)
-        .where(eq(workItemTable.id, item.id))
-        .limit(1);
-      throw new WorkItemAssigneeConflictError(key, current?.assigneeId ?? null);
+      const current = await findWorkItemAssignmentScopeById(tx, item.id);
+      if (
+        !current ||
+        current.workspaceId !== workspaceId ||
+        current.projectId !== item.projectId
+      ) {
+        throw new HTTPException(404, { message: "Work item not found" });
+      }
+      throw new WorkItemAssigneeConflictError(key, current.assigneeId);
     }
 
     // The reminder marker is per item, not per assignee: re-arm it for the next holder.

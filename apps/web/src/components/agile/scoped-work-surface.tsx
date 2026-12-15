@@ -117,6 +117,7 @@ export function ScopedWorkSurface({
             project={project}
             workspaceId={workspaceId}
             scope={scope}
+            readOnly={!canEditItems}
             realtimeProjectId={undefined}
             realtimeStatus={undefined}
             onRealtimeAvailabilityChange={NO_OP}

@@ -3,7 +3,11 @@ import type { Context } from "hono";
 import db, { schema } from "../database";
 import { callerReach } from "../utils/caller-reach";
 
-export type BulkItemDecision = "ok" | "not_found" | "forbidden";
+export type BulkItemDecision =
+  | "ok"
+  | "not_found"
+  | "forbidden"
+  | { readonly decision: "ok"; readonly projectId: string };
 
 export type BulkWorkItemCapability =
   | "work_item:delete"
@@ -53,6 +57,8 @@ export async function workItemBulkAuthoriser(
       )
       .limit(1);
     if (!row || !(await reach.reaches(row))) return "not_found";
-    return (await reach.can(capability, row)) ? "ok" : "forbidden";
+    return (await reach.can(capability, row))
+      ? { decision: "ok", projectId: row.projectId }
+      : "forbidden";
   };
 }

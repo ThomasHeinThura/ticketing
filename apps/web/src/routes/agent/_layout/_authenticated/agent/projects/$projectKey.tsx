@@ -1,8 +1,6 @@
 import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
 import { PageLoading } from "@/components/page-loading";
-import { projectOverviewOptions } from "@/hooks/queries/project/project-overview-options";
-import { projectOptions } from "@/hooks/queries/project/use-get-project";
 import { resolveRouteProject } from "@/lib/route-project-prefetch";
 
 // Loaded only on the Overview itself, so the work list and board (children of this route)
@@ -23,9 +21,16 @@ function startOverviewReads(
   projectKey: string,
 ) {
   void resolveRouteProject(context.queryClient, context.session, projectKey)
-    .then((result) => {
+    .then(async (result) => {
       if (!result) return;
       const { project, workspaceId } = result;
+      // The overview's query options stay out of the initial graph like the page itself;
+      // `use-get-project` is already shared by the project frame.
+      const [{ projectOverviewOptions }, { projectOptions }] =
+        await Promise.all([
+          import("@/hooks/queries/project/project-overview-options"),
+          import("@/hooks/queries/project/use-get-project"),
+        ]);
       void context.queryClient.prefetchQuery(
         projectOverviewOptions(project.id),
       );

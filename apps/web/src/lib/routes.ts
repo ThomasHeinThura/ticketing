@@ -1,48 +1,7 @@
 import { godModeRedirectPath } from "./god-mode-paths";
-import { kbQuery, kbText } from "./portal-route-search";
+import { kbQuery, kbText } from "./kb-search-helpers";
 
-export {
-  canonicalList,
-  isoDay,
-  isRelativePortalPath,
-  kbQuery,
-  kbText,
-  PORTAL_CASE_PRIORITIES,
-  PORTAL_CASE_SORTS,
-  PORTAL_CASE_STATUSES,
-  PORTAL_OUTSTANDING_STATUSES,
-  PORTAL_REDIRECT_BASE,
-  PORTAL_REDIRECT_MAX_LENGTH,
-  type PortalCaseFilterSearch,
-  type PortalCasePriority,
-  type PortalCaseSort,
-  type PortalCaseStatus,
-  type PortalCatalogueSearch,
-  type PortalHomeSearch,
-  type PortalInboxSearch,
-  type PortalKbSearch,
-  type PortalProjectSearch,
-  type PortalProjectsSearch,
-  type PortalRequestsSearch,
-  type PortalSignInSearch,
-  type PortalSignInStage,
-  parsePortalAnnouncementsSearch,
-  parsePortalApprovalsSearch,
-  parsePortalCaseFilterSearch,
-  parsePortalCatalogueSearch,
-  parsePortalHomeSearch,
-  parsePortalInboxSearch,
-  parsePortalKbSearch,
-  parsePortalProjectSearch,
-  parsePortalProjectsSearch,
-  parsePortalReleasesSearch,
-  parsePortalRequestsSearch,
-  parsePortalSignInSearch,
-  portalCaseFilterQuery,
-  portalProjectQuery,
-  portalProjectSearchMiddlewares,
-  safePortalRedirect,
-} from "./portal-route-search";
+export { kbQuery, kbText } from "./kb-search-helpers";
 
 import { isCalendarDate, weekStart } from "./calendar-date";
 import {
@@ -565,13 +524,25 @@ export function isProjectKind(value: unknown): value is ProjectKind {
   return (PROJECT_KINDS as readonly unknown[]).includes(value);
 }
 
-/** S5: `kind` narrows the projects list to one engagement kind. */
-export type AgentHomeSearch = { recovery?: "deleted"; kind?: ProjectKind };
+/**
+ * S5: `kind` narrows the projects list to one engagement kind. `view` picks the projects
+ * view: the default active list or a non-default one (`archived`, `deleted`). Legacy links
+ * carried `?recovery=deleted`; that spelling still parses to the deleted view and is never
+ * written again, so old links keep working.
+ */
+export type AgentHomeView = "archived" | "deleted";
+export type AgentHomeSearch = { view?: AgentHomeView; kind?: ProjectKind };
 
 export function parseAgentHomeSearch(raw: unknown): AgentHomeSearch {
   const value = (raw ?? {}) as Record<string, unknown>;
+  const view =
+    value.view === "archived" || value.view === "deleted"
+      ? value.view
+      : value.recovery === "deleted"
+        ? ("deleted" as const)
+        : undefined;
   return {
-    ...(value.recovery === "deleted" ? { recovery: "deleted" as const } : {}),
+    ...(view ? { view } : {}),
     ...(isProjectKind(value.kind) ? { kind: value.kind } : {}),
   };
 }
@@ -581,6 +552,7 @@ export function parseAgentHomeSearchFromQueryString(
 ): AgentHomeSearch {
   const params = new URLSearchParams(queryString);
   return parseAgentHomeSearch({
+    view: params.get("view") ?? undefined,
     recovery: params.get("recovery") ?? undefined,
     kind: params.get("kind") ?? undefined,
   });
@@ -1696,7 +1668,7 @@ export const routes = {
     build: (search: AgentHomeSearch = {}) => {
       const resolved = parseAgentHomeSearch(search);
       const query = new URLSearchParams();
-      if (resolved.recovery) query.set("recovery", resolved.recovery);
+      if (resolved.view) query.set("view", resolved.view);
       if (resolved.kind) query.set("kind", resolved.kind);
       const suffix = query.toString();
       return suffix ? `/agent?${suffix}` : "/agent";

@@ -66,8 +66,9 @@ export function VelocityText({ velocity }: { velocity: Velocity }) {
 export function CyclesList({ projectKey }: { projectKey: string }) {
   const { t, i18n } = useTranslation("agile");
   const [creating, setCreating] = useState(false);
-  const managed =
-    useProjectByKey(projectKey).project?.kind === "managed_service";
+  const { project } = useProjectByKey(projectKey);
+  const managed = project?.kind === "managed_service";
+  const isArchived = project?.archivedAt != null;
   const query = useQuery({
     queryKey: ["agile", "cycles", projectKey],
     queryFn: () => getCycles(projectKey),
@@ -131,7 +132,7 @@ export function CyclesList({ projectKey }: { projectKey: string }) {
             <VelocityText velocity={meta.velocity} />
           </p>
         </div>
-        {meta.canManage && !managed ? (
+        {meta.canManage && !managed && !isArchived ? (
           <Button size="sm" onClick={() => setCreating(true)}>
             <Plus aria-hidden="true" />
             {t("cycles.create")}

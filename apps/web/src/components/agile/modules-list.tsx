@@ -22,6 +22,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import PageTitle from "@/components/page-title";
 import { FeatureDisabledError, getModules } from "@/fetchers/agile";
+import useProjectByKey from "@/hooks/queries/agile/use-project-by-key";
 import { getDefaultAgentTerm } from "@/lib/i18n/agent-translation";
 import { formatCalendarDate, MODULE_STATE_VARIANT } from "./agile-format";
 import { ProjectFeatureOff } from "./feature-off";
@@ -35,6 +36,8 @@ import { ModuleFormDialog } from "./module-form-dialog";
 export function ModulesList({ projectKey }: { projectKey: string }) {
   const { t, i18n } = useTranslation("agile");
   const [creating, setCreating] = useState(false);
+  const { project } = useProjectByKey(projectKey);
+  const isArchived = project?.archivedAt != null;
   const query = useQuery({
     queryKey: ["agile", "modules", projectKey],
     queryFn: () => getModules(projectKey),
@@ -92,7 +95,7 @@ export function ModulesList({ projectKey }: { projectKey: string }) {
         >
           {t("modules.title")}
         </h1>
-        {meta.canManage ? (
+        {meta.canManage && !isArchived ? (
           <Button size="sm" onClick={() => setCreating(true)}>
             <Plus aria-hidden="true" />
             {t("modules.create")}

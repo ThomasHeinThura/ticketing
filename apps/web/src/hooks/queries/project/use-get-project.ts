@@ -23,6 +23,7 @@ function useGetProject<TSelected = ProjectData>(
   return useQuery({
     ...projectOptions(id, workspaceId),
     enabled: !!id && !!workspaceId,
+    refetchOnMount: (q) => q.state.isInvalidated,
     select,
   });
 }

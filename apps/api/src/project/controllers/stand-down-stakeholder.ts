@@ -10,24 +10,26 @@ async function standDownStakeholder(
   stakeholderId: string,
   workspaceId: string,
 ) {
-  await requireActiveProject(projectId, workspaceId);
+  return db.transaction(async (tx) => {
+    await requireActiveProject(projectId, workspaceId, { tx, lock: "share" });
 
-  const [updated] = await db
-    .update(stakeholderTable)
-    .set({ active: false })
-    .where(
-      and(
-        eq(stakeholderTable.id, stakeholderId),
-        eq(stakeholderTable.projectId, projectId),
-      ),
-    )
-    .returning();
+    const [updated] = await tx
+      .update(stakeholderTable)
+      .set({ active: false })
+      .where(
+        and(
+          eq(stakeholderTable.id, stakeholderId),
+          eq(stakeholderTable.projectId, projectId),
+        ),
+      )
+      .returning();
 
-  if (!updated) {
-    throw new HTTPException(404, { message: "Stakeholder not found" });
-  }
+    if (!updated) {
+      throw new HTTPException(404, { message: "Stakeholder not found" });
+    }
 
-  return updated;
+    return updated;
+  });
 }
 
 export default standDownStakeholder;

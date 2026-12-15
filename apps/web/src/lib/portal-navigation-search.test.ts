@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { portalRouteBuilders } from "./portal-route-builders";
 import {
-  parseInstanceAuditSearch,
   parsePortalApprovalsSearch,
   parsePortalCatalogueSearch,
   parsePortalInboxSearch,
@@ -9,7 +8,8 @@ import {
   parsePortalProjectSearch,
   parsePortalReleasesSearch,
   parsePortalRequestsSearch,
-} from "./routes";
+} from "./portal-route-search";
+import { parseInstanceAuditSearch } from "./routes";
 
 describe("portal and audit URL state", () => {
   it("keeps backlog mode in request links without adding it to release links", () => {

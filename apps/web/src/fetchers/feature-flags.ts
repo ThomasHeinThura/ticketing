@@ -67,9 +67,13 @@ async function request(target: FeatureLevel, init?: RequestInit) {
     const body = (await response.json().catch(() => ({}))) as {
       message?: string;
     };
-    throw new FeatureConflictError(
-      body.message === "feature_locked" ? "feature_locked" : "version_conflict",
-    );
+    if (
+      body.message === "feature_locked" ||
+      body.message === "version_conflict"
+    ) {
+      throw new FeatureConflictError(body.message);
+    }
+    throw new HttpError(409, body.message || "Feature flag conflict");
   }
   if (!response.ok)
     throw new HttpError(response.status, "Feature flag request failed");

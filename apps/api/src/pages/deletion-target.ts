@@ -7,7 +7,9 @@ import {
   type RegisteredDeletionTarget,
   registeredDeletionFingerprint,
 } from "../pending-action/click-deletion-executor";
+import { requireActiveProject } from "../project/require-active-project";
 import {
+  findPageDeletionAnchor,
   liveChildCount,
   lockPageForDeletion,
   softDeletePage,
@@ -32,6 +34,12 @@ export const pageDeletionTarget: RegisteredDeletionTarget = {
   sessionOnly: false,
   notFound: "Not found",
   load: async (tx, id) => {
+    const anchor = await findPageDeletionAnchor(tx, id);
+    if (!anchor) return undefined;
+    await requireActiveProject(anchor.projectId, anchor.workspaceId, {
+      tx,
+      lock: "share",
+    });
     const page = await lockPageForDeletion(tx, id);
     if (!page) return undefined;
     return {

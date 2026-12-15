@@ -161,7 +161,10 @@ export function ModuleDetailScreen({
       </div>
     );
   const module = query.data;
+  const isArchived = project?.archivedAt != null;
+  const canEditItems = module.canEditItems && !isArchived;
   const handleDragEnd = (event: DragEndEvent) => {
+    if (!canEditItems) return;
     const id = String(event.active.id);
     if (event.over?.id !== DROP_ID || !id.startsWith(BACKLOG_DRAG_PREFIX))
       return;
@@ -210,7 +213,7 @@ export function ModuleDetailScreen({
             <p className="mt-1 max-w-prose text-sm">{module.description}</p>
           ) : null}
         </div>
-        {module.canManage ? (
+        {module.canManage && project?.archivedAt == null ? (
           <div className="flex flex-wrap gap-1">
             <Button variant="ghost" size="sm" onClick={() => setEditing(true)}>
               <Pencil aria-hidden="true" />
@@ -275,14 +278,14 @@ export function ModuleDetailScreen({
                 <ToggleGroupItem value="list">{t("work.list")}</ToggleGroupItem>
               </ToggleGroup>
             </div>
-            <DropSurface active={module.canEditItems}>
+            <DropSurface active={canEditItems}>
               {project && !projectPlaceholder ? (
                 <ScopedWorkSurface
                   project={{ id: project.id, slug: project.slug }}
                   workspaceId={workspaceId}
                   scope={{ moduleId }}
                   layout={layout}
-                  canEditItems={module.canEditItems}
+                  canEditItems={canEditItems}
                 />
               ) : (
                 <LoadingStatus
@@ -304,7 +307,7 @@ export function ModuleDetailScreen({
               kind="module"
               project={{ id: project.id, slug: project.slug }}
               workspaceId={workspaceId}
-              canAdd={module.canEditItems}
+              canAdd={canEditItems}
               onAdd={(key) => add.mutate([key])}
             />
           ) : null}
