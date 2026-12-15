@@ -1,0 +1,19 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import archiveProject from "@/fetchers/project/archive-project";
+import { projectOverviewKeys } from "@/fetchers/project/overview-read";
+
+function useArchiveProject() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: archiveProject,
+    onSuccess: async (project) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["projects"] }),
+        queryClient.invalidateQueries({ queryKey: ["project", project.id] }),
+        queryClient.invalidateQueries({ queryKey: projectOverviewKeys.all }),
+      ]);
+    },
+  });
+}
+
+export default useArchiveProject;

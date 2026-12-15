@@ -18,6 +18,7 @@ type Project = {
   name: string;
   description: string | null;
   icon: string | null;
+  archivedAt?: string | null;
 };
 
 const mocks = vi.hoisted(() => ({
@@ -40,6 +41,11 @@ const mocks = vi.hoisted(() => ({
   updateProject: vi.fn(),
   canDelete: false,
   deleteProject: vi.fn(),
+  canArchive: false,
+  archiveProject: vi.fn(),
+  unarchiveProject: vi.fn(),
+  toastSuccess: vi.fn(),
+  toastError: vi.fn(),
   openPendingAction: vi.fn(),
 }));
 
@@ -67,7 +73,10 @@ vi.mock("@/components/settings/settings-history", () => ({
 }));
 vi.mock("@/components/page-title", () => ({ default: () => null }));
 vi.mock("@/lib/toast", () => ({
-  toast: { success: vi.fn(), error: vi.fn() },
+  toast: {
+    success: (...args: unknown[]) => mocks.toastSuccess(...args),
+    error: (...args: unknown[]) => mocks.toastError(...args),
+  },
 }));
 vi.mock("@/hooks/queries/project/use-get-project", () => ({
   default: (...args: unknown[]) => {
@@ -103,6 +112,12 @@ vi.mock("@/hooks/mutations/project/use-update-project", () => ({
 vi.mock("@/hooks/mutations/project/use-delete-project", () => ({
   default: () => ({ mutateAsync: mocks.deleteProject, isPending: false }),
 }));
+vi.mock("@/hooks/mutations/project/use-archive-project", () => ({
+  default: () => ({ mutate: mocks.archiveProject, isPending: false }),
+}));
+vi.mock("@/hooks/mutations/project/use-unarchive-project", () => ({
+  default: () => ({ mutate: mocks.unarchiveProject, isPending: false }),
+}));
 vi.mock("@/hooks/use-open-pending-action", () => ({
   useOpenPendingAction: () => mocks.openPendingAction,
 }));
@@ -111,6 +126,7 @@ vi.mock("@/hooks/use-workspace-permission", () => ({
     canUpdateProjects: () => mocks.canUpdate,
     isCheckingPermissions: mocks.checking,
     canDeleteProjects: () => mocks.canDelete,
+    canArchiveProjects: () => mocks.canArchive,
     canExportTasks: () => true,
   }),
 }));
@@ -162,6 +178,7 @@ function renderPage() {
 
 beforeEach(() => {
   mocks.canDelete = false;
+  mocks.canArchive = false;
   mocks.capabilityFailed = false;
   mocks.canUpdate = true;
   mocks.projectId = "p-1";
@@ -828,6 +845,97 @@ describe("project General settings load the project itself", () => {
         name: "settings:projectGeneral.dangerZone",
       }),
     ).toBeNull();
+  });
+
+  it("A8-2: shows the Danger zone for archive alone and archives only after confirmation", () => {
+    mocks.canArchive = true;
+    renderPage();
+    const zone = screen
+      .getByRole("heading", { name: "settings:projectGeneral.dangerZone" })
+      .closest("div.space-y-6");
+    if (!(zone instanceof HTMLElement)) throw new Error("no Danger zone");
+    expect(zone).toHaveTextContent("settings:projectGeneral.archiveProject");
+    // project:archive alone does not surface Delete.
+    expect(
+      screen.queryByRole("button", {
+        name: "settings:projectGeneral.deleteProject",
+      }),
+    ).toBeNull();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "settings:projectGeneral.archiveProject",
+      }),
+    );
+    // Archive asks first; nothing is archived until the dialog confirms.
+    expect(mocks.archiveProject).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("project-general-archive-confirm"));
+    expect(mocks.archiveProject).toHaveBeenCalledWith(
+      { id: "p-1" },
+      expect.objectContaining({
+        onSuccess: expect.any(Function),
+        onError: expect.any(Function),
+      }),
+    );
+  });
+
+  it("A8-2: reports the active-children conflict when archive returns 409", async () => {
+    mocks.canArchive = true;
+    renderPage();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "settings:projectGeneral.archiveProject",
+      }),
+    );
+    fireEvent.click(screen.getByTestId("project-general-archive-confirm"));
+    const [, options] = mocks.archiveProject.mock.calls[0];
+    options.onError(new HttpError(409, "conflict"));
+    expect(mocks.toastError).toHaveBeenCalledWith(
+      "settings:projectGeneral.archiveHasActiveChildren",
+    );
+    mocks.toastError.mockClear();
+    options.onError(new HttpError(500, "boom"));
+    expect(mocks.toastError).toHaveBeenCalledWith(
+      "settings:projectGeneral.toastArchiveError",
+    );
+  });
+
+  it("A8-2: offers Unarchive on an archived project and reports the parent conflict", () => {
+    mocks.canArchive = true;
+    mocks.project = {
+      ...mocks.project,
+      archivedAt: "2026-10-05T00:00:00.000Z",
+    } as Project;
+    renderPage();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "settings:projectGeneral.unarchiveProject",
+      }),
+    );
+    expect(mocks.unarchiveProject).toHaveBeenCalledWith(
+      { id: "p-1" },
+      expect.objectContaining({
+        onSuccess: expect.any(Function),
+        onError: expect.any(Function),
+      }),
+    );
+    const [, options] = mocks.unarchiveProject.mock.calls[0];
+    options.onError(new HttpError(409, "conflict"));
+    expect(mocks.toastError).toHaveBeenCalledWith(
+      "settings:projectGeneral.unarchiveParentArchived",
+    );
+  });
+
+  it("A8-2: hides the archive control without project:archive, even with delete", () => {
+    mocks.canDelete = true;
+    mocks.canArchive = false;
+    renderPage();
+    expect(
+      screen.queryByRole("button", {
+        name: "settings:projectGeneral.archiveProject",
+      }),
+    ).toBeNull();
+    expect(screen.queryByTestId("project-general-archive-toggle")).toBeNull();
   });
 
   it("autosaves a renamed project with its stored key", async () => {

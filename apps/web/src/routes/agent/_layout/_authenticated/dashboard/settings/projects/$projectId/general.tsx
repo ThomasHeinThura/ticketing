@@ -54,7 +54,9 @@ import {
 } from "@/components/settings/settings-access";
 import { SettingsAccessPage } from "@/components/settings/settings-access-page";
 import icons from "@/constants/project-icons";
+import useArchiveProject from "@/hooks/mutations/project/use-archive-project";
 import useDeleteProject from "@/hooks/mutations/project/use-delete-project";
+import useUnarchiveProject from "@/hooks/mutations/project/use-unarchive-project";
 import useUpdateProject from "@/hooks/mutations/project/use-update-project";
 import useGetProject from "@/hooks/queries/project/use-get-project";
 import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
@@ -200,9 +202,13 @@ function ProjectGeneral() {
   const { mutateAsync: deleteProject, isPending: isDeleting } =
     useDeleteProject();
   const deleteProjectButtonRef = useRef<HTMLButtonElement>(null);
+  const archiveProject = useArchiveProject();
+  const unarchiveProject = useUnarchiveProject();
+  const [archiveDialogOpen, setArchiveDialogOpen] = useState(false);
   const {
     canUpdateProjects,
     canDeleteProjects,
+    canArchiveProjects,
     canExportTasks,
     isCheckingPermissions,
   } = useWorkspacePermission();
@@ -211,6 +217,9 @@ function ProjectGeneral() {
   );
   const canEdit = Boolean(project) && canUpdateProjects();
   const canDelete = Boolean(project) && canDeleteProjects();
+  // Archive/unarchive needs the strict project:archive grant (A8-2), not update or delete.
+  const canArchive = Boolean(project) && canArchiveProjects();
+  const isArchived = project?.archivedAt != null;
   const canExport = Boolean(project) && canExportTasks();
 
   const projectForm = useForm<ProjectFormValues>({
@@ -532,6 +541,42 @@ function ProjectGeneral() {
       );
     }
   }, [project?.id, deleteProject, openPendingAction, t]);
+
+  const handleArchiveProject = useCallback(() => {
+    if (!project?.id) return;
+    archiveProject.mutate(
+      { id: project.id },
+      {
+        onSuccess: () => {
+          setArchiveDialogOpen(false);
+          toast.success(t("settings:projectGeneral.toastArchiveSuccess"));
+        },
+        onError: (error) =>
+          toast.error(
+            error instanceof HttpError && error.status === 409
+              ? t("settings:projectGeneral.archiveHasActiveChildren")
+              : t("settings:projectGeneral.toastArchiveError"),
+          ),
+      },
+    );
+  }, [project?.id, archiveProject, t]);
+
+  const handleUnarchiveProject = useCallback(() => {
+    if (!project?.id) return;
+    unarchiveProject.mutate(
+      { id: project.id },
+      {
+        onSuccess: () =>
+          toast.success(t("settings:projectGeneral.toastUnarchiveSuccess")),
+        onError: (error) =>
+          toast.error(
+            error instanceof HttpError && error.status === 409
+              ? t("settings:projectGeneral.unarchiveParentArchived")
+              : t("settings:projectGeneral.toastUnarchiveError"),
+          ),
+      },
+    );
+  }, [project?.id, unarchiveProject, t]);
 
   if (
     isWorkspaceLoading ||
@@ -966,7 +1011,7 @@ function ProjectGeneral() {
           </div>
         </div>
 
-        {canDelete && (
+        {(canDelete || canArchive) && (
           <div className="space-y-6">
             <div className="space-y-1">
               <h2 className="text-md font-medium">
@@ -978,29 +1023,75 @@ function ProjectGeneral() {
             </div>
 
             <div className="space-y-4 rounded-2xl border border-border bg-card p-4 sm:p-5">
-              <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-                <div className="space-y-0.5">
-                  <p className="text-sm font-medium">
-                    {t("settings:projectGeneral.deleteProject")}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {t("settings:projectGeneral.deleteProjectDescription")}
-                  </p>
+              {canArchive && (
+                <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                  <div className="space-y-0.5">
+                    <p className="text-sm font-medium">
+                      {isArchived
+                        ? t("settings:projectGeneral.unarchiveProject")
+                        : t("settings:projectGeneral.archiveProject")}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {isArchived
+                        ? t(
+                            "settings:projectGeneral.unarchiveProjectDescription",
+                          )
+                        : t(
+                            "settings:projectGeneral.archiveProjectDescription",
+                          )}
+                    </p>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    type="button"
+                    onClick={() =>
+                      isArchived
+                        ? handleUnarchiveProject()
+                        : setArchiveDialogOpen(true)
+                    }
+                    disabled={
+                      !project ||
+                      archiveProject.isPending ||
+                      unarchiveProject.isPending
+                    }
+                    data-testid="project-general-archive-toggle"
+                  >
+                    {isArchived
+                      ? unarchiveProject.isPending
+                        ? t("settings:projectGeneral.unarchiving")
+                        : t("settings:projectGeneral.unarchiveProject")
+                      : archiveProject.isPending
+                        ? t("settings:projectGeneral.archiving")
+                        : t("settings:projectGeneral.archiveProject")}
+                  </Button>
                 </div>
-                <Button
-                  ref={deleteProjectButtonRef}
-                  variant="ghost"
-                  size="sm"
-                  className="text-destructive hover:text-destructive transition-colors"
-                  type="button"
-                  onClick={() => void handleDeleteProject()}
-                  disabled={!project || isDeleting}
-                >
-                  {isDeleting
-                    ? t("common:actions.deleting")
-                    : t("settings:projectGeneral.deleteProject")}
-                </Button>
-              </div>
+              )}
+              {canDelete && (
+                <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                  <div className="space-y-0.5">
+                    <p className="text-sm font-medium">
+                      {t("settings:projectGeneral.deleteProject")}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {t("settings:projectGeneral.deleteProjectDescription")}
+                    </p>
+                  </div>
+                  <Button
+                    ref={deleteProjectButtonRef}
+                    variant="ghost"
+                    size="sm"
+                    className="text-destructive hover:text-destructive transition-colors"
+                    type="button"
+                    onClick={() => void handleDeleteProject()}
+                    disabled={!project || isDeleting}
+                  >
+                    {isDeleting
+                      ? t("common:actions.deleting")
+                      : t("settings:projectGeneral.deleteProject")}
+                  </Button>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -1036,6 +1127,39 @@ function ProjectGeneral() {
               onClick={() => void confirmRenameKey()}
             >
               {t("settings:projectGeneral.keyRenameConfirm")}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog
+        open={archiveDialogOpen}
+        onOpenChange={(open) => {
+          if (!open && !archiveProject.isPending) setArchiveDialogOpen(false);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t("settings:projectGeneral.archiveDialogTitle")}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("settings:projectGeneral.archiveDialogDescription")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <Button
+              variant="outline"
+              disabled={archiveProject.isPending}
+              onClick={() => setArchiveDialogOpen(false)}
+            >
+              {t("common:actions.cancel")}
+            </Button>
+            <Button
+              disabled={archiveProject.isPending}
+              onClick={handleArchiveProject}
+              data-testid="project-general-archive-confirm"
+            >
+              {t("settings:projectGeneral.archiveConfirm")}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>

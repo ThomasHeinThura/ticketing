@@ -53,6 +53,7 @@ import {
   type ProjectOverview,
   projectOverviewKeys,
 } from "@/fetchers/project/overview";
+import useUnarchiveProject from "@/hooks/mutations/project/use-unarchive-project";
 import useCycleCount from "@/hooks/queries/agile/use-cycle-count";
 import useProjectByKey from "@/hooks/queries/agile/use-project-by-key";
 import { projectOverviewOptions } from "@/hooks/queries/project/project-overview-options";
@@ -435,6 +436,25 @@ export function ProjectOverviewPage({
           : failure(error),
       ),
   });
+  // The shared mutation already refreshes the lists and this overview in place.
+  const unarchive = useUnarchiveProject();
+  const handleUnarchive = () => {
+    unarchive.mutate(
+      { id: projectId },
+      {
+        onSuccess: () =>
+          toast.success(
+            t("header.unarchivedToast", { name: project?.name ?? "" }),
+          ),
+        onError: (error) =>
+          toast.error(
+            error instanceof HttpError && error.status === 409
+              ? t("header.unarchiveParentArchived")
+              : failure(error),
+          ),
+      },
+    );
+  };
   const overview = useQuery({
     ...projectOverviewOptions(projectId),
     enabled: Boolean(projectId),
@@ -511,7 +531,7 @@ export function ProjectOverviewPage({
               <Badge variant="secondary">{t("header.archived")}</Badge>
             ) : null}
           </h1>
-          {listed?.seenOnlyViaWorkspaceRole ? (
+          {!data.archived && listed?.seenOnlyViaWorkspaceRole ? (
             <JoinProject
               projectId={project.id}
               workspaceId={project.workspaceId}
@@ -545,7 +565,9 @@ export function ProjectOverviewPage({
             </span>
           </div>
         </div>
-        {canUpdate || canCreate || canArchive ? (
+        {/* Archived projects are read-only: the banner below holds the single Unarchive
+            action, so no write controls render in this row at all. */}
+        {!data.archived && (canUpdate || canCreate || canArchive) ? (
           <div
             className="flex flex-wrap items-center gap-2"
             data-testid="project-overview-actions"
@@ -606,6 +628,33 @@ export function ProjectOverviewPage({
           </div>
         ) : null}
       </header>
+
+      {data.archived ? (
+        <Alert
+          variant="info"
+          className="rounded-xl px-5 py-4"
+          data-testid="project-overview-archived-banner"
+        >
+          <Archive aria-hidden="true" />
+          <AlertTitle>{t("header.archivedBannerTitle")}</AlertTitle>
+          <AlertDescription>
+            {t("header.archivedBannerDescription")}
+          </AlertDescription>
+          {canArchive ? (
+            <AlertAction>
+              <Button
+                size="sm"
+                variant="outline"
+                loading={unarchive.isPending}
+                onClick={handleUnarchive}
+                data-testid="project-overview-unarchive"
+              >
+                {t("header.unarchive")}
+              </Button>
+            </AlertAction>
+          ) : null}
+        </Alert>
+      ) : null}
 
       {counts.blockingPrerequisitesOutstanding > 0 ? (
         <Alert
@@ -755,14 +804,20 @@ export function ProjectOverviewPage({
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-4">
           <SummaryPanel project={project} />
-          <MilestonesPanel projectId={project.id} canUpdate={canUpdate} />
+          <MilestonesPanel
+            projectId={project.id}
+            canUpdate={canUpdate && !data.archived}
+          />
           {data.kind === "managed_service" ? (
             <ServiceLevelsPanel overview={data} />
           ) : null}
         </div>
         <div className="flex min-w-0 flex-col gap-4">
           <FactsPanel overview={data} />
-          <ContractPanel projectId={project.id} canManage={canManage} />
+          <ContractPanel
+            projectId={project.id}
+            canManage={canManage && !data.archived}
+          />
         </div>
       </div>
 

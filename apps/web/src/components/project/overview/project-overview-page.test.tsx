@@ -16,7 +16,10 @@ const mocks = vi.hoisted(() => ({
   getProjectContract: vi.fn(),
   listMilestones: vi.fn(),
   archiveProject: vi.fn(),
+  unarchiveMutate: vi.fn(),
   navigate: vi.fn(),
+  toastError: vi.fn(),
+  toastSuccess: vi.fn(),
   canUpdate: true,
   canManage: true,
   canCreate: true,
@@ -40,6 +43,15 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 vi.mock("@/fetchers/project/archive-project", () => ({
   default: (...args: unknown[]) => mocks.archiveProject(...args),
+}));
+vi.mock("@/hooks/mutations/project/use-unarchive-project", () => ({
+  default: () => ({ mutate: mocks.unarchiveMutate, isPending: false }),
+}));
+vi.mock("@/lib/toast", () => ({
+  toast: {
+    error: (...args: unknown[]) => mocks.toastError(...args),
+    success: (...args: unknown[]) => mocks.toastSuccess(...args),
+  },
 }));
 // The shared work-item create dialog (the one the work route and board open). Its loader is
 // stubbed so the test controls when the dialog code arrives.
@@ -224,6 +236,9 @@ beforeEach(() => {
   mocks.permissionTarget.mockReset();
   mocks.canArchive = true;
   mocks.archiveProject.mockReset();
+  mocks.unarchiveMutate.mockReset();
+  mocks.toastError.mockReset();
+  mocks.toastSuccess.mockReset();
   mocks.getProjectOverview.mockReset();
   mocks.getProjectContract.mockReset();
   mocks.closeCreateDialog = undefined;
@@ -580,16 +595,71 @@ describe("ProjectOverviewPage", () => {
     expect(screen.queryByTestId("project-overview-archive")).toBeNull();
   });
 
-  it("offers no New item or Archive on an archived project", async () => {
+  it("renders an archived project read-only: banner with Unarchive, no write actions", async () => {
     mocks.getProjectOverview.mockResolvedValue({
       ...overview(),
       archived: true,
     });
     renderPage();
     await screen.findByTestId("project-overview-page");
-    expect(screen.getByTestId("project-overview-edit-summary")).toBeVisible();
+    expect(
+      screen.getByTestId("project-overview-archived-banner"),
+    ).toBeInTheDocument();
+    // Read-only: no action row at all (Edit summary, New item, More).
+    expect(screen.queryByTestId("project-overview-actions")).toBeNull();
+    expect(screen.queryByTestId("project-overview-edit-summary")).toBeNull();
     expect(screen.queryByTestId("project-overview-new-item")).toBeNull();
     expect(screen.queryByTestId("project-overview-more")).toBeNull();
+  });
+
+  it("unarchives in place from the banner (project:archive, A8-2)", async () => {
+    mocks.getProjectOverview.mockResolvedValue({
+      ...overview(),
+      archived: true,
+    });
+    renderPage();
+    const button = await screen.findByTestId("project-overview-unarchive");
+    fireEvent.click(button);
+    expect(mocks.unarchiveMutate).toHaveBeenCalledWith(
+      { id: "p1" },
+      expect.objectContaining({
+        onSuccess: expect.any(Function),
+        onError: expect.any(Function),
+      }),
+    );
+  });
+
+  it("reports the parent-archived conflict when unarchive returns 409", async () => {
+    mocks.getProjectOverview.mockResolvedValue({
+      ...overview(),
+      archived: true,
+    });
+    renderPage();
+    fireEvent.click(await screen.findByTestId("project-overview-unarchive"));
+    const [, options] = mocks.unarchiveMutate.mock.calls[0];
+    const { HttpError } = await import("@/lib/http-error");
+    options.onError(new HttpError(409, "conflict"));
+    expect(mocks.toastError).toHaveBeenCalledWith(
+      "header.unarchiveParentArchived",
+    );
+    mocks.toastError.mockClear();
+    options.onError(new HttpError(500, "boom"));
+    expect(mocks.toastError).not.toHaveBeenCalledWith(
+      "header.unarchiveParentArchived",
+    );
+  });
+
+  it("hides the banner's Unarchive without project:archive", async () => {
+    mocks.canArchive = false;
+    mocks.getProjectOverview.mockResolvedValue({
+      ...overview(),
+      archived: true,
+    });
+    renderPage();
+    expect(
+      await screen.findByTestId("project-overview-archived-banner"),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("project-overview-unarchive")).toBeNull();
   });
 
   it("shows a managed service as running continuously, and warns only when it keeps an end date or cycles", async () => {

@@ -565,13 +565,25 @@ export function isProjectKind(value: unknown): value is ProjectKind {
   return (PROJECT_KINDS as readonly unknown[]).includes(value);
 }
 
-/** S5: `kind` narrows the projects list to one engagement kind. */
-export type AgentHomeSearch = { recovery?: "deleted"; kind?: ProjectKind };
+/**
+ * S5: `kind` narrows the projects list to one engagement kind. `view` picks the projects
+ * view: the default active list or a non-default one (`archived`, `deleted`). Legacy links
+ * carried `?recovery=deleted`; that spelling still parses to the deleted view and is never
+ * written again, so old links keep working.
+ */
+export const AGENT_HOME_VIEWS = ["archived", "deleted"] as const;
+export type AgentHomeView = (typeof AGENT_HOME_VIEWS)[number];
+export type AgentHomeSearch = { view?: AgentHomeView; kind?: ProjectKind };
 
 export function parseAgentHomeSearch(raw: unknown): AgentHomeSearch {
   const value = (raw ?? {}) as Record<string, unknown>;
+  const view = (AGENT_HOME_VIEWS as readonly unknown[]).includes(value.view)
+    ? (value.view as AgentHomeView)
+    : value.recovery === "deleted"
+      ? ("deleted" as const)
+      : undefined;
   return {
-    ...(value.recovery === "deleted" ? { recovery: "deleted" as const } : {}),
+    ...(view ? { view } : {}),
     ...(isProjectKind(value.kind) ? { kind: value.kind } : {}),
   };
 }
@@ -581,6 +593,7 @@ export function parseAgentHomeSearchFromQueryString(
 ): AgentHomeSearch {
   const params = new URLSearchParams(queryString);
   return parseAgentHomeSearch({
+    view: params.get("view") ?? undefined,
     recovery: params.get("recovery") ?? undefined,
     kind: params.get("kind") ?? undefined,
   });
@@ -1696,7 +1709,7 @@ export const routes = {
     build: (search: AgentHomeSearch = {}) => {
       const resolved = parseAgentHomeSearch(search);
       const query = new URLSearchParams();
-      if (resolved.recovery) query.set("recovery", resolved.recovery);
+      if (resolved.view) query.set("view", resolved.view);
       if (resolved.kind) query.set("kind", resolved.kind);
       const suffix = query.toString();
       return suffix ? `/agent?${suffix}` : "/agent";

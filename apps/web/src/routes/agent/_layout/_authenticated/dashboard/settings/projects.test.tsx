@@ -137,6 +137,24 @@ describe("project settings layout", () => {
     expect(screen.queryByTestId("project-not-found")).toBeNull();
   });
 
+  it("shows the archived project in the switcher and keeps its sidebar links enabled", () => {
+    state.pathname = "/dashboard/settings/projects/p-old/general";
+    renderLayout();
+    const sidebar = screen.getByTestId("settings-sidebar");
+    // The switcher labels the archived project instead of falling back to "Select project".
+    expect(within(sidebar).getByText("Old")).toBeInTheDocument();
+    // Sidebar entries stay live links to the archived project's own settings.
+    const links = within(sidebar).getAllByRole("link");
+    expect(links.length).toBeGreaterThan(0);
+    for (const link of links) {
+      expect(link).toHaveAttribute(
+        "href",
+        expect.stringContaining("/dashboard/settings/projects/p-old/"),
+      );
+      expect(link).not.toHaveAttribute("aria-disabled", "true");
+    }
+  });
+
   it("does not deny while the project list is still loading", () => {
     state.pathname = "/dashboard/settings/projects/missing/general";
     state.projects = undefined;

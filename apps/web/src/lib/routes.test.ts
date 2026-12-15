@@ -164,21 +164,39 @@ describe("routes.workItemList", () => {
 });
 
 describe("routes.agentHome", () => {
-  it("round-trips the explicit recovery mode and drops unknown values", () => {
-    const url = routes.agentHome.build({ recovery: "deleted" });
-    expect(url).toBe("/agent?recovery=deleted");
+  it("round-trips the view and drops unknown values", () => {
+    const url = routes.agentHome.build({ view: "deleted" });
+    expect(url).toBe("/agent?view=deleted");
     expect(
       parseAgentHomeSearch({
-        recovery: new URL(url, "https://example.test").searchParams.get(
-          "recovery",
-        ),
+        view: new URL(url, "https://example.test").searchParams.get("view"),
       }),
-    ).toEqual({ recovery: "deleted" });
-    expect(parseAgentHomeSearch({ recovery: "anything-else" })).toEqual({});
+    ).toEqual({ view: "deleted" });
+    expect(parseAgentHomeSearch({ view: "anything-else" })).toEqual({});
     expect(routes.agentHome.build({})).toBe("/agent");
   });
 
-  it("round-trips the S5 engagement kind filter, alone and with recovery", () => {
+  it("keeps legacy ?recovery=deleted links working without writing them again", () => {
+    expect(parseAgentHomeSearch({ recovery: "deleted" })).toEqual({
+      view: "deleted",
+    });
+    expect(parseAgentHomeSearch({ recovery: "anything-else" })).toEqual({});
+    expect(parseAgentHomeSearchFromQueryString("?recovery=deleted")).toEqual({
+      view: "deleted",
+    });
+    // The legacy spelling is only read: builds always emit ?view=.
+    expect(routes.agentHome.build({ view: "deleted" })).toBe(
+      "/agent?view=deleted",
+    );
+  });
+
+  it("round-trips the archived view and the S5 engagement kind filter", () => {
+    expect(routes.agentHome.build({ view: "archived" })).toBe(
+      "/agent?view=archived",
+    );
+    expect(parseAgentHomeSearch({ view: "archived" })).toEqual({
+      view: "archived",
+    });
     const url = routes.agentHome.build({ kind: "managed_service" });
     expect(url).toBe("/agent?kind=managed_service");
     expect(
@@ -186,9 +204,9 @@ describe("routes.agentHome", () => {
         new URL(url, "https://example.test").search,
       ),
     ).toEqual({ kind: "managed_service" });
-    expect(
-      routes.agentHome.build({ recovery: "deleted", kind: "project" }),
-    ).toBe("/agent?recovery=deleted&kind=project");
+    expect(routes.agentHome.build({ view: "deleted", kind: "project" })).toBe(
+      "/agent?view=deleted&kind=project",
+    );
     expect(parseAgentHomeSearch({ kind: "catalogue" })).toEqual({});
   });
 });

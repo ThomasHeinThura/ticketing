@@ -14,6 +14,14 @@ import ProjectsPage from "./projects-page";
 const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
   mutate: vi.fn(),
+  unarchiveMutate: vi.fn(),
+  getProjectsArgs: undefined as
+    | {
+        workspaceId: string;
+        includeArchived?: boolean;
+        includeDeleted?: boolean;
+      }
+    | undefined,
   projects: [] as Array<Record<string, unknown>>,
   canArchive: true,
 }));
@@ -61,13 +69,23 @@ vi.mock("@/components/shared/modals/create-project-modal", () => ({
   default: () => null,
 }));
 vi.mock("@/hooks/queries/project/use-get-projects", () => ({
-  default: () => ({ data: mocks.projects, isLoading: false }),
+  default: (args: {
+    workspaceId: string;
+    includeArchived?: boolean;
+    includeDeleted?: boolean;
+  }) => {
+    mocks.getProjectsArgs = args;
+    return { data: mocks.projects, isLoading: false };
+  },
 }));
 vi.mock("@/hooks/mutations/project/use-reorder-projects", () => ({
   default: () => vi.fn(),
 }));
 vi.mock("@/hooks/mutations/project/use-restore-project", () => ({
   default: () => ({ mutate: mocks.mutate, isPending: false }),
+}));
+vi.mock("@/hooks/mutations/project/use-unarchive-project", () => ({
+  default: () => ({ mutate: mocks.unarchiveMutate, isPending: false }),
 }));
 vi.mock("@/hooks/use-workspace-permission", () => ({
   useWorkspacePermission: () => ({
@@ -94,6 +112,7 @@ afterEach(() => {
   cleanup();
   mocks.projects = [];
   mocks.canArchive = true;
+  mocks.getProjectsArgs = undefined;
   useUserPreferencesStore.setState({
     projectColumns: undefined,
     recoveryColumns: undefined,
@@ -235,15 +254,20 @@ describe("ProjectsPage recovery mode", () => {
 
   it("shows deleted projects without opening them and offers the authorized restore action", async () => {
     mocks.projects = [deletedProject];
-    const onRecoveryModeChange = vi.fn();
+    const onViewChange = vi.fn();
     render(
       <ProjectsPage
         workspaceId="workspace-1"
-        recoveryMode
-        onRecoveryModeChange={onRecoveryModeChange}
+        view="deleted"
+        onViewChange={onViewChange}
       />,
     );
 
+    expect(mocks.getProjectsArgs).toEqual({
+      workspaceId: "workspace-1",
+      includeArchived: true,
+      includeDeleted: true,
+    });
     expect(
       screen.getByTestId("workspace-projects-recovery"),
     ).toBeInTheDocument();
@@ -263,7 +287,7 @@ describe("ProjectsPage recovery mode", () => {
         name: translate("workspace:projects.showActive"),
       }),
     );
-    expect(onRecoveryModeChange).toHaveBeenCalledWith(false);
+    expect(onViewChange).toHaveBeenCalledWith("active");
   });
 
   it("offers no restore to a caller without project:archive, even with project update (A8-2)", async () => {
@@ -272,8 +296,8 @@ describe("ProjectsPage recovery mode", () => {
     render(
       <ProjectsPage
         workspaceId="workspace-1"
-        recoveryMode
-        onRecoveryModeChange={vi.fn()}
+        view="deleted"
+        onViewChange={vi.fn()}
       />,
     );
 
@@ -285,11 +309,8 @@ describe("ProjectsPage recovery mode", () => {
     render(
       <ProjectsPage
         workspaceId="workspace-1"
-        onRecoveryModeChange={(showDeleted) =>
-          mocks.navigate({
-            to: "/agent",
-            search: { recovery: showDeleted ? "deleted" : undefined },
-          })
+        onViewChange={(view) =>
+          mocks.navigate({ to: "/agent", search: { view } })
         }
       />,
     );
@@ -309,7 +330,7 @@ describe("ProjectsPage recovery mode", () => {
     await waitFor(() => {
       expect(mocks.navigate).toHaveBeenCalledWith({
         to: "/agent",
-        search: { recovery: "deleted" },
+        search: { view: "deleted" },
       });
     });
     mocks.navigate.mockClear();
@@ -317,9 +338,112 @@ describe("ProjectsPage recovery mode", () => {
     await waitFor(() => {
       expect(mocks.navigate).toHaveBeenCalledWith({
         to: "/agent",
-        search: { recovery: "deleted" },
+        search: { view: "deleted" },
       });
     });
+  });
+});
+
+describe("ProjectsPage archived view", () => {
+  const archivedProject = {
+    ...deletedProject,
+    id: "project-archived",
+    slug: "SHELF",
+    name: "Shelved project",
+    archivedAt: "2026-10-05T00:00:00.000Z",
+    deletedAt: null,
+    purgeAfter: null,
+  };
+
+  it("lists only archived-and-not-deleted projects, fetched with includeArchived", () => {
+    mocks.projects = [
+      archivedProject,
+      { ...deletedProject, id: "still-live", deletedAt: null },
+      deletedProject,
+    ];
+    render(<ProjectsPage workspaceId="workspace-1" view="archived" />);
+
+    expect(mocks.getProjectsArgs).toEqual({
+      workspaceId: "workspace-1",
+      includeArchived: true,
+      includeDeleted: false,
+    });
+    expect(
+      screen.getByTestId("workspace-projects-archived"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Shelved project")).toBeInTheDocument();
+    expect(screen.queryByText("Old project")).toBeNull();
+  });
+
+  it("opens the archived project read-only and unarchives it from the row (A8-2)", () => {
+    mocks.projects = [archivedProject];
+    const onViewChange = vi.fn();
+    render(
+      <ProjectsPage
+        workspaceId="workspace-1"
+        view="archived"
+        onViewChange={onViewChange}
+      />,
+    );
+
+    const link = screen.getByRole("link", { name: "Shelved project" });
+    expect(link).toHaveAttribute("href", "/agent/projects/SHELF");
+    const row = link.closest("tr");
+    expect(row).not.toBeNull();
+    fireEvent.click(row as HTMLElement);
+    expect(mocks.navigate).toHaveBeenCalledWith({
+      to: "/agent/projects/$projectKey",
+      params: { projectKey: "SHELF" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Unarchive" }));
+    expect(mocks.unarchiveMutate).toHaveBeenCalledWith(
+      { id: "project-archived" },
+      expect.objectContaining({
+        onSuccess: expect.any(Function),
+        onError: expect.any(Function),
+      }),
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: translate("workspace:projects.showActive"),
+      }),
+    );
+    expect(onViewChange).toHaveBeenCalledWith("active");
+  });
+
+  it("offers no Unarchive without project:archive (A8-2) and no drag handles", () => {
+    mocks.projects = [archivedProject];
+    mocks.canArchive = false;
+    render(<ProjectsPage workspaceId="workspace-1" view="archived" />);
+
+    expect(screen.getByText("Shelved project")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Unarchive" })).toBeNull();
+    expect(
+      screen.queryByRole("button", {
+        name: translate("workspace:projects.reorderHandle"),
+      }),
+    ).toBeNull();
+  });
+
+  it("shows the archived empty state and the Archived entry on the active list", () => {
+    render(<ProjectsPage workspaceId="workspace-1" view="archived" />);
+    expect(
+      screen.getByText(translate("workspace:projects.archivedEmptyTitle")),
+    ).toBeInTheDocument();
+
+    cleanup();
+    const onViewChange = vi.fn();
+    render(
+      <ProjectsPage workspaceId="workspace-1" onViewChange={onViewChange} />,
+    );
+    const entries = screen.getAllByRole("button", {
+      name: translate("workspace:projects.showArchived"),
+    });
+    expect(entries.length).toBeGreaterThan(0);
+    fireEvent.click(entries[0]);
+    expect(onViewChange).toHaveBeenCalledWith("archived");
   });
 });
 
@@ -371,7 +495,7 @@ describe("ProjectsPage engagement kind (S5)", () => {
 
     cleanup();
     mocks.projects = [deletedProject];
-    render(<ProjectsPage workspaceId="workspace-1" recoveryMode />);
+    render(<ProjectsPage workspaceId="workspace-1" view="deleted" />);
     expect(screen.getByText("Old project").closest("tr")).not.toHaveClass(
       "press-feedback",
     );
@@ -393,12 +517,9 @@ describe("ProjectsPage engagement kind (S5)", () => {
 
   it("puts Recently deleted beside the kind filter on phones, out of the header (U-14)", () => {
     mocks.projects = [delivery, managed];
-    const onRecoveryModeChange = vi.fn();
+    const onViewChange = vi.fn();
     render(
-      <ProjectsPage
-        workspaceId="workspace-1"
-        onRecoveryModeChange={onRecoveryModeChange}
-      />,
+      <ProjectsPage workspaceId="workspace-1" onViewChange={onViewChange} />,
     );
     const [headerEntry, phoneEntry] = screen.getAllByRole("button", {
       name: translate("workspace:projects.showDeleted"),
@@ -411,7 +532,7 @@ describe("ProjectsPage engagement kind (S5)", () => {
       row?.querySelector('[data-testid="project-kind-filter-mobile"]'),
     ).not.toBeNull();
     fireEvent.click(phoneEntry);
-    expect(onRecoveryModeChange).toHaveBeenCalledWith(true);
+    expect(onViewChange).toHaveBeenCalledWith("deleted");
   });
 
   it("shows only the filtered kind and hands filter changes to the URL owner", async () => {
@@ -589,7 +710,7 @@ describe("ProjectsPage column resize isolation (Sol #1455)", () => {
 
     cleanup();
     mocks.projects = [deletedProject];
-    render(<ProjectsPage workspaceId="workspace-1" recoveryMode />);
+    render(<ProjectsPage workspaceId="workspace-1" view="deleted" />);
     const recoveryName = screen.getByText("Old project");
     expect(recoveryName).toHaveClass("min-w-0");
     expect(recoveryName.parentElement).toHaveClass("flex-wrap");
