@@ -1,4 +1,7 @@
-import type { ResolvedIdentity } from "@taskdesk/permissions";
+import type {
+  ProjectReachFacts,
+  ResolvedIdentity,
+} from "@taskdesk/permissions";
 import { and, eq, inArray } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import {
@@ -17,11 +20,79 @@ import {
   loadOwnerTeamIdsByProject,
 } from "../../project/hierarchy.repository";
 import { hasProjectReadCapability } from "../../utils/has-project-reach";
+import { isCustomerPrincipal } from "../../utils/is-customer-principal";
+import { apiKeyHasCapabilityScope } from "../../utils/require-api-key-permission-scope";
 import {
   assertCallerHasCapability,
   capabilityCredential,
 } from "../../utils/require-workspace-capability";
+import { resolveMembershipRole } from "../../utils/workspace-member-roles";
 import { customFieldColumnKeys } from "./custom-field-filter";
+
+async function hasWorkspaceUpdateCapability(
+  workspaceId: string,
+  userId: string,
+  apiKey: AuthenticatedApiKey | undefined,
+): Promise<boolean> {
+  try {
+    await assertCallerHasCapability(
+      workspaceId,
+      userId,
+      "work_item:update",
+      capabilityCredential(apiKey),
+    );
+    return true;
+  } catch (error) {
+    if (error instanceof HTTPException && error.status === 403) return false;
+    throw error;
+  }
+}
+
+async function resolveCustomFieldPersonAuthorityContext(
+  identity: ResolvedIdentity,
+  workspaceId: string,
+  apiKey: AuthenticatedApiKey | undefined,
+) {
+  if (
+    identity.side !== "staff" ||
+    (await isCustomerPrincipal(identity.userId, workspaceId))
+  ) {
+    return null;
+  }
+  const membership = await resolveMembershipRole(
+    db,
+    workspaceId,
+    identity.userId,
+  );
+  if (!membership.ok) return null;
+  const canAssignKey = apiKeyHasCapabilityScope(apiKey, "work_item:assign");
+  const canUpdateKey = apiKeyHasCapabilityScope(apiKey, "work_item:update");
+  const canWorkspaceUpdate = await hasWorkspaceUpdateCapability(
+    workspaceId,
+    identity.userId,
+    apiKey,
+  );
+  return {
+    canViewAssignable: (facts: ProjectReachFacts) =>
+      canAssignKey &&
+      hasProjectReadCapability(
+        identity,
+        "work_item:assign",
+        "work_item",
+        facts,
+      ),
+    canViewSelf: (facts: ProjectReachFacts) =>
+      canUpdateKey &&
+      canWorkspaceUpdate &&
+      Boolean(identity.personId) &&
+      hasProjectReadCapability(
+        identity,
+        "work_item:update",
+        "work_item",
+        facts,
+      ),
+  };
+}
 
 export type CustomFieldProjectionRow = {
   id: string;
@@ -43,14 +114,13 @@ export type CustomFieldSortProjectAuthority = {
  */
 export async function customFieldSortProjectAuthority({
   identity,
-  userId,
   apiKey,
   workspaceId,
   projects,
 }: {
   identity: ResolvedIdentity;
-  userId: string;
-  apiKey: AuthenticatedApiKey | undefined;
+  userId?: string;
+  apiKey?: AuthenticatedApiKey | undefined;
   workspaceId: string;
   projects: readonly {
     projectId: string;
@@ -59,20 +129,14 @@ export async function customFieldSortProjectAuthority({
   }[];
 }): Promise<CustomFieldSortProjectAuthority[]> {
   if (projects.length === 0) return [];
+  const authority = await resolveCustomFieldPersonAuthorityContext(
+    identity,
+    workspaceId,
+    apiKey,
+  );
+  if (!authority) return [];
   const ancestorsByProject = await loadAncestorIdsByProject(db, [workspaceId]);
   const ownerTeams = await loadOwnerTeamIdsByProject(db, [workspaceId]);
-  const canAssignWorkspace = await workspaceCapability(
-    workspaceId,
-    userId,
-    apiKey,
-    "work_item:assign",
-  );
-  const canUpdateWorkspace = await workspaceCapability(
-    workspaceId,
-    userId,
-    apiKey,
-    "work_item:update",
-  );
   return projects.map((project) => {
     const ancestorProjectIds =
       project.ancestorProjectIds.length > 0
@@ -89,23 +153,8 @@ export async function customFieldSortProjectAuthority({
     return {
       projectId: project.projectId,
       rosterProjectIds: [project.projectId, ...ancestorProjectIds],
-      canViewAssignableNames:
-        canAssignWorkspace &&
-        hasProjectReadCapability(
-          identity,
-          "work_item:assign",
-          "work_item",
-          facts,
-        ),
-      canViewOwnName:
-        canUpdateWorkspace &&
-        Boolean(identity.personId) &&
-        hasProjectReadCapability(
-          identity,
-          "work_item:update",
-          "work_item",
-          facts,
-        ),
+      canViewAssignableNames: authority.canViewAssignable(facts),
+      canViewOwnName: authority.canViewSelf(facts),
     };
   });
 }
@@ -125,7 +174,7 @@ export type CustomFieldColumnDefinition = {
  */
 export async function projectCustomFieldColumns(
   identity: ResolvedIdentity,
-  userId: string,
+  _userId: string,
   apiKey: AuthenticatedApiKey | undefined,
   workspaceId: string,
   rows: readonly CustomFieldProjectionRow[],
@@ -192,7 +241,6 @@ export async function projectCustomFieldColumns(
 
   const people = await projectCustomFieldPeople({
     identity,
-    userId,
     apiKey,
     workspaceId,
     rows,
@@ -214,7 +262,6 @@ export async function projectCustomFieldColumns(
 
 async function projectCustomFieldPeople({
   identity,
-  userId,
   apiKey,
   workspaceId,
   rows,
@@ -222,7 +269,6 @@ async function projectCustomFieldPeople({
   valuesByItem,
 }: {
   identity: ResolvedIdentity;
-  userId: string;
   apiKey: AuthenticatedApiKey | undefined;
   workspaceId: string;
   rows: readonly CustomFieldProjectionRow[];
@@ -262,20 +308,15 @@ async function projectCustomFieldPeople({
   }
   if (referencesByProject.size === 0) return [];
 
+  const authority = await resolveCustomFieldPersonAuthorityContext(
+    identity,
+    workspaceId,
+    apiKey,
+  );
+  if (!authority) return [];
+
   const ancestorsByProject = await loadAncestorIdsByProject(db, [workspaceId]);
   const ownerTeams = await loadOwnerTeamIdsByProject(db, [workspaceId]);
-  const workspaceCanAssign = await workspaceCapability(
-    workspaceId,
-    userId,
-    apiKey,
-    "work_item:assign",
-  );
-  const workspaceCanUpdate = await workspaceCapability(
-    workspaceId,
-    userId,
-    apiKey,
-    "work_item:update",
-  );
   const allowedReferencesByProject = new Map<string, Set<string>>();
   for (const [projectId, references] of referencesByProject) {
     const ancestorProjectIds = ancestorsByProject.get(projectId) ?? [];
@@ -286,20 +327,11 @@ async function projectCustomFieldPeople({
       ownerTeamId: ownerTeams.get(projectId) ?? null,
       organisationId: null,
     };
-    if (
-      workspaceCanAssign &&
-      hasProjectReadCapability(identity, "work_item:assign", "work_item", facts)
-    ) {
+    if (authority.canViewAssignable(facts)) {
       allowedReferencesByProject.set(projectId, references);
     } else if (
-      workspaceCanUpdate &&
       identity.personId &&
-      hasProjectReadCapability(
-        identity,
-        "work_item:update",
-        "work_item",
-        facts,
-      ) &&
+      authority.canViewSelf(facts) &&
       references.has(identity.personId)
     ) {
       allowedReferencesByProject.set(projectId, new Set([identity.personId]));
@@ -370,24 +402,4 @@ async function projectCustomFieldPeople({
     }
   }
   return result;
-}
-
-async function workspaceCapability(
-  workspaceId: string,
-  userId: string,
-  apiKey: AuthenticatedApiKey | undefined,
-  capability: "work_item:assign" | "work_item:update",
-) {
-  try {
-    await assertCallerHasCapability(
-      workspaceId,
-      userId,
-      capability,
-      capabilityCredential(apiKey),
-    );
-    return true;
-  } catch (error) {
-    if (error instanceof HTTPException && error.status === 403) return false;
-    throw error;
-  }
 }

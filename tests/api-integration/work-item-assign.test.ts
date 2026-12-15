@@ -11,10 +11,12 @@
  * dishonesty `task/policy.ts`'s comment warned about for the inherited task route.
  */
 import { randomUUID } from "node:crypto";
+import { BUILT_IN_ROLES } from "@taskdesk/permissions";
 import { and, eq, ne, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import { createApp } from "../../apps/api/src/index";
+import { ensureProjectLeadRole } from "../../apps/api/src/project/project-creator-grant";
 import { scanWorkItemReminders } from "../../apps/api/src/scheduler/work-item-reminders";
 import { ensureInternalOrganisation } from "../../apps/api/src/utils/seed-internal-organisation";
 import {
@@ -29,6 +31,7 @@ import {
   createProjectFixture,
   createWorkspaceMember,
   grantProjectAccessForWorkspaceRole,
+  grantProjectRole,
   grantWorkItemProjectAccess,
   prepareAuthenticatedApiFixture,
   requireRow,
@@ -37,6 +40,7 @@ import {
   raceProjectArchive,
   raceProjectSoftDelete,
 } from "./helpers/race-soft-delete";
+import { makeApiKey } from "./helpers/reach-world";
 import { ensureCreationWorkflow } from "./helpers/workflow";
 
 const publishEventMock = vi.hoisted(() => vi.fn());
@@ -101,7 +105,11 @@ async function makeDefaultState(workspaceId: string, projectId: string) {
   return state;
 }
 
-async function addWorkspaceMember(workspaceId: string, role: string) {
+async function addWorkspaceMember(
+  workspaceId: string,
+  role: string,
+  grantAccess = true,
+) {
   const userId = `user-${randomUUID()}`;
   const user = requireRow(
     await db
@@ -140,7 +148,23 @@ async function addWorkspaceMember(workspaceId: string, role: string) {
     });
   }
 
-  await grantProjectAccessForWorkspaceRole(user.id, workspaceId, role);
+  if (grantAccess) {
+    if (role === "member") {
+      const projects = await db
+        .select({ id: schema.projectTable.id })
+        .from(schema.projectTable)
+        .where(eq(schema.projectTable.workspaceId, workspaceId));
+      for (const project of projects) {
+        await grantProjectRole(user.id, project.id, [
+          "project:read",
+          "work_item:read",
+          "work_item:update",
+        ]);
+      }
+    } else {
+      await grantProjectAccessForWorkspaceRole(user.id, workspaceId, role);
+    }
+  }
   return user;
 }
 
@@ -281,10 +305,11 @@ function assignRequest(
   app: ReturnType<typeof createApp>["app"],
   key: string,
   body: Record<string, unknown>,
+  headers: Record<string, string> = {},
 ) {
   return app.request(`/api/work-items/${key}/assign`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...headers },
     body: JSON.stringify(body),
   });
 }
@@ -1203,5 +1228,344 @@ describe("API integration: work item assignment (#30, assignment.md)", () => {
     };
     expect(body.assigneeId).toBe(rostered.id);
     expect(body.assigneeName).toBe("Renamed Roster Member");
+  });
+
+  it("a workspace member promoted to project-lead assigns and reassigns rostered teammates", async () => {
+    const { creator, workspace, project, type } = await setupProject();
+    const promoted = await addWorkspaceMember(workspace.id, "member", false);
+    await grantProjectRole(promoted.id, project.id, [
+      ...BUILT_IN_ROLES.lead.capabilities,
+    ]);
+    const teammateA = await addPersonOnRoster({ projectId: project.id });
+    const teammateB = await addPersonOnRoster({ projectId: project.id });
+
+    mockAuthenticatedSession(creator);
+    const { app } = createApp();
+    const { key } = await createWorkItem(app, project.id, type.id);
+
+    mockAuthenticatedSession(promoted);
+    const assignResp = await assignRequest(app, key, {
+      assigneeId: teammateA.id,
+    });
+    expect(assignResp.status).toBe(200);
+    expect(
+      ((await assignResp.json()) as { assigneeId: string }).assigneeId,
+    ).toBe(teammateA.id);
+
+    const reassignResp = await assignRequest(app, key, {
+      assigneeId: teammateB.id,
+      expectedCurrentAssigneeId: teammateA.id,
+    });
+    expect(reassignResp.status).toBe(200);
+    expect(
+      ((await reassignResp.json()) as { assigneeId: string }).assigneeId,
+    ).toBe(teammateB.id);
+  });
+
+  it("a workspace viewer promoted to project-lead assigns another rostered teammate", async () => {
+    const { creator, workspace, project, type } = await setupProject();
+    const promoted = await addWorkspaceMember(workspace.id, "viewer", false);
+    await grantProjectRole(promoted.id, project.id, [
+      ...BUILT_IN_ROLES.lead.capabilities,
+    ]);
+    const teammate = await addPersonOnRoster({ projectId: project.id });
+
+    mockAuthenticatedSession(creator);
+    const { app } = createApp();
+    const { key } = await createWorkItem(app, project.id, type.id);
+
+    mockAuthenticatedSession(promoted);
+    const response = await assignRequest(app, key, { assigneeId: teammate.id });
+    expect(response.status).toBe(200);
+    expect(((await response.json()) as { assigneeId: string }).assigneeId).toBe(
+      teammate.id,
+    );
+  });
+
+  it("a workspace member with parent project-lead assigns a teammate on a child project", async () => {
+    const { creator, workspace, project: child, type } = await setupProject();
+    const { project: parent } = await createProjectFixture({
+      workspaceId: workspace.id,
+    });
+    await db
+      .update(schema.projectTable)
+      .set({ parentId: parent.id })
+      .where(eq(schema.projectTable.id, child.id));
+
+    const promoted = await addWorkspaceMember(workspace.id, "member", false);
+    await grantProjectRole(promoted.id, parent.id, [
+      ...BUILT_IN_ROLES.lead.capabilities,
+    ]);
+    const teammate = await addPersonOnRoster({ projectId: child.id });
+
+    mockAuthenticatedSession(creator);
+    const { app } = createApp();
+    const { key } = await createWorkItem(app, child.id, type.id);
+
+    mockAuthenticatedSession(promoted);
+    const response = await assignRequest(app, key, { assigneeId: teammate.id });
+    expect(response.status).toBe(200);
+    expect(((await response.json()) as { assigneeId: string }).assigneeId).toBe(
+      teammate.id,
+    );
+  });
+
+  it("a workspace lead narrowed to project-member can self-assign (200) but is refused 403 assigning a teammate", async () => {
+    const { creator, workspace, project, type } = await setupProject();
+    const narrowed = await addWorkspaceMember(workspace.id, "lead", false);
+    await grantProjectRole(narrowed.id, project.id, [
+      ...BUILT_IN_ROLES.member.capabilities,
+    ]);
+    const narrowedPerson = await addPersonOnRoster({
+      userId: narrowed.id,
+      projectId: project.id,
+    });
+    const teammate = await addPersonOnRoster({ projectId: project.id });
+
+    mockAuthenticatedSession(creator);
+    const { app } = createApp();
+    const { key } = await createWorkItem(app, project.id, type.id);
+
+    mockAuthenticatedSession(narrowed);
+    const otherResp = await assignRequest(app, key, {
+      assigneeId: teammate.id,
+    });
+    expect(otherResp.status).toBe(403);
+
+    const selfResp = await assignRequest(app, key, {
+      assigneeId: narrowedPerson.id,
+    });
+    expect(selfResp.status).toBe(200);
+    expect(((await selfResp.json()) as { assigneeId: string }).assigneeId).toBe(
+      narrowedPerson.id,
+    );
+  });
+
+  it("honours API-key scope ceiling when a workspace member is promoted to project-lead", async () => {
+    const { creator, workspace, project, type } = await setupProject();
+    const promoted = await addWorkspaceMember(workspace.id, "member", false);
+    await grantProjectRole(promoted.id, project.id, [
+      ...BUILT_IN_ROLES.lead.capabilities,
+    ]);
+    const selfPerson = await addPersonOnRoster({
+      userId: promoted.id,
+      projectId: project.id,
+    });
+    const teammate = await addPersonOnRoster({ projectId: project.id });
+
+    mockAuthenticatedSession(creator);
+    const { app } = createApp();
+    const itemA = await createWorkItem(app, project.id, type.id, "Key A");
+    const itemB = await createWorkItem(app, project.id, type.id, "Key B");
+
+    const assignKey = await makeApiKey(promoted.id, {
+      project: ["read"],
+      work_item: ["read", "assign"],
+    });
+    const updateKey = await makeApiKey(promoted.id, {
+      project: ["read"],
+      work_item: ["read", "update"],
+    });
+    const readKey = await makeApiKey(promoted.id, {
+      project: ["read"],
+      work_item: ["read"],
+    });
+
+    mockAnonymousSession();
+
+    expect(
+      (
+        await assignRequest(
+          app,
+          itemA.key,
+          { assigneeId: teammate.id },
+          { "x-api-key": readKey },
+        )
+      ).status,
+    ).toBe(403);
+
+    expect(
+      (
+        await assignRequest(
+          app,
+          itemA.key,
+          { assigneeId: teammate.id },
+          { "x-api-key": updateKey },
+        )
+      ).status,
+    ).toBe(403);
+
+    expect(
+      (
+        await assignRequest(
+          app,
+          itemA.key,
+          { assigneeId: selfPerson.id },
+          { "x-api-key": updateKey },
+        )
+      ).status,
+    ).toBe(200);
+
+    expect(
+      (
+        await assignRequest(
+          app,
+          itemB.key,
+          { assigneeId: teammate.id },
+          { "x-api-key": assignKey },
+        )
+      ).status,
+    ).toBe(200);
+  });
+
+  it("uses the seeded project-lead role row to let a workspace member assign a teammate", async () => {
+    const { creator, workspace, project, type } = await setupProject();
+    const promoted = await addWorkspaceMember(workspace.id, "member", false);
+    const [promotedPerson] = await db
+      .select({ id: schema.personTable.id })
+      .from(schema.personTable)
+      .where(eq(schema.personTable.userId, promoted.id))
+      .limit(1);
+    if (!promotedPerson) throw new Error("promoted person missing");
+    const projectLeadRoleId = await db.transaction((tx) =>
+      ensureProjectLeadRole(tx, workspace.id),
+    );
+    if (!projectLeadRoleId) throw new Error("seeded project-lead role missing");
+    await db.insert(schema.membershipTable).values({
+      personId: promotedPerson.id,
+      scope: "project",
+      scopeId: project.id,
+      roleId: projectLeadRoleId,
+    });
+    const teammate = await addPersonOnRoster({ projectId: project.id });
+
+    mockAuthenticatedSession(creator);
+    const { app } = createApp();
+    const { key } = await createWorkItem(app, project.id, type.id);
+
+    mockAuthenticatedSession(promoted);
+    const response = await assignRequest(app, key, { assigneeId: teammate.id });
+    expect(response.status).toBe(200);
+    expect(((await response.json()) as { assigneeId: string }).assigneeId).toBe(
+      teammate.id,
+    );
+  });
+
+  it("refuses 404 when a concurrent move changes the work item's project before assignment commits", async () => {
+    const { creator, workspace, project, type } = await setupProject();
+    const { project: destination } = await createProjectFixture({
+      workspaceId: workspace.id,
+    });
+    const destinationState = await makeDefaultState(
+      workspace.id,
+      destination.id,
+    );
+    const target = await addPersonOnRoster({ projectId: project.id });
+    const destinationHolder = await addPersonOnRoster({
+      projectId: destination.id,
+    });
+
+    mockAuthenticatedSession(creator);
+    const { app } = createApp();
+    const { key } = await createWorkItem(app, project.id, type.id);
+    const [row] = await db
+      .select()
+      .from(schema.workItemTable)
+      .where(eq(schema.workItemTable.key, key));
+    const workItemId = requireRow([row], "row").id;
+
+    const racedCall = raceConcurrentMutationAgainstAssign(
+      workItemId,
+      {
+        projectId: destination.id,
+        stateId: destinationState.id,
+        key: `${destination.slug}-1`,
+        assigneeId: destinationHolder.id,
+      },
+      () =>
+        assignWorkItem(key, workspace.id, creator.id, "person", null, {
+          assigneeId: target.id,
+          expectedProjectId: project.id,
+        }),
+    );
+
+    await expect(racedCall).rejects.toMatchObject({ status: 404 });
+    const [after] = await db
+      .select()
+      .from(schema.workItemTable)
+      .where(eq(schema.workItemTable.id, workItemId));
+    expect(after?.projectId).toBe(destination.id);
+    expect(after?.assigneeId).toBe(destinationHolder.id);
+  });
+
+  it("refuses 403 self-assign for an API key with work_item:delete but without explicit work_item:update", async () => {
+    const { creator, workspace, project, type } = await setupProject();
+    const memberUser = await addWorkspaceMember(workspace.id, "member");
+    const memberPerson = await addPersonOnRoster({
+      userId: memberUser.id,
+      projectId: project.id,
+    });
+
+    mockAuthenticatedSession(creator);
+    const { app } = createApp();
+    const { key } = await createWorkItem(app, project.id, type.id);
+
+    const deleteKey = await makeApiKey(memberUser.id, {
+      project: ["read"],
+      work_item: ["read", "delete"],
+    });
+    mockAnonymousSession();
+    const response = await assignRequest(
+      app,
+      key,
+      { assigneeId: memberPerson.id },
+      { "x-api-key": deleteKey },
+    );
+    expect(response.status).toBe(403);
+  });
+
+  it("refuses 403 when workspace_member rows are duplicated even with project-lead", async () => {
+    const { creator, workspace, project, type } = await setupProject();
+    const actor = await addWorkspaceMember(workspace.id, "member", false);
+    await grantProjectRole(actor.id, project.id, [
+      ...BUILT_IN_ROLES.lead.capabilities,
+    ]);
+    await db.insert(schema.workspaceUserTable).values({
+      workspaceId: workspace.id,
+      userId: actor.id,
+      role: "member",
+      joinedAt: new Date(),
+    });
+    const teammate = await addPersonOnRoster({ projectId: project.id });
+
+    mockAuthenticatedSession(creator);
+    const { app } = createApp();
+    const { key } = await createWorkItem(app, project.id, type.id);
+
+    mockAuthenticatedSession(actor);
+    const response = await assignRequest(app, key, { assigneeId: teammate.id });
+    expect(response.status).toBe(403);
+  });
+
+  it("refuses 403 self-assign for a workspace viewer given project-member (UI parity)", async () => {
+    const { creator, workspace, project, type } = await setupProject();
+    const viewer = await addWorkspaceMember(workspace.id, "viewer", false);
+    await grantProjectRole(viewer.id, project.id, [
+      ...BUILT_IN_ROLES.member.capabilities,
+    ]);
+    const viewerPerson = await addPersonOnRoster({
+      userId: viewer.id,
+      projectId: project.id,
+    });
+
+    mockAuthenticatedSession(creator);
+    const { app } = createApp();
+    const { key } = await createWorkItem(app, project.id, type.id);
+
+    mockAuthenticatedSession(viewer);
+    const response = await assignRequest(app, key, {
+      assigneeId: viewerPerson.id,
+    });
+    expect(response.status).toBe(403);
   });
 });

@@ -74,6 +74,7 @@ export class WorkItemAssigneeConflictError extends Error {
 export type AssignWorkItemInput = {
   assigneeId: string;
   expectedCurrentAssigneeId?: string | null;
+  expectedProjectId?: string;
   /** Trusted route metadata derived from the authenticated API-key kind. */
   auditOrigin?: "mcp";
 };
@@ -122,7 +123,12 @@ export async function assignWorkItem(
     )
     .limit(1);
 
-  if (!item || item.workspaceId !== workspaceId) {
+  if (
+    !item ||
+    item.workspaceId !== workspaceId ||
+    (input.expectedProjectId !== undefined &&
+      item.projectId !== input.expectedProjectId)
+  ) {
     throw new HTTPException(404, { message: "Work item not found" });
   }
 
@@ -194,6 +200,8 @@ export async function assignWorkItem(
       .where(
         and(
           eq(workItemTable.id, item.id),
+          eq(workItemTable.workspaceId, workspaceId),
+          eq(workItemTable.projectId, item.projectId),
           expected === null
             ? isNull(workItemTable.assigneeId)
             : eq(workItemTable.assigneeId, expected),
@@ -221,11 +229,22 @@ export async function assignWorkItem(
 
     if (!updated) {
       const [current] = await tx
-        .select({ assigneeId: workItemTable.assigneeId })
+        .select({
+          assigneeId: workItemTable.assigneeId,
+          projectId: workItemTable.projectId,
+          workspaceId: workItemTable.workspaceId,
+        })
         .from(workItemTable)
         .where(eq(workItemTable.id, item.id))
         .limit(1);
-      throw new WorkItemAssigneeConflictError(key, current?.assigneeId ?? null);
+      if (
+        !current ||
+        current.workspaceId !== workspaceId ||
+        current.projectId !== item.projectId
+      ) {
+        throw new HTTPException(404, { message: "Work item not found" });
+      }
+      throw new WorkItemAssigneeConflictError(key, current.assigneeId);
     }
 
     // The reminder marker is per item, not per assignee: re-arm it for the new holder.

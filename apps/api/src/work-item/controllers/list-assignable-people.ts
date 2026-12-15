@@ -112,18 +112,19 @@ export async function listAssignablePeople({
   callerPersonId,
   callerCanAssignAnyone,
   callerCanSelfAssign,
+  readableProjectIds,
 }: {
   projectId: string;
   /**
    * The project's OWN workspace, already resolved by the route middleware. The load
-   * count is bounded to it (review L1): workspaces are not the security boundary
-   * (`multi-tenancy.md`), but a count that ranges over every workspace in the instance
-   * still reports activity inside ones the caller cannot read.
+   * count is bounded to it (review L1) and further narrowed to projects in the workspace
+   * the caller's credential can reach and read (`work_item:read`).
    */
   workspaceId: string;
   callerPersonId: string | null;
   callerCanAssignAnyone: boolean;
   callerCanSelfAssign: boolean;
+  readableProjectIds?: readonly string[];
 }): Promise<AssignablePerson[]> {
   // PR-2: members of a parent project are members of its children, so the roster is this
   // project plus its ancestors (same workspace, bounded depth) -- the set
@@ -167,34 +168,40 @@ export async function listAssignablePeople({
     return [];
   }
 
-  const loadRows = await db
-    .select({ assigneeId: workItemTable.assigneeId, open: count() })
-    .from(workItemTable)
-    .innerJoin(stateTable, eq(stateTable.id, workItemTable.stateId))
-    .innerJoin(
-      stateTemplateTable,
-      eq(stateTemplateTable.id, stateTable.stateTemplateId),
-    )
-    .where(
-      and(
-        isNotNull(workItemTable.assigneeId),
-        // Review L2: restrict the aggregate to the people this response can actually
-        // name. Without this the query groups the instance's whole assigned backlog and
-        // discards all but a handful -- cheap load amplification for anyone who can
-        // open the picker.
-        inArray(workItemTable.assigneeId, [...allowed.keys()]),
-        // Review L1: the count is "who is already loaded" WITHIN this workspace, never
-        // across every workspace the person works in.
-        eq(workItemTable.workspaceId, workspaceId),
-        isNull(workItemTable.archivedAt),
-        isNull(workItemTable.deletedAt),
-        // The closed-group vocabulary's single source (`isClosedGroup`'s own set): the
-        // SQL cannot call the pure predicate, so it names the same list -- never a
-        // second, drifting idea of "closed".
-        notInArray(stateTemplateTable.group, [...CLOSED_STATE_GROUPS]),
-      ),
-    )
-    .groupBy(workItemTable.assigneeId);
+  const loadRows =
+    readableProjectIds !== undefined && readableProjectIds.length === 0
+      ? []
+      : await db
+          .select({ assigneeId: workItemTable.assigneeId, open: count() })
+          .from(workItemTable)
+          .innerJoin(stateTable, eq(stateTable.id, workItemTable.stateId))
+          .innerJoin(
+            stateTemplateTable,
+            eq(stateTemplateTable.id, stateTable.stateTemplateId),
+          )
+          .where(
+            and(
+              isNotNull(workItemTable.assigneeId),
+              // Review L2: restrict the aggregate to the people this response can actually
+              // name. Without this the query groups the instance's whole assigned backlog and
+              // discards all but a handful -- cheap load amplification for anyone who can
+              // open the picker.
+              inArray(workItemTable.assigneeId, [...allowed.keys()]),
+              // Review L1: the count is "who is already loaded" WITHIN readable projects of
+              // this workspace, never across unreachable or unreadable projects/workspaces.
+              eq(workItemTable.workspaceId, workspaceId),
+              ...(readableProjectIds !== undefined
+                ? [inArray(workItemTable.projectId, [...readableProjectIds])]
+                : []),
+              isNull(workItemTable.archivedAt),
+              isNull(workItemTable.deletedAt),
+              // The closed-group vocabulary's single source (`isClosedGroup`'s own set): the
+              // SQL cannot call the pure predicate, so it names the same list -- never a
+              // second, drifting idea of "closed".
+              notInArray(stateTemplateTable.group, [...CLOSED_STATE_GROUPS]),
+            ),
+          )
+          .groupBy(workItemTable.assigneeId);
 
   const loadByPerson = new Map(
     loadRows.map((row) => [row.assigneeId as string, Number(row.open)]),

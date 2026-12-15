@@ -74,6 +74,7 @@ export async function unassignWorkItem(
    * victim) -- the decision and the write must be made against the same observed fact.
    */
   expectedAssigneeId: string | null,
+  expectedProjectId?: string,
 ): Promise<UnassignedWorkItem> {
   const item = await db.query.workItemTable.findFirst({
     where: and(
@@ -83,7 +84,11 @@ export async function unassignWorkItem(
     ),
   });
 
-  if (!item || item.workspaceId !== workspaceId) {
+  if (
+    !item ||
+    item.workspaceId !== workspaceId ||
+    (expectedProjectId !== undefined && item.projectId !== expectedProjectId)
+  ) {
     throw new HTTPException(404, { message: "Work item not found" });
   }
 
@@ -123,6 +128,8 @@ export async function unassignWorkItem(
       .where(
         and(
           eq(workItemTable.id, item.id),
+          eq(workItemTable.workspaceId, workspaceId),
+          eq(workItemTable.projectId, item.projectId),
           eq(workItemTable.assigneeId, previousAssigneeId),
           // Issue #490: same TOCTOU class #276/#486/#488 closed elsewhere, same shape as
           // `assign-work-item.ts`'s own fix -- the liveness check above is an unlocked
@@ -148,11 +155,22 @@ export async function unassignWorkItem(
 
     if (!updated) {
       const [current] = await tx
-        .select({ assigneeId: workItemTable.assigneeId })
+        .select({
+          assigneeId: workItemTable.assigneeId,
+          projectId: workItemTable.projectId,
+          workspaceId: workItemTable.workspaceId,
+        })
         .from(workItemTable)
         .where(eq(workItemTable.id, item.id))
         .limit(1);
-      throw new WorkItemAssigneeConflictError(key, current?.assigneeId ?? null);
+      if (
+        !current ||
+        current.workspaceId !== workspaceId ||
+        current.projectId !== item.projectId
+      ) {
+        throw new HTTPException(404, { message: "Work item not found" });
+      }
+      throw new WorkItemAssigneeConflictError(key, current.assigneeId);
     }
 
     // The reminder marker is per item, not per assignee: re-arm it for the next holder.

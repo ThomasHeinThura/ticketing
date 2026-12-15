@@ -10,10 +10,16 @@ import {
   hasProjectReadCapability,
   resolveCallerIdentity,
 } from "../utils/has-project-reach";
+import { isCustomerPrincipal } from "../utils/is-customer-principal";
+import {
+  type ApiKeyPermissionScope,
+  apiKeyHasCapabilityScope,
+} from "../utils/require-api-key-permission-scope";
 import {
   assertCallerHasCapability,
   capabilityCredential,
 } from "../utils/require-workspace-capability";
+import { resolveMembershipRole } from "../utils/workspace-member-roles";
 import type { CapabilityMap } from "./controllers/get-capabilities";
 import { findCapabilityProject } from "./repository";
 
@@ -22,7 +28,6 @@ const PROJECT_WORK_FLAGS = {
   createTasks: "work_item:create",
   createAttachments: "attachment:create",
   deleteTasks: "work_item:delete",
-  assignTasks: "work_item:assign",
   transitionTasks: "work_item:transition",
   rankTasks: "work_item:rank",
   exportTasks: "work_item:export",
@@ -105,6 +110,20 @@ export async function scopeWorkCapabilitiesToProject(
       }
     }),
   );
+  const [customer, membership] = await Promise.all([
+    isCustomerPrincipal(c.get("userId"), c.get("workspaceId")),
+    resolveMembershipRole(db, c.get("workspaceId"), c.get("userId")),
+  ]);
+  scoped.assignTasks =
+    project.archivedAt == null &&
+    membership.ok &&
+    !customer &&
+    identity.side === "staff" &&
+    apiKeyHasCapabilityScope(
+      c.get("apiKey") as ApiKeyPermissionScope | undefined,
+      "work_item:assign",
+    ) &&
+    hasProjectReadCapability(identity, "work_item:assign", "work_item", facts);
   scoped.manageLabels =
     identity.side === "staff" &&
     hasProjectReadCapability(identity, "label:manage", "project", facts);

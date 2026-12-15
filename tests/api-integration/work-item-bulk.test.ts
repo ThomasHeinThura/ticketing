@@ -1,7 +1,9 @@
 /** Bulk operations retain per-item reach; deletion waits for durable typed-count approval. */
 import { randomUUID } from "node:crypto";
+import { BUILT_IN_ROLES } from "@taskdesk/permissions";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createPersonalApiKey } from "../../apps/api/src/api-key/service";
 import db, { schema } from "../../apps/api/src/database";
 import { createApp } from "../../apps/api/src/index";
 import { ensureInternalOrganisation } from "../../apps/api/src/utils/seed-internal-organisation";
@@ -11,6 +13,7 @@ import { resetTestDatabase } from "./helpers/database";
 import {
   createProjectFixture,
   createWorkspaceMember,
+  grantProjectRole,
   grantWorkItemProjectAccess,
   prepareAuthenticatedApiFixture,
 } from "./helpers/fixtures";
@@ -171,10 +174,11 @@ function createWorkItemRequest(
 function bulkRequest(
   app: ReturnType<typeof createApp>["app"],
   body: Record<string, unknown>,
+  headers: Record<string, string> = {},
 ) {
   return app.request("/api/work-items/bulk", {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...headers },
     body: JSON.stringify(body),
   });
 }
@@ -1230,5 +1234,309 @@ describe("API integration: bulk work item operations (#23 fourth slice)", () => 
         }),
       );
     }
+  });
+
+  it("allows workspace member with project-lead on Project A and enforces project-member denial on Project B", async () => {
+    const {
+      creator,
+      project: projectA,
+      type,
+    } = await setupProjectWithDefaultState();
+    const { project: projectB } = await createProjectFixture({
+      workspaceId: creator.workspace.id,
+    });
+    await grantWorkItemProjectAccess(creator.user.id, projectB.id);
+    const typeB = await makeWorkItemType(creator.workspace.id);
+    await makeDefaultState(creator.workspace.id, projectB.id);
+    await ensureCreationWorkflow({
+      workspaceId: creator.workspace.id,
+      projectId: projectB.id,
+      typeId: typeB.id,
+    });
+
+    const memberUser = await addWorkspaceMember(creator.workspace.id, "member");
+    await grantProjectRole(memberUser.id, projectA.id, [
+      ...BUILT_IN_ROLES.lead.capabilities,
+    ]);
+    await grantProjectRole(memberUser.id, projectB.id, [
+      ...BUILT_IN_ROLES.member.capabilities,
+    ]);
+    const assigneeA = await addPersonOnRoster(projectA.id);
+
+    mockAuthenticatedSession(creator.user);
+    const { app } = createApp();
+    const itemA = (await (
+      await createWorkItemRequest(app, projectA.id, {
+        typeId: type.id,
+        title: "Lead project item",
+      })
+    ).json()) as { key: string };
+    const itemB = (await (
+      await createWorkItemRequest(app, projectB.id, {
+        typeId: typeB.id,
+        title: "Member project item",
+      })
+    ).json()) as { key: string };
+
+    mockAuthenticatedSession(memberUser);
+    const response = await bulkRequest(app, {
+      workspaceId: creator.workspace.id,
+      workItemKeys: [itemA.key, itemB.key],
+      operation: "assign",
+      assigneeId: assigneeA.id,
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      succeeded: [itemA.key],
+      failed: [{ id: itemB.key, reason: "Insufficient permissions" }],
+    });
+
+    const [rowA] = await db
+      .select({ assigneeId: schema.workItemTable.assigneeId })
+      .from(schema.workItemTable)
+      .where(eq(schema.workItemTable.key, itemA.key));
+    const [rowB] = await db
+      .select({ assigneeId: schema.workItemTable.assigneeId })
+      .from(schema.workItemTable)
+      .where(eq(schema.workItemTable.key, itemB.key));
+    expect(rowA?.assigneeId).toBe(assigneeA.id);
+    expect(rowB?.assigneeId).toBeNull();
+  });
+
+  it("refuses bulk assign 403 for a plain workspace member with no project-lead grant, and for project-lead in another workspace", async () => {
+    const { creator, project, type } = await setupProjectWithDefaultState();
+    const otherWorld = await setupProjectWithDefaultState();
+    const memberUser = await addWorkspaceMember(creator.workspace.id, "member");
+    await grantProjectRole(memberUser.id, project.id, [
+      ...BUILT_IN_ROLES.member.capabilities,
+    ]);
+    const assignee = await addPersonOnRoster(project.id);
+
+    mockAuthenticatedSession(creator.user);
+    const { app } = createApp();
+    const item = (await (
+      await createWorkItemRequest(app, project.id, {
+        typeId: type.id,
+        title: "Bulk member denial",
+      })
+    ).json()) as { key: string };
+
+    mockAuthenticatedSession(memberUser);
+    const plainDenied = await bulkRequest(app, {
+      workspaceId: creator.workspace.id,
+      workItemKeys: [item.key],
+      operation: "assign",
+      assigneeId: assignee.id,
+    });
+    expect(plainDenied.status).toBe(403);
+
+    // Promote the same user to project-lead ONLY in a second workspace.
+    const now = new Date();
+    await db.insert(schema.workspaceUserTable).values({
+      workspaceId: otherWorld.creator.workspace.id,
+      userId: memberUser.id,
+      role: "member",
+      joinedAt: now,
+    });
+    await db.insert(schema.workspaceRoleTable).values({
+      workspaceId: otherWorld.creator.workspace.id,
+      role: "member",
+      permission: JSON.stringify({}),
+      isSystem: true,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await grantProjectRole(memberUser.id, otherWorld.project.id, [
+      ...BUILT_IN_ROLES.lead.capabilities,
+    ]);
+
+    const crossWorkspaceDenied = await bulkRequest(app, {
+      workspaceId: creator.workspace.id,
+      workItemKeys: [item.key],
+      operation: "assign",
+      assigneeId: assignee.id,
+    });
+    expect(crossWorkspaceDenied.status).toBe(403);
+  });
+
+  it("refuses bulk assign 403 Insufficient API key scope for project-lead when the key lacks work_item:assign", async () => {
+    const { creator, project, type } = await setupProjectWithDefaultState();
+    const memberUser = await addWorkspaceMember(creator.workspace.id, "member");
+    await grantProjectRole(memberUser.id, project.id, [
+      ...BUILT_IN_ROLES.lead.capabilities,
+    ]);
+    const assignee = await addPersonOnRoster(project.id);
+
+    mockAuthenticatedSession(creator.user);
+    const { app } = createApp();
+    const item = (await (
+      await createWorkItemRequest(app, project.id, {
+        typeId: type.id,
+        title: "Bulk key scope",
+      })
+    ).json()) as { key: string };
+
+    const updateOnlyKey = await makeApiKey(memberUser.id, {
+      project: ["read"],
+      work_item: ["read", "update"],
+    });
+    mockAnonymousSession();
+    const response = await bulkRequest(
+      app,
+      {
+        workspaceId: creator.workspace.id,
+        workItemKeys: [item.key],
+        operation: "assign",
+        assigneeId: assignee.id,
+      },
+      { "x-api-key": updateOnlyKey },
+    );
+    expect(response.status).toBe(403);
+    expect(await response.text()).toContain("Insufficient API key scope");
+  });
+
+  it("refuses bulk assign 403 when workspace_member rows are duplicated even with project-lead", async () => {
+    const { creator, project, type } = await setupProjectWithDefaultState();
+    const memberUser = await addWorkspaceMember(creator.workspace.id, "member");
+    await grantProjectRole(memberUser.id, project.id, [
+      ...BUILT_IN_ROLES.lead.capabilities,
+    ]);
+    await db.insert(schema.workspaceUserTable).values({
+      workspaceId: creator.workspace.id,
+      userId: memberUser.id,
+      role: "member",
+      joinedAt: new Date(),
+    });
+    const assignee = await addPersonOnRoster(project.id);
+
+    mockAuthenticatedSession(creator.user);
+    const { app } = createApp();
+    const item = (await (
+      await createWorkItemRequest(app, project.id, {
+        typeId: type.id,
+        title: "Bulk duplicate member",
+      })
+    ).json()) as { key: string };
+
+    mockAuthenticatedSession(memberUser);
+    const response = await bulkRequest(app, {
+      workspaceId: creator.workspace.id,
+      workItemKeys: [item.key],
+      operation: "assign",
+      assigneeId: assignee.id,
+    });
+    expect(response.status).toBe(403);
+  });
+
+  it("MC-7: allows MCP bulk assignment up to 50 unique keys and refuses above 50 with zero writes", async () => {
+    const { creator, project, type } = await setupProjectWithDefaultState();
+    const memberUser = await addWorkspaceMember(creator.workspace.id, "member");
+    await grantProjectRole(memberUser.id, project.id, [
+      ...BUILT_IN_ROLES.lead.capabilities,
+    ]);
+    const assignee = await addPersonOnRoster(project.id);
+
+    mockAuthenticatedSession(creator.user);
+    const { app } = createApp();
+    const itemWithinLimit = (await (
+      await createWorkItemRequest(app, project.id, {
+        typeId: type.id,
+        title: "MCP bulk <= 50",
+      })
+    ).json()) as { id: string; key: string };
+    const itemOverLimit = (await (
+      await createWorkItemRequest(app, project.id, {
+        typeId: type.id,
+        title: "MCP bulk > 50",
+      })
+    ).json()) as { key: string };
+
+    await db
+      .insert(schema.instanceFeatureFlagTable)
+      .values({ featureKey: "feature.mcp", enabled: true })
+      .onConflictDoUpdate({
+        target: schema.instanceFeatureFlagTable.featureKey,
+        set: { enabled: true },
+      });
+
+    const mcpKey = await createPersonalApiKey(
+      { userId: memberUser.id },
+      {
+        name: "MCP project lead bulk assign",
+        isMcp: true,
+        capabilities: [
+          "workspace:read",
+          "project:read",
+          "work_item:read",
+          "work_item:assign",
+        ],
+      },
+    );
+
+    mockAnonymousSession();
+    const withinLimit = await bulkRequest(
+      app,
+      {
+        workspaceId: creator.workspace.id,
+        workItemKeys: [
+          itemWithinLimit.key,
+          ...Array.from({ length: 49 }, (_, index) => `FAKE-${index + 1}`),
+        ],
+        operation: "assign",
+        assigneeId: assignee.id,
+      },
+      {
+        "x-api-key": mcpKey.key,
+        "idempotency-key": randomUUID(),
+      },
+    );
+    expect(withinLimit.status).toBe(200);
+    const withinBody = (await withinLimit.json()) as {
+      succeeded: string[];
+      failed: Array<{ id: string; reason: string }>;
+    };
+    expect(withinBody.succeeded).toEqual([itemWithinLimit.key]);
+    expect(withinBody.failed).toHaveLength(49);
+
+    const assignAudits = await db
+      .select({
+        action: schema.auditLogTable.action,
+        after: schema.auditLogTable.after,
+      })
+      .from(schema.auditLogTable)
+      .where(eq(schema.auditLogTable.entityId, itemWithinLimit.id));
+    expect(
+      assignAudits.find((row) => row.action === "work_item.assigned"),
+    ).toMatchObject({
+      action: "work_item.assigned",
+      after: { assigneeId: assignee.id, origin: "mcp" },
+    });
+
+    const overLimit = await bulkRequest(
+      app,
+      {
+        workspaceId: creator.workspace.id,
+        workItemKeys: [
+          itemOverLimit.key,
+          ...Array.from({ length: 50 }, (_, index) => `FAKE-${index + 1}`),
+        ],
+        operation: "assign",
+        assigneeId: assignee.id,
+      },
+      {
+        "x-api-key": mcpKey.key,
+        "idempotency-key": randomUUID(),
+      },
+    );
+    expect(overLimit.status).toBe(403);
+    expect(await overLimit.text()).toContain(
+      "Bulk assignment above 50 items from an MCP key requires human approval",
+    );
+
+    const [unchanged] = await db
+      .select({ assigneeId: schema.workItemTable.assigneeId })
+      .from(schema.workItemTable)
+      .where(eq(schema.workItemTable.key, itemOverLimit.key));
+    expect(unchanged?.assigneeId).toBeNull();
   });
 });
