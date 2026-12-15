@@ -7,6 +7,10 @@ import {
 import { describe, expect, it } from "vitest";
 import { portalRouteBuilders } from "./portal-route-builders";
 import {
+  parsePortalCatalogueSearch,
+  parsePortalSignInSearch,
+} from "./portal-route-search";
+import {
   createRouterParseSearch,
   isProjectViewPathname,
   parseProjectBoardSearch,
@@ -15,8 +19,6 @@ import {
   parseGodModeUsersSearch,
   parseIntakeSearch,
   parsePendingActionsSearch,
-  parsePortalCatalogueSearch,
-  parsePortalSignInSearch,
   parseRequestTypeEditorSearch,
   parseWorkflowSettingsSearch,
   parseWorkItemDetailSearch,

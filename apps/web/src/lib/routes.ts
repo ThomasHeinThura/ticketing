@@ -1,48 +1,7 @@
 import { godModeRedirectPath } from "./god-mode-paths";
-import { kbQuery, kbText } from "./portal-route-search";
+import { kbQuery, kbText } from "./kb-search-helpers";
 
-export {
-  canonicalList,
-  isoDay,
-  isRelativePortalPath,
-  kbQuery,
-  kbText,
-  PORTAL_CASE_PRIORITIES,
-  PORTAL_CASE_SORTS,
-  PORTAL_CASE_STATUSES,
-  PORTAL_OUTSTANDING_STATUSES,
-  PORTAL_REDIRECT_BASE,
-  PORTAL_REDIRECT_MAX_LENGTH,
-  type PortalCaseFilterSearch,
-  type PortalCasePriority,
-  type PortalCaseSort,
-  type PortalCaseStatus,
-  type PortalCatalogueSearch,
-  type PortalHomeSearch,
-  type PortalInboxSearch,
-  type PortalKbSearch,
-  type PortalProjectSearch,
-  type PortalProjectsSearch,
-  type PortalRequestsSearch,
-  type PortalSignInSearch,
-  type PortalSignInStage,
-  parsePortalAnnouncementsSearch,
-  parsePortalApprovalsSearch,
-  parsePortalCaseFilterSearch,
-  parsePortalCatalogueSearch,
-  parsePortalHomeSearch,
-  parsePortalInboxSearch,
-  parsePortalKbSearch,
-  parsePortalProjectSearch,
-  parsePortalProjectsSearch,
-  parsePortalReleasesSearch,
-  parsePortalRequestsSearch,
-  parsePortalSignInSearch,
-  portalCaseFilterQuery,
-  portalProjectQuery,
-  portalProjectSearchMiddlewares,
-  safePortalRedirect,
-} from "./portal-route-search";
+export { kbQuery, kbText } from "./kb-search-helpers";
 
 import { isCalendarDate, weekStart } from "./calendar-date";
 import {
@@ -571,17 +530,17 @@ export function isProjectKind(value: unknown): value is ProjectKind {
  * carried `?recovery=deleted`; that spelling still parses to the deleted view and is never
  * written again, so old links keep working.
  */
-export const AGENT_HOME_VIEWS = ["archived", "deleted"] as const;
-export type AgentHomeView = (typeof AGENT_HOME_VIEWS)[number];
+export type AgentHomeView = "archived" | "deleted";
 export type AgentHomeSearch = { view?: AgentHomeView; kind?: ProjectKind };
 
 export function parseAgentHomeSearch(raw: unknown): AgentHomeSearch {
   const value = (raw ?? {}) as Record<string, unknown>;
-  const view = (AGENT_HOME_VIEWS as readonly unknown[]).includes(value.view)
-    ? (value.view as AgentHomeView)
-    : value.recovery === "deleted"
-      ? ("deleted" as const)
-      : undefined;
+  const view =
+    value.view === "archived" || value.view === "deleted"
+      ? value.view
+      : value.recovery === "deleted"
+        ? ("deleted" as const)
+        : undefined;
   return {
     ...(view ? { view } : {}),
     ...(isProjectKind(value.kind) ? { kind: value.kind } : {}),

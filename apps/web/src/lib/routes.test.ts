@@ -7,6 +7,11 @@ import {
 import { describe, expect, it } from "vitest";
 import { generatedRouteMetadata } from "./generated-route-metadata";
 import { portalRouteBuilders } from "./portal-route-builders";
+import {
+  parsePortalCatalogueSearch,
+  parsePortalSignInSearch,
+  safePortalRedirect,
+} from "./portal-route-search";
 import { projectViewRoutes } from "./project-view-routes";
 import {
   buildGeneratedRouteUrl,
@@ -27,8 +32,6 @@ import {
   parseLabelCatalogueSearch,
   parsePendingActionsSearch,
   parsePendingActionsSearchFromQueryString,
-  parsePortalCatalogueSearch,
-  parsePortalSignInSearch,
   parseRequestTypeEditorSearch,
   parseRolesListSearch,
   parseSavedViewsSearch,
@@ -44,7 +47,6 @@ import {
   parseWorkItemWorkSearch,
   routes,
   type SavedViewUrlSearch,
-  safePortalRedirect,
   toggleWorkItemSortDirection,
   WORK_ITEM_SORT_DIRECTIONS,
   WORK_ITEM_SORT_FIELDS,
