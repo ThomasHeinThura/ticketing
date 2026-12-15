@@ -175,6 +175,7 @@ export function PagesList({ projectKey }: { projectKey: string }) {
   const query = useQuery({
     queryKey: pageKeys.list(projectKey, recoveryMode),
     queryFn: () => getPages(projectKey, { deletedOnly: recoveryMode }),
+    refetchOnMount: (q) => q.state.isInvalidated,
     retry: (count, error) =>
       !(error instanceof HttpError && error.status < 500) && count < 2,
   });

@@ -748,6 +748,7 @@ export function PageDetail({
   const query = useQuery({
     queryKey: pageKeys.detail(projectKey, pageId),
     queryFn: () => getPage(projectKey, pageId),
+    refetchOnMount: (q) => q.state.isInvalidated,
     retry: (count, error) =>
       !(error instanceof HttpError && error.status < 500) && count < 2,
   });

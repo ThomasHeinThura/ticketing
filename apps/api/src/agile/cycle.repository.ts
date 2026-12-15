@@ -13,7 +13,7 @@ import {
 import { HTTPException } from "hono/http-exception";
 import db from "../database";
 import type { Executor } from "../database/executor";
-import { workItemTable } from "../database/schema";
+import { projectTable, workItemTable } from "../database/schema";
 import {
   cycleScopeEventTable,
   cycleSnapshotTable,
@@ -266,8 +266,11 @@ export async function snapshotEndedCycles(
   const candidates = await db
     .select({ id: cycleTable.id, projectId: cycleTable.projectId })
     .from(cycleTable)
+    .innerJoin(projectTable, eq(projectTable.id, cycleTable.projectId))
     .where(
       and(
+        isNull(projectTable.deletedAt),
+        isNull(projectTable.archivedAt),
         isNull(cycleTable.completedAt),
         lt(cycleTable.endDate, today),
         notExists(
@@ -622,8 +625,7 @@ export async function addItemsToCycle(
 ): Promise<AddItemsResult | undefined> {
   const today = todayUtc(now);
   return db.transaction(async (tx) => {
-    // Lock order: the items (id order) BEFORE the cycles (id order), as the cross-project move
-    // does. The cycle's project never changes, so it is read first without a lock.
+    // Lock order: project (FOR SHARE) -> cycles (id order) -> items (id order), matching cycleDeletionTarget.
     const [peek] = await tx
       .select({ projectId: cycleTable.projectId })
       .from(cycleTable)
@@ -631,21 +633,17 @@ export async function addItemsToCycle(
       .limit(1);
     if (!peek) return undefined;
     await lockProjectShared(tx, peek.projectId);
-    const unique = [...new Set(keys)];
-    await lockItemsByKeys(tx, peek.projectId, unique);
-    const facts = await itemsByKeys(tx, peek.projectId, unique);
-    const otherCycleIds = new Set<string>();
-    for (const fact of facts)
-      if (fact.cycleId && fact.cycleId !== cycleId)
-        otherCycleIds.add(fact.cycleId);
     const lockedCycles = await tx
       .select()
       .from(cycleTable)
-      .where(inArray(cycleTable.id, [cycleId, ...otherCycleIds]))
+      .where(eq(cycleTable.projectId, peek.projectId))
       .orderBy(asc(cycleTable.id))
       .for("update");
     const cycle = lockedCycles.find((row) => row.id === cycleId);
     if (!cycle) return undefined;
+    const unique = [...new Set(keys)];
+    await lockItemsByKeys(tx, peek.projectId, unique);
+    const facts = await itemsByKeys(tx, peek.projectId, unique);
     const byKey = new Map(facts.map((fact) => [fact.key, fact]));
     const result: AddItemsResult = {
       added: [],
@@ -731,7 +729,6 @@ export async function removeItemFromCycle(
       .limit(1);
     if (!peek) return undefined;
     await lockProjectShared(tx, peek.projectId);
-    await lockItemsByKeys(tx, peek.projectId, [key]);
     const [cycle] = await tx
       .select()
       .from(cycleTable)
@@ -739,6 +736,7 @@ export async function removeItemFromCycle(
       .for("update")
       .limit(1);
     if (!cycle) return undefined;
+    await lockItemsByKeys(tx, cycle.projectId, [key]);
     const [fact] = await itemsByKeys(tx, cycle.projectId, [key]);
     if (!fact || fact.cycleId !== cycle.id) return "not_in_cycle";
     await recordEvent(tx, cycle, fact.id, "removed", actor, today, now);

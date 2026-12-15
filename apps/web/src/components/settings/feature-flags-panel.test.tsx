@@ -396,4 +396,23 @@ describe("FeatureFlagsPanel", () => {
     expect(screen.getByText("flags.feature.cycles.name")).toBeTruthy();
     expect(screen.queryByText("flags.feature.sla.name")).toBeNull();
   });
+
+  it("disables feature switches and reset button when readOnly is true", () => {
+    mocks.rows = [
+      row({
+        key: "feature.cycles",
+        enabled: true,
+        override: true,
+        inherited: { enabled: false, source: "instance" },
+      }),
+    ];
+    render(
+      <FeatureFlagsPanel
+        target={{ level: "project", projectId: "p1" }}
+        readOnly
+      />,
+    );
+    expect(screen.getByRole("switch")).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "useInherited" })).toBeDisabled();
+  });
 });

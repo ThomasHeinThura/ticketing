@@ -147,10 +147,12 @@ const FLAG_META = new Map<
 export function FeatureFlagsPanel({
   target,
   history,
+  readOnly = false,
 }: {
   target: FeatureLevel;
   /** The History these switches write to, refreshed on save; the instance level has none. */
   history?: HistoryTarget;
+  readOnly?: boolean;
 }) {
   const { t } = useTranslation("featureFlags");
   const queryClient = useQueryClient();
@@ -361,6 +363,7 @@ export function FeatureFlagsPanel({
                     tileClass={group.tileClass}
                     level={target.level}
                     busy={save.isPending}
+                    readOnly={readOnly}
                     onChange={(change) => save.mutate(change)}
                   />
                 ))}
@@ -379,6 +382,7 @@ function FeatureRowItem({
   tileClass,
   level,
   busy,
+  readOnly,
   onChange,
 }: {
   row: FeatureRow;
@@ -386,6 +390,7 @@ function FeatureRowItem({
   tileClass: string;
   level: FeatureLevel["level"];
   busy: boolean;
+  readOnly: boolean;
   onChange: (change: FeatureChange) => void;
 }) {
   const { t } = useTranslation("featureFlags");
@@ -454,7 +459,7 @@ function FeatureRowItem({
               id={lockId}
               aria-labelledby={`${lockLabelId} ${nameId}`}
               checked={row.locked}
-              disabled={busy}
+              disabled={busy || readOnly}
               onCheckedChange={(locked) =>
                 onChange({
                   key: row.key,
@@ -475,7 +480,7 @@ function FeatureRowItem({
           <Button
             variant="ghost"
             size="sm"
-            disabled={busy || lockedBelow}
+            disabled={busy || readOnly || lockedBelow}
             onClick={() =>
               onChange({
                 key: row.key,
@@ -498,7 +503,7 @@ function FeatureRowItem({
             id={toggleId}
             aria-labelledby={nameId}
             checked={row.enabled}
-            disabled={busy || lockedBelow}
+            disabled={busy || readOnly || lockedBelow}
             onCheckedChange={(enabled) =>
               onChange({ key: row.key, enabled, expectedVersion: row.version })
             }

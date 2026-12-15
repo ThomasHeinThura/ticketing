@@ -14,6 +14,7 @@ import db, { schema } from "../database";
 import type { Executor, Transaction } from "../database/executor";
 import { notifyCurrentInstanceAdminsOfAuditFailure } from "../instance/observability/audit-failure-notifier";
 import { recordAuditWriteFailure } from "../instance/observability/runtime";
+import { requireActiveProject } from "../project/require-active-project";
 import { invalidateFeatureFlagCache } from "./enforce";
 
 /** `ST-2`: a lower level may not override a locked instance flag. */
@@ -565,6 +566,10 @@ export async function patchProjectFeatures(
   assertProjectLevelWritable(changes);
   const audits: Array<Parameters<typeof appendAuditLog>[1]> = [];
   await db.transaction(async (tx: Transaction) => {
+    await requireActiveProject(projectId, workspaceId, {
+      tx,
+      lock: "share",
+    });
     await tx.execute(FLAG_WRITE_LOCK);
     await assertNotLocked(tx, changes);
     const rows = await readProjectRows(tx, projectId);

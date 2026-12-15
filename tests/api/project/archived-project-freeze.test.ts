@@ -20,6 +20,12 @@ vi.mock("../../../apps/api/src/database", async (importOriginal) => {
   return {
     ...actual,
     default: {
+      transaction: async <T>(
+        fn: (tx: { execute: () => Promise<void> }) => Promise<T>,
+      ) =>
+        fn({
+          execute: async () => {},
+        }),
       select: () => ({
         from: () => ({
           where: () => ({
@@ -61,15 +67,26 @@ vi.mock("../../../apps/api/src/project/require-active-project", () => ({
     mocks.requireActiveProject(...args),
 }));
 
-vi.mock("../../../apps/api/src/feature-flag/repository", () => ({
-  projectsWithFeature: (...args: unknown[]) =>
-    mocks.projectsWithFeature(...args),
-}));
+vi.mock(
+  "../../../apps/api/src/feature-flag/repository",
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import("../../../apps/api/src/feature-flag/repository")
+      >();
+    return {
+      ...actual,
+      projectsWithFeature: (...args: unknown[]) =>
+        mocks.projectsWithFeature(...args),
+    };
+  },
+);
 
 import { HTTPException } from "hono/http-exception";
 import { authoriseProject } from "../../../apps/api/src/agile/access";
 import { cycleDeletionTarget } from "../../../apps/api/src/agile/deletion-target";
 import { schema } from "../../../apps/api/src/database";
+import { patchProjectFeatures } from "../../../apps/api/src/feature-flag/repository";
 import { authorisePages } from "../../../apps/api/src/pages/access";
 import { milestoneDeletionTarget } from "../../../apps/api/src/project/project-deletion-target";
 
@@ -208,5 +225,24 @@ describe("archived project freeze", () => {
       cycleDeletionTarget.load(tx as never, "c1"),
     ).rejects.toMatchObject({ status: 409 });
     expect(order).toEqual(["requireActiveProject"]);
+  });
+
+  it("rejects project feature-flag writes on archived projects with 409", async () => {
+    mocks.requireActiveProject.mockRejectedValue(
+      new HTTPException(409, { message: "Project is archived" }),
+    );
+    await expect(
+      patchProjectFeatures(
+        "p1",
+        "ws1",
+        [{ key: "feature.cycles", enabled: true }],
+        { userId: "u1", personId: "person1" },
+      ),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(mocks.requireActiveProject).toHaveBeenCalledWith(
+      "p1",
+      "ws1",
+      expect.objectContaining({ lock: "share" }),
+    );
   });
 });

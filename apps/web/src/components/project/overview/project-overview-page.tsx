@@ -48,6 +48,7 @@ import { PageLoading } from "@/components/page-loading";
 import PageTitle from "@/components/page-title";
 import WorkItemCreateDialogHost from "@/components/work-item/work-item-create-dialog-host";
 import { preloadWorkItemCreateDialogShell } from "@/components/work-item/work-item-create-dialog-shell-loader";
+import { pageKeys } from "@/fetchers/pages";
 import archiveProject from "@/fetchers/project/archive-project";
 import type getProject from "@/fetchers/project/get-project";
 import {
@@ -446,11 +447,13 @@ export function ProjectOverviewPage({
       toast.success(t("header.archivedToast", { name: project?.name ?? "" }));
       // The default project list leaves archived projects out, so this page cannot stay.
       await navigate({ to: routes.agentHome.path });
+      cache.removeQueries({ queryKey: pageKeys.all, type: "inactive" });
       await Promise.all([
         cache.invalidateQueries({ queryKey: ["projects"] }),
         cache.invalidateQueries({ queryKey: ["project", projectId] }),
         cache.invalidateQueries({ queryKey: projectOverviewKeys.all }),
         cache.invalidateQueries({ queryKey: ["project-key"] }),
+        cache.invalidateQueries({ queryKey: pageKeys.all }),
       ]);
     },
     onError: (error) =>

@@ -793,7 +793,7 @@ async function putContract(
     throw new HTTPException(422, { message: "end_date_before_start_date" });
   return db.transaction(async (tx) => {
     const [project] = await tx
-      .select({ id: projectTable.id })
+      .select({ id: projectTable.id, archivedAt: projectTable.archivedAt })
       .from(projectTable)
       .where(
         and(
@@ -806,6 +806,9 @@ async function putContract(
       .limit(1);
     if (!project)
       throw new HTTPException(404, { message: "Project not found" });
+    if (project.archivedAt !== null) {
+      throw new HTTPException(409, { message: "Project is archived" });
+    }
     const [before] = await tx
       .select()
       .from(projectContractTable)

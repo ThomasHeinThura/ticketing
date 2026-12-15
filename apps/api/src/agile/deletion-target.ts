@@ -86,13 +86,13 @@ export const cycleDeletionTarget: RegisteredDeletionTarget = {
       throw new HTTPException(409, { message: "legal_hold" });
   },
   execute: async (tx, { loaded, identity }) => {
-    // Lock order: items before the cycle (see `lockItemsByKeys`).
-    await lockItemsOfCycle(tx, loaded.id);
+    // Lock order: project (FOR SHARE in load) -> cycle -> items, matching addItemsToCycle / removeItemFromCycle.
     const cycle = await lockCycle(tx, loaded.id);
     if (!cycle)
       throw new HTTPException(409, {
         message: "pending_action_target_changed",
       });
+    await lockItemsOfCycle(tx, loaded.id);
     if (await cycleUnderOpenHold(tx, cycle.id))
       throw new HTTPException(409, { message: "legal_hold" });
     const deleted = await deleteCycleRow(tx, cycle, {

@@ -8,6 +8,7 @@ function useUnarchiveProject() {
   return useMutation({
     mutationFn: unarchiveProject,
     onSuccess: async (project) => {
+      queryClient.removeQueries({ queryKey: pageKeys.all, type: "inactive" });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["projects"] }),
         queryClient.invalidateQueries({ queryKey: ["project", project.id] }),
