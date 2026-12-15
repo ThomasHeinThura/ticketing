@@ -93,7 +93,9 @@ describe("canonical create option readers", () => {
     await waitFor(() => expect(result.current.labels).toHaveLength(2));
     expect(result.current.states[0]?.name).toBe("Backlog");
     expect(result.current.people[0]?.personId).toBe("self");
-    expect(mocks.states).toHaveBeenCalledWith("project");
+    expect(mocks.states).toHaveBeenCalledWith("project", {
+      includeArchived: false,
+    });
     expect(mocks.people).toHaveBeenCalledWith("project");
     expect(mocks.project).toHaveBeenCalledWith("project");
     expect(mocks.global).toHaveBeenCalledWith({ workspaceId: "workspace" });

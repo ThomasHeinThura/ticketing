@@ -44,7 +44,6 @@ const { mocks } = vi.hoisted(() => ({
     archiveState: vi.fn(),
     invalidate: vi.fn(),
     setQueryData: vi.fn(),
-    removeQueries: vi.fn(),
     inheritStateSet: vi.fn(),
     onDragEnd: undefined as ((event: unknown) => void) | undefined,
     sensors: undefined as unknown,
@@ -84,7 +83,6 @@ vi.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({
     invalidateQueries: mocks.invalidate,
     setQueryData: mocks.setQueryData,
-    removeQueries: mocks.removeQueries,
   }),
   useQuery: () => ({
     data: mocks.inheritance,
@@ -170,7 +168,6 @@ beforeEach(() => {
   mocks.invalidate.mockReset().mockResolvedValue(undefined);
   mocks.inheritStateSet.mockReset().mockResolvedValue(mocks.inheritance);
   mocks.setQueryData.mockReset();
-  mocks.removeQueries.mockReset();
 });
 afterEach(() => {
   cleanup();
@@ -362,18 +359,18 @@ describe("project states editor remove (PR-17 / ADR 0011)", () => {
         queryKey: ["work-items", "p1", "combined", "descendants"],
       }),
     ).toBe(true);
-    await waitFor(() => expect(mocks.removeQueries).toHaveBeenCalledTimes(3));
-    expect(
-      mocks.removeQueries.mock.calls.every(([arg]) => arg?.type === "inactive"),
-    ).toBe(true);
-    const combinedRemoval = mocks.removeQueries.mock.calls.find(
-      ([arg]) => typeof arg?.predicate === "function",
-    );
-    expect(
-      combinedRemoval?.[0].predicate({
-        queryKey: ["work-items", "p1", "combined", "descendants"],
-      }),
-    ).toBe(true);
+    expect(mocks.invalidate).toHaveBeenCalledWith({
+      queryKey: ["projects", "p1", "states"],
+      refetchType: "all",
+    });
+    expect(mocks.invalidate).toHaveBeenCalledWith({
+      queryKey: ["work-items", "transitions"],
+      refetchType: "all",
+    });
+    expect(mocks.invalidate).toHaveBeenCalledWith({
+      predicate: expect.any(Function),
+      refetchType: "all",
+    });
   });
 
   it("shows the in-use error when the server refuses to remove a state with work items", async () => {

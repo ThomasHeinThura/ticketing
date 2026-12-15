@@ -255,6 +255,7 @@ export default function ProjectStatesEditor({
     await Promise.all([
       queryClient.invalidateQueries({
         queryKey: ["projects", projectId, "states"],
+        refetchType: "all",
       }),
       queryClient.invalidateQueries({
         queryKey: ["projects", projectId, "state-templates"],
@@ -264,25 +265,13 @@ export default function ProjectStatesEditor({
       }),
       queryClient.invalidateQueries({
         queryKey: ["work-items", "transitions"],
+        refetchType: "all",
       }),
       queryClient.invalidateQueries({
         predicate: isCombinedBoardQuery,
+        refetchType: "all",
       }),
     ]);
-    // Global query defaults set refetchOnMount: false, so evict inactive
-    // cached views so revisiting the board or transition picker refetches.
-    queryClient.removeQueries({
-      queryKey: ["projects", projectId, "states"],
-      type: "inactive",
-    });
-    queryClient.removeQueries({
-      queryKey: ["work-items", "transitions"],
-      type: "inactive",
-    });
-    queryClient.removeQueries({
-      predicate: isCombinedBoardQuery,
-      type: "inactive",
-    });
   };
 
   const reportFailure = (error: unknown) => {
