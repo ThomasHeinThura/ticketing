@@ -15,6 +15,7 @@ export async function findCapabilityProject(
       projectId: projectTable.id,
       workspaceId: projectTable.workspaceId,
       organisationId: projectTable.organisationId,
+      archivedAt: projectTable.archivedAt,
     })
     .from(projectTable)
     .where(

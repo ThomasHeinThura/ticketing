@@ -7,6 +7,7 @@ const TARGET_ACTION_KEYS: Readonly<Record<string, string>> = {
   approval_decision: "pendingActions:targets.approval_decision",
   import_chunk: "pendingActions:targets.import_chunk",
   import_run: "pendingActions:importRun.action",
+  work_item_bulk_assign: "pendingActions:bulkAssign.action",
   work_item: "tasksExtra:delete.action",
   attachment: "pendingActions:attachment.action",
   comment: "pendingActions:comment.action",

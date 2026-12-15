@@ -44250,7 +44250,7 @@
             }
           },
           "202": {
-            "description": "Pending bulk deletion; items unchanged",
+            "description": "Pending bulk deletion or MCP bulk assign; items unchanged",
             "content": {
               "application/json": {
                 "schema": {
@@ -44262,7 +44262,8 @@
                     "action": {
                       "type": "string",
                       "enum": [
-                        "bulk_delete"
+                        "bulk_delete",
+                        "mcp_destructive"
                       ]
                     },
                     "summary": {
@@ -44273,7 +44274,8 @@
                       "type": "string",
                       "enum": [
                         "typed_count",
-                        "typed_count_step_up"
+                        "typed_count_step_up",
+                        "click"
                       ]
                     },
                     "expiresAt": {

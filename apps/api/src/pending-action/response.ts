@@ -123,3 +123,24 @@ export const pendingBulkDeletionRequestSchema = z.object({
   expiresAt: z.string().datetime(),
   approveUrl: z.string(),
 });
+
+// MC-7: an `mcp_destructive` pending action returned by a route that opened it for an
+// MCP key (the bulk assign >50 path's own shape; `approveUrl` is where the human
+// approver lands in the agent UI).
+export const pendingMcpActionRequestSchema = z.object({
+  pendingActionId: z.string(),
+  action: z.literal("mcp_destructive"),
+  summary: z.record(z.string(), z.unknown()),
+  confirmation: z.literal("click"),
+  expiresAt: z.string().datetime(),
+  approveUrl: z.string(),
+});
+
+export const pendingBulkWorkItemRequestSchema = z.object({
+  pendingActionId: z.string(),
+  action: z.enum(["bulk_delete", "mcp_destructive"]),
+  summary: z.record(z.string(), z.unknown()),
+  confirmation: z.enum(["typed_count", "typed_count_step_up", "click"]),
+  expiresAt: z.string().datetime(),
+  approveUrl: z.string(),
+});

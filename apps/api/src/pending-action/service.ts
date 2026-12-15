@@ -2,6 +2,7 @@ import { createId } from "@paralleldrive/cuid2";
 import type { JsonValue } from "@taskdesk/domain";
 import type { PolicyMap, ResolvedIdentity } from "@taskdesk/permissions";
 import { and, desc, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
+import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import {
   assertKeyHasApprover,
@@ -46,6 +47,7 @@ import {
 import { enqueueNotificationEvent } from "../notification/fanout";
 import { resolvePendingActionEventRecipients } from "../notification/recipient-resolvers";
 import { resolveIdentity } from "../permissions/resolve-identity";
+import type { AuthenticatedApiKey } from "../permissions/resolve-request-identity";
 import { policyRegistry } from "../policy-registry";
 import { dbNowUtc } from "../utils/db-time";
 import { isUniqueViolation } from "../utils/is-unique-violation";
@@ -60,6 +62,13 @@ import {
   attachmentDeletionReadSummary,
   resolveAttachmentDeletionRequestScope,
 } from "./attachment-deletion-target";
+import { lockPendingActionRequester } from "./bulk-work-item-assign.repository";
+import {
+  BULK_WORK_ITEM_ASSIGN_ROUTE,
+  BULK_WORK_ITEM_ASSIGN_TARGET,
+  bulkWorkItemAssignReadSummary,
+  resolveBulkWorkItemAssignRequestScope,
+} from "./bulk-work-item-assign-target";
 import {
   BULK_WORK_ITEM_DELETION_ROUTE,
   bulkWorkItemDeletionReadSummary,
@@ -141,6 +150,11 @@ export type CreatePendingActionInput = {
     totalCount: number;
     mappingVersion: number;
     writes: number;
+  };
+  /** Internal server-side MC-7 bulk-assign binding; never accepted from a request body. */
+  bulkAssign?: {
+    assigneeId: string;
+    expectedCurrentAssigneeIds?: Record<string, string | null>;
   };
   /** Rejected until PA-6 defines a target-version encoding. */
   targetVersions?: Record<string, unknown> | null;
@@ -600,8 +614,11 @@ export async function createPendingAction(
 
   let responseSummary = created.summary;
   if (
-    input.targetType === "work_item" &&
-    (input.action === "delete" || input.action === "bulk_delete")
+    (input.targetType === "work_item" &&
+      (input.action === "delete" || input.action === "bulk_delete")) ||
+    (input.action === "mcp_destructive" &&
+      input.targetType === BULK_WORK_ITEM_ASSIGN_TARGET &&
+      input.routeKey === BULK_WORK_ITEM_ASSIGN_ROUTE)
   ) {
     const [row] = await db
       .select()
@@ -635,15 +652,19 @@ export async function createPendingAction(
             : { credential: "session" as const }),
         })
       : null;
+    const readSummary =
+      input.action === "bulk_delete"
+        ? bulkWorkItemDeletionReadSummary
+        : input.action === "mcp_destructive"
+          ? bulkWorkItemAssignReadSummary
+          : workItemDeletionReadSummary;
     responseSummary =
       row && viewer
-        ? ((await (input.action === "bulk_delete"
-            ? bulkWorkItemDeletionReadSummary
-            : workItemDeletionReadSummary)(row, db, viewer)) ?? {
+        ? ((await readSummary(row, db, viewer)) ?? {
             redacted: true,
-            targetCount: 1,
+            targetCount: row.targetIds.length,
           })
-        : { redacted: true, targetCount: 1 };
+        : { redacted: true, targetCount: input.targetIds.length };
   }
   return {
     pendingActionId: id,
@@ -655,19 +676,113 @@ export async function createPendingAction(
   };
 }
 
+async function resolvePendingActionViewerIdentity(
+  userId: string,
+  apiKey: AuthenticatedApiKey | undefined,
+) {
+  if (apiKey?.service) return null;
+  return resolveIdentity({
+    userId,
+    credential: apiKey ? (apiKey.isMcp ? "mcp_key" : "api_key") : "session",
+    apiKey: apiKey
+      ? {
+          enabled: apiKey.enabled,
+          ownerUserId: apiKey.userId,
+          capabilities: apiKeyCapabilitySubset(apiKey),
+        }
+      : undefined,
+  });
+}
+
+export async function revalidatePendingActionIdempotentReplay(
+  c: Context,
+  replay: Response,
+): Promise<Response> {
+  if (replay.status !== 202 && replay.status !== 200) return replay;
+  const isApprovalReplay =
+    replay.status === 200 &&
+    /^\/api\/me\/pending-actions\/[^/]+\/approve$/.test(c.req.path);
+  if (replay.status === 200 && !isApprovalReplay) return replay;
+
+  let parsed: unknown;
+  try {
+    parsed = await replay.clone().json();
+  } catch {
+    return replay;
+  }
+  const body =
+    parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : undefined;
+  if (!body) return replay;
+
+  if (replay.status === 202) {
+    if (typeof body.pendingActionId !== "string" || !("summary" in body))
+      return replay;
+  } else if (
+    typeof body.id !== "string" ||
+    typeof body.state !== "string" ||
+    !("result" in body)
+  ) {
+    return replay;
+  }
+
+  const actionId =
+    replay.status === 202
+      ? (body.pendingActionId as string)
+      : (body.id as string);
+
+  const [row] = await db
+    .select()
+    .from(pendingActionTable)
+    .where(eq(pendingActionTable.id, actionId))
+    .limit(1);
+
+  const userId = c.get("userId") as string | undefined;
+  const apiKey = c.get("apiKey") as AuthenticatedApiKey | undefined;
+  const viewer = userId
+    ? await resolvePendingActionViewerIdentity(userId, apiKey)
+    : null;
+
+  const fields =
+    row && viewer && row.requestedByPersonId === viewer.personId
+      ? await publicPendingActionFields(row, db, viewer)
+      : undefined;
+
+  const headers = new Headers(replay.headers);
+  headers.delete("content-length");
+
+  if (replay.status === 202) {
+    const summary = fields
+      ? fields.summary
+      : {
+          redacted: true,
+          targetCount: row?.targetIds.length ?? 0,
+        };
+    return new Response(JSON.stringify({ ...body, summary }), {
+      status: replay.status,
+      headers,
+    });
+  }
+
+  if (!fields || fields.summary.redacted === true) {
+    const { result: _dropped, ...withoutResult } = body;
+    return new Response(JSON.stringify(withoutResult), {
+      status: replay.status,
+      headers,
+    });
+  }
+
+  return replay;
+}
+
 export async function getOwnPendingActions(
   userId: string,
   options: { cursor?: string; limit: number },
-  apiKey: { id: string; userId: string; enabled: boolean } | undefined,
+  apiKey: AuthenticatedApiKey | undefined,
   auditContext: { apiKeyId: string | null; traceId: string },
 ) {
-  const identity = await resolveIdentity({
-    userId,
-    credential: apiKey ? "api_key" : "session",
-    apiKey: apiKey
-      ? { enabled: apiKey.enabled, ownerUserId: apiKey.userId }
-      : undefined,
-  });
+  const identity = await resolvePendingActionViewerIdentity(userId, apiKey);
   if (!identity) {
     throw new HTTPException(401, { message: "Authentication required" });
   }
@@ -749,16 +864,10 @@ export async function getOwnPendingActions(
 export async function getOwnPendingAction(
   userId: string,
   id: string,
-  apiKey: { id: string; userId: string; enabled: boolean } | undefined,
+  apiKey: AuthenticatedApiKey | undefined,
   auditContext: { apiKeyId: string | null; traceId: string },
 ) {
-  const identity = await resolveIdentity({
-    userId,
-    credential: apiKey ? "api_key" : "session",
-    apiKey: apiKey
-      ? { enabled: apiKey.enabled, ownerUserId: apiKey.userId }
-      : undefined,
-  });
+  const identity = await resolvePendingActionViewerIdentity(userId, apiKey);
   if (!identity) {
     throw new HTTPException(401, { message: "Authentication required" });
   }
@@ -1627,7 +1736,10 @@ async function toPendingActionRead(
       row.routeKey === ATTACHMENT_DELETION_ROUTE) ||
     (row.action === "delete" &&
       row.targetType === "relation" &&
-      row.routeKey === RELATION_DELETION_ROUTE);
+      row.routeKey === RELATION_DELETION_ROUTE) ||
+    (row.action === "mcp_destructive" &&
+      row.targetType === BULK_WORK_ITEM_ASSIGN_TARGET &&
+      row.routeKey === BULK_WORK_ITEM_ASSIGN_ROUTE);
   const targetWorkspaceId =
     includeTargetWorkspaceId &&
     row.workspaceId !== null &&
@@ -1756,6 +1868,30 @@ async function publicPendingActionFields(
       targetType: "relation",
       targetIds: row.targetIds,
       summary: summary ?? { redacted: true, targetCount: 1 },
+      approvalSupported:
+        summary !== undefined &&
+        resolvePendingActionApprovalContract({
+          action: row.action,
+          targetType: row.targetType,
+          confirmationRequired: row.confirmationRequired,
+          routeKey: row.routeKey,
+        }) !== undefined,
+    };
+  }
+  if (
+    row.action === "mcp_destructive" &&
+    row.targetType === BULK_WORK_ITEM_ASSIGN_TARGET &&
+    row.routeKey === BULK_WORK_ITEM_ASSIGN_ROUTE
+  ) {
+    const summary = await bulkWorkItemAssignReadSummary(row, executor, viewer);
+    return {
+      action: "mcp_destructive",
+      targetType: BULK_WORK_ITEM_ASSIGN_TARGET,
+      targetIds: summary ? row.targetIds : [],
+      summary: summary ?? {
+        redacted: true,
+        targetCount: row.targetIds.length,
+      },
       approvalSupported:
         summary !== undefined &&
         resolvePendingActionApprovalContract({
@@ -1909,6 +2045,13 @@ async function resolveRequestScope(
     input.targetIds.length === 1
   )
     return resolveCommentDeletionRequestScope(tx, input);
+
+  if (
+    input.action === "mcp_destructive" &&
+    input.targetType === BULK_WORK_ITEM_ASSIGN_TARGET &&
+    input.routeKey === BULK_WORK_ITEM_ASSIGN_ROUTE
+  )
+    return resolveBulkWorkItemAssignRequestScope(tx, input);
 
   if (
     input.action === "bulk_delete" &&
@@ -2683,20 +2826,10 @@ async function resolveUserDeactivationScope(
       message: "Pending action target not found",
     });
   }
-  const [requester] = await tx
-    .select({
-      userId: personTable.userId,
-      active: personTable.active,
-      actorName: userTable.name,
-      banned: userTable.banned,
-      role: userTable.role,
-      side: personTable.side,
-    })
-    .from(personTable)
-    .innerJoin(userTable, eq(userTable.id, personTable.userId))
-    .where(eq(personTable.id, input.requesterPersonId))
-    .for("update")
-    .limit(1);
+  const requester = await lockPendingActionRequester(
+    tx,
+    input.requesterPersonId,
+  );
   if (
     !requester?.userId ||
     !requester.active ||

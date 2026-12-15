@@ -63,6 +63,13 @@ export const pendingActionApprovalContracts = [
     executor: "bulk_work_item_deletion",
   },
   {
+    action: "mcp_destructive",
+    targetType: "work_item_bulk_assign",
+    confirmationRequired: "click",
+    routeKey: "POST /api/work-items/bulk",
+    executor: "mcp_bulk_work_item_assign",
+  },
+  {
     action: "delete",
     targetType: "work_item",
     confirmationRequired: "click",
