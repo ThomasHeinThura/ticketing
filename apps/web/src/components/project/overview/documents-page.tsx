@@ -80,7 +80,7 @@ export function DocumentsPage({ projectKey }: { projectKey: string }) {
   const projectId = project?.id ?? "";
   const pagesOn = useProjectPagesFeature(projectId);
   const { canUpdateProjects, isCheckingPermissions } = useWorkspacePermission();
-  const canUpdate = canUpdateProjects();
+  const canUpdate = canUpdateProjects() && project?.archivedAt == null;
   // Only someone who can add documents is told to add them; the read-only copy waits for the
   // permission check, so an admin never sees it flash first.
   const readOnly = !isCheckingPermissions && !canUpdate;

@@ -210,7 +210,7 @@ export function ModuleDetailScreen({
             <p className="mt-1 max-w-prose text-sm">{module.description}</p>
           ) : null}
         </div>
-        {module.canManage ? (
+        {module.canManage && project?.archivedAt == null ? (
           <div className="flex flex-wrap gap-1">
             <Button variant="ghost" size="sm" onClick={() => setEditing(true)}>
               <Pencil aria-hidden="true" />

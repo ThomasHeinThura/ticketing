@@ -427,7 +427,12 @@ export function ProjectOverviewPage({
       toast.success(t("header.archivedToast", { name: project?.name ?? "" }));
       // The default project list leaves archived projects out, so this page cannot stay.
       await navigate({ to: routes.agentHome.path });
-      await cache.invalidateQueries({ queryKey: ["projects"] });
+      await Promise.all([
+        cache.invalidateQueries({ queryKey: ["projects"] }),
+        cache.invalidateQueries({ queryKey: ["project", projectId] }),
+        cache.invalidateQueries({ queryKey: projectOverviewKeys.all }),
+        cache.invalidateQueries({ queryKey: ["project-key"] }),
+      ]);
     },
     onError: (error) =>
       toast.error(
@@ -458,8 +463,10 @@ export function ProjectOverviewPage({
   const overview = useQuery({
     ...projectOverviewOptions(projectId),
     enabled: Boolean(projectId),
-    // The route refreshes counts on entry; mounting reuses that same request.
-    refetchOnMount: prefetched ? false : "always",
+    // The route refreshes counts on entry; mounting reuses that same request unless invalidated.
+    refetchOnMount: prefetched
+      ? (query) => query.state.isInvalidated
+      : "always",
   });
   // The shared create dialog is not needed to paint, but Create should open without a network
   // wait, so fetch it once the page has painted.

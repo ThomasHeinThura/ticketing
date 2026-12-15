@@ -211,7 +211,7 @@ function ProjectGeneral() {
     canArchiveProjects,
     canExportTasks,
     isCheckingPermissions,
-  } = useWorkspacePermission();
+  } = useWorkspacePermission(workspace?.id, projectId || undefined);
   const capabilityCheckFailed = useCapabilityCheckFailed(
     isCheckingPermissions ? workspace?.id : undefined,
   );

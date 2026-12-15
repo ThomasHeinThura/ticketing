@@ -23,7 +23,10 @@ const mocks = vi.hoisted(() => ({
       }
     | undefined,
   projects: [] as Array<Record<string, unknown>>,
-  canArchive: true,
+  projectsError: false,
+  refetch: vi.fn(),
+  canArchive: true as boolean | ((projectId?: string) => boolean),
+  permissionCalls: [] as Array<[string | undefined, string | undefined]>,
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -75,7 +78,13 @@ vi.mock("@/hooks/queries/project/use-get-projects", () => ({
     includeDeleted?: boolean;
   }) => {
     mocks.getProjectsArgs = args;
-    return { data: mocks.projects, isLoading: false };
+    return {
+      data: mocks.projectsError ? undefined : mocks.projects,
+      isLoading: false,
+      isError: mocks.projectsError,
+      error: mocks.projectsError ? new Error("Load failed") : null,
+      refetch: mocks.refetch,
+    };
   },
 }));
 vi.mock("@/hooks/mutations/project/use-reorder-projects", () => ({
@@ -88,11 +97,19 @@ vi.mock("@/hooks/mutations/project/use-unarchive-project", () => ({
   default: () => ({ mutate: mocks.unarchiveMutate, isPending: false }),
 }));
 vi.mock("@/hooks/use-workspace-permission", () => ({
-  useWorkspacePermission: () => ({
-    canCreateProjects: () => true,
-    canUpdateProjects: () => true,
-    canArchiveProjects: () => mocks.canArchive,
-  }),
+  useWorkspacePermission: (workspaceId?: string, projectId?: string) => {
+    mocks.permissionCalls.push([workspaceId, projectId]);
+    const canArchive =
+      typeof mocks.canArchive === "function"
+        ? mocks.canArchive(projectId)
+        : mocks.canArchive;
+    return {
+      canCreateProjects: () => true,
+      canUpdateProjects: () => true,
+      canArchiveProjects: () => canArchive,
+      isCheckingPermissions: false,
+    };
+  },
 }));
 vi.mock("@/hooks/use-keyboard-shortcuts", () => ({
   useRegisterShortcuts: () => {},
@@ -111,7 +128,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
   cleanup();
   mocks.projects = [];
+  mocks.projectsError = false;
   mocks.canArchive = true;
+  mocks.permissionCalls = [];
   mocks.getProjectsArgs = undefined;
   useUserPreferencesStore.setState({
     projectColumns: undefined,
@@ -444,6 +463,67 @@ describe("ProjectsPage archived view", () => {
     expect(entries.length).toBeGreaterThan(0);
     fireEvent.click(entries[0]);
     expect(onViewChange).toHaveBeenCalledWith("archived");
+  });
+
+  it("shows ErrorDisplay with retry when archived projects fail to load", () => {
+    mocks.projectsError = true;
+    render(<ProjectsPage workspaceId="workspace-1" view="archived" />);
+    expect(
+      screen.queryByText(translate("workspace:projects.archivedEmptyTitle")),
+    ).toBeNull();
+    const retry = screen.getByRole("button", {
+      name: /try again/i,
+    });
+    fireEvent.click(retry);
+    expect(mocks.refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("filters archived rows using visibleProjects when kindFilter is set", () => {
+    mocks.projects = [
+      archivedProject,
+      {
+        ...archivedProject,
+        id: "project-archived-ms",
+        slug: "MS",
+        name: "Managed archived",
+        kind: "managed_service",
+      },
+    ];
+    render(
+      <ProjectsPage
+        workspaceId="workspace-1"
+        view="archived"
+        kindFilter="managed_service"
+        onKindFilterChange={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Managed archived")).toBeInTheDocument();
+    expect(screen.queryByText("Shelved project")).toBeNull();
+  });
+
+  it("checks archiveProjects per project row instead of workspace-wide", () => {
+    mocks.projects = [
+      archivedProject,
+      {
+        ...archivedProject,
+        id: "project-archived-2",
+        slug: "SHELF2",
+        name: "Second shelved",
+      },
+    ];
+    mocks.canArchive = (projectId) => projectId === "project-archived";
+    render(<ProjectsPage workspaceId="workspace-1" view="archived" />);
+    expect(mocks.permissionCalls).toContainEqual([
+      "workspace-1",
+      "project-archived",
+    ]);
+    expect(mocks.permissionCalls).toContainEqual([
+      "workspace-1",
+      "project-archived-2",
+    ]);
+    expect(screen.getAllByRole("button", { name: "Unarchive" })).toHaveLength(
+      1,
+    );
   });
 });
 

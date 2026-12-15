@@ -37,6 +37,7 @@ const PROJECT_WORK_FLAGS = {
  */
 const PROJECT_SCOPE_FLAGS = {
   readBudgets: "budget:read",
+  archiveProjects: "project:archive",
 } as const satisfies Partial<Record<keyof CapabilityMap, Capability>>;
 
 /** Intersect existing workspace authority with the exact project's effective role. */

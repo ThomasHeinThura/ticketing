@@ -342,7 +342,7 @@ export function CycleDetailScreen({
             {formatCalendarDate(cycle.endDate, i18n.language)}
           </p>
         </div>
-        {cycle.canManage ? (
+        {cycle.canManage && project?.archivedAt == null ? (
           <div className="flex flex-wrap gap-1">
             <Button variant="ghost" size="sm" onClick={() => setEditing(true)}>
               <Pencil aria-hidden="true" />

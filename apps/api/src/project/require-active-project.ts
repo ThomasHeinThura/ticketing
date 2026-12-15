@@ -13,9 +13,16 @@ import { projectTable } from "../database/schema";
  * soft-deleted row itself; this is that same check, shared so ~16 new sub-resource
  * controllers don't each reimplement it.
  */
-export async function requireActiveProject(id: string, workspaceId: string) {
+export async function requireActiveProject(
+  id: string,
+  workspaceId: string,
+  options?: { allowArchived?: boolean },
+) {
   const [project] = await db
-    .select({ id: projectTable.id })
+    .select({
+      id: projectTable.id,
+      archivedAt: projectTable.archivedAt,
+    })
     .from(projectTable)
     .where(
       and(
@@ -28,5 +35,8 @@ export async function requireActiveProject(id: string, workspaceId: string) {
 
   if (!project) {
     throw new HTTPException(404, { message: "Project not found" });
+  }
+  if (!options?.allowArchived && project.archivedAt !== null) {
+    throw new HTTPException(409, { message: "Project is archived" });
   }
 }

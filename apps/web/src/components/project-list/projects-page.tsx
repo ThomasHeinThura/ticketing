@@ -60,6 +60,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import WorkspaceLayout from "@/components/common/workspace-layout";
+import { ErrorDisplay } from "@/components/errors/error-display";
 import PageTitle from "@/components/page-title";
 import { JoinProject } from "@/components/project/join-project";
 import ResizeHandle from "@/components/work-item/work-item-column-resize-handle";
@@ -290,6 +291,31 @@ function SortableProjectRow({
 
 const ALL_KINDS = "all";
 
+function ProjectArchiveActionButton({
+  workspaceId,
+  projectId,
+  disabled,
+  label,
+  onClick,
+}: {
+  workspaceId: string;
+  projectId: string;
+  disabled: boolean;
+  label: string;
+  onClick: (event: React.MouseEvent) => void;
+}) {
+  const { canArchiveProjects, isCheckingPermissions } = useWorkspacePermission(
+    workspaceId,
+    projectId,
+  );
+  if (isCheckingPermissions || !canArchiveProjects()) return null;
+  return (
+    <Button variant="outline" size="xs" disabled={disabled} onClick={onClick}>
+      {label}
+    </Button>
+  );
+}
+
 export default function ProjectsPage({
   workspaceId,
   view = "active",
@@ -320,6 +346,8 @@ export default function ProjectsPage({
     data: listedProjects,
     isLoading,
     isError,
+    error,
+    refetch,
   } = useGetProjects({
     workspaceId,
     includeArchived: view !== "active",
@@ -383,8 +411,7 @@ export default function ProjectsPage({
       visibleProjects?.length === 0,
   });
 
-  const { canCreateProjects, canUpdateProjects, canArchiveProjects } =
-    useWorkspacePermission();
+  const { canCreateProjects, canUpdateProjects } = useWorkspacePermission();
   const canCreate = canCreateProjects();
   // Matches the API, which gates /project/reorder on `project: ["update"]`
   // alone — not the create+update+delete bundle. A filtered list holds only part of the
@@ -648,16 +675,13 @@ export default function ProjectsPage({
                       )}
                     </TableCell>
                     <TableCell className="py-3">
-                      {canArchiveProjects() && (
-                        <Button
-                          variant="outline"
-                          size="xs"
-                          disabled={restoreProject.isPending}
-                          onClick={() => handleRestoreProject(project.id)}
-                        >
-                          {t("workspace:projects.restore")}
-                        </Button>
-                      )}
+                      <ProjectArchiveActionButton
+                        workspaceId={project.workspaceId}
+                        projectId={project.id}
+                        disabled={restoreProject.isPending}
+                        label={t("workspace:projects.restore")}
+                        onClick={() => handleRestoreProject(project.id)}
+                      />
                     </TableCell>
                   </TableRow>
                 );
@@ -688,7 +712,11 @@ export default function ProjectsPage({
           </Button>
         }
       >
-        {!projects || projects.length === 0 ? (
+        {isError ? (
+          <div className="mx-auto max-w-2xl py-8">
+            <ErrorDisplay error={error} onRetry={() => void refetch()} />
+          </div>
+        ) : !visibleProjects || visibleProjects.length === 0 ? (
           <Empty className="min-h-[60vh]">
             <EmptyHeader>
               <EmptyMedia variant="icon">
@@ -705,7 +733,7 @@ export default function ProjectsPage({
         ) : (
           <ProjectsTable view="archived">
             <TableBody>
-              {projects.map((project) => {
+              {visibleProjects.map((project) => {
                 const IconComponent =
                   icons[project.icon as keyof typeof icons] || icons.Layout;
                 return (
@@ -738,19 +766,16 @@ export default function ProjectsPage({
                       </span>
                     </TableCell>
                     <TableCell className="py-3">
-                      {canArchiveProjects() && (
-                        <Button
-                          variant="outline"
-                          size="xs"
-                          disabled={unarchiveProject.isPending}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            handleUnarchiveProject(project.id);
-                          }}
-                        >
-                          {t("workspace:projects.unarchive")}
-                        </Button>
-                      )}
+                      <ProjectArchiveActionButton
+                        workspaceId={project.workspaceId}
+                        projectId={project.id}
+                        disabled={unarchiveProject.isPending}
+                        label={t("workspace:projects.unarchive")}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          handleUnarchiveProject(project.id);
+                        }}
+                      />
                     </TableCell>
                   </TableRow>
                 );

@@ -573,6 +573,26 @@ describe("ProjectOverviewPage", () => {
     expect(mocks.getProjectOverview).toHaveBeenCalledTimes(1);
   });
 
+  it("refetches a prefetched overview on mount when invalidated", async () => {
+    const client = appQueryClient();
+    const { projectOverviewOptions } = await import(
+      "@/hooks/queries/project/project-overview-options"
+    );
+    await client.prefetchQuery(projectOverviewOptions("p1"));
+    await client.invalidateQueries({
+      queryKey: projectOverviewOptions("p1").queryKey,
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <ProjectOverviewPage projectKey="HELP" prefetched />
+      </QueryClientProvider>,
+    );
+    await screen.findByTestId("project-overview-header-line");
+    await waitFor(() =>
+      expect(mocks.getProjectOverview).toHaveBeenCalledTimes(2),
+    );
+  });
+
   it("offers New item without Archive to a member who may only create", async () => {
     mocks.canUpdate = false;
     mocks.canManage = false;

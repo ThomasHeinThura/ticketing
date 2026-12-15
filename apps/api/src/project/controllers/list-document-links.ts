@@ -4,7 +4,7 @@ import { documentLinkTable } from "../../database/schema";
 import { requireActiveProject } from "../require-active-project";
 
 async function listDocumentLinks(projectId: string, workspaceId: string) {
-  await requireActiveProject(projectId, workspaceId);
+  await requireActiveProject(projectId, workspaceId, { allowArchived: true });
 
   return db
     .select()

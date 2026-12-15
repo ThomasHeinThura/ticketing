@@ -11,6 +11,7 @@ function useArchiveProject() {
         queryClient.invalidateQueries({ queryKey: ["projects"] }),
         queryClient.invalidateQueries({ queryKey: ["project", project.id] }),
         queryClient.invalidateQueries({ queryKey: projectOverviewKeys.all }),
+        queryClient.invalidateQueries({ queryKey: ["project-key"] }),
       ]);
     },
   });
