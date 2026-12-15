@@ -43,6 +43,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { LinkifiedText } from "@/components/common/linkified-text";
 import { PageLoading } from "@/components/page-loading";
 import PageTitle from "@/components/page-title";
 import WorkItemCreateDialogHost from "@/components/work-item/work-item-create-dialog-host";
@@ -132,7 +133,7 @@ function SummaryField({
             : "text-sm text-muted-foreground"
         }
       >
-        {value ?? emptyLabel}
+        {value ? <LinkifiedText text={value} /> : emptyLabel}
       </dd>
     </div>
   );
@@ -200,7 +201,11 @@ function SummaryPanel({ project }: { project: ProjectDetail }) {
                 : "text-sm text-muted-foreground"
             }
           >
-            {project.statusNote ?? empty}
+            {project.statusNote ? (
+              <LinkifiedText text={project.statusNote} />
+            ) : (
+              empty
+            )}
           </dd>
         </div>
       </dl>

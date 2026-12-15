@@ -28,6 +28,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { LinkifiedText } from "@/components/common/linkified-text";
 import type { PortalProjectDetail } from "@/fetchers/portal/projects";
 import {
   usePortalCases,
@@ -341,7 +342,7 @@ function SummaryCard({ project }: { project: PortalProjectDetail }) {
                       {t(`projects.detail.summary.${field}`)}
                     </dt>
                     <dd className="whitespace-pre-line text-muted-foreground text-sm">
-                      {project.summary[field]}
+                      <LinkifiedText text={project.summary[field] ?? ""} />
                     </dd>
                   </div>
                 ))}

@@ -4808,7 +4808,7 @@
 				},
 				"summary": {
 					"title": "About this project",
-					"objective": "Objective",
+					"objective": "Overview",
 					"inScope": "In scope",
 					"outOfScope": "Out of scope",
 					"successCriteria": "Success criteria",
@@ -9240,7 +9240,7 @@
 			"title": "Summary",
 			"edit": "Edit summary",
 			"status": "Status",
-			"objective": "Objective",
+			"objective": "Overview",
 			"inScope": "In scope",
 			"outOfScope": "Out of scope",
 			"successCriteria": "Success criteria",
