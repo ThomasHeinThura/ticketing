@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import { createApp } from "../../apps/api/src/index";
@@ -41,6 +41,109 @@ async function setupTwoProjects() {
   await seedProjectStates(projectA.id, owner.workspace.id);
   await seedProjectStates(projectB.id, owner.workspace.id);
   return { owner, projectA, projectB };
+}
+
+/** Binds a fresh work item type to a published two-edge workflow — in-progress→done
+ * open, in-progress→cancelled CAB-only — and parks one item of that type in the
+ * in-progress state, so archiving the done state removes the item's only offerable
+ * exit for a non-change type (WF-14 filters `requiresCab` edges out). */
+async function setupCabGatedExit(input: {
+  workspaceId: string;
+  projectId: string;
+  isChange: boolean;
+}) {
+  const template = async (key: string) =>
+    requireRow(
+      await db
+        .select()
+        .from(schema.stateTemplateTable)
+        .where(
+          and(
+            eq(schema.stateTemplateTable.workspaceId, input.workspaceId),
+            eq(schema.stateTemplateTable.key, key),
+          ),
+        ),
+      `state template ${key}`,
+    );
+  const stateFor = async (templateId: string) =>
+    requireRow(
+      await db
+        .select()
+        .from(schema.stateTable)
+        .where(
+          and(
+            eq(schema.stateTable.projectId, input.projectId),
+            eq(schema.stateTable.stateTemplateId, templateId),
+            isNull(schema.stateTable.archivedAt),
+          ),
+        ),
+      `project state for template ${templateId}`,
+    );
+
+  const exitTemplate = await template("in-progress");
+  const archivedTemplate = await template("done");
+  const cabTemplate = await template("cancelled");
+  const exitState = await stateFor(exitTemplate.id);
+  const archivedState = await stateFor(archivedTemplate.id);
+  const cabState = await stateFor(cabTemplate.id);
+
+  const workflowId = `archive-cab-${randomUUID()}`;
+  const versionId = `${workflowId}-v1`;
+  await db.insert(schema.workflowTable).values({
+    id: workflowId,
+    workspaceId: input.workspaceId,
+    key: workflowId,
+    name: "Archive CAB fixture",
+  });
+  await db.insert(schema.workflowVersionTable).values({
+    id: versionId,
+    workflowId,
+    number: 1,
+    publishedAt: new Date(),
+  });
+  await db.insert(schema.workflowTransitionTable).values([
+    {
+      versionId,
+      fromStateTemplateId: exitTemplate.id,
+      toStateTemplateId: archivedTemplate.id,
+      requiresCab: false,
+    },
+    {
+      versionId,
+      fromStateTemplateId: exitTemplate.id,
+      toStateTemplateId: cabTemplate.id,
+      requiresCab: true,
+    },
+  ]);
+  await db
+    .update(schema.workflowTable)
+    .set({ activeVersionId: versionId })
+    .where(eq(schema.workflowTable.id, workflowId));
+
+  const type = requireRow(
+    await db
+      .insert(schema.workItemTypeTable)
+      .values({
+        workspaceId: input.workspaceId,
+        key: `archive-cab-${randomUUID()}`,
+        name: "Archive CAB fixture type",
+        category: "service",
+        isChange: input.isChange,
+        workflowId,
+      })
+      .returning(),
+    "cab fixture type",
+  );
+  await db.insert(schema.workItemTable).values({
+    workspaceId: input.workspaceId,
+    projectId: input.projectId,
+    typeId: type.id,
+    stateId: exitState.id,
+    title: "Occupied state with a CAB-only spare exit",
+    number: Math.floor(Math.random() * 1_000_000),
+    key: `ACF-${randomUUID().slice(0, 8)}`,
+  });
+  return { exitState, archivedState, cabState };
 }
 
 describe("PUT /api/projects/{projectId}/states/{stateId}/archive (#1459)", () => {
@@ -442,5 +545,62 @@ describe("PUT /api/projects/{projectId}/states/{stateId}/archive (#1459)", () =>
       { method: "PUT" },
     );
     expect(missingRes.status).toBe(404);
+  });
+
+  it("refuses 409 when archiving would leave an occupied state with only a CAB-gated exit for a non-change type", async () => {
+    const { owner, projectA } = await setupTwoProjects();
+    const { archivedState } = await setupCabGatedExit({
+      workspaceId: owner.workspace.id,
+      projectId: projectA.id,
+      isChange: false,
+    });
+    const { app } = createApp();
+    mockAuthenticatedSession(owner.user);
+
+    const res = await app.request(
+      `/api/projects/${projectA.id}/states/${archivedState.id}/archive`,
+      { method: "PUT" },
+    );
+    expect(res.status).toBe(409);
+    expect(await res.text()).toContain("project_state_workflow_required");
+
+    const [row] = await db
+      .select({ archivedAt: schema.stateTable.archivedAt })
+      .from(schema.stateTable)
+      .where(eq(schema.stateTable.id, archivedState.id));
+    expect(row?.archivedAt).toBeNull();
+  });
+
+  it("archives the same exit for a change type, whose CAB edge remains offerable", async () => {
+    const { owner, projectA } = await setupTwoProjects();
+    const { archivedState, cabState } = await setupCabGatedExit({
+      workspaceId: owner.workspace.id,
+      projectId: projectA.id,
+      isChange: true,
+    });
+    const { app } = createApp();
+    mockAuthenticatedSession(owner.user);
+
+    const res = await app.request(
+      `/api/projects/${projectA.id}/states/${archivedState.id}/archive`,
+      { method: "PUT" },
+    );
+    expect(res.status, await res.clone().text()).toBe(200);
+
+    const rows = await db
+      .select({
+        id: schema.stateTable.id,
+        archivedAt: schema.stateTable.archivedAt,
+      })
+      .from(schema.stateTable)
+      .where(
+        and(
+          eq(schema.stateTable.projectId, projectA.id),
+          inArray(schema.stateTable.id, [archivedState.id, cabState.id]),
+        ),
+      );
+    const byId = new Map(rows.map((row) => [row.id, row.archivedAt]));
+    expect(byId.get(archivedState.id)).not.toBeNull();
+    expect(byId.get(cabState.id)).toBeNull();
   });
 });

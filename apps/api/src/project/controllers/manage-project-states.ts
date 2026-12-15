@@ -409,10 +409,14 @@ export async function archiveProjectState(
       projectId,
       workspaceId,
     );
+    const offerableEdges = (workflowId: string, isChange: boolean) => {
+      const wfEdges = reachability.edgesByWorkflow.get(workflowId) ?? [];
+      return isChange ? wfEdges : wfEdges.filter((edge) => !edge.requiresCab);
+    };
     const defaultRow = remaining.find((row) => row.isDefault);
     if (defaultRow) {
-      for (const workflowId of reachability.boundWorkflowIds) {
-        const wfEdges = reachability.edgesByWorkflow.get(workflowId) ?? [];
+      for (const bound of reachability.boundWorkflowTypes) {
+        const wfEdges = offerableEdges(bound.workflowId, bound.isChange);
         if (
           canLeaveDefaultState(
             defaultRow.templateId,
@@ -436,8 +440,7 @@ export async function archiveProjectState(
     for (const occupied of reachability.occupiedStateWorkflows) {
       const occupiedTemplateId = templateByStateId.get(occupied.stateId);
       if (!occupiedTemplateId) continue;
-      const wfEdges =
-        reachability.edgesByWorkflow.get(occupied.workflowId) ?? [];
+      const wfEdges = offerableEdges(occupied.workflowId, occupied.isChange);
       // Runtime transitions resolve concrete active states even if their workspace
       // template was later archived (only deleted templates are unusable).
       if (
@@ -462,8 +465,8 @@ export async function archiveProjectState(
 
     // Refuse removing a state targeted by a schedule_transition effect on any
     // published edge that remains usable in this project.
-    for (const workflowId of reachability.boundWorkflowIds) {
-      const wfEdges = reachability.edgesByWorkflow.get(workflowId) ?? [];
+    for (const bound of reachability.boundWorkflowTypes) {
+      const wfEdges = offerableEdges(bound.workflowId, bound.isChange);
       for (const edge of wfEdges) {
         const edgeUsable =
           (edge.fromStateTemplateId === null ||

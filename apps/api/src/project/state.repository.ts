@@ -149,6 +149,7 @@ export async function listWorkflowReachabilityInputs(
           workflowId: workflowTable.id,
           fromStateTemplateId: workflowTransitionTable.fromStateTemplateId,
           toStateTemplateId: workflowTransitionTable.toStateTemplateId,
+          requiresCab: workflowTransitionTable.requiresCab,
           effects: workflowTransitionTable.effects,
         })
         .from(workflowTable)
@@ -169,6 +170,7 @@ export async function listWorkflowReachabilityInputs(
         .select({
           typeId: workItemTypeTable.id,
           workflowId: workItemTypeTable.workflowId,
+          isChange: workItemTypeTable.isChange,
         })
         .from(workItemTypeTable)
         .where(
@@ -197,6 +199,7 @@ export async function listWorkflowReachabilityInputs(
     Array<{
       fromStateTemplateId: string | null;
       toStateTemplateId: string;
+      requiresCab: boolean;
       scheduledTargetTemplateIds: string[];
     }>
   >();
@@ -221,17 +224,28 @@ export async function listWorkflowReachabilityInputs(
     list.push({
       fromStateTemplateId: edge.fromStateTemplateId,
       toStateTemplateId: edge.toStateTemplateId,
+      requiresCab: Boolean(edge.requiresCab),
       scheduledTargetTemplateIds,
     });
     edgesByWorkflow.set(edge.workflowId, list);
   }
 
-  const workflowByType = new Map<string, string>();
-  const boundWorkflowIds = new Set<string>();
+  const workflowByType = new Map<
+    string,
+    { workflowId: string; isChange: boolean }
+  >();
+  const boundWorkflowTypes = new Map<
+    string,
+    { workflowId: string; isChange: boolean }
+  >();
   for (const row of boundTypes) {
     if (row.workflowId) {
-      workflowByType.set(row.typeId, row.workflowId);
-      boundWorkflowIds.add(row.workflowId);
+      const binding = {
+        workflowId: row.workflowId,
+        isChange: Boolean(row.isChange),
+      };
+      workflowByType.set(row.typeId, binding);
+      boundWorkflowTypes.set(`${row.workflowId}:${binding.isChange}`, binding);
     }
   }
 
@@ -243,14 +257,26 @@ export async function listWorkflowReachabilityInputs(
     ),
     nonDeletedTemplateIds: new Set(nonDeletedTemplates.map((row) => row.id)),
     edgesByWorkflow,
-    boundWorkflowIds,
+    boundWorkflowTypes: [...boundWorkflowTypes.values()],
     occupiedStateWorkflows: occupiedItems
       .map((item) => {
-        const workflowId = workflowByType.get(item.typeId);
-        return workflowId ? { stateId: item.stateId, workflowId } : null;
+        const binding = workflowByType.get(item.typeId);
+        return binding
+          ? {
+              stateId: item.stateId,
+              workflowId: binding.workflowId,
+              isChange: binding.isChange,
+            }
+          : null;
       })
-      .filter((entry): entry is { stateId: string; workflowId: string } =>
-        Boolean(entry),
+      .filter(
+        (
+          entry,
+        ): entry is {
+          stateId: string;
+          workflowId: string;
+          isChange: boolean;
+        } => Boolean(entry),
       ),
   };
 }

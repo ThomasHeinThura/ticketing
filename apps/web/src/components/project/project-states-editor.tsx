@@ -248,6 +248,9 @@ export default function ProjectStatesEditor({
   );
   const dndAccessibility = useDndAccessibility(describeState);
 
+  const isCombinedBoardQuery = (query: { queryKey: readonly unknown[] }) =>
+    query.queryKey[0] === "work-items" && query.queryKey[2] === "combined";
+
   const refresh = async () => {
     await Promise.all([
       queryClient.invalidateQueries({
@@ -263,11 +266,23 @@ export default function ProjectStatesEditor({
         queryKey: ["work-items", "transitions"],
       }),
       queryClient.invalidateQueries({
-        predicate: (query) =>
-          query.queryKey[0] === "work-items" &&
-          query.queryKey[2] === "combined",
+        predicate: isCombinedBoardQuery,
       }),
     ]);
+    // Global query defaults set refetchOnMount: false, so evict inactive
+    // cached views so revisiting the board or transition picker refetches.
+    queryClient.removeQueries({
+      queryKey: ["projects", projectId, "states"],
+      type: "inactive",
+    });
+    queryClient.removeQueries({
+      queryKey: ["work-items", "transitions"],
+      type: "inactive",
+    });
+    queryClient.removeQueries({
+      predicate: isCombinedBoardQuery,
+      type: "inactive",
+    });
   };
 
   const reportFailure = (error: unknown) => {
