@@ -1120,6 +1120,21 @@
 			"dangerZoneSubtitle": "Необратимые и деструктивные действия.",
 			"deleteProject": "Удалить {{term_project_one}}",
 			"deleteProjectDescription": "Запланировать безвозвратное удаление проекта",
+			"archiveProject": "Архивировать {{term_project_one}}",
+			"archiveProjectDescription": "Скрыть {{term_project_one}} из списка; он останется доступным только для чтения до разархивирования.",
+			"archiving": "Архивирование…",
+			"unarchiveProject": "Разархивировать {{term_project_one}}",
+			"unarchiveProjectDescription": "Вернуть {{term_project_one}} в активный список.",
+			"unarchiving": "Разархивирование…",
+			"archiveDialogTitle": "Архивировать {{term_project_one}}?",
+			"archiveDialogDescription": "{{term_project_one}} исчезнет из стандартного списка {{term_project_one}} и станет доступен только для чтения. Вы сможете разархивировать его позже.",
+			"archiveConfirm": "Архивировать {{term_project_one}}",
+			"toastArchiveSuccess": "{{term_project_one}} архивирован",
+			"toastArchiveError": "Не удалось архивировать {{term_project_one}}",
+			"archiveHasActiveChildren": "Сначала архивируйте дочерние {{term_project_other}}.",
+			"toastUnarchiveSuccess": "{{term_project_one}} разархивирован",
+			"toastUnarchiveError": "Не удалось разархивировать {{term_project_one}}",
+			"unarchiveParentArchived": "Сначала разархивируйте родительский {{term_project_one}}.",
 			"deleteModalTitle": "Удалить {{term_project_one}}?",
 			"deleteModalDescription": "{{term_project_one}} «{{name}}» и все его данные будут безвозвратно удалены. Это действие нельзя отменить.",
 			"deleteModalConfirm": "Удалить {{term_project_one}}",
@@ -1883,7 +1898,12 @@
 				"exists": "This {{term_project_one}} already has a state for that template.",
 				"forbidden": "You do not have permission to change {{term_project_one}} states.",
 				"generic": "Could not change the {{term_project_one}} states.",
-				"noTransition": "No workflow has a transition out of that state template, so a state cannot be created for it."
+				"noTransition": "No workflow has a transition out of that state template, so a state cannot be created for it.",
+				"inUse": "This state is still referenced by work items in this project (including soft-deleted items). Move them out first.",
+				"isDefault": "Choose another default state before removing this one.",
+				"lastActive": "A {{term_project_one}} must keep at least one active state.",
+				"scheduledTransition": "This state is the target of a pending scheduled transition in this project.",
+				"workflowRequired": "Removing this state would leave the project’s default or an occupied state with no available workflow exit."
 			},
 			"groups": {
 				"backlog": "Backlog",
@@ -1905,7 +1925,12 @@
 				"save": "Save limit",
 				"saved": "Limit for {{name}} saved."
 			},
-			"manageTemplates": "Manage state templates"
+			"manageTemplates": "Manage state templates",
+			"remove": "Remove",
+			"removeNamed": "Remove {{name}}",
+			"removed": "State removed from this {{term_project_one}}",
+			"removeDialogTitle": "Remove state from {{term_project_one}}?",
+			"removeDialogDescription": "Remove “{{name}}” from this project’s workflow states? Other projects in this workspace will not be affected."
 		},
 		"workItemTemplates": {
 			"archived": "Archived. {{term_work_item_other}} already created from it are unchanged.",
@@ -2374,6 +2399,21 @@
 			"writeHelp": "Lets the app create and change items as you. Asks you to confirm it is you again.",
 			"writeLabel": "Also allow changes",
 			"wrongAccount": "This request belongs to another account. Sign out, then start the connection again from the app."
+		},
+		"accountSecurityGroups": {
+			"signInMethods": "Способы входа",
+			"twoFactor": "Двухфакторная аутентификация"
+		},
+		"featureFlagFilter": {
+			"overridesOnly": "Переопределения ({{count}})"
+		},
+		"featureFlagGroups": {
+			"collaboration": "Совместная работа",
+			"integrations": "Интеграции",
+			"other": "Другое",
+			"planning": "Планирование",
+			"serviceDelivery": "Оказание услуг",
+			"workManagement": "Управление работой"
 		}
 	},
 	"navigation": {
@@ -3427,6 +3467,7 @@
 			"restoreSuccess": "{{term_project_one}} restored",
 			"showActive": "Back to {{term_project_other}}",
 			"showDeleted": "Recently deleted",
+			"showArchived": "Архивные",
 			"visibleTreeDueDate": "Earliest due date in visible {{term_project_one}} tree",
 			"visibleTreeStatistics": "Visible {{term_project_one}} tree",
 			"filteredEmptyDescription": "Choose another kind to see more {{term_project_other}}.",
@@ -3439,6 +3480,12 @@
 			"showAllKinds": "Show all kinds",
 			"actions": "Actions",
 			"archived": "Archived",
+			"archivedEmptyTitle": "Нет архивных {{term_project_other}}",
+			"archivedEmptyDescription": "Архивные {{term_project_other}} появятся здесь.",
+			"unarchive": "Разархивировать",
+			"unarchiveSuccess": "{{term_project_one}} разархивирован",
+			"unarchiveFailed": "Не удалось разархивировать {{term_project_one}}",
+			"unarchiveParentArchived": "Сначала разархивируйте родительский {{term_project_one}}",
 			"completion": "{{name}} completion",
 			"joinNamed": "Присоединиться к {{name}}",
 			"joinShort": "Присоединиться"
@@ -4876,7 +4923,7 @@
 				"summary": {
 					"inScope": "In scope",
 					"none": "No summary has been written yet.",
-					"objective": "Objective",
+					"objective": "Обзор",
 					"outOfScope": "Out of scope",
 					"successCriteria": "Success criteria",
 					"title": "About this project"
@@ -5321,6 +5368,23 @@
 			"import_chunk": "Import MCP data",
 			"saved_view": "Delete saved view",
 			"service_calendar": "Delete service calendar"
+		},
+		"bulkAssign": {
+			"action": "Assign {{term_work_item_other}}",
+			"approve": "Approve assignment",
+			"assignee": "to {{name}}",
+			"count_few": "Assign {{count}} {{term_work_item_other}}",
+			"count_many": "Assign {{count}} {{term_work_item_other}}",
+			"count_one": "Assign {{count}} {{term_work_item_one}}",
+			"count_other": "Assign {{count}} {{term_work_item_other}}",
+			"excluded": "{{count}} selected items were excluded from this request.",
+			"hidden": "This assignment summary is no longer available to you.",
+			"result": "{{succeeded}} assigned; {{failed}} could not be assigned.",
+			"succeeded_few": "{{count}} {{term_work_item_other}} assigned",
+			"succeeded_many": "{{count}} {{term_work_item_other}} assigned",
+			"succeeded_one": "{{count}} {{term_work_item_one}} assigned",
+			"succeeded_other": "{{count}} {{term_work_item_other}} assigned",
+			"targets": "Exact {{term_work_item_other}} selected for assignment"
 		}
 	},
 	"intake": {
@@ -11316,7 +11380,12 @@
 			"archiveDescription": "The {{term_project_one}} leaves the default {{term_project_one}} list. Its {{term_work_item_other}}, history and settings are kept.",
 			"archiveConfirm": "Archive",
 			"archivedToast": "{{name}} archived",
-			"archiveHasChildren": "Archive the child {{term_project_other}} first."
+			"archiveHasChildren": "Archive the child {{term_project_other}} first.",
+			"archivedBannerTitle": "Этот {{term_project_one}} архивирован",
+			"archivedBannerDescription": "{{term_project_one}} доступен только для чтения. Разархивируйте его, чтобы создавать или изменять {{term_work_item_other}}.",
+			"unarchive": "Разархивировать",
+			"unarchivedToast": "{{name}} разархивирован",
+			"unarchiveParentArchived": "Сначала разархивируйте родительский {{term_project_one}}."
 		},
 		"health": {
 			"amber": "Needs attention",
@@ -11438,7 +11507,7 @@
 			"edit": "Edit summary",
 			"empty": "Not written yet",
 			"inScope": "In scope",
-			"objective": "Objective",
+			"objective": "Обзор",
 			"outOfScope": "Out of scope",
 			"status": "Status",
 			"statusNote": "Status note",

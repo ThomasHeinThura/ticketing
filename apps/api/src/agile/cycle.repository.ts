@@ -13,7 +13,7 @@ import {
 import { HTTPException } from "hono/http-exception";
 import db from "../database";
 import type { Executor } from "../database/executor";
-import { workItemTable } from "../database/schema";
+import { projectTable, workItemTable } from "../database/schema";
 import {
   cycleScopeEventTable,
   cycleSnapshotTable,
@@ -28,6 +28,7 @@ import {
   getActiveEstimate,
   getAgileSettings,
   lockProject,
+  lockProjectShared,
   recentEstimateChanges,
   VersionConflictError,
 } from "./estimate.repository";
@@ -58,6 +59,7 @@ import {
   todayUtc,
   validateCycleDates,
 } from "./logic";
+import { lockWorkItemHierarchyForCycleProject } from "./scope.repository";
 
 export type CycleRow = typeof cycleTable.$inferSelect;
 type ProjectRef = { workspaceId: string; projectId: string };
@@ -265,8 +267,11 @@ export async function snapshotEndedCycles(
   const candidates = await db
     .select({ id: cycleTable.id, projectId: cycleTable.projectId })
     .from(cycleTable)
+    .innerJoin(projectTable, eq(projectTable.id, cycleTable.projectId))
     .where(
       and(
+        isNull(projectTable.deletedAt),
+        isNull(projectTable.archivedAt),
         isNull(cycleTable.completedAt),
         lt(cycleTable.endDate, today),
         notExists(
@@ -621,14 +626,16 @@ export async function addItemsToCycle(
 ): Promise<AddItemsResult | undefined> {
   const today = todayUtc(now);
   return db.transaction(async (tx) => {
-    // Lock order: the items (id order) BEFORE the cycles (id order), as the cross-project move
-    // does. The cycle's project never changes, so it is read first without a lock.
+    // Lock order: project (FOR SHARE) -> items (id order) -> cycles (id order), matching
+    // move-work-item and cycleDeletionTarget.execute.
     const [peek] = await tx
       .select({ projectId: cycleTable.projectId })
       .from(cycleTable)
       .where(eq(cycleTable.id, cycleId))
       .limit(1);
     if (!peek) return undefined;
+    await lockWorkItemHierarchyForCycleProject(tx, peek.projectId);
+    await lockProjectShared(tx, peek.projectId);
     const unique = [...new Set(keys)];
     await lockItemsByKeys(tx, peek.projectId, unique);
     const facts = await itemsByKeys(tx, peek.projectId, unique);
@@ -728,6 +735,8 @@ export async function removeItemFromCycle(
       .where(eq(cycleTable.id, cycleId))
       .limit(1);
     if (!peek) return undefined;
+    await lockWorkItemHierarchyForCycleProject(tx, peek.projectId);
+    await lockProjectShared(tx, peek.projectId);
     await lockItemsByKeys(tx, peek.projectId, [key]);
     const [cycle] = await tx
       .select()

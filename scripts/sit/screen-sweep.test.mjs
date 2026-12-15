@@ -8,6 +8,7 @@ import {
   issuesOf,
   parseCli,
   parseRoutes,
+  portalRefs,
   redactText,
   redactUrl,
   resolveRoute,
@@ -42,6 +43,14 @@ test("resolves each required parameter and encodes values", () => {
     "/projects/A%2FB?ref=one%20two",
   );
   assert.equal(resolveRoute("/projects/{key}/{id}", { key: "P" }), null);
+});
+
+test("the workflow editor resolves its query parameter from the workflow list", () => {
+  const route = "/dashboard/settings/workspace/workflows?workflowId={id}";
+  assert.equal(
+    resolveRoute(route, valuesFor(route, { workflow: "w1" })),
+    "/dashboard/settings/workspace/workflows?workflowId=w1",
+  );
 });
 
 test("{id} and {key} are filled per route, never from another resource", () => {
@@ -219,5 +228,29 @@ test("only critical axe violations fail a cell; the rest are warnings", () => {
   assert.match(
     buildSummary({ axe: true }, [serious]),
     /\| serious \| 1 \| 1 \|/,
+  );
+});
+
+test("portal routes use the correct case source and the live catalogue key", async () => {
+  const found = await portalRefs(async (path) =>
+    path === "/portal/requests"
+      ? {
+          cases: [{ source: "submission", ref: "S" }],
+          page: { nextCursor: "a+b" },
+        }
+      : {
+          cases:
+            path === "/portal/requests?cursor=a%2Bb"
+              ? [{ source: "direct", ref: "D" }]
+              : [],
+        },
+  );
+  const resolve = (route) =>
+    resolveRoute(route, valuesFor(route, { ...found, requestTypeKey: "a/b" }));
+  assert.equal(resolve("/requests/{ref}"), "/requests/D");
+  assert.equal(resolve("/submissions/{ref}"), "/submissions/S");
+  assert.equal(
+    resolve("/catalogue?q=no-match&key=access"),
+    "/catalogue?q=no-match&key=a%2Fb",
   );
 });

@@ -352,3 +352,31 @@ export async function isTargetStateAndWorkflowStillValid(
   }
   return true;
 }
+
+export async function lockProjectShareForTransition(
+  executor: Executor,
+  projectId: string,
+): Promise<boolean> {
+  const [row] = await executor
+    .select({ id: projectTable.id })
+    .from(projectTable)
+    .where(eq(projectTable.id, projectId))
+    .for("share")
+    .limit(1);
+  return row !== undefined;
+}
+
+export async function listActiveProjectStatesForProject(
+  executor: Executor,
+  projectId: string,
+  options?: { shareLock?: boolean },
+) {
+  const base = executor
+    .select()
+    .from(stateTable)
+    .where(
+      and(eq(stateTable.projectId, projectId), isNull(stateTable.archivedAt)),
+    )
+    .orderBy(stateTable.id);
+  return options?.shareLock ? base.for("share") : base;
+}

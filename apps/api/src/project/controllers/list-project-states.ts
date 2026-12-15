@@ -7,7 +7,11 @@ import {
   stateTemplateTable,
 } from "../../database/schema";
 
-async function listProjectStates(projectId: string, workspaceId: string) {
+async function listProjectStates(
+  projectId: string,
+  workspaceId: string,
+  options?: { includeArchived?: boolean },
+) {
   // #187: a soft-deleted project is treated as gone everywhere in ordinary use, so it is a
   // 404 here rather than an empty list that would read as "a project with no states".
   const [project] = await db
@@ -43,7 +47,7 @@ async function listProjectStates(projectId: string, workspaceId: string) {
     .where(
       and(
         eq(stateTable.projectId, projectId),
-        isNull(stateTable.archivedAt),
+        ...(options?.includeArchived ? [] : [isNull(stateTable.archivedAt)]),
         isNull(projectTable.deletedAt),
       ),
     )

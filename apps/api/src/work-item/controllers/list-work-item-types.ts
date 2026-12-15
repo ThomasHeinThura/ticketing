@@ -2,6 +2,7 @@ import { and, asc, eq, isNotNull } from "drizzle-orm";
 import db, { schema } from "../../database";
 import { workItemTypeTable } from "../../database/schema";
 import { canLeaveDefaultState } from "../creation-workflow";
+import { listActiveProjectStatesForProject } from "../repository";
 
 /**
  * `GET /api/workspace/{workspaceId}/work-item-types` (`workspace:read`).
@@ -50,10 +51,7 @@ export async function listCreatableWorkItemTypes(
       })
       .from(workItemTypeTable)
       .where(eq(workItemTypeTable.workspaceId, workspaceId)),
-    db
-      .select()
-      .from(schema.stateTable)
-      .where(eq(schema.stateTable.projectId, projectId)),
+    listActiveProjectStatesForProject(db, projectId),
     db
       .select()
       .from(schema.stateTemplateTable)

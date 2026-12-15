@@ -1,11 +1,12 @@
 # Roadmap — linear backlog
 
-**Current (14 Dec 2026).** `v2.0.0-rc.1` through `v2.0.0-rc.5` (`52d17ac5e`) are published, and `#1456` (`ceec6b582`, [UI and interaction rules](technical/ui-ux-rules.md), resizable Agent sidebar and Projects columns, copy and OTP retry polish, and approval reconciliation) is merged to `main`. Repository cleanup is complete (pruned merged branches, archived Oct/Nov unmerged refs and stashes offline, removed stale worktrees, closed `P0` to `P7` milestones and Dependabot PRs `#1446` to `#1454`, deleted `v2.0.1`, and archived Stage 3A reports). Feature work is complete; only `#1455` verification and `#626` GA gates remain open.
+**Current (15 Dec 2026).** `v2.0.0-rc.1` through `v2.0.0-rc.5` (`52d17ac5e`) are published, and `#1456`, `#1458`, `#1464`, `#1461`, `#1463`, and `#1460` (closing `#1459`) are merged to `main`. Repository cleanup is complete (pruned merged branches, archived Oct/Nov unmerged refs and stashes offline, removed stale worktrees, closed `P0` to `P7` milestones and Dependabot PRs `#1446` to `#1454`, deleted `v2.0.1`, and archived Stage 3A reports).
 
 **Next, in order:**
-1. Verify the signed `ceec6b582` (`#1456`) release image on Local SIT and UAT, then close `#1455`.
-2. Update default `TASKDESK_IMAGE_TAG` pins (`compose.yml`, `deploy/.env.example`, `scripts/deploy.sh`) from `v2.0.0-rc.1` to the target release tag, and clear `scripts/ci/openapi-approved-breaks.json` before publishing the first non-prerelease `v2.0.0` GitHub Release.
-3. Complete or waive the remaining manual `#626` GA stage-gate items and deploy `v2.0.0` for the internal BIM production run on `appservice` (`ticket.bimats.com` / `portal.bimats.com`).
+1. Verify the signed release image on Local SIT and Technexus UAT, and close `#1455`.
+2. Address deferred follow-ups `#1462` (atomic `publishWorkflowVersion` project-state compatibility) and `#1465` (`POST /work-items/bulk` idempotent replay revalidation).
+3. Update default `TASKDESK_IMAGE_TAG` pins (`compose.yml`, `deploy/.env.example`, `scripts/deploy.sh`) from `v2.0.0-rc.1` to the target release tag, and clear `scripts/ci/openapi-approved-breaks.json` before publishing the first non-prerelease `v2.0.0` GitHub Release.
+4. Complete or waive the remaining manual `#626` GA stage-gate items and deploy `v2.0.0` for the internal BIM production run on `appservice` (`ticket.bimats.com` / `portal.bimats.com`).
 
 **Direction (Thomas, 28 Oct 2026):** phases ended after P6. P0–P6 are implemented, independently AI-reviewed and accepted by Thomas (27 Oct, with open lows) and merged to `main` (28 Oct). All further work is one ordered backlog of fixes, bugs and features, worked top to bottom under [AGENTS.md](../AGENTS.md). Original Kaneo (`42bb8011`) stays the interface; real persisted data only; status counts come from the requirement index and evidence, never invented percentages. Progress is shown in the [report](archive/reports/report.html) and [status](status.md).
 

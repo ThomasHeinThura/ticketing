@@ -141,7 +141,12 @@ const HISTORY_FIELDS: Readonly<Record<string, ReadonlySet<string>>> = {
     "defaultAssigneeId",
     "health",
   ]),
-  "project.states_updated": new Set(["stateSetMode", "position", "isDefault"]),
+  "project.states_updated": new Set([
+    "stateSetMode",
+    "position",
+    "isDefault",
+    "archivedAt",
+  ]),
   "workflow.created": new Set(["definition"]),
   "workflow.version_created": new Set(["definition"]),
   "workflow.version_published": new Set(["activeVersion"]),

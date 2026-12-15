@@ -79,7 +79,7 @@ export function PrerequisitesPage({ projectKey }: { projectKey: string }) {
   const { project, isLoading } = useProjectByKey(projectKey);
   const projectId = project?.id ?? "";
   const { canUpdateProjects } = useWorkspacePermission();
-  const canUpdate = canUpdateProjects();
+  const canUpdate = canUpdateProjects() && project?.archivedAt == null;
   const failure = useFailureMessage();
   const refresh = useRefreshOverview(projectId);
   const openPendingAction = useOpenPendingAction();

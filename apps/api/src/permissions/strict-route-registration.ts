@@ -44,8 +44,21 @@ function withStrictTerminal(
     enforce(
       c,
       // A parked idempotent replay is served here: after the route's guards and policy passed,
-      // before the handler's effects.
-      () => (takeIdempotentReplay(c as Context) ?? endpoint(c, next)) as never,
+      // before the handler's effects. Pending-action 202 (creation) and 200 (approval) replays
+      // are re-checked for live summary/result redaction.
+      async () => {
+        const replay = takeIdempotentReplay(c as Context);
+        if (!replay) return endpoint(c, next) as never;
+        if (replay.status !== 202 && replay.status !== 200)
+          return replay as never;
+        const { revalidatePendingActionIdempotentReplay } = await import(
+          "../pending-action/service"
+        );
+        return (await revalidatePendingActionIdempotentReplay(
+          c as Context,
+          replay,
+        )) as never;
+      },
       { ...route, terminalHandler: wrapped },
     );
   handlers[lastIndex] = wrapped;

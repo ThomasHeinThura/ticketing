@@ -23,13 +23,22 @@ import {
   useDelayedPending,
 } from "@taskdesk/ui";
 import type { TFunction } from "i18next";
-import { lazy, Suspense, useCallback, useId, useMemo, useState } from "react";
+import {
+  type CSSProperties,
+  lazy,
+  Suspense,
+  useCallback,
+  useId,
+  useMemo,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/avatar";
 import { ColumnShell } from "@/components/kanban-board/column/column-shell";
 import { getProjectLabels } from "@/fetchers/label/project-labels";
 import getAssignablePeople from "@/fetchers/work-item/get-assignable-people";
 import { useDndAccessibility } from "@/hooks/use-dnd-accessibility";
+import { cn } from "@/lib/cn";
 import { getInitials } from "@/lib/get-initials";
 import { getPriorityIcon } from "@/lib/priority";
 import {
@@ -43,6 +52,10 @@ import {
   type WorkItemBoardGroupField,
 } from "@/lib/work-item-board-groups";
 import type { WorkItemRow } from "@/types/work-item";
+import {
+  BoardColumnResizeHandle,
+  useBoardColumnWidths,
+} from "./board-column-resize";
 import useWorkItemGroupDrag from "./use-work-item-group-drag";
 import type { VirtualizedSortableItem } from "./virtualization/virtualized-sortable-list";
 import {
@@ -220,6 +233,13 @@ export default function WorkItemGroupedBoard({
   });
   const [retainFocusId, setRetainFocusId] = useState<string>();
   const onRetainFocus = useCallback(() => setRetainFocusId(undefined), []);
+  const {
+    widths: columnWidths,
+    previewWidths,
+    previewColumnWidth,
+    setColumnWidth,
+    resetColumnWidth,
+  } = useBoardColumnWidths(projectId, `group:${field}`);
 
   if (
     isError ||
@@ -310,8 +330,8 @@ export default function WorkItemGroupedBoard({
               <AlertDescription>{drag.notice.text}</AlertDescription>
             </Alert>
           ) : null}
-          <div className="min-h-0 flex-1 overflow-x-auto [-webkit-overflow-scrolling:touch]">
-            <div className="flex h-full min-w-max gap-4 px-4 py-4 md:px-5">
+          <div className="min-h-0 flex-1 overflow-x-auto [-webkit-overflow-scrolling:touch] max-md:snap-x max-md:snap-proximity max-md:scroll-px-4">
+            <div className="flex h-full w-full gap-3 px-4 py-3 md:px-5">
               {groups.map((group) => (
                 <GroupColumn
                   key={group.id}
@@ -319,6 +339,13 @@ export default function WorkItemGroupedBoard({
                   name={drag.groupName(group)}
                   disabled={drag.busy || !drag.canWrite || !group.droppable}
                   isOver={drag.overGroupId === group.id}
+                  resizeScopeKey={`${projectId}:group:${field}:${group.id}`}
+                  columnWidth={
+                    previewWidths[group.id] ?? columnWidths[group.id]
+                  }
+                  onPreviewColumn={previewColumnWidth}
+                  onResizeColumn={setColumnWidth}
+                  onResetColumn={resetColumnWidth}
                   canSelect={canSelect}
                   selectedKeySet={selectedKeySet}
                   onSelectionChange={onSelectionChange}
@@ -410,6 +437,11 @@ function GroupColumn({
   name,
   disabled,
   isOver,
+  resizeScopeKey,
+  columnWidth,
+  onPreviewColumn,
+  onResizeColumn,
+  onResetColumn,
   canSelect,
   selectedKeySet,
   onSelectionChange,
@@ -428,6 +460,11 @@ function GroupColumn({
   name: string;
   disabled: boolean;
   isOver: boolean;
+  resizeScopeKey: string;
+  columnWidth?: number;
+  onPreviewColumn: (columnId: string, width: number | undefined) => void;
+  onResizeColumn: (columnId: string, width: number) => void;
+  onResetColumn: (columnId: string) => void;
   canSelect: boolean;
   selectedKeySet: ReadonlySet<string>;
   onSelectionChange: (key: string, checked: boolean) => void;
@@ -486,7 +523,17 @@ function GroupColumn({
       aria-labelledby={headingId}
       data-testid="work-item-board-column"
       data-group-id={group.id}
-      className="m-0 h-full min-h-0 max-w-96 min-w-80 shrink-0 flex-1 border-0 p-0"
+      style={
+        columnWidth !== undefined
+          ? ({ "--board-col-w": `${columnWidth}px` } as CSSProperties)
+          : undefined
+      }
+      className={cn(
+        "relative m-0 h-full min-h-0 shrink-0 border-0 p-0 max-md:min-w-[calc(100vw-4rem)] max-md:max-w-[calc(100vw-4rem)] max-md:snap-start",
+        columnWidth !== undefined
+          ? "md:w-(--board-col-w) md:min-w-(--board-col-w) md:flex-none"
+          : "md:min-w-[200px] md:max-w-[480px] md:flex-1",
+      )}
     >
       <ColumnShell
         isOver={isOver}
@@ -531,7 +578,7 @@ function GroupColumn({
           strategy={verticalListSortingStrategy}
         >
           {group.items.length === 0 ? (
-            <p className="rounded-md border border-dashed border-border p-3 text-sm text-muted-foreground">
+            <p className="px-2 py-5 text-center text-xs text-muted-foreground">
               {t("workItems:board.groupEmpty")}
             </p>
           ) : group.items.length > 50 ? (
@@ -561,6 +608,15 @@ function GroupColumn({
           )}
         </SortableContext>
       </ColumnShell>
+      <BoardColumnResizeHandle
+        label={name}
+        columnId={group.id}
+        scopeKey={resizeScopeKey}
+        width={columnWidth}
+        onPreview={onPreviewColumn}
+        onResize={onResizeColumn}
+        onReset={onResetColumn}
+      />
     </fieldset>
   );
 }

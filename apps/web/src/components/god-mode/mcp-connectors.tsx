@@ -10,14 +10,9 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   AlertTitle,
+  Badge,
   Button,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
   CopyButton,
-  Frame,
   Input,
   Label,
   Skeleton,
@@ -30,8 +25,13 @@ import {
   TableRow,
   Textarea,
 } from "@taskdesk/ui";
+import { Link2, Plug, ShieldAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import {
+  GodModeRow,
+  GodModeSection,
+} from "@/components/god-mode/god-mode-surface";
 import {
   getMcpOAuthSettings,
   listMcpOAuthGrants,
@@ -232,75 +232,83 @@ export function McpConnectors() {
 
   return (
     <div className="min-w-0 space-y-6">
-      <Card>
-        <CardHeader>
-          <CardTitle render={(props) => <h2 {...props} />}>
-            {t("connectors.title")}
-          </CardTitle>
-          <CardDescription>{t("connectors.description")}</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex items-start gap-3">
-            <Switch
-              id="mcp-remote-enabled"
-              checked={settings.enabled}
-              disabled={
-                save.isPending ||
-                (!settings.enabled && !settings.featureMcpEnabled)
-              }
-              onCheckedChange={(checked) => {
-                if (checked) save.mutate({ enabled: true });
-                else setConfirm("disable");
-              }}
-            />
+      <GodModeSection title={t("connectors.title")}>
+        <GodModeRow
+          icon={Plug}
+          tone="info"
+          title={
+            <Label htmlFor="mcp-remote-enabled">
+              {t("connectors.enabled.label")}
+            </Label>
+          }
+          tag={
+            <Badge variant={settings.enabled ? "success" : "secondary"}>
+              {settings.enabled ? t("enabled") : t("disabled")}
+            </Badge>
+          }
+          description={
             <div className="space-y-1">
-              <Label htmlFor="mcp-remote-enabled">
-                {t("connectors.enabled.label")}
-              </Label>
-              <p className="text-muted-foreground text-xs">
-                {t("connectors.enabled.help")}
-              </p>
+              <p>{t("connectors.description")}</p>
+              <p>{t("connectors.enabled.help")}</p>
             </div>
-          </div>
-          {settings.featureMcpEnabled ? null : (
+          }
+        >
+          <Switch
+            id="mcp-remote-enabled"
+            checked={settings.enabled}
+            disabled={
+              save.isPending ||
+              (!settings.enabled && !settings.featureMcpEnabled)
+            }
+            onCheckedChange={(checked) => {
+              if (checked) save.mutate({ enabled: true });
+              else setConfirm("disable");
+            }}
+          />
+        </GodModeRow>
+        {settings.featureMcpEnabled ? null : (
+          <div className="py-4">
             <Alert variant="info">
               <AlertTitle>{t("connectors.featureOffTitle")}</AlertTitle>
               <AlertDescription>
                 {t("connectors.featureOffDescription")}
               </AlertDescription>
             </Alert>
-          )}
-        </CardContent>
-      </Card>
+          </div>
+        )}
+      </GodModeSection>
 
       {settings.enabled ? (
-        <Card>
-          <CardHeader>
-            <CardTitle render={(props) => <h2 {...props} />}>
-              {t("connectors.guide.title")}
-            </CardTitle>
-            <CardDescription>
-              {t("connectors.guide.description")}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-2">
+        <GodModeSection title={t("connectors.guide.title")}>
+          <GodModeRow
+            icon={Link2}
+            tone="success"
+            title={
               <Label htmlFor="mcp-server-url-copy">
                 {t("connectors.guide.urlLabel")}
               </Label>
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <Input id="mcp-server-url-copy" readOnly value={mcpServerUrl} />
-                <CopyButton
-                  copiedLabel={t("connectors.guide.copied")}
-                  label={t("connectors.guide.copy")}
-                  onCopied={() => toast.success(t("connectors.guide.copied"))}
-                  onError={() => toast.error(t("connectors.guide.copyFailed"))}
-                  size="default"
-                  value={mcpServerUrl}
-                />
-              </div>
+            }
+            description={t("connectors.guide.description")}
+          >
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+              <Input
+                id="mcp-server-url-copy"
+                className="w-full font-mono text-xs sm:w-72"
+                readOnly
+                value={mcpServerUrl}
+              />
+              <CopyButton
+                copiedLabel={t("connectors.guide.copied")}
+                label={t("connectors.guide.copy")}
+                onCopied={() => toast.success(t("connectors.guide.copied"))}
+                onError={() => toast.error(t("connectors.guide.copyFailed"))}
+                size="default"
+                value={mcpServerUrl}
+              />
             </div>
-            <ul className="space-y-2 text-muted-foreground text-sm">
+          </GodModeRow>
+          <div className="space-y-3 py-4">
+            <ul className="space-y-2 text-sm text-muted-foreground">
               <li>
                 <span className="font-medium text-foreground">
                   {t("connectors.guide.clients.chatgptLabel")}
@@ -332,159 +340,155 @@ export function McpConnectors() {
                 {t("connectors.guide.clients.cliSteps")}
               </li>
             </ul>
-            <p className="text-muted-foreground text-xs">
+            <p className="text-xs text-muted-foreground">
               {t("connectors.guide.note")}
             </p>
-          </CardContent>
-        </Card>
+          </div>
+        </GodModeSection>
       ) : null}
 
-      <Card>
-        <CardHeader>
-          <CardTitle render={(props) => <h2 {...props} />}>
-            {t("connectors.limits.title")}
-          </CardTitle>
-          <CardDescription>
-            {t("connectors.limits.description")}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form
-            noValidate
-            className="space-y-4"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (
-                !dirty ||
-                !capsValid ||
-                !originsValid ||
-                !dcrHostsValid ||
-                save.isPending
-              )
-                return;
-              save.mutate({
-                allowedOrigins: origins,
-                dcrAllowedHosts: dcrHosts,
-                accessTtlSec: caps[0]?.seconds ?? undefined,
-                refreshIdleSec: caps[1]?.seconds ?? undefined,
-                absoluteSec: caps[2]?.seconds ?? undefined,
-              });
-            }}
-          >
-            <div className="space-y-2">
-              <Label htmlFor="mcp-allowed-origins">
-                {t("connectors.origins.label")}
-              </Label>
-              <Textarea
-                id="mcp-allowed-origins"
-                rows={3}
-                value={draft.origins}
-                disabled={save.isPending}
-                aria-invalid={!originsValid}
-                onChange={(event) =>
-                  setDraft({ ...draft, origins: event.target.value })
-                }
-              />
-              <p
-                className={
-                  originsValid
-                    ? "text-muted-foreground text-xs"
-                    : "text-destructive-foreground text-xs"
-                }
-              >
-                {originsValid
-                  ? t("connectors.origins.help")
-                  : t("connectors.origins.invalid")}
-              </p>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="mcp-dcr-allowed-hosts">
-                {t("connectors.dcrHosts.label")}
-              </Label>
-              <Textarea
-                id="mcp-dcr-allowed-hosts"
-                rows={4}
-                value={draft.dcrHosts}
-                disabled={save.isPending}
-                aria-invalid={!dcrHostsValid}
-                onChange={(event) =>
-                  setDraft({ ...draft, dcrHosts: event.target.value })
-                }
-              />
-              <p
-                className={
-                  dcrHostsValid
-                    ? "text-muted-foreground text-xs"
-                    : "text-destructive-foreground text-xs"
-                }
-              >
-                {dcrHostsValid
-                  ? t("connectors.dcrHosts.help")
-                  : t("connectors.dcrHosts.invalid")}
-              </p>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-3">
-              {CAP_KEYS.map((key) => {
-                const invalid =
-                  parseCap(draft.caps[key], key, settings) === null;
-                return (
-                  <div className="space-y-2" key={key}>
-                    <Label htmlFor={`mcp-cap-${key}`}>
-                      {t(`connectors.caps.${key}.label`)}
-                    </Label>
-                    <Input
-                      id={`mcp-cap-${key}`}
-                      type="number"
-                      min={1}
-                      max={settings.maxima[key] / UNITS[key]}
-                      value={draft.caps[key]}
-                      disabled={save.isPending}
-                      aria-invalid={invalid}
-                      onChange={(event) =>
-                        setDraft({
-                          ...draft,
-                          caps: { ...draft.caps, [key]: event.target.value },
-                        })
-                      }
-                    />
-                    <p
-                      className={
-                        invalid
-                          ? "text-destructive-foreground text-xs"
-                          : "text-muted-foreground text-xs"
-                      }
-                    >
-                      {t(`connectors.caps.${key}.help`, {
-                        max: settings.maxima[key] / UNITS[key],
-                      })}
-                    </p>
-                  </div>
-                );
-              })}
-            </div>
-            <Button
-              type="submit"
-              disabled={
-                !dirty ||
-                !capsValid ||
-                !originsValid ||
-                !dcrHostsValid ||
-                save.isPending
+      <GodModeSection title={t("connectors.limits.title")}>
+        <GodModeRow
+          icon={ShieldAlert}
+          tone="warning"
+          title={t("connectors.limits.title")}
+          description={t("connectors.limits.description")}
+        />
+        <form
+          noValidate
+          className="space-y-4 py-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (
+              !dirty ||
+              !capsValid ||
+              !originsValid ||
+              !dcrHostsValid ||
+              save.isPending
+            )
+              return;
+            save.mutate({
+              allowedOrigins: origins,
+              dcrAllowedHosts: dcrHosts,
+              accessTtlSec: caps[0]?.seconds ?? undefined,
+              refreshIdleSec: caps[1]?.seconds ?? undefined,
+              absoluteSec: caps[2]?.seconds ?? undefined,
+            });
+          }}
+        >
+          <div className="space-y-2">
+            <Label htmlFor="mcp-allowed-origins">
+              {t("connectors.origins.label")}
+            </Label>
+            <Textarea
+              id="mcp-allowed-origins"
+              rows={3}
+              value={draft.origins}
+              disabled={save.isPending}
+              aria-invalid={!originsValid}
+              onChange={(event) =>
+                setDraft({ ...draft, origins: event.target.value })
+              }
+            />
+            <p
+              className={
+                originsValid
+                  ? "text-xs text-muted-foreground"
+                  : "text-xs text-destructive-foreground"
               }
             >
-              {t("connectors.save")}
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
+              {originsValid
+                ? t("connectors.origins.help")
+                : t("connectors.origins.invalid")}
+            </p>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="mcp-dcr-allowed-hosts">
+              {t("connectors.dcrHosts.label")}
+            </Label>
+            <Textarea
+              id="mcp-dcr-allowed-hosts"
+              rows={4}
+              value={draft.dcrHosts}
+              disabled={save.isPending}
+              aria-invalid={!dcrHostsValid}
+              onChange={(event) =>
+                setDraft({ ...draft, dcrHosts: event.target.value })
+              }
+            />
+            <p
+              className={
+                dcrHostsValid
+                  ? "text-xs text-muted-foreground"
+                  : "text-xs text-destructive-foreground"
+              }
+            >
+              {dcrHostsValid
+                ? t("connectors.dcrHosts.help")
+                : t("connectors.dcrHosts.invalid")}
+            </p>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-3">
+            {CAP_KEYS.map((key) => {
+              const invalid = parseCap(draft.caps[key], key, settings) === null;
+              return (
+                <div className="space-y-2" key={key}>
+                  <Label htmlFor={`mcp-cap-${key}`}>
+                    {t(`connectors.caps.${key}.label`)}
+                  </Label>
+                  <Input
+                    id={`mcp-cap-${key}`}
+                    className="tabular-nums"
+                    type="number"
+                    min={1}
+                    max={settings.maxima[key] / UNITS[key]}
+                    value={draft.caps[key]}
+                    disabled={save.isPending}
+                    aria-invalid={invalid}
+                    onChange={(event) =>
+                      setDraft({
+                        ...draft,
+                        caps: { ...draft.caps, [key]: event.target.value },
+                      })
+                    }
+                  />
+                  <p
+                    className={
+                      invalid
+                        ? "text-xs text-destructive-foreground"
+                        : "text-xs text-muted-foreground"
+                    }
+                  >
+                    {t(`connectors.caps.${key}.help`, {
+                      max: settings.maxima[key] / UNITS[key],
+                    })}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+          <Button
+            type="submit"
+            disabled={
+              !dirty ||
+              !capsValid ||
+              !originsValid ||
+              !dcrHostsValid ||
+              save.isPending
+            }
+          >
+            {t("connectors.save")}
+          </Button>
+        </form>
+      </GodModeSection>
 
-      <section className="min-w-0 space-y-3" aria-labelledby="mcp-grants-title">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="mcp-grants-title" className="font-semibold text-base">
-            {t("connectors.grants.title")}
-          </h2>
+      <GodModeSection
+        headingId="mcp-grants-title"
+        title={t("connectors.grants.title")}
+        headerAction={
           <Button
             variant="destructive"
+            size="sm"
             disabled={
               grantsQuery.isError || grants.length === 0 || revokeAll.isPending
             }
@@ -492,22 +496,23 @@ export function McpConnectors() {
           >
             {t("connectors.grants.revokeAll")}
           </Button>
-        </div>
+        }
+      >
         {grantsQuery.isError ? (
-          <Alert variant="error">
-            <AlertTitle>{t("connectors.loadErrorTitle")}</AlertTitle>
-            <AlertDescription>
-              {t("connectors.loadErrorDescription")}
-            </AlertDescription>
-          </Alert>
+          <div className="py-4">
+            <Alert variant="error">
+              <AlertTitle>{t("connectors.loadErrorTitle")}</AlertTitle>
+              <AlertDescription>
+                {t("connectors.loadErrorDescription")}
+              </AlertDescription>
+            </Alert>
+          </div>
         ) : grants.length === 0 ? (
-          <Frame>
-            <p className="p-8 text-center text-muted-foreground text-sm">
-              {t("connectors.grants.empty")}
-            </p>
-          </Frame>
+          <p className="py-8 text-center text-sm text-muted-foreground">
+            {t("connectors.grants.empty")}
+          </p>
         ) : (
-          <Frame className="min-w-0 overflow-x-auto">
+          <div className="-mx-4 min-w-0 overflow-x-auto px-4 py-2 sm:-mx-5 sm:px-5">
             <Table className="tabular-nums">
               <TableHeader>
                 <TableRow>
@@ -530,7 +535,7 @@ export function McpConnectors() {
                           {grant.personName ?? t("connectors.grants.unknown")}
                         </span>
                         {grant.personEmail ? (
-                          <span className="break-all text-muted-foreground text-xs">
+                          <span className="break-all text-xs text-muted-foreground">
                             {grant.personEmail}
                           </span>
                         ) : null}
@@ -549,9 +554,9 @@ export function McpConnectors() {
                 ))}
               </TableBody>
             </Table>
-          </Frame>
+          </div>
         )}
-      </section>
+      </GodModeSection>
 
       <AlertDialog
         open={confirm !== null}

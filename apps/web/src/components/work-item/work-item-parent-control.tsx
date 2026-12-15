@@ -9,7 +9,7 @@ import {
   useDelayedPending,
 } from "@taskdesk/ui";
 import { GitBranch } from "lucide-react";
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   getParentCandidate,
@@ -30,7 +30,7 @@ import {
   writeWorkItemResponse,
 } from "./work-item-save";
 
-export default function WorkItemParentControl({
+function WorkItemParentControl({
   item,
   compact,
   onAccessLost,
@@ -239,3 +239,14 @@ export default function WorkItemParentControl({
     </Popover>
   );
 }
+
+export default memo(
+  WorkItemParentControl,
+  (previous, next) =>
+    previous.compact === next.compact &&
+    previous.onAccessLost === next.onAccessLost &&
+    previous.item.key === next.item.key &&
+    previous.item.workspaceId === next.item.workspaceId &&
+    previous.item.projectId === next.item.projectId &&
+    previous.item.version === next.item.version,
+);

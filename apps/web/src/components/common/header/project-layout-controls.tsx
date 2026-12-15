@@ -125,9 +125,9 @@ function ViewTab({
           aria-disabled="true"
           aria-description={disabledReason}
           aria-current={active ? "page" : undefined}
-          className="h-6 scroll-mx-6 cursor-not-allowed gap-1.5 rounded-md px-2 text-xs opacity-64"
+          className="h-8 scroll-mx-6 cursor-not-allowed gap-1.5 rounded-lg px-2 text-sm opacity-64"
         >
-          <Icon className="size-3.5" />
+          <Icon className="size-4" />
           {children}
         </Button>
       </ActionTooltip>
@@ -143,11 +143,11 @@ function ViewTab({
       className={cn(
         // The scroll margin matches the strip's 1.5rem edge fade, so a focused or
         // active tab scrolled into view is never left under the fade.
-        "h-6 scroll-mx-6 gap-1.5 rounded-md px-2 text-xs",
+        "h-8 scroll-mx-6 gap-1.5 rounded-lg px-2 text-sm",
         !active && "text-muted-foreground",
       )}
     >
-      <Icon className="size-3.5" />
+      <Icon className="size-4" />
       {children}
     </Button>
   );
@@ -779,7 +779,7 @@ export default function ProjectLayoutControls({
             <ScrollArea
               scrollFade
               aria-label={t("navigation:projectViews.workItems")}
-              className="h-8 w-max min-w-0 max-w-full shrink rounded-lg border border-border/80 bg-background has-[[data-slot=scroll-area-viewport]:focus-visible]:ring-2 has-[[data-slot=scroll-area-viewport]:focus-visible]:ring-ring has-[[data-slot=scroll-area-viewport]:focus-visible]:ring-offset-1 has-[[data-slot=scroll-area-viewport]:focus-visible]:ring-offset-background"
+              className="h-10 w-max min-w-0 max-w-full shrink rounded-lg border border-border/80 bg-background has-[[data-slot=scroll-area-viewport]:focus-visible]:ring-2 has-[[data-slot=scroll-area-viewport]:focus-visible]:ring-ring has-[[data-slot=scroll-area-viewport]:focus-visible]:ring-offset-1 has-[[data-slot=scroll-area-viewport]:focus-visible]:ring-offset-background"
               onFocusCapture={(event) => {
                 const target = event.target;
                 if (

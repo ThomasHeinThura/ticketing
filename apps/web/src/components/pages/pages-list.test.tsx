@@ -12,6 +12,7 @@ import { headingLevels } from "@/test/headings";
 
 const mocks = vi.hoisted(() => ({
   canManageFeatures: false,
+  archivedAt: null as string | null,
   getPages: vi.fn(),
   undeletePage: vi.fn(),
   success: vi.fn(),
@@ -33,6 +34,12 @@ vi.mock("react-i18next", () => ({
 vi.mock("@/components/page-title", () => ({ default: () => null }));
 vi.mock("@/components/agile/use-can-manage-project-features", () => ({
   useCanManageProjectFeatures: () => mocks.canManageFeatures,
+}));
+vi.mock("@/hooks/queries/agile/use-project-by-key", () => ({
+  default: () => ({
+    project: { id: "p1", slug: "HELP", archivedAt: mocks.archivedAt },
+    isLoading: false,
+  }),
 }));
 vi.mock("@/lib/toast", () => ({
   toast: { success: mocks.success, error: mocks.error },
@@ -75,6 +82,7 @@ function renderList() {
 afterEach(() => {
   cleanup();
   mocks.canManageFeatures = false;
+  mocks.archivedAt = null;
   mocks.getPages.mockReset();
   mocks.undeletePage.mockReset();
   mocks.success.mockReset();
@@ -104,6 +112,18 @@ describe("PagesList", () => {
   it("hides the create action from a reader", async () => {
     mocks.getPages.mockResolvedValue({
       canEdit: false,
+      pages: [page("a", null, "Alpha")],
+    } satisfies PageList);
+    renderList();
+    await screen.findByText("Alpha");
+    expect(screen.queryByText("list.create")).toBeNull();
+    expect(screen.queryByText("list.showDeleted")).toBeNull();
+  });
+
+  it("hides create and recovery controls when the project is archived", async () => {
+    mocks.archivedAt = "2026-10-01T00:00:00.000Z";
+    mocks.getPages.mockResolvedValue({
+      canEdit: true,
       pages: [page("a", null, "Alpha")],
     } satisfies PageList);
     renderList();

@@ -1120,6 +1120,21 @@
 			"dangerZoneSubtitle": "Μη αναστρέψιμες και καταστροφικές ενέργειες.",
 			"deleteProject": "Διαγραφή έργου",
 			"deleteProjectDescription": "Προγραμματισμός οριστικής διαγραφής του έργου",
+			"archiveProject": "Αρχειοθέτηση {{term_project_one}}",
+			"archiveProjectDescription": "Απόκρυψη αυτού του {{term_project_one}} από τη λίστα· παραμένει μόνο για ανάγνωση μέχρι να αποαρχειοθετηθεί.",
+			"archiving": "Αρχειοθέτηση…",
+			"unarchiveProject": "Αποαρχειοθέτηση {{term_project_one}}",
+			"unarchiveProjectDescription": "Επιστροφή αυτού του {{term_project_one}} στην ενεργή λίστα.",
+			"unarchiving": "Αποαρχειοθέτηση…",
+			"archiveDialogTitle": "Αρχειοθέτηση {{term_project_one}};",
+			"archiveDialogDescription": "Το {{term_project_one}} αφαιρείται από την προεπιλεγμένη λίστα {{term_project_one}} και γίνεται μόνο για ανάγνωση. Μπορείτε να το επαναφέρετε αργότερα.",
+			"archiveConfirm": "Αρχειοθέτηση {{term_project_one}}",
+			"toastArchiveSuccess": "Το {{term_project_one}} αρχειοθετήθηκε",
+			"toastArchiveError": "Αποτυχία αρχειοθέτησης {{term_project_one}}",
+			"archiveHasActiveChildren": "Αρχειοθετήστε πρώτα τα θυγατρικά {{term_project_other}}.",
+			"toastUnarchiveSuccess": "Το {{term_project_one}} αποαρχειοθετήθηκε",
+			"toastUnarchiveError": "Αποτυχία αποαρχειοθέτησης {{term_project_one}}",
+			"unarchiveParentArchived": "Αποαρχειοθετήστε πρώτα το γονικό {{term_project_one}}.",
 			"deleteModalTitle": "Διαγραφή έργου;",
 			"deleteModalDescription": "Αυτό θα διαγράψει οριστικά το {{term_project_one}} \"{{name}}\" και όλα τα δεδομένα του. Αυτή η ενέργεια δεν μπορεί να αναιρεθεί.",
 			"deleteModalConfirm": "Διαγραφή έργου",
@@ -1873,7 +1888,12 @@
 				"exists": "This {{term_project_one}} already has a state for that template.",
 				"forbidden": "You do not have permission to change {{term_project_one}} states.",
 				"generic": "Could not change the {{term_project_one}} states.",
-				"noTransition": "No workflow has a transition out of that state template, so a state cannot be created for it."
+				"noTransition": "No workflow has a transition out of that state template, so a state cannot be created for it.",
+				"inUse": "This state is still referenced by work items in this project (including soft-deleted items). Move them out first.",
+				"isDefault": "Choose another default state before removing this one.",
+				"lastActive": "A {{term_project_one}} must keep at least one active state.",
+				"scheduledTransition": "This state is the target of a pending scheduled transition in this project.",
+				"workflowRequired": "Removing this state would leave the project’s default or an occupied state with no available workflow exit."
 			},
 			"groups": {
 				"backlog": "Backlog",
@@ -1895,7 +1915,12 @@
 				"save": "Save limit",
 				"saved": "Limit for {{name}} saved."
 			},
-			"manageTemplates": "Manage state templates"
+			"manageTemplates": "Manage state templates",
+			"remove": "Remove",
+			"removeNamed": "Remove {{name}}",
+			"removed": "State removed from this {{term_project_one}}",
+			"removeDialogTitle": "Remove state from {{term_project_one}}?",
+			"removeDialogDescription": "Remove “{{name}}” from this project’s workflow states? Other projects in this workspace will not be affected."
 		},
 		"workItemTemplates": {
 			"archived": "Archived. {{term_work_item_other}} already created from it are unchanged.",
@@ -2356,6 +2381,21 @@
 			"writeHelp": "Lets the app create and change items as you. Asks you to confirm it is you again.",
 			"writeLabel": "Also allow changes",
 			"wrongAccount": "This request belongs to another account. Sign out, then start the connection again from the app."
+		},
+		"accountSecurityGroups": {
+			"signInMethods": "Μέθοδοι σύνδεσης",
+			"twoFactor": "Έλεγχος ταυτότητας δύο παραγόντων"
+		},
+		"featureFlagFilter": {
+			"overridesOnly": "Παρακάμψεις ({{count}})"
+		},
+		"featureFlagGroups": {
+			"collaboration": "Συνεργασία",
+			"integrations": "Ενσωματώσεις",
+			"other": "Άλλα",
+			"planning": "Σχεδιασμός",
+			"serviceDelivery": "Παροχή υπηρεσιών",
+			"workManagement": "Διαχείριση εργασιών"
 		}
 	},
 	"navigation": {
@@ -3351,6 +3391,7 @@
 			"restoreSuccess": "{{term_project_one}} restored",
 			"showActive": "Back to {{term_project_other}}",
 			"showDeleted": "Recently deleted",
+			"showArchived": "Αρχειοθετημένα",
 			"visibleTreeDueDate": "Earliest due date in visible {{term_project_one}} tree",
 			"visibleTreeStatistics": "Visible {{term_project_one}} tree",
 			"filteredEmptyDescription": "Choose another kind to see more {{term_project_other}}.",
@@ -3363,6 +3404,12 @@
 			"showAllKinds": "Show all kinds",
 			"actions": "Actions",
 			"archived": "Archived",
+			"archivedEmptyTitle": "Δεν υπάρχουν αρχειοθετημένα {{term_project_other}}",
+			"archivedEmptyDescription": "Τα αρχειοθετημένα {{term_project_other}} εμφανίζονται εδώ.",
+			"unarchive": "Αποαρχειοθέτηση",
+			"unarchiveSuccess": "Το {{term_project_one}} αποαρχειοθετήθηκε",
+			"unarchiveFailed": "Δεν ήταν δυνατή η αποαρχειοθέτηση του {{term_project_one}}",
+			"unarchiveParentArchived": "Αποαρχειοθετήστε πρώτα το γονικό {{term_project_one}}",
 			"completion": "{{name}} completion",
 			"joinNamed": "Συμμετοχή στο {{name}}",
 			"joinShort": "Συμμετοχή"
@@ -4784,7 +4831,7 @@
 				"summary": {
 					"inScope": "In scope",
 					"none": "No summary has been written yet.",
-					"objective": "Objective",
+					"objective": "Επισκόπηση",
 					"outOfScope": "Out of scope",
 					"successCriteria": "Success criteria",
 					"title": "About this project"
@@ -5217,6 +5264,19 @@
 			"import_chunk": "Import MCP data",
 			"saved_view": "Delete saved view",
 			"service_calendar": "Delete service calendar"
+		},
+		"bulkAssign": {
+			"action": "Assign {{term_work_item_other}}",
+			"approve": "Approve assignment",
+			"assignee": "to {{name}}",
+			"count_one": "Assign {{count}} {{term_work_item_one}}",
+			"count_other": "Assign {{count}} {{term_work_item_other}}",
+			"excluded": "{{count}} selected items were excluded from this request.",
+			"hidden": "This assignment summary is no longer available to you.",
+			"result": "{{succeeded}} assigned; {{failed}} could not be assigned.",
+			"succeeded_one": "{{count}} {{term_work_item_one}} assigned",
+			"succeeded_other": "{{count}} {{term_work_item_other}} assigned",
+			"targets": "Exact {{term_work_item_other}} selected for assignment"
 		}
 	},
 	"intake": {
@@ -11058,7 +11118,12 @@
 			"archiveDescription": "The {{term_project_one}} leaves the default {{term_project_one}} list. Its {{term_work_item_other}}, history and settings are kept.",
 			"archiveConfirm": "Archive",
 			"archivedToast": "{{name}} archived",
-			"archiveHasChildren": "Archive the child {{term_project_other}} first."
+			"archiveHasChildren": "Archive the child {{term_project_other}} first.",
+			"archivedBannerTitle": "Αυτό το {{term_project_one}} είναι αρχειοθετημένο",
+			"archivedBannerDescription": "Το {{term_project_one}} είναι μόνο για ανάγνωση. Αποαρχειοθετήστε το για να δημιουργήσετε ή να αλλάξετε {{term_work_item_other}}.",
+			"unarchive": "Αποαρχειοθέτηση",
+			"unarchivedToast": "Το {{name}} αποαρχειοθετήθηκε",
+			"unarchiveParentArchived": "Αποαρχειοθετήστε πρώτα το γονικό {{term_project_one}}."
 		},
 		"health": {
 			"amber": "Needs attention",
@@ -11174,7 +11239,7 @@
 			"edit": "Edit summary",
 			"empty": "Not written yet",
 			"inScope": "In scope",
-			"objective": "Objective",
+			"objective": "Επισκόπηση",
 			"outOfScope": "Out of scope",
 			"status": "Status",
 			"statusNote": "Status note",

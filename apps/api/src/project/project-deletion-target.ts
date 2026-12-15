@@ -342,6 +342,9 @@ function projectChildTarget<
       // Parent before child, matching every other project sub-resource writer.
       const project = await lockLiveProject(tx, anchor.projectId, "share");
       if (!project) return undefined;
+      if (project.archivedAt !== null) {
+        throw new HTTPException(409, { message: "Project is archived" });
+      }
       const [row] = await tx
         .select()
         .from(table)

@@ -10,7 +10,7 @@ import type {
   PortalCasePriority,
   PortalCaseSort,
   PortalCaseStatus,
-} from "@/lib/routes";
+} from "@/lib/portal-route-search";
 
 /** One row of `GET /api/portal/requests` (S4b). There is no assignee field (CP-4). */
 export type PortalCase = {

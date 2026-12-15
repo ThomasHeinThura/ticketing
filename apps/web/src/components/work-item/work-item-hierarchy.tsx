@@ -11,7 +11,7 @@ import {
   useDelayedPending,
 } from "@taskdesk/ui";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { useEffect } from "react";
+import { memo, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Avatar, AvatarFallback } from "@/components/avatar";
 import { useGetHierarchyChildren } from "@/hooks/queries/work-item/use-get-hierarchy-children";
@@ -39,7 +39,7 @@ type Context = {
 };
 
 /** Kaneo task/task-subtasks.tsx composition: same disclosure, compact rows and progress. */
-export default function WorkItemHierarchy({
+function WorkItemHierarchy({
   workItemKey,
   onAccessLost,
 }: {
@@ -530,3 +530,5 @@ function HierarchyNode({
     </div>
   );
 }
+
+export default memo(WorkItemHierarchy);

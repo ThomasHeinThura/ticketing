@@ -93,50 +93,58 @@ export function SettingsShell({
         <div className="relative flex h-full min-h-0 flex-col gap-6 overflow-hidden rounded-md border border-border bg-card p-3 md:gap-4 sm:p-4">
           {/* The banner landmark holds the skip link, back button, and area title (axe region). */}
           <header className="shrink-0">
-            {/* WCAG 2.4.1 bypass block: the first Tab stop skips the back button and the settings
-                menu to the page content column (each settings frame marks it; else `main`). */}
-            <SkipToMainLink
-              label={t("common:a11y.skipToContent")}
-              targetId={SETTINGS_CONTENT_ID}
-            />
-            <div className="flex items-center">
-              {hasSidebar ? (
-                <ActionTooltip label={t("settings:openSettingsMenu")}>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    className="shrink-0 lg:hidden"
-                    aria-label={t("settings:openSettingsMenu")}
-                    onClick={() => setSettingsMenuOpen(true)}
-                  >
-                    <PanelLeftIcon className="size-4" aria-hidden="true" />
-                  </Button>
-                </ActionTooltip>
-              ) : null}
+            <div
+              className={
+                resolvedScope !== "instance"
+                  ? "mx-auto w-full max-w-[1248px]"
+                  : "mx-auto w-full max-w-[1440px]"
+              }
+            >
+              {/* WCAG 2.4.1 bypass block: the first Tab stop skips the back button and the settings
+                  menu to the page content column (each settings frame marks it; else `main`). */}
+              <SkipToMainLink
+                label={t("common:a11y.skipToContent")}
+                targetId={SETTINGS_CONTENT_ID}
+              />
+              <div className="flex items-center">
+                {hasSidebar ? (
+                  <ActionTooltip label={t("settings:openSettingsMenu")}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      className="shrink-0 lg:hidden"
+                      aria-label={t("settings:openSettingsMenu")}
+                      onClick={() => setSettingsMenuOpen(true)}
+                    >
+                      <PanelLeftIcon className="size-4" aria-hidden="true" />
+                    </Button>
+                  </ActionTooltip>
+                ) : null}
 
-              <div className="flex items-center gap-1 lg:hidden">
-                <ChevronLeft
-                  className="size-4 text-muted-foreground"
-                  aria-hidden="true"
+                <div className="flex items-center gap-1 lg:hidden">
+                  <ChevronLeft
+                    className="size-4 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                  <p className="text-lg font-semibold">{title}</p>
+                </div>
+
+                <SettingsBackButton
+                  workspaceId={workspace?.id}
+                  workspaceLoading={Boolean(isWorkspaceLoading)}
+                  backToProject={backToProject}
+                  className="hidden lg:inline-flex"
+                  wrapperClassName="hidden lg:inline-flex"
                 />
-                <p className="text-lg font-semibold">{title}</p>
               </div>
 
-              <SettingsBackButton
-                workspaceId={workspace?.id}
-                workspaceLoading={Boolean(isWorkspaceLoading)}
-                backToProject={backToProject}
-                className="hidden lg:inline-flex"
-                wrapperClassName="hidden lg:inline-flex"
-              />
+              {/* The settings area's name, not the page's heading: each settings page renders its
+                  own h1, so the page has exactly one (axe page-has-heading-one). */}
+              <p className="mt-4 hidden pl-1 text-xl/7 font-semibold tracking-tight lg:block">
+                {title}
+              </p>
             </div>
-
-            {/* The settings area's name, not the page's heading: each settings page renders its
-                own h1, so the page has exactly one (axe page-has-heading-one). */}
-            <p className="mt-4 hidden pl-1 text-xl/7 font-semibold lg:block">
-              {title}
-            </p>
           </header>
 
           {/* Each settings area owns its existing sidebar; mobile opens that same scoped menu.

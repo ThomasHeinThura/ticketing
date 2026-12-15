@@ -60,6 +60,7 @@ import {
   restorePageVersion,
   savePage,
 } from "@/fetchers/pages";
+import useProjectByKey from "@/hooks/queries/agile/use-project-by-key";
 import { useDocumentAutosave } from "@/hooks/use-document-autosave";
 import { useOpenPendingAction } from "@/hooks/use-open-pending-action";
 import { HttpError } from "@/lib/http-error";
@@ -743,9 +744,11 @@ export function PageDetail({
   pageId: string;
 }) {
   const { t } = useTranslation("pages");
+  const { project } = useProjectByKey(projectKey);
   const query = useQuery({
     queryKey: pageKeys.detail(projectKey, pageId),
     queryFn: () => getPage(projectKey, pageId),
+    refetchOnMount: (q) => q.state.isInvalidated,
     retry: (count, error) =>
       !(error instanceof HttpError && error.status < 500) && count < 2,
   });
@@ -787,6 +790,14 @@ export function PageDetail({
   }
   // Keyed by id only: saves update the cached page in place and must not remount the editor.
   return (
-    <PageView key={query.data.id} projectKey={projectKey} page={query.data} />
+    <PageView
+      key={query.data.id}
+      projectKey={projectKey}
+      page={
+        project?.archivedAt != null
+          ? { ...query.data, canEdit: false }
+          : query.data
+      }
+    />
   );
 }

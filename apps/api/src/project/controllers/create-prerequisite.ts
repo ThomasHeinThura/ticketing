@@ -14,20 +14,22 @@ async function createPrerequisite(
   workspaceId: string,
   input: CreatePrerequisiteInput,
 ) {
-  await requireActiveProject(projectId, workspaceId);
+  return db.transaction(async (tx) => {
+    await requireActiveProject(projectId, workspaceId, { tx, lock: "share" });
 
-  const [created] = await db
-    .insert(prerequisiteTable)
-    .values({
-      projectId,
-      title: input.title,
-      ownerSide: input.ownerSide,
-      dueDate: input.dueDate ?? null,
-      isBlocking: input.isBlocking ?? false,
-    })
-    .returning();
+    const [created] = await tx
+      .insert(prerequisiteTable)
+      .values({
+        projectId,
+        title: input.title,
+        ownerSide: input.ownerSide,
+        dueDate: input.dueDate ?? null,
+        isBlocking: input.isBlocking ?? false,
+      })
+      .returning();
 
-  return created;
+    return created;
+  });
 }
 
 export default createPrerequisite;

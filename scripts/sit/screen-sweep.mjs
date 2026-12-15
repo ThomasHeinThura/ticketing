@@ -46,7 +46,12 @@ export function parseRoutes(markdown) {
 /** Values are route-specific: an {id} on a team route is not an article ID. */
 export function resolveRoute(route, values) {
   let missing = false;
-  const result = route.replace(
+  // The inventory uses a fixture key. SIT generates a different key per catalogue.
+  const template =
+    route === "/catalogue?q=no-match&key=access"
+      ? "/catalogue?q=no-match&key={typeKey}"
+      : route;
+  const result = template.replace(
     /\{([A-Za-z][\w]*)\}|\$([A-Za-z][\w]*)/g,
     (_, braces, dollar) => {
       const value = values[braces || dollar];
@@ -126,7 +131,7 @@ const ID_RULES = [
   [/pending-actions\//, "pendingAction"],
   [/workspace\/teams\//, "team"],
   [/workspace\/roles\//, "role"],
-  [/workspace\/workflows\//, "workflow"],
+  [/workspace\/workflows(?:\/|\?)/, "workflow"],
   [/workspace\/sla-policies\//, "slaPolicy"],
   [/workspace\/calendars\//, "calendar"],
   [/workspace\/custom-fields\//, "customField"],
@@ -143,6 +148,7 @@ const ID_RULES = [
 /** Route-specific parameter values from what discovery found for the role. */
 export function valuesFor(route, found) {
   const values = { ...found };
+  if (route.startsWith("/requests/")) values.ref = found.directRef;
   if (route.startsWith("/agent/work-items/")) values.key = found.workItemKey;
   else if (route.startsWith("/agent/reports/")) values.key = found.report;
   const rule = ID_RULES.find(([re]) => re.test(route));
@@ -411,6 +417,24 @@ async function signIn(context, account, origin) {
   }
 }
 
+export async function portalRefs(get) {
+  const refs = {};
+  const seen = new Set();
+  let cursor = "";
+  while (!seen.has(cursor)) {
+    seen.add(cursor);
+    const suffix = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
+    const page = await get(`/portal/requests${suffix}`).catch(() => null);
+    for (const row of page?.cases ?? []) {
+      if (row.source === "direct") refs.directRef ??= row.ref;
+      if (row.source === "submission") refs.ref ??= row.ref;
+    }
+    cursor = page?.page?.nextCursor;
+    if (!cursor || (refs.ref && refs.directRef)) break;
+  }
+  return refs;
+}
+
 /** Find IDs the role can reach through the app's own JSON API. */
 async function discover(context, origin, host) {
   const found = {};
@@ -433,7 +457,9 @@ async function discover(context, origin, host) {
   if (host === "portal") {
     await first("projectKey", "/portal/projects", (r) => r.key);
     await first("key", "/portal/projects", (r) => r.key);
-    await first("ref", "/portal/requests", (r) => r.ref);
+    Object.assign(found, await portalRefs(get));
+    const catalogue = await get("/portal/catalogue").catch(() => null);
+    found.requestTypeKey = catalogue?.requestTypes?.[0]?.key;
     await first("article", "/portal/kb", id);
     await first("announcement", "/portal/announcements", id);
     await first("approval", "/portal/approvals", id);
@@ -653,7 +679,6 @@ async function main(argv) {
       const origin =
         account.host === "portal" ? opts.portalOrigin : opts.agentOrigin;
       const context = await browser.newContext({ ignoreHTTPSErrors: true });
-      contexts.set(account.role, context);
       const mine = routes.filter((r) => r.host === account.host);
       let found = {};
       try {
@@ -669,6 +694,20 @@ async function main(argv) {
             skipped: reason,
           });
         continue;
+      }
+      // Pages for the same role run concurrently. Isolate the persisted theme
+      // while sharing the authenticated session in memory.
+      const storageState = await context.storageState();
+      await context.close();
+      for (const colorScheme of opts.themes) {
+        contexts.set(
+          `${account.role}:${colorScheme}`,
+          await browser.newContext({
+            ignoreHTTPSErrors: true,
+            storageState,
+            colorScheme,
+          }),
+        );
       }
       for (const r of mine) {
         const resolved =
@@ -718,7 +757,11 @@ async function main(argv) {
       };
       cells.push(
         await withTimeout(
-          visit(contexts.get(job.role), job, axeBuilder).catch((error) => ({
+          visit(
+            contexts.get(`${job.role}:${job.theme}`),
+            job,
+            axeBuilder,
+          ).catch((error) => ({
             ...base,
             error: redactText(error),
           })),

@@ -170,7 +170,7 @@ test.describe("Stage P0 & P1 Integrated E2E Journeys", () => {
     ).toBeHidden();
     await expect(recentlyDeleted.filter({ visible: true })).toHaveCount(1);
     await recentlyDeleted.filter({ visible: true }).click();
-    await expect(page).toHaveURL(/recovery=deleted/);
+    await expect(page).toHaveURL(/view=deleted/);
   });
 
   test("Journey 2: Project Overview (/agent/projects/$projectKey) and Work Layout Switcher (board, list, table)", async ({

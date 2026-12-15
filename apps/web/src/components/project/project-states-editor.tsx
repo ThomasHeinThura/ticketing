@@ -17,11 +17,24 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  type Query,
+  type QueryClient,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
   Alert,
   AlertDescription,
+  AlertDialog,
+  AlertDialogClose,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
   Badge,
   Button,
   LoadingStatus,
@@ -35,15 +48,17 @@ import {
   Skeleton,
   useDelayedPending,
 } from "@taskdesk/ui";
-import { GripVertical, Plus } from "lucide-react";
-import { type CSSProperties, useCallback, useState } from "react";
+import { GripVertical, Plus, Trash2 } from "lucide-react";
+import { type CSSProperties, useCallback, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { EntityHistoryButton } from "@/components/settings/entity-history-button";
+import { projectOverviewKeys } from "@/fetchers/project/overview";
 import {
   getProjectSettingsInheritance,
   inheritProjectStateSet,
   WorkspaceSettingsError,
 } from "@/fetchers/project-settings-inheritance";
+import useArchiveProjectState from "@/hooks/mutations/project/use-archive-project-state";
 import useCreateProjectState from "@/hooks/mutations/project/use-create-project-state";
 import useUpdateProjectState from "@/hooks/mutations/project/use-update-project-state";
 import useGetProjectStateTemplates from "@/hooks/queries/project/use-get-project-state-templates";
@@ -58,16 +73,91 @@ import StateWipLimitField from "./state-wip-limit-field";
 
 const NONE = "none";
 
-type StateFailure = "forbidden" | "noTransition" | "exists" | "generic";
+type StateFailure =
+  | "forbidden"
+  | "noTransition"
+  | "exists"
+  | "inUse"
+  | "isDefault"
+  | "lastActive"
+  | "scheduledTransition"
+  | "workflowRequired"
+  | "generic";
 
 function classifyStateFailure(
   status: number | undefined,
   message: string | undefined,
 ): StateFailure {
   if (status === 403) return "forbidden";
-  if (status === 409) return "exists";
+  if (status === 409) {
+    if (message?.includes("project_state_in_use")) return "inUse";
+    if (message?.includes("project_state_is_default")) return "isDefault";
+    if (message?.includes("project_state_last_active")) return "lastActive";
+    if (message?.includes("project_state_scheduled_transition"))
+      return "scheduledTransition";
+    if (message?.includes("project_state_workflow_required"))
+      return "workflowRequired";
+    return "exists";
+  }
   if (status === 422 && message?.includes("PR-17")) return "noTransition";
   return "generic";
+}
+
+const isCombinedBoardQuery = (query: { queryKey: readonly unknown[] }) =>
+  query.queryKey[0] === "work-items" && query.queryKey[2] === "combined";
+
+type ActiveQueryWatcher = {
+  tracked: Set<Query>;
+  unsubscribe: () => void;
+};
+
+// One tracked set and one QueryCache subscription per QueryClient. refresh() adds
+// its matching active queries to the shared set instead of opening a listener on
+// every call, so repeated refreshes against a query that never settles healthy
+// still leave a single listener. The subscription closes itself once nothing is
+// tracked and the WeakMap lets the whole entry die with its client.
+const activeQueryWatchers = new WeakMap<QueryClient, ActiveQueryWatcher>();
+
+function trackActiveQueries(queryClient: QueryClient, queries: Query[]) {
+  if (queries.length === 0) return;
+  let watcher = activeQueryWatchers.get(queryClient);
+  if (!watcher) {
+    const tracked = new Set<Query>();
+    const entry: ActiveQueryWatcher = { tracked, unsubscribe: () => {} };
+    entry.unsubscribe = queryClient.getQueryCache().subscribe((event) => {
+      if (
+        event.type !== "removed" &&
+        event.type !== "updated" &&
+        event.type !== "observerRemoved"
+      )
+        return;
+      const query = event.query;
+      if (!tracked.has(query)) return;
+      const { status, fetchStatus, isInvalidated } = query.state;
+      if (
+        event.type === "removed" ||
+        (status === "success" && !isInvalidated && fetchStatus === "idle")
+      ) {
+        tracked.delete(query);
+      } else if (
+        query.getObserversCount() === 0 &&
+        fetchStatus === "idle" &&
+        (status === "error" || isInvalidated)
+      ) {
+        tracked.delete(query);
+        queryClient.removeQueries({ queryKey: query.queryKey, exact: true });
+      }
+      if (tracked.size === 0) {
+        entry.unsubscribe();
+        if (activeQueryWatchers.get(queryClient) === entry) {
+          activeQueryWatchers.delete(queryClient);
+        }
+      }
+    });
+    watcher = entry;
+    activeQueryWatchers.set(queryClient, entry);
+  }
+  for (const query of queries) watcher.tracked.add(query);
 }
 
 /** One state row. The grip is the drag handle: it is the keyboard and touch activator too. */
@@ -133,9 +223,8 @@ function SortableStateRow({
  * Project settings -> States (PR-17): the project's own concrete states, each mapped to a
  * workspace state template. Reorder with dnd-kit sortable, as the board and list do (mouse,
  * touch and keyboard), make one the default for new work items, and add a state from a template that has an
- * outbound workflow transition (WF-2). Needs the strict `project:manage_settings`; the server
- * decides and a 403 is handled. Archiving a state is not offered: its rule for states that
- * still hold work items is not specified yet.
+ * outbound workflow transition (WF-2), or remove a non-default unused state (ADR 0011).
+ * Needs the strict `project:manage_settings`; the server decides and a 403 is handled.
  */
 export default function ProjectStatesEditor({
   projectId,
@@ -165,7 +254,7 @@ export default function ProjectStatesEditor({
     },
   });
   const { canManageProjectSettings, canManageWorkspaceSettings } =
-    useWorkspacePermission();
+    useWorkspacePermission(workspaceId, projectId);
   const canEdit = canManageProjectSettings();
   const canManageTemplates = canManageWorkspaceSettings();
   const {
@@ -188,6 +277,8 @@ export default function ProjectStatesEditor({
   const { mutateAsync: createState, isPending: isCreating } =
     useCreateProjectState();
   const { mutateAsync: updateState } = useUpdateProjectState();
+  const { mutateAsync: archiveState, isPending: isArchiving } =
+    useArchiveProjectState();
 
   // The local drag order is only valid for the server list it was made from: a refetch
   // (`states` is a new array) discards it, so it can never outlive a server change.
@@ -196,6 +287,11 @@ export default function ProjectStatesEditor({
     base: unknown;
   } | null>(null);
   const [templateId, setTemplateId] = useState<string>(NONE);
+  const editorRef = useRef<HTMLDivElement>(null);
+  const [toRemove, setToRemove] = useState<{ id: string; name: string } | null>(
+    null,
+  );
+  const [removeFailure, setRemoveFailure] = useState<StateFailure | null>(null);
   const [failure, setFailure] = useState<StateFailure | null>(null);
   const [inheritanceFailure, setInheritanceFailure] = useState<
     "forbidden" | "stale" | "generic" | null
@@ -217,6 +313,43 @@ export default function ProjectStatesEditor({
   const dndAccessibility = useDndAccessibility(describeState);
 
   const refresh = async () => {
+    // Inactive queries are evicted before the first await so they never start the
+    // background refetches a refetchType "all" would trigger: one that begins paused
+    // offline and fails after reconnect leaves old data under an error status, and
+    // refetchOnMount is off app-wide, so a remount would sit on the cached error or
+    // on stale board columns and fire no request.
+    queryClient.removeQueries({
+      queryKey: ["projects", projectId, "states"],
+      type: "inactive",
+    });
+    queryClient.removeQueries({
+      queryKey: ["work-items", "transitions"],
+      type: "inactive",
+    });
+    queryClient.removeQueries({
+      predicate: isCombinedBoardQuery,
+      type: "inactive",
+    });
+    // Active queries can hit the same race after this point: a refetch paused
+    // offline or still running when its screen unmounts settles unwatched, and a
+    // late failure leaves the same erroring or stale cache. Track the matching
+    // queries until they settle healthy; any left unwatched in error or still
+    // invalidated are evicted so a remount fetches fresh.
+    const queryCache = queryClient.getQueryCache();
+    trackActiveQueries(queryClient, [
+      ...queryCache.findAll({
+        queryKey: ["projects", projectId, "states"],
+        type: "active",
+      }),
+      ...queryCache.findAll({
+        queryKey: ["work-items", "transitions"],
+        type: "active",
+      }),
+      ...queryCache.findAll({
+        predicate: isCombinedBoardQuery,
+        type: "active",
+      }),
+    ]);
     await Promise.all([
       queryClient.invalidateQueries({
         queryKey: ["projects", projectId, "states"],
@@ -226,6 +359,15 @@ export default function ProjectStatesEditor({
       }),
       queryClient.invalidateQueries({
         queryKey: inheritanceKey,
+      }),
+      queryClient.invalidateQueries({
+        queryKey: projectOverviewKeys.overview(projectId),
+      }),
+      queryClient.invalidateQueries({
+        queryKey: ["work-items", "transitions"],
+      }),
+      queryClient.invalidateQueries({
+        predicate: isCombinedBoardQuery,
       }),
     ]);
   };
@@ -355,6 +497,39 @@ export default function ProjectStatesEditor({
     }
   };
 
+  const handleRemove = async () => {
+    if (!toRemove || !canEdit || isArchiving) return;
+    const target = toRemove;
+    setFailure(null);
+    setRemoveFailure(null);
+    try {
+      const remainingStates = await archiveState({
+        workspaceId,
+        projectId,
+        stateId: target.id,
+      });
+      queryClient.setQueryData(
+        ["projects", projectId, "states"],
+        remainingStates,
+      );
+      setToRemove(null);
+      setRemoveFailure(null);
+      await refresh();
+      toast.success(t("settings:projectStates.removed"));
+    } catch (error) {
+      const next =
+        error instanceof HttpError
+          ? classifyStateFailure(error.status, error.message)
+          : "generic";
+      setRemoveFailure(next);
+      if (next === "forbidden") {
+        void queryClient.invalidateQueries({
+          queryKey: ["workspace-capabilities", workspaceId],
+        });
+      }
+    }
+  };
+
   const handleInheritStateSet = async () => {
     const current = inheritance.data;
     if (!current || !canEdit || syncingInheritance) return;
@@ -391,7 +566,12 @@ export default function ProjectStatesEditor({
   };
 
   return (
-    <div className="space-y-3" data-testid="project-states-editor">
+    <div
+      ref={editorRef}
+      tabIndex={-1}
+      className="space-y-3 outline-none"
+      data-testid="project-states-editor"
+    >
       {inheritance.data && (
         <div
           className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-sidebar p-3"
@@ -496,15 +676,34 @@ export default function ProjectStatesEditor({
                   </Badge>
                 ) : (
                   canEdit && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="h-7"
-                      onClick={() => void handleDefault(state.id)}
-                    >
-                      {t("settings:projectStates.makeDefault")}
-                    </Button>
+                    <>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-7"
+                        onClick={() => void handleDefault(state.id)}
+                      >
+                        {t("settings:projectStates.makeDefault")}
+                      </Button>
+                      {shown.length > 1 && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          className="size-7 text-muted-foreground hover:text-destructive"
+                          aria-label={t("settings:projectStates.removeNamed", {
+                            name: state.name,
+                          })}
+                          disabled={isArchiving}
+                          onClick={() =>
+                            setToRemove({ id: state.id, name: state.name })
+                          }
+                        >
+                          <Trash2 className="size-3.5" />
+                        </Button>
+                      )}
+                    </>
                   )
                 )}
               </SortableStateRow>
@@ -580,6 +779,55 @@ export default function ProjectStatesEditor({
           </AlertDescription>
         </Alert>
       )}
+
+      <AlertDialog
+        open={toRemove !== null}
+        onOpenChange={(open) => {
+          if (!open && !isArchiving) {
+            setToRemove(null);
+            setRemoveFailure(null);
+          }
+        }}
+      >
+        <AlertDialogContent finalFocus={editorRef}>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t("settings:projectStates.removeDialogTitle")}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("settings:projectStates.removeDialogDescription", {
+                name: toRemove?.name ?? "",
+              })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {removeFailure && (
+            <Alert variant="error" role="alert">
+              <AlertDescription>
+                {t(`settings:projectStates.failure.${removeFailure}`)}
+              </AlertDescription>
+            </Alert>
+          )}
+          <AlertDialogFooter>
+            <AlertDialogClose
+              render={
+                <Button variant="outline" size="sm" disabled={isArchiving} />
+              }
+            >
+              {t("common:actions.cancel")}
+            </AlertDialogClose>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              disabled={isArchiving}
+              onClick={() => void handleRemove()}
+            >
+              <Trash2 className="mr-1.5 size-3.5" />
+              {t("settings:projectStates.remove")}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

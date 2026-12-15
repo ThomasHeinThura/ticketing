@@ -130,4 +130,22 @@ describe("CommandPalette project and permission reads", () => {
       }),
     );
   });
+
+  it("does not offer New work item when the route project is archived", async () => {
+    mocks.params = { projectKey: "HELP" };
+    mocks.getProjects.mockResolvedValue([
+      {
+        id: "p1",
+        slug: "HELP",
+        workspaceId: "w1",
+        archivedAt: "2026-10-01T00:00:00.000Z",
+        deletedAt: null,
+      },
+    ]);
+    await renderPalette();
+
+    expect(mocks.capabilitiesGet).not.toHaveBeenCalledWith({
+      query: { workspaceId: "w1", projectId: "p1" },
+    });
+  });
 });

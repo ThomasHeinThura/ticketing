@@ -301,7 +301,10 @@ export function CycleDetailScreen({
     );
 
   const cycle = cycleQuery.data;
+  const isArchived = project?.archivedAt != null;
+  const canEditItems = cycle.canEditItems && !isArchived;
   const handleDragEnd = (event: DragEndEvent) => {
+    if (!canEditItems) return;
     const id = String(event.active.id);
     if (event.over?.id !== DROP_ID || !id.startsWith(BACKLOG_DRAG_PREFIX))
       return;
@@ -342,7 +345,7 @@ export function CycleDetailScreen({
             {formatCalendarDate(cycle.endDate, i18n.language)}
           </p>
         </div>
-        {cycle.canManage ? (
+        {cycle.canManage && project?.archivedAt == null ? (
           <div className="flex flex-wrap gap-1">
             <Button variant="ghost" size="sm" onClick={() => setEditing(true)}>
               <Pencil aria-hidden="true" />
@@ -428,14 +431,14 @@ export function CycleDetailScreen({
                 <ToggleGroupItem value="list">{t("work.list")}</ToggleGroupItem>
               </ToggleGroup>
             </div>
-            <DropSurface active={cycle.canEditItems}>
+            <DropSurface active={canEditItems}>
               {project && !projectPlaceholder ? (
                 <ScopedWorkSurface
                   project={{ id: project.id, slug: project.slug }}
                   workspaceId={workspaceId}
                   scope={{ cycleId }}
                   layout={layout}
-                  canEditItems={cycle.canEditItems}
+                  canEditItems={canEditItems}
                 />
               ) : (
                 <LoadingStatus
@@ -456,7 +459,7 @@ export function CycleDetailScreen({
             <CycleBacklogPanel
               project={{ id: project.id, slug: project.slug }}
               workspaceId={workspaceId}
-              canAdd={cycle.canEditItems}
+              canAdd={canEditItems}
               onAdd={(key) => add.mutate([key])}
             />
           ) : null}

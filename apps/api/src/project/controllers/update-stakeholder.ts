@@ -16,32 +16,34 @@ async function updateStakeholder(
   workspaceId: string,
   input: UpdateStakeholderInput,
 ) {
-  await requireActiveProject(projectId, workspaceId);
+  return db.transaction(async (tx) => {
+    await requireActiveProject(projectId, workspaceId, { tx, lock: "share" });
 
-  const [updated] = await db
-    .update(stakeholderTable)
-    .set({
-      ...(input.role !== undefined ? { role: input.role } : {}),
-      ...(input.escalationOrder !== undefined
-        ? { escalationOrder: input.escalationOrder }
-        : {}),
-      ...(input.escalationWaitMinutes !== undefined
-        ? { escalationWaitMinutes: input.escalationWaitMinutes }
-        : {}),
-    })
-    .where(
-      and(
-        eq(stakeholderTable.id, stakeholderId),
-        eq(stakeholderTable.projectId, projectId),
-      ),
-    )
-    .returning();
+    const [updated] = await tx
+      .update(stakeholderTable)
+      .set({
+        ...(input.role !== undefined ? { role: input.role } : {}),
+        ...(input.escalationOrder !== undefined
+          ? { escalationOrder: input.escalationOrder }
+          : {}),
+        ...(input.escalationWaitMinutes !== undefined
+          ? { escalationWaitMinutes: input.escalationWaitMinutes }
+          : {}),
+      })
+      .where(
+        and(
+          eq(stakeholderTable.id, stakeholderId),
+          eq(stakeholderTable.projectId, projectId),
+        ),
+      )
+      .returning();
 
-  if (!updated) {
-    throw new HTTPException(404, { message: "Stakeholder not found" });
-  }
+    if (!updated) {
+      throw new HTTPException(404, { message: "Stakeholder not found" });
+    }
 
-  return updated;
+    return updated;
+  });
 }
 
 export default updateStakeholder;

@@ -200,7 +200,7 @@ async function showHistory(
   await expect(changed).toBeVisible();
   await expect(dialog).toContainText("Role");
   await expect(dialog).not.toContainText(id);
-  const rows = dialog.locator(".border-b");
+  const rows = dialog.getByTestId("settings-history-row");
   await expect(rows.first()).toContainText(actorName);
   const formatted = new Intl.DateTimeFormat("en-US", {
     dateStyle: "medium",

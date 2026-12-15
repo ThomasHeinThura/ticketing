@@ -28,7 +28,7 @@ import {
   TriangleAlert,
   UserRound,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ActivityActorPresentation,
@@ -921,4 +921,4 @@ function WorkItemActivity({
   );
 }
 
-export default WorkItemActivity;
+export default memo(WorkItemActivity);

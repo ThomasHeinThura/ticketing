@@ -5062,6 +5062,51 @@
 						"deleteProjectDescription": {
 							"type": "string"
 						},
+						"archiveProject": {
+							"type": "string"
+						},
+						"archiveProjectDescription": {
+							"type": "string"
+						},
+						"archiving": {
+							"type": "string"
+						},
+						"unarchiveProject": {
+							"type": "string"
+						},
+						"unarchiveProjectDescription": {
+							"type": "string"
+						},
+						"unarchiving": {
+							"type": "string"
+						},
+						"archiveDialogTitle": {
+							"type": "string"
+						},
+						"archiveDialogDescription": {
+							"type": "string"
+						},
+						"archiveConfirm": {
+							"type": "string"
+						},
+						"toastArchiveSuccess": {
+							"type": "string"
+						},
+						"toastArchiveError": {
+							"type": "string"
+						},
+						"archiveHasActiveChildren": {
+							"type": "string"
+						},
+						"toastUnarchiveSuccess": {
+							"type": "string"
+						},
+						"toastUnarchiveError": {
+							"type": "string"
+						},
+						"unarchiveParentArchived": {
+							"type": "string"
+						},
 						"deleteModalTitle": {
 							"type": "string"
 						},
@@ -5489,6 +5534,21 @@
 						"dangerZoneSubtitle",
 						"deleteProject",
 						"deleteProjectDescription",
+						"archiveProject",
+						"archiveProjectDescription",
+						"archiving",
+						"unarchiveProject",
+						"unarchiveProjectDescription",
+						"unarchiving",
+						"archiveDialogTitle",
+						"archiveDialogDescription",
+						"archiveConfirm",
+						"toastArchiveSuccess",
+						"toastArchiveError",
+						"archiveHasActiveChildren",
+						"toastUnarchiveSuccess",
+						"toastUnarchiveError",
+						"unarchiveParentArchived",
 						"deleteModalTitle",
 						"deleteModalDescription",
 						"deleteModalConfirm",
@@ -9499,6 +9559,79 @@
 						"deny",
 						"approve"
 					]
+				},
+				"featureFlagGroups": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"planning": {
+							"type": "string"
+						},
+						"workManagement": {
+							"type": "string"
+						},
+						"serviceDelivery": {
+							"type": "string"
+						},
+						"collaboration": {
+							"type": "string"
+						},
+						"integrations": {
+							"type": "string"
+						},
+						"other": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"planning",
+						"workManagement",
+						"serviceDelivery",
+						"collaboration",
+						"integrations",
+						"other"
+					]
+				},
+				"featureFlagFilter": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"overridesOnly": {
+							"type": "string"
+						},
+						"overridesOnly_zero": {
+							"type": "string"
+						},
+						"overridesOnly_one": {
+							"type": "string"
+						},
+						"overridesOnly_two": {
+							"type": "string"
+						},
+						"overridesOnly_few": {
+							"type": "string"
+						},
+						"overridesOnly_many": {
+							"type": "string"
+						},
+						"overridesOnly_other": {
+							"type": "string"
+						}
+					},
+					"required": []
+				},
+				"accountSecurityGroups": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"twoFactor": {
+							"type": "string"
+						},
+						"signInMethods": {
+							"type": "string"
+						}
+					},
+					"required": ["twoFactor", "signInMethods"]
 				}
 			},
 			"required": [
@@ -9551,7 +9684,10 @@
 				"accessDenied",
 				"openSettingsMenu",
 				"connectedApps",
-				"mcpConsent"
+				"mcpConsent",
+				"featureFlagGroups",
+				"featureFlagFilter",
+				"accountSecurityGroups"
 			]
 		},
 		"navigation": {
@@ -13748,6 +13884,9 @@
 						"showDeleted": {
 							"type": "string"
 						},
+						"showArchived": {
+							"type": "string"
+						},
 						"showActive": {
 							"type": "string"
 						},
@@ -13805,6 +13944,24 @@
 						"archived": {
 							"type": "string"
 						},
+						"archivedEmptyTitle": {
+							"type": "string"
+						},
+						"archivedEmptyDescription": {
+							"type": "string"
+						},
+						"unarchive": {
+							"type": "string"
+						},
+						"unarchiveSuccess": {
+							"type": "string"
+						},
+						"unarchiveFailed": {
+							"type": "string"
+						},
+						"unarchiveParentArchived": {
+							"type": "string"
+						},
 						"completion": {
 							"type": "string"
 						},
@@ -13836,6 +13993,7 @@
 						"reorderError",
 						"inParent",
 						"showDeleted",
+						"showArchived",
 						"showActive",
 						"restore",
 						"restoreSuccess",
@@ -13855,6 +14013,12 @@
 						"showAllKinds",
 						"actions",
 						"archived",
+						"archivedEmptyTitle",
+						"archivedEmptyDescription",
+						"unarchive",
+						"unarchiveSuccess",
+						"unarchiveFailed",
+						"unarchiveParentArchived",
 						"completion",
 						"joinShort",
 						"joinNamed"
@@ -37839,6 +38003,21 @@
 						},
 						"archiveHasChildren": {
 							"type": "string"
+						},
+						"archivedBannerTitle": {
+							"type": "string"
+						},
+						"archivedBannerDescription": {
+							"type": "string"
+						},
+						"unarchive": {
+							"type": "string"
+						},
+						"unarchivedToast": {
+							"type": "string"
+						},
+						"unarchiveParentArchived": {
+							"type": "string"
 						}
 					},
 					"required": [
@@ -37850,7 +38029,12 @@
 						"archiveDescription",
 						"archiveConfirm",
 						"archivedToast",
-						"archiveHasChildren"
+						"archiveHasChildren",
+						"archivedBannerTitle",
+						"archivedBannerDescription",
+						"unarchive",
+						"unarchivedToast",
+						"unarchiveParentArchived"
 					]
 				},
 				"kind": {

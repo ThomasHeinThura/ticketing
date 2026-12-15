@@ -778,3 +778,25 @@ test("board at 200% zoom has no serious or critical axe violations @a11y", async
   await expect(page.getByTestId("work-item-board")).toBeVisible();
   expect(await seriousOrCriticalViolations(page)).toEqual([]);
 });
+
+test("board columns resize from their rendered width, persist and reset", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1360, height: 820 });
+  await mountProjectAdminApp(page);
+  await page.goto(`${PROJECT_VIEW}/board`);
+  const column = page.getByTestId("work-item-board-column").first();
+  const grip = column.getByTestId("work-item-board-column-resize-handle");
+  await expect(grip).toBeVisible();
+  const width = () =>
+    column.evaluate((node) => Math.round(node.getBoundingClientRect().width));
+  const initial = await width();
+  await expect(grip).toHaveAttribute("aria-valuenow", String(initial));
+  expect(initial).toBeLessThanOrEqual(480);
+  await grip.press("ArrowLeft");
+  await expect.poll(width).toBe(initial - 8);
+  await page.reload();
+  await expect.poll(width).toBe(initial - 8);
+  await grip.press("Enter");
+  await expect.poll(width).toBe(initial);
+});

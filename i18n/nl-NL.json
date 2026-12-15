@@ -1009,6 +1009,21 @@
 			"dangerZoneSubtitle": "Onomkeerbare en destructieve acties.",
 			"deleteProject": "{{term_project_one}} verwijderen",
 			"deleteProjectDescription": "Plan het {{term_project_one}} in om permanent te worden verwijderd",
+			"archiveProject": "{{term_project_one}} archiveren",
+			"archiveProjectDescription": "Verberg dit {{term_project_one}} uit de lijst; het blijft alleen-lezen totdat het wordt gedearchiveerd.",
+			"archiving": "Archiveren…",
+			"unarchiveProject": "{{term_project_one}} dearchiveren",
+			"unarchiveProjectDescription": "Zet dit {{term_project_one}} terug in de actieve lijst.",
+			"unarchiving": "Dearchiveren…",
+			"archiveDialogTitle": "{{term_project_one}} archiveren?",
+			"archiveDialogDescription": "Het {{term_project_one}} verdwijnt uit de standaardlijst met {{term_project_one}} en wordt alleen-lezen. Je kunt het later dearchiveren.",
+			"archiveConfirm": "{{term_project_one}} archiveren",
+			"toastArchiveSuccess": "{{term_project_one}} gearchiveerd",
+			"toastArchiveError": "Archiveren van {{term_project_one}} mislukt",
+			"archiveHasActiveChildren": "Archiveer eerst de onderliggende {{term_project_other}}.",
+			"toastUnarchiveSuccess": "{{term_project_one}} gedearchiveerd",
+			"toastUnarchiveError": "Dearchiveren van {{term_project_one}} mislukt",
+			"unarchiveParentArchived": "Dearchiveer eerst het bovenliggende {{term_project_one}}.",
 			"deleteModalTitle": "{{term_project_one}} verwijderen?",
 			"deleteModalDescription": "Dit zal het {{term_project_one}} \"{{name}}\" en alle bijbehorende data permanent verwijderen. Dit kan niet ongedaan worden gemaakt.",
 			"deleteModalConfirm": "{{term_project_one}} verwijderen",
@@ -1873,7 +1888,12 @@
 				"exists": "This {{term_project_one}} already has a state for that template.",
 				"forbidden": "You do not have permission to change {{term_project_one}} states.",
 				"generic": "Could not change the {{term_project_one}} states.",
-				"noTransition": "No workflow has a transition out of that state template, so a state cannot be created for it."
+				"noTransition": "No workflow has a transition out of that state template, so a state cannot be created for it.",
+				"inUse": "This state is still referenced by work items in this project (including soft-deleted items). Move them out first.",
+				"isDefault": "Choose another default state before removing this one.",
+				"lastActive": "A {{term_project_one}} must keep at least one active state.",
+				"scheduledTransition": "This state is the target of a pending scheduled transition in this project.",
+				"workflowRequired": "Removing this state would leave the project’s default or an occupied state with no available workflow exit."
 			},
 			"groups": {
 				"backlog": "Backlog",
@@ -1895,7 +1915,12 @@
 				"save": "Save limit",
 				"saved": "Limit for {{name}} saved."
 			},
-			"manageTemplates": "Manage state templates"
+			"manageTemplates": "Manage state templates",
+			"remove": "Remove",
+			"removeNamed": "Remove {{name}}",
+			"removed": "State removed from this {{term_project_one}}",
+			"removeDialogTitle": "Remove state from {{term_project_one}}?",
+			"removeDialogDescription": "Remove “{{name}}” from this project’s workflow states? Other projects in this workspace will not be affected."
 		},
 		"workItemTemplates": {
 			"archived": "Archived. {{term_work_item_other}} already created from it are unchanged.",
@@ -2356,6 +2381,21 @@
 			"writeHelp": "Lets the app create and change items as you. Asks you to confirm it is you again.",
 			"writeLabel": "Also allow changes",
 			"wrongAccount": "This request belongs to another account. Sign out, then start the connection again from the app."
+		},
+		"accountSecurityGroups": {
+			"signInMethods": "Aanmeldmethoden",
+			"twoFactor": "Tweefactorauthenticatie"
+		},
+		"featureFlagFilter": {
+			"overridesOnly": "Afwijkende instellingen ({{count}})"
+		},
+		"featureFlagGroups": {
+			"collaboration": "Samenwerking",
+			"integrations": "Integraties",
+			"other": "Overig",
+			"planning": "Planning",
+			"serviceDelivery": "Dienstverlening",
+			"workManagement": "Werkbeheer"
 		}
 	},
 	"navigation": {
@@ -3351,6 +3391,7 @@
 			"restoreSuccess": "{{term_project_one}} restored",
 			"showActive": "Back to {{term_project_other}}",
 			"showDeleted": "Recently deleted",
+			"showArchived": "Gearchiveerd",
 			"visibleTreeDueDate": "Earliest due date in visible {{term_project_one}} tree",
 			"visibleTreeStatistics": "Visible {{term_project_one}} tree",
 			"filteredEmptyDescription": "Choose another kind to see more {{term_project_other}}.",
@@ -3363,6 +3404,12 @@
 			"showAllKinds": "Show all kinds",
 			"actions": "Actions",
 			"archived": "Archived",
+			"archivedEmptyTitle": "Geen gearchiveerde {{term_project_other}}",
+			"archivedEmptyDescription": "Gearchiveerde {{term_project_other}} verschijnen hier.",
+			"unarchive": "Uit archief halen",
+			"unarchiveSuccess": "{{term_project_one}} uit archief gehaald",
+			"unarchiveFailed": "Kan {{term_project_one}} niet uit archief halen",
+			"unarchiveParentArchived": "Haal eerst het bovenliggende {{term_project_one}} uit het archief",
 			"completion": "{{name}} completion",
 			"joinNamed": "Deelnemen aan {{name}}",
 			"joinShort": "Deelnemen"
@@ -4784,7 +4831,7 @@
 				"summary": {
 					"inScope": "In scope",
 					"none": "No summary has been written yet.",
-					"objective": "Objective",
+					"objective": "Overzicht",
 					"outOfScope": "Out of scope",
 					"successCriteria": "Success criteria",
 					"title": "About this project"
@@ -5217,6 +5264,19 @@
 			"import_chunk": "Import MCP data",
 			"saved_view": "Delete saved view",
 			"service_calendar": "Delete service calendar"
+		},
+		"bulkAssign": {
+			"action": "Assign {{term_work_item_other}}",
+			"approve": "Approve assignment",
+			"assignee": "to {{name}}",
+			"count_one": "Assign {{count}} {{term_work_item_one}}",
+			"count_other": "Assign {{count}} {{term_work_item_other}}",
+			"excluded": "{{count}} selected items were excluded from this request.",
+			"hidden": "This assignment summary is no longer available to you.",
+			"result": "{{succeeded}} assigned; {{failed}} could not be assigned.",
+			"succeeded_one": "{{count}} {{term_work_item_one}} assigned",
+			"succeeded_other": "{{count}} {{term_work_item_other}} assigned",
+			"targets": "Exact {{term_work_item_other}} selected for assignment"
 		}
 	},
 	"intake": {
@@ -11058,7 +11118,12 @@
 			"archiveDescription": "The {{term_project_one}} leaves the default {{term_project_one}} list. Its {{term_work_item_other}}, history and settings are kept.",
 			"archiveConfirm": "Archive",
 			"archivedToast": "{{name}} archived",
-			"archiveHasChildren": "Archive the child {{term_project_other}} first."
+			"archiveHasChildren": "Archive the child {{term_project_other}} first.",
+			"archivedBannerTitle": "Dit {{term_project_one}} is gearchiveerd",
+			"archivedBannerDescription": "Het {{term_project_one}} is alleen-lezen. Haal het uit het archief om {{term_work_item_other}} te maken of te wijzigen.",
+			"unarchive": "Uit archief halen",
+			"unarchivedToast": "{{name}} uit archief gehaald",
+			"unarchiveParentArchived": "Haal eerst het bovenliggende {{term_project_one}} uit het archief."
 		},
 		"health": {
 			"amber": "Needs attention",
@@ -11174,7 +11239,7 @@
 			"edit": "Edit summary",
 			"empty": "Not written yet",
 			"inScope": "In scope",
-			"objective": "Objective",
+			"objective": "Overzicht",
 			"outOfScope": "Out of scope",
 			"status": "Status",
 			"statusNote": "Status note",

@@ -1286,6 +1286,21 @@
 			"dangerZoneSubtitle": "Các hành động không thể hoàn tác và mang tính phá hủy.",
 			"deleteProject": "Xóa {{term_project_other}}",
 			"deleteProjectDescription": "Lên lịch xóa vĩnh viễn {{term_project_other}}",
+			"archiveProject": "Lưu trữ {{term_project_one}}",
+			"archiveProjectDescription": "Ẩn {{term_project_one}} này khỏi danh sách; nó sẽ ở chế độ chỉ đọc cho đến khi bỏ lưu trữ.",
+			"archiving": "Đang lưu trữ…",
+			"unarchiveProject": "Bỏ lưu trữ {{term_project_one}}",
+			"unarchiveProjectDescription": "Đưa {{term_project_one}} này trở lại danh sách hoạt động.",
+			"unarchiving": "Đang bỏ lưu trữ…",
+			"archiveDialogTitle": "Lưu trữ {{term_project_one}}?",
+			"archiveDialogDescription": "{{term_project_one}} sẽ rời khỏi danh sách {{term_project_one}} mặc định và chuyển sang chế độ chỉ đọc. Bạn có thể bỏ lưu trữ sau.",
+			"archiveConfirm": "Lưu trữ {{term_project_one}}",
+			"toastArchiveSuccess": "Đã lưu trữ {{term_project_one}}",
+			"toastArchiveError": "Không thể lưu trữ {{term_project_one}}",
+			"archiveHasActiveChildren": "Hãy lưu trữ các {{term_project_other}} con trước.",
+			"toastUnarchiveSuccess": "Đã bỏ lưu trữ {{term_project_one}}",
+			"toastUnarchiveError": "Không thể bỏ lưu trữ {{term_project_one}}",
+			"unarchiveParentArchived": "Hãy bỏ lưu trữ {{term_project_one}} cha trước.",
 			"deleteModalTitle": "Xóa {{term_project_other}}?",
 			"deleteModalDescription": "Thao tác này sẽ xóa vĩnh viễn {{term_project_other}} \"{{name}}\" và toàn bộ dữ liệu của nó. Hành động này không thể hoàn tác.",
 			"deleteModalConfirm": "Xóa {{term_project_other}}",
@@ -1873,7 +1888,12 @@
 				"exists": "This {{term_project_one}} already has a state for that template.",
 				"forbidden": "You do not have permission to change {{term_project_one}} states.",
 				"generic": "Could not change the {{term_project_one}} states.",
-				"noTransition": "No workflow has a transition out of that state template, so a state cannot be created for it."
+				"noTransition": "No workflow has a transition out of that state template, so a state cannot be created for it.",
+				"inUse": "This state is still referenced by work items in this project (including soft-deleted items). Move them out first.",
+				"isDefault": "Choose another default state before removing this one.",
+				"lastActive": "A {{term_project_one}} must keep at least one active state.",
+				"scheduledTransition": "This state is the target of a pending scheduled transition in this project.",
+				"workflowRequired": "Removing this state would leave the project’s default or an occupied state with no available workflow exit."
 			},
 			"groups": {
 				"backlog": "Backlog",
@@ -1895,7 +1915,12 @@
 				"save": "Save limit",
 				"saved": "Limit for {{name}} saved."
 			},
-			"manageTemplates": "Manage state templates"
+			"manageTemplates": "Manage state templates",
+			"remove": "Remove",
+			"removeNamed": "Remove {{name}}",
+			"removed": "State removed from this {{term_project_one}}",
+			"removeDialogTitle": "Remove state from {{term_project_one}}?",
+			"removeDialogDescription": "Remove “{{name}}” from this project’s workflow states? Other projects in this workspace will not be affected."
 		},
 		"workItemTemplates": {
 			"archived": "Archived. {{term_work_item_other}} already created from it are unchanged.",
@@ -2356,6 +2381,21 @@
 			"writeHelp": "Lets the app create and change items as you. Asks you to confirm it is you again.",
 			"writeLabel": "Also allow changes",
 			"wrongAccount": "This request belongs to another account. Sign out, then start the connection again from the app."
+		},
+		"accountSecurityGroups": {
+			"signInMethods": "Phương thức đăng nhập",
+			"twoFactor": "Xác thực hai yếu tố"
+		},
+		"featureFlagFilter": {
+			"overridesOnly": "Ghi đè ({{count}})"
+		},
+		"featureFlagGroups": {
+			"collaboration": "Cộng tác",
+			"integrations": "Tích hợp",
+			"other": "Khác",
+			"planning": "Lập kế hoạch",
+			"serviceDelivery": "Cung cấp dịch vụ",
+			"workManagement": "Quản lý công việc"
 		}
 	},
 	"navigation": {
@@ -3351,6 +3391,7 @@
 			"restoreSuccess": "{{term_project_one}} restored",
 			"showActive": "Back to {{term_project_other}}",
 			"showDeleted": "Recently deleted",
+			"showArchived": "Đã lưu trữ",
 			"visibleTreeDueDate": "Earliest due date in visible {{term_project_one}} tree",
 			"visibleTreeStatistics": "Visible {{term_project_one}} tree",
 			"filteredEmptyDescription": "Choose another kind to see more {{term_project_other}}.",
@@ -3363,6 +3404,12 @@
 			"showAllKinds": "Show all kinds",
 			"actions": "Actions",
 			"archived": "Archived",
+			"archivedEmptyTitle": "Không có {{term_project_other}} đã lưu trữ",
+			"archivedEmptyDescription": "Các {{term_project_other}} đã lưu trữ sẽ xuất hiện tại đây.",
+			"unarchive": "Bỏ lưu trữ",
+			"unarchiveSuccess": "Đã bỏ lưu trữ {{term_project_one}}",
+			"unarchiveFailed": "Không thể bỏ lưu trữ {{term_project_one}}",
+			"unarchiveParentArchived": "Hãy bỏ lưu trữ {{term_project_one}} cha trước",
 			"completion": "{{name}} completion",
 			"joinNamed": "Tham gia {{name}}",
 			"joinShort": "Tham gia"
@@ -4784,7 +4831,7 @@
 				"summary": {
 					"inScope": "In scope",
 					"none": "No summary has been written yet.",
-					"objective": "Objective",
+					"objective": "Tổng quan",
 					"outOfScope": "Out of scope",
 					"successCriteria": "Success criteria",
 					"title": "About this project"
@@ -5217,6 +5264,19 @@
 			"import_chunk": "Import MCP data",
 			"saved_view": "Delete saved view",
 			"service_calendar": "Delete service calendar"
+		},
+		"bulkAssign": {
+			"action": "Assign {{term_work_item_other}}",
+			"approve": "Approve assignment",
+			"assignee": "to {{name}}",
+			"count_one": "Assign {{count}} {{term_work_item_one}}",
+			"count_other": "Assign {{count}} {{term_work_item_other}}",
+			"excluded": "{{count}} selected items were excluded from this request.",
+			"hidden": "This assignment summary is no longer available to you.",
+			"result": "{{succeeded}} assigned; {{failed}} could not be assigned.",
+			"succeeded_one": "{{count}} {{term_work_item_one}} assigned",
+			"succeeded_other": "{{count}} {{term_work_item_other}} assigned",
+			"targets": "Exact {{term_work_item_other}} selected for assignment"
 		}
 	},
 	"intake": {
@@ -11058,7 +11118,12 @@
 			"archiveDescription": "The {{term_project_one}} leaves the default {{term_project_one}} list. Its {{term_work_item_other}}, history and settings are kept.",
 			"archiveConfirm": "Archive",
 			"archivedToast": "{{name}} archived",
-			"archiveHasChildren": "Archive the child {{term_project_other}} first."
+			"archiveHasChildren": "Archive the child {{term_project_other}} first.",
+			"archivedBannerTitle": "{{term_project_one}} này đã được lưu trữ",
+			"archivedBannerDescription": "{{term_project_one}} đang ở chế độ chỉ đọc. Bỏ lưu trữ để tạo hoặc thay đổi {{term_work_item_other}}.",
+			"unarchive": "Bỏ lưu trữ",
+			"unarchivedToast": "Đã bỏ lưu trữ {{name}}",
+			"unarchiveParentArchived": "Hãy bỏ lưu trữ {{term_project_one}} cha trước."
 		},
 		"health": {
 			"amber": "Needs attention",
@@ -11174,7 +11239,7 @@
 			"edit": "Edit summary",
 			"empty": "Not written yet",
 			"inScope": "In scope",
-			"objective": "Objective",
+			"objective": "Tổng quan",
 			"outOfScope": "Out of scope",
 			"status": "Status",
 			"statusNote": "Status note",

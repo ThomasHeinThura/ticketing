@@ -1,7 +1,8 @@
-import { and, eq, isNull } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
-import db from "../database";
-import { projectTable } from "../database/schema";
+import {
+  findActiveProjectRecord,
+  type ProjectReader,
+} from "./active-project.repository";
 
 /**
  * Shared existence check for issue #25's project sub-resource routes (stakeholders,
@@ -13,20 +14,21 @@ import { projectTable } from "../database/schema";
  * soft-deleted row itself; this is that same check, shared so ~16 new sub-resource
  * controllers don't each reimplement it.
  */
-export async function requireActiveProject(id: string, workspaceId: string) {
-  const [project] = await db
-    .select({ id: projectTable.id })
-    .from(projectTable)
-    .where(
-      and(
-        eq(projectTable.id, id),
-        eq(projectTable.workspaceId, workspaceId),
-        isNull(projectTable.deletedAt),
-      ),
-    )
-    .limit(1);
+export async function requireActiveProject(
+  id: string,
+  workspaceId: string,
+  options?: {
+    allowArchived?: boolean;
+    tx?: ProjectReader;
+    lock?: "share" | "update";
+  },
+) {
+  const project = await findActiveProjectRecord(id, workspaceId, options);
 
   if (!project) {
     throw new HTTPException(404, { message: "Project not found" });
+  }
+  if (!options?.allowArchived && project.archivedAt !== null) {
+    throw new HTTPException(409, { message: "Project is archived" });
   }
 }

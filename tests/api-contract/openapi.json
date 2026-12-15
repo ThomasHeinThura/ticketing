@@ -16183,6 +16183,16 @@
               }
             }
           },
+          "409": {
+            "description": "Project is archived",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "422": {
             "description": "End date before start date",
             "content": {
@@ -16212,11 +16222,23 @@
             "required": true,
             "name": "projectId",
             "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            },
+            "required": false,
+            "name": "includeArchived",
+            "in": "query"
           }
         ],
         "responses": {
           "200": {
-            "description": "The project's active states",
+            "description": "The project's states",
             "content": {
               "application/json": {
                 "schema": {
@@ -16529,6 +16551,93 @@
           },
           "404": {
             "description": "Project or state not found, or project out of reach",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{projectId}/states/{stateId}/archive": {
+      "put": {
+        "operationId": "archiveProjectState",
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Archive (remove) a project state",
+        "description": "PR-17 / ADR 0011: archive one of a project's concrete states so it is removed from this project without affecting other projects in the workspace. Refused (409) when it is the project's default state, the last active state, or still referenced by work items. Returns the project's remaining active states. Needs project:manage_settings.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "projectId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "stateId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The project's remaining active states",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProjectState"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed project or state ID",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials"
+          },
+          "403": {
+            "description": "Missing project:manage_settings capability",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Project or state not found, or project out of reach",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "State is the project default, the last active state, or still referenced by work items",
             "content": {
               "text/plain": {
                 "schema": {
@@ -44240,7 +44349,7 @@
             }
           },
           "202": {
-            "description": "Pending bulk deletion; items unchanged",
+            "description": "Pending bulk deletion or MCP bulk assign; items unchanged",
             "content": {
               "application/json": {
                 "schema": {
@@ -44252,7 +44361,8 @@
                     "action": {
                       "type": "string",
                       "enum": [
-                        "bulk_delete"
+                        "bulk_delete",
+                        "mcp_destructive"
                       ]
                     },
                     "summary": {
@@ -44263,7 +44373,8 @@
                       "type": "string",
                       "enum": [
                         "typed_count",
-                        "typed_count_step_up"
+                        "typed_count_step_up",
+                        "click"
                       ]
                     },
                     "expiresAt": {
@@ -105720,7 +105831,7 @@
             }
           },
           "409": {
-            "description": "Locked flag or version conflict",
+            "description": "Locked flag, version conflict, or archived project",
             "content": {
               "application/json": {
                 "schema": {
@@ -105730,7 +105841,8 @@
                       "type": "string",
                       "enum": [
                         "feature_locked",
-                        "version_conflict"
+                        "version_conflict",
+                        "project_archived"
                       ]
                     },
                     "key": {

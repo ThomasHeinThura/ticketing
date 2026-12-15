@@ -1285,6 +1285,21 @@
 			"dangerZoneSubtitle": "不可逆的破坏性操作。",
 			"deleteProject": "删除{{term_project_other}}",
 			"deleteProjectDescription": "将{{term_project_other}}安排为永久删除",
+			"archiveProject": "归档{{term_project_one}}",
+			"archiveProjectDescription": "从列表中隐藏此{{term_project_one}}；在取消归档前将保持只读状态。",
+			"archiving": "正在归档…",
+			"unarchiveProject": "取消归档{{term_project_one}}",
+			"unarchiveProjectDescription": "将此{{term_project_one}}恢复到活动列表。",
+			"unarchiving": "正在取消归档…",
+			"archiveDialogTitle": "归档{{term_project_one}}？",
+			"archiveDialogDescription": "该{{term_project_one}}将从默认{{term_project_one}}列表中移除并变为只读。您可以稍后取消归档。",
+			"archiveConfirm": "归档{{term_project_one}}",
+			"toastArchiveSuccess": "已归档{{term_project_one}}",
+			"toastArchiveError": "归档{{term_project_one}}失败",
+			"archiveHasActiveChildren": "请先归档子{{term_project_other}}。",
+			"toastUnarchiveSuccess": "已取消归档{{term_project_one}}",
+			"toastUnarchiveError": "取消归档{{term_project_one}}失败",
+			"unarchiveParentArchived": "请先取消归档父{{term_project_one}}。",
 			"deleteModalTitle": "删除{{term_project_other}}？",
 			"deleteModalDescription": "这将永久删除{{term_project_other}} \"{{name}}\" 及其所有数据，此操作不可撤销。",
 			"deleteModalConfirm": "删除{{term_project_other}}",
@@ -1872,7 +1887,12 @@
 				"exists": "This {{term_project_one}} already has a state for that template.",
 				"forbidden": "You do not have permission to change {{term_project_one}} states.",
 				"generic": "Could not change the {{term_project_one}} states.",
-				"noTransition": "No workflow has a transition out of that state template, so a state cannot be created for it."
+				"noTransition": "No workflow has a transition out of that state template, so a state cannot be created for it.",
+				"inUse": "This state is still referenced by work items in this project (including soft-deleted items). Move them out first.",
+				"isDefault": "Choose another default state before removing this one.",
+				"lastActive": "A {{term_project_one}} must keep at least one active state.",
+				"scheduledTransition": "This state is the target of a pending scheduled transition in this project.",
+				"workflowRequired": "Removing this state would leave the project’s default or an occupied state with no available workflow exit."
 			},
 			"groups": {
 				"backlog": "Backlog",
@@ -1894,7 +1914,12 @@
 				"save": "Save limit",
 				"saved": "Limit for {{name}} saved."
 			},
-			"manageTemplates": "Manage state templates"
+			"manageTemplates": "Manage state templates",
+			"remove": "Remove",
+			"removeNamed": "Remove {{name}}",
+			"removed": "State removed from this {{term_project_one}}",
+			"removeDialogTitle": "Remove state from {{term_project_one}}?",
+			"removeDialogDescription": "Remove “{{name}}” from this project’s workflow states? Other projects in this workspace will not be affected."
 		},
 		"workItemTemplates": {
 			"archived": "Archived. {{term_work_item_other}} already created from it are unchanged.",
@@ -2351,6 +2376,21 @@
 			"writeHelp": "Lets the app create and change items as you. Asks you to confirm it is you again.",
 			"writeLabel": "Also allow changes",
 			"wrongAccount": "This request belongs to another account. Sign out, then start the connection again from the app."
+		},
+		"accountSecurityGroups": {
+			"signInMethods": "登录方式",
+			"twoFactor": "双因素身份验证"
+		},
+		"featureFlagFilter": {
+			"overridesOnly": "覆盖设置 ({{count}})"
+		},
+		"featureFlagGroups": {
+			"collaboration": "协作",
+			"integrations": "集成",
+			"other": "其他",
+			"planning": "规划",
+			"serviceDelivery": "服务交付",
+			"workManagement": "工作管理"
 		}
 	},
 	"navigation": {
@@ -3341,6 +3381,7 @@
 			"restoreSuccess": "{{term_project_one}} restored",
 			"showActive": "Back to {{term_project_other}}",
 			"showDeleted": "Recently deleted",
+			"showArchived": "已归档",
 			"visibleTreeDueDate": "Earliest due date in visible {{term_project_one}} tree",
 			"visibleTreeStatistics": "Visible {{term_project_one}} tree",
 			"filteredEmptyDescription": "Choose another kind to see more {{term_project_other}}.",
@@ -3353,6 +3394,12 @@
 			"showAllKinds": "Show all kinds",
 			"actions": "Actions",
 			"archived": "Archived",
+			"archivedEmptyTitle": "没有已归档的{{term_project_other}}",
+			"archivedEmptyDescription": "已归档的{{term_project_other}}会显示在这里。",
+			"unarchive": "取消归档",
+			"unarchiveSuccess": "已取消归档{{term_project_one}}",
+			"unarchiveFailed": "无法取消归档{{term_project_one}}",
+			"unarchiveParentArchived": "请先取消归档父{{term_project_one}}",
 			"completion": "{{name}} completion",
 			"joinNamed": "加入 {{name}}",
 			"joinShort": "加入"
@@ -4767,7 +4814,7 @@
 				"summary": {
 					"inScope": "In scope",
 					"none": "No summary has been written yet.",
-					"objective": "Objective",
+					"objective": "概览",
 					"outOfScope": "Out of scope",
 					"successCriteria": "Success criteria",
 					"title": "About this project"
@@ -5196,6 +5243,17 @@
 			"import_chunk": "Import MCP data",
 			"saved_view": "Delete saved view",
 			"service_calendar": "Delete service calendar"
+		},
+		"bulkAssign": {
+			"action": "Assign {{term_work_item_other}}",
+			"approve": "Approve assignment",
+			"assignee": "to {{name}}",
+			"count_other": "Assign {{count}} {{term_work_item_other}}",
+			"excluded": "{{count}} selected items were excluded from this request.",
+			"hidden": "This assignment summary is no longer available to you.",
+			"result": "{{succeeded}} assigned; {{failed}} could not be assigned.",
+			"succeeded_other": "{{count}} {{term_work_item_other}} assigned",
+			"targets": "Exact {{term_work_item_other}} selected for assignment"
 		}
 	},
 	"intake": {
@@ -10966,7 +11024,12 @@
 			"archiveDescription": "The {{term_project_one}} leaves the default {{term_project_one}} list. Its {{term_work_item_other}}, history and settings are kept.",
 			"archiveConfirm": "Archive",
 			"archivedToast": "{{name}} archived",
-			"archiveHasChildren": "Archive the child {{term_project_other}} first."
+			"archiveHasChildren": "Archive the child {{term_project_other}} first.",
+			"archivedBannerTitle": "此{{term_project_one}}已归档",
+			"archivedBannerDescription": "该{{term_project_one}}为只读状态。取消归档后即可创建或更改{{term_work_item_other}}。",
+			"unarchive": "取消归档",
+			"unarchivedToast": "已取消归档 {{name}}",
+			"unarchiveParentArchived": "请先取消归档父{{term_project_one}}。"
 		},
 		"health": {
 			"amber": "Needs attention",
@@ -11079,7 +11142,7 @@
 			"edit": "Edit summary",
 			"empty": "Not written yet",
 			"inScope": "In scope",
-			"objective": "Objective",
+			"objective": "概览",
 			"outOfScope": "Out of scope",
 			"status": "Status",
 			"statusNote": "Status note",

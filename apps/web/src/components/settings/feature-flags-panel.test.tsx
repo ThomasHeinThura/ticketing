@@ -334,4 +334,85 @@ describe("FeatureFlagsPanel", () => {
     expect(screen.getByText("flags.feature.scim.name")).toBeTruthy();
     expect(screen.getByText("flags.feature.mcp.name")).toBeTruthy();
   });
+
+  it("groups flags by purpose and only shows the override filter when overrides exist", () => {
+    mocks.rows = [
+      row({
+        key: "feature.cycles",
+        override: null,
+        inherited: { enabled: false, source: "default" },
+      }),
+      row({
+        key: "feature.sla",
+        override: null,
+        inherited: { enabled: false, source: "default" },
+      }),
+    ];
+    render(
+      <FeatureFlagsPanel target={{ level: "workspace", workspaceId: "w1" }} />,
+    );
+    expect(
+      screen.getByRole("heading", {
+        level: 2,
+        name: "settings:featureFlagGroups.planning",
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("heading", {
+        level: 2,
+        name: "settings:featureFlagGroups.serviceDelivery",
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", {
+        name: /settings:featureFlagFilter\.overridesOnly/,
+      }),
+    ).toBeNull();
+    cleanup();
+
+    mocks.rows = [
+      row({
+        key: "feature.cycles",
+        enabled: true,
+        override: true,
+        inherited: { enabled: false, source: "instance" },
+      }),
+      row({
+        key: "feature.sla",
+        enabled: false,
+        override: null,
+        inherited: { enabled: false, source: "instance" },
+      }),
+    ];
+    render(
+      <FeatureFlagsPanel target={{ level: "workspace", workspaceId: "w1" }} />,
+    );
+    const filter = screen.getByRole("button", {
+      name: /settings:featureFlagFilter\.overridesOnly/,
+    });
+    expect(filter).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(filter);
+    expect(filter).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("flags.feature.cycles.name")).toBeTruthy();
+    expect(screen.queryByText("flags.feature.sla.name")).toBeNull();
+  });
+
+  it("disables feature switches and reset button when readOnly is true", () => {
+    mocks.rows = [
+      row({
+        key: "feature.cycles",
+        enabled: true,
+        override: true,
+        inherited: { enabled: false, source: "instance" },
+      }),
+    ];
+    render(
+      <FeatureFlagsPanel
+        target={{ level: "project", projectId: "p1" }}
+        readOnly
+      />,
+    );
+    expect(screen.getByRole("switch")).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "useInherited" })).toBeDisabled();
+  });
 });

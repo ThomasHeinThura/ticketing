@@ -20,7 +20,7 @@ import {
   Skeleton,
   useDelayedPending,
 } from "@taskdesk/ui";
-import { Pencil, Plus } from "lucide-react";
+import { Files, Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DateField } from "@/components/common/date-field";
@@ -92,6 +92,7 @@ export function ContractPanel({
   return (
     <Panel
       title={t("contract.title")}
+      icon={<Files aria-hidden="true" />}
       testId="project-contract-panel"
       actions={
         canManage && data ? (

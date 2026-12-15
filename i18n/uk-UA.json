@@ -1120,6 +1120,21 @@
 			"dangerZoneSubtitle": "Незворотні та руйнівні дії.",
 			"deleteProject": "Видалити {{term_project_one}}",
 			"deleteProjectDescription": "Запланувати остаточне видалення проєкту",
+			"archiveProject": "Архівувати {{term_project_one}}",
+			"archiveProjectDescription": "Приховати цей {{term_project_one}} зі списку; він залишатиметься лише для читання, доки не буде розархівований.",
+			"archiving": "Архівування…",
+			"unarchiveProject": "Розархівувати {{term_project_one}}",
+			"unarchiveProjectDescription": "Повернути цей {{term_project_one}} до активного списку.",
+			"unarchiving": "Розархівування…",
+			"archiveDialogTitle": "Архівувати {{term_project_one}}?",
+			"archiveDialogDescription": "{{term_project_one}} зникне зі стандартного списку {{term_project_one}} і стане доступним лише для читання. Ви зможете розархівувати його пізніше.",
+			"archiveConfirm": "Архівувати {{term_project_one}}",
+			"toastArchiveSuccess": "{{term_project_one}} архівовано",
+			"toastArchiveError": "Не вдалося архівувати {{term_project_one}}",
+			"archiveHasActiveChildren": "Спочатку архівуйте дочірні {{term_project_other}}.",
+			"toastUnarchiveSuccess": "{{term_project_one}} розархівовано",
+			"toastUnarchiveError": "Не вдалося розархівувати {{term_project_one}}",
+			"unarchiveParentArchived": "Спочатку розархівуйте батьківський {{term_project_one}}.",
 			"deleteModalTitle": "Видалити {{term_project_one}}?",
 			"deleteModalDescription": "Це назавжди видалить {{term_project_one}} «{{name}}» та всі його дані. Цю дію неможливо скасувати.",
 			"deleteModalConfirm": "Видалити {{term_project_one}}",
@@ -1875,7 +1890,12 @@
 				"exists": "This {{term_project_one}} already has a state for that template.",
 				"forbidden": "You do not have permission to change {{term_project_one}} states.",
 				"generic": "Could not change the {{term_project_one}} states.",
-				"noTransition": "No workflow has a transition out of that state template, so a state cannot be created for it."
+				"noTransition": "No workflow has a transition out of that state template, so a state cannot be created for it.",
+				"inUse": "This state is still referenced by work items in this project (including soft-deleted items). Move them out first.",
+				"isDefault": "Choose another default state before removing this one.",
+				"lastActive": "A {{term_project_one}} must keep at least one active state.",
+				"scheduledTransition": "This state is the target of a pending scheduled transition in this project.",
+				"workflowRequired": "Removing this state would leave the project’s default or an occupied state with no available workflow exit."
 			},
 			"groups": {
 				"backlog": "Backlog",
@@ -1897,7 +1917,12 @@
 				"save": "Save limit",
 				"saved": "Limit for {{name}} saved."
 			},
-			"manageTemplates": "Manage state templates"
+			"manageTemplates": "Manage state templates",
+			"remove": "Remove",
+			"removeNamed": "Remove {{name}}",
+			"removed": "State removed from this {{term_project_one}}",
+			"removeDialogTitle": "Remove state from {{term_project_one}}?",
+			"removeDialogDescription": "Remove “{{name}}” from this project’s workflow states? Other projects in this workspace will not be affected."
 		},
 		"workItemTemplates": {
 			"archived": "Archived. {{term_work_item_other}} already created from it are unchanged.",
@@ -2366,6 +2391,21 @@
 			"writeHelp": "Lets the app create and change items as you. Asks you to confirm it is you again.",
 			"writeLabel": "Also allow changes",
 			"wrongAccount": "This request belongs to another account. Sign out, then start the connection again from the app."
+		},
+		"accountSecurityGroups": {
+			"signInMethods": "Способи входу",
+			"twoFactor": "Двофакторна автентифікація"
+		},
+		"featureFlagFilter": {
+			"overridesOnly": "Перевизначення ({{count}})"
+		},
+		"featureFlagGroups": {
+			"collaboration": "Співпраця",
+			"integrations": "Інтеграції",
+			"other": "Інше",
+			"planning": "Планування",
+			"serviceDelivery": "Надання послуг",
+			"workManagement": "Керування роботою"
 		}
 	},
 	"navigation": {
@@ -3371,6 +3411,7 @@
 			"restoreSuccess": "{{term_project_one}} restored",
 			"showActive": "Back to {{term_project_other}}",
 			"showDeleted": "Recently deleted",
+			"showArchived": "Архівовані",
 			"visibleTreeDueDate": "Earliest due date in visible {{term_project_one}} tree",
 			"visibleTreeStatistics": "Visible {{term_project_one}} tree",
 			"filteredEmptyDescription": "Choose another kind to see more {{term_project_other}}.",
@@ -3383,6 +3424,12 @@
 			"showAllKinds": "Show all kinds",
 			"actions": "Actions",
 			"archived": "Archived",
+			"archivedEmptyTitle": "Немає архівованих {{term_project_other}}",
+			"archivedEmptyDescription": "Архівовані {{term_project_other}} з'являться тут.",
+			"unarchive": "Розархівувати",
+			"unarchiveSuccess": "{{term_project_one}} розархівовано",
+			"unarchiveFailed": "Не вдалося розархівувати {{term_project_one}}",
+			"unarchiveParentArchived": "Спочатку розархівуйте батьківський {{term_project_one}}",
 			"completion": "{{name}} completion",
 			"joinNamed": "Приєднатися до {{name}}",
 			"joinShort": "Приєднатися"
@@ -4820,7 +4867,7 @@
 				"summary": {
 					"inScope": "In scope",
 					"none": "No summary has been written yet.",
-					"objective": "Objective",
+					"objective": "Огляд",
 					"outOfScope": "Out of scope",
 					"successCriteria": "Success criteria",
 					"title": "About this project"
@@ -5265,6 +5312,23 @@
 			"import_chunk": "Import MCP data",
 			"saved_view": "Delete saved view",
 			"service_calendar": "Delete service calendar"
+		},
+		"bulkAssign": {
+			"action": "Assign {{term_work_item_other}}",
+			"approve": "Approve assignment",
+			"assignee": "to {{name}}",
+			"count_few": "Assign {{count}} {{term_work_item_other}}",
+			"count_many": "Assign {{count}} {{term_work_item_other}}",
+			"count_one": "Assign {{count}} {{term_work_item_one}}",
+			"count_other": "Assign {{count}} {{term_work_item_other}}",
+			"excluded": "{{count}} selected items were excluded from this request.",
+			"hidden": "This assignment summary is no longer available to you.",
+			"result": "{{succeeded}} assigned; {{failed}} could not be assigned.",
+			"succeeded_few": "{{count}} {{term_work_item_other}} assigned",
+			"succeeded_many": "{{count}} {{term_work_item_other}} assigned",
+			"succeeded_one": "{{count}} {{term_work_item_one}} assigned",
+			"succeeded_other": "{{count}} {{term_work_item_other}} assigned",
+			"targets": "Exact {{term_work_item_other}} selected for assignment"
 		}
 	},
 	"intake": {
@@ -11260,7 +11324,12 @@
 			"archiveDescription": "The {{term_project_one}} leaves the default {{term_project_one}} list. Its {{term_work_item_other}}, history and settings are kept.",
 			"archiveConfirm": "Archive",
 			"archivedToast": "{{name}} archived",
-			"archiveHasChildren": "Archive the child {{term_project_other}} first."
+			"archiveHasChildren": "Archive the child {{term_project_other}} first.",
+			"archivedBannerTitle": "Цей {{term_project_one}} архівовано",
+			"archivedBannerDescription": "{{term_project_one}} доступний лише для читання. Розархівуйте його, щоб створювати або змінювати {{term_work_item_other}}.",
+			"unarchive": "Розархівувати",
+			"unarchivedToast": "{{name}} розархівовано",
+			"unarchiveParentArchived": "Спочатку розархівуйте батьківський {{term_project_one}}."
 		},
 		"health": {
 			"amber": "Needs attention",
@@ -11382,7 +11451,7 @@
 			"edit": "Edit summary",
 			"empty": "Not written yet",
 			"inScope": "In scope",
-			"objective": "Objective",
+			"objective": "Огляд",
 			"outOfScope": "Out of scope",
 			"status": "Status",
 			"statusNote": "Status note",

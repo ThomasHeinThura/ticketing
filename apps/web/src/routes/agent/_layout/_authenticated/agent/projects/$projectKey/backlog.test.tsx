@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import type { ComponentType, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Route } from "./backlog";
@@ -25,6 +31,10 @@ const mocks = vi.hoisted(() => ({
   }>,
   itemsLoading: false,
   canRank: false,
+  canCreate: false,
+  createInitialState: undefined as { id: string; name: string } | undefined,
+  createFinalFocus: undefined as (() => HTMLElement | false) | undefined,
+  closeCreateDialog: undefined as (() => void) | undefined,
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -77,7 +87,7 @@ vi.mock("@/hooks/queries/work-item/use-get-board-work-items", () => ({
 }));
 vi.mock("@/hooks/use-workspace-permission", () => ({
   useWorkspacePermission: () => ({
-    canCreateTasks: () => false,
+    canCreateTasks: () => mocks.canCreate,
     canRankTasks: () => mocks.canRank,
     canAssignTasks: () => true,
     canUpdateTasks: () => true,
@@ -86,6 +96,26 @@ vi.mock("@/hooks/use-workspace-permission", () => ({
     canDeleteTasks: () => false,
     isCheckingPermissions: false,
   }),
+}));
+vi.mock("@/components/work-item/work-item-create-dialog-shell-loader", () => ({
+  preloadWorkItemCreateDialogShell: () => undefined,
+  loadWorkItemCreateDialogShell: () =>
+    Promise.resolve({
+      default: ({
+        initialState,
+        finalFocus,
+        onClose,
+      }: {
+        initialState?: { id: string; name: string };
+        finalFocus: () => HTMLElement | false;
+        onClose: () => void;
+      }) => {
+        mocks.createInitialState = initialState;
+        mocks.createFinalFocus = finalFocus;
+        mocks.closeCreateDialog = onClose;
+        return <div data-testid="backlog-create-dialog" />;
+      },
+    }),
 }));
 vi.mock("@/hooks/use-native-work-item-realtime", () => ({
   useNativeWorkItemRealtime: () => ({ status: "connected" }),
@@ -113,6 +143,10 @@ beforeEach(() => {
   mocks.items = [];
   mocks.itemsLoading = false;
   mocks.canRank = false;
+  mocks.canCreate = false;
+  mocks.createInitialState = undefined;
+  mocks.createFinalFocus = undefined;
+  mocks.closeCreateDialog = undefined;
 });
 afterEach(cleanup);
 
@@ -178,5 +212,89 @@ describe("Project backlog accessibility", () => {
       "aria-hidden",
       "true",
     );
+  });
+
+  it("returns focus to the group add button when create is opened from a group header", async () => {
+    mocks.canCreate = true;
+    mocks.items = [
+      {
+        id: "wi-1",
+        key: "SUP-1",
+        title: "First item",
+        priority: "medium",
+        stateId: "s-1",
+        stateName: "Backlog",
+        stateCategory: "backlog",
+        rank: "a0",
+        assignee: null,
+      },
+    ];
+    renderBacklog();
+
+    const groupAddButton = await screen.findByRole("button", {
+      name: "tasks:kanban.addTask: Backlog",
+    });
+    const toolbarCreateButton = screen.getByTestId("create-work-item-trigger");
+
+    fireEvent.click(groupAddButton);
+    await screen.findByTestId("backlog-create-dialog");
+    expect(mocks.createInitialState).toEqual({ id: "s-1", name: "Backlog" });
+    expect(mocks.createFinalFocus?.()).toBe(groupAddButton);
+
+    mocks.closeCreateDialog?.();
+    fireEvent.click(toolbarCreateButton);
+    await screen.findByTestId("backlog-create-dialog");
+    expect(mocks.createInitialState).toBeUndefined();
+    expect(mocks.createFinalFocus?.()).toBe(toolbarCreateButton);
+  });
+
+  it("keeps each group heading and its items inside a named rowgroup without orphaned header-cell sections", async () => {
+    mocks.items = [
+      {
+        id: "wi-1",
+        key: "SUP-1",
+        title: "First backlog item",
+        priority: "medium",
+        stateId: "s-1",
+        stateName: "Backlog",
+        stateCategory: "backlog",
+        rank: "a0",
+        assignee: null,
+      },
+      {
+        id: "wi-2",
+        key: "SUP-2",
+        title: "First todo item",
+        priority: "high",
+        stateId: "s-2",
+        stateName: "Todo",
+        stateCategory: "unstarted",
+        rank: "a0",
+        assignee: null,
+      },
+    ];
+    const { container } = renderBacklog();
+
+    const backlogGroup = await screen.findByRole("rowgroup", {
+      name: "Backlog",
+    });
+    const todoGroup = screen.getByRole("rowgroup", { name: "Todo" });
+
+    expect(container.querySelector("td section")).toBeNull();
+    expect(
+      within(backlogGroup).getByRole("heading", { level: 2, name: "Backlog" }),
+    ).toBeInTheDocument();
+    expect(
+      within(backlogGroup).getByTestId("backlog-row-SUP-1"),
+    ).toBeInTheDocument();
+    expect(within(backlogGroup).queryByTestId("backlog-row-SUP-2")).toBeNull();
+
+    expect(
+      within(todoGroup).getByRole("heading", { level: 2, name: "Todo" }),
+    ).toBeInTheDocument();
+    expect(
+      within(todoGroup).getByTestId("backlog-row-SUP-2"),
+    ).toBeInTheDocument();
+    expect(within(todoGroup).queryByTestId("backlog-row-SUP-1")).toBeNull();
   });
 });

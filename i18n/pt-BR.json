@@ -1287,6 +1287,21 @@
 			"dangerZoneSubtitle": "Ações irreversíveis e destrutivas.",
 			"deleteProject": "Excluir {{term_project_one}}",
 			"deleteProjectDescription": "Agendar exclusão permanente do {{term_project_one}}",
+			"archiveProject": "Arquivar {{term_project_one}}",
+			"archiveProjectDescription": "Oculta este {{term_project_one}} da lista; ele permanece somente leitura até ser desarquivado.",
+			"archiving": "Arquivando…",
+			"unarchiveProject": "Desarquivar {{term_project_one}}",
+			"unarchiveProjectDescription": "Retorna este {{term_project_one}} para a lista ativa.",
+			"unarchiving": "Desarquivando…",
+			"archiveDialogTitle": "Arquivar {{term_project_one}}?",
+			"archiveDialogDescription": "O {{term_project_one}} sai da lista padrão de {{term_project_one}} e passa a ser somente leitura. Você pode desarquivá-lo depois.",
+			"archiveConfirm": "Arquivar {{term_project_one}}",
+			"toastArchiveSuccess": "{{term_project_one}} arquivado",
+			"toastArchiveError": "Falha ao arquivar {{term_project_one}}",
+			"archiveHasActiveChildren": "Arquive os {{term_project_other}} filhos primeiro.",
+			"toastUnarchiveSuccess": "{{term_project_one}} desarquivado",
+			"toastUnarchiveError": "Falha ao desarquivar {{term_project_one}}",
+			"unarchiveParentArchived": "Desarquive o {{term_project_one}} pai primeiro.",
 			"deleteModalTitle": "Excluir {{term_project_one}}?",
 			"deleteModalDescription": "Isso excluirá permanentemente o {{term_project_one}} \"{{name}}\" e todos os seus dados. Esta ação não pode ser desfeita.",
 			"deleteModalConfirm": "Excluir {{term_project_one}}",
@@ -1874,7 +1889,12 @@
 				"exists": "This {{term_project_one}} already has a state for that template.",
 				"forbidden": "You do not have permission to change {{term_project_one}} states.",
 				"generic": "Could not change the {{term_project_one}} states.",
-				"noTransition": "No workflow has a transition out of that state template, so a state cannot be created for it."
+				"noTransition": "No workflow has a transition out of that state template, so a state cannot be created for it.",
+				"inUse": "This state is still referenced by work items in this project (including soft-deleted items). Move them out first.",
+				"isDefault": "Choose another default state before removing this one.",
+				"lastActive": "A {{term_project_one}} must keep at least one active state.",
+				"scheduledTransition": "This state is the target of a pending scheduled transition in this project.",
+				"workflowRequired": "Removing this state would leave the project’s default or an occupied state with no available workflow exit."
 			},
 			"groups": {
 				"backlog": "Backlog",
@@ -1896,7 +1916,12 @@
 				"save": "Save limit",
 				"saved": "Limit for {{name}} saved."
 			},
-			"manageTemplates": "Manage state templates"
+			"manageTemplates": "Manage state templates",
+			"remove": "Remove",
+			"removeNamed": "Remove {{name}}",
+			"removed": "State removed from this {{term_project_one}}",
+			"removeDialogTitle": "Remove state from {{term_project_one}}?",
+			"removeDialogDescription": "Remove “{{name}}” from this project’s workflow states? Other projects in this workspace will not be affected."
 		},
 		"workItemTemplates": {
 			"archived": "Archived. {{term_work_item_other}} already created from it are unchanged.",
@@ -2361,6 +2386,21 @@
 			"writeHelp": "Lets the app create and change items as you. Asks you to confirm it is you again.",
 			"writeLabel": "Also allow changes",
 			"wrongAccount": "This request belongs to another account. Sign out, then start the connection again from the app."
+		},
+		"accountSecurityGroups": {
+			"signInMethods": "Métodos de login",
+			"twoFactor": "Autenticação de dois fatores"
+		},
+		"featureFlagFilter": {
+			"overridesOnly": "Substituições ({{count}})"
+		},
+		"featureFlagGroups": {
+			"collaboration": "Colaboração",
+			"integrations": "Integrações",
+			"other": "Outros",
+			"planning": "Planejamento",
+			"serviceDelivery": "Prestação de serviços",
+			"workManagement": "Gestão do trabalho"
 		}
 	},
 	"navigation": {
@@ -3361,6 +3401,7 @@
 			"restoreSuccess": "{{term_project_one}} restored",
 			"showActive": "Back to {{term_project_other}}",
 			"showDeleted": "Recently deleted",
+			"showArchived": "Arquivados",
 			"visibleTreeDueDate": "Earliest due date in visible {{term_project_one}} tree",
 			"visibleTreeStatistics": "Visible {{term_project_one}} tree",
 			"filteredEmptyDescription": "Choose another kind to see more {{term_project_other}}.",
@@ -3373,6 +3414,12 @@
 			"showAllKinds": "Show all kinds",
 			"actions": "Actions",
 			"archived": "Archived",
+			"archivedEmptyTitle": "Nenhum {{term_project_other}} arquivado",
+			"archivedEmptyDescription": "{{term_project_other}} arquivados aparecem aqui.",
+			"unarchive": "Desarquivar",
+			"unarchiveSuccess": "{{term_project_one}} desarquivado",
+			"unarchiveFailed": "Não foi possível desarquivar {{term_project_one}}",
+			"unarchiveParentArchived": "Desarquive o {{term_project_one}} pai primeiro",
 			"completion": "{{name}} completion",
 			"joinNamed": "Participar de {{name}}",
 			"joinShort": "Participar"
@@ -4802,7 +4849,7 @@
 				"summary": {
 					"inScope": "In scope",
 					"none": "No summary has been written yet.",
-					"objective": "Objective",
+					"objective": "Visão geral",
 					"outOfScope": "Out of scope",
 					"successCriteria": "Success criteria",
 					"title": "About this project"
@@ -5241,6 +5288,21 @@
 			"import_chunk": "Import MCP data",
 			"saved_view": "Delete saved view",
 			"service_calendar": "Delete service calendar"
+		},
+		"bulkAssign": {
+			"action": "Assign {{term_work_item_other}}",
+			"approve": "Approve assignment",
+			"assignee": "to {{name}}",
+			"count_many": "Assign {{count}} {{term_work_item_other}}",
+			"count_one": "Assign {{count}} {{term_work_item_one}}",
+			"count_other": "Assign {{count}} {{term_work_item_other}}",
+			"excluded": "{{count}} selected items were excluded from this request.",
+			"hidden": "This assignment summary is no longer available to you.",
+			"result": "{{succeeded}} assigned; {{failed}} could not be assigned.",
+			"succeeded_many": "{{count}} {{term_work_item_other}} assigned",
+			"succeeded_one": "{{count}} {{term_work_item_one}} assigned",
+			"succeeded_other": "{{count}} {{term_work_item_other}} assigned",
+			"targets": "Exact {{term_work_item_other}} selected for assignment"
 		}
 	},
 	"intake": {
@@ -11159,7 +11221,12 @@
 			"archiveDescription": "The {{term_project_one}} leaves the default {{term_project_one}} list. Its {{term_work_item_other}}, history and settings are kept.",
 			"archiveConfirm": "Archive",
 			"archivedToast": "{{name}} archived",
-			"archiveHasChildren": "Archive the child {{term_project_other}} first."
+			"archiveHasChildren": "Archive the child {{term_project_other}} first.",
+			"archivedBannerTitle": "Este {{term_project_one}} está arquivado",
+			"archivedBannerDescription": "O {{term_project_one}} está somente leitura. Desarquive-o para criar ou alterar {{term_work_item_other}}.",
+			"unarchive": "Desarquivar",
+			"unarchivedToast": "{{name}} desarquivado",
+			"unarchiveParentArchived": "Desarquive o {{term_project_one}} pai primeiro."
 		},
 		"health": {
 			"amber": "Needs attention",
@@ -11278,7 +11345,7 @@
 			"edit": "Edit summary",
 			"empty": "Not written yet",
 			"inScope": "In scope",
-			"objective": "Objective",
+			"objective": "Visão geral",
 			"outOfScope": "Out of scope",
 			"status": "Status",
 			"statusNote": "Status note",

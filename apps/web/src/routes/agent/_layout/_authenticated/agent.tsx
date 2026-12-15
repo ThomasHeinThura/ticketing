@@ -106,7 +106,7 @@ export function agentSectionTitleKey(pathname: string): string {
 
 function AgentHome() {
   const { t } = useTranslation();
-  const { recovery, kind } = Route.useSearch();
+  const { view, kind } = Route.useSearch();
   const navigate = useNavigate();
   const { data: activeWorkspace, isLoading } = useActiveWorkspace();
   const {
@@ -169,18 +169,24 @@ function AgentHome() {
     <Suspense fallback={fallback(true)}>
       <ProjectsPage
         workspaceId={workspace.id}
-        recoveryMode={recovery === "deleted"}
-        onRecoveryModeChange={(showDeleted) =>
+        view={view ?? "active"}
+        onViewChange={(nextView) =>
           navigate({
             to: "/agent",
-            search: showDeleted ? { recovery: "deleted" } : {},
+            search: {
+              ...(nextView === "active" ? {} : { view: nextView }),
+              ...(kind ? { kind } : {}),
+            },
           })
         }
         kindFilter={kind}
         onKindFilterChange={(nextKind) =>
           navigate({
             to: "/agent",
-            search: nextKind ? { kind: nextKind } : {},
+            search: {
+              ...(view ? { view } : {}),
+              ...(nextKind ? { kind: nextKind } : {}),
+            },
           })
         }
       />

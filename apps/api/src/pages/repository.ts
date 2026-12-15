@@ -11,12 +11,13 @@ import {
 import { HTTPException } from "hono/http-exception";
 import db from "../database";
 import type { Executor } from "../database/executor";
-import { personTable } from "../database/schema";
+import { personTable, projectTable } from "../database/schema";
 import {
   projectPageTable,
   projectPageVersionTable,
 } from "../database/schema-p5-pages";
 import { KbBodyError, sanitiseKbBody } from "../kb/sanitise";
+import { requireActiveProject } from "../project/require-active-project";
 import { auditPage, type PageActor } from "./audit";
 import {
   checkParent,
@@ -265,6 +266,10 @@ export async function createPage(
     ? cleanBody(input.body)
     : { doc: EMPTY, text: "" };
   return db.transaction(async (tx) => {
+    await requireActiveProject(scope.projectId, scope.workspaceId, {
+      tx,
+      lock: "share",
+    });
     const parentId = input.parentId ?? null;
     await assertParent(tx, scope, null, parentId);
     const [row] = await tx
@@ -308,6 +313,10 @@ export async function updatePage(
 ): Promise<PageRow | undefined> {
   const cleaned = input.body ? cleanBody(input.body) : null;
   return db.transaction(async (tx) => {
+    await requireActiveProject(scope.projectId, scope.workspaceId, {
+      tx,
+      lock: "share",
+    });
     // A request that may re-parent the page takes the tree lock before the row lock.
     if (input.parentId !== undefined) await lockPageTree(tx, scope.projectId);
     const page = await lockPage(tx, scope, id);
@@ -407,6 +416,10 @@ export async function restoreVersion(
   actor: PageActor,
 ): Promise<PageRow | undefined | "version_missing"> {
   return db.transaction(async (tx) => {
+    await requireActiveProject(scope.projectId, scope.workspaceId, {
+      tx,
+      lock: "share",
+    });
     const page = await lockPage(tx, scope, id);
     if (!page) return undefined;
     if (isStale(page.version, input.expectedVersion))
@@ -526,6 +539,10 @@ export async function undeletePage(
   actor: PageActor,
 ): Promise<PageRow | undefined | UndeleteRefusal> {
   return db.transaction(async (tx) => {
+    await requireActiveProject(scope.projectId, scope.workspaceId, {
+      tx,
+      lock: "share",
+    });
     await lockPageTree(tx, scope.projectId);
     const [page] = await tx
       .select()
@@ -576,4 +593,34 @@ export async function undeletePage(
     });
     return row;
   });
+}
+
+export async function findPageDeletionAnchor(tx: Executor, id: string) {
+  const [anchor] = await tx
+    .select({
+      projectId: projectPageTable.projectId,
+      workspaceId: projectPageTable.workspaceId,
+    })
+    .from(projectPageTable)
+    .where(and(eq(projectPageTable.id, id), isNull(projectPageTable.deletedAt)))
+    .limit(1);
+  return anchor;
+}
+
+export async function findProjectArchiveState(
+  projectId: string,
+  workspaceId: string,
+) {
+  const [project] = await db
+    .select({ archivedAt: projectTable.archivedAt })
+    .from(projectTable)
+    .where(
+      and(
+        eq(projectTable.id, projectId),
+        eq(projectTable.workspaceId, workspaceId),
+        isNull(projectTable.deletedAt),
+      ),
+    )
+    .limit(1);
+  return project;
 }

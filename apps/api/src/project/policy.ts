@@ -191,6 +191,12 @@ export const projectPolicies = {
     scopeSource: "row",
     reach: "required",
   },
+  "PUT /api/projects/{projectId}/states/{stateId}/archive": {
+    capability: "project:manage_settings",
+    scope: "project",
+    scopeSource: "row",
+    reach: "required",
+  },
   "GET /api/projects/{projectId}/settings/inheritance": {
     capability: "project:read",
     scope: "project",

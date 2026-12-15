@@ -111,6 +111,7 @@ function PortalPasswordSettings() {
       ) : (
         <ChangePasswordCard
           hasLocalPassword={hasLocalPassword}
+          headingLevel={2}
           changePassword={async (input) => {
             if (pendingPassword.current)
               throw new Error("Password change already pending");

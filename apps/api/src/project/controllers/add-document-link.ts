@@ -22,9 +22,8 @@ async function addDocumentLink(
   input: AddDocumentLinkInput,
   actor: DocumentLinkActor,
 ) {
-  await requireActiveProject(projectId, workspaceId);
-
   return db.transaction(async (tx) => {
+    await requireActiveProject(projectId, workspaceId, { tx, lock: "share" });
     const [created] = await tx
       .insert(documentLinkTable)
       .values({

@@ -1120,6 +1120,21 @@
 			"dangerZoneSubtitle": "Tindakan destruktif dan tidak dapat dibatalkan.",
 			"deleteProject": "Hapus {{term_project_other}}",
 			"deleteProjectDescription": "Jadwalkan {{term_project_other}} untuk dihapus permanen",
+			"archiveProject": "Arsipkan {{term_project_one}}",
+			"archiveProjectDescription": "Sembunyikan {{term_project_one}} ini dari daftar; tetap hanya-baca hingga dikeluarkan dari arsip.",
+			"archiving": "Mengarsipkan…",
+			"unarchiveProject": "Keluarkan {{term_project_one}} dari arsip",
+			"unarchiveProjectDescription": "Kembalikan {{term_project_one}} ini ke daftar aktif.",
+			"unarchiving": "Mengeluarkan dari arsip…",
+			"archiveDialogTitle": "Arsipkan {{term_project_one}}?",
+			"archiveDialogDescription": "{{term_project_one}} ini keluar dari daftar {{term_project_one}} bawaan dan menjadi hanya-baca. Anda dapat mengeluarkannya dari arsip nanti.",
+			"archiveConfirm": "Arsipkan {{term_project_one}}",
+			"toastArchiveSuccess": "{{term_project_one}} diarsipkan",
+			"toastArchiveError": "Gagal mengarsipkan {{term_project_one}}",
+			"archiveHasActiveChildren": "Arsipkan {{term_project_other}} turunan terlebih dahulu.",
+			"toastUnarchiveSuccess": "{{term_project_one}} dikeluarkan dari arsip",
+			"toastUnarchiveError": "Gagal mengeluarkan {{term_project_one}} dari arsip",
+			"unarchiveParentArchived": "Keluarkan {{term_project_one}} induk dari arsip terlebih dahulu.",
 			"deleteModalTitle": "Hapus {{term_project_other}}?",
 			"deleteModalDescription": "Ini akan menghapus {{term_project_other}} \"{{name}}\" dan semua datanya secara permanen. Tindakan ini tidak dapat dibatalkan.",
 			"deleteModalConfirm": "Hapus {{term_project_other}}",
@@ -1872,7 +1887,12 @@
 				"exists": "This {{term_project_one}} already has a state for that template.",
 				"forbidden": "You do not have permission to change {{term_project_one}} states.",
 				"generic": "Could not change the {{term_project_one}} states.",
-				"noTransition": "No workflow has a transition out of that state template, so a state cannot be created for it."
+				"noTransition": "No workflow has a transition out of that state template, so a state cannot be created for it.",
+				"inUse": "This state is still referenced by work items in this project (including soft-deleted items). Move them out first.",
+				"isDefault": "Choose another default state before removing this one.",
+				"lastActive": "A {{term_project_one}} must keep at least one active state.",
+				"scheduledTransition": "This state is the target of a pending scheduled transition in this project.",
+				"workflowRequired": "Removing this state would leave the project’s default or an occupied state with no available workflow exit."
 			},
 			"groups": {
 				"backlog": "Backlog",
@@ -1894,7 +1914,12 @@
 				"save": "Save limit",
 				"saved": "Limit for {{name}} saved."
 			},
-			"manageTemplates": "Manage state templates"
+			"manageTemplates": "Manage state templates",
+			"remove": "Remove",
+			"removeNamed": "Remove {{name}}",
+			"removed": "State removed from this {{term_project_one}}",
+			"removeDialogTitle": "Remove state from {{term_project_one}}?",
+			"removeDialogDescription": "Remove “{{name}}” from this project’s workflow states? Other projects in this workspace will not be affected."
 		},
 		"workItemTemplates": {
 			"archived": "Archived. {{term_work_item_other}} already created from it are unchanged.",
@@ -2351,6 +2376,21 @@
 			"writeHelp": "Lets the app create and change items as you. Asks you to confirm it is you again.",
 			"writeLabel": "Also allow changes",
 			"wrongAccount": "This request belongs to another account. Sign out, then start the connection again from the app."
+		},
+		"accountSecurityGroups": {
+			"signInMethods": "Metode masuk",
+			"twoFactor": "Autentikasi dua faktor"
+		},
+		"featureFlagFilter": {
+			"overridesOnly": "Penggantian pengaturan ({{count}})"
+		},
+		"featureFlagGroups": {
+			"collaboration": "Kolaborasi",
+			"integrations": "Integrasi",
+			"other": "Lainnya",
+			"planning": "Perencanaan",
+			"serviceDelivery": "Penyediaan layanan",
+			"workManagement": "Manajemen pekerjaan"
 		}
 	},
 	"navigation": {
@@ -3341,6 +3381,7 @@
 			"restoreSuccess": "{{term_project_one}} restored",
 			"showActive": "Back to {{term_project_other}}",
 			"showDeleted": "Recently deleted",
+			"showArchived": "Diarsipkan",
 			"visibleTreeDueDate": "Earliest due date in visible {{term_project_one}} tree",
 			"visibleTreeStatistics": "Visible {{term_project_one}} tree",
 			"filteredEmptyDescription": "Choose another kind to see more {{term_project_other}}.",
@@ -3353,6 +3394,12 @@
 			"showAllKinds": "Show all kinds",
 			"actions": "Actions",
 			"archived": "Archived",
+			"archivedEmptyTitle": "Tidak ada {{term_project_other}} yang diarsipkan",
+			"archivedEmptyDescription": "{{term_project_other}} yang diarsipkan muncul di sini.",
+			"unarchive": "Keluarkan dari arsip",
+			"unarchiveSuccess": "{{term_project_one}} dikeluarkan dari arsip",
+			"unarchiveFailed": "Tidak dapat mengeluarkan {{term_project_one}} dari arsip",
+			"unarchiveParentArchived": "Keluarkan {{term_project_one}} induk dari arsip terlebih dahulu",
 			"completion": "{{name}} completion",
 			"joinNamed": "Gabung ke {{name}}",
 			"joinShort": "Gabung"
@@ -4767,7 +4814,7 @@
 				"summary": {
 					"inScope": "In scope",
 					"none": "No summary has been written yet.",
-					"objective": "Objective",
+					"objective": "Ringkasan",
 					"outOfScope": "Out of scope",
 					"successCriteria": "Success criteria",
 					"title": "About this project"
@@ -5196,6 +5243,17 @@
 			"import_chunk": "Import MCP data",
 			"saved_view": "Delete saved view",
 			"service_calendar": "Delete service calendar"
+		},
+		"bulkAssign": {
+			"action": "Assign {{term_work_item_other}}",
+			"approve": "Approve assignment",
+			"assignee": "to {{name}}",
+			"count_other": "Assign {{count}} {{term_work_item_other}}",
+			"excluded": "{{count}} selected items were excluded from this request.",
+			"hidden": "This assignment summary is no longer available to you.",
+			"result": "{{succeeded}} assigned; {{failed}} could not be assigned.",
+			"succeeded_other": "{{count}} {{term_work_item_other}} assigned",
+			"targets": "Exact {{term_work_item_other}} selected for assignment"
 		}
 	},
 	"intake": {
@@ -10966,7 +11024,12 @@
 			"archiveDescription": "The {{term_project_one}} leaves the default {{term_project_one}} list. Its {{term_work_item_other}}, history and settings are kept.",
 			"archiveConfirm": "Archive",
 			"archivedToast": "{{name}} archived",
-			"archiveHasChildren": "Archive the child {{term_project_other}} first."
+			"archiveHasChildren": "Archive the child {{term_project_other}} first.",
+			"archivedBannerTitle": "{{term_project_one}} ini diarsipkan",
+			"archivedBannerDescription": "{{term_project_one}} ini hanya-baca. Keluarkan dari arsip untuk membuat atau mengubah {{term_work_item_other}}.",
+			"unarchive": "Keluarkan dari arsip",
+			"unarchivedToast": "{{name}} dikeluarkan dari arsip",
+			"unarchiveParentArchived": "Keluarkan {{term_project_one}} induk dari arsip terlebih dahulu."
 		},
 		"health": {
 			"amber": "Needs attention",
@@ -11079,7 +11142,7 @@
 			"edit": "Edit summary",
 			"empty": "Not written yet",
 			"inScope": "In scope",
-			"objective": "Objective",
+			"objective": "Ringkasan",
 			"outOfScope": "Out of scope",
 			"status": "Status",
 			"statusNote": "Status note",

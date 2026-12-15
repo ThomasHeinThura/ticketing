@@ -1285,6 +1285,21 @@
 			"dangerZoneSubtitle": "取り消し不可能な破壊的操作です。",
 			"deleteProject": "{{term_project_other}}を削除",
 			"deleteProjectDescription": "{{term_project_other}}の完全削除をスケジュールします",
+			"archiveProject": "{{term_project_one}}をアーカイブ",
+			"archiveProjectDescription": "この{{term_project_one}}を一覧から非表示にします。アーカイブ解除まで読み取り専用になります。",
+			"archiving": "アーカイブ中…",
+			"unarchiveProject": "{{term_project_one}}のアーカイブを解除",
+			"unarchiveProjectDescription": "この{{term_project_one}}をアクティブな一覧に戻します。",
+			"unarchiving": "アーカイブ解除中…",
+			"archiveDialogTitle": "{{term_project_one}}をアーカイブしますか？",
+			"archiveDialogDescription": "{{term_project_one}}は既定の{{term_project_one}}一覧から外れ、読み取り専用になります。後からアーカイブを解除できます。",
+			"archiveConfirm": "{{term_project_one}}をアーカイブ",
+			"toastArchiveSuccess": "{{term_project_one}}をアーカイブしました",
+			"toastArchiveError": "{{term_project_one}}のアーカイブに失敗しました",
+			"archiveHasActiveChildren": "先に子{{term_project_other}}をアーカイブしてください。",
+			"toastUnarchiveSuccess": "{{term_project_one}}のアーカイブを解除しました",
+			"toastUnarchiveError": "{{term_project_one}}のアーカイブ解除に失敗しました",
+			"unarchiveParentArchived": "先に親{{term_project_one}}のアーカイブを解除してください。",
 			"deleteModalTitle": "{{term_project_other}}を削除しますか？",
 			"deleteModalDescription": "これにより{{term_project_other}}「{{name}}」とそのすべてのデータが完全に削除されます。この操作は取り消せません。",
 			"deleteModalConfirm": "{{term_project_other}}を削除",
@@ -1872,7 +1887,12 @@
 				"exists": "This {{term_project_one}} already has a state for that template.",
 				"forbidden": "You do not have permission to change {{term_project_one}} states.",
 				"generic": "Could not change the {{term_project_one}} states.",
-				"noTransition": "No workflow has a transition out of that state template, so a state cannot be created for it."
+				"noTransition": "No workflow has a transition out of that state template, so a state cannot be created for it.",
+				"inUse": "This state is still referenced by work items in this project (including soft-deleted items). Move them out first.",
+				"isDefault": "Choose another default state before removing this one.",
+				"lastActive": "A {{term_project_one}} must keep at least one active state.",
+				"scheduledTransition": "This state is the target of a pending scheduled transition in this project.",
+				"workflowRequired": "Removing this state would leave the project’s default or an occupied state with no available workflow exit."
 			},
 			"groups": {
 				"backlog": "Backlog",
@@ -1894,7 +1914,12 @@
 				"save": "Save limit",
 				"saved": "Limit for {{name}} saved."
 			},
-			"manageTemplates": "Manage state templates"
+			"manageTemplates": "Manage state templates",
+			"remove": "Remove",
+			"removeNamed": "Remove {{name}}",
+			"removed": "State removed from this {{term_project_one}}",
+			"removeDialogTitle": "Remove state from {{term_project_one}}?",
+			"removeDialogDescription": "Remove “{{name}}” from this project’s workflow states? Other projects in this workspace will not be affected."
 		},
 		"workItemTemplates": {
 			"archived": "Archived. {{term_work_item_other}} already created from it are unchanged.",
@@ -2351,6 +2376,21 @@
 			"writeHelp": "Lets the app create and change items as you. Asks you to confirm it is you again.",
 			"writeLabel": "Also allow changes",
 			"wrongAccount": "This request belongs to another account. Sign out, then start the connection again from the app."
+		},
+		"accountSecurityGroups": {
+			"signInMethods": "ログイン方法",
+			"twoFactor": "二要素認証"
+		},
+		"featureFlagFilter": {
+			"overridesOnly": "上書き設定 ({{count}})"
+		},
+		"featureFlagGroups": {
+			"collaboration": "コラボレーション",
+			"integrations": "連携",
+			"other": "その他",
+			"planning": "計画",
+			"serviceDelivery": "サービス提供",
+			"workManagement": "作業管理"
 		}
 	},
 	"navigation": {
@@ -3341,6 +3381,7 @@
 			"restoreSuccess": "{{term_project_one}} restored",
 			"showActive": "Back to {{term_project_other}}",
 			"showDeleted": "Recently deleted",
+			"showArchived": "アーカイブ済み",
 			"visibleTreeDueDate": "Earliest due date in visible {{term_project_one}} tree",
 			"visibleTreeStatistics": "Visible {{term_project_one}} tree",
 			"filteredEmptyDescription": "Choose another kind to see more {{term_project_other}}.",
@@ -3353,6 +3394,12 @@
 			"showAllKinds": "Show all kinds",
 			"actions": "Actions",
 			"archived": "Archived",
+			"archivedEmptyTitle": "アーカイブ済みの{{term_project_other}}はありません",
+			"archivedEmptyDescription": "アーカイブ済みの{{term_project_other}}はここに表示されます。",
+			"unarchive": "アーカイブ解除",
+			"unarchiveSuccess": "{{term_project_one}}のアーカイブを解除しました",
+			"unarchiveFailed": "{{term_project_one}}のアーカイブを解除できませんでした",
+			"unarchiveParentArchived": "先に親{{term_project_one}}のアーカイブを解除してください",
 			"completion": "{{name}} completion",
 			"joinNamed": "{{name}}に参加",
 			"joinShort": "参加"
@@ -4767,7 +4814,7 @@
 				"summary": {
 					"inScope": "In scope",
 					"none": "No summary has been written yet.",
-					"objective": "Objective",
+					"objective": "概要",
 					"outOfScope": "Out of scope",
 					"successCriteria": "Success criteria",
 					"title": "About this project"
@@ -5196,6 +5243,17 @@
 			"import_chunk": "Import MCP data",
 			"saved_view": "Delete saved view",
 			"service_calendar": "Delete service calendar"
+		},
+		"bulkAssign": {
+			"action": "Assign {{term_work_item_other}}",
+			"approve": "Approve assignment",
+			"assignee": "to {{name}}",
+			"count_other": "Assign {{count}} {{term_work_item_other}}",
+			"excluded": "{{count}} selected items were excluded from this request.",
+			"hidden": "This assignment summary is no longer available to you.",
+			"result": "{{succeeded}} assigned; {{failed}} could not be assigned.",
+			"succeeded_other": "{{count}} {{term_work_item_other}} assigned",
+			"targets": "Exact {{term_work_item_other}} selected for assignment"
 		}
 	},
 	"intake": {
@@ -10966,7 +11024,12 @@
 			"archiveDescription": "The {{term_project_one}} leaves the default {{term_project_one}} list. Its {{term_work_item_other}}, history and settings are kept.",
 			"archiveConfirm": "Archive",
 			"archivedToast": "{{name}} archived",
-			"archiveHasChildren": "Archive the child {{term_project_other}} first."
+			"archiveHasChildren": "Archive the child {{term_project_other}} first.",
+			"archivedBannerTitle": "この{{term_project_one}}はアーカイブされています",
+			"archivedBannerDescription": "この{{term_project_one}}は読み取り専用です。{{term_work_item_other}}を作成・変更するにはアーカイブを解除してください。",
+			"unarchive": "アーカイブ解除",
+			"unarchivedToast": "{{name}}のアーカイブを解除しました",
+			"unarchiveParentArchived": "先に親{{term_project_one}}のアーカイブを解除してください。"
 		},
 		"health": {
 			"amber": "Needs attention",
@@ -11079,7 +11142,7 @@
 			"edit": "Edit summary",
 			"empty": "Not written yet",
 			"inScope": "In scope",
-			"objective": "Objective",
+			"objective": "概要",
 			"outOfScope": "Out of scope",
 			"status": "Status",
 			"statusNote": "Status note",
