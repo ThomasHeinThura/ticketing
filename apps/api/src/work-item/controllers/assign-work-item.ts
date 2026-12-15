@@ -1,9 +1,7 @@
 import { planAssignment } from "@taskdesk/domain";
-import { and, eq, isNull, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import { appendAuditLog } from "../../audit/audit-writer";
 import db from "../../database";
-import { projectTable, workItemTable } from "../../database/schema";
 import { publishEvent } from "../../events";
 import { resolveWorkItemEventRecipients } from "../../notification/work-item-recipients";
 import { clearWorkItemReminders } from "../../scheduler/repository";
@@ -12,11 +10,13 @@ import {
   type NewActivityInput,
   recordWorkItemActivity,
 } from "../activity";
-import {
-  assertProjectStillLive,
-  projectNotDeletedClause,
-} from "../assert-work-item-live";
+import { assertProjectStillLive } from "../assert-work-item-live";
 import { resolveAssigneeEligibility } from "../assignee-eligibility";
+import {
+  findActiveWorkItemForAssign,
+  findWorkItemAssignmentScopeById,
+  updateWorkItemAssigneeIfMatch,
+} from "../assignment.repository";
 import { ensureImplicitAssigneeWatcher } from "../implicit-watcher";
 import { publishWorkItemHint, recordWorkItemEvent } from "../native-event";
 
@@ -101,27 +101,7 @@ export async function assignWorkItem(
   // `findFirst`, since no relations are declared on these tables) so every caller
   // -- including bulk -- is covered regardless of which middleware chain it went
   // through.
-  const [item] = await db
-    .select({
-      id: workItemTable.id,
-      key: workItemTable.key,
-      workspaceId: workItemTable.workspaceId,
-      projectId: workItemTable.projectId,
-      assigneeId: workItemTable.assigneeId,
-      version: workItemTable.version,
-    })
-    .from(workItemTable)
-    .innerJoin(projectTable, eq(workItemTable.projectId, projectTable.id))
-    .where(
-      and(
-        eq(workItemTable.key, key),
-        isNull(workItemTable.archivedAt),
-        isNull(workItemTable.deletedAt),
-        isNull(projectTable.archivedAt),
-        isNull(projectTable.deletedAt),
-      ),
-    )
-    .limit(1);
+  const item = await findActiveWorkItemForAssign(db, key);
 
   if (
     !item ||
@@ -184,59 +164,17 @@ export async function assignWorkItem(
     | undefined;
   const assigned = await db.transaction(async (tx) => {
     await assertProjectStillLive(tx, item.projectId);
-    const expected = input.expectedCurrentAssigneeId ?? null;
-    const [updated] = await tx
-      .update(workItemTable)
-      .set({
-        assigneeId: input.assigneeId,
-        // ATOMIC increment -- `item.version + 1` computed in JS from the pre-transaction
-        // read was a lost-update bug the ordinary review of PR #353 caught: a concurrent
-        // `PATCH` between the read and this write collapsed two bumps into one and could
-        // even move the version BACKWARDS for an `If-Match` reader. The CAS clause below
-        // guards the ASSIGNEE; this expression guards the version.
-        version: sql`${workItemTable.version} + 1`,
-        updatedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(workItemTable.id, item.id),
-          eq(workItemTable.workspaceId, workspaceId),
-          eq(workItemTable.projectId, item.projectId),
-          expected === null
-            ? isNull(workItemTable.assigneeId)
-            : eq(workItemTable.assigneeId, expected),
-          // Issue #490: same TOCTOU class #276/#486/#488 closed elsewhere. The liveness
-          // check above is an unlocked pre-read outside this transaction, and
-          // `delete-work-item.ts`'s soft-delete does not bump `version`, so a concurrent
-          // soft-delete landing between that pre-read and this conditional UPDATE would
-          // otherwise still match on `assigneeId` alone and assign a deleted/archived item.
-          isNull(workItemTable.deletedAt),
-          isNull(workItemTable.archivedAt),
-          // Issue #493's project-freeze gap: the pre-read above also checked
-          // `project.deleted_at`, but that too is an unlocked read outside this
-          // transaction -- a concurrent project soft-delete in the same window would
-          // otherwise still match here, since nothing about THIS conditional UPDATE
-          // touches the project row. Zero rows matched because of this clause alone falls
-          // into the same `!updated` -> `WorkItemAssigneeConflictError` branch below as
-          // every other reason this WHERE can fail to match.
-          projectNotDeletedClause,
-        ),
-      )
-      .returning({
-        key: workItemTable.key,
-        version: workItemTable.version,
-      });
+    const updated = await updateWorkItemAssigneeIfMatch(tx, {
+      id: item.id,
+      workspaceId,
+      projectId: item.projectId,
+      expectedAssigneeId: input.expectedCurrentAssigneeId ?? null,
+      nextAssigneeId: input.assigneeId,
+      now: new Date(),
+    });
 
     if (!updated) {
-      const [current] = await tx
-        .select({
-          assigneeId: workItemTable.assigneeId,
-          projectId: workItemTable.projectId,
-          workspaceId: workItemTable.workspaceId,
-        })
-        .from(workItemTable)
-        .where(eq(workItemTable.id, item.id))
-        .limit(1);
+      const current = await findWorkItemAssignmentScopeById(tx, item.id);
       if (
         !current ||
         current.workspaceId !== workspaceId ||

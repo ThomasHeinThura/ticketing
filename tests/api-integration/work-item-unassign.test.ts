@@ -1011,4 +1011,61 @@ describe("API integration: work item unassignment (#30, assignment.md)", () => {
     });
     expect(response.status).toBe(403);
   });
+
+  it("refuses 404 on archived projects even with stale expectedAssigneeId or already-unassigned items, after authorization", async () => {
+    const { creator, workspace, project, type } = await setupProject();
+    const memberUser = await addWorkspaceMember(workspace.id, "member");
+    await addPersonOnRoster({ userId: memberUser.id, projectId: project.id });
+    const holder = await addPersonOnRoster({ projectId: project.id });
+    const staleHolder = await addPersonOnRoster({ projectId: project.id });
+
+    mockAuthenticatedSession(creator);
+    const { app } = createApp();
+    const assigned = await createWorkItem(
+      app,
+      project.id,
+      type.id,
+      "Archived assigned",
+    );
+    const unassigned = await createWorkItem(
+      app,
+      project.id,
+      type.id,
+      "Archived unassigned",
+    );
+    expect(
+      (await assignRequest(app, assigned.key, { assigneeId: holder.id }))
+        .status,
+    ).toBe(200);
+    publishEventMock.mockReset();
+
+    await db
+      .update(schema.projectTable)
+      .set({ archivedAt: new Date() })
+      .where(eq(schema.projectTable.id, project.id));
+
+    // Unauthorized caller still receives 403 before project liveness is checked.
+    mockAuthenticatedSession(memberUser);
+    expect(
+      (await unassignRequest(app, assigned.key, staleHolder.id)).status,
+    ).toBe(403);
+
+    // Authorized caller receives 404 on stale expectedAssigneeId and already-unassigned no-op paths.
+    mockAuthenticatedSession(creator);
+    expect(
+      (await unassignRequest(app, assigned.key, staleHolder.id)).status,
+    ).toBe(404);
+    expect((await unassignRequest(app, unassigned.key)).status).toBe(404);
+    await expect(
+      unassignWorkItem(
+        unassigned.key,
+        workspace.id,
+        creator.id,
+        "person",
+        null,
+        project.id,
+      ),
+    ).rejects.toMatchObject({ status: 404 });
+    expect(publishEventMock).not.toHaveBeenCalled();
+  });
 });

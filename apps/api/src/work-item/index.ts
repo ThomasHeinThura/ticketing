@@ -66,6 +66,7 @@ import { validateWorkspaceAccess } from "../utils/validate-workspace-access";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
 import { resolveMembershipRole } from "../utils/workspace-member-roles";
 import type { ActivityActorType } from "./activity";
+import { assertProjectStillLive } from "./assert-work-item-live";
 import { workItemBulkAuthoriser } from "./bulk-reach";
 import { commentSchema } from "./comment-response";
 import {
@@ -2975,6 +2976,8 @@ const workItem = apiRouter<
     if (!allowed) {
       throw new HTTPException(403, { message: "Insufficient permissions" });
     }
+
+    await assertProjectStillLive(db, projectId);
 
     // #723: a caller-supplied expected holder that is not the holder now is a stale screen.
     // Refused AFTER the capability decision (so the holder is never disclosed to a caller who may not act) and BEFORE the write, naming who holds it now, so a
