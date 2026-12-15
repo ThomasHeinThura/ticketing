@@ -1,6 +1,8 @@
-import { and, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import type db from "../database";
 import { schema } from "../database";
+import { loadProjectAncestorIds } from "../project/hierarchy.repository";
+import { rosterWhere } from "../work-item/assignee-eligibility";
 import type { PendingActionTransaction } from "./service";
 
 export type BulkAssignTarget = {
@@ -18,8 +20,9 @@ export async function findBulkAssignTarget(
   executor: typeof db | PendingActionTransaction,
   workspaceId: string,
   key: string,
+  options?: { lock?: boolean },
 ): Promise<BulkAssignTarget | undefined> {
-  const [row] = await executor
+  const query = executor
     .select({
       id: schema.workItemTable.id,
       key: schema.workItemTable.key,
@@ -42,9 +45,13 @@ export async function findBulkAssignTarget(
         isNull(schema.workItemTable.deletedAt),
         isNull(schema.workItemTable.archivedAt),
         isNull(schema.projectTable.deletedAt),
+        isNull(schema.projectTable.archivedAt),
       ),
-    )
-    .limit(1);
+    );
+  const [row] = await (options?.lock
+    ? query.for("update", { of: schema.workItemTable })
+    : query
+  ).limit(1);
   return row;
 }
 
@@ -119,17 +126,26 @@ export async function findPersonUser(
 }
 
 /**
- * `findPersonUser` plus the tenant gate the bulk-assign request summary needs: the person
- * must hold a membership on the workspace, its organisation, or one of the workspace's
- * projects. Without it a cross-tenant `assigneeId` would resolve anyway and the stored
- * summary would carry a name the requester has no reach to. `undefined` means "unknown or
- * out of scope" -- the caller then records the id without a name.
+ * `findPersonUser` plus the target-project roster gate: the person must be an assignable
+ * staff member on at least one of the batch's target projects (or their ancestor projects).
+ * `undefined` means "unknown or off-roster" -- the caller then records/renders `name: null`.
  */
-export async function findScopedPersonUser(
+export async function findRosteredPersonUser(
   executor: typeof db | PendingActionTransaction,
   personId: string,
-  scope: { workspaceId: string; organisationId: string },
+  workspaceId: string,
+  projectIds: readonly string[],
 ): Promise<{ userId: string | null; name: string } | undefined> {
+  const uniqueProjectIds = [...new Set(projectIds)];
+  if (uniqueProjectIds.length === 0) return undefined;
+  const ancestorLists = await Promise.all(
+    uniqueProjectIds.map((projectId) =>
+      loadProjectAncestorIds(executor, workspaceId, projectId),
+    ),
+  );
+  const rosterProjectIds = [
+    ...new Set([...uniqueProjectIds, ...ancestorLists.flat()]),
+  ];
   const [row] = await executor
     .select({
       userId: schema.personTable.userId,
@@ -144,31 +160,8 @@ export async function findScopedPersonUser(
       schema.membershipTable,
       eq(schema.membershipTable.personId, schema.personTable.id),
     )
-    .leftJoin(
-      schema.projectTable,
-      and(
-        eq(schema.projectTable.id, schema.membershipTable.scopeId),
-        eq(schema.projectTable.workspaceId, scope.workspaceId),
-      ),
-    )
     .where(
-      and(
-        eq(schema.personTable.id, personId),
-        or(
-          and(
-            eq(schema.membershipTable.scope, "workspace"),
-            eq(schema.membershipTable.scopeId, scope.workspaceId),
-          ),
-          and(
-            eq(schema.membershipTable.scope, "organisation"),
-            eq(schema.membershipTable.scopeId, scope.organisationId),
-          ),
-          and(
-            eq(schema.membershipTable.scope, "project"),
-            isNotNull(schema.projectTable.id),
-          ),
-        ),
-      ),
+      and(rosterWhere(rosterProjectIds), eq(schema.personTable.id, personId)),
     )
     .limit(1);
   return row;

@@ -24,7 +24,7 @@ import {
   findBulkAssignReadTargets,
   findBulkAssignTarget,
   findPersonUser,
-  findScopedPersonUser,
+  findRosteredPersonUser,
   findWorkspaceOrganisationId,
 } from "./bulk-work-item-assign.repository";
 import {
@@ -242,13 +242,6 @@ export async function resolveBulkWorkItemAssignRequestScope(
     throw new HTTPException(404, { message: "Work item not found" });
 
   const bulkAssign = input.bulkAssign;
-  // The summary names the assignee only when that person belongs to this tenant's
-  // workspace/organisation graph -- a cross-tenant id resolves to no name rather than
-  // leaking it into the stored summary (and every later read of it).
-  const assignee = await findScopedPersonUser(tx, bulkAssign.assigneeId, {
-    workspaceId: input.workspaceId,
-    organisationId: workspaceOrganisationId,
-  });
 
   const targets: BulkAssignTarget[] = [];
   const failed: BulkAssignResult["failed"] = [];
@@ -268,6 +261,15 @@ export async function resolveBulkWorkItemAssignRequestScope(
     else targets.push(target);
   }
   if (!targets.length) throw new NoEligibleBulkAssignTargets(failed);
+  // The summary names the assignee only when that person belongs to at least one
+  // eligible target project's roster (including ancestors) -- anyone off-roster resolves
+  // to no name rather than leaking into the stored summary (and every later read of it).
+  const assignee = await findRosteredPersonUser(
+    tx,
+    bulkAssign.assigneeId,
+    input.workspaceId,
+    targets.map((t) => t.projectId),
+  );
   const projects = new Map<
     string,
     { id: string; name: string; count: number }
@@ -358,6 +360,7 @@ export async function evaluateBulkWorkItemAssignAccess(
   tx: PendingActionTransaction,
   input: ActionRequiredAccessInput,
   identity: ResolvedIdentity,
+  readOnly = false,
 ): Promise<RequiredAccessDecision> {
   if (
     input.action !== "mcp_destructive" ||
@@ -389,7 +392,9 @@ export async function evaluateBulkWorkItemAssignAccess(
     const stored = readBulkAssignVersion(versions[key]);
     if (!stored)
       return { allowed: false, failure: "target_version", status: 409 };
-    const target = await findBulkAssignTarget(tx, input.workspaceId, key);
+    const target = await findBulkAssignTarget(tx, input.workspaceId, key, {
+      lock: !readOnly,
+    });
     if (
       !target ||
       stored.projectId !== target.projectId ||
@@ -459,7 +464,27 @@ export async function bulkWorkItemAssignReadSummary(
     )
       return undefined;
   }
-  return ordinaryObject(row.payloadSummary);
+  const summary = ordinaryObject(row.payloadSummary);
+  if (!summary) return undefined;
+  const assignee = ordinaryObject(summary.assignee);
+  if (assignee && typeof assignee.personId === "string") {
+    const liveAssignee = row.workspaceId
+      ? await findRosteredPersonUser(
+          executor,
+          assignee.personId,
+          row.workspaceId,
+          targets.map((t) => t.projectId),
+        )
+      : undefined;
+    return {
+      ...summary,
+      assignee: {
+        ...assignee,
+        name: liveAssignee?.name ?? null,
+      },
+    };
+  }
+  return summary;
 }
 
 export async function approveBulkWorkItemAssign(
@@ -496,7 +521,7 @@ export async function approveBulkWorkItemAssign(
           result.failed.push({ id: key, reason: "failed" });
           continue;
         }
-        const { assigneeId, expectedAssigneeId } = stored;
+        const { assigneeId, expectedAssigneeId, version } = stored;
         try {
           const outcome = await tx.transaction((itemTx) =>
             assignWorkItemInTransaction(
@@ -509,6 +534,7 @@ export async function approveBulkWorkItemAssign(
               {
                 assigneeId,
                 expectedCurrentAssigneeId: expectedAssigneeId,
+                expectedVersion: version,
                 auditOrigin: "mcp",
               },
             ),

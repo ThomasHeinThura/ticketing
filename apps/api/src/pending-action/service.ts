@@ -2,6 +2,7 @@ import { createId } from "@paralleldrive/cuid2";
 import type { JsonValue } from "@taskdesk/domain";
 import type { PolicyMap, ResolvedIdentity } from "@taskdesk/permissions";
 import { and, desc, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
+import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import {
   assertKeyHasApprover,
@@ -46,6 +47,7 @@ import {
 import { enqueueNotificationEvent } from "../notification/fanout";
 import { resolvePendingActionEventRecipients } from "../notification/recipient-resolvers";
 import { resolveIdentity } from "../permissions/resolve-identity";
+import type { AuthenticatedApiKey } from "../permissions/resolve-request-identity";
 import { policyRegistry } from "../policy-registry";
 import { dbNowUtc } from "../utils/db-time";
 import { isUniqueViolation } from "../utils/is-unique-violation";
@@ -673,19 +675,80 @@ export async function createPendingAction(
   };
 }
 
+async function resolvePendingActionViewerIdentity(
+  userId: string,
+  apiKey: AuthenticatedApiKey | undefined,
+) {
+  if (apiKey?.service) return null;
+  return resolveIdentity({
+    userId,
+    credential: apiKey ? (apiKey.isMcp ? "mcp_key" : "api_key") : "session",
+    apiKey: apiKey
+      ? {
+          enabled: apiKey.enabled,
+          ownerUserId: apiKey.userId,
+          capabilities: apiKeyCapabilitySubset(apiKey),
+        }
+      : undefined,
+  });
+}
+
+export async function revalidatePendingActionIdempotentReplay(
+  c: Context,
+  replay: Response,
+): Promise<Response> {
+  if (replay.status !== 202) return replay;
+  let parsed: unknown;
+  try {
+    parsed = await replay.clone().json();
+  } catch {
+    return replay;
+  }
+  const body =
+    parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : undefined;
+  if (!body || typeof body.pendingActionId !== "string" || !("summary" in body))
+    return replay;
+
+  const [row] = await db
+    .select()
+    .from(pendingActionTable)
+    .where(eq(pendingActionTable.id, body.pendingActionId))
+    .limit(1);
+
+  const userId = c.get("userId") as string | undefined;
+  const apiKey = c.get("apiKey") as AuthenticatedApiKey | undefined;
+  const viewer = userId
+    ? await resolvePendingActionViewerIdentity(userId, apiKey)
+    : null;
+
+  let summary: Record<string, unknown>;
+  if (row && viewer && row.requestedByPersonId === viewer.personId) {
+    const fields = await publicPendingActionFields(row, db, viewer);
+    summary = fields.summary;
+  } else {
+    summary = {
+      redacted: true,
+      targetCount: row?.targetIds.length ?? 0,
+    };
+  }
+
+  const headers = new Headers(replay.headers);
+  headers.delete("content-length");
+  return new Response(JSON.stringify({ ...body, summary }), {
+    status: replay.status,
+    headers,
+  });
+}
+
 export async function getOwnPendingActions(
   userId: string,
   options: { cursor?: string; limit: number },
-  apiKey: { id: string; userId: string; enabled: boolean } | undefined,
+  apiKey: AuthenticatedApiKey | undefined,
   auditContext: { apiKeyId: string | null; traceId: string },
 ) {
-  const identity = await resolveIdentity({
-    userId,
-    credential: apiKey ? "api_key" : "session",
-    apiKey: apiKey
-      ? { enabled: apiKey.enabled, ownerUserId: apiKey.userId }
-      : undefined,
-  });
+  const identity = await resolvePendingActionViewerIdentity(userId, apiKey);
   if (!identity) {
     throw new HTTPException(401, { message: "Authentication required" });
   }
@@ -767,16 +830,10 @@ export async function getOwnPendingActions(
 export async function getOwnPendingAction(
   userId: string,
   id: string,
-  apiKey: { id: string; userId: string; enabled: boolean } | undefined,
+  apiKey: AuthenticatedApiKey | undefined,
   auditContext: { apiKeyId: string | null; traceId: string },
 ) {
-  const identity = await resolveIdentity({
-    userId,
-    credential: apiKey ? "api_key" : "session",
-    apiKey: apiKey
-      ? { enabled: apiKey.enabled, ownerUserId: apiKey.userId }
-      : undefined,
-  });
+  const identity = await resolvePendingActionViewerIdentity(userId, apiKey);
   if (!identity) {
     throw new HTTPException(401, { message: "Authentication required" });
   }

@@ -1915,4 +1915,606 @@ describe("API integration: bulk work item operations (#23 fourth slice)", () => 
       .where(eq(schema.workItemTable.key, item.key));
     expect(unchanged?.assigneeId).toBeNull();
   });
+
+  it("MC-7: concurrent version bump during approval is rejected with 409 (PA-6)", async () => {
+    const { creator, project, type } = await setupProjectWithDefaultState();
+    const memberUser = await addWorkspaceMember(creator.workspace.id, "member");
+    await grantProjectRole(memberUser.id, project.id, [
+      ...BUILT_IN_ROLES.lead.capabilities,
+    ]);
+    const assignee = await addPersonOnRoster(project.id);
+
+    mockAuthenticatedSession(creator.user);
+    const { app } = createApp();
+    const item = (await (
+      await createWorkItemRequest(app, project.id, {
+        typeId: type.id,
+        title: "Concurrent version bump target",
+      })
+    ).json()) as { key: string };
+
+    await db
+      .insert(schema.instanceFeatureFlagTable)
+      .values({ featureKey: "feature.mcp", enabled: true })
+      .onConflictDoUpdate({
+        target: schema.instanceFeatureFlagTable.featureKey,
+        set: { enabled: true },
+      });
+    const mcpKey = await createPersonalApiKey(
+      { userId: memberUser.id },
+      {
+        name: "MCP concurrent bump",
+        isMcp: true,
+        capabilities: [
+          "workspace:read",
+          "project:read",
+          "work_item:read",
+          "work_item:assign",
+        ],
+      },
+    );
+
+    mockAnonymousSession();
+    const created = await bulkRequest(
+      app,
+      {
+        workspaceId: creator.workspace.id,
+        workItemKeys: [
+          item.key,
+          ...Array.from({ length: 50 }, (_, index) => `FAKE-${index + 1}`),
+        ],
+        operation: "assign",
+        assigneeId: assignee.id,
+      },
+      { "x-api-key": mcpKey.key, "idempotency-key": randomUUID() },
+    );
+    expect(created.status).toBe(202);
+    const pending = (await created.json()) as { pendingActionId: string };
+
+    mockAuthenticatedSession(memberUser);
+    await ensureAgentSession(memberUser.id);
+
+    let lockAcquired!: () => void;
+    const lockAcquiredPromise = new Promise<void>((resolve) => {
+      lockAcquired = resolve;
+    });
+    let releaseConcurrentTx!: () => void;
+    const releaseConcurrentTxPromise = new Promise<void>((resolve) => {
+      releaseConcurrentTx = resolve;
+    });
+
+    const concurrentEdit = db.transaction(async (tx) => {
+      await tx
+        .update(schema.workItemTable)
+        .set({ version: sql`${schema.workItemTable.version} + 1` })
+        .where(eq(schema.workItemTable.key, item.key));
+      lockAcquired();
+      await releaseConcurrentTxPromise;
+    });
+
+    await lockAcquiredPromise;
+    const approvalPromise = app.request(
+      `/api/me/pending-actions/${pending.pendingActionId}/approve`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({}),
+      },
+    );
+    // Give the approval transaction time to block on the FOR UPDATE lock on work_item,
+    // then commit the concurrent version bump.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    releaseConcurrentTx();
+
+    const [, approved] = await Promise.all([concurrentEdit, approvalPromise]);
+    expect(approved.status).toBe(409);
+    expect(await approved.text()).toContain("pending_action_target_changed");
+
+    const [invalidatedRow] = await db
+      .select({
+        state: schema.pendingActionTable.state,
+        reason: schema.pendingActionTable.invalidationReason,
+      })
+      .from(schema.pendingActionTable)
+      .where(eq(schema.pendingActionTable.id, pending.pendingActionId));
+    expect(invalidatedRow).toMatchObject({
+      state: "invalidated",
+      reason: "version_changed",
+    });
+
+    const [unchanged] = await db
+      .select({ assigneeId: schema.workItemTable.assigneeId })
+      .from(schema.workItemTable)
+      .where(eq(schema.workItemTable.key, item.key));
+    expect(unchanged?.assigneeId).toBeNull();
+  });
+
+  it("MC-7: does not disclose an assignee rostered only in an unrelated project, and hides name once removed from target roster", async () => {
+    const { creator, project, type } = await setupProjectWithDefaultState();
+    const { project: unrelatedProject } = await createProjectFixture({
+      workspaceId: creator.workspace.id,
+    });
+    const memberUser = await addWorkspaceMember(creator.workspace.id, "member");
+    await grantProjectRole(memberUser.id, project.id, [
+      ...BUILT_IN_ROLES.lead.capabilities,
+    ]);
+    const addNamedPersonOnRoster = async (projectId: string, name: string) => {
+      const uid = `user-${randomUUID()}`;
+      const [u] = await db
+        .insert(schema.userTable)
+        .values({
+          id: uid,
+          email: `${uid}@example.com`,
+          emailVerified: true,
+          name,
+        })
+        .returning();
+      if (!u) throw new Error("user");
+      const [p] = await db
+        .insert(schema.personTable)
+        .values({
+          organisationId: creator.workspace.organisationId,
+          userId: u.id,
+          side: "staff",
+          active: true,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .returning();
+      if (!p) throw new Error("person");
+      await grantProjectRole(u.id, projectId, [
+        ...BUILT_IN_ROLES.member.capabilities,
+      ]);
+      return p;
+    };
+
+    const unrelatedAssignee = await addNamedPersonOnRoster(
+      unrelatedProject.id,
+      "Unrelated Project Person",
+    );
+    const targetAssignee = await addNamedPersonOnRoster(
+      project.id,
+      "Target Project Person",
+    );
+
+    mockAuthenticatedSession(creator.user);
+    const { app } = createApp();
+    const item = (await (
+      await createWorkItemRequest(app, project.id, {
+        typeId: type.id,
+        title: "Roster-scoped assignee target",
+      })
+    ).json()) as { key: string };
+    const item2 = (await (
+      await createWorkItemRequest(app, project.id, {
+        typeId: type.id,
+        title: "Roster-scoped assignee target 2",
+      })
+    ).json()) as { key: string };
+
+    await db
+      .insert(schema.instanceFeatureFlagTable)
+      .values({ featureKey: "feature.mcp", enabled: true })
+      .onConflictDoUpdate({
+        target: schema.instanceFeatureFlagTable.featureKey,
+        set: { enabled: true },
+      });
+    const mcpKey = await createPersonalApiKey(
+      { userId: memberUser.id },
+      {
+        name: "MCP roster scope",
+        isMcp: true,
+        capabilities: [
+          "workspace:read",
+          "project:read",
+          "work_item:read",
+          "work_item:assign",
+        ],
+      },
+    );
+
+    mockAnonymousSession();
+    const offRoster = await bulkRequest(
+      app,
+      {
+        workspaceId: creator.workspace.id,
+        workItemKeys: [
+          item.key,
+          ...Array.from({ length: 50 }, (_, index) => `FAKE-${index + 1}`),
+        ],
+        operation: "assign",
+        assigneeId: unrelatedAssignee.id,
+      },
+      { "x-api-key": mcpKey.key, "idempotency-key": randomUUID() },
+    );
+    expect(offRoster.status).toBe(202);
+    const offRosterBody = (await offRoster.json()) as {
+      pendingActionId: string;
+      summary: { assignee: { personId: string; name: string | null } };
+    };
+    expect(offRosterBody.summary.assignee).toEqual({
+      personId: unrelatedAssignee.id,
+      name: null,
+    });
+
+    mockAnonymousSession();
+    const onRoster = await bulkRequest(
+      app,
+      {
+        workspaceId: creator.workspace.id,
+        workItemKeys: [
+          item2.key,
+          ...Array.from({ length: 50 }, (_, index) => `FAKE-${index + 1}`),
+        ],
+        operation: "assign",
+        assigneeId: targetAssignee.id,
+      },
+      { "x-api-key": mcpKey.key, "idempotency-key": randomUUID() },
+    );
+    expect(onRoster.status).toBe(202);
+    const onRosterBody = (await onRoster.json()) as {
+      pendingActionId: string;
+      summary: { assignee: { personId: string; name: string | null } };
+    };
+    expect(onRosterBody.summary.assignee.name).not.toBeNull();
+
+    // Remove targetAssignee from project roster: live GET must now return name: null.
+    await db
+      .delete(schema.membershipTable)
+      .where(
+        and(
+          eq(schema.membershipTable.personId, targetAssignee.id),
+          eq(schema.membershipTable.scope, "project"),
+          eq(schema.membershipTable.scopeId, project.id),
+        ),
+      );
+
+    mockAuthenticatedSession(memberUser);
+    const polled = await app.request(
+      `/api/me/pending-actions/${onRosterBody.pendingActionId}`,
+    );
+    expect(polled.status).toBe(200);
+    const polledBody = (await polled.json()) as {
+      summary: { assignee: { personId: string; name: string | null } };
+    };
+    expect(polledBody.summary.assignee).toEqual({
+      personId: targetAssignee.id,
+      name: null,
+    });
+  });
+
+  it("MC-7: idempotent replay revalidates and redacts summary when requester lost target project access", async () => {
+    const { creator, project, type } = await setupProjectWithDefaultState();
+    const memberUser = await addWorkspaceMember(creator.workspace.id, "member");
+    await grantProjectRole(memberUser.id, project.id, [
+      ...BUILT_IN_ROLES.lead.capabilities,
+    ]);
+    const assignee = await addPersonOnRoster(project.id);
+
+    mockAuthenticatedSession(creator.user);
+    const { app } = createApp();
+    const item = (await (
+      await createWorkItemRequest(app, project.id, {
+        typeId: type.id,
+        title: "Secret Replay Title",
+      })
+    ).json()) as { key: string };
+
+    await db
+      .insert(schema.instanceFeatureFlagTable)
+      .values({ featureKey: "feature.mcp", enabled: true })
+      .onConflictDoUpdate({
+        target: schema.instanceFeatureFlagTable.featureKey,
+        set: { enabled: true },
+      });
+    const mcpKey = await createPersonalApiKey(
+      { userId: memberUser.id },
+      {
+        name: "MCP idempotent replay",
+        isMcp: true,
+        capabilities: [
+          "workspace:read",
+          "project:read",
+          "work_item:read",
+          "work_item:assign",
+        ],
+      },
+    );
+
+    const idemKey = randomUUID();
+    const payload = {
+      workspaceId: creator.workspace.id,
+      workItemKeys: [
+        item.key,
+        ...Array.from({ length: 50 }, (_, index) => `FAKE-${index + 1}`),
+      ],
+      operation: "assign" as const,
+      assigneeId: assignee.id,
+    };
+
+    mockAnonymousSession();
+    const first = await bulkRequest(app, payload, {
+      "x-api-key": mcpKey.key,
+      "idempotency-key": idemKey,
+    });
+    expect(first.status).toBe(202);
+    const firstBody = (await first.json()) as {
+      pendingActionId: string;
+      summary: Record<string, unknown>;
+    };
+    expect(JSON.stringify(firstBody.summary)).toContain("Secret Replay Title");
+
+    // Revoke requester's project role, while workspace membership remains so route-level
+    // workspace:work_item:read still passes.
+    const [memberPerson] = await db
+      .select({ id: schema.personTable.id })
+      .from(schema.personTable)
+      .where(eq(schema.personTable.userId, memberUser.id));
+    if (!memberPerson) throw new Error("member person");
+    await db
+      .delete(schema.membershipTable)
+      .where(
+        and(
+          eq(schema.membershipTable.personId, memberPerson.id),
+          eq(schema.membershipTable.scope, "project"),
+        ),
+      );
+
+    const replay = await bulkRequest(app, payload, {
+      "x-api-key": mcpKey.key,
+      "idempotency-key": idemKey,
+    });
+    expect(replay.status).toBe(202);
+    expect(replay.headers.get("idempotent-replayed")).toBe("true");
+    const replayBody = (await replay.json()) as {
+      pendingActionId: string;
+      summary: Record<string, unknown>;
+    };
+    expect(replayBody.pendingActionId).toBe(firstBody.pendingActionId);
+    expect(replayBody.summary).toMatchObject({
+      redacted: true,
+      targetCount: 1,
+    });
+    expect(JSON.stringify(replayBody.summary)).not.toContain(
+      "Secret Replay Title",
+    );
+  });
+
+  it("MC-7: MCP-key polling preserves summary and execution results when key holds work_item:read", async () => {
+    const { creator, project, type } = await setupProjectWithDefaultState();
+    const memberUser = await addWorkspaceMember(creator.workspace.id, "member");
+    await grantProjectRole(memberUser.id, project.id, [
+      ...BUILT_IN_ROLES.lead.capabilities,
+    ]);
+    const assignee = await addPersonOnRoster(project.id);
+
+    mockAuthenticatedSession(creator.user);
+    const { app } = createApp();
+    const item = (await (
+      await createWorkItemRequest(app, project.id, {
+        typeId: type.id,
+        title: "MCP Pollable Target",
+      })
+    ).json()) as { key: string };
+
+    await db
+      .insert(schema.instanceFeatureFlagTable)
+      .values({ featureKey: "feature.mcp", enabled: true })
+      .onConflictDoUpdate({
+        target: schema.instanceFeatureFlagTable.featureKey,
+        set: { enabled: true },
+      });
+    const mcpKey = await createPersonalApiKey(
+      { userId: memberUser.id },
+      {
+        name: "MCP poll results",
+        isMcp: true,
+        capabilities: [
+          "workspace:read",
+          "project:read",
+          "work_item:read",
+          "work_item:assign",
+        ],
+      },
+    );
+
+    mockAnonymousSession();
+    const created = await bulkRequest(
+      app,
+      {
+        workspaceId: creator.workspace.id,
+        workItemKeys: [
+          item.key,
+          ...Array.from({ length: 50 }, (_, index) => `FAKE-${index + 1}`),
+        ],
+        operation: "assign",
+        assigneeId: assignee.id,
+      },
+      { "x-api-key": mcpKey.key, "idempotency-key": randomUUID() },
+    );
+    expect(created.status).toBe(202);
+    const pending = (await created.json()) as { pendingActionId: string };
+
+    // Poll list and detail using the MCP key itself (no browser session).
+    const listed = await app.request("/api/me/pending-actions", {
+      headers: { "x-api-key": mcpKey.key },
+    });
+    expect(listed.status).toBe(200);
+    const listedBody = (await listed.json()) as {
+      data: Array<{
+        id: string;
+        summary: Record<string, unknown>;
+        targetIds: string[];
+      }>;
+    };
+    const listedItem = listedBody.data.find(
+      (d) => d.id === pending.pendingActionId,
+    );
+    expect(listedItem?.summary.redacted).toBeUndefined();
+    expect(listedItem?.targetIds).toEqual([item.key]);
+
+    // Approve as human session, then poll detail using the MCP key to see execution results.
+    mockAuthenticatedSession(memberUser);
+    await ensureAgentSession(memberUser.id);
+    const approved = await app.request(
+      `/api/me/pending-actions/${pending.pendingActionId}/approve`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({}),
+      },
+    );
+    expect(approved.status).toBe(200);
+
+    mockAnonymousSession();
+    const polled = await app.request(
+      `/api/me/pending-actions/${pending.pendingActionId}`,
+      { headers: { "x-api-key": mcpKey.key } },
+    );
+    expect(polled.status).toBe(200);
+    const polledBody = (await polled.json()) as {
+      state: string;
+      summary: {
+        redacted?: boolean;
+        result?: {
+          succeeded: string[];
+          failed: Array<{ id: string; reason: string }>;
+        };
+      };
+      targetIds: string[];
+    };
+    expect(polledBody.state).toBe("executed");
+    expect(polledBody.summary.redacted).toBeUndefined();
+    expect(polledBody.summary.result?.succeeded).toEqual([item.key]);
+    expect(polledBody.targetIds).toEqual([item.key]);
+  });
+
+  it("MC-7: excludes archived-project items at request time so valid items in the same batch can be approved", async () => {
+    const { creator, project, type } = await setupProjectWithDefaultState();
+    const { project: archivedProject } = await createProjectFixture({
+      workspaceId: creator.workspace.id,
+    });
+    const archivedState = await makeDefaultState(
+      creator.workspace.id,
+      archivedProject.id,
+    );
+    await ensureCreationWorkflow({
+      workspaceId: creator.workspace.id,
+      projectId: archivedProject.id,
+      typeId: type.id,
+    });
+    await grantWorkItemProjectAccess(creator.user.id, archivedProject.id);
+    const memberUser = await addWorkspaceMember(creator.workspace.id, "member");
+    await grantProjectRole(memberUser.id, project.id, [
+      ...BUILT_IN_ROLES.lead.capabilities,
+    ]);
+    await grantProjectRole(memberUser.id, archivedProject.id, [
+      ...BUILT_IN_ROLES.lead.capabilities,
+    ]);
+    const assignee = await addPersonOnRoster(project.id);
+
+    mockAuthenticatedSession(creator.user);
+    const { app } = createApp();
+    const liveItem = (await (
+      await createWorkItemRequest(app, project.id, {
+        typeId: type.id,
+        title: "Live project item",
+      })
+    ).json()) as { key: string };
+    const archivedKey = `ARC-${randomUUID().slice(0, 8)}`;
+    const now = new Date();
+    const [creatorPerson] = await db
+      .select({ id: schema.personTable.id })
+      .from(schema.personTable)
+      .where(eq(schema.personTable.userId, creator.user.id));
+    if (!creatorPerson) throw new Error("creator person");
+    await db.insert(schema.workItemTable).values({
+      workspaceId: creator.workspace.id,
+      projectId: archivedProject.id,
+      typeId: type.id,
+      stateId: archivedState.id,
+      key: archivedKey,
+      number: 1,
+      title: "Archived project item",
+      requesterId: creatorPerson.id,
+      createdAt: now,
+      updatedAt: now,
+    });
+    const archivedItem = { key: archivedKey };
+
+    // Archive the second project before the bulk request is made.
+    await db
+      .update(schema.projectTable)
+      .set({ archivedAt: new Date() })
+      .where(eq(schema.projectTable.id, archivedProject.id));
+
+    await db
+      .insert(schema.instanceFeatureFlagTable)
+      .values({ featureKey: "feature.mcp", enabled: true })
+      .onConflictDoUpdate({
+        target: schema.instanceFeatureFlagTable.featureKey,
+        set: { enabled: true },
+      });
+    const mcpKey = await createPersonalApiKey(
+      { userId: memberUser.id },
+      {
+        name: "MCP archived project exclusion",
+        isMcp: true,
+        capabilities: [
+          "workspace:read",
+          "project:read",
+          "work_item:read",
+          "work_item:assign",
+        ],
+      },
+    );
+
+    mockAnonymousSession();
+    const created = await bulkRequest(
+      app,
+      {
+        workspaceId: creator.workspace.id,
+        workItemKeys: [
+          liveItem.key,
+          archivedItem.key,
+          ...Array.from({ length: 49 }, (_, index) => `FAKE-${index + 1}`),
+        ],
+        operation: "assign",
+        assigneeId: assignee.id,
+      },
+      { "x-api-key": mcpKey.key, "idempotency-key": randomUUID() },
+    );
+    expect(created.status).toBe(202);
+    const pending = (await created.json()) as {
+      pendingActionId: string;
+      summary: {
+        redacted?: boolean;
+        failed: Array<{ id: string; reason: string }>;
+      };
+    };
+    expect(pending.summary.redacted).toBeUndefined();
+    expect(
+      pending.summary.failed.find((f) => f.id === archivedItem.key),
+    ).toEqual({
+      id: archivedItem.key,
+      reason: "Work item not found",
+    });
+
+    mockAuthenticatedSession(memberUser);
+    await ensureAgentSession(memberUser.id);
+    const approved = await app.request(
+      `/api/me/pending-actions/${pending.pendingActionId}/approve`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({}),
+      },
+    );
+    expect(approved.status).toBe(200);
+    const [assignedLive] = await db
+      .select({ assigneeId: schema.workItemTable.assigneeId })
+      .from(schema.workItemTable)
+      .where(eq(schema.workItemTable.key, liveItem.key));
+    expect(assignedLive?.assigneeId).toBe(assignee.id);
+  });
 });

@@ -95,6 +95,7 @@ export async function updateWorkItemAssigneeIfMatch(
     workspaceId: string;
     projectId: string;
     expectedAssigneeId: string | null;
+    expectedVersion?: number;
     nextAssigneeId: string | null;
     now: Date;
   },
@@ -115,6 +116,9 @@ export async function updateWorkItemAssigneeIfMatch(
         input.expectedAssigneeId === null
           ? isNull(workItemTable.assigneeId)
           : eq(workItemTable.assigneeId, input.expectedAssigneeId),
+        input.expectedVersion !== undefined
+          ? eq(workItemTable.version, input.expectedVersion)
+          : undefined,
         isNull(workItemTable.deletedAt),
         isNull(workItemTable.archivedAt),
         projectNotDeletedClause,

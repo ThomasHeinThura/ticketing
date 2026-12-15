@@ -75,6 +75,7 @@ export type AssignWorkItemInput = {
   assigneeId: string;
   expectedCurrentAssigneeId?: string | null;
   expectedProjectId?: string;
+  expectedVersion?: number;
   /** Trusted route metadata derived from the authenticated API-key kind. */
   auditOrigin?: "mcp";
 };
@@ -140,6 +141,12 @@ export async function assignWorkItemInTransaction(
   ) {
     throw new HTTPException(404, { message: "Work item not found" });
   }
+  if (
+    input.expectedVersion !== undefined &&
+    item.version !== input.expectedVersion
+  ) {
+    throw new WorkItemAssigneeConflictError(key, item.assigneeId);
+  }
 
   // The no-op decision comes FIRST, from `packages/domain`'s `planAssignment` (#287) --
   // the single source for "assigning the current holder is not a reassignment". The Opus
@@ -196,6 +203,7 @@ export async function assignWorkItemInTransaction(
     workspaceId,
     projectId: item.projectId,
     expectedAssigneeId: input.expectedCurrentAssigneeId ?? null,
+    expectedVersion: input.expectedVersion,
     nextAssigneeId: input.assigneeId,
     now: new Date(),
   });

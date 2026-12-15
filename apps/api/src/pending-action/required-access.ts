@@ -228,7 +228,12 @@ export async function evaluateActionRequiredAccess(
     input.targetType === BULK_WORK_ITEM_ASSIGN_TARGET &&
     input.routeKey === BULK_WORK_ITEM_ASSIGN_ROUTE
   )
-    return evaluateBulkWorkItemAssignAccess(tx, input, identity);
+    return evaluateBulkWorkItemAssignAccess(
+      tx,
+      input,
+      identity,
+      options.readOnly === true,
+    );
 
   if (input.targetType === "work_item" && input.action === "bulk_delete")
     return evaluateBulkWorkItemDeletionAccess(tx, input, identity);
