@@ -213,10 +213,8 @@ export default function MonthGrid({
                     })} ${formatDate(day, {
                       weekday: "short",
                     })}`;
-                    const fullDateLabel = formatDate(day, {
-                      weekday: "long",
+                    const monthYear = formatDate(day, {
                       month: "long",
-                      day: "numeric",
                       year: "numeric",
                     });
                     const labelClass = cn(
@@ -238,7 +236,7 @@ export default function MonthGrid({
                             type="button"
                             variant="ghost"
                             size="xs"
-                            aria-label={fullDateLabel}
+                            aria-label={`${dayLabel}, ${monthYear}`}
                             aria-current={isCurrentToday ? "date" : undefined}
                             onClick={() => onSelectDay(day)}
                             className={cn(

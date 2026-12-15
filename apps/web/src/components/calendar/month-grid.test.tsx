@@ -259,13 +259,14 @@ describe("MonthGrid day accessibility", () => {
         />,
       );
 
-      const expectedLabel = new Intl.DateTimeFormat("fr", {
-        weekday: "long",
+      const monthYear = new Intl.DateTimeFormat("fr", {
         month: "long",
-        day: "numeric",
         year: "numeric",
       }).format(day6);
-      const button = screen.getByRole("button", { name: expectedLabel });
+      const button = screen.getByRole("button", {
+        name: `6 mar., ${monthYear}`,
+      });
+      expect(button).toHaveTextContent("6 mar.");
       expect(button).toBeInTheDocument();
       expect(button.getAttribute("aria-label")).not.toBe(day6.toDateString());
     } finally {
