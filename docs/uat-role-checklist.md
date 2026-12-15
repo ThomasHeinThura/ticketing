@@ -42,5 +42,5 @@ God Mode is an instance-level administration capability (`instance:admin`), comp
 - [ ] `sign-in?redirect=https://example.com` stays on the portal after sign-in.
 - [ ] Portal cannot open `/agent` pages.
 
-## Known gaps (not failures)
-Portal 404 page is unbranded; Settings and God Mode lack skip links; Triage with Intake off; S3 storage cannot be tested end to end.
+## Known boundaries (not failures)
+Pages stay staff-only (shared via links in Documents); external S3 storage requires an operator-tested paired database and bucket backup/restore drill per [S3 storage](guide/s3-storage.md).

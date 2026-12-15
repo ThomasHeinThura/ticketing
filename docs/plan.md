@@ -1,5 +1,7 @@
 # Completion plan — from 20 November 2026
 
+> **Historical record (archived plan):** Phases and streams below are complete. For current state and next release steps, see [status](status.md) and [roadmap](roadmap.md).
+
 Owner: Thomas. Coordinator: Claude (this plan, merges, docs). Rules: [AGENTS.md](../AGENTS.md). Audit behind Stream Q: [ponytail audit 20 Nov](archive/reports/ponytail-audit-2026-11-20.md). Sections 1–11 below are the 12 Nov UAT plan; its finish line still applies, and its Stages 3A–4C table is Phase 4 here.
 
 ## 0. Plan of 20 Nov (Thomas approved all phases)

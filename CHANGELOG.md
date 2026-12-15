@@ -10,9 +10,17 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-- Improved button feedback, verification flows and sidebar resizing in [#1456](https://github.com/ThomasHeinThura/ticketing/pull/1456).
-- The sidebar now shows the release tag or the edge build revision and links to this changelog.
-- Updated project navigation, work views and settings layouts.
+### Added
+- Project workflow state archive (`#1460`, closes `#1459`): project owners, admins, and managers can archive unused workflow states per project without affecting other projects in the workspace.
+- Project overview clickable URLs (`#1464`): links in the Project Summary **Overview** (formerly **Objective**) field render as safe clickable links.
+- Archived projects view & unarchive lifecycle (`#1463`): archived projects remain accessible in a read-only view with unarchive support instead of deletion, and writes to archived project resources are blocked.
+
+### Changed
+- Action feedback and navigation resizing (`#1456`): reconciled pending progress indicators for email verification, clipboard copy, and pending-approval controls while preserving explicit privileged confirmations, added segmented OTP retry guards, and made the desktop Agent sidebar and Projects table columns resizable with keyboard support and local persistence.
+- Refined V2 project views and settings, added the release version/revision badge with changelog link in the sidebar, and optimized work-item assignment paint performance (`#1458`, `#1460`).
+
+### Fixed
+- Honored project-lead assignment authority across project-scoped work-item assignment endpoints (`#1461`).
 
 <!--
 Entries from here on follow this shape, oldest section at the bottom:

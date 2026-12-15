@@ -86,7 +86,7 @@ How it works:
 - TaskDesk does not ask Entra whether a person still works there. Offboarding relies on SCIM deactivation, and the 30 day cap bounds anything missed.
 - Remotely, the 6 local import-bundle tools (which read local files) and the 3 `instance:admin` tools (`bulk_create_work_items`, `create_import_link`, `get_import_link`, because OAuth grants hold workspace capabilities only) are unavailable.
 
-Client setup is in [Connect AI clients](mcp-clients.md#remote-setup). No client is listed as supported yet. Each one needs acceptance evidence on the test environment first.
+Client setup is in [Connect AI clients](mcp-clients.md#remote-setup). Remote OAuth sign-in is verified with ChatGPT, Perplexity, Antigravity, and Microsoft 365 Copilot.
 
 ### Connect Claude Code
 

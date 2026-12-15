@@ -65,4 +65,4 @@ Each guide has a "Before you start" list, numbered steps, a "Check it works" sec
 1. [Email and SES](guide/email-and-ses.md): verify a sending identity, create credentials and send a test message.
 2. [Entra SSO](guide/entra-sso.md): register the app in Entra and sign in with it.
 3. [S3 storage](guide/s3-storage.md): create a bucket and credentials, then upload a test file.
-4. [MCP clients](guide/mcp-clients.md): create an API key and connect Claude Code, Codex or another client, then run a test call.
+4. [MCP clients](guide/mcp-clients.md): connect ChatGPT, Perplexity, Microsoft 365 Copilot, Claude or Antigravity remotely to `https://<agent-host>/api/mcp` with OAuth sign-in, or register a local stdio client with an API key.

@@ -1,5 +1,7 @@
 # Code audit — 22 October 2026
 
+> **Historical baseline:** This 22 October pre-integration source audit is retained as historical context. Current verification state lives in [status](status.md) and [roadmap](roadmap.md).
+
 **Inspected:** checkout `d7be6d0bb`, branch `feat/batch1-hierarchy-and-parent-editing`, plus existing local edits. Three parallel read-only source audits covered P0/P1, P2/P3 and P4/tooling. This is a broad source/data-flow audit, not an exhaustive line-by-line security audit or runtime acceptance. Product tests and screens were not run by those auditors.
 
 The supplied #889 screenshot report concerns `d17ae0e8`, compared with upstream `42bb8011`, reportedly CI run `39719374606` on `feat/kaneo-parity-harness`. The later integration verified the live PR head and adopted relevant source; the screenshots themselves were not independently reviewed. The local harness audit found capture failures could still exit successfully, mismatched seed content and no existing pixel gate. Only desktop/dark pairs were reportedly reviewed; the other sets and three timed-out captures remain unverified. Do not transfer that evidence to this checkout.
