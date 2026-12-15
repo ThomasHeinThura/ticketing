@@ -235,7 +235,9 @@ test("workspace general history records a persisted name change", async ({
             await expect(disclosure).toHaveAttribute("aria-expanded", "false");
             await page.keyboard.press("Space");
             await expect(disclosure).toHaveAttribute("aria-expanded", "true");
-            const historyRow = panel.locator(".border-b").first();
+            const historyRow = panel
+              .getByTestId("settings-history-row")
+              .first();
             await expect(historyRow).toContainText(owner);
             await expect(historyRow).toContainText(formattedTime);
             await expect(
@@ -243,7 +245,9 @@ test("workspace general history records a persisted name change", async ({
             ).toBeVisible();
             await expect(disclosure).toBeInViewport();
             await panel.screenshot({
-              mask: (await panel.locator(".border-b").all()).slice(1),
+              mask: (
+                await panel.getByTestId("settings-history-row").all()
+              ).slice(1),
               path: testInfo.outputPath(
                 `workspace-history-${viewport.name}-${theme}.png`,
               ),

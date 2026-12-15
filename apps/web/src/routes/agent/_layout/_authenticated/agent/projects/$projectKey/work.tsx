@@ -51,7 +51,7 @@ import type { WorkItemsResult } from "@/fetchers/work-item/get-work-items";
 import useGetProjects from "@/hooks/queries/project/use-get-projects";
 import useGetWorkItems from "@/hooks/queries/work-item/use-get-work-items";
 import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
-import { useBulkSelectionKeyboardShortcuts } from "@/hooks/use-bulk-selection-keyboard-shortcuts";
+
 import type { WorkItemRealtimeStatus } from "@/hooks/use-native-work-item-realtime";
 import {
   parseProjectLayout,
@@ -180,6 +180,9 @@ const BulkAssignToolbar = lazy(
 const WorkItemListControls = lazy(
   () => import("@/components/work-item/work-item-list-controls"),
 );
+const SelectionShortcuts = lazy(
+  () => import("@/components/work-item/selection-shortcuts"),
+);
 const WorkItemSelectionToggle = lazy(
   () => import("@/components/work-item/work-item-selection-toggle"),
 );
@@ -278,9 +281,6 @@ const selectWorkListSearchWithoutItem = (search: WorkItemWorkSearch) => ({
 
 const selectWorkItemKey = (search: WorkItemWorkSearch) => search.item;
 
-const selectHasOpenWorkItem = (search: WorkItemWorkSearch) =>
-  Boolean(search.item);
-
 function toControlSortField(field: WorkItemSortField): SortField {
   if (field === "key") return "number";
   if (
@@ -354,23 +354,6 @@ function ProjectLayoutPreferenceRestorer({
     status,
   ]);
 
-  return null;
-}
-
-function WorkBulkSelectionShortcuts({
-  enabled,
-  selectAll,
-  clearSelection,
-}: {
-  enabled: boolean;
-  selectAll: () => void;
-  clearSelection: () => void;
-}) {
-  const hasOpenItem = Route.useSearch({ select: selectHasOpenWorkItem });
-  useBulkSelectionKeyboardShortcuts(enabled && !hasOpenItem, {
-    selectAll,
-    clearSelection,
-  });
   return null;
 }
 
@@ -1423,11 +1406,13 @@ function ProjectWorkItemsRoute({ projectKey }: { projectKey: string }) {
           preferredLayout={layoutPreference.value}
           navigate={navigate}
         />
-        <WorkBulkSelectionShortcuts
-          enabled={canBulkAct && !isCreateOpenForProject}
-          selectAll={selectLoadedKeys}
-          clearSelection={clearBulkSelection}
-        />
+        <Suspense fallback={null}>
+          <SelectionShortcuts
+            enabled={canBulkAct && !isCreateOpenForProject}
+            selectAll={selectLoadedKeys}
+            clearSelection={clearBulkSelection}
+          />
+        </Suspense>
         {project && isCreateOpenForProject && CreateDialogShell ? (
           <CreateDialogShell
             projectId={project.id}

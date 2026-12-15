@@ -43,7 +43,7 @@ export default function ProjectLayoutControlsFallback({
           aria-hidden="true"
           className="hidden min-w-44 flex-1 contain-inline-size lg:block"
         >
-          <div className="h-9 w-max max-w-full overflow-hidden rounded-lg border border-border/80 bg-background">
+          <div className="h-10 w-max max-w-full overflow-hidden rounded-lg border border-border/80 bg-background">
             <div className="inline-flex h-full w-max min-w-max items-center gap-0.5 p-0.5">
               {viewLabels.map((label, index) => (
                 <Skeleton

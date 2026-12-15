@@ -333,7 +333,11 @@ export function SettingsHistory({ target }: { target: HistoryTarget }) {
       }
     >
       {rows.map(({ key, title, detail }) => (
-        <div className="py-2.5 text-sm/5" key={key}>
+        <div
+          data-testid="settings-history-row"
+          className="py-2.5 text-sm/5"
+          key={key}
+        >
           <p className="font-medium text-foreground tabular-nums">{title}</p>
           {detail ? (
             <p className="mt-0.5 text-xs/4.5 text-muted-foreground">{detail}</p>
