@@ -46,6 +46,7 @@ import { GripVertical, Plus, Trash2 } from "lucide-react";
 import { type CSSProperties, useCallback, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { EntityHistoryButton } from "@/components/settings/entity-history-button";
+import { projectOverviewKeys } from "@/fetchers/project/overview";
 import {
   getProjectSettingsInheritance,
   inheritProjectStateSet,
@@ -252,10 +253,26 @@ export default function ProjectStatesEditor({
     query.queryKey[0] === "work-items" && query.queryKey[2] === "combined";
 
   const refresh = async () => {
+    // Inactive queries are evicted before the first await so they never start the
+    // background refetches a refetchType "all" would trigger: one that begins paused
+    // offline and fails after reconnect leaves old data under an error status, and
+    // refetchOnMount is off app-wide, so a remount would sit on the cached error or
+    // on stale board columns and fire no request.
+    queryClient.removeQueries({
+      queryKey: ["projects", projectId, "states"],
+      type: "inactive",
+    });
+    queryClient.removeQueries({
+      queryKey: ["work-items", "transitions"],
+      type: "inactive",
+    });
+    queryClient.removeQueries({
+      predicate: isCombinedBoardQuery,
+      type: "inactive",
+    });
     await Promise.all([
       queryClient.invalidateQueries({
         queryKey: ["projects", projectId, "states"],
-        refetchType: "all",
       }),
       queryClient.invalidateQueries({
         queryKey: ["projects", projectId, "state-templates"],
@@ -264,35 +281,15 @@ export default function ProjectStatesEditor({
         queryKey: inheritanceKey,
       }),
       queryClient.invalidateQueries({
+        queryKey: projectOverviewKeys.overview(projectId),
+      }),
+      queryClient.invalidateQueries({
         queryKey: ["work-items", "transitions"],
-        refetchType: "all",
       }),
       queryClient.invalidateQueries({
         predicate: isCombinedBoardQuery,
-        refetchType: "all",
       }),
     ]);
-    // refetchType "all" refetches inactive caches too; a failed background refetch keeps
-    // old data under an error status, and refetchOnMount is off app-wide, so reopening the
-    // screen would sit on that cached error and fire no request. An inactive query left in
-    // error is evicted so the next mount fetches fresh; an active one keeps its error for
-    // the mounted screen's own retry.
-    const errored = (query: { state: { status: string } }) =>
-      query.state.status === "error";
-    queryClient.removeQueries({
-      queryKey: ["projects", projectId, "states"],
-      type: "inactive",
-      predicate: errored,
-    });
-    queryClient.removeQueries({
-      queryKey: ["work-items", "transitions"],
-      type: "inactive",
-      predicate: errored,
-    });
-    queryClient.removeQueries({
-      type: "inactive",
-      predicate: (query) => isCombinedBoardQuery(query) && errored(query),
-    });
   };
 
   const reportFailure = (error: unknown) => {
