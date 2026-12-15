@@ -640,6 +640,9 @@ async function updateSummary(
       .limit(1);
     if (!current)
       throw new HTTPException(404, { message: "Project not found" });
+    if (current.archivedAt !== null) {
+      throw new HTTPException(409, { message: "Project is archived" });
+    }
 
     const next: Partial<typeof projectTable.$inferInsert> = {};
     const changedFields: string[] = [];

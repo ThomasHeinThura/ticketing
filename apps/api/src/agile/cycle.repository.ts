@@ -28,6 +28,7 @@ import {
   getActiveEstimate,
   getAgileSettings,
   lockProject,
+  lockProjectShared,
   recentEstimateChanges,
   VersionConflictError,
 } from "./estimate.repository";
@@ -629,6 +630,7 @@ export async function addItemsToCycle(
       .where(eq(cycleTable.id, cycleId))
       .limit(1);
     if (!peek) return undefined;
+    await lockProjectShared(tx, peek.projectId);
     const unique = [...new Set(keys)];
     await lockItemsByKeys(tx, peek.projectId, unique);
     const facts = await itemsByKeys(tx, peek.projectId, unique);
@@ -728,6 +730,7 @@ export async function removeItemFromCycle(
       .where(eq(cycleTable.id, cycleId))
       .limit(1);
     if (!peek) return undefined;
+    await lockProjectShared(tx, peek.projectId);
     await lockItemsByKeys(tx, peek.projectId, [key]);
     const [cycle] = await tx
       .select()

@@ -952,6 +952,22 @@ describe("project General settings load the project itself", () => {
       name: "Service desk",
     });
   });
+
+  it("disables general settings form editing while keeping Unarchive enabled for archived projects", () => {
+    mocks.canArchive = true;
+    mocks.project = {
+      ...mocks.project,
+      archivedAt: "2026-10-05T00:00:00.000Z",
+    } as Project;
+    renderPage();
+    expect(screen.queryByPlaceholderText(NAME_PLACEHOLDER)).toBeNull();
+    expect(screen.getByText("Front line")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: "settings:projectGeneral.unarchiveProject",
+      }),
+    ).toBeEnabled();
+  });
 });
 
 vi.mock("@/components/settings/settings-access", async (original) => ({

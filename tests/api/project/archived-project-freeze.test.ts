@@ -68,6 +68,7 @@ vi.mock("../../../apps/api/src/feature-flag/repository", () => ({
 
 import { HTTPException } from "hono/http-exception";
 import { authoriseProject } from "../../../apps/api/src/agile/access";
+import { cycleDeletionTarget } from "../../../apps/api/src/agile/deletion-target";
 import { schema } from "../../../apps/api/src/database";
 import { authorisePages } from "../../../apps/api/src/pages/access";
 import { milestoneDeletionTarget } from "../../../apps/api/src/project/project-deletion-target";
@@ -181,5 +182,31 @@ describe("archived project freeze", () => {
     await expect(
       milestoneDeletionTarget.load(tx as never, "m1"),
     ).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("locks project before cycle in cycleDeletionTarget.load and rejects archived projects", async () => {
+    const order: string[] = [];
+    mocks.requireActiveProject.mockImplementation(async () => {
+      order.push("requireActiveProject");
+      throw new HTTPException(409, { message: "Project is archived" });
+    });
+    const tx = {
+      select: () => ({
+        from: () => ({
+          where: () => ({
+            for: () => {
+              order.push("lockCycle");
+              return { limit: async () => [] };
+            },
+            limit: async () => [{ projectId: "p1", workspaceId: "ws1" }],
+          }),
+        }),
+      }),
+    };
+
+    await expect(
+      cycleDeletionTarget.load(tx as never, "c1"),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(order).toEqual(["requireActiveProject"]);
   });
 });

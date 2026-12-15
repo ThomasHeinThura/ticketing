@@ -29,12 +29,21 @@ export const cycleDeletionTarget: RegisteredDeletionTarget = {
   sessionOnly: false,
   notFound: "Cycle not found",
   load: async (tx, id) => {
-    const cycle = await lockCycle(tx, id);
-    if (!cycle) return undefined;
-    await requireActiveProject(cycle.projectId, cycle.workspaceId, {
+    const [anchor] = await tx
+      .select({
+        projectId: cycleTable.projectId,
+        workspaceId: cycleTable.workspaceId,
+      })
+      .from(cycleTable)
+      .where(eq(cycleTable.id, id))
+      .limit(1);
+    if (!anchor) return undefined;
+    await requireActiveProject(anchor.projectId, anchor.workspaceId, {
       tx,
       lock: "share",
     });
+    const cycle = await lockCycle(tx, id);
+    if (!cycle) return undefined;
     return {
       id: cycle.id,
       workspaceId: cycle.workspaceId,
@@ -107,12 +116,21 @@ export const moduleDeletionTarget: RegisteredDeletionTarget = {
   sessionOnly: false,
   notFound: "Module not found",
   load: async (tx, id) => {
-    const mod = await lockModule(tx, id);
-    if (!mod) return undefined;
-    await requireActiveProject(mod.projectId, mod.workspaceId, {
+    const [anchor] = await tx
+      .select({
+        projectId: moduleTable.projectId,
+        workspaceId: moduleTable.workspaceId,
+      })
+      .from(moduleTable)
+      .where(eq(moduleTable.id, id))
+      .limit(1);
+    if (!anchor) return undefined;
+    await requireActiveProject(anchor.projectId, anchor.workspaceId, {
       tx,
       lock: "share",
     });
+    const mod = await lockModule(tx, id);
+    if (!mod) return undefined;
     return {
       id: mod.id,
       workspaceId: mod.workspaceId,

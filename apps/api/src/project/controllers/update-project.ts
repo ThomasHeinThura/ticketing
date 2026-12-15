@@ -110,6 +110,9 @@ async function updateProject(
           "Project doesn't exist or doesn't belong to the specified workspace",
       });
     }
+    if (existingProject.archivedAt !== null) {
+      throw new HTTPException(409, { message: "Project is archived" });
+    }
     const effectiveServiceCalendarId = resolveProjectServiceCalendarId({
       mode: (configuration.serviceCalendarMode ??
         existingProject.serviceCalendarMode) as "inherit" | "override",

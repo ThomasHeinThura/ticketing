@@ -215,11 +215,11 @@ function ProjectGeneral() {
   const capabilityCheckFailed = useCapabilityCheckFailed(
     isCheckingPermissions ? workspace?.id : undefined,
   );
-  const canEdit = Boolean(project) && canUpdateProjects();
+  const isArchived = project?.archivedAt != null;
+  const canEdit = Boolean(project) && !isArchived && canUpdateProjects();
   const canDelete = Boolean(project) && canDeleteProjects();
   // Archive/unarchive needs the strict project:archive grant (A8-2), not update or delete.
   const canArchive = Boolean(project) && canArchiveProjects();
-  const isArchived = project?.archivedAt != null;
   const canExport = Boolean(project) && canExportTasks();
 
   const projectForm = useForm<ProjectFormValues>({
