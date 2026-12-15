@@ -8,6 +8,7 @@ import {
   issuesOf,
   parseCli,
   parseRoutes,
+  portalRefs,
   redactText,
   redactUrl,
   resolveRoute,
@@ -227,5 +228,29 @@ test("only critical axe violations fail a cell; the rest are warnings", () => {
   assert.match(
     buildSummary({ axe: true }, [serious]),
     /\| serious \| 1 \| 1 \|/,
+  );
+});
+
+test("portal routes use the correct case source and the live catalogue key", async () => {
+  const found = await portalRefs(async (path) =>
+    path === "/portal/requests"
+      ? {
+          cases: [{ source: "submission", ref: "S" }],
+          page: { nextCursor: "a+b" },
+        }
+      : {
+          cases:
+            path === "/portal/requests?cursor=a%2Bb"
+              ? [{ source: "direct", ref: "D" }]
+              : [],
+        },
+  );
+  const resolve = (route) =>
+    resolveRoute(route, valuesFor(route, { ...found, requestTypeKey: "a/b" }));
+  assert.equal(resolve("/requests/{ref}"), "/requests/D");
+  assert.equal(resolve("/submissions/{ref}"), "/submissions/S");
+  assert.equal(
+    resolve("/catalogue?q=no-match&key=access"),
+    "/catalogue?q=no-match&key=a%2Fb",
   );
 });
