@@ -135,7 +135,8 @@ describe("PUT /api/projects/{projectId}/states/{stateId}/archive (#1459)", () =>
           eq(schema.auditLogTable.projectId, projectA.id),
           eq(schema.auditLogTable.action, "project.states_updated"),
         ),
-      );
+      )
+      .orderBy(asc(schema.auditLogTable.seq));
     expect(auditRows.length).toBeGreaterThan(0);
     const latestAudit = auditRows[auditRows.length - 1];
     expect(
@@ -189,13 +190,22 @@ describe("PUT /api/projects/{projectId}/states/{stateId}/archive (#1459)", () =>
           eq(schema.auditLogTable.projectId, projectA.id),
           eq(schema.auditLogTable.action, "project.states_updated"),
         ),
-      );
+      )
+      .orderBy(asc(schema.auditLogTable.seq));
+    expect(auditAfterRestore).toHaveLength(auditRows.length + 1);
+    const restoreAudit = auditAfterRestore[auditAfterRestore.length - 1];
+    expect(restoreAudit?.seq ?? 0n).toBeGreaterThan(latestAudit?.seq ?? 0n);
     expect(
       (
-        auditAfterRestore[auditAfterRestore.length - 1]?.after as {
+        restoreAudit?.after as {
           changedFields?: string[];
+          stateId?: string;
         } | null
-      )?.changedFields,
+      )?.stateId,
+    ).toBe(target.id);
+    expect(
+      (restoreAudit?.after as { changedFields?: string[] } | null)
+        ?.changedFields,
     ).toContain("archivedAt");
   });
 

@@ -1,6 +1,6 @@
 # Current status
 
-**15 Dec · In progress.** Per-project workflow state removal (`#1459`, `DELETE /api/projects/{projectId}/states/{stateId}` + Project settings → Workflow states remove action) is implemented on `feat/project-state-archive`; independent high-tier review and CI remain open.
+**15 Dec · In progress.** Per-project workflow state removal (`#1459`, `PUT /api/projects/{projectId}/states/{stateId}/archive` + Project settings → Workflow states remove action) is implemented on `feat/project-state-archive`; independent high-tier review and CI remain open.
 
 **14 Dec · Local verification.** [Balanced button feedback and typography](technical/ui-ux-rules.md), adjustable Agent sidebar and Projects columns are on a feature branch. Independent review, full SIT coverage and CI remain open. No release or deployment.
 

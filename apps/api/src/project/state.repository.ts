@@ -108,6 +108,16 @@ export async function listWorkflowReachabilityInputs(
   projectId: string,
   workspaceId: string,
 ) {
+  // Share-lock the workspace's workflow rows in id order so a concurrent
+  // publishWorkflowVersion (which takes workflow FOR UPDATE) cannot activate a
+  // new version between this reachability check and archival commit.
+  await tx
+    .select({ id: workflowTable.id })
+    .from(workflowTable)
+    .where(eq(workflowTable.workspaceId, workspaceId))
+    .orderBy(asc(workflowTable.id))
+    .for("share");
+
   const [liveTemplates, publishedEdges, boundTypes, occupiedItems] =
     await Promise.all([
       tx

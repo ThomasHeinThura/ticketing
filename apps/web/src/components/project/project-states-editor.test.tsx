@@ -351,6 +351,14 @@ describe("project states editor remove (PR-17 / ADR 0011)", () => {
       }),
     );
     await waitFor(() => expect(mocks.invalidate).toHaveBeenCalledTimes(5));
+    const combinedCall = mocks.invalidate.mock.calls.find(
+      ([arg]) => typeof arg?.predicate === "function",
+    );
+    expect(
+      combinedCall?.[0].predicate({
+        queryKey: ["work-items", "p1", "combined", "descendants"],
+      }),
+    ).toBe(true);
   });
 
   it("shows the in-use error when the server refuses to remove a state with work items", async () => {

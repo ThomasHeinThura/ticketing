@@ -263,7 +263,9 @@ export default function ProjectStatesEditor({
         queryKey: ["work-items", "transitions"],
       }),
       queryClient.invalidateQueries({
-        queryKey: ["combined-board"],
+        predicate: (query) =>
+          query.queryKey[0] === "work-items" &&
+          query.queryKey[2] === "combined",
       }),
     ]);
   };
@@ -411,7 +413,6 @@ export default function ProjectStatesEditor({
       setToRemove(null);
       setRemoveFailure(null);
       await refresh();
-      editorRef.current?.focus();
       toast.success(t("settings:projectStates.removed"));
     } catch (error) {
       const next =
@@ -686,7 +687,7 @@ export default function ProjectStatesEditor({
           }
         }}
       >
-        <AlertDialogContent>
+        <AlertDialogContent finalFocus={editorRef}>
           <AlertDialogHeader>
             <AlertDialogTitle>
               {t("settings:projectStates.removeDialogTitle")}

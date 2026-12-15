@@ -654,12 +654,12 @@ export async function transitionWorkItem(
         .limit(1);
       if (!workspace)
         throw new HTTPException(404, { message: "Work item not found" });
-      // Share-lock the project row so concurrent project-state archival (which takes
-      // project FOR UPDATE) serializes with transitions and scheduled-transition inserts.
+      await lockRelationGraph(tx, ctx.workItem.workspaceId);
+      // Share-lock the project row after the relation graph lock so concurrent
+      // project-state archival (project FOR UPDATE) serializes without a lock-order cycle.
       if (!(await lockProjectShareForTransition(tx, ctx.workItem.projectId))) {
         throw new HTTPException(404, { message: "Work item not found" });
       }
-      await lockRelationGraph(tx, ctx.workItem.workspaceId);
       // B1: lock the row FIRST, before deciding anything guard-shaped. Every fact below is
       // read from THIS locked row, never from `ctx`'s earlier, unlocked read.
       const [locked] = await tx
