@@ -40,7 +40,7 @@ export const cycleDeletionTarget: RegisteredDeletionTarget = {
     await lockWorkItemHierarchyForCycleProject(tx, cycle.projectId);
     await requireActiveProject(cycle.projectId, cycle.workspaceId, {
       tx,
-      lock: "update",
+      lock: "share",
     });
     return {
       id: cycle.id,
@@ -76,12 +76,12 @@ export const cycleDeletionTarget: RegisteredDeletionTarget = {
       throw new HTTPException(409, { message: "legal_hold" });
   },
   execute: async (tx, { loaded, identity }) => {
-    // Lock order: advisory hierarchy lock -> project (FOR UPDATE) -> items -> cycle.
+    // Lock order: advisory hierarchy lock -> project (FOR SHARE) -> items -> cycle.
     if (loaded.projectId) {
       await lockWorkItemHierarchyForCycleProject(tx, loaded.projectId);
       await requireActiveProject(loaded.projectId, loaded.workspaceId, {
         tx,
-        lock: "update",
+        lock: "share",
       });
     }
     await lockItemsOfCycle(tx, loaded.id);

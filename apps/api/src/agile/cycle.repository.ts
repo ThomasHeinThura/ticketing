@@ -59,6 +59,7 @@ import {
   todayUtc,
   validateCycleDates,
 } from "./logic";
+import { lockWorkItemHierarchyForCycleProject } from "./scope.repository";
 
 export type CycleRow = typeof cycleTable.$inferSelect;
 type ProjectRef = { workspaceId: string; projectId: string };
@@ -633,6 +634,7 @@ export async function addItemsToCycle(
       .where(eq(cycleTable.id, cycleId))
       .limit(1);
     if (!peek) return undefined;
+    await lockWorkItemHierarchyForCycleProject(tx, peek.projectId);
     await lockProjectShared(tx, peek.projectId);
     const unique = [...new Set(keys)];
     await lockItemsByKeys(tx, peek.projectId, unique);
@@ -733,6 +735,7 @@ export async function removeItemFromCycle(
       .where(eq(cycleTable.id, cycleId))
       .limit(1);
     if (!peek) return undefined;
+    await lockWorkItemHierarchyForCycleProject(tx, peek.projectId);
     await lockProjectShared(tx, peek.projectId);
     await lockItemsByKeys(tx, peek.projectId, [key]);
     const [cycle] = await tx
