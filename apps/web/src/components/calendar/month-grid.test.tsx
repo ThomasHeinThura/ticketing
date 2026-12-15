@@ -6,6 +6,7 @@ import {
   screen,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { i18n } from "@/lib/i18n";
 import type { CalendarTask } from "./calendar-task-bar";
 import MonthGrid from "./month-grid";
 import { buildMonthWeeks } from "./month-grid-model";
@@ -196,5 +197,80 @@ describe("MonthGrid week and day ranges (VW-25)", () => {
     expect(
       screen.queryByRole("button", { name: /Plan rollout|calendar/ }),
     ).toBeNull();
+  });
+});
+
+describe("MonthGrid day accessibility", () => {
+  it("marks today with aria-current='date' instead of aria-pressed", () => {
+    const day6 = new Date(2026, 9, 6);
+    const day7 = new Date(2026, 9, 7);
+    render(
+      <MonthGrid
+        weeks={[[day6, day7]]}
+        tasks={[]}
+        visibleMonth={visibleMonth}
+        maxLanes={3}
+        today={day6}
+        onOpenTask={vi.fn()}
+        onSelectDay={vi.fn()}
+      />,
+    );
+
+    const buttons = screen.getAllByRole("button");
+    expect(buttons).toHaveLength(2);
+    expect(buttons[0]).toHaveAttribute("aria-current", "date");
+    expect(buttons[0]).not.toHaveAttribute("aria-pressed");
+    expect(buttons[1]).not.toHaveAttribute("aria-current");
+    expect(buttons[1]).not.toHaveAttribute("aria-pressed");
+  });
+
+  it("marks today with aria-current='date' even when day selection is disabled", () => {
+    const day6 = new Date(2026, 9, 6);
+    const day7 = new Date(2026, 9, 7);
+    const { container } = render(
+      <MonthGrid
+        weeks={[[day6, day7]]}
+        tasks={[]}
+        visibleMonth={visibleMonth}
+        maxLanes={3}
+        today={day6}
+        onOpenTask={vi.fn()}
+      />,
+    );
+
+    expect(container.querySelectorAll('[aria-current="date"]')).toHaveLength(1);
+  });
+
+  it("localizes day button labels using the active i18n locale", () => {
+    const day6 = new Date(2026, 9, 6);
+    const previousResolved = i18n.resolvedLanguage;
+    const previousLang = i18n.language;
+    try {
+      i18n.resolvedLanguage = "fr";
+      i18n.language = "fr";
+      render(
+        <MonthGrid
+          weeks={[[day6]]}
+          tasks={[]}
+          visibleMonth={visibleMonth}
+          maxLanes={3}
+          onOpenTask={vi.fn()}
+          onSelectDay={vi.fn()}
+        />,
+      );
+
+      const expectedLabel = new Intl.DateTimeFormat("fr", {
+        weekday: "long",
+        month: "long",
+        day: "numeric",
+        year: "numeric",
+      }).format(day6);
+      const button = screen.getByRole("button", { name: expectedLabel });
+      expect(button).toBeInTheDocument();
+      expect(button.getAttribute("aria-label")).not.toBe(day6.toDateString());
+    } finally {
+      i18n.resolvedLanguage = previousResolved;
+      i18n.language = previousLang;
+    }
   });
 });

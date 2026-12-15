@@ -16,6 +16,7 @@ import {
   LoadingStatus,
   useDelayedPending,
 } from "@taskdesk/ui";
+import { Building2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -111,15 +112,23 @@ export function ConnectedAccountsPanel({
   };
 
   return (
-    <Card>
+    <Card className="border border-border">
       <CardContent className="space-y-4">
-        <div className="space-y-1">
-          <h2 className="text-base/6 font-semibold tracking-tight">
-            {t("auth:accountSecurity.identityLinks.title")}
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            {t("auth:accountSecurity.identityLinks.description")}
-          </p>
+        <div className="flex items-start gap-3.5">
+          <span
+            aria-hidden="true"
+            className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-muted text-foreground"
+          >
+            <Building2 className="size-[18px]" />
+          </span>
+          <div className="min-w-0 space-y-1">
+            <h3 className="text-base/6 font-semibold tracking-tight">
+              {t("auth:accountSecurity.identityLinks.title")}
+            </h3>
+            <p className="text-sm/5 text-muted-foreground">
+              {t("auth:accountSecurity.identityLinks.description")}
+            </p>
+          </div>
         </div>
 
         {success ? (
@@ -186,33 +195,44 @@ export function ConnectedAccountsPanel({
                   {t("auth:accountSecurity.identityLinks.unavailable")}
                 </p>
               ) : (
-                links.data.targets.map((target) => (
-                  <div
-                    key={target.connectionId}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3"
-                  >
-                    <span className="text-sm font-medium">
-                      {target.displayName}
-                    </span>
-                    {target.linked ? (
-                      <Badge variant="secondary">
-                        {t("auth:accountSecurity.identityLinks.linkedBadge")}
-                      </Badge>
-                    ) : (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        disabled={start.isPending}
-                        onClick={() => {
-                          setStartFailed(false);
-                          start.mutate(target.connectionId);
-                        }}
-                      >
-                        {t("auth:accountSecurity.identityLinks.linkAction")}
-                      </Button>
-                    )}
-                  </div>
-                ))
+                <div className="divide-y divide-border rounded-xl border border-border px-4">
+                  {links.data.targets.map((target) => (
+                    <div
+                      key={target.connectionId}
+                      className="flex flex-wrap items-center justify-between gap-3 py-3.5"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span
+                          aria-hidden="true"
+                          className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-foreground"
+                        >
+                          <Building2 className="size-4" />
+                        </span>
+                        <span className="truncate text-sm/5 font-medium">
+                          {target.displayName}
+                        </span>
+                      </div>
+                      {target.linked ? (
+                        <Badge variant="success" size="sm">
+                          {t("auth:accountSecurity.identityLinks.linkedBadge")}
+                        </Badge>
+                      ) : (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={start.isPending}
+                          onClick={() => {
+                            setStartFailed(false);
+                            start.mutate(target.connectionId);
+                          }}
+                        >
+                          {t("auth:accountSecurity.identityLinks.linkAction")}
+                        </Button>
+                      )}
+                    </div>
+                  ))}
+                </div>
               )}
             </div>
           </div>

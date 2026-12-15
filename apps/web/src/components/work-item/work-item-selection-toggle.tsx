@@ -52,7 +52,7 @@ export default function WorkItemSelectionToggle({
   if (!canBulkAct) return null;
   return (
     <Button
-      variant={selectionMode ? "secondary" : "outline"}
+      variant={selectionMode ? "secondary" : "ghost"}
       size="sm"
       aria-pressed={selectionMode}
       onClick={onToggle}

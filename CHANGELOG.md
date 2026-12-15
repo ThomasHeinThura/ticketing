@@ -10,83 +10,9 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-Three signed prereleases exist (`2.0.0-alpha.1` to `2.0.0-alpha.3`, below). See
-[status.md](docs/status.md) for the live picture.
-
-**Planning milestones** (not releases — recorded so the first release notes have a
-starting point):
-
-- 2026-09-05 — planning corpus complete: ADRs 0001–0013, authoritative data model, five
-  policy kinds, threat model, screen inventory (133 at that pass; 136 after the closure
-  pass below), release plan, one-line installer and
-  marketplace listing specified; six-reviewer audit run and every high-severity finding
-  closed in the documents; the corpus pushed as `docs/v2-planning-corpus` (PR #1).
-- 2026-09-05 (later) — documentation-closure pass: Thomas's confirmed decisions A–N
-  recorded; Microsoft Entra OIDC + SCIM made core P3 delivery with an authoritative data
-  model and a feature spec; universal deletion approval (`pending_action`) added as a
-  cross-cutting control; deferred-scope list (antivirus, RLS, marketplace, integrations)
-  recorded; external readiness review ("Conditional GO") filed and answered. P0 step 1 may
-  start when this merges.
-- 2026-09-06 — pre-P0 check applied: the corpus corrected against kaneo's real source
-  (snapshot SHA proposed, fork-time removal list, environment migration table, inherited
-  authentication defaults disabled), security and identity contradictions resolved, data
-  model columns added, Radix → Base UI, PR template written, do-not 16 and the third
-  absolute added, go-live rehearsal gate defined. P0 step 1 starts when Thomas confirms
-  the SHA.
-- 2026-09-15 — governance reset: merge execution delegated to the orchestrating Claude
-  session once every required gate is green on the exact candidate (previously
-  Thomas-only); subagent model routing simplified to Sonnet (implementation, ordinary
-  review, project-alignment checking) and Opus (final independent security/critical review
-  only, spawned explicitly), dropping an earlier multi-provider-router and non-Claude
-  specialist-subagent experiment that had not worked out in practice; a live UAT deployment
-  made an active near-term priority rather than a later item. See the
-  decision log, 2026-09-15.
-
-**P0 implementation is well underway** — dozens of pull requests have merged covering the
-CI gate matrix, the permissions/policy registry, the deployment skeleton, and a substantial
-part of the `organization()` plugin retrofit. This file does not enumerate them individually
-— that is exactly the kind of live count that goes stale here; `status.md` and
-`gh pr list --state merged` are the live record. Real, per-feature release entries begin
-once the first version actually ships.
-
-This file starts recording real entries from the first change merged in
-P0. Until then, treat
-[status.md](docs/status.md)'s session log as the record of what happened, and
-this file as the promise of where product-facing entries will live once there is a product
-to log.
-
-### Added
-
-- **Stage P1 core work management & canonical `/agent` workspace (#859, #860, #861, #862).**
-  - Unified `/agent` navigation: home workspace overview (`/agent`), personal notification inbox (`/agent/inbox`), personal cross-project assigned work items (`/agent/my-work`), and global search (`/agent/search`).
-  - Project overview (`/agent/projects/{key}`) and project work surface (`/agent/projects/{key}/work`) supporting List, Board (with full URL filter support `VW-1`), and Table (`VW-19`–`VW-24` with column visibility, sorting, and server-synced `layout.<projectId>` preference `VW-2`).
-  - Streamed CSV work-item export (`POST /api/work-items/export`, `VW-23`) with a 10,000-row cap (`422 export_limit_exceeded`), 30-second query timeout, and per-user rate limit (5 exports/minute).
-  - Addressable work-item side pane (`?item={key}`, `VW-4`), full bulk action toolbar (assign, state transition, priority, labels, archive, and delete via `VW-3` / `WI-24`), and canonical project backlog ranking view (`/agent/projects/{key}/backlog`, `WI-11`–`WI-12`).
-  - Canonical profile settings (`/agent/settings/profile`, `/agent/settings/profile/appearance`), workspace settings (`/agent/settings/general`, `members`, `labels`, `saved-views`, `danger`), and project settings (`/agent/projects/{key}/settings/general`, `statuses`, `labels`, `danger`) with slug/key-confirmed pending-action deletion guards.
-  - Automated backup and restore scripts (`scripts/backup.sh` and `scripts/restore.sh`) covering PostgreSQL custom dumps (`pg_dump -Fc` + `pg_restore --list`), `taskdesk_taskdesk-data` attachment volume archives, SHA-256 verification, and 6-step application restore.
-
-### Security
-
-- **Stage P0/P1 tenancy, reach, and deletion hardening (#857, #858).**
-  - Enforced API-key project role clamp (`#724`) so project-scoped API keys cannot exceed their bound project role.
-  - Enforced `project:create` capability gate on project creation (`#708`).
-  - Enforced workspace and project soft-delete reach guards across one-hop child routes (`#205`, `#731`), returning `404` on soft-deleted parent projects while preserving data for the 30-day restore window.
-  - Added immutable audit trail entries on work-item comment creation, update, and deletion (`#682`).
-  - Enforced unauthenticated `404` concealment across customer portal API routes (`#683`).
-
-### Fixed
-
-- **Installer re-run (#623, `f4f6b011`, merged 2026-10-10, not yet in a release).** A
-  first production install writes `TASKDESK_FILES_HOST=files.<domain>` into `.env`. On the
-  next run of `install.sh`, `2.0.0-alpha.3` checked that name in DNS and stopped with "DNS
-  name files.<domain> does not resolve", even when the S3 profile was not in use. The
-  installer now checks the files host only with `--profile s3` or an explicit
-  `--files-host`. Nothing was changed when the old behaviour stopped; it failed safe. The
-  published installer hash changed to `ab4e319e…`. The same change corrects the documented
-  `/api/public/health/live` response (`{"status":"ok"}`) and adds a runbook note about
-  re-signing in after the cookie rename. Evidence:
-  `p0-installer-proof-4-20261010T115535Z` (re-run and S3 cases pass; see the
-  P0 stage review).
+- Improved button feedback, verification flows and sidebar resizing in [#1456](https://github.com/ThomasHeinThura/ticketing/pull/1456).
+- The sidebar now shows the release tag or the edge build revision and links to this changelog.
+- Updated project navigation, work views and settings layouts.
 
 <!--
 Entries from here on follow this shape, oldest section at the bottom:
@@ -102,7 +28,57 @@ Entries from here on follow this shape, oldest section at the bottom:
   the security model.
 -->
 
+## [2.0.0-rc.5] - 2026-12-12
+
+State templates now support soft deletion. Release signing retries transient failures.
+
+[Release notes](https://github.com/ThomasHeinThura/ticketing/releases/tag/v2.0.0-rc.5) · Source `52d17ac5e`
+
+## [2.0.0-rc.4] - 2026-12-11
+
+Default workflows can use all states. Fixed workspace state template navigation and key normalization.
+
+[Release notes](https://github.com/ThomasHeinThura/ticketing/releases/tag/v2.0.0-rc.4) · Source `4107cec9c`
+
+## [2.0.0-rc.3] - 2026-12-10
+
+Added a sign-in popup for security confirmations and improved verification code entry.
+
+[Release notes](https://github.com/ThomasHeinThura/ticketing/releases/tag/v2.0.0-rc.3) · Source `697510585`
+
+## [2.0.0-rc.2] - 2026-12-10
+
+Admins can set an instance logo. Fixed scrolling in God Mode and hid unavailable password options.
+
+[Release notes](https://github.com/ThomasHeinThura/ticketing/releases/tag/v2.0.0-rc.2) · Source `cae19b240`
+
+## [2.0.0-rc.1] - 2026-12-09
+
+MCP clients can register up to 20 redirect URIs.
+
+[Release notes](https://github.com/ThomasHeinThura/ticketing/releases/tag/v2.0.0-rc.1) · Source `f2e6dd0d2`
+
+## [2.0.0-beta.2] - 2026-12-04
+
+MCP setup requires HTTPS. Updated DOMPurify to 3.5.1 to address GHSA-hrxw-jjj6-2g2j.
+
+[Release notes](https://github.com/ThomasHeinThura/ticketing/releases/tag/v2.0.0-beta.2) · Source `aa8d71716`
+
+## [2.0.0-beta.1] - 2026-12-02
+
+Project keys can contain up to 15 letters. Unknown portal addresses now show a branded error page.
+
+[Release notes](https://github.com/ThomasHeinThura/ticketing/releases/tag/v2.0.0-beta.1) · Source `d6086e872`
+
+## [2.0.0-alpha.4] - 2026-10-15
+
+Legacy and native project connections now use the same read permission check.
+
+[Release notes](https://github.com/ThomasHeinThura/ticketing/releases/tag/v2.0.0-alpha.4) · Source `d159704be`
+
 ## [2.0.0-alpha.3] - 2026-10-10
+
+[Release notes](https://github.com/ThomasHeinThura/ticketing/releases/tag/v2.0.0-alpha.3)
 
 Signed prerelease, source `b704f707`. The P0 claim binds to this release
 (P0 stage review).
@@ -142,6 +118,8 @@ Signed prerelease, source `b704f707`. The P0 claim binds to this release
 
 ## [2.0.0-alpha.2] - 2026-10-10
 
+[Release notes](https://github.com/ThomasHeinThura/ticketing/releases/tag/v2.0.0-alpha.2)
+
 Signed prerelease, source `511c917f`. **Superseded; do not install.** A production deploy
 still fails at the port check (see Known issues).
 
@@ -158,6 +136,8 @@ still fails at the port check (see Known issues).
   for an unpublished port. Fixed in `2.0.0-alpha.3`.
 
 ## [2.0.0-alpha.1] - 2026-10-10
+
+[Release notes](https://github.com/ThomasHeinThura/ticketing/releases/tag/v2.0.0-alpha.1)
 
 First signed prerelease, source `b64f8062` (#602 merge). **Superseded; do not install.**
 `deploy.sh` fails on the digest line (see Known issues). Container image published to GHCR
@@ -189,6 +169,76 @@ with signature and provenance.
 - No full E2E, screen-reader, keyboard, cross-browser, realistic-data, load or restore
   evidence exists. Thomas deferred these to before `2.0.0` on 2026-10-10 (see the
   decision log and the P0 stage review).
+
+## Early development history
+
+**Planning milestones** (not releases — recorded so the first release notes have a
+starting point):
+
+- 2026-09-05 — planning corpus complete: ADRs 0001–0013, authoritative data model, five
+  policy kinds, threat model, screen inventory (133 at that pass; 136 after the closure
+  pass below), release plan, one-line installer and
+  marketplace listing specified; six-reviewer audit run and every high-severity finding
+  closed in the documents; the corpus pushed as `docs/v2-planning-corpus` (PR #1).
+- 2026-09-05 (later) — documentation-closure pass: Thomas's confirmed decisions A–N
+  recorded; Microsoft Entra OIDC + SCIM made core P3 delivery with an authoritative data
+  model and a feature spec; universal deletion approval (`pending_action`) added as a
+  cross-cutting control; deferred-scope list (antivirus, RLS, marketplace, integrations)
+  recorded; external readiness review ("Conditional GO") filed and answered. P0 step 1 may
+  start when this merges.
+- 2026-09-06 — pre-P0 check applied: the corpus corrected against kaneo's real source
+  (snapshot SHA proposed, fork-time removal list, environment migration table, inherited
+  authentication defaults disabled), security and identity contradictions resolved, data
+  model columns added, Radix → Base UI, PR template written, do-not 16 and the third
+  absolute added, go-live rehearsal gate defined. P0 step 1 starts when Thomas confirms
+  the SHA.
+- 2026-09-15 — governance reset: merge execution delegated to the orchestrating Claude
+  session once every required gate is green on the exact candidate (previously
+  Thomas-only); subagent model routing simplified to Sonnet (implementation, ordinary
+  review, project-alignment checking) and Opus (final independent security/critical review
+  only, spawned explicitly), dropping an earlier multi-provider-router and non-Claude
+  specialist-subagent experiment that had not worked out in practice; a live UAT deployment
+  made an active near-term priority rather than a later item. See the
+  decision log, 2026-09-15.
+
+**P0 implementation is well underway** — dozens of pull requests have merged covering the
+CI gate matrix, the permissions/policy registry, the deployment skeleton, and a substantial
+part of the `organization()` plugin retrofit. This file does not enumerate them individually
+— that is exactly the kind of live count that goes stale here; `status.md` and
+`gh pr list --state merged` are the live record.
+
+### Added
+
+- **Stage P1 core work management & canonical `/agent` workspace (#859, #860, #861, #862).**
+  - Unified `/agent` navigation: home workspace overview (`/agent`), personal notification inbox (`/agent/inbox`), personal cross-project assigned work items (`/agent/my-work`), and global search (`/agent/search`).
+  - Project overview (`/agent/projects/{key}`) and project work surface (`/agent/projects/{key}/work`) supporting List, Board (with full URL filter support `VW-1`), and Table (`VW-19`–`VW-24` with column visibility, sorting, and server-synced `layout.<projectId>` preference `VW-2`).
+  - Streamed CSV work-item export (`POST /api/work-items/export`, `VW-23`) with a 10,000-row cap (`422 export_limit_exceeded`), 30-second query timeout, and per-user rate limit (5 exports/minute).
+  - Addressable work-item side pane (`?item={key}`, `VW-4`), full bulk action toolbar (assign, state transition, priority, labels, archive, and delete via `VW-3` / `WI-24`), and canonical project backlog ranking view (`/agent/projects/{key}/backlog`, `WI-11`–`WI-12`).
+  - Canonical profile settings (`/agent/settings/profile`, `/agent/settings/profile/appearance`), workspace settings (`/agent/settings/general`, `members`, `labels`, `saved-views`, `danger`), and project settings (`/agent/projects/{key}/settings/general`, `statuses`, `labels`, `danger`) with slug/key-confirmed pending-action deletion guards.
+  - Automated backup and restore scripts (`scripts/backup.sh` and `scripts/restore.sh`) covering PostgreSQL custom dumps (`pg_dump -Fc` + `pg_restore --list`), `taskdesk_taskdesk-data` attachment volume archives, SHA-256 verification, and 6-step application restore.
+
+### Security
+
+- **Stage P0/P1 tenancy, reach, and deletion hardening (#857, #858).**
+  - Enforced API-key project role clamp (`#724`) so project-scoped API keys cannot exceed their bound project role.
+  - Enforced `project:create` capability gate on project creation (`#708`).
+  - Enforced workspace and project soft-delete reach guards across one-hop child routes (`#205`, `#731`), returning `404` on soft-deleted parent projects while preserving data for the 30-day restore window.
+  - Added immutable audit trail entries on work-item comment creation, update, and deletion (`#682`).
+  - Enforced unauthenticated `404` concealment across customer portal API routes (`#683`).
+
+### Fixed
+
+- **Installer re-run (#623, `f4f6b011`, merged 2026-10-10, not yet in a release).** A
+  first production install writes `TASKDESK_FILES_HOST=files.<domain>` into `.env`. On the
+  next run of `install.sh`, `2.0.0-alpha.3` checked that name in DNS and stopped with "DNS
+  name files.<domain> does not resolve", even when the S3 profile was not in use. The
+  installer now checks the files host only with `--profile s3` or an explicit
+  `--files-host`. Nothing was changed when the old behaviour stopped; it failed safe. The
+  published installer hash changed to `ab4e319e…`. The same change corrects the documented
+  `/api/public/health/live` response (`{"status":"ok"}`) and adds a runbook note about
+  re-signing in after the cookie rename. Evidence:
+  `p0-installer-proof-4-20261010T115535Z` (re-run and S3 cases pass; see the
+  P0 stage review).
 
 ## Related
 

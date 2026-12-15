@@ -63,29 +63,39 @@ export function StatusBadge({ status }: { status: string }) {
   );
 }
 
-/** A Kaneo card with a compact header row: title on the left, actions on the right. */
+/** A Kaneo card with a compact header row: optional icon + title on the left, actions on the right. */
 export function Panel({
   title,
+  icon,
   actions,
   children,
   testId,
 }: {
   title: string;
+  icon?: ReactNode;
   actions?: ReactNode;
   children: ReactNode;
   testId?: string;
 }) {
   return (
-    <Card data-testid={testId} className="min-w-0">
-      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 border-b py-3">
-        <CardTitle className="font-semibold text-sm">{title}</CardTitle>
+    <Card
+      data-testid={testId}
+      className="min-w-0 gap-2.5 p-4 sm:px-5.5 sm:py-4.5"
+    >
+      <CardHeader className="flex min-h-9 flex-row flex-wrap items-center justify-between gap-2 p-0">
+        <CardTitle className="flex min-w-0 flex-1 items-center gap-2 font-semibold text-base">
+          {icon ? (
+            <span className="shrink-0 text-info-foreground [&>svg]:size-4.5">
+              {icon}
+            </span>
+          ) : null}
+          <h2 className="min-w-0 truncate font-semibold text-base">{title}</h2>
+        </CardTitle>
         {actions ? (
-          <div className="flex items-center gap-1">{actions}</div>
+          <div className="flex shrink-0 items-center gap-1">{actions}</div>
         ) : null}
       </CardHeader>
-      <div className="flex flex-col gap-3 px-4 py-3 text-sm sm:px-6">
-        {children}
-      </div>
+      <div className="flex flex-col gap-3 text-sm">{children}</div>
     </Card>
   );
 }

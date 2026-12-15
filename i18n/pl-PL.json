@@ -3093,6 +3093,21 @@
 			"writeHelp": "Lets the app create and change items as you. Asks you to confirm it is you again.",
 			"writeLabel": "Also allow changes",
 			"wrongAccount": "This request belongs to another account. Sign out, then start the connection again from the app."
+		},
+		"accountSecurityGroups": {
+			"signInMethods": "Metody logowania",
+			"twoFactor": "Uwierzytelnianie dwuskładnikowe"
+		},
+		"featureFlagFilter": {
+			"overridesOnly": "Nadpisane ustawienia ({{count}})"
+		},
+		"featureFlagGroups": {
+			"collaboration": "Współpraca",
+			"integrations": "Integracje",
+			"other": "Inne",
+			"planning": "Planowanie",
+			"serviceDelivery": "Świadczenie usług",
+			"workManagement": "Zarządzanie pracą"
 		}
 	},
 	"tasks": {

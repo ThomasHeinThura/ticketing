@@ -2356,6 +2356,21 @@
 			"failed": "The request could not be completed. Start the connection again from the app.",
 			"deny": "Deny",
 			"approve": "Approve"
+		},
+		"featureFlagGroups": {
+			"planning": "Planning",
+			"workManagement": "Work management",
+			"serviceDelivery": "Service delivery",
+			"collaboration": "Collaboration",
+			"integrations": "Integrations",
+			"other": "Other"
+		},
+		"featureFlagFilter": {
+			"overridesOnly": "Overrides ({{count}})"
+		},
+		"accountSecurityGroups": {
+			"twoFactor": "Two-factor authentication",
+			"signInMethods": "Sign-in methods"
 		}
 	},
 	"navigation": {

@@ -6,7 +6,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
-import packageJson from "../../package.json";
+import { buildLabel } from "./build-label";
 import {
   WORK_ROUTE_BOUNDARY_FREE_MODULES,
   WORK_ROUTE_GATED_SURFACES,
@@ -619,7 +619,9 @@ export default defineConfig(({ mode }) => {
     ),
     publicDir: isPdfPreview ? false : path.resolve(__dirname, "public"),
     define: {
-      __APP_VERSION__: JSON.stringify(packageJson.version),
+      __APP_VERSION__: JSON.stringify(
+        buildLabel(process.env.VERSION, process.env.GIT_SHA),
+      ),
     },
     base: "/",
     plugins: isPdfPreview

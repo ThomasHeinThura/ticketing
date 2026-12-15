@@ -2351,6 +2351,21 @@
 			"writeHelp": "Lets the app create and change items as you. Asks you to confirm it is you again.",
 			"writeLabel": "Also allow changes",
 			"wrongAccount": "This request belongs to another account. Sign out, then start the connection again from the app."
+		},
+		"accountSecurityGroups": {
+			"signInMethods": "ログイン方法",
+			"twoFactor": "二要素認証"
+		},
+		"featureFlagFilter": {
+			"overridesOnly": "上書き設定 ({{count}})"
+		},
+		"featureFlagGroups": {
+			"collaboration": "コラボレーション",
+			"integrations": "連携",
+			"other": "その他",
+			"planning": "計画",
+			"serviceDelivery": "サービス提供",
+			"workManagement": "作業管理"
 		}
 	},
 	"navigation": {

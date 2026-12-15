@@ -7,13 +7,14 @@ import {
   Skeleton,
 } from "@taskdesk/ui";
 import { ChevronDown, History } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { Children, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { SettingsHistoryTarget } from "@/fetchers/settings/settings-history";
 import {
   type HistoryTarget,
   useSettingsHistory,
 } from "@/hooks/queries/settings/use-settings-history";
+import { cn } from "@/lib/cn";
 import { formatDateTime } from "@/lib/format";
 
 // Closed field sets for types whose labels already exist on their own screens; the API
@@ -332,9 +333,11 @@ export function SettingsHistory({ target }: { target: HistoryTarget }) {
       }
     >
       {rows.map(({ key, title, detail }) => (
-        <div className="py-2 border-b border-border" key={key}>
-          <p>{title}</p>
-          {detail ? <p className="text-muted-foreground">{detail}</p> : null}
+        <div className="py-2.5 text-sm/5" key={key}>
+          <p className="font-medium text-foreground tabular-nums">{title}</p>
+          {detail ? (
+            <p className="mt-0.5 text-xs/4.5 text-muted-foreground">{detail}</p>
+          ) : null}
         </div>
       ))}
     </HistoryPresentation>
@@ -358,27 +361,25 @@ export function HistoryPresentation({
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  const hasRows = Children.count(children) > 0;
   return (
-    <div className="space-y-2 text-sm">
+    <div className="space-y-3 border-t border-border pt-4 text-sm">
       {loading ? (
         <LoadingStatus visible label={t("common:empty.loading")}>
           <Skeleton className="h-4 w-48" />
         </LoadingStatus>
       ) : null}
       {error ? (
-        <div role="alert">
+        <div role="alert" className="flex flex-wrap items-center gap-2">
           <span>
             {t("settings:history.error", {
               defaultValue: "Could not load history.",
             })}
-          </span>{" "}
+          </span>
           <Button type="button" variant="outline" size="sm" onClick={retry}>
             {t("settings:history.retry", { defaultValue: "Retry" })}
           </Button>
         </div>
-      ) : null}
-      {summary !== undefined ? (
-        <p className="text-muted-foreground">{summary}</p>
       ) : null}
       <Collapsible
         open={open}
@@ -387,14 +388,42 @@ export function HistoryPresentation({
           setOpen(next);
         }}
       >
-        <CollapsibleTrigger asChild>
-          <Button type="button" variant="ghost" size="sm" className="gap-2">
-            <History className="size-4" />
-            {t("settings:history.title", { defaultValue: "History" })}
-            <ChevronDown className="size-4" />
-          </Button>
-        </CollapsibleTrigger>
-        <CollapsibleContent>{children}</CollapsibleContent>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {summary !== undefined ? (
+            <p className="min-w-0 text-xs/4.5 text-muted-foreground">
+              {summary}
+            </p>
+          ) : (
+            <span />
+          )}
+          <CollapsibleTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="shrink-0 gap-2 text-muted-foreground hover:text-foreground"
+            >
+              <History className="size-4" aria-hidden="true" />
+              {t("settings:history.title", { defaultValue: "History" })}
+              <ChevronDown
+                className={cn(
+                  "size-4 transition-transform duration-fast",
+                  open && "rotate-180",
+                )}
+                aria-hidden="true"
+              />
+            </Button>
+          </CollapsibleTrigger>
+        </div>
+        <CollapsibleContent className="pt-2">
+          {hasRows ? (
+            <div className="divide-y divide-border rounded-xl border border-border bg-card px-4">
+              {children}
+            </div>
+          ) : (
+            children
+          )}
+        </CollapsibleContent>
       </Collapsible>
     </div>
   );

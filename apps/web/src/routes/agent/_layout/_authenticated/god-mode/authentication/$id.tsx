@@ -13,6 +13,7 @@ import {
   useDelayedPending,
 } from "@taskdesk/ui";
 import { useTranslation } from "react-i18next";
+import { GOD_MODE_PAGE_CLASS } from "@/components/god-mode/god-mode-surface";
 import { IdentityAccessDenied } from "@/components/god-mode/identity-access-denied";
 import { IdentityConnectionEditor } from "@/components/god-mode/identity-connection-editor";
 import { IdentityConnectionEvents } from "@/components/god-mode/identity-connection-events";
@@ -70,7 +71,7 @@ function IdentityConnectionEditorRoute() {
     return (
       <>
         <PageTitle title={t("detail.title")} />
-        <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-4 sm:p-6 lg:p-8">
+        <div className={GOD_MODE_PAGE_CLASS}>
           <div>
             <BackLink />
           </div>
@@ -83,11 +84,13 @@ function IdentityConnectionEditorRoute() {
     return (
       <>
         <PageTitle title={t("detail.createTitle")} />
-        <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-4 sm:p-6 lg:p-8">
+        <div className={GOD_MODE_PAGE_CLASS}>
           <div>
             <BackLink />
           </div>
-          <h1 className="text-xl/7 font-semibold">{t("detail.createTitle")}</h1>
+          <h1 className="text-xl/7 font-semibold tracking-tight">
+            {t("detail.createTitle")}
+          </h1>
           <IdentityConnectionEditor
             connection={null}
             onCreated={(createdId) =>
@@ -112,11 +115,11 @@ function IdentityConnectionEditorRoute() {
   return (
     <>
       <PageTitle title={connection?.displayName ?? t("detail.title")} />
-      <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-4 sm:p-6 lg:p-8">
+      <div className={GOD_MODE_PAGE_CLASS}>
         <div>
           <BackLink />
         </div>
-        <h1 className="text-xl/7 font-semibold">
+        <h1 className="text-xl/7 font-semibold tracking-tight">
           {connection?.displayName ?? t("detail.title")}
         </h1>
 

@@ -7,7 +7,7 @@ import { headingLevels } from "@/test/headings";
 /**
  * UX-1a heading outline: every page has exactly one `h1`. These screens each show the project
  * feature-off state in place of their content; the project shell has no `h1` of its own, so the
- * off state is the page's `h1` (`[1]`) — except where the route already supplies a hidden title,
+ * off state is the page's `h1` (`[1]`) — except where the route already supplies a visible title,
  * where the off state sits under it (`[1, 2]`). Project layout composition is covered separately
  * in project-off-state-layout.test.tsx; data and permission reads are stubbed here.
  */
@@ -136,14 +136,15 @@ describe("project feature-off screens: heading outline (UX-1a)", () => {
     expect(headingLevels()).toEqual([1]);
   });
 
-  it("estimates settings page: the route's hidden title is the h1, the off state sits under it", async () => {
+  it("estimates settings page: the route's visible title is the h1, the off state sits under it", async () => {
     const Component = (
       EstimatesRoute as unknown as { component: () => ReactNode }
     ).component;
     renderWithClient(<Component />);
     expect(await screen.findByTestId("feature-off-estimates")).toBeTruthy();
     const [title] = screen.getAllByRole("heading", { level: 1 });
-    expect(title).toHaveClass("sr-only");
+    expect(title).toBeVisible();
+    expect(title).not.toHaveClass("sr-only");
     expect(headingLevels()).toEqual([1, 2]);
   });
 

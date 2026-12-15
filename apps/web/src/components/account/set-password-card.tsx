@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@taskdesk/libs";
 import { Card, CardContent, Input, Label, SaveButton } from "@taskdesk/ui";
+import { KeyRound } from "lucide-react";
 import { type FormEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getApiUrl } from "@/fetchers/get-api-url";
@@ -86,20 +87,28 @@ export function SetPasswordCard({
   }
 
   return (
-    <Card>
+    <Card className="border border-border">
       <CardContent className="space-y-4">
-        <div className="space-y-1">
-          <h2 className="text-lg font-medium">
-            {t("auth:setPassword.title", {
-              defaultValue: "Set local password",
-            })}
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            {t("auth:setPassword.description", {
-              defaultValue:
-                "Add a local password as an optional sign-in and verification method for your account.",
-            })}
-          </p>
+        <div className="flex items-start gap-3.5">
+          <span
+            aria-hidden="true"
+            className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-info/10 text-info-foreground"
+          >
+            <KeyRound className="size-[18px]" />
+          </span>
+          <div className="min-w-0 space-y-1">
+            <h3 className="text-base/6 font-semibold tracking-tight">
+              {t("auth:setPassword.title", {
+                defaultValue: "Set local password",
+              })}
+            </h3>
+            <p className="text-sm/5 text-muted-foreground">
+              {t("auth:setPassword.description", {
+                defaultValue:
+                  "Add a local password as an optional sign-in and verification method for your account.",
+              })}
+            </p>
+          </div>
         </div>
         <form onSubmit={submit} className="space-y-4" noValidate>
           <div className="space-y-2">

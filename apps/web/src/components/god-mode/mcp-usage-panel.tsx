@@ -8,6 +8,7 @@ import {
   AlertDescription,
   AlertTitle,
   Badge,
+  Card,
   Frame,
   LoadingStatus,
   Skeleton,
@@ -20,6 +21,7 @@ import {
   useDelayedPending,
 } from "@taskdesk/ui";
 import { useTranslation } from "react-i18next";
+import { GodModeSection } from "@/components/god-mode/god-mode-surface";
 import { getMcpUsage, type McpUsageKey } from "@/fetchers/god-mode/mcp-usage";
 import { formatDateTime } from "@/lib/format";
 import { HttpError } from "@/lib/http-error";
@@ -124,8 +126,8 @@ export function McpUsagePanel() {
 
   const { keys } = query.data;
   return (
-    <div className="min-w-0 space-y-4">
-      <p className="text-muted-foreground text-sm">
+    <div className="min-w-0 space-y-6">
+      <p className="text-sm text-muted-foreground">
         {t("period", {
           start: formatDateTime(query.data.periodStart),
           end: formatDateTime(query.data.periodEnd),
@@ -135,110 +137,113 @@ export function McpUsagePanel() {
         <AlertTitle>{t("metricsLimitTitle")}</AlertTitle>
         <AlertDescription>{t("metricsLimitDescription")}</AlertDescription>
       </Alert>
-      {keys.length === 0 ? (
-        <Frame>
-          <div className="p-8">
-            <p className="text-center text-sm text-muted-foreground">
-              {t("empty")}
-            </p>
-          </div>
-        </Frame>
-      ) : (
-        <Frame className="min-w-0 overflow-x-auto">
-          <Table className="tabular-nums">
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t("columns.key")}</TableHead>
-                <TableHead>{t("columns.state")}</TableHead>
-                <TableHead>{t("columns.recordedRequests")}</TableHead>
-                <TableHead>{t("columns.lastRecorded")}</TableHead>
-                <TableHead>{t("columns.autoDisabled")}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {keys.map((key) => (
-                <TableRow key={key.id}>
-                  <TableCell className="min-w-40">
-                    <div className="flex min-w-0 flex-col gap-1">
-                      <span className="break-words font-medium">
-                        {key.name || t("unnamedKey")}
-                      </span>
-                      {key.prefix ? (
-                        <code className="text-xs text-muted-foreground">
-                          {key.prefix}…
-                        </code>
-                      ) : null}
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant={key.enabled ? "success" : "outline"}>
-                      {key.enabled ? t("enabled") : t("disabled")}
-                    </Badge>
-                  </TableCell>
-                  <TableCell>{key.recordedRequestCount}</TableCell>
-                  <TableCell>
-                    {key.lastRecordedAt
-                      ? formatDateTime(key.lastRecordedAt)
-                      : t("notRecorded")}
-                  </TableCell>
-                  <TableCell>
-                    {key.autoDisabledAt
-                      ? formatDateTime(key.autoDisabledAt)
-                      : t("notAutoDisabled")}
-                  </TableCell>
+      <GodModeSection>
+        {keys.length === 0 ? (
+          <p className="py-8 text-center text-sm text-muted-foreground">
+            {t("empty")}
+          </p>
+        ) : (
+          <div className="-mx-4 min-w-0 overflow-x-auto px-4 py-2 sm:-mx-5 sm:px-5">
+            <Table className="tabular-nums">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t("columns.key")}</TableHead>
+                  <TableHead>{t("columns.state")}</TableHead>
+                  <TableHead>{t("columns.recordedRequests")}</TableHead>
+                  <TableHead>{t("columns.lastRecorded")}</TableHead>
+                  <TableHead>{t("columns.autoDisabled")}</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </Frame>
-      )}
+              </TableHeader>
+              <TableBody>
+                {keys.map((key) => (
+                  <TableRow key={key.id}>
+                    <TableCell className="min-w-40">
+                      <div className="flex min-w-0 flex-col gap-1">
+                        <span className="break-words font-medium">
+                          {key.name || t("unnamedKey")}
+                        </span>
+                        {key.prefix ? (
+                          <code className="text-xs text-muted-foreground">
+                            {key.prefix}…
+                          </code>
+                        ) : null}
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={key.enabled ? "success" : "secondary"}>
+                        {key.enabled ? t("enabled") : t("disabled")}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>{key.recordedRequestCount}</TableCell>
+                    <TableCell>
+                      {key.lastRecordedAt
+                        ? formatDateTime(key.lastRecordedAt)
+                        : t("notRecorded")}
+                    </TableCell>
+                    <TableCell>
+                      {key.autoDisabledAt
+                        ? formatDateTime(key.autoDisabledAt)
+                        : t("notAutoDisabled")}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+      </GodModeSection>
       {keys.length > 0 ? (
         <section
-          className="min-w-0 space-y-2"
+          className="min-w-0 space-y-2.5"
           aria-labelledby="mcp-client-tools-title"
         >
-          <h2 id="mcp-client-tools-title" className="font-semibold text-base">
+          <h2
+            id="mcp-client-tools-title"
+            className="text-base/6 font-semibold tracking-tight"
+          >
             {t("toolsTitle")}
           </h2>
-          <Accordion multiple>
-            {keys.map((key) => (
-              <AccordionItem key={key.id} value={key.id}>
-                <AccordionTrigger className="min-w-0">
-                  <span className="min-w-0 break-words">
-                    {key.name || t("unnamedKey")}
-                  </span>
-                </AccordionTrigger>
-                <AccordionPanel>
-                  <div className="space-y-2">
-                    <h4 className="font-medium text-sm">
-                      {t("clientToolsTitle")}
-                    </h4>
-                    <ToolUsageTable
-                      tools={key.clientReportedTools}
-                      percent={percent}
-                      duration={duration}
-                    />
-                  </div>
-                  {key.serverObservedTools.length > 0 ? (
-                    <div className="mt-4 space-y-2">
-                      <h4 className="font-medium text-sm">
-                        {t("serverToolsTitle")}
+          <Card className="px-4 py-1 sm:px-5">
+            <Accordion multiple>
+              {keys.map((key) => (
+                <AccordionItem key={key.id} value={key.id}>
+                  <AccordionTrigger className="min-w-0">
+                    <span className="min-w-0 break-words">
+                      {key.name || t("unnamedKey")}
+                    </span>
+                  </AccordionTrigger>
+                  <AccordionPanel>
+                    <div className="space-y-2">
+                      <h4 className="text-sm font-medium">
+                        {t("clientToolsTitle")}
                       </h4>
                       <ToolUsageTable
-                        tools={key.serverObservedTools}
+                        tools={key.clientReportedTools}
                         percent={percent}
                         duration={duration}
                       />
                     </div>
-                  ) : null}
-                </AccordionPanel>
-              </AccordionItem>
-            ))}
-          </Accordion>
+                    {key.serverObservedTools.length > 0 ? (
+                      <div className="mt-4 space-y-2">
+                        <h4 className="text-sm font-medium">
+                          {t("serverToolsTitle")}
+                        </h4>
+                        <ToolUsageTable
+                          tools={key.serverObservedTools}
+                          percent={percent}
+                          duration={duration}
+                        />
+                      </div>
+                    ) : null}
+                  </AccordionPanel>
+                </AccordionItem>
+              ))}
+            </Accordion>
+          </Card>
         </section>
       ) : null}
       {query.data.hasMore ? (
-        <p className="text-muted-foreground text-sm">{t("boundedList")}</p>
+        <p className="text-sm text-muted-foreground">{t("boundedList")}</p>
       ) : null}
     </div>
   );

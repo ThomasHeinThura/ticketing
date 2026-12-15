@@ -2356,6 +2356,21 @@
 			"writeHelp": "Lets the app create and change items as you. Asks you to confirm it is you again.",
 			"writeLabel": "Also allow changes",
 			"wrongAccount": "This request belongs to another account. Sign out, then start the connection again from the app."
+		},
+		"accountSecurityGroups": {
+			"signInMethods": "साइन इन के तरीके",
+			"twoFactor": "दो-कारक प्रमाणीकरण"
+		},
+		"featureFlagFilter": {
+			"overridesOnly": "ओवरराइड ({{count}})"
+		},
+		"featureFlagGroups": {
+			"collaboration": "सहयोग",
+			"integrations": "एकीकरण",
+			"other": "अन्य",
+			"planning": "योजना",
+			"serviceDelivery": "सेवा वितरण",
+			"workManagement": "कार्य प्रबंधन"
 		}
 	},
 	"navigation": {

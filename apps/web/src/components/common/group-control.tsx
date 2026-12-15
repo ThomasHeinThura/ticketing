@@ -54,10 +54,10 @@ export default function GroupControl<G extends ProjectViewGroup>({
           <Button
             variant="ghost"
             type="button"
-            className={`inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium outline-none ring-0 ${
+            className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium outline-none ring-0 ${
               isActive
-                ? "border-primary/30 bg-primary/10 text-primary hover:bg-primary/15"
-                : "border-border bg-background text-foreground hover:bg-accent/60"
+                ? "bg-primary/10 text-primary hover:bg-primary/15"
+                : "text-foreground hover:bg-accent"
             }`}
           />
         }

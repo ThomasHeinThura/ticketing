@@ -4,7 +4,9 @@ import {
   Alert,
   AlertDescription,
   Button,
+  CopyButton,
   Input,
+  Label,
   Select,
   SelectContent,
   SelectItem,
@@ -12,8 +14,25 @@ import {
   SelectValue,
   useDelayedPending,
 } from "@taskdesk/ui";
+import {
+  Activity,
+  Clock3,
+  Database,
+  Globe,
+  KeyRound,
+  Plug,
+  ScrollText,
+  Settings2,
+  Shield,
+  ShieldCheck,
+} from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
+import {
+  GOD_MODE_PAGE_CLASS,
+  GodModeRow,
+  GodModeSection,
+} from "@/components/god-mode/god-mode-surface";
 import {
   FailureAlert,
   StepUpFields,
@@ -36,6 +55,17 @@ const modules = [
   "plugins",
   "realtime",
 ] as const;
+
+const moduleIcons = {
+  http: Globe,
+  auth: Shield,
+  database: Database,
+  jobs: Clock3,
+  audit: ScrollText,
+  plugins: Plug,
+  realtime: Activity,
+} as const;
+
 const levels = ["error", "warn", "info", "debug"] as const;
 type Level = (typeof levels)[number];
 type Settings = {
@@ -56,6 +86,13 @@ type FactorPolicy = {
     | "required_everyone";
   requiredRoleId: string | null;
 };
+
+function scrollToSection(id: string) {
+  const section = document.getElementById(id);
+  const heading = document.getElementById(`${id}-heading`);
+  section?.scrollIntoView?.({ block: "start" });
+  (heading ?? section)?.focus?.({ preventScroll: true });
+}
 
 function ObservabilitySettings() {
   const { t, i18n } = useTranslation("godModeSettings");
@@ -242,52 +279,253 @@ function ObservabilitySettings() {
     );
   }
 
+  const levelOptions = levels.map((level) => ({
+    value: level,
+    label: t(`observability.levels.${level}`),
+  }));
+
   return (
     <>
       <PageTitle title={t("navigation:sidebar.observability")} />
-      <section className="mx-auto max-w-4xl space-y-6 bg-background">
-        <header className="space-y-2">
-          <h1 className="text-xl/7 font-semibold">
-            {t("navigation:sidebar.observability")}
-          </h1>
-          <p className="text-sm/5.5 text-muted-foreground">
-            {t("observability.description")}
-          </p>
+      <div className={GOD_MODE_PAGE_CLASS}>
+        <header className="space-y-3">
+          <div className="space-y-1">
+            <h1 className="text-xl/7 font-semibold tracking-tight">
+              {t("navigation:sidebar.observability")}
+            </h1>
+            <p className="text-sm/5.5 text-muted-foreground">
+              {t("observability.description")}
+            </p>
+          </div>
+          {settings && !placeholderVisible ? (
+            <nav
+              aria-label={t("navigation:sidebar.observability")}
+              className="flex flex-wrap gap-2"
+            >
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => scrollToSection("observability-log-levels")}
+              >
+                {t("observability.logLevels")}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => scrollToSection("observability-metrics-token")}
+              >
+                {t("observability.metricsToken")}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => scrollToSection("observability-factor-policy")}
+              >
+                {t("observability.factorPolicy")}
+              </Button>
+            </nav>
+          ) : null}
         </header>
+
         {error ? (
           <Alert variant="error">
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         ) : null}
+
         {oneTimeToken ? (
           <Alert>
-            <AlertDescription>
-              <Trans
-                i18nKey="observability.copyToken"
-                ns="godModeSettings"
-                components={{ strong: <strong /> }}
-              />
-              <code className="mt-2 block break-all">{oneTimeToken}</code>
-              <Button className="mt-2" onClick={() => setOneTimeToken(null)}>
-                {t("observability.tokenSaved")}
-              </Button>
+            <AlertDescription className="space-y-3">
+              <p>
+                <Trans
+                  i18nKey="observability.copyToken"
+                  ns="godModeSettings"
+                  components={{ strong: <strong /> }}
+                />
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <code className="break-all rounded-md bg-muted px-2 py-1 font-mono text-xs">
+                  {oneTimeToken}
+                </code>
+                <CopyButton
+                  value={oneTimeToken}
+                  label={t("common:actions.copy")}
+                  copiedLabel={t("common:actions.copied")}
+                />
+              </div>
+              <div>
+                <Button onClick={() => setOneTimeToken(null)}>
+                  {t("observability.tokenSaved")}
+                </Button>
+              </div>
             </AlertDescription>
           </Alert>
         ) : null}
+
         {settings && !placeholderVisible ? (
           <>
-            <section className="space-y-4 rounded-md border p-4">
-              <h2 className="text-base/6 font-semibold tracking-tight">
-                {t("observability.factorPolicy")}
-              </h2>
-              <p className="text-sm text-muted-foreground">
-                {t("observability.factorHelp")}
-              </p>
-              <p className="text-sm text-muted-foreground">
-                {t("localFactorStaffOnlyHelp")}
-              </p>
-              <div className="flex items-center justify-between gap-4">
-                <span>{t("observability.requiredAudience")}</span>
+            <GodModeSection
+              id="observability-log-levels"
+              headingId="observability-log-levels-heading"
+              title={t("observability.logLevels")}
+            >
+              <GodModeRow
+                icon={Settings2}
+                tone="info"
+                inlineActionsOnMobile
+                title={t("observability.defaultLevel")}
+              >
+                <Select
+                  items={levelOptions}
+                  value={settings.logLevels.default}
+                  onValueChange={(value) =>
+                    value && changeLevel("default", value as Level)
+                  }
+                >
+                  <SelectTrigger
+                    aria-label={t("observability.defaultLevel")}
+                    className="w-28 sm:w-44"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {levels.map((level) => (
+                      <SelectItem value={level} key={level}>
+                        {t(`observability.levels.${level}`)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </GodModeRow>
+
+              {modules.map((module) => (
+                <GodModeRow
+                  key={module}
+                  icon={moduleIcons[module]}
+                  tone="info"
+                  inlineActionsOnMobile
+                  title={
+                    <span
+                      className={module === "http" ? "uppercase" : "capitalize"}
+                    >
+                      {t(`observability.modules.${module}`)}
+                    </span>
+                  }
+                >
+                  <Select
+                    items={levelOptions}
+                    value={
+                      settings.logLevels.modules[module] ??
+                      settings.logLevels.default
+                    }
+                    onValueChange={(value) =>
+                      value && changeLevel(module, value as Level)
+                    }
+                  >
+                    <SelectTrigger
+                      aria-label={t(`observability.modules.${module}`)}
+                      className="w-28 sm:w-44"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {levels.map((level) => (
+                        <SelectItem value={level} key={level}>
+                          {t(`observability.levels.${level}`)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </GodModeRow>
+              ))}
+
+              <div className="flex flex-wrap items-center gap-3 py-4">
+                <Button disabled={pending} onClick={() => void saveLogLevels()}>
+                  {pending
+                    ? t("identityConnections:common.saving")
+                    : t("observability.saveLevels")}
+                </Button>
+              </div>
+            </GodModeSection>
+
+            <GodModeSection
+              id="observability-metrics-token"
+              headingId="observability-metrics-token-heading"
+              title={t("observability.metricsToken")}
+            >
+              <GodModeRow
+                icon={KeyRound}
+                tone="success"
+                title={t("observability.metricsToken")}
+                description={
+                  <div className="space-y-1">
+                    <p>{t("observability.metricsHelp")}</p>
+                    <p role="status" className="font-medium text-foreground">
+                      {settings.metricsTokenRotatedAt
+                        ? t(
+                            settings.metricsTokenConfigured
+                              ? "observability.configuredRotated"
+                              : "observability.notConfiguredRotated",
+                            {
+                              when: formatDateTime(
+                                settings.metricsTokenRotatedAt,
+                                i18n.language,
+                              ),
+                            },
+                          )
+                        : t(
+                            settings.metricsTokenConfigured
+                              ? "observability.configured"
+                              : "observability.notConfigured",
+                          )}
+                    </p>
+                  </div>
+                }
+              >
+                <Button
+                  variant={stepUpRequired ? "default" : "outline"}
+                  disabled={pending || !stepUp.canRun}
+                  onClick={() => void rotateMetricsToken()}
+                >
+                  {stepUpRequired
+                    ? t("observability.verifyFactor")
+                    : t("identityConnections:scim.token.rotate")}
+                </Button>
+              </GodModeRow>
+
+              {stepUpRequired ? (
+                <div className="space-y-4 py-4">
+                  <StepUpFields action={stepUp} idPrefix="observability" />
+                  <FailureAlert
+                    failure={stepUp.failure}
+                    title={t("observability.rotateFailed")}
+                    onReload={() => void refresh()}
+                  />
+                </div>
+              ) : null}
+            </GodModeSection>
+
+            <GodModeSection
+              id="observability-factor-policy"
+              headingId="observability-factor-policy-heading"
+              title={t("observability.factorPolicy")}
+            >
+              <GodModeRow
+                icon={ShieldCheck}
+                tone="warning"
+                title={t("identityConnections:signInMethods.staff")}
+                description={
+                  <div className="space-y-1">
+                    <p>{t("observability.factorHelp")}</p>
+                    <p>{t("localFactorStaffOnlyHelp")}</p>
+                  </div>
+                }
+              />
+
+              <GodModeRow title={t("observability.requiredAudience")}>
                 <Select
                   value={factorPolicy?.mode ?? "optional"}
                   items={factorAudiences}
@@ -309,7 +547,7 @@ function ObservabilitySettings() {
                 >
                   <SelectTrigger
                     aria-label={t("observability.requiredAudience")}
-                    className="w-56"
+                    className="w-full sm:w-56"
                   >
                     <SelectValue />
                   </SelectTrigger>
@@ -321,30 +559,39 @@ function ObservabilitySettings() {
                     ))}
                   </SelectContent>
                 </Select>
-              </div>
+              </GodModeRow>
+
               {factorPolicy?.mode === "required_role" ? (
-                <label
-                  className="block space-y-2 text-sm font-medium"
-                  htmlFor="factor-required-role-id"
+                <GodModeRow
+                  title={
+                    <Label htmlFor="factor-required-role-id">
+                      {t("observability.roleId")}
+                    </Label>
+                  }
                 >
-                  {t("observability.roleId")}
                   <Input
                     id="factor-required-role-id"
+                    className="w-full sm:w-56"
                     value={requiredRoleIdInput}
                     onChange={(event) =>
                       setRequiredRoleIdInput(event.target.value)
                     }
                     autoComplete="off"
                   />
-                </label>
+                </GodModeRow>
               ) : null}
-              <label
-                className="block space-y-2 text-sm font-medium"
-                htmlFor="staff-session-max-days"
+
+              <GodModeRow
+                title={
+                  <Label htmlFor="staff-session-max-days">
+                    {t("observability.sessionMaxDays")}
+                  </Label>
+                }
+                description={t("observability.sessionMaxDaysHelp")}
               >
-                {t("observability.sessionMaxDays")}
                 <Input
                   id="staff-session-max-days"
+                  className="w-full tabular-nums sm:w-24"
                   type="number"
                   min={1}
                   max={90}
@@ -354,144 +601,25 @@ function ObservabilitySettings() {
                   }
                   aria-invalid={!sessionMaxDaysValid}
                 />
-                <span className="block text-sm font-normal text-muted-foreground">
-                  {t("observability.sessionMaxDaysHelp")}
-                </span>
-              </label>
-              <Button
-                disabled={
-                  pending ||
-                  !factorPolicy ||
-                  !sessionMaxDaysValid ||
-                  (factorPolicy.mode === "required_role" &&
-                    requiredRoleIdInput.trim().length === 0)
-                }
-                onClick={() => void saveFactorPolicy()}
-              >
-                {pending
-                  ? t("identityConnections:common.saving")
-                  : t("observability.saveFactor")}
-              </Button>
-            </section>
-            <section className="space-y-4 rounded-md border p-4">
-              <h2 className="text-base/6 font-semibold tracking-tight">
-                {t("observability.logLevels")}
-              </h2>
-              <div className="flex items-center justify-between gap-4">
-                <span>{t("observability.defaultLevel")}</span>
-                <Select
-                  items={levels.map((level) => ({
-                    value: level,
-                    label: t(`observability.levels.${level}`),
-                  }))}
-                  value={settings.logLevels.default}
-                  onValueChange={(value) =>
-                    value && changeLevel("default", value as Level)
-                  }
-                >
-                  <SelectTrigger
-                    aria-label={t("observability.defaultLevel")}
-                    className="w-40"
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {levels.map((level) => (
-                      <SelectItem value={level} key={level}>
-                        {t(`observability.levels.${level}`)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              {modules.map((module) => (
-                <div
-                  className="flex items-center justify-between gap-4 capitalize"
-                  key={module}
-                >
-                  <span>{t(`observability.modules.${module}`)}</span>
-                  <Select
-                    items={levels.map((level) => ({
-                      value: level,
-                      label: t(`observability.levels.${level}`),
-                    }))}
-                    value={
-                      settings.logLevels.modules[module] ??
-                      settings.logLevels.default
-                    }
-                    onValueChange={(value) =>
-                      value && changeLevel(module, value as Level)
-                    }
-                  >
-                    <SelectTrigger
-                      aria-label={t(`observability.modules.${module}`)}
-                      className="w-40"
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {levels.map((level) => (
-                        <SelectItem value={level} key={level}>
-                          {t(`observability.levels.${level}`)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              ))}
-              <Button disabled={pending} onClick={() => void saveLogLevels()}>
-                {pending
-                  ? t("identityConnections:common.saving")
-                  : t("observability.saveLevels")}
-              </Button>
-            </section>
-            <section className="space-y-4 rounded-md border p-4">
-              <h2 className="text-base/6 font-semibold tracking-tight">
-                {t("observability.metricsToken")}
-              </h2>
-              <p className="text-sm text-muted-foreground">
-                {t("observability.metricsHelp")}
-              </p>
-              <p role="status">
-                {settings.metricsTokenRotatedAt
-                  ? t(
-                      settings.metricsTokenConfigured
-                        ? "observability.configuredRotated"
-                        : "observability.notConfiguredRotated",
-                      {
-                        when: formatDateTime(
-                          settings.metricsTokenRotatedAt,
-                          i18n.language,
-                        ),
-                      },
-                    )
-                  : t(
-                      settings.metricsTokenConfigured
-                        ? "observability.configured"
-                        : "observability.notConfigured",
-                    )}
-              </p>
-              {stepUpRequired ? (
-                <>
-                  <StepUpFields action={stepUp} idPrefix="observability" />
-                  <FailureAlert
-                    failure={stepUp.failure}
-                    title={t("observability.rotateFailed")}
-                    onReload={() => void refresh()}
-                  />
-                </>
-              ) : null}
-              <div>
+              </GodModeRow>
+
+              <div className="flex flex-wrap items-center gap-3 py-4">
                 <Button
-                  disabled={pending || !stepUp.canRun}
-                  onClick={() => void rotateMetricsToken()}
+                  disabled={
+                    pending ||
+                    !factorPolicy ||
+                    !sessionMaxDaysValid ||
+                    (factorPolicy.mode === "required_role" &&
+                      requiredRoleIdInput.trim().length === 0)
+                  }
+                  onClick={() => void saveFactorPolicy()}
                 >
-                  {stepUpRequired
-                    ? t("observability.verifyFactor")
-                    : t("identityConnections:scim.token.rotate")}
+                  {pending
+                    ? t("identityConnections:common.saving")
+                    : t("observability.saveFactor")}
                 </Button>
               </div>
-            </section>
+            </GodModeSection>
           </>
         ) : error ? null : (
           <p
@@ -501,7 +629,7 @@ function ObservabilitySettings() {
             {t("observability.loading")}
           </p>
         )}
-      </section>
+      </div>
     </>
   );
 }

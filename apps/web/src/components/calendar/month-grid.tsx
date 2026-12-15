@@ -9,8 +9,8 @@ import {
   useSensor,
   useSensors,
 } from "@dnd-kit/core";
-import { ScrollArea } from "@taskdesk/ui";
-import { format, isSameDay, isSameMonth, isToday, isWeekend } from "date-fns";
+import { Button, ScrollArea } from "@taskdesk/ui";
+import { isSameDay, isSameMonth, isToday } from "date-fns";
 import { type JSX, useCallback, useMemo, useRef } from "react";
 import { useDndAccessibility } from "@/hooks/use-dnd-accessibility";
 import { cn } from "@/lib/cn";
@@ -39,6 +39,8 @@ type MonthGridProps = {
   selectedIds?: string[];
   /** The day to mark as today; the browser's date when absent. */
   today?: Date;
+  /** Clicking a day label switches to Day view for that date. */
+  onSelectDay?: (day: Date) => void;
 };
 
 const WEEK_ATTRIBUTE = "data-calendar-week";
@@ -57,6 +59,7 @@ export default function MonthGrid({
   selectionMode = false,
   selectedIds = [],
   today,
+  onSelectDay,
 }: MonthGridProps): JSX.Element {
   const weeksRef = useRef<HTMLDivElement>(null);
   const sensors = useSensors(
@@ -142,7 +145,6 @@ export default function MonthGrid({
     [measure, onReschedule],
   );
 
-  const weekdayTemplate = weeks[0] ?? [];
   const columnsStyle = {
     gridTemplateColumns: `repeat(${dayCount}, minmax(0, 1fr))`,
   };
@@ -169,22 +171,14 @@ export default function MonthGrid({
           })
         }
       >
-        <div className="flex min-h-full flex-col">
+        <div className="flex min-h-full flex-col px-4 pb-6 md:px-8">
           <div
-            className="sticky top-0 z-20 grid border-b border-border bg-background/95 backdrop-blur"
-            style={columnsStyle}
+            ref={weeksRef}
+            className={cn(
+              "flex min-h-0 flex-1 flex-col border-t border-l border-border",
+              dayCount === 7 && "min-w-[770px]",
+            )}
           >
-            {weekdayTemplate.map((day) => (
-              <div
-                key={`weekday-${day.toISOString()}`}
-                className="border-r border-border/60 px-1 py-2 text-center text-[11px] font-medium uppercase tracking-wide text-muted-foreground"
-              >
-                {formatDate(day, { weekday: "short" })}
-              </div>
-            ))}
-          </div>
-
-          <div ref={weeksRef} className="flex min-h-0 flex-1 flex-col">
             {weeks.map((week, weekIndex) => {
               const { segments, hiddenCountByDay, tasksByDay } =
                 layouts[weekIndex];
@@ -193,7 +187,7 @@ export default function MonthGrid({
                 <div
                   key={`week-${week[0].toISOString()}`}
                   {...{ [WEEK_ATTRIBUTE]: "" }}
-                  className="relative grid min-h-24 flex-1 border-b border-border/70 sm:min-h-28"
+                  className="relative grid min-h-24 flex-1 border-b border-border sm:min-h-28"
                   style={{
                     ...columnsStyle,
                     // Row 1 carries the date numbers, then one row per lane, then a
@@ -205,33 +199,68 @@ export default function MonthGrid({
                     <div
                       key={`cell-${day.toISOString()}`}
                       style={{ gridColumn: dayIndex + 1, gridRow: "1 / -1" }}
-                      className={cn(
-                        "min-w-0 border-r border-border/60",
-                        isWeekend(day) && "bg-muted/25",
-                      )}
+                      className="min-w-0 border-r border-border"
                     />
                   ))}
 
-                  {week.map((day, dayIndex) => (
-                    <div
-                      key={`number-${day.toISOString()}`}
-                      style={{ gridColumn: dayIndex + 1, gridRow: 1 }}
-                      className="z-10 flex justify-end px-1 py-1"
-                    >
-                      <span
-                        className={cn(
-                          "flex size-5 items-center justify-center rounded-full text-[11px] font-medium",
-                          (today ? isSameDay(day, today) : isToday(day))
-                            ? "bg-primary text-primary-foreground"
-                            : !isSameMonth(day, visibleMonth)
-                              ? "text-muted-foreground"
-                              : undefined,
-                        )}
+                  {week.map((day, dayIndex) => {
+                    const isCurrentToday = today
+                      ? isSameDay(day, today)
+                      : isToday(day);
+                    const inMonth = isSameMonth(day, visibleMonth);
+                    const dayLabel = `${formatDate(day, {
+                      day: "numeric",
+                    })} ${formatDate(day, {
+                      weekday: "short",
+                    })}`;
+                    const fullDateLabel = formatDate(day, {
+                      weekday: "long",
+                      month: "long",
+                      day: "numeric",
+                      year: "numeric",
+                    });
+                    const labelClass = cn(
+                      "inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium",
+                      isCurrentToday
+                        ? "bg-foreground text-background"
+                        : !inMonth
+                          ? "text-muted-foreground"
+                          : "text-foreground",
+                    );
+                    return (
+                      <div
+                        key={`number-${day.toISOString()}`}
+                        style={{ gridColumn: dayIndex + 1, gridRow: 1 }}
+                        className="z-10 flex justify-start px-1.5 pt-1.5 pb-1"
                       >
-                        {format(day, "d")}
-                      </span>
-                    </div>
-                  ))}
+                        {onSelectDay ? (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="xs"
+                            aria-label={fullDateLabel}
+                            aria-current={isCurrentToday ? "date" : undefined}
+                            onClick={() => onSelectDay(day)}
+                            className={cn(
+                              labelClass,
+                              isCurrentToday
+                                ? "hover:bg-foreground/90 hover:text-background"
+                                : "hover:bg-accent",
+                            )}
+                          >
+                            {dayLabel}
+                          </Button>
+                        ) : (
+                          <span
+                            aria-current={isCurrentToday ? "date" : undefined}
+                            className={labelClass}
+                          >
+                            {dayLabel}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
 
                   {segments.map((segment) => (
                     <CalendarTaskBar
