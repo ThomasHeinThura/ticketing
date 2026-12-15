@@ -7,7 +7,8 @@ import {
 } from "@taskdesk/permissions";
 import { HTTPException } from "hono/http-exception";
 import { appendAuditLog } from "../audit/audit-writer";
-import db from "../database";
+import db, { type schema } from "../database";
+import { resolveIdentity } from "../permissions/resolve-identity";
 import { policyRegistry } from "../policy-registry";
 import {
   projectAncestryFor,
@@ -20,8 +21,10 @@ import {
 } from "../work-item/controllers/assign-work-item";
 import {
   type BulkAssignTarget,
+  findBulkAssignReadTargets,
   findBulkAssignTarget,
   findPersonUser,
+  findScopedPersonUser,
   findWorkspaceOrganisationId,
 } from "./bulk-work-item-assign.repository";
 import {
@@ -146,13 +149,15 @@ async function workItemAssignAccess(
     : { allowed: false, failure: "capability", status: 403 };
 }
 
-/** The requested assign parameters frozen per key at request time; read back verbatim at
- * approval so the conditional write still guards assignee drift (AS-3's expected-holder
- * contract survives the approval delay). */
+/** The requested assign parameters and target fingerprint frozen per key at request time;
+ * read back verbatim at approval so the conditional write still guards assignee drift
+ * (AS-3's expected-holder contract survives the approval delay) and PA-6's stale-target
+ * rule can refuse an item edited between request and approval. */
 function readBulkAssignVersion(stored: unknown):
   | {
       projectId: string;
       organisationId: string | null;
+      version: number;
       assigneeId: string;
       expectedAssigneeId: string | null;
     }
@@ -165,6 +170,8 @@ function readBulkAssignVersion(stored: unknown):
       record.organisationId === null ||
       typeof record.organisationId === "string"
     ) ||
+    typeof record.version !== "number" ||
+    !Number.isSafeInteger(record.version) ||
     typeof record.assigneeId !== "string" ||
     !(
       record.expectedAssigneeId === null ||
@@ -175,6 +182,7 @@ function readBulkAssignVersion(stored: unknown):
   return record as {
     projectId: string;
     organisationId: string | null;
+    version: number;
     assigneeId: string;
     expectedAssigneeId: string | null;
   };
@@ -234,7 +242,13 @@ export async function resolveBulkWorkItemAssignRequestScope(
     throw new HTTPException(404, { message: "Work item not found" });
 
   const bulkAssign = input.bulkAssign;
-  const assignee = await findPersonUser(tx, bulkAssign.assigneeId);
+  // The summary names the assignee only when that person belongs to this tenant's
+  // workspace/organisation graph -- a cross-tenant id resolves to no name rather than
+  // leaking it into the stored summary (and every later read of it).
+  const assignee = await findScopedPersonUser(tx, bulkAssign.assigneeId, {
+    workspaceId: input.workspaceId,
+    organisationId: workspaceOrganisationId,
+  });
 
   const targets: BulkAssignTarget[] = [];
   const failed: BulkAssignResult["failed"] = [];
@@ -298,6 +312,7 @@ export async function resolveBulkWorkItemAssignRequestScope(
         {
           projectId: t.projectId,
           organisationId: t.projectOrganisationId,
+          version: t.version,
           assigneeId: bulkAssign.assigneeId,
           expectedAssigneeId:
             bulkAssign.expectedCurrentAssigneeIds?.[t.key] ?? null,
@@ -383,8 +398,68 @@ export async function evaluateBulkWorkItemAssignAccess(
       return { allowed: false, failure: "target_scope", status: 409 };
     const permission = await workItemAssignAccess(tx, identity, target);
     if (!permission.allowed) return permission;
+    // PA-6 step 3: a work item edited since the request fails closed -- the approval
+    // is invalidated `version_changed` and the caller sees `409 pending_action_target_changed`.
+    if (stored.version !== target.version)
+      return { allowed: false, failure: "target_version", status: 409 };
   }
   return { allowed: true };
+}
+
+/**
+ * Read-path reach guard for the pending-action GET/list projections: the stored summary
+ * carries each target's title and the assignee name, so it is returned only while the
+ * viewer is still the requester AND still reaches and may read every stored target.
+ * Any failure answers `undefined` -- the caller redacts the summary and drops target ids.
+ */
+export async function bulkWorkItemAssignReadSummary(
+  row: typeof schema.pendingActionTable.$inferSelect,
+  executor: typeof db | PendingActionTransaction,
+  viewer?: ResolvedIdentity,
+): Promise<Record<string, unknown> | undefined> {
+  const person = await findPersonUser(executor, row.requestedByPersonId);
+  const identity =
+    viewer ??
+    (person?.userId
+      ? await resolveIdentity(
+          { userId: person.userId, credential: "session" },
+          executor,
+        )
+      : null);
+  if (
+    !identity ||
+    identity.personId !== row.requestedByPersonId ||
+    !row.targetIds.length
+  )
+    return undefined;
+  const targets = await findBulkAssignReadTargets(executor, row.targetIds);
+  if (targets.length !== row.targetIds.length) return undefined;
+  for (const t of targets) {
+    if (t.workspaceId !== row.workspaceId) return undefined;
+    const ancestorProjectIds = await projectAncestryFor(
+      executor,
+      identity,
+      t.workspaceId,
+      t.projectId,
+    );
+    const ownerTeamId = await projectOwnerTeamFor(
+      executor,
+      identity,
+      t.workspaceId,
+      t.projectId,
+    );
+    if (
+      !reaches(identity, { ...t, ancestorProjectIds, ownerTeamId }) ||
+      !can(identity, "work_item:read", "work_item", {
+        workItemId: t.id,
+        workItemProjectId: t.projectId,
+        workspaceId: t.workspaceId,
+        ancestorProjectIds,
+      })
+    )
+      return undefined;
+  }
+  return ordinaryObject(row.payloadSummary);
 }
 
 export async function approveBulkWorkItemAssign(

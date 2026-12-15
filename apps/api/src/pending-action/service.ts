@@ -63,6 +63,7 @@ import {
 import {
   BULK_WORK_ITEM_ASSIGN_ROUTE,
   BULK_WORK_ITEM_ASSIGN_TARGET,
+  bulkWorkItemAssignReadSummary,
   resolveBulkWorkItemAssignRequestScope,
 } from "./bulk-work-item-assign-target";
 import {
@@ -610,8 +611,11 @@ export async function createPendingAction(
 
   let responseSummary = created.summary;
   if (
-    input.targetType === "work_item" &&
-    (input.action === "delete" || input.action === "bulk_delete")
+    (input.targetType === "work_item" &&
+      (input.action === "delete" || input.action === "bulk_delete")) ||
+    (input.action === "mcp_destructive" &&
+      input.targetType === BULK_WORK_ITEM_ASSIGN_TARGET &&
+      input.routeKey === BULK_WORK_ITEM_ASSIGN_ROUTE)
   ) {
     const [row] = await db
       .select()
@@ -645,15 +649,19 @@ export async function createPendingAction(
             : { credential: "session" as const }),
         })
       : null;
+    const readSummary =
+      input.action === "bulk_delete"
+        ? bulkWorkItemDeletionReadSummary
+        : input.action === "mcp_destructive"
+          ? bulkWorkItemAssignReadSummary
+          : workItemDeletionReadSummary;
     responseSummary =
       row && viewer
-        ? ((await (input.action === "bulk_delete"
-            ? bulkWorkItemDeletionReadSummary
-            : workItemDeletionReadSummary)(row, db, viewer)) ?? {
+        ? ((await readSummary(row, db, viewer)) ?? {
             redacted: true,
-            targetCount: 1,
+            targetCount: row.targetIds.length,
           })
-        : { redacted: true, targetCount: 1 };
+        : { redacted: true, targetCount: input.targetIds.length };
   }
   return {
     pendingActionId: id,
@@ -1637,7 +1645,10 @@ async function toPendingActionRead(
       row.routeKey === ATTACHMENT_DELETION_ROUTE) ||
     (row.action === "delete" &&
       row.targetType === "relation" &&
-      row.routeKey === RELATION_DELETION_ROUTE);
+      row.routeKey === RELATION_DELETION_ROUTE) ||
+    (row.action === "mcp_destructive" &&
+      row.targetType === BULK_WORK_ITEM_ASSIGN_TARGET &&
+      row.routeKey === BULK_WORK_ITEM_ASSIGN_ROUTE);
   const targetWorkspaceId =
     includeTargetWorkspaceId &&
     row.workspaceId !== null &&
@@ -1766,6 +1777,30 @@ async function publicPendingActionFields(
       targetType: "relation",
       targetIds: row.targetIds,
       summary: summary ?? { redacted: true, targetCount: 1 },
+      approvalSupported:
+        summary !== undefined &&
+        resolvePendingActionApprovalContract({
+          action: row.action,
+          targetType: row.targetType,
+          confirmationRequired: row.confirmationRequired,
+          routeKey: row.routeKey,
+        }) !== undefined,
+    };
+  }
+  if (
+    row.action === "mcp_destructive" &&
+    row.targetType === BULK_WORK_ITEM_ASSIGN_TARGET &&
+    row.routeKey === BULK_WORK_ITEM_ASSIGN_ROUTE
+  ) {
+    const summary = await bulkWorkItemAssignReadSummary(row, executor, viewer);
+    return {
+      action: "mcp_destructive",
+      targetType: BULK_WORK_ITEM_ASSIGN_TARGET,
+      targetIds: summary ? row.targetIds : [],
+      summary: summary ?? {
+        redacted: true,
+        targetCount: row.targetIds.length,
+      },
       approvalSupported:
         summary !== undefined &&
         resolvePendingActionApprovalContract({

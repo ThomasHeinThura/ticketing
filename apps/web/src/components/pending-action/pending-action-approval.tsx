@@ -610,6 +610,79 @@ export function PendingActionApproval({
           ),
         }
       : null;
+  // MC-7: a >50-target MCP bulk assign lands here as an `mcp_destructive` click action.
+  const isBulkAssign =
+    action.data.action === "mcp_destructive" &&
+    action.data.targetType === "work_item_bulk_assign" &&
+    action.data.confirmation === "click";
+  const bulkAssignSummary = (() => {
+    const summary = action.data.summary;
+    if (
+      !isBulkAssign ||
+      !summary ||
+      summary.redacted === true ||
+      summary.operation !== "assign" ||
+      typeof summary.affectedCount !== "number" ||
+      !Number.isInteger(summary.affectedCount) ||
+      summary.affectedCount < 1 ||
+      summary.affectedCount > 500 ||
+      summary.selection === null ||
+      typeof summary.selection !== "object" ||
+      Array.isArray(summary.selection)
+    )
+      return null;
+    const selection = summary.selection as Record<string, unknown>;
+    if (selection.kind !== "keys" || !Array.isArray(selection.keys))
+      return null;
+    const keys = selection.keys.filter(
+      (key): key is string => typeof key === "string",
+    );
+    const assignee =
+      summary.assignee !== null &&
+      typeof summary.assignee === "object" &&
+      !Array.isArray(summary.assignee)
+        ? (summary.assignee as Record<string, unknown>)
+        : null;
+    return {
+      count: summary.affectedCount,
+      keys,
+      assigneeName:
+        assignee && typeof assignee.name === "string" ? assignee.name : null,
+      targets: summaryRows(summary.representativeTargets).filter(
+        (row) => typeof row.key === "string" && typeof row.title === "string",
+      ),
+      projects: summaryRows(summary.projects).filter(
+        (row) => typeof row.name === "string" && typeof row.count === "number",
+      ),
+      failed: summaryRows(summary.failed).filter(
+        (row) => typeof row.id === "string" && typeof row.reason === "string",
+      ),
+    };
+  })();
+  const bulkAssignRedacted =
+    isBulkAssign &&
+    (!bulkAssignSummary ||
+      bulkAssignSummary.keys.length !== bulkAssignSummary.count ||
+      new Set(bulkAssignSummary.keys).size !== bulkAssignSummary.count);
+  const bulkAssignStoredResult =
+    !bulkAssignRedacted && isBulkAssign && action.data.state === "executed"
+      ? action.data.summary?.result
+      : null;
+  const bulkAssignResult =
+    bulkAssignStoredResult &&
+    typeof bulkAssignStoredResult === "object" &&
+    !Array.isArray(bulkAssignStoredResult) &&
+    Array.isArray(bulkAssignStoredResult.succeeded) &&
+    bulkAssignStoredResult.succeeded.every((key) => typeof key === "string") &&
+    Array.isArray(bulkAssignStoredResult.failed)
+      ? {
+          succeeded: bulkAssignStoredResult.succeeded as string[],
+          failed: summaryRows(bulkAssignStoredResult.failed).filter(
+            (row) =>
+              typeof row.id === "string" && typeof row.reason === "string",
+          ),
+        }
+      : null;
   const registeredName =
     registeredTarget &&
     action.data.summary?.redacted !== true &&
@@ -772,6 +845,7 @@ export function PendingActionApproval({
     !attachmentRedacted &&
     !relationRedacted &&
     !bulkRedacted &&
+    !bulkAssignRedacted &&
     !registeredRedacted &&
     !hardPurgeRedacted &&
     !importChunkRedacted &&
@@ -781,6 +855,7 @@ export function PendingActionApproval({
       isHardPurgeTypedName ||
       isClickContract ||
       isBulkDeletion ||
+      isBulkAssign ||
       isImportChunk ||
       isImportRun);
   const availableMethods = factor.data?.availableMethods ?? [];
@@ -796,6 +871,7 @@ export function PendingActionApproval({
     if (commentRedacted || attachmentRedacted) return;
     if (registeredRedacted) return;
     if (hardPurgeRedacted) return;
+    if (bulkAssignRedacted) return;
     if (isDeactivationContract && (!email || typedName !== email)) return;
     if (isRegisteredTypedName && typedName !== registeredName) return;
     if (isHardPurgeTypedName && typedName !== hardPurgeSummary?.label) return;
@@ -814,6 +890,7 @@ export function PendingActionApproval({
       !isHardPurgeTypedName &&
       !isClickContract &&
       !isBulkDeletion &&
+      !isBulkAssign &&
       !isImportChunk &&
       !isImportRun
     )
@@ -1175,7 +1252,9 @@ export function PendingActionApproval({
                     ? "tasksExtra:relations.removeRelation"
                     : "common:actions.delete",
                 )
-          : t("pendingActions:copy.a2b52d875e8b")}
+          : isBulkAssign
+            ? t("pendingActions:bulkAssign.approve")
+            : t("pendingActions:copy.a2b52d875e8b")}
       </Button>
       <Button
         variant="outline"
@@ -1245,6 +1324,7 @@ export function PendingActionApproval({
       : isDialog &&
           (isClickContract ||
             isBulkDeletion ||
+            isBulkAssign ||
             isImportChunk ||
             isImportRun ||
             isRegisteredTypedName ||
@@ -1328,6 +1408,35 @@ export function PendingActionApproval({
             </div>
           ) : bulkRedacted ? (
             t("workItemsExtra:deletion.hidden")
+          ) : bulkAssignSummary && !bulkAssignRedacted ? (
+            <div className="space-y-2">
+              <p>
+                {t("pendingActions:bulkAssign.count", {
+                  count: bulkAssignSummary.count,
+                })}
+                {bulkAssignSummary.assigneeName
+                  ? ` ${t("pendingActions:bulkAssign.assignee", { name: bulkAssignSummary.assigneeName })}`
+                  : ""}
+              </p>
+              <ul
+                className="max-h-64 overflow-y-auto"
+                aria-label={t("pendingActions:bulkAssign.targets")}
+              >
+                {bulkAssignSummary.keys.map((key) => {
+                  const target = bulkAssignSummary.targets.find(
+                    (row) => row.key === key,
+                  );
+                  return (
+                    <li key={key}>
+                      {key}
+                      {target ? ` · ${target.title}` : ""}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ) : bulkAssignRedacted ? (
+            t("pendingActions:bulkAssign.hidden")
           ) : attachmentSummary ? (
             <span>
               {attachmentSummary.key} · {attachmentSummary.title}
@@ -1482,6 +1591,19 @@ export function PendingActionApproval({
           )}
         </div>
       )}
+      {bulkAssignSummary && !bulkAssignRedacted && (
+        <div className="space-y-2 text-sm text-muted-foreground">
+          {bulkAssignSummary.projects.length > 0 && (
+            <ul>
+              {bulkAssignSummary.projects.map((project) => (
+                <li key={String(project.id ?? project.name)}>
+                  {String(project.name)} · {String(project.count)}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
       {bulkExcluded.length > 0 && (
         <section
           className="space-y-2 text-sm"
@@ -1495,6 +1617,63 @@ export function PendingActionApproval({
               </li>
             ))}
           </ul>
+        </section>
+      )}
+      {bulkAssignSummary && bulkAssignSummary.failed.length > 0 && (
+        <section
+          className="space-y-2 text-sm"
+          aria-label={t("pendingActions:bulkAssign.excluded", {
+            count: bulkAssignSummary.failed.length,
+          })}
+        >
+          <h2 className="font-medium">
+            {t("pendingActions:bulkAssign.excluded", {
+              count: bulkAssignSummary.failed.length,
+            })}
+          </h2>
+          <ul>
+            {bulkAssignSummary.failed.map((entry) => (
+              <li key={String(entry.id)}>
+                {String(entry.id)} · {String(entry.reason)}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {bulkAssignResult && (
+        <section
+          className="space-y-2 text-sm"
+          role="status"
+          aria-label={t("pendingActions:bulkAssign.result", {
+            succeeded: bulkAssignResult.succeeded.length,
+            failed: bulkAssignResult.failed.length,
+          })}
+        >
+          <h2 className="font-medium">
+            {t("pendingActions:bulkAssign.result", {
+              succeeded: bulkAssignResult.succeeded.length,
+              failed: bulkAssignResult.failed.length,
+            })}
+          </h2>
+          <p>
+            {t("pendingActions:bulkAssign.succeeded", {
+              count: bulkAssignResult.succeeded.length,
+            })}
+          </p>
+          <ul>
+            {bulkAssignResult.succeeded.map((key) => (
+              <li key={key}>{key}</li>
+            ))}
+          </ul>
+          {bulkAssignResult.failed.length > 0 && (
+            <ul>
+              {bulkAssignResult.failed.map((entry) => (
+                <li key={String(entry.id)}>
+                  {String(entry.id)} · {String(entry.reason)}
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       )}
       {bulkResult && (

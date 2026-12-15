@@ -31,8 +31,10 @@ import {
 } from "../pending-action/bulk-work-item-assign-target";
 import { requestBulkWorkItemDeletion } from "../pending-action/bulk-work-item-deletion-target";
 import {
+  pendingBulkDeletionRequestSchema,
   pendingBulkWorkItemRequestSchema,
   pendingDeletionRequestSchema,
+  pendingMcpActionRequestSchema,
 } from "../pending-action/response";
 import {
   createPendingAction,

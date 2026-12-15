@@ -1,7 +1,7 @@
 /** Bulk operations retain per-item reach; deletion waits for durable typed-count approval. */
 import { randomUUID } from "node:crypto";
 import { BUILT_IN_ROLES } from "@taskdesk/permissions";
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPersonalApiKey } from "../../apps/api/src/api-key/service";
 import db, { schema } from "../../apps/api/src/database";
@@ -1594,5 +1594,325 @@ describe("API integration: bulk work item operations (#23 fourth slice)", () => 
       .from(schema.auditLogTable)
       .where(eq(schema.auditLogTable.action, "bulk.performed"));
     expect(bulkAudits.length).toBeGreaterThan(0);
+  });
+
+  it("MC-7: does not leak a cross-tenant assignee's name into the stored summary", async () => {
+    const { creator, project, type } = await setupProjectWithDefaultState();
+    const memberUser = await addWorkspaceMember(creator.workspace.id, "member");
+    await grantProjectRole(memberUser.id, project.id, [
+      ...BUILT_IN_ROLES.lead.capabilities,
+    ]);
+
+    // A named person on a different workspace's roster: the id is guessable but the
+    // name must never reach this tenant's stored (or returned) summary.
+    const foreign = await createWorkspaceMember({ role: "admin" });
+    const { project: foreignProject } = await createProjectFixture({
+      workspaceId: foreign.workspace.id,
+    });
+    const foreignUserId = `user-${randomUUID()}`;
+    const [foreignUser] = await db
+      .insert(schema.userTable)
+      .values({
+        id: foreignUserId,
+        email: `${foreignUserId}@example.com`,
+        emailVerified: true,
+        name: "Foreign Tenant Person",
+      })
+      .returning();
+    if (!foreignUser) throw new Error("foreign user");
+    const [foreignPerson] = await db
+      .insert(schema.personTable)
+      .values({
+        organisationId: foreign.workspace.organisationId,
+        userId: foreignUser.id,
+        side: "staff",
+        active: true,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .returning();
+    if (!foreignPerson) throw new Error("foreign person");
+    const [foreignRole] = await db
+      .insert(schema.roleTable)
+      .values({
+        scope: "project",
+        key: `role-${randomUUID()}`,
+        name: "Foreign Member",
+        rank: 1,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .returning();
+    if (!foreignRole) throw new Error("foreign role");
+    await db.insert(schema.membershipTable).values({
+      personId: foreignPerson.id,
+      scope: "project",
+      scopeId: foreignProject.id,
+      roleId: foreignRole.id,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    mockAuthenticatedSession(creator.user);
+    const { app } = createApp();
+    const item = (await (
+      await createWorkItemRequest(app, project.id, {
+        typeId: type.id,
+        title: "Cross-tenant assignee",
+      })
+    ).json()) as { key: string };
+
+    await db
+      .insert(schema.instanceFeatureFlagTable)
+      .values({ featureKey: "feature.mcp", enabled: true })
+      .onConflictDoUpdate({
+        target: schema.instanceFeatureFlagTable.featureKey,
+        set: { enabled: true },
+      });
+    const mcpKey = await createPersonalApiKey(
+      { userId: memberUser.id },
+      {
+        name: "MCP cross-tenant assignee",
+        isMcp: true,
+        capabilities: [
+          "workspace:read",
+          "project:read",
+          "work_item:read",
+          "work_item:assign",
+        ],
+      },
+    );
+
+    mockAnonymousSession();
+    const response = await bulkRequest(
+      app,
+      {
+        workspaceId: creator.workspace.id,
+        workItemKeys: [
+          item.key,
+          ...Array.from({ length: 50 }, (_, index) => `FAKE-${index + 1}`),
+        ],
+        operation: "assign",
+        assigneeId: foreignPerson.id,
+      },
+      { "x-api-key": mcpKey.key, "idempotency-key": randomUUID() },
+    );
+    expect(response.status).toBe(202);
+    const pending = (await response.json()) as {
+      pendingActionId: string;
+      summary: Record<string, unknown>;
+    };
+    const assignee = pending.summary.assignee as {
+      personId: string;
+      name: string | null;
+    };
+    expect(assignee.personId).toBe(foreignPerson.id);
+    expect(assignee.name).toBeNull();
+
+    const [pendingRow] = await db
+      .select({ summary: schema.pendingActionTable.payloadSummary })
+      .from(schema.pendingActionTable)
+      .where(eq(schema.pendingActionTable.id, pending.pendingActionId));
+    expect(JSON.stringify(pendingRow?.summary)).not.toContain(
+      "Foreign Tenant Person",
+    );
+  });
+
+  it("MC-7: redacts the stored summary on polling once the requester loses reach", async () => {
+    const { creator, project, type } = await setupProjectWithDefaultState();
+    const memberUser = await addWorkspaceMember(creator.workspace.id, "member");
+    await grantProjectRole(memberUser.id, project.id, [
+      ...BUILT_IN_ROLES.lead.capabilities,
+    ]);
+    const assignee = await addPersonOnRoster(project.id);
+
+    mockAuthenticatedSession(creator.user);
+    const { app } = createApp();
+    const item = (await (
+      await createWorkItemRequest(app, project.id, {
+        typeId: type.id,
+        title: "Reach-revoked target",
+      })
+    ).json()) as { key: string };
+
+    await db
+      .insert(schema.instanceFeatureFlagTable)
+      .values({ featureKey: "feature.mcp", enabled: true })
+      .onConflictDoUpdate({
+        target: schema.instanceFeatureFlagTable.featureKey,
+        set: { enabled: true },
+      });
+    const mcpKey = await createPersonalApiKey(
+      { userId: memberUser.id },
+      {
+        name: "MCP reach revoke",
+        isMcp: true,
+        capabilities: [
+          "workspace:read",
+          "project:read",
+          "work_item:read",
+          "work_item:assign",
+        ],
+      },
+    );
+
+    mockAnonymousSession();
+    const created = await bulkRequest(
+      app,
+      {
+        workspaceId: creator.workspace.id,
+        workItemKeys: [
+          item.key,
+          ...Array.from({ length: 50 }, (_, index) => `FAKE-${index + 1}`),
+        ],
+        operation: "assign",
+        assigneeId: assignee.id,
+      },
+      { "x-api-key": mcpKey.key, "idempotency-key": randomUUID() },
+    );
+    expect(created.status).toBe(202);
+    const pending = (await created.json()) as { pendingActionId: string };
+
+    // While the requester still reaches the project the stored titles stay readable.
+    mockAuthenticatedSession(memberUser);
+    await ensureAgentSession(memberUser.id);
+    const visible = await app.request(
+      `/api/me/pending-actions/${pending.pendingActionId}`,
+    );
+    expect(visible.status).toBe(200);
+    const visibleBody = (await visible.json()) as {
+      summary: Record<string, unknown>;
+      targetIds: string[];
+    };
+    expect(visibleBody.summary.redacted).toBeUndefined();
+    expect(visibleBody.targetIds).toEqual([item.key]);
+
+    // Revoke the requester's project role: the same row now answers with titles and
+    // target ids stripped rather than leaking what they can no longer read.
+    const [memberPerson] = await db
+      .select({ id: schema.personTable.id })
+      .from(schema.personTable)
+      .where(eq(schema.personTable.userId, memberUser.id));
+    if (!memberPerson) throw new Error("member person");
+    await db
+      .delete(schema.membershipTable)
+      .where(
+        and(
+          eq(schema.membershipTable.personId, memberPerson.id),
+          eq(schema.membershipTable.scope, "project"),
+        ),
+      );
+
+    const hidden = await app.request(
+      `/api/me/pending-actions/${pending.pendingActionId}`,
+    );
+    expect(hidden.status).toBe(200);
+    const hiddenBody = (await hidden.json()) as {
+      summary: Record<string, unknown>;
+      targetIds: string[];
+      approvalSupported: boolean;
+    };
+    expect(hiddenBody.summary).toMatchObject({
+      redacted: true,
+      targetCount: 1,
+    });
+    expect(JSON.stringify(hiddenBody.summary)).not.toContain(
+      "Reach-revoked target",
+    );
+    expect(hiddenBody.targetIds).toEqual([]);
+    expect(hiddenBody.approvalSupported).toBe(false);
+  });
+
+  it("MC-7: refuses approval with 409 when a target was modified after the request (PA-6)", async () => {
+    const { creator, project, type } = await setupProjectWithDefaultState();
+    const memberUser = await addWorkspaceMember(creator.workspace.id, "member");
+    await grantProjectRole(memberUser.id, project.id, [
+      ...BUILT_IN_ROLES.lead.capabilities,
+    ]);
+    const assignee = await addPersonOnRoster(project.id);
+
+    mockAuthenticatedSession(creator.user);
+    const { app } = createApp();
+    const item = (await (
+      await createWorkItemRequest(app, project.id, {
+        typeId: type.id,
+        title: "Stale approval target",
+      })
+    ).json()) as { key: string };
+
+    await db
+      .insert(schema.instanceFeatureFlagTable)
+      .values({ featureKey: "feature.mcp", enabled: true })
+      .onConflictDoUpdate({
+        target: schema.instanceFeatureFlagTable.featureKey,
+        set: { enabled: true },
+      });
+    const mcpKey = await createPersonalApiKey(
+      { userId: memberUser.id },
+      {
+        name: "MCP stale target",
+        isMcp: true,
+        capabilities: [
+          "workspace:read",
+          "project:read",
+          "work_item:read",
+          "work_item:assign",
+        ],
+      },
+    );
+
+    mockAnonymousSession();
+    const created = await bulkRequest(
+      app,
+      {
+        workspaceId: creator.workspace.id,
+        workItemKeys: [
+          item.key,
+          ...Array.from({ length: 50 }, (_, index) => `FAKE-${index + 1}`),
+        ],
+        operation: "assign",
+        assigneeId: assignee.id,
+      },
+      { "x-api-key": mcpKey.key, "idempotency-key": randomUUID() },
+    );
+    expect(created.status).toBe(202);
+    const pending = (await created.json()) as { pendingActionId: string };
+
+    // A concurrent edit after the request bumps the target's version.
+    await db
+      .update(schema.workItemTable)
+      .set({ version: sql`${schema.workItemTable.version} + 1` })
+      .where(eq(schema.workItemTable.key, item.key));
+
+    mockAuthenticatedSession(memberUser);
+    await ensureAgentSession(memberUser.id);
+    const approved = await app.request(
+      `/api/me/pending-actions/${pending.pendingActionId}/approve`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({}),
+      },
+    );
+    expect(approved.status).toBe(409);
+    expect(await approved.text()).toContain("pending_action_target_changed");
+
+    const [invalidatedRow] = await db
+      .select({
+        state: schema.pendingActionTable.state,
+        reason: schema.pendingActionTable.invalidationReason,
+      })
+      .from(schema.pendingActionTable)
+      .where(eq(schema.pendingActionTable.id, pending.pendingActionId));
+    expect(invalidatedRow).toMatchObject({
+      state: "invalidated",
+      reason: "version_changed",
+    });
+
+    const [unchanged] = await db
+      .select({ assigneeId: schema.workItemTable.assigneeId })
+      .from(schema.workItemTable)
+      .where(eq(schema.workItemTable.key, item.key));
+    expect(unchanged?.assigneeId).toBeNull();
   });
 });

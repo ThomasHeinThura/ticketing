@@ -1840,4 +1840,86 @@ describe("in-place deletion approval", () => {
       mocks.onlineManager?.setOnline(true);
     }
   });
+
+  it("renders an MCP bulk-assign summary and approves it with a click", async () => {
+    mocks.action.current = {
+      id: "pa-bulk-assign",
+      action: "mcp_destructive",
+      targetType: "work_item_bulk_assign",
+      targetIds: ["TD-1", "TD-2", "TD-3"],
+      summary: {
+        operation: "assign",
+        affectedCount: 3,
+        selection: { kind: "keys", keys: ["TD-1", "TD-2", "TD-3"] },
+        representativeTargets: [
+          { key: "TD-1", title: "First" },
+          { key: "TD-2", title: "Second" },
+        ],
+        assignee: { id: "person-9", name: "Agent Smith" },
+        projects: [{ id: "p1", name: "Core", count: 3 }],
+        failed: [],
+        requesterName: "mcp-key",
+      },
+      approvalSupported: true,
+      confirmation: "click",
+      state: "pending",
+      origin: "mcp",
+      expiresAt: "2026-11-16T00:00:00.000Z",
+    };
+    usePendingActionDialogStore.setState({
+      pendingActionId: "pa-bulk-assign",
+    });
+    render(<PendingActionApprovalDialog />);
+    expect(
+      await screen.findByRole("heading", {
+        name: "pendingActions:bulkAssign.action",
+      }),
+    ).toBeVisible();
+    expect(screen.getByText("TD-1 · First")).toBeInTheDocument();
+    expect(screen.getByText("TD-2 · Second")).toBeInTheDocument();
+    expect(screen.getByText("TD-3")).toBeInTheDocument();
+    expect(
+      screen.getByText(/pendingActions:bulkAssign\.assignee/),
+    ).toBeInTheDocument();
+    const approveButton = screen.getByRole("button", {
+      name: "pendingActions:bulkAssign.approve",
+    });
+    expect(approveButton).toBeEnabled();
+    expect(
+      screen.queryByRole("button", { name: "common:actions.delete" }),
+    ).toBeNull();
+    fireEvent.click(approveButton);
+    await waitFor(() =>
+      expect(mocks.approve).toHaveBeenCalledWith({ id: "pa-bulk-assign" }),
+    );
+  });
+
+  it("hides a redacted MCP bulk-assign summary and refuses approval", async () => {
+    mocks.action.current = {
+      id: "pa-bulk-assign-redacted",
+      action: "mcp_destructive",
+      targetType: "work_item_bulk_assign",
+      targetIds: [],
+      summary: { redacted: true, targetCount: 51 },
+      approvalSupported: false,
+      confirmation: "click",
+      state: "pending",
+      origin: "mcp",
+      expiresAt: "2026-11-16T00:00:00.000Z",
+    };
+    usePendingActionDialogStore.setState({
+      pendingActionId: "pa-bulk-assign-redacted",
+    });
+    render(<PendingActionApprovalDialog />);
+    await screen.findByRole("dialog");
+    expect(
+      screen.getByText("pendingActions:bulkAssign.hidden"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", {
+        name: "pendingActions:bulkAssign.approve",
+      }),
+    ).toBeNull();
+    expect(mocks.approve).not.toHaveBeenCalled();
+  });
 });
