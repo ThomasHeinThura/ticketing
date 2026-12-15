@@ -2994,4 +2994,132 @@ describe("API integration: bulk work item operations (#23 fourth slice)", () => 
     );
     expect(polledBody.targetIds).toEqual([]);
   });
+
+  it("MC-7: redacts summary and refuses approval after workspace_user removal even if workspace and project-lead grants remain", async () => {
+    const { creator, project, type } = await setupProjectWithDefaultState();
+    const memberUser = await addWorkspaceMember(creator.workspace.id, "member");
+    await grantProjectRole(memberUser.id, project.id, [
+      ...BUILT_IN_ROLES.lead.capabilities,
+    ]);
+    const assignee = await addPersonOnRoster(project.id);
+
+    mockAuthenticatedSession(creator.user);
+    const { app } = createApp();
+    const item = (await (
+      await createWorkItemRequest(app, project.id, {
+        typeId: type.id,
+        title: "Workspace user removal target",
+      })
+    ).json()) as { key: string };
+
+    await db
+      .insert(schema.instanceFeatureFlagTable)
+      .values({ featureKey: "feature.mcp", enabled: true })
+      .onConflictDoUpdate({
+        target: schema.instanceFeatureFlagTable.featureKey,
+        set: { enabled: true },
+      });
+    const mcpKey = await createPersonalApiKey(
+      { userId: memberUser.id },
+      {
+        name: "MCP workspace_user removal",
+        isMcp: true,
+        capabilities: [
+          "workspace:read",
+          "project:read",
+          "work_item:read",
+          "work_item:assign",
+        ],
+      },
+    );
+
+    mockAnonymousSession();
+    const created = await bulkRequest(
+      app,
+      {
+        workspaceId: creator.workspace.id,
+        workItemKeys: [
+          item.key,
+          ...Array.from({ length: 50 }, (_, index) => `FAKE-${index + 1}`),
+        ],
+        operation: "assign",
+        assigneeId: assignee.id,
+      },
+      { "x-api-key": mcpKey.key, "idempotency-key": randomUUID() },
+    );
+    expect(created.status).toBe(202);
+    const pending = (await created.json()) as { pendingActionId: string };
+
+    // Remove workspace_user row while also inserting a direct workspace-scope membership
+    // row alongside the existing project-lead membership row.
+    const [memberPerson] = await db
+      .select({ id: schema.personTable.id })
+      .from(schema.personTable)
+      .where(eq(schema.personTable.userId, memberUser.id));
+    if (!memberPerson) throw new Error("member person");
+    const [wsRole] = await db
+      .insert(schema.roleTable)
+      .values({
+        workspaceId: creator.workspace.id,
+        scope: "workspace",
+        key: `ws-role-${randomUUID()}`,
+        name: "Direct Workspace Role",
+        capabilities: ["workspace:read", "work_item:read"],
+        rank: 1,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .returning();
+    if (!wsRole) throw new Error("wsRole");
+    await db.insert(schema.membershipTable).values({
+      personId: memberPerson.id,
+      scope: "workspace",
+      scopeId: creator.workspace.id,
+      roleId: wsRole.id,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    await db
+      .delete(schema.workspaceUserTable)
+      .where(
+        and(
+          eq(schema.workspaceUserTable.workspaceId, creator.workspace.id),
+          eq(schema.workspaceUserTable.userId, memberUser.id),
+        ),
+      );
+
+    mockAuthenticatedSession(memberUser);
+    await ensureAgentSession(memberUser.id);
+    const polled = await app.request(
+      `/api/me/pending-actions/${pending.pendingActionId}`,
+    );
+    expect(polled.status).toBe(200);
+    const polledBody = (await polled.json()) as {
+      summary: Record<string, unknown>;
+      targetIds: string[];
+      approvalSupported: boolean;
+    };
+    expect(polledBody.summary).toMatchObject({
+      redacted: true,
+      targetCount: 1,
+    });
+    expect(polledBody.targetIds).toEqual([]);
+    expect(polledBody.approvalSupported).toBe(false);
+
+    const approved = await app.request(
+      `/api/me/pending-actions/${pending.pendingActionId}/approve`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({}),
+      },
+    );
+    expect([403, 404, 409]).toContain(approved.status);
+
+    const [unchanged] = await db
+      .select({ assigneeId: schema.workItemTable.assigneeId })
+      .from(schema.workItemTable)
+      .where(eq(schema.workItemTable.key, item.key));
+    expect(unchanged?.assigneeId).toBeNull();
+  });
 });

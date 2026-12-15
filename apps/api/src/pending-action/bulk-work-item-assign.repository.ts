@@ -131,6 +131,24 @@ export async function lockBulkAssignProjects(
     .for("share");
 }
 
+export async function hasActiveWorkspaceMembership(
+  executor: typeof db | PendingActionTransaction,
+  userId: string,
+  workspaceId: string,
+): Promise<boolean> {
+  const [row] = await executor
+    .select({ id: schema.workspaceUserTable.id })
+    .from(schema.workspaceUserTable)
+    .where(
+      and(
+        eq(schema.workspaceUserTable.userId, userId),
+        eq(schema.workspaceUserTable.workspaceId, workspaceId),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
+}
+
 export async function findWorkspaceOrganisationId(
   executor: typeof db | PendingActionTransaction,
   workspaceId: string,

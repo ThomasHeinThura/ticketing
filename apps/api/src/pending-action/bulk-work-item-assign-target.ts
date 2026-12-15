@@ -26,6 +26,7 @@ import {
   findPersonUser,
   findRosteredPersonUser,
   findWorkspaceOrganisationId,
+  hasActiveWorkspaceMembership,
   lockBulkAssignProjects,
 } from "./bulk-work-item-assign.repository";
 import {
@@ -380,6 +381,15 @@ export async function evaluateBulkWorkItemAssignAccess(
     return { allowed: false, failure: "unsupported", status: 403 };
   const routeAccess = batchAssignRouteAccess(identity, input.workspaceId);
   if (!routeAccess.allowed) return routeAccess;
+  if (
+    identity.reach.kind !== "all" &&
+    !(await hasActiveWorkspaceMembership(
+      tx,
+      identity.userId,
+      input.workspaceId,
+    ))
+  )
+    return { allowed: false, failure: "reach", status: 404 };
   const workspaceOrganisationId = await findWorkspaceOrganisationId(
     tx,
     input.workspaceId,
@@ -464,9 +474,14 @@ export async function bulkWorkItemAssignReadSummary(
   // workspace-level route access so a stale project role after workspace removal cannot read.
   const hasWorkspaceMembership =
     identity.reach.kind === "all" ||
-    identity.memberships.some(
+    (identity.memberships.some(
       (m) => m.scope === "workspace" && m.scopeId === row.workspaceId,
-    );
+    ) &&
+      (await hasActiveWorkspaceMembership(
+        executor,
+        identity.userId,
+        row.workspaceId,
+      )));
   if (
     !hasWorkspaceMembership ||
     !batchAssignRouteAccess(identity, row.workspaceId).allowed
