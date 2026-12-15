@@ -16,7 +16,14 @@ import {
   useIsMobile,
 } from "@taskdesk/ui";
 import { ChevronDown, ChevronRight, Info, TriangleAlert } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  memo,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { TaskPageFrame } from "@/components/common/task-layout";
 import WorkItemChangeSection, {
@@ -174,6 +181,46 @@ export default function WorkItemDetail({
   const { canLogTime } = useWorkspacePermission();
   // P5: the service and change section exists only while the service catalogue is on.
   const changeVisible = useChangeSectionVisible();
+  const showTimeSection = timeTracking.time && canLogTime();
+  const readOnly = Boolean(item?.archivedAt);
+  const itemId = item?.id;
+  const itemWorkspaceId = item?.workspaceId;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: keyed on stable item fields read by sections
+  const extensions = useMemo(
+    () =>
+      item ? (
+        <WorkItemDetailSections
+          workItemKey={workItemKey}
+          hidden={[
+            ...(showTimeSection ? [] : (["time"] as const)),
+            ...(changeVisible ? [] : (["change"] as const)),
+            ...(readOnly ? (["approvals", "change"] as const) : []),
+          ]}
+        >
+          {{
+            attachments: (
+              <WorkItemAttachments
+                workItemKey={workItemKey}
+                workspaceId={item.workspaceId}
+                readOnly={readOnly}
+              />
+            ),
+            sla: <WorkItemSla workItemKey={workItemKey} compact />,
+            approvals: <WorkItemApprovals workItemKey={workItemKey} compact />,
+            time: <WorkItemTime item={item} readOnly={readOnly} />,
+            change: <WorkItemChangeSection workItemKey={workItemKey} />,
+          }}
+        </WorkItemDetailSections>
+      ) : null,
+    [
+      workItemKey,
+      itemId,
+      itemWorkspaceId,
+      readOnly,
+      showTimeSection,
+      changeVisible,
+    ],
+  );
 
   if (isNotFound) {
     return (
@@ -223,7 +270,6 @@ export default function WorkItemDetail({
 
   const description = extractDescription(item.description);
   const hasPartialFailure = item.unavailableFields.length > 0;
-  const readOnly = Boolean(item.archivedAt);
 
   const metadata = (
     <dl
@@ -268,30 +314,6 @@ export default function WorkItemDetail({
   // a pending edit flushes against the item it was typed on and no draft, debounce or
   // conflict notice carries over to the next one.
 
-  const extensions = (
-    <WorkItemDetailSections
-      workItemKey={workItemKey}
-      hidden={[
-        ...(timeTracking.time && canLogTime() ? [] : (["time"] as const)),
-        ...(changeVisible ? [] : (["change"] as const)),
-        ...(readOnly ? (["approvals", "change"] as const) : []),
-      ]}
-    >
-      {{
-        attachments: (
-          <WorkItemAttachments
-            workItemKey={workItemKey}
-            workspaceId={item.workspaceId}
-            readOnly={readOnly}
-          />
-        ),
-        sla: <WorkItemSla workItemKey={workItemKey} compact />,
-        approvals: <WorkItemApprovals workItemKey={workItemKey} compact />,
-        time: <WorkItemTime item={item} readOnly={readOnly} />,
-        change: <WorkItemChangeSection workItemKey={workItemKey} />,
-      }}
-    </WorkItemDetailSections>
-  );
   // CF-3: the custom fields that apply to this item's type; none renders nothing.
   const customFields = (
     <WorkItemCustomFields
@@ -537,7 +559,7 @@ export default function WorkItemDetail({
 }
 
 /** Kaneo disclosures add capabilities without permanent empty cards in the task content. */
-function WorkItemDetailSections({
+const WorkItemDetailSections = memo(function WorkItemDetailSections({
   workItemKey,
   children,
   hidden = [],
@@ -612,4 +634,4 @@ function WorkItemDetailSections({
         })}
     </div>
   );
-}
+});

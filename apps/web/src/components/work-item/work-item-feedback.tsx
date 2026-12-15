@@ -1,4 +1,12 @@
-import { createContext, type ReactNode, useContext, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 type WorkItemFeedback = {
   /** Polite, visually hidden announcement of a successful change (WCAG 4.1.3). */
@@ -19,6 +27,39 @@ const NO_FEEDBACK: WorkItemFeedback = {
 };
 
 /**
+ * Leaf live region so calling `announce()` only re-renders this `<p>` and never broadcasts
+ * a React context update to every detail child (G11 assign/state click-to-paint).
+ */
+function WorkItemLiveRegion({
+  register,
+}: {
+  register: (setter: ((message: string) => void) | null) => void;
+}) {
+  const [announcement, setAnnouncement] = useState("");
+  const setMessage = useCallback((message: string) => {
+    setAnnouncement((previous) =>
+      previous === message ? `${message}\u200B` : message,
+    );
+  }, []);
+  const registerRef = useCallback(
+    (_node: HTMLParagraphElement | null) => {
+      register(_node ? setMessage : null);
+    },
+    [register, setMessage],
+  );
+  return (
+    <p
+      ref={registerRef}
+      role="status"
+      className="sr-only"
+      data-testid="work-item-status"
+    >
+      {announcement}
+    </p>
+  );
+}
+
+/**
  * What the title, description and property rows share about saving one work item: one
  * live region for success announcements (mounted before any change, so the message is
  * read), and whether a save hit a version conflict.
@@ -28,26 +69,30 @@ export function WorkItemFeedbackProvider({
 }: {
   children: ReactNode;
 }) {
-  const [announcement, setAnnouncement] = useState("");
+  const setterRef = useRef<((message: string) => void) | null>(null);
+  const register = useCallback((setter: ((message: string) => void) | null) => {
+    setterRef.current = setter;
+  }, []);
   // A live region only speaks when its text changes, so a repeated message ("Changes
   // saved." twice) alternates a zero-width space to be announced again.
-  const announce = (message: string) =>
-    setAnnouncement((previous) =>
-      previous === message ? `${message}\u200B` : message,
-    );
+  const announce = useCallback((message: string) => {
+    setterRef.current?.(message);
+  }, []);
   const [conflict, setConflict] = useState(false);
+  const reportConflict = useCallback(() => setConflict(true), []);
+  const clearConflict = useCallback(() => setConflict(false), []);
+  const value = useMemo(
+    () => ({
+      announce,
+      conflict,
+      reportConflict,
+      clearConflict,
+    }),
+    [announce, conflict, reportConflict, clearConflict],
+  );
   return (
-    <WorkItemFeedbackContext.Provider
-      value={{
-        announce,
-        conflict,
-        reportConflict: () => setConflict(true),
-        clearConflict: () => setConflict(false),
-      }}
-    >
-      <p role="status" className="sr-only" data-testid="work-item-status">
-        {announcement}
-      </p>
+    <WorkItemFeedbackContext.Provider value={value}>
+      <WorkItemLiveRegion register={register} />
       {children}
     </WorkItemFeedbackContext.Provider>
   );

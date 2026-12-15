@@ -6,7 +6,7 @@ import {
   Label,
 } from "@taskdesk/ui";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CustomFieldValueInput } from "@/components/custom-field/custom-field-value-input";
 import useGetAssignablePeople from "@/hooks/queries/work-item/use-get-assignable-people";
@@ -229,7 +229,7 @@ function ReadOnlyValue({
  * appears only while its condition holds. Values save with the item's version, like every
  * other property.
  */
-export default function WorkItemCustomFields(props: {
+function WorkItemCustomFields(props: {
   item: WorkItemDetailRow;
   onAccessLost: () => void;
   readOnly?: boolean;
@@ -238,6 +238,18 @@ export default function WorkItemCustomFields(props: {
   if ((props.item.customFields ?? []).length === 0) return null;
   return <WorkItemCustomFieldSections {...props} />;
 }
+
+export default memo(
+  WorkItemCustomFields,
+  (previous, next) =>
+    previous.readOnly === next.readOnly &&
+    previous.onAccessLost === next.onAccessLost &&
+    previous.item.key === next.item.key &&
+    previous.item.workspaceId === next.item.workspaceId &&
+    previous.item.projectId === next.item.projectId &&
+    previous.item.version === next.item.version &&
+    previous.item.customFields === next.item.customFields,
+);
 
 function WorkItemCustomFieldSections({
   item,

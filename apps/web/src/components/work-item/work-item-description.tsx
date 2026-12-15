@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import CommentEditor from "@/components/activity/comment-editor";
 import {
@@ -37,7 +37,7 @@ const NOTHING_SAVED = Symbol("nothing-saved");
  * other failure keeps the text, says it is not saved, and tries again on blur. A pending
  * save is flushed on blur and on unmount.
  */
-export default function WorkItemDescription({
+function WorkItemDescription({
   item,
   onAccessLost,
   readOnly = false,
@@ -205,3 +205,15 @@ export default function WorkItemDescription({
     </TaskDescriptionPresentation>
   );
 }
+
+export default memo(
+  WorkItemDescription,
+  (previous, next) =>
+    previous.readOnly === next.readOnly &&
+    previous.onAccessLost === next.onAccessLost &&
+    previous.item.key === next.item.key &&
+    previous.item.workspaceId === next.item.workspaceId &&
+    previous.item.projectId === next.item.projectId &&
+    previous.item.version === next.item.version &&
+    previous.item.description === next.item.description,
+);

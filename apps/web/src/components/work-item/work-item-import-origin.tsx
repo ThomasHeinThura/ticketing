@@ -1,5 +1,6 @@
 import { Badge } from "@taskdesk/ui";
 import { ExternalLink, FileInput } from "lucide-react";
+import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { formatDateMedium } from "@/lib/format";
 import type { WorkItemDetailRow } from "@/types/work-item";
@@ -67,11 +68,7 @@ function ProvenanceLine({ link }: { link: Provenance }) {
  * "Imported from <system>" in the properties panel: where an imported item came from, with the link
  * to the original. Renders nothing for a native item (no provenance rows).
  */
-export default function WorkItemImportOrigin({
-  item,
-}: {
-  item: WorkItemDetailRow;
-}) {
+function WorkItemImportOrigin({ item }: { item: WorkItemDetailRow }) {
   const links = item.importProvenance ?? [];
   if (!links.length) return null;
   return (
@@ -88,6 +85,12 @@ export default function WorkItemImportOrigin({
     </div>
   );
 }
+
+export default memo(
+  WorkItemImportOrigin,
+  (previous, next) =>
+    previous.item.importProvenance === next.item.importProvenance,
+);
 
 /** The small "Imported" marker on an imported comment or history row. */
 export function ImportedMarker({

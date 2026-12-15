@@ -34,7 +34,14 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react";
-import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  memo,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { Avatar, AvatarFallback } from "@/components/avatar";
 import { ActionTooltip } from "@/components/common/action-tooltip";
@@ -176,6 +183,28 @@ type ControlProps = {
   compact: boolean;
   onAccessLost: () => void;
 };
+
+function sameUnavailableFields(a: readonly string[], b: readonly string[]) {
+  return (
+    a === b ||
+    (a.length === b.length && a.every((field, index) => field === b[index]))
+  );
+}
+
+function sameControlBase(previous: ControlProps, next: ControlProps) {
+  return (
+    previous.compact === next.compact &&
+    previous.onAccessLost === next.onAccessLost &&
+    previous.item.key === next.item.key &&
+    previous.item.workspaceId === next.item.workspaceId &&
+    previous.item.projectId === next.item.projectId &&
+    previous.item.version === next.item.version &&
+    sameUnavailableFields(
+      previous.item.unavailableFields,
+      next.item.unavailableFields,
+    )
+  );
+}
 
 /** A row whose value failed validation: its icon and the "Unavailable" badge, read-only. */
 function UnavailableRow({
@@ -461,104 +490,111 @@ function StateControl({ item, compact, onAccessLost }: ControlProps) {
   );
 }
 
-function PriorityControl({ item, compact, onAccessLost }: ControlProps) {
-  const [open, setOpen] = useState(false);
-  const update = useUpdateWorkItemFields(item, onAccessLost);
-  const { canUpdateTasks, canSetPriorityTasks } = useWorkspacePermission(
-    item.workspaceId,
-    item.projectId,
-  );
-  const current = item.priority ?? "no-priority";
-  const dispatching = useRef(false);
-  const canEdit =
-    canUpdateTasks() &&
-    canSetPriorityTasks() &&
-    !item.unavailableFields.includes("priority");
-  const choosePriority = (priority: (typeof PRIORITIES)[number] | null) => {
-    if (
-      !canEdit ||
-      update.isPending ||
-      dispatching.current ||
-      priority === item.priority
-    )
-      return;
-    dispatching.current = true;
-    update.mutate(
-      { priority },
-      {
-        onSuccess: () => setOpen(false),
-        onSettled: () => {
-          dispatching.current = false;
-        },
-      },
+const PriorityControl = memo(
+  function PriorityControl({ item, compact, onAccessLost }: ControlProps) {
+    const [open, setOpen] = useState(false);
+    const update = useUpdateWorkItemFields(item, onAccessLost);
+    const { canUpdateTasks, canSetPriorityTasks } = useWorkspacePermission(
+      item.workspaceId,
+      item.projectId,
     );
-  };
-  useNumberedShortcuts(
-    open && canEdit && !update.isPending,
-    [null, ...PRIORITIES].map((priority) => ({
-      onSelect: () => choosePriority(priority),
-    })),
-  );
+    const current = item.priority ?? "no-priority";
+    const dispatching = useRef(false);
+    const canEdit =
+      canUpdateTasks() &&
+      canSetPriorityTasks() &&
+      !item.unavailableFields.includes("priority");
+    const choosePriority = (priority: (typeof PRIORITIES)[number] | null) => {
+      if (
+        !canEdit ||
+        update.isPending ||
+        dispatching.current ||
+        priority === item.priority
+      )
+        return;
+      dispatching.current = true;
+      update.mutate(
+        { priority },
+        {
+          onSuccess: () => setOpen(false),
+          onSettled: () => {
+            dispatching.current = false;
+          },
+        },
+      );
+    };
+    useNumberedShortcuts(
+      open && canEdit && !update.isPending,
+      [null, ...PRIORITIES].map((priority) => ({
+        onSelect: () => choosePriority(priority),
+      })),
+    );
 
-  if (item.unavailableFields.includes("priority")) {
+    if (item.unavailableFields.includes("priority")) {
+      return (
+        <UnavailableRow
+          compact={compact}
+          icon={getPriorityIcon("no-priority")}
+          field="priority"
+        />
+      );
+    }
+    const trigger = (
+      <Button
+        variant="ghost"
+        size="sm"
+        {...propertyTriggerProps(
+          canUpdateTasks() && canSetPriorityTasks(),
+          compact,
+        )}
+        data-testid="work-item-priority-control"
+      >
+        {getPriorityIcon(current)}
+        <span className="truncate font-semibold text-xs">
+          {getPriorityLabel(current)}
+        </span>
+      </Button>
+    );
+    // PATCH needs `work_item:update`; a priority in the body also needs
+    // `work_item:set_priority` (`rbac.md`).
+    if (!canUpdateTasks() || !canSetPriorityTasks()) return trigger;
     return (
-      <UnavailableRow
-        compact={compact}
-        icon={getPriorityIcon("no-priority")}
-        field="priority"
+      <PropertyRadioMenu
+        open={open}
+        onOpenChange={setOpen}
+        value={current}
+        onValueChange={(value) =>
+          choosePriority(
+            value === "no-priority"
+              ? null
+              : (value as (typeof PRIORITIES)[number]),
+          )
+        }
+        trigger={trigger}
+        options={[null, ...PRIORITIES].map((priority, index) => {
+          const value = priority ?? "no-priority";
+          return {
+            value,
+            label: getPriorityLabel(value),
+            disabled: update.isPending,
+            content: (
+              <>
+                {getPriorityIcon(value)}
+                <span className="text-sm">{getPriorityLabel(value)}</span>
+                {current === value ? null : (
+                  <ShortcutNumber number={index + 1} />
+                )}
+              </>
+            ),
+          };
+        })}
       />
     );
-  }
-  const trigger = (
-    <Button
-      variant="ghost"
-      size="sm"
-      {...propertyTriggerProps(
-        canUpdateTasks() && canSetPriorityTasks(),
-        compact,
-      )}
-      data-testid="work-item-priority-control"
-    >
-      {getPriorityIcon(current)}
-      <span className="truncate font-semibold text-xs">
-        {getPriorityLabel(current)}
-      </span>
-    </Button>
-  );
-  // PATCH needs `work_item:update`; a priority in the body also needs
-  // `work_item:set_priority` (`rbac.md`).
-  if (!canUpdateTasks() || !canSetPriorityTasks()) return trigger;
-  return (
-    <PropertyRadioMenu
-      open={open}
-      onOpenChange={setOpen}
-      value={current}
-      onValueChange={(value) =>
-        choosePriority(
-          value === "no-priority"
-            ? null
-            : (value as (typeof PRIORITIES)[number]),
-        )
-      }
-      trigger={trigger}
-      options={[null, ...PRIORITIES].map((priority, index) => {
-        const value = priority ?? "no-priority";
-        return {
-          value,
-          label: getPriorityLabel(value),
-          disabled: update.isPending,
-          content: (
-            <>
-              {getPriorityIcon(value)}
-              <span className="text-sm">{getPriorityLabel(value)}</span>
-              {current === value ? null : <ShortcutNumber number={index + 1} />}
-            </>
-          ),
-        };
-      })}
-    />
-  );
-}
+  },
+  (previous, next) =>
+    sameControlBase(previous, next) &&
+    previous.item.priority === next.item.priority,
+);
 
 function AssigneeControl({ item, compact, onAccessLost }: ControlProps) {
   const { t } = useTranslation();
@@ -831,473 +867,503 @@ function AssigneeControl({ item, compact, onAccessLost }: ControlProps) {
  * project's organisation's customers (the server refuses anyone else) or clear it; the portal
  * then lists the item as that customer's own request. Kaneo's people-row popover.
  */
-function RequesterControl({ item, compact, onAccessLost }: ControlProps) {
-  const { t } = useTranslation();
-  const queryClient = useQueryClient();
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const update = useUpdateWorkItemFields(item, onAccessLost);
-  const { canUpdateTasks } = useWorkspacePermission(
-    item.workspaceId,
-    item.projectId,
-  );
-  const canEdit = canUpdateTasks();
-  const candidates = useGetRequesterCandidates({
-    projectId: item.projectId,
-    enabled: open && canEdit,
-  });
-  const placeholderVisible = useDelayedPending(open && candidates.isLoading, {
-    releaseNow: candidates.isSuccess && candidates.data.length === 0,
-  });
-  useAccessLostOnQueryError(candidates.error, onAccessLost);
-  const dispatching = useRef(false);
-  const name = item.requesterId
-    ? (item.requesterName ?? t("workItems:journey.unnamedPerson"))
-    : null;
-  const trigger = (
-    <Button
-      variant="ghost"
-      size="sm"
-      {...propertyTriggerProps(canEdit, compact)}
-      data-testid="work-item-requester-control"
-    >
-      <Contact className="h-4 w-4 text-muted-foreground" />
-      {/* A second person row under Assignee: say which person this is. */}
-      <span className="sr-only">
-        {t("workItems:properties.requesterValue", {
-          name: name ?? t("workItems:properties.noRequester"),
-        })}
-      </span>
-      <span
-        aria-hidden="true"
-        className={cn(
-          "truncate font-semibold text-xs",
-          !name && "text-muted-foreground",
-        )}
+const RequesterControl = memo(
+  function RequesterControl({ item, compact, onAccessLost }: ControlProps) {
+    const { t } = useTranslation();
+    const queryClient = useQueryClient();
+    const [open, setOpen] = useState(false);
+    const [query, setQuery] = useState("");
+    const update = useUpdateWorkItemFields(item, onAccessLost);
+    const { canUpdateTasks } = useWorkspacePermission(
+      item.workspaceId,
+      item.projectId,
+    );
+    const canEdit = canUpdateTasks();
+    const candidates = useGetRequesterCandidates({
+      projectId: item.projectId,
+      enabled: open && canEdit,
+    });
+    const placeholderVisible = useDelayedPending(open && candidates.isLoading, {
+      releaseNow: candidates.isSuccess && candidates.data.length === 0,
+    });
+    useAccessLostOnQueryError(candidates.error, onAccessLost);
+    const dispatching = useRef(false);
+    const name = item.requesterId
+      ? (item.requesterName ?? t("workItems:journey.unnamedPerson"))
+      : null;
+    const trigger = (
+      <Button
+        variant="ghost"
+        size="sm"
+        {...propertyTriggerProps(canEdit, compact)}
+        data-testid="work-item-requester-control"
       >
-        {name ?? t("workItems:properties.noRequester")}
-      </span>
-    </Button>
-  );
-  if (!canEdit)
-    return (
-      <ActionTooltip label={t("workItems:properties.requester")}>
-        {trigger}
-      </ActionTooltip>
-    );
-  const list = Array.isArray(candidates.data) ? candidates.data : [];
-  const needle = query.trim().toLowerCase();
-  const shown = needle
-    ? list.filter((person) =>
-        `${person.name ?? ""} ${person.email ?? ""}`
-          .toLowerCase()
-          .includes(needle),
-      )
-    : list;
-  const label = (person: (typeof list)[number]) =>
-    person.name ?? person.email ?? t("workItems:journey.unnamedPerson");
-  const choose = (person: (typeof list)[number] | null) => {
-    const next = person?.personId ?? null;
-    if (update.isPending || dispatching.current || next === item.requesterId)
-      return;
-    dispatching.current = true;
-    update.mutate(
-      { requesterId: next },
-      {
-        onSuccess: () => {
-          // The PATCH answers with the raw row; the name shown is the one just picked.
-          queryClient.setQueryData<WorkItemDetailRow>(
-            workItemDetailKey(item.key),
-            (old) =>
-              old
-                ? {
-                    ...old,
-                    requesterId: next,
-                    requesterName: person ? label(person) : null,
-                  }
-                : old,
-          );
-          setOpen(false);
-          setQuery("");
-        },
-        onSettled: () => {
-          dispatching.current = false;
-        },
-      },
-    );
-  };
-  return (
-    <Popover
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (!next) setQuery("");
-      }}
-    >
-      <ActionTooltip label={t("workItems:properties.requester")}>
-        <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-      </ActionTooltip>
-      <PopoverContent className="w-64 p-0" align="start">
-        <div className="border-b border-border p-1">
-          <Input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={t("workItems:properties.requesterSearch")}
-            aria-label={t("workItems:properties.requesterSearch")}
-            className="h-8 text-sm"
-          />
-        </div>
-        <div className="max-h-72 overflow-y-auto">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-8 w-full justify-start gap-2 rounded-none px-2 text-muted-foreground"
-            disabled={update.isPending || item.requesterId === null}
-            onClick={() => choose(null)}
-          >
-            {t("workItems:properties.noRequester")}
-            {item.requesterId === null ? (
-              <Check className="ml-auto h-4 w-4" />
-            ) : null}
-          </Button>
-          {!candidates.isError &&
-          (candidates.isLoading || placeholderVisible) ? (
-            <LoadingStatus
-              visible={placeholderVisible}
-              label={t("common:empty.loading")}
-            >
-              <p className="p-3 text-muted-foreground text-sm">
-                {t("common:empty.loading")}
-              </p>
-            </LoadingStatus>
-          ) : candidates.isError && !isWorkItemAccessLost(candidates.error) ? (
-            <p className="p-3 text-muted-foreground text-sm" role="alert">
-              {t("workItems:properties.requesterError")}
-            </p>
-          ) : list.length === 0 ? (
-            <InlineMessage>
-              {t("workItems:properties.noCustomers")}
-            </InlineMessage>
-          ) : shown.length === 0 ? (
-            <InlineMessage>
-              {t("workItems:properties.noRequesterMatch")}
-            </InlineMessage>
-          ) : (
-            shown.map((person) => (
-              <Button
-                key={person.personId}
-                variant="ghost"
-                size="sm"
-                className="h-auto min-h-8 w-full justify-start gap-2 rounded-none px-2 py-1"
-                disabled={
-                  update.isPending || item.requesterId === person.personId
-                }
-                onClick={() => choose(person)}
-              >
-                <Avatar className="h-[16px] w-[16px]">
-                  <AvatarFallback className="text-[8px]">
-                    {getInitials(label(person))}
-                  </AvatarFallback>
-                </Avatar>
-                <span className="flex min-w-0 flex-col items-start">
-                  <span className="truncate text-sm">{label(person)}</span>
-                  {person.name && person.email ? (
-                    <span className="truncate text-muted-foreground text-xs">
-                      {person.email}
-                    </span>
-                  ) : null}
-                </span>
-                {item.requesterId === person.personId ? (
-                  <Check className="ml-auto h-4 w-4" />
-                ) : null}
-              </Button>
-            ))
+        <Contact className="h-4 w-4 text-muted-foreground" />
+        {/* A second person row under Assignee: say which person this is. */}
+        <span className="sr-only">
+          {t("workItems:properties.requesterValue", {
+            name: name ?? t("workItems:properties.noRequester"),
+          })}
+        </span>
+        <span
+          aria-hidden="true"
+          className={cn(
+            "truncate font-semibold text-xs",
+            !name && "text-muted-foreground",
           )}
-        </div>
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-/** CP-16: share the item with the customer organisation (needs `work_item:update`). */
-function CustomerVisibilityControl({
-  item,
-  compact,
-  onAccessLost,
-}: ControlProps) {
-  const update = useUpdateWorkItemFields(item, onAccessLost);
-  const { canUpdateTasks } = useWorkspacePermission(
-    item.workspaceId,
-    item.projectId,
-  );
-  const portalEnabled = useProjectFeature(
-    item.projectId,
-    "feature.customer_portal",
-  );
-  return (
-    <WorkItemCustomerVisibility
-      workItem={item}
-      canEdit={canUpdateTasks()}
-      portalEnabled={portalEnabled}
-      pending={update.isPending}
-      compact={compact}
-      onChange={(customerVisibility) => update.mutate({ customerVisibility })}
-    />
-  );
-}
-
-function DateControl({
-  item,
-  compact,
-  onAccessLost,
-  field,
-}: ControlProps & { field: "startDate" | "dueDate" }) {
-  const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  const weekStartsOn = useUserPreferencesStore((state) => state.weekStartsOn);
-  const update = useUpdateWorkItemFields(item, onAccessLost);
-  const { canUpdateTasks } = useWorkspacePermission(
-    item.workspaceId,
-    item.projectId,
-  );
-  const value = item[field];
-  const Icon = field === "startDate" ? CalendarDays : CalendarClock;
-  const icon = <Icon className="h-4 w-4 text-muted-foreground" />;
-  if (item.unavailableFields.includes(field)) {
-    return <UnavailableRow compact={compact} icon={icon} field={field} />;
-  }
-  const emptyLabel =
-    field === "startDate"
-      ? t("workItems:properties.noStartDate")
-      : t("workItemExtras:detail.noDueDate");
-  const trigger = (
-    <Button
-      variant="ghost"
-      size="sm"
-      {...propertyTriggerProps(canUpdateTasks(), compact)}
-      data-testid={`work-item-${field}-control`}
-    >
-      {icon}
-      <span
-        className={cn(
-          "truncate font-semibold text-xs",
-          !value && "text-muted-foreground",
-        )}
-      >
-        {value ? formatWorkItemDay(value) : emptyLabel}
-      </span>
-    </Button>
-  );
-  if (!canUpdateTasks()) return trigger;
-  const save = (day: Date | undefined) =>
-    update.mutate(
-      { [field]: dayToIso(day, value) },
-      { onSuccess: () => setOpen(false) },
+        >
+          {name ?? t("workItems:properties.noRequester")}
+        </span>
+      </Button>
     );
-  const bound =
-    field === "dueDate" && item.startDate
-      ? { before: isoToDay(item.startDate) as Date }
-      : field === "startDate" && item.dueDate
-        ? { after: isoToDay(item.dueDate) as Date }
-        : undefined;
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-      <PopoverContent className="p-0" align="start">
-        <Calendar
-          mode="single"
-          selected={isoToDay(value)}
-          onSelect={save}
-          disabled={bound}
-          className="w-full bg-popover"
-          weekStartsOn={weekStartsOn}
-        />
-        {value ? (
-          <div className="border-border border-t pt-2">
+    if (!canEdit)
+      return (
+        <ActionTooltip label={t("workItems:properties.requester")}>
+          {trigger}
+        </ActionTooltip>
+      );
+    const list = Array.isArray(candidates.data) ? candidates.data : [];
+    const needle = query.trim().toLowerCase();
+    const shown = needle
+      ? list.filter((person) =>
+          `${person.name ?? ""} ${person.email ?? ""}`
+            .toLowerCase()
+            .includes(needle),
+        )
+      : list;
+    const label = (person: (typeof list)[number]) =>
+      person.name ?? person.email ?? t("workItems:journey.unnamedPerson");
+    const choose = (person: (typeof list)[number] | null) => {
+      const next = person?.personId ?? null;
+      if (update.isPending || dispatching.current || next === item.requesterId)
+        return;
+      dispatching.current = true;
+      update.mutate(
+        { requesterId: next },
+        {
+          onSuccess: () => {
+            // The PATCH answers with the raw row; the name shown is the one just picked.
+            queryClient.setQueryData<WorkItemDetailRow>(
+              workItemDetailKey(item.key),
+              (old) =>
+                old
+                  ? {
+                      ...old,
+                      requesterId: next,
+                      requesterName: person ? label(person) : null,
+                    }
+                  : old,
+            );
+            setOpen(false);
+            setQuery("");
+          },
+          onSettled: () => {
+            dispatching.current = false;
+          },
+        },
+      );
+    };
+    return (
+      <Popover
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) setQuery("");
+        }}
+      >
+        <ActionTooltip label={t("workItems:properties.requester")}>
+          <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+        </ActionTooltip>
+        <PopoverContent className="w-64 p-0" align="start">
+          <div className="border-b border-border p-1">
+            <Input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={t("workItems:properties.requesterSearch")}
+              aria-label={t("workItems:properties.requesterSearch")}
+              className="h-8 text-sm"
+            />
+          </div>
+          <div className="max-h-72 overflow-y-auto">
             <Button
               variant="ghost"
               size="sm"
-              className="w-full justify-start gap-2 text-muted-foreground hover:text-foreground"
-              onClick={() => save(undefined)}
+              className="h-8 w-full justify-start gap-2 rounded-none px-2 text-muted-foreground"
+              disabled={update.isPending || item.requesterId === null}
+              onClick={() => choose(null)}
             >
-              <X className="h-4 w-4" />
-              {t("workItems:properties.clearDate")}
+              {t("workItems:properties.noRequester")}
+              {item.requesterId === null ? (
+                <Check className="ml-auto h-4 w-4" />
+              ) : null}
             </Button>
+            {!candidates.isError &&
+            (candidates.isLoading || placeholderVisible) ? (
+              <LoadingStatus
+                visible={placeholderVisible}
+                label={t("common:empty.loading")}
+              >
+                <p className="p-3 text-muted-foreground text-sm">
+                  {t("common:empty.loading")}
+                </p>
+              </LoadingStatus>
+            ) : candidates.isError &&
+              !isWorkItemAccessLost(candidates.error) ? (
+              <p className="p-3 text-muted-foreground text-sm" role="alert">
+                {t("workItems:properties.requesterError")}
+              </p>
+            ) : list.length === 0 ? (
+              <InlineMessage>
+                {t("workItems:properties.noCustomers")}
+              </InlineMessage>
+            ) : shown.length === 0 ? (
+              <InlineMessage>
+                {t("workItems:properties.noRequesterMatch")}
+              </InlineMessage>
+            ) : (
+              shown.map((person) => (
+                <Button
+                  key={person.personId}
+                  variant="ghost"
+                  size="sm"
+                  className="h-auto min-h-8 w-full justify-start gap-2 rounded-none px-2 py-1"
+                  disabled={
+                    update.isPending || item.requesterId === person.personId
+                  }
+                  onClick={() => choose(person)}
+                >
+                  <Avatar className="h-[16px] w-[16px]">
+                    <AvatarFallback className="text-[8px]">
+                      {getInitials(label(person))}
+                    </AvatarFallback>
+                  </Avatar>
+                  <span className="flex min-w-0 flex-col items-start">
+                    <span className="truncate text-sm">{label(person)}</span>
+                    {person.name && person.email ? (
+                      <span className="truncate text-muted-foreground text-xs">
+                        {person.email}
+                      </span>
+                    ) : null}
+                  </span>
+                  {item.requesterId === person.personId ? (
+                    <Check className="ml-auto h-4 w-4" />
+                  ) : null}
+                </Button>
+              ))
+            )}
           </div>
-        ) : null}
-      </PopoverContent>
-    </Popover>
-  );
-}
+        </PopoverContent>
+      </Popover>
+    );
+  },
+  (previous, next) =>
+    sameControlBase(previous, next) &&
+    previous.item.requesterId === next.item.requesterId &&
+    previous.item.requesterName === next.item.requesterName,
+);
+
+/** CP-16: share the item with the customer organisation (needs `work_item:update`). */
+const CustomerVisibilityControl = memo(
+  function CustomerVisibilityControl({
+    item,
+    compact,
+    onAccessLost,
+  }: ControlProps) {
+    const update = useUpdateWorkItemFields(item, onAccessLost);
+    const { canUpdateTasks } = useWorkspacePermission(
+      item.workspaceId,
+      item.projectId,
+    );
+    const portalEnabled = useProjectFeature(
+      item.projectId,
+      "feature.customer_portal",
+    );
+    return (
+      <WorkItemCustomerVisibility
+        workItem={item}
+        canEdit={canUpdateTasks()}
+        portalEnabled={portalEnabled}
+        pending={update.isPending}
+        compact={compact}
+        onChange={(customerVisibility) => update.mutate({ customerVisibility })}
+      />
+    );
+  },
+  (previous, next) =>
+    sameControlBase(previous, next) &&
+    previous.item.customerVisibility === next.item.customerVisibility &&
+    previous.item.requesterId === next.item.requesterId &&
+    previous.item.archivedAt === next.item.archivedAt &&
+    previous.item.deletedAt === next.item.deletedAt,
+);
+
+const DateControl = memo(
+  function DateControl({
+    item,
+    compact,
+    onAccessLost,
+    field,
+  }: ControlProps & { field: "startDate" | "dueDate" }) {
+    const { t } = useTranslation();
+    const [open, setOpen] = useState(false);
+    const weekStartsOn = useUserPreferencesStore((state) => state.weekStartsOn);
+    const update = useUpdateWorkItemFields(item, onAccessLost);
+    const { canUpdateTasks } = useWorkspacePermission(
+      item.workspaceId,
+      item.projectId,
+    );
+    const value = item[field];
+    const Icon = field === "startDate" ? CalendarDays : CalendarClock;
+    const icon = <Icon className="h-4 w-4 text-muted-foreground" />;
+    if (item.unavailableFields.includes(field)) {
+      return <UnavailableRow compact={compact} icon={icon} field={field} />;
+    }
+    const emptyLabel =
+      field === "startDate"
+        ? t("workItems:properties.noStartDate")
+        : t("workItemExtras:detail.noDueDate");
+    const trigger = (
+      <Button
+        variant="ghost"
+        size="sm"
+        {...propertyTriggerProps(canUpdateTasks(), compact)}
+        data-testid={`work-item-${field}-control`}
+      >
+        {icon}
+        <span
+          className={cn(
+            "truncate font-semibold text-xs",
+            !value && "text-muted-foreground",
+          )}
+        >
+          {value ? formatWorkItemDay(value) : emptyLabel}
+        </span>
+      </Button>
+    );
+    if (!canUpdateTasks()) return trigger;
+    const save = (day: Date | undefined) =>
+      update.mutate(
+        { [field]: dayToIso(day, value) },
+        { onSuccess: () => setOpen(false) },
+      );
+    const bound =
+      field === "dueDate" && item.startDate
+        ? { before: isoToDay(item.startDate) as Date }
+        : field === "startDate" && item.dueDate
+          ? { after: isoToDay(item.dueDate) as Date }
+          : undefined;
+    return (
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+        <PopoverContent className="p-0" align="start">
+          <Calendar
+            mode="single"
+            selected={isoToDay(value)}
+            onSelect={save}
+            disabled={bound}
+            className="w-full bg-popover"
+            weekStartsOn={weekStartsOn}
+          />
+          {value ? (
+            <div className="border-border border-t pt-2">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="w-full justify-start gap-2 text-muted-foreground hover:text-foreground"
+                onClick={() => save(undefined)}
+              >
+                <X className="h-4 w-4" />
+                {t("workItems:properties.clearDate")}
+              </Button>
+            </div>
+          ) : null}
+        </PopoverContent>
+      </Popover>
+    );
+  },
+  (previous, next) =>
+    previous.field === next.field &&
+    sameControlBase(previous, next) &&
+    previous.item.startDate === next.item.startDate &&
+    previous.item.dueDate === next.item.dueDate,
+);
 
 /** A save answered 409: the field was reset to the server's value; this says so and offers
  * to load the latest of everything else. */
-function ConflictNotice({ item }: { item: WorkItemDetailRow }) {
-  const { t } = useTranslation();
-  const queryClient = useQueryClient();
-  const { conflict, clearConflict } = useWorkItemFeedback();
-  if (!conflict) return null;
-  return (
-    <div className="px-2 pt-2 lg:px-3">
-      <Alert variant="warning" data-testid="work-item-conflict">
-        <TriangleAlert />
-        <AlertDescription>
-          <p className="text-xs">{t("workItems:properties.conflict")}</p>
-          <Button
-            variant="outline"
-            size="xs"
-            onClick={() => {
-              clearConflict();
-              void queryClient.invalidateQueries({
-                queryKey: workItemDetailKey(item.key),
-              });
-            }}
-          >
-            {t("workItems:properties.reloadLatest")}
-          </Button>
-        </AlertDescription>
-      </Alert>
-    </div>
-  );
-}
-
-function LabelsControl({
-  item,
-  onAccessLost,
-}: {
-  item: WorkItemDetailRow;
-  compact: boolean;
-  onAccessLost: () => void;
-}) {
-  const { t } = useTranslation();
-  const [search, setSearch] = useState("");
-  const { canUpdateTasks } = useWorkspacePermission(
-    item.workspaceId,
-    item.projectId,
-  );
-  const query = useQuery({
-    queryKey: [
-      "labels",
-      item.workspaceId,
-      "work-items",
-      item.key,
-      item.version,
-    ],
-    queryFn: () => getWorkItemLabels(item.key),
-  });
-  const save = useUpdateWorkItemFields(item, onAccessLost);
-  useAccessLostOnQueryError(query.error, onAccessLost);
-  const labels = query.data ?? [];
-  const selected = labels.filter((label) => label.assigned);
-  const title = t("tasksExtra:properties.labels");
-  const unavailable =
-    query.isPending || query.isFetching || query.isError || save.isPending;
-  return (
-    <Popover>
-      <PopoverTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-auto min-h-5 flex-wrap justify-start gap-1.5 px-0 py-0 font-normal"
-            aria-label={
-              selected.length > 0
-                ? `${title}: ${selected.map((label) => label.name).join(" ")}`
-                : title
-            }
-            disabled={!canUpdateTasks() || unavailable}
-          />
-        }
-      >
-        {selected.map((label) => (
-          <Fragment key={label.id}>
-            <Badge
+const ConflictNotice = memo(
+  function ConflictNotice({ item }: { item: WorkItemDetailRow }) {
+    const { t } = useTranslation();
+    const queryClient = useQueryClient();
+    const { conflict, clearConflict } = useWorkItemFeedback();
+    if (!conflict) return null;
+    return (
+      <div className="px-2 pt-2 lg:px-3">
+        <Alert variant="warning" data-testid="work-item-conflict">
+          <TriangleAlert />
+          <AlertDescription>
+            <p className="text-xs">{t("workItems:properties.conflict")}</p>
+            <Button
               variant="outline"
-              className="flex items-center gap-1 px-1.5 py-0.5 text-[10px]"
+              size="xs"
+              onClick={() => {
+                clearConflict();
+                void queryClient.invalidateQueries({
+                  queryKey: workItemDetailKey(item.key),
+                });
+              }}
             >
-              <span
-                className="size-1.5 shrink-0 rounded-full"
-                style={{ backgroundColor: resolveLabelColor(label.color) }}
-              />
-              <span className="max-w-[60px] truncate">{label.name}</span>
-            </Badge>
-            {/* A space between badges keeps their text apart for the accessible-name check. */}{" "}
-          </Fragment>
-        ))}
-        <Plus className="size-3" />
-      </PopoverTrigger>
-      <PopoverContent className="w-64 p-1" align="start">
-        <Input
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder={t("tasksExtra:popover.labels.searchPlaceholder")}
-          aria-label={t("tasksExtra:popover.labels.searchPlaceholder")}
-        />
-        <div className="max-h-64 overflow-y-auto py-1">
-          {labels
-            .filter((label) =>
-              label.name
-                .toLocaleLowerCase()
-                .includes(search.toLocaleLowerCase()),
-            )
-            .map((label) => (
-              <Button
-                key={label.id}
-                role="checkbox"
-                aria-checked={label.assigned}
-                variant="ghost"
-                size="sm"
-                className="w-full justify-start gap-2"
-                disabled={unavailable}
-                onClick={() =>
-                  save.mutate({
-                    labelIds: label.assigned
-                      ? selected
-                          .filter((current) => current.id !== label.id)
-                          .map((current) => current.id)
-                      : [...selected.map((current) => current.id), label.id],
-                  })
-                }
+              {t("workItems:properties.reloadLatest")}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      </div>
+    );
+  },
+  (previous, next) => previous.item.key === next.item.key,
+);
+
+const LabelsControl = memo(
+  function LabelsControl({
+    item,
+    onAccessLost,
+  }: {
+    item: WorkItemDetailRow;
+    compact: boolean;
+    onAccessLost: () => void;
+  }) {
+    const { t } = useTranslation();
+    const [search, setSearch] = useState("");
+    const { canUpdateTasks } = useWorkspacePermission(
+      item.workspaceId,
+      item.projectId,
+    );
+    const query = useQuery({
+      queryKey: [
+        "labels",
+        item.workspaceId,
+        "work-items",
+        item.key,
+        item.version,
+      ],
+      queryFn: () => getWorkItemLabels(item.key),
+    });
+    const save = useUpdateWorkItemFields(item, onAccessLost);
+    useAccessLostOnQueryError(query.error, onAccessLost);
+    const labels = query.data ?? [];
+    const selected = labels.filter((label) => label.assigned);
+    const title = t("tasksExtra:properties.labels");
+    const unavailable =
+      query.isPending || query.isFetching || query.isError || save.isPending;
+    return (
+      <Popover>
+        <PopoverTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-auto min-h-5 flex-wrap justify-start gap-1.5 px-0 py-0 font-normal"
+              aria-label={
+                selected.length > 0
+                  ? `${title}: ${selected.map((label) => label.name).join(" ")}`
+                  : title
+              }
+              disabled={!canUpdateTasks() || unavailable}
+            />
+          }
+        >
+          {selected.map((label) => (
+            <Fragment key={label.id}>
+              <Badge
+                variant="outline"
+                className="flex items-center gap-1 px-1.5 py-0.5 text-[10px]"
               >
                 <span
                   className="size-1.5 shrink-0 rounded-full"
                   style={{ backgroundColor: resolveLabelColor(label.color) }}
                 />
-                <span className="truncate">{label.name}</span>
-                <span className="ml-auto text-xs text-muted-foreground">
-                  {t(
-                    label.projectId
-                      ? "settings:projectLabels.projectScope"
-                      : "settings:projectLabels.workspaceScope",
-                  )}
-                </span>
-                {label.assigned ? <Check className="ml-auto size-3" /> : null}
-              </Button>
-            ))}
-          {!labels.some((label) =>
-            label.name.toLocaleLowerCase().includes(search.toLocaleLowerCase()),
-          ) ? (
-            <p className="px-2 py-1.5 text-xs text-muted-foreground">
-              {t("tasksExtra:popover.labels.empty")}
-            </p>
-          ) : null}
-        </div>
-      </PopoverContent>
-      {query.isError ? (
-        <div role="alert" className="text-xs">
-          <span>{t("tasksExtra:popover.labels.updateError")}</span>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => void query.refetch()}
-          >
-            {t("common:actions.retry")}
-          </Button>
-        </div>
-      ) : null}
-    </Popover>
-  );
-}
+                <span className="max-w-[60px] truncate">{label.name}</span>
+              </Badge>
+              {/* A space between badges keeps their text apart for the accessible-name check. */}{" "}
+            </Fragment>
+          ))}
+          <Plus className="size-3" />
+        </PopoverTrigger>
+        <PopoverContent className="w-64 p-1" align="start">
+          <Input
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder={t("tasksExtra:popover.labels.searchPlaceholder")}
+            aria-label={t("tasksExtra:popover.labels.searchPlaceholder")}
+          />
+          <div className="max-h-64 overflow-y-auto py-1">
+            {labels
+              .filter((label) =>
+                label.name
+                  .toLocaleLowerCase()
+                  .includes(search.toLocaleLowerCase()),
+              )
+              .map((label) => (
+                <Button
+                  key={label.id}
+                  role="checkbox"
+                  aria-checked={label.assigned}
+                  variant="ghost"
+                  size="sm"
+                  className="w-full justify-start gap-2"
+                  disabled={unavailable}
+                  onClick={() =>
+                    save.mutate({
+                      labelIds: label.assigned
+                        ? selected
+                            .filter((current) => current.id !== label.id)
+                            .map((current) => current.id)
+                        : [...selected.map((current) => current.id), label.id],
+                    })
+                  }
+                >
+                  <span
+                    className="size-1.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: resolveLabelColor(label.color) }}
+                  />
+                  <span className="truncate">{label.name}</span>
+                  <span className="ml-auto text-xs text-muted-foreground">
+                    {t(
+                      label.projectId
+                        ? "settings:projectLabels.projectScope"
+                        : "settings:projectLabels.workspaceScope",
+                    )}
+                  </span>
+                  {label.assigned ? <Check className="ml-auto size-3" /> : null}
+                </Button>
+              ))}
+            {!labels.some((label) =>
+              label.name
+                .toLocaleLowerCase()
+                .includes(search.toLocaleLowerCase()),
+            ) ? (
+              <p className="px-2 py-1.5 text-xs text-muted-foreground">
+                {t("tasksExtra:popover.labels.empty")}
+              </p>
+            ) : null}
+          </div>
+        </PopoverContent>
+        {query.isError ? (
+          <div role="alert" className="text-xs">
+            <span>{t("tasksExtra:popover.labels.updateError")}</span>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => void query.refetch()}
+            >
+              {t("common:actions.retry")}
+            </Button>
+          </div>
+        ) : null}
+      </Popover>
+    );
+  },
+  (previous, next) => sameControlBase(previous, next),
+);
 
 type WorkItemPropertiesProps = {
   item: WorkItemDetailRow;
