@@ -87,6 +87,10 @@ vi.mock("@tanstack/react-query", () => ({
       invalidateQueries: mocks.invalidate,
       removeQueries: mocks.removeQueries,
       setQueryData: mocks.setQueryData,
+      getQueryCache: () => ({
+        findAll: () => [],
+        subscribe: () => () => {},
+      }),
     },
   useQuery: () => ({
     data: mocks.inheritance,
@@ -445,6 +449,77 @@ describe("project states editor remove (PR-17 / ADR 0011)", () => {
     );
     expect(fetchFn).toHaveBeenCalledTimes(1);
     unsubscribe();
+  });
+
+  // The same trap for a query still active when the refresh starts (Sol's
+  // scenario): the invalidation starts its refetch, the screen unmounts while it
+  // is in flight (offline pause or slow network), and the fetch then fails with
+  // nobody watching. refetchOnMount is off app-wide, so without eviction a
+  // remounted screen sits on the cached error or stale data and fires no
+  // request. Runs against a real QueryClient.
+  it("evicts an active query whose refresh fetch fails after its observer unmounts", async () => {
+    const { QueryClient, QueryObserver } = await vi.importActual<
+      typeof import("@tanstack/react-query")
+    >("@tanstack/react-query");
+    const realClient = new QueryClient({
+      defaultOptions: { queries: { refetchOnMount: false, retry: false } },
+    });
+    mocks.queryClient = realClient;
+    const boardKey = ["work-items", "p1", "combined", "descendants"];
+    realClient.setQueryData(boardKey, { items: ["old"] });
+    let failFetch: (error: Error) => void = () => {};
+    const boardFetch = vi.fn(
+      () =>
+        new Promise<never>((_, reject) => {
+          failFetch = reject;
+        }),
+    );
+    const observer = new QueryObserver(realClient, {
+      queryKey: boardKey,
+      queryFn: boardFetch,
+      refetchOnMount: false,
+      staleTime: Number.POSITIVE_INFINITY,
+      retry: false,
+    });
+    const unsubscribeObserver = observer.subscribe(() => {});
+
+    render(<ProjectStatesEditor projectId="p1" workspaceId="w1" />);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "settings:projectStates.removeNamed:Doing",
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "settings:projectStates.remove" }),
+    );
+
+    // The active board query was invalidated and its refetch is in flight.
+    await waitFor(() => expect(boardFetch).toHaveBeenCalledTimes(1));
+    expect(realClient.getQueryState(boardKey)?.fetchStatus).toBe("fetching");
+
+    // The user navigates away mid-fetch, then the fetch fails with no observer.
+    unsubscribeObserver();
+    failFetch(new Error("late failure"));
+    await waitFor(() =>
+      expect(realClient.getQueryState(boardKey)).toBeUndefined(),
+    );
+
+    // A fresh observer finds no cached error to serve, so it fetches even
+    // though refetchOnMount is off.
+    const fetchFn = vi.fn(async () => ({ items: ["fresh"] }));
+    const remount = new QueryObserver(realClient, {
+      queryKey: boardKey,
+      queryFn: fetchFn,
+      refetchOnMount: false,
+      staleTime: Number.POSITIVE_INFINITY,
+      retry: false,
+    });
+    const unsubscribeRemount = remount.subscribe(() => {});
+    await waitFor(() =>
+      expect(remount.getCurrentResult().data).toEqual({ items: ["fresh"] }),
+    );
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    unsubscribeRemount();
   });
 
   it("shows the in-use error when the server refuses to remove a state with work items", async () => {

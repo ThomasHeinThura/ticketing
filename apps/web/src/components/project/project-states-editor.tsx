@@ -17,7 +17,12 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  type Query,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
   Alert,
@@ -270,6 +275,53 @@ export default function ProjectStatesEditor({
       predicate: isCombinedBoardQuery,
       type: "inactive",
     });
+    // Active queries can hit the same race after this point: a refetch paused
+    // offline or still running when its screen unmounts settles unwatched, and a
+    // late failure leaves the same erroring or stale cache. Track the matching
+    // queries until they settle healthy; any left unwatched in error or still
+    // invalidated are evicted so a remount fetches fresh.
+    const queryCache = queryClient.getQueryCache();
+    const watched = new Set<Query>([
+      ...queryCache.findAll({
+        queryKey: ["projects", projectId, "states"],
+        type: "active",
+      }),
+      ...queryCache.findAll({
+        queryKey: ["work-items", "transitions"],
+        type: "active",
+      }),
+      ...queryCache.findAll({
+        predicate: isCombinedBoardQuery,
+        type: "active",
+      }),
+    ]);
+    if (watched.size > 0) {
+      const unsubscribe = queryCache.subscribe((event) => {
+        if (
+          event.type !== "removed" &&
+          event.type !== "updated" &&
+          event.type !== "observerRemoved"
+        )
+          return;
+        const query = event.query;
+        if (!watched.has(query)) return;
+        const { status, fetchStatus, isInvalidated } = query.state;
+        if (
+          event.type === "removed" ||
+          (status === "success" && !isInvalidated && fetchStatus === "idle")
+        ) {
+          watched.delete(query);
+        } else if (
+          query.getObserversCount() === 0 &&
+          fetchStatus === "idle" &&
+          (status === "error" || isInvalidated)
+        ) {
+          watched.delete(query);
+          queryClient.removeQueries({ queryKey: query.queryKey, exact: true });
+        }
+        if (watched.size === 0) unsubscribe();
+      });
+    }
     await Promise.all([
       queryClient.invalidateQueries({
         queryKey: ["projects", projectId, "states"],
