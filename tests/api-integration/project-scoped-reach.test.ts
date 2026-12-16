@@ -328,7 +328,7 @@ const WRITES: Case[] = [
       json(
         app,
         "PATCH",
-        `/api/projects/${i.projectId}/members/${w.projectAdmin.personId}`,
+        `/api/projects/${i.projectId}/members/${w.readerAdmin.personId}`,
         { roleKey: "no-such-role" },
       ),
   },

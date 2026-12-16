@@ -930,6 +930,8 @@ const vExProjectMembers = {
   // Sorted by rank, then key (service.ts listProjectMembers).
   roles: [vExRosterRoleViewer, vExRosterRoleMember, vExRosterRoleLead],
   callerRank: 100,
+  callerPersonId: "visual-person",
+  selfAssignableRoleKeys: ["project-member"],
 };
 
 // ---- Board WIP limits (GET /api/projects/help/wip-limits) ----
@@ -6045,6 +6047,12 @@ async function installAuthenticatedFixture(page: Page) {
       // USES status (non-200).
       status = 403;
       body = { message: "Forbidden" };
+    } else if (path === "/api/me/identity") {
+      body = {
+        personId: "visual-person",
+        credentialType: "session",
+        user: { id: "visual-user" },
+      };
     } else if (path === "/api/intake/queues") {
       body = vExIntakeQueues;
     } else if (path === "/api/kb/deflection") {
