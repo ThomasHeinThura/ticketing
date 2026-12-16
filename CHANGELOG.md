@@ -18,6 +18,7 @@ follows [Semantic Versioning](https://semver.org/).
 ### Changed
 - Action feedback and navigation resizing (`#1456`): reconciled pending progress indicators for email verification, clipboard copy, and pending-approval controls while preserving explicit privileged confirmations, added segmented OTP retry guards, and made the desktop Agent sidebar and Projects table columns resizable with keyboard support and local persistence.
 - Refined V2 project views and settings, added the release version/revision badge with changelog link in the sidebar, and optimized work-item assignment paint performance (`#1458`, `#1460`).
+- Archived Stage 3A verification reports and refreshed operational guides, status, roadmap, and handover documentation (`#1457`).
 
 ### Fixed
 - Honored project-lead assignment authority across project-scoped work-item assignment endpoints (`#1461`).

@@ -1,6 +1,6 @@
 # TaskDesk: current direction
 
-**14 December 2026:** P0–P6 and the `v2.0.0-rc.1` through `v2.0.0-rc.5` features (including `#1456`) are merged to `main` on the original Kaneo interface with real persisted data. Start with [AGENTS.md](../AGENTS.md), then [handover](handover.md).
+**16 December 2026:** P0–P6, `v2.0.0-rc.1` through `v2.0.0-rc.5`, and the post-`rc.5` train (`#1456`–`#1464`, signed `4659eae46`) are merged to `main` and live on Local SIT, Technexus UAT, and Production. Start with [AGENTS.md](../AGENTS.md), then [handover](handover.md).
 
 | Read | Purpose |
 | --- | --- |

@@ -1,12 +1,11 @@
 # Roadmap — linear backlog
 
-**Current (15 Dec 2026).** `v2.0.0-rc.1` through `v2.0.0-rc.5` (`52d17ac5e`) are published, and `#1456`, `#1458`, `#1464`, `#1461`, `#1463`, and `#1460` (closing `#1459`) are merged to `main`. Repository cleanup is complete (pruned merged branches, archived Oct/Nov unmerged refs and stashes offline, removed stale worktrees, closed `P0` to `P7` milestones and Dependabot PRs `#1446` to `#1454`, deleted `v2.0.1`, and archived Stage 3A reports).
+**Current (16 Dec 2026).** `v2.0.0-rc.1` through `v2.0.0-rc.5` (`52d17ac5e`) are published, and `#1456`, `#1458`, `#1464`, `#1461`, `#1463`, `#1460` (closing `#1459`), and `#1457` are merged to `main` (`4659eae46`). Signed release `4659eae46` (`sha256:bdf962f0dbed80c376f2064d7a69fab31927cf03dee074b7247d700850f77c14`) is deployed and verified on Local SIT, Technexus UAT, and Production (`#1455` and `#1459` closed). Repository cleanup is complete (pruned merged branches, archived Oct/Nov unmerged refs and stashes offline, removed stale worktrees, closed `P0` to `P7` milestones and Dependabot PRs `#1446` to `#1454`, deleted `v2.0.1`, and archived Stage 3A reports).
 
 **Next, in order:**
-1. Verify the signed release image on Local SIT and Technexus UAT, and close `#1455`.
-2. Address deferred follow-ups `#1462` (atomic `publishWorkflowVersion` project-state compatibility) and `#1465` (`POST /work-items/bulk` idempotent replay revalidation).
-3. Update default `TASKDESK_IMAGE_TAG` pins (`compose.yml`, `deploy/.env.example`, `scripts/deploy.sh`) from `v2.0.0-rc.1` to the target release tag, and clear `scripts/ci/openapi-approved-breaks.json` before publishing the first non-prerelease `v2.0.0` GitHub Release.
-4. Complete or waive the remaining manual `#626` GA stage-gate items and deploy `v2.0.0` for the internal BIM production run on `appservice` (`ticket.bimats.com` / `portal.bimats.com`).
+1. Address deferred follow-ups `#1462` (atomic `publishWorkflowVersion` project-state compatibility and shared reachability check) and `#1465` (`POST /work-items/bulk` idempotent `200` replay revalidation).
+2. Update default `TASKDESK_IMAGE_TAG` pins (`compose.yml`, `deploy/.env.example`, `scripts/deploy.sh`) from `v2.0.0-rc.1` to the target release tag, and clear `scripts/ci/openapi-approved-breaks.json` before publishing the first non-prerelease `v2.0.0` GitHub Release.
+3. Complete or waive the remaining manual `#626` GA stage-gate items (`k6` load baseline, PG2 screen reader, PG4 fresh-eyes, WCAG 2.2 AA manual sign-off, and `instance-admin` E2E journeys) and cut `v2.0.0`.
 
 **Direction (Thomas, 28 Oct 2026):** phases ended after P6. P0–P6 are implemented, independently AI-reviewed and accepted by Thomas (27 Oct, with open lows) and merged to `main` (28 Oct). All further work is one ordered backlog of fixes, bugs and features, worked top to bottom under [AGENTS.md](../AGENTS.md). Original Kaneo (`42bb8011`) stays the interface; real persisted data only; status counts come from the requirement index and evidence, never invented percentages. Progress is shown in the [report](archive/reports/report.html) and [status](status.md).
 

@@ -24,6 +24,7 @@ _Figure 1: Agent Projects view — (2) Create Project, (3) global Search and com
 
 | Tab | Purpose |
 | --- | --- |
+| Overview | Project summary, Overview notes with clickable URLs, health, and metrics |
 | Work | The main list, with list, board and table layouts over the same records |
 | Backlog | Items not yet scheduled, ranked by drag and drop |
 | Calendar, Timeline | Dated views of the same items |
@@ -31,6 +32,8 @@ _Figure 1: Agent Projects view — (2) Create Project, (3) global Search and com
 | Pages, Documents | Staff-only pages and linked documents |
 | Team, Prerequisites | Project roster and what the project is waiting for |
 | Settings | Members, states, labels, estimates, budget, features, automations and the danger zone |
+
+Archived projects stay accessible in a read-only view and can be unarchived instead of deleted. Project owners, admins, and managers can also archive unused workflow states per project under **Settings → States** without affecting other projects.
 
 Filters, sorting and grouping are kept in the URL, so you can share a link to a filtered view.
 
