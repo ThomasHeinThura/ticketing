@@ -1454,7 +1454,7 @@
 		"projectMembers": {
 			"roleGroupBuiltIn": "Built-in",
 			"roleGroupCustom": "Custom roles",
-			"roleDescriptionLead": "Runs the {{term_project_one}}: manages members and settings, assigns and triages {{term_work_item_other}}.",
+			"roleDescriptionLead": "Runs the {{term_project_one}}: manages members, assigns and triages {{term_work_item_other}}.",
 			"roleDescriptionMember": "Creates and updates {{term_work_item_other}}, comments internally and picks up work.",
 			"roleDescriptionViewer": "Read-only access to the {{term_project_one}}.",
 			"pageTitle": "{{term_project_one}} Members",
@@ -7629,7 +7629,9 @@
 			"impliedTitle": "Added because they are needed",
 			"label": "Capabilities",
 			"notHeld": "You do not hold this capability yourself, so you cannot grant it.",
-			"requiredBy": "Needed by {{names}}. Remove that first."
+			"requiredBy": "Needed by {{names}}. Remove that first.",
+			"requiresManageMembers": "Requires Manage project members. Tick that first.",
+			"selfAssignLeadEligibleRolesOnly": "Only the built-in Owner, Admin and Manager workspace roles can hold this capability."
 		},
 		"people": {
 			"active": "Active",
@@ -7725,6 +7727,7 @@
 				"project__read": "Project: read",
 				"project__update": "Project: update",
 				"project__manage_members": "Project: manage members",
+				"project__self_assign_lead": "Project: self assign lead",
 				"project__manage_settings": "Project: manage settings",
 				"project__archive": "Project: archive",
 				"project__delete": "Project: delete",
@@ -7802,6 +7805,7 @@
 				"project__read": "See a project in reach",
 				"project__update": "Edit project fields, health, milestones, prerequisites, stakeholders, document links — not parent_id or owner_team_id",
 				"project__manage_members": "Manage the project roster and per-project roles, and the two reach-affecting fields parent_id and owner_team_id (see Reach)",
+				"project__self_assign_lead": "Allow users to assign themselves as Project Lead. Requires Manage project members and all permissions of the Project Lead role. Available only to workspace Owners, Admins and Managers.",
 				"project__manage_settings": "Project states, features, labels, SLA and calendar assignment, automations",
 				"project__archive": "Archive and restore",
 				"project__delete": "Soft-delete",

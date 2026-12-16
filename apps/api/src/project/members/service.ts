@@ -1,16 +1,25 @@
+import {
+  BUILT_IN_ROLES,
+  expandCapabilities,
+  type ResolvedIdentity,
+} from "@taskdesk/permissions";
 import { HTTPException } from "hono/http-exception";
 import { appendAuditLog } from "../../audit/audit-writer";
 import db from "../../database";
 import type { Transaction } from "../../database/executor";
 import { projectMembershipKeys } from "../../identity/membership-projection";
 import { lockProjectMembershipScopes } from "../../identity/repository";
+import { resolveIdentity } from "../../permissions/resolve-identity";
+import { lockWorkspaceRoleAssignment } from "../../workspace/workspace-role-assignment.repository";
 import { invalidateNativeAuthorization } from "../../ws";
 import { descendantProjectIds, reachAncestorIds } from "../hierarchy";
 import {
   findLiveProject,
   loadProjectAncestorIds,
   loadWorkspaceAncestry,
+  lockProjectHierarchy,
 } from "../hierarchy.repository";
+import { resolveWorkspaceSelfAuthority } from "./actor";
 import {
   buildRoster,
   decideRosterRemoval,
@@ -27,13 +36,17 @@ import {
   loadProjectNames,
   loadProjectRoleCapabilities,
   loadRosterRows,
-  lockPersonById,
+  lockPersonsInOrder,
   ROSTER_ROLE_DEFINITIONS,
   ROSTER_ROLE_KEYS,
   resolveRosterRole,
   revokeDirectGrant,
+  setAdminDirectGrantRole,
   setDirectGrantRole,
 } from "./roster.repository";
+
+const CANNOT_GRANT_TO_SELF =
+  "cannot_grant_to_self: you cannot add yourself or change your own role on a project roster";
 
 export type RosterActor = {
   /** The acting person (`membership_grant.granted_by_person_id`). */
@@ -49,6 +62,14 @@ export type RosterActor = {
   held: ReadonlySet<string> | null;
   /** Whether the caller holds `project:manage_members` on this project (including inherited grants). */
   canManageMembers: boolean;
+  /** How this request authenticated; self-assignment requires `"session"`. */
+  credential: ResolvedIdentity["credential"];
+  /** Whether the actor holds an effective workspace owner/admin/manager grant here. */
+  eligibleSelfWorkspaceRole: boolean;
+  /** Expanded capabilities of only those eligible workspace grants (never project grants). */
+  workspaceSelfHeld: ReadonlySet<string>;
+  /** The highest rank among only those eligible workspace grants. */
+  workspaceSelfRank: number;
 };
 
 type Scope = { workspaceId: string; projectId: string };
@@ -83,13 +104,58 @@ async function loadRoster(
   });
 }
 
+/**
+ * The expanded capabilities a `project-lead` / `project-member` target role carries (from the
+ * stored row, or the compiled built-in when the canonical row is not materialized yet), and
+ * whether the caller's eligible workspace grants could accept it.
+ */
+async function targetRoleAuthority(
+  executor: Transaction | typeof db,
+  key: "project-lead" | "project-member",
+  row: { roleId: string; roleRank: number; isSystem: boolean } | undefined,
+): Promise<{ roleRank: number; capabilities: ReadonlySet<string> } | null> {
+  if (row !== undefined && !row.isSystem) return null;
+  const builtIn = BUILT_IN_ROLES[ROSTER_ROLE_DEFINITIONS[key].builtIn];
+  return {
+    roleRank: row?.roleRank ?? builtIn.rank,
+    capabilities:
+      row !== undefined
+        ? await loadProjectRoleCapabilities(executor, row.roleId)
+        : expandCapabilities(builtIn.capabilities, { tier: "workspace" }),
+  };
+}
+
+function meetsTarget(
+  self: {
+    workspaceSelfHeld: ReadonlySet<string>;
+    workspaceSelfRank: number;
+  },
+  target: { roleRank: number; capabilities: ReadonlySet<string> },
+): boolean {
+  return (
+    target.roleRank <= self.workspaceSelfRank &&
+    [...target.capabilities].every((name) => self.workspaceSelfHeld.has(name))
+  );
+}
+
+/** The materialized `project-lead`/`project-member` role on a write path (already `isSystem`). */
+async function meetsTargetRole(
+  tx: Transaction,
+  self: {
+    workspaceSelfHeld: ReadonlySet<string>;
+    workspaceSelfRank: number;
+  },
+  role: RosterRoleRef,
+): Promise<boolean> {
+  return meetsTarget(self, {
+    roleRank: role.roleRank,
+    capabilities: await loadProjectRoleCapabilities(tx, role.roleId),
+  });
+}
+
 /** `GET /api/projects/{projectId}/members` */
-export async function listProjectMembers(
-  scope: Scope,
-  callerRank: number,
-  canManageMembers = false,
-) {
-  await requireProject(db, scope);
+export async function listProjectMembers(scope: Scope, actor?: RosterActor) {
+  const project = await requireProject(db, scope);
   const [members, existing] = await Promise.all([
     loadRoster(db, scope),
     listProjectScopeRoles(db, scope.workspaceId),
@@ -123,7 +189,66 @@ export async function listProjectMembers(
   ].sort(
     (a, b) => a.roleRank - b.roleRank || a.roleKey.localeCompare(b.roleKey),
   );
-  return { members, roles, callerRank, canManageMembers };
+  const selfAssignableRoleKeys =
+    actor && project.archivedAt === null
+      ? await computeSelfAssignableRoleKeys(db, scope, actor, members, byKey)
+      : [];
+  return {
+    members,
+    roles,
+    callerRank: actor?.rank ?? 0,
+    canManageMembers: actor?.canManageMembers ?? false,
+    callerPersonId: actor?.personId,
+    selfAssignableRoleKeys,
+  };
+}
+
+/**
+ * Which canonical roles the caller may assign to themselves on this roster, per the governing
+ * rule: a session-authenticated staff workspace owner/admin/manager whose own eligible
+ * workspace grants hold `project:manage_members` and cover the full rank and capabilities of
+ * the target role. Anything else answers `[]`.
+ */
+async function computeSelfAssignableRoleKeys(
+  executor: Transaction | typeof db,
+  scope: Scope,
+  actor: RosterActor,
+  members: RosterEntry[],
+  byKey: Map<string, { roleId: string; roleRank: number; isSystem: boolean }>,
+): Promise<string[]> {
+  if (
+    actor.credential !== "session" ||
+    !actor.eligibleSelfWorkspaceRole ||
+    !actor.workspaceSelfHeld.has("project:manage_members") ||
+    !(await isWorkspaceMemberPerson(executor, scope.workspaceId, actor.actorId))
+  ) {
+    return [];
+  }
+  const self = {
+    workspaceSelfHeld: actor.workspaceSelfHeld,
+    workspaceSelfRank: actor.workspaceSelfRank,
+  };
+  const target = async (key: "project-lead" | "project-member") => {
+    const authority = await targetRoleAuthority(executor, key, byKey.get(key));
+    return authority !== null && meetsTarget(self, authority);
+  };
+  const entry = members.find((member) => member.personId === actor.personId);
+  if (
+    entry !== undefined &&
+    (entry.source !== "direct" || entry.managedExternally)
+  ) {
+    return [];
+  }
+  if (entry === undefined || entry.roleKey === "project-member") {
+    return actor.workspaceSelfHeld.has("project:self_assign_lead") &&
+      (await target("project-lead"))
+      ? ["project-lead"]
+      : [];
+  }
+  if (entry.roleKey === "project-lead") {
+    return (await target("project-member")) ? ["project-member"] : [];
+  }
+  return [];
 }
 
 function builtInRank(key: (typeof ROSTER_ROLE_KEYS)[number]): number {
@@ -210,11 +335,249 @@ async function assertCanGrant(
   }
 }
 
-async function requireTargetPerson(tx: Transaction, personId: string) {
-  // Person row first (repo-wide lock order), then grants inside projectMembershipKeys.
-  const person = await lockPersonById(tx, personId);
+async function requireTargetPerson(
+  tx: Transaction,
+  personId: string,
+  alsoLockPersonId?: string,
+) {
+  // Person rows first (sorted ascending by id), then grants inside projectMembershipKeys.
+  const locked = await lockPersonsInOrder(
+    tx,
+    alsoLockPersonId ? [personId, alsoLockPersonId] : [personId],
+  );
+  const person = locked.find((row) => row.id === personId);
   if (!person) throw new HTTPException(404, { message: "Person not found" });
   return person;
+}
+
+async function requireEligiblePerson(
+  tx: Transaction,
+  scope: Scope,
+  person: { side: string; active: boolean; userId: string | null },
+) {
+  // PR-8: staff only. Inactive people cannot be added (AS-5 would refuse them anyway).
+  if (
+    person.side !== "staff" ||
+    !person.active ||
+    !(await isWorkspaceMemberPerson(tx, scope.workspaceId, person.userId))
+  ) {
+    throw new HTTPException(422, {
+      message:
+        "person_not_eligible: only active staff members of this workspace can join a project roster",
+    });
+  }
+}
+
+/**
+ * Re-resolve the actor's identity inside the locked transaction and derive fresh
+ * self-assignment authority from the live workspace grants. The locked person row must still
+ * be the actor's own (`liveIdentity.personId === person.id`); anything else refuses.
+ */
+async function liveSelfAuthority(
+  tx: Transaction,
+  scope: Scope,
+  actor: RosterActor,
+  person: { id: string },
+) {
+  if (actor.credential !== "session") {
+    throw new HTTPException(403, { message: CANNOT_GRANT_TO_SELF });
+  }
+  const liveIdentity = await resolveIdentity(
+    { userId: actor.actorId, credential: "session" },
+    tx,
+  );
+  if (!liveIdentity || liveIdentity.personId !== person.id) {
+    throw new HTTPException(403, { message: CANNOT_GRANT_TO_SELF });
+  }
+  return resolveWorkspaceSelfAuthority(liveIdentity, scope.workspaceId);
+}
+
+/**
+ * Locks for a roster self-write, in the repo-wide order: workspace role assignment, project
+ * hierarchy, project row, target person, ancestors, then the project + ancestor membership
+ * scopes. Returns the locked person and the fresh self-authority re-resolved under those locks.
+ */
+async function lockSelfWrite(
+  tx: Transaction,
+  scope: Scope,
+  personId: string,
+  actor: RosterActor,
+  options?: { checkEligibilityFirst?: boolean },
+) {
+  await lockWorkspaceRoleAssignment(tx, scope.workspaceId);
+  await lockProjectHierarchy(tx, scope.workspaceId);
+  const project = await requireProject(tx, scope);
+  if (project.archivedAt !== null) {
+    throw new HTTPException(409, { message: "Project is archived" });
+  }
+  const person = await requireTargetPerson(tx, personId);
+  const ancestorIds = await loadProjectAncestorIds(
+    tx,
+    scope.workspaceId,
+    scope.projectId,
+  );
+  if (
+    !(await lockProjectMembershipScopes(tx, [scope.projectId, ...ancestorIds]))
+  )
+    throw new HTTPException(404, { message: "Project not found" });
+  if (options?.checkEligibilityFirst) {
+    await requireEligiblePerson(tx, scope, person);
+  }
+  const self = await liveSelfAuthority(tx, scope, actor, person);
+  return { person, self };
+}
+
+/** `POST /api/projects/{projectId}/members` with `input.personId === actor.personId`. */
+async function addSelfProjectMember(
+  tx: Transaction,
+  scope: Scope,
+  input: { personId: string; roleKey: string },
+  actor: RosterActor,
+) {
+  const { person, self } = await lockSelfWrite(
+    tx,
+    scope,
+    input.personId,
+    actor,
+    { checkEligibilityFirst: true },
+  );
+  if (await findActiveDirectGrant(tx, person.id, scope.projectId)) {
+    throw new HTTPException(409, {
+      message: "already_member: this person is already on the project roster",
+    });
+  }
+  const role = await resolveRosterRole(tx, scope.workspaceId, input.roleKey);
+  if (!role) {
+    throw new HTTPException(422, { message: "project_role_not_found" });
+  }
+  if (
+    (await loadRoster(tx, scope)).some((entry) => entry.personId === person.id)
+  ) {
+    throw new HTTPException(403, { message: CANNOT_GRANT_TO_SELF });
+  }
+  if (
+    input.roleKey !== "project-lead" ||
+    !self.eligibleSelfWorkspaceRole ||
+    !self.workspaceSelfHeld.has("project:manage_members") ||
+    !self.workspaceSelfHeld.has("project:self_assign_lead")
+  ) {
+    throw new HTTPException(403, { message: CANNOT_GRANT_TO_SELF });
+  }
+  if (!(await meetsTargetRole(tx, self, role))) {
+    throw new HTTPException(403, {
+      message:
+        "role_exceeds_caller_authority: you cannot grant a role above your own rank",
+    });
+  }
+  await insertAdminProjectGrant(tx, {
+    personId: person.id,
+    projectId: scope.projectId,
+    roleId: role.roleId,
+    grantedByPersonId: actor.personId,
+  });
+  await projectMembershipKeys(tx, [
+    { personId: person.id, scope: "project", scopeId: scope.projectId },
+  ]);
+  await auditRoster(
+    tx,
+    scope,
+    actor,
+    { personId: person.id, organisationId: person.organisationId },
+    {
+      change: "added",
+      before: null,
+      after: role,
+    },
+  );
+}
+
+/** `PATCH /api/projects/{projectId}/members/{personId}` where the person is the actor. */
+async function updateSelfProjectMemberRole(
+  tx: Transaction,
+  scope: Scope,
+  input: { personId: string; roleKey: string },
+  actor: RosterActor,
+) {
+  const { person, self } = await lockSelfWrite(
+    tx,
+    scope,
+    input.personId,
+    actor,
+  );
+  const roster = await loadRoster(tx, scope);
+  const current = roster.find((entry) => entry.personId === person.id);
+  if (!current) {
+    throw new HTTPException(404, {
+      message: "Member not found on this project",
+    });
+  }
+  if (current.source !== "direct" || current.managedExternally) {
+    throw new HTTPException(403, { message: CANNOT_GRANT_TO_SELF });
+  }
+  await requireEligiblePerson(tx, scope, person);
+  if (
+    !self.eligibleSelfWorkspaceRole ||
+    !self.workspaceSelfHeld.has("project:manage_members")
+  ) {
+    throw new HTTPException(403, { message: CANNOT_GRANT_TO_SELF });
+  }
+  const role = await resolveRosterRole(tx, scope.workspaceId, input.roleKey);
+  if (!role) {
+    throw new HTTPException(422, { message: "project_role_not_found" });
+  }
+  const sameRole = current.roleId === role.roleId;
+  const allowedTransition = sameRole
+    ? input.roleKey === "project-lead" || input.roleKey === "project-member"
+    : (current.roleKey === "project-member" &&
+        input.roleKey === "project-lead") ||
+      (current.roleKey === "project-lead" &&
+        input.roleKey === "project-member");
+  if (
+    !allowedTransition ||
+    (input.roleKey === "project-lead" &&
+      !self.workspaceSelfHeld.has("project:self_assign_lead"))
+  ) {
+    throw new HTTPException(403, { message: CANNOT_GRANT_TO_SELF });
+  }
+  if (!(await meetsTargetRole(tx, self, role))) {
+    throw new HTTPException(403, {
+      message:
+        "role_exceeds_caller_authority: you cannot grant a role above your own rank",
+    });
+  }
+  if (sameRole) return;
+  const selfPromotion =
+    current.roleKey === "project-member" && input.roleKey === "project-lead";
+
+  const grant = await findActiveDirectGrant(tx, person.id, scope.projectId);
+  if (grant && selfPromotion && grant.directOrigin === "admin") {
+    // Mark the promotion self-issued (`granted_by_person_id = person_id`).
+    await setAdminDirectGrantRole(tx, grant.id, role.roleId, actor.personId);
+  } else if (grant) {
+    // `project_creator` provenance and step-down keep the existing granting person.
+    await setDirectGrantRole(tx, grant.id, role.roleId);
+  } else {
+    await insertAdminProjectGrant(tx, {
+      personId: person.id,
+      projectId: scope.projectId,
+      roleId: role.roleId,
+      grantedByPersonId: actor.personId,
+    });
+  }
+  await projectMembershipKeys(tx, [
+    { personId: person.id, scope: "project", scopeId: scope.projectId },
+  ]);
+  await auditRoster(
+    tx,
+    scope,
+    actor,
+    { personId: person.id, organisationId: person.organisationId },
+    {
+      change: "role_changed",
+      before: current,
+      after: role,
+    },
+  );
 }
 
 /** `POST /api/projects/{projectId}/members` */
@@ -224,22 +587,26 @@ export async function addProjectMember(
   actor: RosterActor,
   options: { selfJoin?: boolean } = {},
 ) {
+  const selfWrite =
+    options.selfJoin !== true && input.personId === actor.personId;
+  // Refuse keyed or impersonated self-writes before any identity re-resolution.
+  if (selfWrite && actor.credential !== "session") {
+    throw new HTTPException(403, { message: CANNOT_GRANT_TO_SELF });
+  }
   await db.transaction(async (tx) => {
+    if (selfWrite) {
+      await addSelfProjectMember(tx, scope, input, actor);
+      return;
+    }
     await requireProject(tx, scope);
-    const person = await requireTargetPerson(tx, input.personId);
+    const person = await requireTargetPerson(
+      tx,
+      input.personId,
+      options.selfJoin ? undefined : actor.personId,
+    );
     if (!(await lockProjectMembershipScopes(tx, [scope.projectId])))
       throw new HTTPException(404, { message: "Project not found" });
-    // PR-8: staff only. Inactive people cannot be added (AS-5 would refuse them anyway).
-    if (
-      person.side !== "staff" ||
-      !person.active ||
-      !(await isWorkspaceMemberPerson(tx, scope.workspaceId, person.userId))
-    ) {
-      throw new HTTPException(422, {
-        message:
-          "person_not_eligible: only active staff members of this workspace can join a project roster",
-      });
-    }
+    await requireEligiblePerson(tx, scope, person);
     if (options.selfJoin) {
       if (
         input.personId !== actor.personId ||
@@ -300,9 +667,22 @@ export async function updateProjectMemberRole(
   input: { personId: string; roleKey: string },
   actor: RosterActor,
 ) {
+  const selfWrite = input.personId === actor.personId;
+  // Refuse keyed or impersonated self-writes before any identity re-resolution.
+  if (selfWrite && actor.credential !== "session") {
+    throw new HTTPException(403, { message: CANNOT_GRANT_TO_SELF });
+  }
   await db.transaction(async (tx) => {
+    if (selfWrite) {
+      await updateSelfProjectMemberRole(tx, scope, input, actor);
+      return;
+    }
     await requireProject(tx, scope);
-    const person = await requireTargetPerson(tx, input.personId);
+    const person = await requireTargetPerson(
+      tx,
+      input.personId,
+      actor.personId,
+    );
     if (!(await lockProjectMembershipScopes(tx, [scope.projectId])))
       throw new HTTPException(404, { message: "Project not found" });
     const roster = await loadRoster(tx, scope);
@@ -326,8 +706,13 @@ export async function updateProjectMemberRole(
     if (current.source === "direct" && current.roleId === role.roleId) return;
 
     const grant = await findActiveDirectGrant(tx, person.id, scope.projectId);
-    if (grant) await setDirectGrantRole(tx, grant.id, role.roleId);
-    else {
+    if (grant && grant.directOrigin === "admin") {
+      // Another administrator's re-assignment supersedes self-issuance.
+      await setAdminDirectGrantRole(tx, grant.id, role.roleId, actor.personId);
+    } else if (grant) {
+      // `project_creator` grants keep their origin and null granting person.
+      await setDirectGrantRole(tx, grant.id, role.roleId);
+    } else {
       await insertAdminProjectGrant(tx, {
         personId: person.id,
         projectId: scope.projectId,

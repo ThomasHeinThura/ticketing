@@ -2028,7 +2028,7 @@
 			},
 			"roleGroupBuiltIn": "기본 제공",
 			"roleGroupCustom": "사용자 지정 역할",
-			"roleDescriptionLead": "{{term_project_one}}를 운영하고 멤버와 설정을 관리하며 {{term_work_item_other}}을(를) 배정하고 분류합니다.",
+			"roleDescriptionLead": "{{term_project_one}}를 운영하고 멤버를 관리하며 {{term_work_item_other}}을(를) 배정하고 분류합니다.",
 			"roleDescriptionMember": "{{term_work_item_other}}을(를) 만들고 업데이트하며 내부 댓글을 달고 작업을 맡습니다.",
 			"roleDescriptionViewer": "{{term_project_one}}에 대한 읽기 전용 액세스."
 		},
@@ -7597,7 +7597,9 @@
 			"impliedTitle": "Added because they are needed",
 			"label": "Capabilities",
 			"notHeld": "You do not hold this capability yourself, so you cannot grant it.",
-			"requiredBy": "Needed by {{names}}. Remove that first."
+			"requiredBy": "Needed by {{names}}. Remove that first.",
+			"requiresManageMembers": "프로젝트 멤버 관리 권한이 필요합니다. 먼저 해당 항목을 선택하세요.",
+			"selfAssignLeadEligibleRolesOnly": "기본 제공 워크스페이스 역할인 Owner, Admin, Manager만 이 권한을 가질 수 있습니다."
 		},
 		"people": {
 			"active": "Active",
@@ -7693,6 +7695,7 @@
 				"project__read": "Project: read",
 				"project__update": "Project: update",
 				"project__manage_members": "Project: manage members",
+				"project__self_assign_lead": "프로젝트: 자신을 프로젝트 리드로 지정",
 				"project__manage_settings": "Project: manage settings",
 				"project__archive": "Project: archive",
 				"project__delete": "Project: delete",
@@ -7770,6 +7773,7 @@
 				"project__read": "See a project in reach",
 				"project__update": "Edit project fields, health, milestones, prerequisites, stakeholders, document links — not parent_id or owner_team_id",
 				"project__manage_members": "Manage the project roster and per-project roles, and the two reach-affecting fields parent_id and owner_team_id (see Reach)",
+				"project__self_assign_lead": "사용자가 자신을 Project Lead로 지정할 수 있도록 허용합니다. 프로젝트 멤버 관리 권한과 Project Lead 역할의 모든 권한이 필요합니다. 워크스페이스의 Owner, Admin, Manager에게만 제공됩니다.",
 				"project__manage_settings": "Project states, features, labels, SLA and calendar assignment, automations",
 				"project__archive": "Archive and restore",
 				"project__delete": "Soft-delete",

@@ -126,9 +126,30 @@ export function RoleCapabilitiesPanel({
     const disabledIds: string[] = [];
     const disabledReasons: Record<string, string> = {};
     const selected = new Set(effective);
+    const selfAssignLeadEligible =
+      role.isSystem &&
+      (role.role === "owner" ||
+        role.role === "admin" ||
+        role.role === "manager");
     for (const item of ROLE_CAPABILITY_ITEMS) {
       if (!editable) {
         disabledIds.push(item.id);
+        continue;
+      }
+      if (item.id === "project:self_assign_lead" && !selfAssignLeadEligible) {
+        disabledIds.push(item.id);
+        disabledReasons[item.id] = t(
+          "roles:matrix.selfAssignLeadEligibleRolesOnly",
+        );
+        continue;
+      }
+      if (
+        item.id === "project:self_assign_lead" &&
+        (role.role === "admin" || role.role === "manager") &&
+        !selected.has("project:manage_members")
+      ) {
+        disabledIds.push(item.id);
+        disabledReasons[item.id] = t("roles:matrix.requiresManageMembers");
         continue;
       }
       const requirers = requiredBy[item.id];
@@ -148,7 +169,15 @@ export function RoleCapabilitiesPanel({
       }
     }
     return { disabled: disabledIds, reasons: disabledReasons };
-  }, [authority.held, editable, effective, requiredBy, t]);
+  }, [
+    authority.held,
+    editable,
+    effective,
+    requiredBy,
+    role.isSystem,
+    role.role,
+    t,
+  ]);
 
   // RL-4/GM-2: saving a role is elevated, so the save spends a fresh, single-use verification
   // bound to exactly this change. A refusal of the write itself (rank guard, stale version, ...)
@@ -330,10 +359,15 @@ export function RoleCapabilitiesPanel({
         onSelectedChange={(next) => {
           const before = new Set(effective);
           const ticked = next.filter((id) => !before.has(id));
+          const untickedManageMembers =
+            before.has("project:manage_members") &&
+            !next.includes("project:manage_members");
           const nextExplicit = [
             ...draft.explicit.filter((id) => next.includes(id)),
             ...ticked,
-          ];
+          ].filter(
+            (id) => !untickedManageMembers || id !== "project:self_assign_lead",
+          );
           const closure = capabilityClosure(nextExplicit);
           setAutoAdded(
             closure.filter((id) => !before.has(id) && !ticked.includes(id)),

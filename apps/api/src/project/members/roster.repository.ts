@@ -23,8 +23,7 @@ export const ROSTER_ROLE_DEFINITIONS = {
   "project-lead": {
     name: "Project lead",
     builtIn: "lead",
-    description:
-      "Runs the project: manages members and settings, assigns and triages work.",
+    description: "Runs the project: manages members, assigns and triages work.",
   },
   "project-member": {
     name: "Project member",
@@ -211,7 +210,24 @@ export async function resolveRosterRole(
 
 /** The person row, locked `FOR UPDATE` (first in the repo-wide lock order). */
 export async function lockPersonById(executor: Executor, personId: string) {
-  const [person] = await executor
+  const [person] = await lockPersonsInOrder(executor, [personId]);
+  return person;
+}
+
+/**
+ * Lock one or more person rows `FOR UPDATE` in ascending `id` order (first in the repo-wide
+ * lock order) so concurrent peer roster mutations writing `granted_by_person_id` cannot
+ * deadlock on person `FOR KEY SHARE` foreign-key checks.
+ */
+export async function lockPersonsInOrder(
+  executor: Executor,
+  personIds: readonly string[],
+) {
+  const uniqueIds = [
+    ...new Set(personIds.filter((id) => id.length > 0)),
+  ].sort();
+  if (uniqueIds.length === 0) return [];
+  return executor
     .select({
       id: personTable.id,
       userId: personTable.userId,
@@ -220,10 +236,9 @@ export async function lockPersonById(executor: Executor, personId: string) {
       organisationId: personTable.organisationId,
     })
     .from(personTable)
-    .where(eq(personTable.id, personId))
-    .for("update")
-    .limit(1);
-  return person;
+    .where(inArray(personTable.id, uniqueIds))
+    .orderBy(asc(personTable.id))
+    .for("update");
 }
 
 /** Whether the person's login is a member of the workspace (people are added from there). */
@@ -255,6 +270,8 @@ export async function findActiveDirectGrant(
     .select({
       id: membershipGrantTable.id,
       roleId: membershipGrantTable.roleId,
+      directOrigin: membershipGrantTable.directOrigin,
+      grantedByPersonId: membershipGrantTable.grantedByPersonId,
     })
     .from(membershipGrantTable)
     .where(
@@ -302,6 +319,23 @@ export async function setDirectGrantRole(
   await executor
     .update(membershipGrantTable)
     .set({ roleId, updatedAt: new Date() })
+    .where(eq(membershipGrantTable.id, grantId));
+}
+
+/**
+ * Role change plus provenance on an `direct_origin = 'admin'` grant: the granting person is
+ * rewritten so a self-promotion is marked self-issued, and another administrator's edit
+ * supersedes self-issuance as an independent admin-issued grant.
+ */
+export async function setAdminDirectGrantRole(
+  executor: Executor,
+  grantId: string,
+  roleId: string,
+  grantedByPersonId: string,
+): Promise<void> {
+  await executor
+    .update(membershipGrantTable)
+    .set({ roleId, grantedByPersonId, updatedAt: new Date() })
     .where(eq(membershipGrantTable.id, grantId));
 }
 

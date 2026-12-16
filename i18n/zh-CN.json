@@ -2028,7 +2028,7 @@
 			},
 			"roleGroupBuiltIn": "内置",
 			"roleGroupCustom": "自定义角色",
-			"roleDescriptionLead": "负责运营{{term_project_one}}：管理成员和设置，分配并分拣{{term_work_item_other}}。",
+			"roleDescriptionLead": "负责运营{{term_project_one}}：管理成员，分配并分拣{{term_work_item_other}}。",
 			"roleDescriptionMember": "创建和更新{{term_work_item_other}}，在内部评论并承接工作。",
 			"roleDescriptionViewer": "对{{term_project_one}}拥有只读权限。"
 		},
@@ -7597,7 +7597,9 @@
 			"impliedTitle": "Added because they are needed",
 			"label": "Capabilities",
 			"notHeld": "You do not hold this capability yourself, so you cannot grant it.",
-			"requiredBy": "Needed by {{names}}. Remove that first."
+			"requiredBy": "Needed by {{names}}. Remove that first.",
+			"requiresManageMembers": "需要“管理项目成员”权限，请先勾选该项。",
+			"selfAssignLeadEligibleRolesOnly": "仅工作区内置的 Owner、Admin 和 Manager 角色可拥有此权限。"
 		},
 		"people": {
 			"active": "Active",
@@ -7693,6 +7695,7 @@
 				"project__read": "Project: read",
 				"project__update": "Project: update",
 				"project__manage_members": "Project: manage members",
+				"project__self_assign_lead": "项目：将自己指派为项目负责人",
 				"project__manage_settings": "Project: manage settings",
 				"project__archive": "Project: archive",
 				"project__delete": "Project: delete",
@@ -7770,6 +7773,7 @@
 				"project__read": "See a project in reach",
 				"project__update": "Edit project fields, health, milestones, prerequisites, stakeholders, document links — not parent_id or owner_team_id",
 				"project__manage_members": "Manage the project roster and per-project roles, and the two reach-affecting fields parent_id and owner_team_id (see Reach)",
+				"project__self_assign_lead": "允许用户将自己指派为 Project Lead。需要“管理项目成员”权限以及 Project Lead 角色的全部权限，仅对工作区的 Owner、Admin 和 Manager 开放。",
 				"project__manage_settings": "Project states, features, labels, SLA and calendar assignment, automations",
 				"project__archive": "Archive and restore",
 				"project__delete": "Soft-delete",

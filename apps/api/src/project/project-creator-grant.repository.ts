@@ -43,7 +43,7 @@ export async function insertProjectLeadRole(
       key: PROJECT_LEAD_ROLE_KEY,
       name: "Project lead",
       description:
-        "Project-scope lead granted to the creator of a project (rbac.md built-in lead capabilities).",
+        "Runs the project: manages members, assigns and triages work.",
       rank: lead.rank,
       capabilities: [...lead.capabilities],
       isSystem: true,
@@ -207,17 +207,69 @@ export async function lockCreatorGrantPeople(
 export async function lockCreatorGrants(
   executor: Executor,
   filter: ProjectCreatorGrantFilter,
-): Promise<{ id: string; personId: string; scopeId: string }[]> {
+): Promise<
+  { id: string; personId: string; scopeId: string; roleKey: string }[]
+> {
   return await executor
     .select({
       id: schema.membershipGrantTable.id,
       personId: schema.membershipGrantTable.personId,
       scopeId: schema.membershipGrantTable.scopeId,
+      roleKey: schema.roleTable.key,
     })
     .from(schema.membershipGrantTable)
+    .innerJoin(
+      schema.roleTable,
+      eq(schema.roleTable.id, schema.membershipGrantTable.roleId),
+    )
     .where(creatorGrantPredicate(executor, filter))
     .orderBy(schema.membershipGrantTable.id)
-    .for("update");
+    .for("update", { of: schema.membershipGrantTable });
+}
+
+/**
+ * Direct project grants the departing person issued to themselves in one workspace
+ * (`direct_origin = 'admin'` with `granted_by_person_id = person_id`, whether created via
+ * `POST /join` or `project:self_assign_lead`), locked `FOR UPDATE OF membership_grant` in
+ * grant-id order and joined to their role so the caller can audit the exact role each row
+ * carried. Grants another administrator issued or later re-assigned (`granted_by_person_id`
+ * pointing elsewhere) are deliberately not matched.
+ */
+export async function lockSelfIssuedDirectProjectGrants(
+  executor: Executor,
+  workspaceId: string,
+  personId: string,
+): Promise<{ id: string; scopeId: string; roleKey: string }[]> {
+  return await executor
+    .select({
+      id: schema.membershipGrantTable.id,
+      scopeId: schema.membershipGrantTable.scopeId,
+      roleKey: schema.roleTable.key,
+    })
+    .from(schema.membershipGrantTable)
+    .innerJoin(
+      schema.roleTable,
+      eq(schema.roleTable.id, schema.membershipGrantTable.roleId),
+    )
+    .where(
+      and(
+        eq(schema.membershipGrantTable.scope, "project"),
+        inArray(
+          schema.membershipGrantTable.scopeId,
+          executor
+            .select({ id: schema.projectTable.id })
+            .from(schema.projectTable)
+            .where(eq(schema.projectTable.workspaceId, workspaceId)),
+        ),
+        eq(schema.membershipGrantTable.personId, personId),
+        eq(schema.membershipGrantTable.sourceKind, "direct"),
+        eq(schema.membershipGrantTable.directOrigin, "admin"),
+        eq(schema.membershipGrantTable.grantedByPersonId, personId),
+        isNull(schema.membershipGrantTable.revokedAt),
+      ),
+    )
+    .orderBy(schema.membershipGrantTable.id)
+    .for("update", { of: schema.membershipGrantTable });
 }
 
 export async function revokeCreatorGrants(

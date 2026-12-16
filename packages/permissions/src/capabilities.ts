@@ -174,6 +174,12 @@ export const CAPABILITIES = {
     description:
       "Manage the project roster and per-project roles, and the two reach-affecting fields parent_id and owner_team_id (see [Reach](#reach))",
   },
+  "project:self_assign_lead": {
+    group: "Projects",
+    implies: [],
+    description:
+      "Allow users to assign themselves as Project Lead. Requires Manage project members and all permissions of the Project Lead role. Available only to workspace Owners, Admins and Managers.",
+  },
   "project:manage_settings": {
     group: "Projects",
     implies: ["project:update"],

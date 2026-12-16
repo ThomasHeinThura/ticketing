@@ -1751,6 +1751,13 @@
 			"when": 1796982000000,
 			"tag": "0249_state_template_soft_delete",
 			"breakpoints": true
+		},
+		{
+			"idx": 250,
+			"version": "7",
+			"when": 1797440000000,
+			"tag": "0250_project_self_assign_lead",
+			"breakpoints": true
 		}
 	]
 }

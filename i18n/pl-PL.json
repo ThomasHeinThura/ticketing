@@ -2771,7 +2771,7 @@
 			},
 			"roleGroupBuiltIn": "Wbudowane",
 			"roleGroupCustom": "Role niestandardowe",
-			"roleDescriptionLead": "Prowadzi {{term_project_one}}: zarządza członkami i ustawieniami, przydziela i kwalifikuje {{term_work_item_other}}.",
+			"roleDescriptionLead": "Prowadzi {{term_project_one}}: zarządza członkami, przydziela i kwalifikuje {{term_work_item_other}}.",
 			"roleDescriptionMember": "Tworzy i aktualizuje {{term_work_item_other}}, komentuje wewnętrznie i podejmuje pracę.",
 			"roleDescriptionViewer": "Dostęp tylko do odczytu do {{term_project_one}}."
 		},
@@ -7701,7 +7701,9 @@
 			"impliedTitle": "Added because they are needed",
 			"label": "Capabilities",
 			"notHeld": "You do not hold this capability yourself, so you cannot grant it.",
-			"requiredBy": "Needed by {{names}}. Remove that first."
+			"requiredBy": "Needed by {{names}}. Remove that first.",
+			"requiresManageMembers": "Wymaga uprawnienia Zarządzaj członkami projektu. Zaznacz je najpierw.",
+			"selfAssignLeadEligibleRolesOnly": "Tylko wbudowane role przestrzeni roboczej Owner, Admin i Manager mogą posiadać to uprawnienie."
 		},
 		"people": {
 			"active": "Active",
@@ -7807,6 +7809,7 @@
 				"project__read": "Project: read",
 				"project__update": "Project: update",
 				"project__manage_members": "Project: manage members",
+				"project__self_assign_lead": "Projekt: przypisz siebie jako Project Lead",
 				"project__manage_settings": "Project: manage settings",
 				"project__archive": "Project: archive",
 				"project__delete": "Project: delete",
@@ -7884,6 +7887,7 @@
 				"project__read": "See a project in reach",
 				"project__update": "Edit project fields, health, milestones, prerequisites, stakeholders, document links — not parent_id or owner_team_id",
 				"project__manage_members": "Manage the project roster and per-project roles, and the two reach-affecting fields parent_id and owner_team_id (see Reach)",
+				"project__self_assign_lead": "Pozwala użytkownikom przypisać samych siebie jako Project Lead. Wymaga uprawnienia Zarządzaj członkami projektu oraz wszystkich uprawnień roli Project Lead. Dostępne tylko dla ról Owner, Admin i Manager przestrzeni roboczej.",
 				"project__manage_settings": "Project states, features, labels, SLA and calendar assignment, automations",
 				"project__archive": "Archive and restore",
 				"project__delete": "Soft-delete",

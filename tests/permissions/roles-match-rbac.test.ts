@@ -82,4 +82,22 @@ describe("the built-in roles match rbac.md", () => {
     expect(AUTHORITY_GRANTING).not.toContain("organisation:manage");
     expect(CAPABILITIES["organisation:manage"].implies).toEqual([]);
   });
+
+  it("gives project:self_assign_lead to owner, admin and manager only", () => {
+    for (const key of ["owner", "admin", "manager"] as const) {
+      expect(BUILT_IN_ROLES[key].capabilities, key).toContain(
+        "project:self_assign_lead",
+      );
+    }
+    for (const key of ["lead", "member", "viewer", "customer"] as const) {
+      expect(BUILT_IN_ROLES[key].capabilities, key).not.toContain(
+        "project:self_assign_lead",
+      );
+    }
+  });
+
+  it("keeps project:self_assign_lead out of AUTHORITY_GRANTING and implying nothing", () => {
+    expect(AUTHORITY_GRANTING).not.toContain("project:self_assign_lead");
+    expect(CAPABILITIES["project:self_assign_lead"].implies).toEqual([]);
+  });
 });

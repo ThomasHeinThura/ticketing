@@ -347,6 +347,115 @@ describe("RoleCapabilitiesPanel", () => {
     expect(screen.getByLabelText("Rank")).toBeDisabled();
     expect(screen.getByLabelText("Description")).toBeEnabled();
   });
+
+  it("disables project:self_assign_lead on roles that cannot hold it, with the reason", () => {
+    renderPanel(role({ isSystem: false, role: "support-lead" }));
+    expect(isDisabled(box("Project: self assign lead"))).toBe(true);
+    expect(
+      screen.getByText(
+        "Only the built-in Owner, Admin and Manager workspace roles can hold this capability.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("disables project:self_assign_lead on a manager without project:manage_members", () => {
+    renderPanel(
+      role({
+        isSystem: true,
+        role: "manager",
+        rank: 60,
+        capabilities: ["project:read"],
+      }),
+      authority({
+        roleKey: "owner",
+        held: new Set(["project:manage_members", "project:self_assign_lead"]),
+      }),
+    );
+    expect(isDisabled(box("Project: self assign lead"))).toBe(true);
+    expect(
+      screen.getByText("Requires Manage project members. Tick that first."),
+    ).toBeInTheDocument();
+  });
+
+  it("offers project:self_assign_lead on a manager holding project:manage_members", () => {
+    renderPanel(
+      role({
+        isSystem: true,
+        role: "manager",
+        rank: 60,
+        capabilities: ["project:manage_members", "project:read"],
+      }),
+      authority({
+        roleKey: "owner",
+        held: new Set(["project:manage_members", "project:self_assign_lead"]),
+      }),
+    );
+    expect(isDisabled(box("Project: self assign lead"))).toBe(false);
+  });
+
+  it("strips project:self_assign_lead when project:manage_members is unticked", () => {
+    renderPanel(
+      role({
+        isSystem: true,
+        role: "manager",
+        rank: 60,
+        capabilities: [
+          "project:manage_members",
+          "project:self_assign_lead",
+          "project:read",
+        ],
+      }),
+      authority({
+        roleKey: "owner",
+        held: new Set(["project:manage_members", "project:self_assign_lead"]),
+      }),
+    );
+    expect(box("Project: self assign lead")).toBeChecked();
+    fireEvent.click(box("Project: manage members"));
+    expect(box("Project: manage members")).not.toBeChecked();
+    expect(box("Project: self assign lead")).not.toBeChecked();
+  });
+
+  it("disables pre-existing project:self_assign_lead when manage_members is absent and preserves it across unrelated edits", async () => {
+    renderPanel(
+      role({
+        isSystem: true,
+        role: "manager",
+        rank: 60,
+        capabilities: ["project:self_assign_lead", "work_item:read"],
+      }),
+      authority({
+        roleKey: "owner",
+        held: new Set([
+          "project:manage_members",
+          "project:self_assign_lead",
+          "work_item:update",
+        ]),
+      }),
+    );
+    expect(box("Project: self assign lead")).toBeChecked();
+    expect(isDisabled(box("Project: self assign lead"))).toBe(true);
+    expect(
+      screen.getByText("Requires Manage project members. Tick that first."),
+    ).toBeInTheDocument();
+
+    fireEvent.click(box("Work item: update"));
+    expect(box("Work item: update")).toBeChecked();
+    expect(box("Project: self assign lead")).toBeChecked();
+
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    fireEvent.change(await screen.findByLabelText("Password"), {
+      target: { value: "correct horse" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save and apply now" }));
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(2));
+    expect(mocks.update.mock.calls[1]?.[2]).toMatchObject({
+      capabilities: expect.arrayContaining([
+        "project:self_assign_lead",
+        "work_item:update",
+      ]),
+    });
+  });
 });
 
 it("cannot confirm until the retained impact counts are displayed", async () => {

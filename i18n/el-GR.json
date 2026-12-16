@@ -2031,7 +2031,7 @@
 			},
 			"roleGroupBuiltIn": "Ενσωματωμένοι",
 			"roleGroupCustom": "Προσαρμοσμένοι ρόλοι",
-			"roleDescriptionLead": "Διαχειρίζεται το {{term_project_one}}: ελέγχει μέλη και ρυθμίσεις, αναθέτει και διαλέγει {{term_work_item_other}}.",
+			"roleDescriptionLead": "Διαχειρίζεται το {{term_project_one}}: ελέγχει μέλη, αναθέτει και διαλέγει {{term_work_item_other}}.",
 			"roleDescriptionMember": "Δημιουργεί και ενημερώνει {{term_work_item_other}}, σχολιάζει εσωτερικά και αναλαμβάνει εργασία.",
 			"roleDescriptionViewer": "Πρόσβαση μόνο για ανάγνωση στο {{term_project_one}}."
 		},
@@ -7629,7 +7629,9 @@
 			"impliedTitle": "Added because they are needed",
 			"label": "Capabilities",
 			"notHeld": "You do not hold this capability yourself, so you cannot grant it.",
-			"requiredBy": "Needed by {{names}}. Remove that first."
+			"requiredBy": "Needed by {{names}}. Remove that first.",
+			"requiresManageMembers": "Απαιτεί Διαχείριση μελών έργου. Επιλέξτε το πρώτα.",
+			"selfAssignLeadEligibleRolesOnly": "Μόνο οι ενσωματωμένοι ρόλοι χώρου εργασίας Owner, Admin και Manager μπορούν να έχουν αυτή τη δυνατότητα."
 		},
 		"people": {
 			"active": "Active",
@@ -7725,6 +7727,7 @@
 				"project__read": "Project: read",
 				"project__update": "Project: update",
 				"project__manage_members": "Project: manage members",
+				"project__self_assign_lead": "Έργο: ανάθεση εαυτού ως υπεύθυνος έργου",
 				"project__manage_settings": "Project: manage settings",
 				"project__archive": "Project: archive",
 				"project__delete": "Project: delete",
@@ -7802,6 +7805,7 @@
 				"project__read": "See a project in reach",
 				"project__update": "Edit project fields, health, milestones, prerequisites, stakeholders, document links — not parent_id or owner_team_id",
 				"project__manage_members": "Manage the project roster and per-project roles, and the two reach-affecting fields parent_id and owner_team_id (see Reach)",
+				"project__self_assign_lead": "Επιτρέπει στους χρήστες να αναθέτουν στον εαυτό τους τον ρόλο Project Lead. Απαιτεί Διαχείριση μελών έργου και όλα τα δικαιώματα του ρόλου Project Lead. Διαθέσιμο μόνο για Owners, Admins και Managers του χώρου εργασίας.",
 				"project__manage_settings": "Project states, features, labels, SLA and calendar assignment, automations",
 				"project__archive": "Archive and restore",
 				"project__delete": "Soft-delete",
