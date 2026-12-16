@@ -2031,7 +2031,7 @@
 			},
 			"roleGroupBuiltIn": "अंतर्निहित",
 			"roleGroupCustom": "कस्टम भूमिकाएँ",
-			"roleDescriptionLead": "{{term_project_one}} का संचालन करता है: सदस्यों और सेटिंग्स का प्रबंधन, {{term_work_item_other}} का असाइन और ट्राइएज।",
+			"roleDescriptionLead": "{{term_project_one}} का संचालन करता है: सदस्यों का प्रबंधन, {{term_work_item_other}} का असाइन और ट्राइएज।",
 			"roleDescriptionMember": "{{term_work_item_other}} बनाता और अपडेट करता है, आंतरिक टिप्पणी करता है और काम उठाता है।",
 			"roleDescriptionViewer": "{{term_project_one}} तक केवल-पढ़ने की पहुँच।"
 		},
@@ -7629,7 +7629,9 @@
 			"impliedTitle": "Added because they are needed",
 			"label": "Capabilities",
 			"notHeld": "You do not hold this capability yourself, so you cannot grant it.",
-			"requiredBy": "Needed by {{names}}. Remove that first."
+			"requiredBy": "Needed by {{names}}. Remove that first.",
+			"requiresManageMembers": "इसके लिए प्रोजेक्ट सदस्य प्रबंधित करें आवश्यक है। पहले उसे चुनें।",
+			"selfAssignLeadEligibleRolesOnly": "केवल कार्यक्षेत्र की अंतर्निहित Owner, Admin और Manager भूमिकाएं ही यह क्षमता रख सकती हैं।"
 		},
 		"people": {
 			"active": "Active",
@@ -7725,6 +7727,7 @@
 				"project__read": "Project: read",
 				"project__update": "Project: update",
 				"project__manage_members": "Project: manage members",
+				"project__self_assign_lead": "प्रोजेक्ट: स्वयं को प्रोजेक्ट लीड असाइन करें",
 				"project__manage_settings": "Project: manage settings",
 				"project__archive": "Project: archive",
 				"project__delete": "Project: delete",
@@ -7802,6 +7805,7 @@
 				"project__read": "See a project in reach",
 				"project__update": "Edit project fields, health, milestones, prerequisites, stakeholders, document links — not parent_id or owner_team_id",
 				"project__manage_members": "Manage the project roster and per-project roles, and the two reach-affecting fields parent_id and owner_team_id (see Reach)",
+				"project__self_assign_lead": "उपयोगकर्ताओं को स्वयं को Project Lead के रूप में असाइन करने की अनुमति देता है। इसके लिए प्रोजेक्ट सदस्य प्रबंधित करें और Project Lead भूमिका की सभी अनुमतियां आवश्यक हैं। केवल कार्यक्षेत्र के Owners, Admins और Managers के लिए उपलब्ध।",
 				"project__manage_settings": "Project states, features, labels, SLA and calendar assignment, automations",
 				"project__archive": "Archive and restore",
 				"project__delete": "Soft-delete",

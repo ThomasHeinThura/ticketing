@@ -16,6 +16,8 @@ export const CAPABILITY_LABEL_KEYS: Readonly<Record<string, string>> = {
   "project:update": "roles:capabilityCatalog.labels.project__update",
   "project:manage_members":
     "roles:capabilityCatalog.labels.project__manage_members",
+  "project:self_assign_lead":
+    "roles:capabilityCatalog.labels.project__self_assign_lead",
   "project:manage_settings":
     "roles:capabilityCatalog.labels.project__manage_settings",
   "project:archive": "roles:capabilityCatalog.labels.project__archive",
@@ -122,6 +124,8 @@ export const CAPABILITY_DESCRIPTION_KEYS: Readonly<Record<string, string>> = {
   "project:update": "roles:capabilityCatalog.descriptions.project__update",
   "project:manage_members":
     "roles:capabilityCatalog.descriptions.project__manage_members",
+  "project:self_assign_lead":
+    "roles:capabilityCatalog.descriptions.project__self_assign_lead",
   "project:manage_settings":
     "roles:capabilityCatalog.descriptions.project__manage_settings",
   "project:archive": "roles:capabilityCatalog.descriptions.project__archive",

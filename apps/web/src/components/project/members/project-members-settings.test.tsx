@@ -17,6 +17,10 @@ const mocks = vi.hoisted(() => ({
   canUpdate: true,
   callerRank: undefined as number | undefined,
   canManageMembers: undefined as boolean | undefined,
+  callerPersonId: undefined as string | undefined,
+  dataLoaded: true,
+  ownIdentityEnabledCalls: [] as Array<boolean | undefined>,
+  selfAssignableRoleKeys: [] as string[],
   members: [] as unknown[],
   navigate: vi.fn(),
   removeMember: vi.fn(),
@@ -42,38 +46,42 @@ vi.mock("@/hooks/queries/workspace/use-active-workspace", () => ({
 }));
 vi.mock("@/hooks/queries/project-member/use-get-project-members", () => ({
   default: () => ({
-    data: {
-      callerRank: mocks.callerRank,
-      canManageMembers: mocks.canManageMembers,
-      members: mocks.members,
-      roles: [
-        {
-          roleKey: "project-viewer",
-          roleName: "Project viewer",
-          roleRank: 20,
-          roleId: null,
-          isSystem: true,
-          roleDescription: "Read-only access.",
-        },
-        {
-          roleKey: "project-member",
-          roleName: "Project member",
-          roleRank: 40,
-          roleId: null,
-          isSystem: true,
-          roleDescription: "Creates work.",
-        },
-        {
-          roleKey: "project-lead",
-          roleName: "Project lead",
-          roleRank: 50,
-          roleId: null,
-          isSystem: true,
-          roleDescription: "Runs the project.",
-        },
-      ],
-    },
-    isLoading: false,
+    data: mocks.dataLoaded
+      ? {
+          callerRank: mocks.callerRank,
+          canManageMembers: mocks.canManageMembers,
+          callerPersonId: mocks.callerPersonId,
+          selfAssignableRoleKeys: mocks.selfAssignableRoleKeys,
+          members: mocks.members,
+          roles: [
+            {
+              roleKey: "project-viewer",
+              roleName: "Project viewer",
+              roleRank: 20,
+              roleId: null,
+              isSystem: true,
+              roleDescription: "Read-only access.",
+            },
+            {
+              roleKey: "project-member",
+              roleName: "Project member",
+              roleRank: 40,
+              roleId: null,
+              isSystem: true,
+              roleDescription: "Creates work.",
+            },
+            {
+              roleKey: "project-lead",
+              roleName: "Project lead",
+              roleRank: 50,
+              roleId: null,
+              isSystem: true,
+              roleDescription: "Runs the project.",
+            },
+          ],
+        }
+      : undefined,
+    isLoading: !mocks.dataLoaded,
     isError: false,
     refetch: vi.fn(),
   }),
@@ -110,7 +118,10 @@ const identity = vi.hoisted(() => ({
   current: { data: "p-me" as string | undefined, isLoading: false },
 }));
 vi.mock("@/hooks/use-own-person-id", () => ({
-  useOwnPersonId: () => identity.current,
+  useOwnPersonId: (enabled?: boolean) => {
+    mocks.ownIdentityEnabledCalls.push(enabled);
+    return identity.current;
+  },
 }));
 vi.mock("@/lib/toast", () => ({
   toast: { success: vi.fn(), error: toastError },
@@ -142,6 +153,10 @@ beforeEach(() => {
   mocks.canUpdate = true;
   mocks.callerRank = undefined;
   mocks.canManageMembers = undefined;
+  mocks.callerPersonId = undefined;
+  mocks.dataLoaded = true;
+  mocks.ownIdentityEnabledCalls = [];
+  mocks.selfAssignableRoleKeys = [];
   mocks.members = [direct, inherited];
   mocks.removeMember.mockReset().mockResolvedValue({});
 });
@@ -387,7 +402,7 @@ it("does not submit an unchanged role", async () => {
   expect(mocks.updateRole).not.toHaveBeenCalled();
 });
 
-it("does not offer the caller in Add member, while other owners still show the authority note", async () => {
+it("does not offer the caller in Add member, while other members still show the authority note", async () => {
   mocks.canUpdate = true;
   mocks.callerRank = undefined;
   mocks.canManageMembers = undefined;
@@ -400,10 +415,10 @@ it("does not offer the caller in Add member, while other owners still show the a
       workspaceRole: "owner",
     },
     {
-      personId: "p-owner",
-      displayName: "Olive Owner",
+      personId: "p-other",
+      displayName: "Olive Other",
       email: "olive@example.test",
-      workspaceRole: "owner",
+      workspaceRole: "member",
     },
   ];
   render(<ProjectMembersSettings projectId="p1" />);
@@ -412,9 +427,13 @@ it("does not offer the caller in Add member, while other owners still show the a
   );
   const dialog = await screen.findByRole("dialog");
   fireEvent.click(within(dialog).getAllByRole("combobox")[0] as HTMLElement);
-  expect(await screen.findByText(/Olive Owner/)).toBeTruthy();
-  expect(screen.queryByText(/Me Myself/)).toBeNull();
-  fireEvent.click(screen.getByText(/Olive Owner/));
+  expect(await screen.findByText(/Olive Other/)).toBeTruthy();
+  const options = await screen.findAllByRole("option");
+  expect(
+    options.some((option) => option.textContent?.includes("Me Myself")),
+  ).toBe(false);
+  fireEvent.click(screen.getByText(/Olive Other/));
+  // A workspace member's project grant replaces their workspace role; an owner would not warn.
   expect(
     await screen.findByTestId("project-member-authority-note"),
   ).toBeTruthy();
@@ -447,5 +466,248 @@ it("keeps the person picker disabled until the caller's identity is known", asyn
       person.hasAttribute("data-disabled"),
   ).toBe(true);
   identity.current = { data: "p-me", isLoading: false };
+  mocks.candidates = [];
+});
+
+it("shows a read-only Badge on the caller's own row without self-assignable roles", () => {
+  mocks.callerPersonId = "p-me";
+  mocks.selfAssignableRoleKeys = [];
+  mocks.members = [
+    { ...direct, personId: "p-me", displayName: "Me Myself" },
+    { ...direct, personId: "p-other", displayName: "Other Person" },
+  ];
+  render(<ProjectMembersSettings projectId="p1" />);
+  // One Select on the other row, never on the caller's own row.
+  expect(
+    screen.getAllByRole("combobox", {
+      name: /settings:projectMembers.changeRoleFor/,
+    }),
+  ).toHaveLength(1);
+  expect(screen.getAllByText("Project member")).toHaveLength(2);
+});
+
+it("offers a self Select limited to the current and self-assignable roles", async () => {
+  mocks.callerPersonId = "p-me";
+  mocks.selfAssignableRoleKeys = ["project-lead"];
+  mocks.members = [
+    {
+      ...direct,
+      personId: "p-me",
+      displayName: "Me Myself",
+      roleKey: "project-member",
+      roleName: "Project member",
+    },
+  ];
+  mocks.updateRole.mockReset().mockResolvedValue({});
+  render(<ProjectMembersSettings projectId="p1" />);
+  fireEvent.click(
+    screen.getByRole("combobox", {
+      name: /settings:projectMembers.changeRoleFor/,
+    }),
+  );
+  const options = await screen.findAllByRole("option");
+  const names = options.map((option) => option.textContent ?? "");
+  expect(names.some((name) => name.includes("Project lead"))).toBe(true);
+  expect(names.some((name) => name.includes("Project member"))).toBe(true);
+  expect(names.some((name) => name.includes("Project viewer"))).toBe(false);
+  const lead = options.find((o) =>
+    o.textContent?.includes("Project lead"),
+  ) as HTMLElement;
+  fireEvent.pointerDown(lead);
+  fireEvent.mouseDown(lead);
+  fireEvent.pointerUp(lead);
+  fireEvent.mouseUp(lead);
+  fireEvent.click(lead);
+  await waitFor(() =>
+    expect(mocks.updateRole).toHaveBeenCalledWith(
+      expect.objectContaining({ personId: "p-me", roleKey: "project-lead" }),
+    ),
+  );
+});
+
+it("fails closed to a Badge on every row while the caller identity is unknown", () => {
+  mocks.callerPersonId = undefined;
+  identity.current = { data: undefined, isLoading: false };
+  mocks.canManageMembers = true;
+  mocks.members = [direct];
+  render(<ProjectMembersSettings projectId="p1" />);
+  expect(
+    screen.queryByRole("combobox", {
+      name: /settings:projectMembers.changeRoleFor/,
+    }),
+  ).toBeNull();
+  expect(screen.getByText("Project member")).toBeTruthy();
+  identity.current = { data: "p-me", isLoading: false };
+});
+
+it("offers the caller in Add member as project-lead only when self-assignable", async () => {
+  mocks.callerPersonId = "p-me";
+  mocks.selfAssignableRoleKeys = ["project-lead"];
+  mocks.members = [];
+  mocks.candidates = [
+    {
+      personId: "p-me",
+      displayName: "Me Myself",
+      email: "me@example.test",
+      workspaceRole: "manager",
+    },
+    {
+      personId: "p-other",
+      displayName: "Olive Other",
+      email: "olive@example.test",
+      workspaceRole: "member",
+    },
+  ];
+  render(<ProjectMembersSettings projectId="p1" />);
+  fireEvent.click(
+    screen.getByRole("button", { name: "settings:projectMembers.addMember" }),
+  );
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(within(dialog).getAllByRole("combobox")[0] as HTMLElement);
+  fireEvent.click(await screen.findByText(/Me Myself/));
+  // Self selection preselects project-lead and limits the role Select to it.
+  const roleSelect = within(dialog).getAllByRole("combobox")[1] as HTMLElement;
+  fireEvent.click(roleSelect);
+  const roleOptions = await screen.findAllByRole("option");
+  expect(roleOptions).toHaveLength(1);
+  expect(roleOptions[0]?.textContent).toContain("Project lead");
+  // Switching to another candidate restores the project-member default.
+  fireEvent.click(within(dialog).getAllByRole("combobox")[0] as HTMLElement);
+  fireEvent.click(await screen.findByText(/Olive Other/));
+  fireEvent.click(roleSelect);
+  const allRoles = await screen.findAllByRole("option");
+  expect(allRoles.length).toBeGreaterThan(1);
+  mocks.candidates = [];
+});
+
+it("keeps the caller out of Add member when already on the roster or ineligible", async () => {
+  mocks.callerPersonId = "p-me";
+  mocks.selfAssignableRoleKeys = ["project-lead"];
+  mocks.members = [{ ...direct, personId: "p-me", displayName: "Me Myself" }];
+  mocks.candidates = [
+    {
+      personId: "p-me",
+      displayName: "Me Myself",
+      email: "me@example.test",
+      workspaceRole: "manager",
+    },
+    {
+      personId: "p-other",
+      displayName: "Olive Other",
+      email: "olive@example.test",
+      workspaceRole: "member",
+    },
+  ];
+  render(<ProjectMembersSettings projectId="p1" />);
+  fireEvent.click(
+    screen.getByRole("button", { name: "settings:projectMembers.addMember" }),
+  );
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(within(dialog).getAllByRole("combobox")[0] as HTMLElement);
+  expect(await screen.findByText(/Olive Other/)).toBeTruthy();
+  const options = await screen.findAllByRole("option");
+  expect(
+    options.some((option) => option.textContent?.includes("Me Myself")),
+  ).toBe(false);
+  mocks.candidates = [];
+});
+
+it("skips the fallback identity fetch while members are loading or callerPersonId is present", () => {
+  mocks.ownIdentityEnabledCalls = [];
+  mocks.dataLoaded = false;
+  render(<ProjectMembersSettings projectId="p1" />);
+  expect(mocks.ownIdentityEnabledCalls).toEqual([false]);
+
+  mocks.ownIdentityEnabledCalls = [];
+  mocks.dataLoaded = true;
+  mocks.callerPersonId = "p-me";
+  cleanup();
+  render(<ProjectMembersSettings projectId="p1" />);
+  expect(mocks.ownIdentityEnabledCalls).toEqual([false]);
+
+  mocks.ownIdentityEnabledCalls = [];
+  mocks.dataLoaded = true;
+  mocks.callerPersonId = undefined;
+  cleanup();
+  render(<ProjectMembersSettings projectId="p1" />);
+  expect(mocks.ownIdentityEnabledCalls).toEqual([true]);
+});
+
+it("preserves an explicitly chosen role when switching between ordinary candidates, while resetting from self", async () => {
+  const pickOption = async (pattern: RegExp) => {
+    const option = await screen.findByRole("option", { name: pattern });
+    fireEvent.pointerDown(option);
+    fireEvent.mouseDown(option);
+    fireEvent.pointerUp(option);
+    fireEvent.mouseUp(option);
+    fireEvent.click(option);
+  };
+  mocks.callerPersonId = "p-me";
+  mocks.selfAssignableRoleKeys = ["project-lead"];
+  mocks.members = [];
+  mocks.candidates = [
+    {
+      personId: "p-me",
+      displayName: "Me Myself",
+      email: "me@example.test",
+      workspaceRole: "manager",
+    },
+    {
+      personId: "p-one",
+      displayName: "Alice One",
+      email: "alice@example.test",
+      workspaceRole: "member",
+    },
+    {
+      personId: "p-two",
+      displayName: "Bob Two",
+      email: "bob@example.test",
+      workspaceRole: "member",
+    },
+  ];
+  mocks.addMember.mockReset().mockResolvedValue({});
+  render(<ProjectMembersSettings projectId="p1" />);
+  fireEvent.click(
+    screen.getByRole("button", { name: "settings:projectMembers.addMember" }),
+  );
+  const dialog = await screen.findByRole("dialog");
+
+  // Switching from self (preselected project-lead) to an ordinary candidate resets to project-member.
+  fireEvent.click(within(dialog).getAllByRole("combobox")[0] as HTMLElement);
+  await pickOption(/Me Myself/);
+  const roleSelect = within(dialog).getAllByRole("combobox")[1] as HTMLElement;
+  await waitFor(() => expect(roleSelect.textContent).toContain("Project lead"));
+
+  fireEvent.click(within(dialog).getAllByRole("combobox")[0] as HTMLElement);
+  await pickOption(/Alice One/);
+  await waitFor(() =>
+    expect(roleSelect.textContent).toContain("Project member"),
+  );
+
+  // Choosing Project viewer and then switching to another non-self candidate preserves Project viewer.
+  fireEvent.click(roleSelect);
+  await pickOption(/Project viewer/);
+  await waitFor(() =>
+    expect(roleSelect.textContent).toContain("Project viewer"),
+  );
+  fireEvent.click(within(dialog).getAllByRole("combobox")[0] as HTMLElement);
+  await pickOption(/Bob Two/);
+  await waitFor(() =>
+    expect(roleSelect.textContent).toContain("Project viewer"),
+  );
+
+  fireEvent.click(
+    within(dialog).getByRole("button", {
+      name: "settings:projectMembers.addMember",
+    }),
+  );
+  await waitFor(() =>
+    expect(mocks.addMember).toHaveBeenCalledWith(
+      expect.objectContaining({
+        personId: "p-two",
+        roleKey: "project-viewer",
+      }),
+    ),
+  );
   mocks.candidates = [];
 });

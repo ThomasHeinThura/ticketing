@@ -87,7 +87,7 @@ Built-in roles, from most to least authority:
 | `viewer` | Read-only. |
 | `customer` | Portal only, with a short fixed capability set. |
 
-Projects also have a `project-lead` role. Owners, admins and managers reach every project in the workspace. Other staff reach the projects they belong to, directly or through a team that owns the project. You can create custom roles in Settings, Roles. You cannot create or edit a role that ranks at or above your own highest rank.
+Projects have three built-in roles: `project-lead`, `project-member` and `project-viewer`. Owners, admins and managers reach every project in the workspace on top of any direct project grant, and they can assign themselves as Project Lead from Project Settings, Members when they hold `project:self_assign_lead` (which requires Manage project members and the full Project Lead capability set). Other staff reach the projects they belong to, directly or through a team that owns the project. You can create custom roles in Settings, Roles. You cannot create or edit a role that ranks at or above your own highest rank.
 
 Invite staff from Settings, Members. Invitations expire after the lifetime set in God Mode, General.
 

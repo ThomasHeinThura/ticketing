@@ -5,6 +5,7 @@ import {
   isKeyCredential,
   type ResolvedIdentity,
   selectedGrantsFor,
+  workspaceRoleSeesAllProjects,
 } from "@taskdesk/permissions";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -19,6 +20,48 @@ import {
   loadProjectOwnerTeamIdFor,
 } from "../hierarchy.repository";
 import type { RosterActor } from "./service";
+
+/**
+ * The caller's own valid effective workspace `owner`/`admin`/`manager` grants in `workspaceId`
+ * — the only authority `project:self_assign_lead` may ever read (project grants, inherited rows
+ * and the instance-admin bypass are all excluded). A non-session credential (`api_key`,
+ * `mcp_key`, impersonation) or a non-staff side is never eligible.
+ */
+export function resolveWorkspaceSelfAuthority(
+  identity: Pick<ResolvedIdentity, "authority" | "credential"> & {
+    readonly side?: ResolvedIdentity["side"];
+  },
+  workspaceId: string,
+): {
+  eligibleSelfWorkspaceRole: boolean;
+  workspaceSelfHeld: ReadonlySet<string>;
+  workspaceSelfRank: number;
+} {
+  if (identity.credential !== "session" || identity.side !== "staff") {
+    return {
+      eligibleSelfWorkspaceRole: false,
+      workspaceSelfHeld: new Set<string>(),
+      workspaceSelfRank: 0,
+    };
+  }
+  const qualifyingGrants = identity.authority.filter(
+    (grant) =>
+      grant.scope === "workspace" &&
+      grant.scopeId === workspaceId &&
+      workspaceRoleSeesAllProjects(grant.roleKey),
+  );
+  return {
+    eligibleSelfWorkspaceRole: qualifyingGrants.length > 0,
+    workspaceSelfHeld: expandCapabilities(
+      qualifyingGrants.flatMap((grant) => grant.capabilities),
+      { tier: "workspace" },
+    ),
+    workspaceSelfRank: Math.max(
+      0,
+      ...qualifyingGrants.map((grant) => grant.rank),
+    ),
+  };
+}
 
 /**
  * Pure authority and rank derivation for project roster reads and writes.
@@ -45,6 +88,10 @@ export function resolveRosterActorAuthority(
   held: ReadonlySet<string> | null;
   rank: number;
   canManageMembers: boolean;
+  credential: ResolvedIdentity["credential"];
+  eligibleSelfWorkspaceRole: boolean;
+  workspaceSelfHeld: ReadonlySet<string>;
+  workspaceSelfRank: number;
 } {
   const instanceAdmin =
     input.isInstanceAdmin ??
@@ -80,7 +127,13 @@ export function resolveRosterActorAuthority(
   const rank =
     instanceAdmin && !keyed ? Math.max(100, grantedRank) : grantedRank;
   const canManageMembers = held === null || held.has("project:manage_members");
-  return { held, rank, canManageMembers };
+  return {
+    held,
+    rank,
+    canManageMembers,
+    credential: identity.credential,
+    ...resolveWorkspaceSelfAuthority(identity, input.workspaceId),
+  };
 }
 
 /** The acting person and their rank in the project, for the authority-minting roster writes. */
@@ -101,16 +154,21 @@ export async function resolveRosterActor(
     isInstanceAdmin && !keyed
       ? []
       : await loadProjectAncestorIds(db, scope.workspaceId, scope.projectId);
-  const { held, rank, canManageMembers } = resolveRosterActorAuthority(
-    identity,
-    {
-      workspaceId: scope.workspaceId,
-      projectId: scope.projectId,
-      organisationId: project.organisationId,
-      ancestorProjectIds,
-      isInstanceAdmin,
-    },
-  );
+  const {
+    held,
+    rank,
+    canManageMembers,
+    credential,
+    eligibleSelfWorkspaceRole,
+    workspaceSelfHeld,
+    workspaceSelfRank,
+  } = resolveRosterActorAuthority(identity, {
+    workspaceId: scope.workspaceId,
+    projectId: scope.projectId,
+    organisationId: project.organisationId,
+    ancestorProjectIds,
+    isInstanceAdmin,
+  });
   return {
     personId: identity.personId,
     rank,
@@ -118,6 +176,10 @@ export async function resolveRosterActor(
     actorType: c.get("apiKey") ? "api_key" : "person",
     held,
     canManageMembers,
+    credential,
+    eligibleSelfWorkspaceRole,
+    workspaceSelfHeld,
+    workspaceSelfRank,
   };
 }
 

@@ -442,3 +442,127 @@ describe("resolveRosterActorAuthority (PR-2 ancestor inheritance, RL-3, instance
     expect(keyed.canManageMembers).toBe(false);
   });
 });
+
+describe("resolveRosterActorAuthority self-assignment fields", () => {
+  const managerGrant = {
+    roleKey: "manager",
+    scope: "workspace" as const,
+    scopeId: "w1",
+    rank: 60,
+    capabilities: [
+      "project:manage_members",
+      "project:self_assign_lead",
+      "project:read",
+    ],
+  };
+  const input = {
+    workspaceId: "w1",
+    projectId: "p1",
+    ancestorProjectIds: [] as string[],
+    isInstanceAdmin: false,
+  };
+
+  it("derives self authority only from eligible workspace grants in this workspace", () => {
+    const authority = resolveRosterActorAuthority(
+      {
+        side: "staff",
+        credential: "session",
+        authority: [
+          managerGrant,
+          {
+            roleKey: "admin",
+            scope: "workspace",
+            scopeId: "w2",
+            rank: 80,
+            capabilities: ["project:self_assign_lead"],
+          },
+          {
+            roleKey: "project-lead",
+            scope: "project",
+            scopeId: "p1",
+            rank: 50,
+            capabilities: ["project:manage_members"],
+          },
+          {
+            roleKey: "instance-admin",
+            scope: "instance",
+            scopeId: null,
+            rank: 100,
+            capabilities: ["instance:admin"],
+          },
+        ],
+      },
+      input,
+    );
+    expect(authority.credential).toBe("session");
+    expect(authority.eligibleSelfWorkspaceRole).toBe(true);
+    expect(authority.workspaceSelfRank).toBe(60);
+    expect(authority.workspaceSelfHeld.has("project:manage_members")).toBe(
+      true,
+    );
+    expect(authority.workspaceSelfHeld.has("project:self_assign_lead")).toBe(
+      true,
+    );
+    // Instance-admin bypass and project/instance grants never feed self authority.
+    expect(authority.workspaceSelfRank).not.toBe(100);
+    expect(authority.workspaceSelfRank).not.toBe(80);
+  });
+
+  it("is never eligible for a key credential, impersonation-free or not", () => {
+    const authority = resolveRosterActorAuthority(
+      {
+        side: "staff",
+        credential: "api_key",
+        keyCapabilities: ["project:manage_members", "project:self_assign_lead"],
+        authority: [managerGrant],
+      },
+      input,
+    );
+    expect(authority.credential).toBe("api_key");
+    expect(authority.eligibleSelfWorkspaceRole).toBe(false);
+    expect(authority.workspaceSelfRank).toBe(0);
+    expect(authority.workspaceSelfHeld.size).toBe(0);
+  });
+
+  it("is never eligible for a non-staff side", () => {
+    const authority = resolveRosterActorAuthority(
+      {
+        side: "customer",
+        credential: "session",
+        authority: [managerGrant],
+      },
+      input,
+    );
+    expect(authority.eligibleSelfWorkspaceRole).toBe(false);
+    expect(authority.workspaceSelfHeld.size).toBe(0);
+  });
+
+  it("ignores workspace roles that do not see all projects", () => {
+    const authority = resolveRosterActorAuthority(
+      {
+        side: "staff",
+        credential: "session",
+        authority: [
+          {
+            roleKey: "member",
+            scope: "workspace",
+            scopeId: "w1",
+            rank: 40,
+            capabilities: ["project:read"],
+          },
+          {
+            roleKey: "custom-coordinator",
+            scope: "workspace",
+            scopeId: "w1",
+            rank: 70,
+            capabilities: ["project:manage_members"],
+          },
+        ],
+      },
+      input,
+    );
+    expect(authority.eligibleSelfWorkspaceRole).toBe(false);
+    expect(authority.workspaceSelfRank).toBe(0);
+    expect(authority.workspaceSelfHeld.size).toBe(0);
+  });
+});

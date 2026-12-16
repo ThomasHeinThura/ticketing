@@ -2028,7 +2028,7 @@
 			},
 			"roleGroupBuiltIn": "組み込み",
 			"roleGroupCustom": "カスタムロール",
-			"roleDescriptionLead": "{{term_project_one}}を運営し、メンバーと設定を管理し、{{term_work_item_other}}の割り当てと仕分けを行います。",
+			"roleDescriptionLead": "{{term_project_one}}を運営し、メンバーを管理し、{{term_work_item_other}}の割り当てと仕分けを行います。",
 			"roleDescriptionMember": "{{term_work_item_other}}を作成・更新し、社内向けにコメントし、作業を引き受けます。",
 			"roleDescriptionViewer": "{{term_project_one}}への閲覧専用アクセス。"
 		},
@@ -7597,7 +7597,9 @@
 			"impliedTitle": "Added because they are needed",
 			"label": "Capabilities",
 			"notHeld": "You do not hold this capability yourself, so you cannot grant it.",
-			"requiredBy": "Needed by {{names}}. Remove that first."
+			"requiredBy": "Needed by {{names}}. Remove that first.",
+			"requiresManageMembers": "「プロジェクトメンバーを管理」が必要です。先にそちらを選択してください。",
+			"selfAssignLeadEligibleRolesOnly": "この権限を保持できるのは、組み込みのワークスペースロール（Owner、Admin、Manager）のみです。"
 		},
 		"people": {
 			"active": "Active",
@@ -7693,6 +7695,7 @@
 				"project__read": "Project: read",
 				"project__update": "Project: update",
 				"project__manage_members": "Project: manage members",
+				"project__self_assign_lead": "プロジェクト: 自分をプロジェクトリードに割り当てる",
 				"project__manage_settings": "Project: manage settings",
 				"project__archive": "Project: archive",
 				"project__delete": "Project: delete",
@@ -7770,6 +7773,7 @@
 				"project__read": "See a project in reach",
 				"project__update": "Edit project fields, health, milestones, prerequisites, stakeholders, document links — not parent_id or owner_team_id",
 				"project__manage_members": "Manage the project roster and per-project roles, and the two reach-affecting fields parent_id and owner_team_id (see Reach)",
+				"project__self_assign_lead": "ユーザーが自分自身をプロジェクトリードとして割り当てられるようにします。「プロジェクトメンバーを管理」とプロジェクトリードロールのすべての権限が必要です。ワークスペースの Owner、Admin、Manager のみが利用できます。",
 				"project__manage_settings": "Project states, features, labels, SLA and calendar assignment, automations",
 				"project__archive": "Archive and restore",
 				"project__delete": "Soft-delete",

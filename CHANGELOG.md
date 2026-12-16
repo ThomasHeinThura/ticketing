@@ -14,6 +14,7 @@ follows [Semantic Versioning](https://semver.org/).
 - Project workflow state archive (`#1460`, closes `#1459`): project owners, admins, and managers can archive unused workflow states per project without affecting other projects in the workspace.
 - Project overview clickable URLs (`#1464`): links in the Project Summary **Overview** (formerly **Objective**) field render as safe clickable links.
 - Archived projects view & unarchive lifecycle (`#1463`): archived projects remain accessible in a read-only view with unarchive support instead of deletion, and writes to archived project resources are blocked.
+- Controlled Project Lead self-assignment (`project:self_assign_lead`, migration `0250`): workspace owners, admins and managers who hold Manage project members and the full Project Lead capability set can assign themselves as Project Lead from Project Settings, Members.
 
 ### Changed
 - Action feedback and navigation resizing (`#1456`): reconciled pending progress indicators for email verification, clipboard copy, and pending-approval controls while preserving explicit privileged confirmations, added segmented OTP retry guards, and made the desktop Agent sidebar and Projects table columns resizable with keyboard support and local persistence.
@@ -21,6 +22,10 @@ follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 - Honored project-lead assignment authority across project-scoped work-item assignment endpoints (`#1461`).
+- Project member settings renders a read-only role badge on the caller's own row when self-assignment is not available, and the add-member dialog offers the caller only when self-assignment is available.
+- The direct-grant authority note in project member settings now appears for workspace roles that do not see all projects (member, viewer, custom roles), matching server-side authority.
+- Aligned the stock `Project lead` role descriptions with the current scope wording.
+- Leaving or being removed from a workspace now revokes the departing person's self-issued direct project grants in that workspace, matching the existing `project_creator` grant cleanup.
 
 <!--
 Entries from here on follow this shape, oldest section at the bottom:

@@ -2031,7 +2031,7 @@
 			},
 			"roleGroupBuiltIn": "Yerleşik",
 			"roleGroupCustom": "Özel roller",
-			"roleDescriptionLead": "{{term_project_one}} yönetir: üyeleri ve ayarları yönetir, {{term_work_item_other}} atar ve önceliklendirir.",
+			"roleDescriptionLead": "{{term_project_one}} yönetir: üyeleri yönetir, {{term_work_item_other}} atar ve önceliklendirir.",
 			"roleDescriptionMember": "{{term_work_item_other}} oluşturur ve günceller, dahili yorum yapar ve iş üstlenir.",
 			"roleDescriptionViewer": "{{term_project_one}} için salt okunur erişim."
 		},
@@ -7629,7 +7629,9 @@
 			"impliedTitle": "Added because they are needed",
 			"label": "Capabilities",
 			"notHeld": "You do not hold this capability yourself, so you cannot grant it.",
-			"requiredBy": "Needed by {{names}}. Remove that first."
+			"requiredBy": "Needed by {{names}}. Remove that first.",
+			"requiresManageMembers": "Proje üyelerini yönet yetkisi gerektirir. Önce bunu işaretleyin.",
+			"selfAssignLeadEligibleRolesOnly": "Bu yetkiye yalnızca yerleşik çalışma alanı rolleri Owner, Admin ve Manager sahip olabilir."
 		},
 		"people": {
 			"active": "Active",
@@ -7725,6 +7727,7 @@
 				"project__read": "Project: read",
 				"project__update": "Project: update",
 				"project__manage_members": "Project: manage members",
+				"project__self_assign_lead": "Proje: kendini Project Lead olarak ata",
 				"project__manage_settings": "Project: manage settings",
 				"project__archive": "Project: archive",
 				"project__delete": "Project: delete",
@@ -7802,6 +7805,7 @@
 				"project__read": "See a project in reach",
 				"project__update": "Edit project fields, health, milestones, prerequisites, stakeholders, document links — not parent_id or owner_team_id",
 				"project__manage_members": "Manage the project roster and per-project roles, and the two reach-affecting fields parent_id and owner_team_id (see Reach)",
+				"project__self_assign_lead": "Kullanıcıların kendilerini Project Lead olarak atamasına izin verir. Proje üyelerini yönet yetkisini ve Project Lead rolünün tüm izinlerini gerektirir. Yalnızca çalışma alanı Owner, Admin ve Manager rolleri için kullanılabilir.",
 				"project__manage_settings": "Project states, features, labels, SLA and calendar assignment, automations",
 				"project__archive": "Archive and restore",
 				"project__delete": "Soft-delete",

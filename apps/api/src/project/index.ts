@@ -1962,7 +1962,9 @@ const addProjectMemberRoute = createRoute({
       "Missing project:manage_members, or the role exceeds the caller's rank",
     ),
     404: errorResponse("Project or person not found, or project out of reach"),
-    409: errorResponse("The person already holds a direct roster row"),
+    409: errorResponse(
+      "The person already holds a direct roster row, or the project is archived",
+    ),
     422: errorResponse("Person not eligible, or role not found"),
   },
 });
@@ -1993,7 +1995,8 @@ const updateProjectMemberRoute = createRoute({
       "Missing project:manage_members, or a role above the caller's rank",
     ),
     404: errorResponse("Project or member not found, or project out of reach"),
-    422: errorResponse("Role not found"),
+    409: errorResponse("The project is archived"),
+    422: errorResponse("Person not eligible, or role not found"),
   },
 });
 
@@ -2114,11 +2117,7 @@ export const projectStates = apiRouter<
     const workspaceId = c.get("workspaceId");
     const actor = await resolveRosterActor(c, { workspaceId, projectId });
     return c.json(
-      await listProjectMembers(
-        { projectId, workspaceId },
-        actor.rank,
-        actor.canManageMembers,
-      ),
+      await listProjectMembers({ projectId, workspaceId }, actor),
       200,
     );
   })

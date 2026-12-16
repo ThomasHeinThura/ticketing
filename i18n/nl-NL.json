@@ -2031,7 +2031,7 @@
 			},
 			"roleGroupBuiltIn": "Ingebouwd",
 			"roleGroupCustom": "Aangepaste rollen",
-			"roleDescriptionLead": "Leidt het {{term_project_one}}: beheert leden en instellingen, wijst {{term_work_item_other}} toe en triageert ze.",
+			"roleDescriptionLead": "Leidt het {{term_project_one}}: beheert leden, wijst {{term_work_item_other}} toe en triageert ze.",
 			"roleDescriptionMember": "Maakt en werkt {{term_work_item_other}} bij, reageert intern en pakt werk op.",
 			"roleDescriptionViewer": "Alleen-lezentoegang tot het {{term_project_one}}."
 		},
@@ -7629,7 +7629,9 @@
 			"impliedTitle": "Added because they are needed",
 			"label": "Capabilities",
 			"notHeld": "You do not hold this capability yourself, so you cannot grant it.",
-			"requiredBy": "Needed by {{names}}. Remove that first."
+			"requiredBy": "Needed by {{names}}. Remove that first.",
+			"requiresManageMembers": "Vereist Projectleden beheren. Vink die optie eerst aan.",
+			"selfAssignLeadEligibleRolesOnly": "Alleen de ingebouwde werkruimterollen Owner, Admin en Manager kunnen deze bevoegdheid bezitten."
 		},
 		"people": {
 			"active": "Active",
@@ -7725,6 +7727,7 @@
 				"project__read": "Project: read",
 				"project__update": "Project: update",
 				"project__manage_members": "Project: manage members",
+				"project__self_assign_lead": "Project: zichzelf toewijzen als Project Lead",
 				"project__manage_settings": "Project: manage settings",
 				"project__archive": "Project: archive",
 				"project__delete": "Project: delete",
@@ -7802,6 +7805,7 @@
 				"project__read": "See a project in reach",
 				"project__update": "Edit project fields, health, milestones, prerequisites, stakeholders, document links — not parent_id or owner_team_id",
 				"project__manage_members": "Manage the project roster and per-project roles, and the two reach-affecting fields parent_id and owner_team_id (see Reach)",
+				"project__self_assign_lead": "Staat gebruikers toe zichzelf aan te wijzen als Project Lead. Vereist Projectleden beheren en alle machtigingen van de rol Project Lead. Alleen beschikbaar voor Owners, Admins en Managers van de werkruimte.",
 				"project__manage_settings": "Project states, features, labels, SLA and calendar assignment, automations",
 				"project__archive": "Archive and restore",
 				"project__delete": "Soft-delete",

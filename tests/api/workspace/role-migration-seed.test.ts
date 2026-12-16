@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { BUILT_IN_ROLES } from "@taskdesk/permissions";
+import { BUILT_IN_ROLES, expandCapabilities } from "@taskdesk/permissions";
 import { describe, expect, it } from "vitest";
 import { LEGACY_PAIR_CAPABILITY } from "../../../apps/api/src/permissions/legacy-statements";
 import { WORKSPACE_BUILT_IN_ROLE_KEYS } from "../../../apps/api/src/workspace/built-in-roles.repository";
@@ -25,6 +25,7 @@ const sql = readFileSync(
  */
 const ADDED_AFTER_0145: Record<string, string> = {
   "organisation:manage": "0236_organisation_created_by_workspace.sql",
+  "project:self_assign_lead": "0250_project_self_assign_lead.sql",
 };
 
 describe("migration 0145 literals", () => {
@@ -74,6 +75,38 @@ describe("migration 0145 literals", () => {
       expect(backfilled).toEqual(holders);
     },
   );
+
+  it("pins the 0250 JSONB containment literals to the pre-0250 compiled lists", () => {
+    const migration = readFileSync(
+      resolve(
+        import.meta.dirname,
+        "../../../apps/api/drizzle/0250_project_self_assign_lead.sql",
+      ),
+      "utf8",
+    );
+    const literals = [...migration.matchAll(/'(\[[^']*\])'::jsonb/g)]
+      .map((match) => JSON.parse(match[1] as string) as string[])
+      .filter((list) => list.length > 1);
+    expect(literals).toHaveLength(4);
+    const [adminDeclared, adminExpanded, managerDeclared, managerExpanded] =
+      literals as [string[], string[], string[], string[]];
+    const at0250 = (capabilities: readonly string[]) =>
+      capabilities.filter((name) => name !== "project:self_assign_lead").sort();
+    for (const [key, declared, expanded] of [
+      ["admin", adminDeclared, adminExpanded],
+      ["manager", managerDeclared, managerExpanded],
+    ] as const) {
+      const compiled = BUILT_IN_ROLES[key];
+      expect(declared, `${key} declared`).toEqual(
+        at0250(compiled.capabilities),
+      );
+      expect(expanded, `${key} expanded`).toEqual(
+        at0250([
+          ...expandCapabilities(compiled.capabilities, { tier: "workspace" }),
+        ]),
+      );
+    }
+  });
 
   it("carries the same pair-to-capability table as the application", () => {
     const block = sql.slice(
