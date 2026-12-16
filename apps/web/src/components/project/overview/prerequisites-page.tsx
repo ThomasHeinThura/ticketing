@@ -46,6 +46,7 @@ import useProjectByKey from "@/hooks/queries/agile/use-project-by-key";
 import { useOpenPendingAction } from "@/hooks/use-open-pending-action";
 import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
 import { cn } from "@/lib/cn";
+import { useServerToday } from "@/lib/server-clock";
 import { toast } from "@/lib/toast";
 import {
   formatDate,
@@ -84,6 +85,7 @@ export function PrerequisitesPage({ projectKey }: { projectKey: string }) {
   const refresh = useRefreshOverview(projectId);
   const openPendingAction = useOpenPendingAction();
   const [adding, setAdding] = useState(false);
+  const now = useServerToday();
   const query = useQuery({
     queryKey: projectOverviewKeys.prerequisites(projectId),
     queryFn: () => listPrerequisites(projectId),
@@ -142,7 +144,6 @@ export function PrerequisitesPage({ projectKey }: { projectKey: string }) {
       </div>
     );
 
-  const now = new Date();
   const items = [...query.data].sort(
     (a, b) =>
       Number(Boolean(a.completedAt)) - Number(Boolean(b.completedAt)) ||

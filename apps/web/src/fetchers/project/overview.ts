@@ -1,6 +1,7 @@
 import { client } from "@taskdesk/libs";
 import type { InferResponseType } from "hono/client";
 import { HttpError } from "@/lib/http-error";
+import { recordServerDate } from "@/lib/server-clock";
 
 /**
  * The project Overview and its tabs (S3/S3b): overview counts, summary, contract, and the
@@ -153,6 +154,7 @@ export async function listPrerequisites(id: string) {
     param: { id },
   });
   if (!response.ok) return failWith(response, "Failed to load prerequisites");
+  recordServerDate(response);
   return response.json();
 }
 
