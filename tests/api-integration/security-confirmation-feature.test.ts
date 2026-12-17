@@ -4,12 +4,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import { isSecurityConfirmationRequired } from "../../apps/api/src/feature-flag/enforce";
 import { createApp } from "../../apps/api/src/index";
-import { createAuthorizationRequest } from "../../apps/api/src/mcp-oauth/authorize";
 import { mcpResourceUrl } from "../../apps/api/src/mcp-oauth/config";
 import { csrfRequest } from "./helpers/csrf";
 import { resetTestDatabase } from "./helpers/database";
 import { createProjectFixture } from "./helpers/fixtures";
 import {
+  createAuthorizationRequest,
   enableRemoteMcp,
   pkcePair,
   REDIRECT_URI,

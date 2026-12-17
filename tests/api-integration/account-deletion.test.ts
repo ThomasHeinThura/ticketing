@@ -3,6 +3,11 @@ import { and, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import { createApp } from "../../apps/api/src/index";
+import {
+  currentAccountDeletionTransaction,
+  withAccountDeletionTransaction,
+} from "../../apps/api/src/pending-action/credential-invalidation";
+import updateProject from "../../apps/api/src/project/controllers/update-project";
 import deleteAccountData from "../../apps/api/src/user/controllers/delete-account-data";
 import { mockAuthenticatedSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
@@ -12,6 +17,11 @@ import {
   requireRow,
 } from "./helpers/fixtures";
 import { plantLegacyMembershipRole } from "./helpers/organization-http";
+import {
+  backendPid,
+  openPostgresClient,
+  waitForBackendBlockedBy,
+} from "./helpers/postgres-lock-wait";
 
 async function addMember(workspaceId: string, role: string) {
   const userId = `user-${randomUUID()}`;
@@ -56,6 +66,107 @@ describe("API integration: account deletion", () => {
 
     expect(workspaces).toHaveLength(0);
   });
+
+  it("serializes sole-owner erasure before a project edit without deadlock", async () => {
+    const owner = await createWorkspaceMember({ role: "owner" });
+    const ownerPerson = requireRow(
+      await db
+        .select({ id: schema.personTable.id })
+        .from(schema.personTable)
+        .where(eq(schema.personTable.userId, owner.user.id))
+        .limit(1),
+      "owner person",
+    );
+    const { project } = await createProjectFixture({
+      workspaceId: owner.workspace.id,
+    });
+    const personClient = await openPostgresClient();
+    const observer = await openPostgresClient();
+    const personPid = await backendPid(personClient);
+    let erasurePromise:
+      | Promise<
+          | {
+              status: "fulfilled";
+              value: Awaited<ReturnType<typeof deleteAccountData>>;
+            }
+          | { status: "rejected"; reason: unknown }
+        >
+      | undefined;
+    let projectEditPromise:
+      | Promise<
+          | {
+              status: "fulfilled";
+              value: Awaited<ReturnType<typeof updateProject>>;
+            }
+          | { status: "rejected"; reason: unknown }
+        >
+      | undefined;
+    try {
+      // Hold the inverse person-side lock. Erasure may take the doomed workspace row,
+      // but its identity-table lock then waits here while the project edit waits on workspace.
+      await personClient.query("BEGIN");
+      await personClient.query(
+        "SELECT id FROM person WHERE id = $1 FOR UPDATE",
+        [ownerPerson.id],
+      );
+      erasurePromise = withAccountDeletionTransaction(async () => {
+        const plan = await deleteAccountData(owner.user.id);
+        await currentAccountDeletionTransaction()
+          .delete(schema.userTable)
+          .where(eq(schema.userTable.id, owner.user.id));
+        return plan;
+      }).then(
+        (value) => ({ status: "fulfilled" as const, value }),
+        (reason: unknown) => ({ status: "rejected" as const, reason }),
+      );
+      const erasurePid = await waitForBackendBlockedBy(observer, personPid);
+      projectEditPromise = updateProject(
+        project.id,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        owner.workspace.id,
+        { managerId: ownerPerson.id },
+        { actorId: owner.user.id, actorType: "person" },
+      ).then(
+        (value) => ({ status: "fulfilled" as const, value }),
+        (reason: unknown) => ({ status: "rejected" as const, reason }),
+      );
+      await waitForBackendBlockedBy(observer, erasurePid);
+
+      await personClient.query("COMMIT");
+      const erasureResult = await erasurePromise;
+      const projectEditResult = await projectEditPromise;
+      if (erasureResult.status === "rejected") {
+        expect(String(erasureResult.reason)).not.toContain("40P01");
+        throw erasureResult.reason;
+      }
+      if (projectEditResult.status === "fulfilled") {
+        throw new Error("project edit unexpectedly succeeded during erasure");
+      }
+      expect(String(projectEditResult.reason)).not.toContain("40P01");
+      expect(projectEditResult.reason).toMatchObject({ status: 404 });
+      expect(
+        await db
+          .select({ id: schema.workspaceTable.id })
+          .from(schema.workspaceTable)
+          .where(eq(schema.workspaceTable.id, owner.workspace.id)),
+      ).toEqual([]);
+      expect(
+        await db
+          .select({ userId: schema.personTable.userId })
+          .from(schema.personTable)
+          .where(eq(schema.personTable.id, ownerPerson.id)),
+      ).toEqual([{ userId: null }]);
+    } finally {
+      await personClient.query("ROLLBACK").catch(() => {});
+      if (erasurePromise) await erasurePromise.catch(() => {});
+      if (projectEditPromise) await projectEditPromise.catch(() => {});
+      await personClient.end();
+      await observer.end();
+    }
+  }, 10_000);
 
   it("refuses to delete while the account is the only owner of a shared workspace", async () => {
     const owner = await createWorkspaceMember({

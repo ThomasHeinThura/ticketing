@@ -53,6 +53,7 @@ import {
   deleteWorkspacesByIds,
   listAccountErasureMembershipSummaries,
   lockUserRow,
+  lockWorkspacesForErasure,
 } from "../repository";
 
 async function collectMemberships(
@@ -271,10 +272,11 @@ async function deleteAccountDataInTransaction(
     // locked against writes for the rest of this transaction. Reads are unaffected, and only an
     // erasure that is about to delete a workspace takes it.
     //
-    // Lock order is `person`, `membership_grant`, `membership`: the order the provisioning
-    // writers already take (OIDC JIT login and SCIM user create/update write `person` first;
-    // `workspace-admin-reach` locks `person` then grants; the IP-22 SCIM/OIDC closure locks
-    // grants parent-first, and only then projects into `membership` in
+    // Doomed workspace rows come first because project writes already order workspace before
+    // person. The table locks then use `person`, `membership_grant`, `membership`: the order
+    // the provisioning writers already take (OIDC JIT login and SCIM user create/update write
+    // `person` first; `workspace-admin-reach` locks `person` then grants; the IP-22 SCIM/OIDC
+    // closure locks grants parent-first, and only then projects into `membership` in
     // `identity/repository.ts`). Taking them in any other order can deadlock against a writer.
     //
     // The wait is bounded: one slow writer must not queue every later writer on these tables
@@ -287,6 +289,7 @@ async function deleteAccountDataInTransaction(
       sql`SELECT set_config('lock_timeout', ${`${ERASURE_LOCK_TIMEOUT_MS}ms`}, true)`,
     );
     try {
+      await lockWorkspacesForErasure(tx, plan.workspaceIdsToDelete);
       await tx.execute(
         sql`LOCK TABLE person, membership_grant, membership IN SHARE ROW EXCLUSIVE MODE`,
       );

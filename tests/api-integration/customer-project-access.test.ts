@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import { kbCategoryTable } from "../../apps/api/src/database/schema-p5-kb";
@@ -17,7 +17,9 @@ import {
   timeActivityTable,
   timeEntryTable,
 } from "../../apps/api/src/database/schema-p5-time";
+import { createSubmission } from "../../apps/api/src/intake/repository";
 import { changeProjectCustomerAccess } from "../../apps/api/src/project/members/customer-access";
+import { lockProjectCustomerAccessTarget } from "../../apps/api/src/project/members/roster.repository";
 import {
   addCustomer,
   PORTAL_HOST,
@@ -40,6 +42,14 @@ import {
 } from "./helpers/intake-http";
 import { insertArticle, setKbFlag } from "./helpers/p5-kb";
 import { setServiceFlag } from "./helpers/p5-service";
+import {
+  backendPid,
+  openPostgresClient,
+  type SettledPromiseResult,
+  settlePromise,
+  waitForBackendBlockedBy,
+  waitForBackendLockWait,
+} from "./helpers/postgres-lock-wait";
 
 beforeEach(async () => {
   await resetTestDatabase();
@@ -378,6 +388,257 @@ describe("per-person customer project reach", () => {
       ),
     ).toHaveLength(1);
   });
+  it("keeps customer access person locks compatible with portal project-first writes", async () => {
+    const s = await seedIntake("customer-access-portal-lock-order");
+    const portalClient = await openPostgresClient();
+    const observer = await openPostgresClient();
+    const portalPid = await backendPid(portalClient);
+    let resolveAccessPid!: (pid: number) => void;
+    const accessPidPromise = new Promise<number>((resolve) => {
+      resolveAccessPid = resolve;
+    });
+    let accessPromise:
+      | Promise<{ organisationId: string | null } | undefined>
+      | undefined;
+    try {
+      await portalClient.query("BEGIN");
+      // Portal submission/acceptance takes the project row first; hold that shape open.
+      await portalClient.query(
+        "SELECT id FROM project WHERE id = $1 FOR NO KEY UPDATE",
+        [s.t.project.id],
+      );
+      accessPromise = db.transaction(async (tx) => {
+        const pidResult = await tx.execute<{ pid: number }>(
+          sql`SELECT pg_backend_pid() AS pid`,
+        );
+        const accessPid = pidResult.rows[0]?.pid;
+        if (accessPid === undefined)
+          throw new Error("Could not read access transaction backend PID");
+        resolveAccessPid(accessPid);
+        return lockProjectCustomerAccessTarget(tx, {
+          workspaceId: s.t.workspaceId,
+          projectId: s.t.project.id,
+          personId: s.customer.person.id,
+          actorPersonId: s.t.requesterPerson.id,
+        });
+      });
+      accessPromise.catch(() => {});
+      const accessPid = await accessPidPromise;
+
+      // The access transaction is now blocked on the portal-held project row, after
+      // taking its own workspace -> person prefix. That is the interleaving that used
+      // to deadlock when the person lock was FOR UPDATE.
+      await waitForBackendLockWait(observer, accessPid, portalPid);
+      const probe = await portalClient.query(
+        "SELECT id FROM person WHERE id = $1 FOR KEY SHARE NOWAIT",
+        [s.customer.person.id],
+      );
+      expect(probe.rowCount).toBe(1);
+
+      await portalClient.query("ROLLBACK");
+      await expect(accessPromise).resolves.toMatchObject({
+        organisationId: s.customer.orgId,
+      });
+    } finally {
+      await portalClient.query("ROLLBACK").catch(() => {});
+      if (accessPromise) await accessPromise.catch(() => {});
+      await portalClient.end();
+      await observer.end();
+    }
+  }, 10_000);
+  it("serializes auto-accept intake before customer-access revocation without deadlock", async () => {
+    const s = await seedIntake("customer-access-intake-lock-order");
+    await db
+      .update(schema.requestTypeVersionTable)
+      .set({ autoAccept: true })
+      .where(eq(schema.requestTypeVersionTable.id, s.version.id));
+    const accessClient = await openPostgresClient();
+    const observer = await openPostgresClient();
+    const accessPid = await backendPid(accessClient);
+    let submissionPromise:
+      | Promise<
+          | {
+              status: "fulfilled";
+              value: Awaited<ReturnType<typeof createSubmission>>;
+            }
+          | { status: "rejected"; reason: unknown }
+        >
+      | undefined;
+    let revocationPromise:
+      | Promise<
+          | { status: "fulfilled"; value: { granted: boolean } }
+          | { status: "rejected"; reason: unknown }
+        >
+      | undefined;
+    try {
+      await accessClient.query("BEGIN");
+      const held = await accessClient.query(
+        "SELECT person_id FROM customer_project_access WHERE person_id = $1 AND project_id = $2 FOR UPDATE",
+        [s.customer.person.id, s.t.project.id],
+      );
+      expect(held.rowCount).toBe(1);
+      submissionPromise = createSubmission({
+        userId: s.customer.user.id,
+        key: s.requestType.key,
+        formData: { summary: "Race revocation" },
+      }).then(
+        (value) => ({ status: "fulfilled" as const, value }),
+        (reason: unknown) => ({ status: "rejected" as const, reason }),
+      );
+      const submissionPid = await waitForBackendBlockedBy(observer, accessPid);
+      revocationPromise = changeProjectCustomerAccess({
+        projectId: s.t.project.id,
+        workspaceId: s.t.workspaceId,
+        personId: s.customer.person.id,
+        actorId: s.t.requester.user.id,
+        actorPersonId: s.t.requesterPerson.id,
+        granted: false,
+      }).then(
+        (value) => ({ status: "fulfilled" as const, value }),
+        (reason: unknown) => ({ status: "rejected" as const, reason }),
+      );
+      await waitForBackendBlockedBy(observer, submissionPid);
+
+      await accessClient.query("COMMIT");
+      const submissionResult = await submissionPromise;
+      const revocationResult = await revocationPromise;
+      if (submissionResult.status === "rejected") {
+        expect(String(submissionResult.reason)).not.toContain("40P01");
+        throw submissionResult.reason;
+      }
+      if (revocationResult.status === "rejected") {
+        expect(String(revocationResult.reason)).not.toContain("40P01");
+        throw revocationResult.reason;
+      }
+      expect(submissionResult.value).toMatchObject({ state: "accepted" });
+      expect(submissionResult.value.workItemId).toBeTruthy();
+      expect(revocationResult.value).toEqual({ granted: false });
+      expect(
+        await db
+          .select({ projectId: schema.customerProjectAccessTable.projectId })
+          .from(schema.customerProjectAccessTable)
+          .where(
+            and(
+              eq(
+                schema.customerProjectAccessTable.personId,
+                s.customer.person.id,
+              ),
+              eq(schema.customerProjectAccessTable.projectId, s.t.project.id),
+            ),
+          ),
+      ).toEqual([]);
+    } finally {
+      await accessClient.query("ROLLBACK").catch(() => {});
+      if (submissionPromise) await submissionPromise.catch(() => {});
+      if (revocationPromise) await revocationPromise.catch(() => {});
+      await accessClient.end();
+      await observer.end();
+    }
+  }, 10_000);
+  it("serializes auto-accept intake behind a workspace state-template update without deadlock", async () => {
+    const s = await seedIntake("customer-access-workspace-lock-order");
+    expect(s.t.project.stateSetMode).toBe("inherit");
+    await db
+      .update(schema.requestTypeVersionTable)
+      .set({ autoAccept: true })
+      .where(eq(schema.requestTypeVersionTable.id, s.version.id));
+    const settings = requireRow(
+      await db
+        .select({
+          version: schema.workspaceTable.projectSettingsVersion,
+        })
+        .from(schema.workspaceTable)
+        .where(eq(schema.workspaceTable.id, s.t.workspaceId))
+        .limit(1),
+      "workspace settings version",
+    );
+    const workspaceClient = await openPostgresClient();
+    const projectClient = await openPostgresClient();
+    const observer = await openPostgresClient();
+    const workspacePid = await backendPid(workspaceClient);
+    const projectPid = await backendPid(projectClient);
+    let submissionPromise: Promise<SettledPromiseResult<Response>> | undefined;
+    let settingsPromise: Promise<SettledPromiseResult<Response>> | undefined;
+    try {
+      await workspaceClient.query("BEGIN");
+      await workspaceClient.query(
+        "SELECT id FROM workspace WHERE id = $1 FOR UPDATE",
+        [s.t.workspaceId],
+      );
+      await projectClient.query("BEGIN");
+      await projectClient.query(
+        "SELECT id FROM project WHERE id = $1 FOR UPDATE",
+        [s.t.project.id],
+      );
+      settingsPromise = settlePromise(
+        s.t.app.request(
+          `/api/workspace/${s.t.workspaceId}/state-templates/${s.t.wip.id}`,
+          {
+            method: "PATCH",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              expectedVersion: settings.version,
+              name: "In progress under lock",
+            }),
+          },
+        ),
+      );
+      const settingsPid = await waitForBackendBlockedBy(observer, workspacePid);
+      await workspaceClient.query("COMMIT");
+      await waitForBackendLockWait(observer, settingsPid, projectPid);
+
+      submissionPromise = settlePromise(
+        portalRequest(s.t, s.customer, "/api/portal/submissions", {
+          method: "POST",
+          body: {
+            key: s.requestType.key,
+            formData: { summary: "Race state-template update" },
+          },
+        }),
+      );
+      await waitForBackendBlockedBy(observer, settingsPid);
+
+      await projectClient.query("COMMIT");
+      const settingsResult = await settingsPromise;
+      const submissionResult = await submissionPromise;
+      if (settingsResult.status === "rejected") {
+        expect(String(settingsResult.reason)).not.toContain("40P01");
+        throw settingsResult.reason;
+      }
+      if (submissionResult.status === "rejected") {
+        expect(String(submissionResult.reason)).not.toContain("40P01");
+        throw submissionResult.reason;
+      }
+      expect(settingsResult.value.status).toBe(200);
+      expect(await settingsResult.value.text()).not.toContain("40P01");
+      expect(submissionResult.value.status).toBe(200);
+      expect(await submissionResult.value.clone().text()).not.toContain(
+        "40P01",
+      );
+      const created = (await submissionResult.value.json()) as {
+        ref: string;
+        state: string;
+      };
+      expect(created.state).toBe("accepted");
+      const accepted = await submissionRow(created.ref);
+      expect(accepted.state).toBe("accepted");
+      expect(accepted.workItemId).toBeTruthy();
+      const [template] = await db
+        .select({ name: schema.stateTemplateTable.name })
+        .from(schema.stateTemplateTable)
+        .where(eq(schema.stateTemplateTable.id, s.t.wip.id))
+        .limit(1);
+      expect(template?.name).toBe("In progress under lock");
+    } finally {
+      await workspaceClient.query("ROLLBACK").catch(() => {});
+      await projectClient.query("ROLLBACK").catch(() => {});
+      if (settingsPromise) await settingsPromise.catch(() => {});
+      if (submissionPromise) await submissionPromise.catch(() => {});
+      await workspaceClient.end();
+      await projectClient.end();
+      await observer.end();
+    }
+  }, 15_000);
   it("isolates same-organisation customers and changes reach on grant and revoke", async () => {
     const s = await seedIntake("customer-project-access");
     // The tenant fixture shares its own item with the organisation (CP-16 lists it as a team
