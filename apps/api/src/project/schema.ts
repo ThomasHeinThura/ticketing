@@ -392,57 +392,108 @@ export const createProjectBody = z.object({
 //
 // PTM-04: the PUT applies only the known fields it carries. The four base fields are optional
 // like every other field, an omitted one is unchanged, and a body with no known field is
-// invalid. There is no optimistic version: two writes to the SAME field are last-writer-wins,
+// invalid. Flat writes to the same field are last-writer-wins,
 // and a client that sends all four base fields still overwrites them (retained compatibility).
-export const updateProjectBody = z
-  .object({
-    name: z.string().optional(),
-    icon: z.string().optional(),
-    slug: z
-      .string()
-      .optional()
-      .openapi({
-        description:
-          "PR-13: when it differs from the stored key it must be 2-15 uppercase letters. " +
-          "Existing work items keep the old prefix (PR-14). Omit to leave the key unchanged.",
-      }),
-    description: z.string().optional(),
-    managerId: nulSafeId
-      .nullable()
-      .optional()
-      .openapi({
-        description:
-          "PR-6: the project manager. Must be an active person on the project roster. " +
-          "Omit to leave unchanged, null to clear. Needs project:manage_settings.",
-      }),
-    startDate: projectCalendarDate.nullable().optional().openapi({
+const projectUpdateFields = z.object({
+  name: z.string().optional(),
+  icon: z.string().optional(),
+  slug: z
+    .string()
+    .optional()
+    .openapi({
       description:
-        "PR-10: YYYY-MM-DD. Omit to leave unchanged, null to clear. Needs project:manage_settings.",
+        "PR-13: when it differs from the stored key it must be 2-15 uppercase letters. " +
+        "Existing work items keep the old prefix (PR-14). Omit to leave the key unchanged.",
     }),
-    endDate: projectCalendarDate.nullable().optional().openapi({
+  description: z.string().optional(),
+  managerId: nulSafeId
+    .nullable()
+    .optional()
+    .openapi({
       description:
-        "Optional end date, YYYY-MM-DD; not before the start date. Needs project:manage_settings.",
+        "PR-6: the project manager. Must be an active person on the project roster. " +
+        "Omit to leave unchanged, null to clear. Needs project:manage_settings.",
     }),
-    defaultAssigneeId: nulSafeId
-      .nullable()
-      .optional()
-      .openapi({
-        description:
-          "AS-11: assigned to work items created with no assignee. Must be an active person on " +
-          "the project roster. Omit to leave unchanged, null to clear. Needs project:manage_settings.",
-      }),
-    kind: z.enum(["project", "managed_service"]).optional(),
-    supportLevel: z.enum(["L1", "L2", "L3"]).nullable().optional(),
-    serviceCalendarId: nulSafeId.nullable().optional(),
-    defaultCommentVisibility: commentVisibility.optional().openapi({
+  startDate: projectCalendarDate.nullable().optional().openapi({
+    description:
+      "PR-10: YYYY-MM-DD. Omit to leave unchanged, null to clear. Needs project:manage_settings.",
+  }),
+  endDate: projectCalendarDate.nullable().optional().openapi({
+    description:
+      "Optional end date, YYYY-MM-DD; not before the start date. Needs project:manage_settings.",
+  }),
+  defaultAssigneeId: nulSafeId
+    .nullable()
+    .optional()
+    .openapi({
       description:
-        "CA-2: the visibility the comment composer starts on for this project. Omit to " +
-        "leave it unchanged. Sending the field requires the strict project:manage_settings " +
-        "capability (and the matching API-key scope), not just project:update.",
+        "AS-11: assigned to work items created with no assignee. Must be an active person on " +
+        "the project roster. Omit to leave unchanged, null to clear. Needs project:manage_settings.",
     }),
+  kind: z.enum(["project", "managed_service"]).optional(),
+  supportLevel: z.enum(["L1", "L2", "L3"]).nullable().optional(),
+  serviceCalendarId: nulSafeId.nullable().optional(),
+  defaultCommentVisibility: commentVisibility.optional().openapi({
+    description:
+      "CA-2: the visibility the comment composer starts on for this project. Omit to " +
+      "leave it unchanged. Sending the field requires the strict project:manage_settings " +
+      "capability (and the matching API-key scope), not just project:update.",
+  }),
+});
+
+const conditionalProjectChanges = projectUpdateFields
+  .omit({ serviceCalendarId: true })
+  .strict();
+const conditionalProjectExpected = conditionalProjectChanges.extend({
+  icon: z.string().nullable().optional(),
+  description: z.string().nullable().optional(),
+});
+export type ProjectFieldPrecondition = z.infer<
+  typeof conditionalProjectExpected
+>;
+
+export const updateProjectBody = projectUpdateFields
+  .extend({
+    changes: conditionalProjectChanges.openapi({ minProperties: 1 }).optional(),
+    expected: conditionalProjectExpected
+      .openapi({ minProperties: 1 })
+      .optional(),
   })
-  .refine((body) => Object.values(body).some((value) => value !== undefined), {
-    message: "At least one field must be supplied",
+  .refine(({ changes, expected, ...flat }) => {
+    if (!changes && !expected) return Object.keys(flat).length > 0;
+    if (!changes || !expected || Object.keys(flat).length) return false;
+    const keys = Object.keys(changes);
+    return (
+      keys.length > 0 &&
+      keys.length === Object.keys(expected).length &&
+      keys.every((key) => Object.hasOwn(expected, key))
+    );
+  }, "Send project fields or matching nonempty changes and expected objects")
+  .openapi({
+    oneOf: [
+      {
+        properties: { changes: {}, expected: {} },
+        required: ["changes", "expected"],
+        not: {
+          anyOf: Object.keys(projectUpdateFields.shape).map((key) => ({
+            properties: { [key]: {} },
+            required: [key],
+          })),
+        },
+      },
+      {
+        anyOf: Object.keys(projectUpdateFields.shape).map((key) => ({
+          properties: { [key]: {} },
+          required: [key],
+        })),
+        not: {
+          anyOf: [
+            { properties: { changes: {} }, required: ["changes"] },
+            { properties: { expected: {} }, required: ["expected"] },
+          ],
+        },
+      },
+    ],
   });
 
 export const updateProjectOwnershipBody = z

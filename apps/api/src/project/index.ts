@@ -1,6 +1,7 @@
 import type { ProjectReachFacts } from "@taskdesk/permissions";
 import { workspaceRoleSeesAllProjects } from "@taskdesk/permissions";
 import { and, eq, isNull } from "drizzle-orm";
+import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { requestAuditActor } from "../audit/controllers/audit-read-common";
 import { listServableCustomerOrganisations } from "../customer-organisation/reach.repository";
@@ -446,6 +447,48 @@ const reorderProjectsRoute = createRoute({
   },
 });
 
+// Sensitive fields need the live settings capability on fresh writes and on keyed replays.
+async function assertProjectSettingsFieldAccess(
+  c: Context,
+  body: z.infer<typeof updateProjectBody>,
+) {
+  if (
+    body.defaultCommentVisibility !== undefined ||
+    body.kind !== undefined ||
+    body.supportLevel !== undefined ||
+    body.serviceCalendarId !== undefined ||
+    body.managerId !== undefined ||
+    body.startDate !== undefined ||
+    body.endDate !== undefined ||
+    body.defaultAssigneeId !== undefined
+  ) {
+    const userId = c.get("userId");
+    if (!c.get("workspaceId") || !userId) {
+      throw new HTTPException(403, { message: "Insufficient permissions" });
+    }
+    const identity = await resolveCallerIdentity(c, userId);
+    const projectReachFacts = c.get("projectReachFacts") as
+      | ProjectReachFacts
+      | undefined;
+    const decision = projectReachFacts
+      ? evaluateProjectRead(
+          identity,
+          "project:manage_settings",
+          "project",
+          projectReachFacts,
+        )
+      : null;
+    if (!decision?.capable) {
+      throw new HTTPException(403, {
+        message:
+          c.get("apiKey") && decision?.ownerCapable
+            ? "Insufficient API key scope"
+            : "Insufficient permissions",
+      });
+    }
+  }
+}
+
 const updateProjectRoute = createRoute({
   method: "put",
   operationId: "updateProject",
@@ -455,20 +498,28 @@ const updateProjectRoute = createRoute({
   description:
     "Update a project. Only the supplied fields apply: an omitted field is unchanged, " +
     "and a body with no known field is invalid. name, icon, slug and description are " +
-    "optional like the rest. There is no optimistic version: two writes to the same field " +
+    "optional like the rest. Flat writes to the same field " +
     "are last-writer-wins, and a client that sends all four base fields still overwrites " +
     "them. defaultCommentVisibility (CA-2), the engagement fields kind, supportLevel and " +
     "serviceCalendarId (#766), and managerId, startDate, endDate and defaultAssigneeId " +
     "(PR-6, PR-10, AS-11) are optional and each needs project:manage_settings. " +
     "parentId is never accepted here: re-parenting is PATCH /api/projects/{id}/ownership. " +
     "The generated request schema does not express the at-least-one-known-field rule: " +
-    "the server returns 400 for an empty or unknown-only body.",
+    "the server returns 400 for an empty or unknown-only body. For a conditional edit send matching changes and expected fields. " +
+    "Use the inheritance route for conditional service calendar changes.",
   middleware: [
     workspaceAccess.fromProject("id", {
       requireProjectReach: true,
       deferApiKeyCapability: true,
     }),
     requireWorkspacePermission({ project: ["update"] }),
+    async (c, next) => {
+      await next();
+      if (c.res.status !== 200 || !c.res.headers.has("idempotent-replayed"))
+        return;
+      const input = updateProjectBody.parse(await c.req.json());
+      await assertProjectSettingsFieldAccess(c, input.changes ?? input);
+    },
   ] as const,
   request: {
     params: projectParam,
@@ -489,7 +540,9 @@ const updateProjectRoute = createRoute({
     422: errorResponse(
       "PR-9, same-workspace service calendar, manager or default assignee not an active roster member, end date before start date, or managed_service_has_no_end_date (a managed service takes no new end date)",
     ),
-    409: errorResponse("That project slug is already taken"),
+    409: errorResponse(
+      "Project archived, slug taken or expected fields changed",
+    ),
   },
 });
 
@@ -1340,52 +1393,15 @@ const project = apiRouter<
   })
   .openapi(updateProjectRoute, async (c) => {
     const { id } = c.req.valid("param");
-    const body = c.req.valid("json");
+    const input = c.req.valid("json");
+    const body: Omit<
+      z.infer<typeof updateProjectBody>,
+      "changes" | "expected"
+    > = input.changes ?? input;
     const { name, icon, slug, description } = body;
     const workspaceId = c.get("workspaceId");
     // CA-2: `defaultCommentVisibility` is a project setting, so sending it needs the
-    // STRICT canonical `project:manage_settings` capability -- never the legacy
-    // better-auth map this route's `project:update` middleware reads (#708: that map
-    // grants more than rbac.md's matrix). The check runs after body validation (route
-    // middleware runs before the validators) and BEFORE any read or write, so a caller
-    // without it changes nothing. An API key must also carry the `project:manage_settings`
-    // scope; `assertCallerHasCapability` intersects the role with the key. A caller who
-    // omits the field is not asked for the capability, so today's update behaviour stands.
-    // #766: `kind`, `supportLevel` and `serviceCalendarId` drive SLA computation and are
-    // "SLA and calendar assignment" in rbac.md, so they take the same strict check.
-    if (
-      body.defaultCommentVisibility !== undefined ||
-      body.kind !== undefined ||
-      body.supportLevel !== undefined ||
-      body.serviceCalendarId !== undefined ||
-      body.managerId !== undefined ||
-      body.startDate !== undefined ||
-      body.endDate !== undefined ||
-      body.defaultAssigneeId !== undefined
-    ) {
-      const userId = c.get("userId");
-      if (!workspaceId || !userId) {
-        throw new HTTPException(403, { message: "Insufficient permissions" });
-      }
-      const identity = await resolveCallerIdentity(c, userId);
-      const projectReachFacts = c.get("projectReachFacts");
-      const decision = projectReachFacts
-        ? evaluateProjectRead(
-            identity,
-            "project:manage_settings",
-            "project",
-            projectReachFacts,
-          )
-        : null;
-      if (!decision?.capable) {
-        throw new HTTPException(403, {
-          message:
-            c.get("apiKey") && decision?.ownerCapable
-              ? "Insufficient API key scope"
-              : "Insufficient permissions",
-        });
-      }
-    }
+    await assertProjectSettingsFieldAccess(c, body);
     const [current] = await db
       .select({
         kind: projectTable.kind,
@@ -1469,6 +1485,8 @@ const project = apiRouter<
           defaultAssigneeId: body.defaultAssigneeId,
         },
         requestAuditActor(c),
+        input.expected,
+        input.changes ? idempotentWriteReservation(c) : undefined,
       );
       return c.json(updatedProject, 200);
     } catch (error) {

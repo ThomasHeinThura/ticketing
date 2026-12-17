@@ -60,6 +60,8 @@ Use `update_project_contract` to change selected contract fields with `project:m
 
 Use `create_project` with `project:create`. A managed service needs a support level and an effective service calendar. Use `get_project_settings_inheritance` to inspect the project and workspace versions and `update_project_settings_inheritance` to change SLA or calendar inheritance with `project:manage_settings`.
 
+Use `update_project` for a project name, description, icon or key. Use `update_project_settings` for engagement kind, support level, manager, dates, default assignee or default comment visibility. Read the project first. Send only the fields you intend to edit in `changes` and the corresponding current values in `expected`. Changing reach through project ownership uses its separate access controls.
+
 1. In the agent app, open Account, Developer and create a key with the "Use with an AI agent" option. Grant only the capabilities the assistant needs. Ticket text comes from customers, so a key that can change work can be steered by a hostile ticket.
 2. Register the server in your MCP client:
 

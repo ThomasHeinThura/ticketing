@@ -1800,6 +1800,13 @@
 			"when": 1797484697241,
 			"tag": "0256_mcp_project_creation_settings",
 			"breakpoints": true
+		},
+		{
+			"idx": 257,
+			"version": "7",
+			"when": 1797490648430,
+			"tag": "0257_mcp_project_field_edits",
+			"breakpoints": true
 		}
 	]
 }

@@ -854,6 +854,79 @@ export function registerTools(
       ),
   );
 
+  const projectGeneralChanges = z.strictObject({
+    name: nonEmptyString.optional(),
+    icon: z.string().optional(),
+    slug: z
+      .string()
+      .regex(/^[A-Z]{2,15}$/)
+      .optional(),
+    description: z.string().optional(),
+  });
+  const projectGeneralExpected = z.strictObject({
+    name: z.string().optional(),
+    icon: z.string().nullable().optional(),
+    slug: z.string().optional(),
+    description: z.string().nullable().optional(),
+  });
+  const projectSettingsFields = z.strictObject({
+    kind: z.enum(["project", "managed_service"]).optional(),
+    supportLevel: z.enum(["L1", "L2", "L3"]).nullable().optional(),
+    managerId: nonEmptyString.nullable().optional(),
+    defaultAssigneeId: nonEmptyString.nullable().optional(),
+    startDate: projectContractDateSchema.nullable().optional(),
+    endDate: projectContractDateSchema.nullable().optional(),
+    defaultCommentVisibility: z.enum(["public", "internal"]).optional(),
+  });
+
+  for (const tool of [
+    {
+      name: "update_project",
+      description:
+        "Set basic project fields using project:update. Use a separate summary tool for objectives, scope or lifecycle status.",
+      changes: projectGeneralChanges,
+      expected: projectGeneralExpected,
+    },
+    {
+      name: "update_project_settings",
+      description:
+        "Set project kind, support level, manager, dates, default assignee or comment visibility using project:manage_settings. Use the inheritance tool for calendar or SLA changes.",
+      changes: projectSettingsFields,
+      expected: projectSettingsFields,
+    },
+  ]) {
+    registerTool(
+      tool.name,
+      {
+        description:
+          tool.description +
+          " Read the project first and provide current values for each changed field. On stale data, reread and use a new key for the revised edit. For an in-flight or uncertain reply, wait and retry with the same key.",
+        inputSchema: z
+          .strictObject({
+            projectId: projectReadId,
+            idempotencyKey: idempotencyKeySchema,
+            changes: tool.changes,
+            expected: tool.expected,
+          })
+          .refine(({ changes, expected }) => {
+            const names = Object.keys(changes);
+            return (
+              names.length > 0 &&
+              names.length === Object.keys(expected).length &&
+              names.every((name) => Object.hasOwn(expected, name))
+            );
+          }, "changes and expected must contain the same nonempty keys"),
+      },
+      async ({ projectId, idempotencyKey, changes, expected }) =>
+        run(() =>
+          client.json(
+            `/api/project/${enc(projectId)}`,
+            writeInit("PUT", idempotencyKey, { changes, expected }),
+          ),
+        ),
+    );
+  }
+
   registerTool(
     "search_work_items",
     {

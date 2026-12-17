@@ -111,6 +111,8 @@ describe("canonical tool set", () => {
       "update_project_summary",
       "update_project_health",
       "update_project_contract",
+      "update_project",
+      "update_project_settings",
       "create_project",
       "get_project_settings_inheritance",
       "update_project_settings_inheritance",
@@ -681,6 +683,23 @@ describe("canonical tool set", () => {
           expectedProjectVersion: 1,
           expectedWorkspaceVersion: 1,
           slaPolicy: { mode: "inherit" },
+        });
+        continue;
+      }
+      if (name === "update_project" || name === "update_project_settings") {
+        const changes =
+          name === "update_project"
+            ? { name: "New project" }
+            : { supportLevel: "L2" };
+        const expected =
+          name === "update_project"
+            ? { name: "Project" }
+            : { supportLevel: null };
+        await call(name, {
+          projectId: "p",
+          idempotencyKey: FIXTURE_ID,
+          changes,
+          expected,
         });
         continue;
       }

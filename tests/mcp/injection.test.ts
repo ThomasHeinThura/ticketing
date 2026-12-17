@@ -481,6 +481,23 @@ describe("MCP prompt injection (MC-15, MC-17, MC-18, PA-10)", () => {
         });
         continue;
       }
+      if (name === "update_project" || name === "update_project_settings") {
+        const changes =
+          name === "update_project"
+            ? { name: "New project" }
+            : { supportLevel: "L2" };
+        const expected =
+          name === "update_project"
+            ? { name: "Project" }
+            : { supportLevel: null };
+        await call(name, {
+          projectId: "p",
+          idempotencyKey: KEY,
+          changes,
+          expected,
+        });
+        continue;
+      }
       if (name === "get_my_permissions") {
         await call(name, { workspaceId: "w-1" });
         continue;

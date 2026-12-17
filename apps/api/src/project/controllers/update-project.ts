@@ -9,9 +9,15 @@ import {
 } from "../../database/schema";
 import { appendAuditSavepoint } from "../../events/audit-savepoint";
 import { notifyCurrentInstanceAdminsOfAuditFailure } from "../../instance/observability/audit-failure-notifier";
+import type { IdempotentWriteReservation } from "../../middleware/idempotency";
+import { completeIdempotentWrite } from "../../middleware/idempotency.repository";
 import { isUniqueViolation } from "../../utils/is-unique-violation";
 import { resolveProjectServiceCalendarId } from "../effective-settings";
-import { PROJECT_KEY_MESSAGE, PROJECT_KEY_PATTERN } from "../schema";
+import {
+  PROJECT_KEY_MESSAGE,
+  PROJECT_KEY_PATTERN,
+  type ProjectFieldPrecondition,
+} from "../schema";
 import { ProjectSlugTakenError } from "./create-project";
 
 const GENERAL_FIELDS = [
@@ -69,6 +75,8 @@ async function updateProject(
     | "userAgent"
     | "traceId"
   >,
+  expected?: ProjectFieldPrecondition,
+  reservation?: IdempotentWriteReservation,
 ) {
   // #23's mandatory Opus security review of PR #261, F1's delta-confirmation (D1,
   // 2026-09-22): the claim check and the claim write for the NEW slug now have to commit
@@ -113,6 +121,28 @@ async function updateProject(
     if (existingProject.archivedAt != null) {
       throw new HTTPException(409, { message: "Project is archived" });
     }
+    if (
+      expected &&
+      (Object.keys(expected) as (keyof ProjectFieldPrecondition)[]).some(
+        (field) => existingProject[field] !== expected[field],
+      )
+    ) {
+      throw new HTTPException(409, {
+        message:
+          "Project fields changed. Read the current project before retrying.",
+      });
+    }
+    const start =
+      configuration.startDate === undefined
+        ? existingProject.startDate
+        : configuration.startDate;
+    const end =
+      configuration.endDate === undefined
+        ? existingProject.endDate
+        : configuration.endDate;
+    if (start !== null && end !== null && end < start)
+      throw new HTTPException(422, { message: "end_date_before_start_date" });
+
     const effectiveServiceCalendarId = resolveProjectServiceCalendarId({
       mode: (configuration.serviceCalendarMode ??
         existingProject.serviceCalendarMode) as "inherit" | "override",
@@ -280,6 +310,7 @@ async function updateProject(
               after: { changedFields },
             })
           : false;
+      await completeIdempotentWrite(tx, reservation, updatedProject);
       return { updatedProject, auditFailed };
     } catch (error) {
       // Exact constraint name, not a substring match on `"slug"` (issue #269): the

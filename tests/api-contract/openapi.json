@@ -14028,7 +14028,7 @@
           "Projects"
         ],
         "summary": "Update project",
-        "description": "Update a project. Only the supplied fields apply: an omitted field is unchanged, and a body with no known field is invalid. name, icon, slug and description are optional like the rest. There is no optimistic version: two writes to the same field are last-writer-wins, and a client that sends all four base fields still overwrites them. defaultCommentVisibility (CA-2), the engagement fields kind, supportLevel and serviceCalendarId (#766), and managerId, startDate, endDate and defaultAssigneeId (PR-6, PR-10, AS-11) are optional and each needs project:manage_settings. parentId is never accepted here: re-parenting is PATCH /api/projects/{id}/ownership. The generated request schema does not express the at-least-one-known-field rule: the server returns 400 for an empty or unknown-only body.",
+        "description": "Update a project. Only the supplied fields apply: an omitted field is unchanged, and a body with no known field is invalid. name, icon, slug and description are optional like the rest. Flat writes to the same field are last-writer-wins, and a client that sends all four base fields still overwrites them. defaultCommentVisibility (CA-2), the engagement fields kind, supportLevel and serviceCalendarId (#766), and managerId, startDate, endDate and defaultAssigneeId (PR-6, PR-10, AS-11) are optional and each needs project:manage_settings. parentId is never accepted here: re-parenting is PATCH /api/projects/{id}/ownership. The generated request schema does not express the at-least-one-known-field rule: the server returns 400 for an empty or unknown-only body. For a conditional edit send matching changes and expected fields. Use the inheritance route for conditional service calendar changes.",
         "parameters": [
           {
             "schema": {
@@ -14124,8 +14124,404 @@
                       "internal"
                     ],
                     "description": "CA-2: the visibility the comment composer starts on for this project. Omit to leave it unchanged. Sending the field requires the strict project:manage_settings capability (and the matching API-key scope), not just project:update."
+                  },
+                  "changes": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "icon": {
+                        "type": "string"
+                      },
+                      "slug": {
+                        "type": "string",
+                        "description": "PR-13: when it differs from the stored key it must be 2-15 uppercase letters. Existing work items keep the old prefix (PR-14). Omit to leave the key unchanged."
+                      },
+                      "description": {
+                        "type": "string"
+                      },
+                      "managerId": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "minLength": 1,
+                        "description": "PR-6: the project manager. Must be an active person on the project roster. Omit to leave unchanged, null to clear. Needs project:manage_settings."
+                      },
+                      "startDate": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                        "description": "PR-10: YYYY-MM-DD. Omit to leave unchanged, null to clear. Needs project:manage_settings."
+                      },
+                      "endDate": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                        "description": "Optional end date, YYYY-MM-DD; not before the start date. Needs project:manage_settings."
+                      },
+                      "defaultAssigneeId": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "minLength": 1,
+                        "description": "AS-11: assigned to work items created with no assignee. Must be an active person on the project roster. Omit to leave unchanged, null to clear. Needs project:manage_settings."
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "project",
+                          "managed_service"
+                        ]
+                      },
+                      "supportLevel": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "enum": [
+                          "L1",
+                          "L2",
+                          "L3",
+                          null
+                        ]
+                      },
+                      "defaultCommentVisibility": {
+                        "type": "string",
+                        "enum": [
+                          "public",
+                          "internal"
+                        ],
+                        "description": "CA-2: the visibility the comment composer starts on for this project. Omit to leave it unchanged. Sending the field requires the strict project:manage_settings capability (and the matching API-key scope), not just project:update."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "minProperties": 1
+                  },
+                  "expected": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "icon": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "slug": {
+                        "type": "string",
+                        "description": "PR-13: when it differs from the stored key it must be 2-15 uppercase letters. Existing work items keep the old prefix (PR-14). Omit to leave the key unchanged."
+                      },
+                      "description": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "managerId": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "minLength": 1,
+                        "description": "PR-6: the project manager. Must be an active person on the project roster. Omit to leave unchanged, null to clear. Needs project:manage_settings."
+                      },
+                      "startDate": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                        "description": "PR-10: YYYY-MM-DD. Omit to leave unchanged, null to clear. Needs project:manage_settings."
+                      },
+                      "endDate": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                        "description": "Optional end date, YYYY-MM-DD; not before the start date. Needs project:manage_settings."
+                      },
+                      "defaultAssigneeId": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "minLength": 1,
+                        "description": "AS-11: assigned to work items created with no assignee. Must be an active person on the project roster. Omit to leave unchanged, null to clear. Needs project:manage_settings."
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "project",
+                          "managed_service"
+                        ]
+                      },
+                      "supportLevel": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "enum": [
+                          "L1",
+                          "L2",
+                          "L3",
+                          null
+                        ]
+                      },
+                      "defaultCommentVisibility": {
+                        "type": "string",
+                        "enum": [
+                          "public",
+                          "internal"
+                        ],
+                        "description": "CA-2: the visibility the comment composer starts on for this project. Omit to leave it unchanged. Sending the field requires the strict project:manage_settings capability (and the matching API-key scope), not just project:update."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "minProperties": 1
                   }
-                }
+                },
+                "oneOf": [
+                  {
+                    "properties": {
+                      "changes": {},
+                      "expected": {}
+                    },
+                    "required": [
+                      "changes",
+                      "expected"
+                    ],
+                    "not": {
+                      "anyOf": [
+                        {
+                          "properties": {
+                            "name": {}
+                          },
+                          "required": [
+                            "name"
+                          ]
+                        },
+                        {
+                          "properties": {
+                            "icon": {}
+                          },
+                          "required": [
+                            "icon"
+                          ]
+                        },
+                        {
+                          "properties": {
+                            "slug": {}
+                          },
+                          "required": [
+                            "slug"
+                          ]
+                        },
+                        {
+                          "properties": {
+                            "description": {}
+                          },
+                          "required": [
+                            "description"
+                          ]
+                        },
+                        {
+                          "properties": {
+                            "managerId": {}
+                          },
+                          "required": [
+                            "managerId"
+                          ]
+                        },
+                        {
+                          "properties": {
+                            "startDate": {}
+                          },
+                          "required": [
+                            "startDate"
+                          ]
+                        },
+                        {
+                          "properties": {
+                            "endDate": {}
+                          },
+                          "required": [
+                            "endDate"
+                          ]
+                        },
+                        {
+                          "properties": {
+                            "defaultAssigneeId": {}
+                          },
+                          "required": [
+                            "defaultAssigneeId"
+                          ]
+                        },
+                        {
+                          "properties": {
+                            "kind": {}
+                          },
+                          "required": [
+                            "kind"
+                          ]
+                        },
+                        {
+                          "properties": {
+                            "supportLevel": {}
+                          },
+                          "required": [
+                            "supportLevel"
+                          ]
+                        },
+                        {
+                          "properties": {
+                            "serviceCalendarId": {}
+                          },
+                          "required": [
+                            "serviceCalendarId"
+                          ]
+                        },
+                        {
+                          "properties": {
+                            "defaultCommentVisibility": {}
+                          },
+                          "required": [
+                            "defaultCommentVisibility"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "name": {}
+                        },
+                        "required": [
+                          "name"
+                        ]
+                      },
+                      {
+                        "properties": {
+                          "icon": {}
+                        },
+                        "required": [
+                          "icon"
+                        ]
+                      },
+                      {
+                        "properties": {
+                          "slug": {}
+                        },
+                        "required": [
+                          "slug"
+                        ]
+                      },
+                      {
+                        "properties": {
+                          "description": {}
+                        },
+                        "required": [
+                          "description"
+                        ]
+                      },
+                      {
+                        "properties": {
+                          "managerId": {}
+                        },
+                        "required": [
+                          "managerId"
+                        ]
+                      },
+                      {
+                        "properties": {
+                          "startDate": {}
+                        },
+                        "required": [
+                          "startDate"
+                        ]
+                      },
+                      {
+                        "properties": {
+                          "endDate": {}
+                        },
+                        "required": [
+                          "endDate"
+                        ]
+                      },
+                      {
+                        "properties": {
+                          "defaultAssigneeId": {}
+                        },
+                        "required": [
+                          "defaultAssigneeId"
+                        ]
+                      },
+                      {
+                        "properties": {
+                          "kind": {}
+                        },
+                        "required": [
+                          "kind"
+                        ]
+                      },
+                      {
+                        "properties": {
+                          "supportLevel": {}
+                        },
+                        "required": [
+                          "supportLevel"
+                        ]
+                      },
+                      {
+                        "properties": {
+                          "serviceCalendarId": {}
+                        },
+                        "required": [
+                          "serviceCalendarId"
+                        ]
+                      },
+                      {
+                        "properties": {
+                          "defaultCommentVisibility": {}
+                        },
+                        "required": [
+                          "defaultCommentVisibility"
+                        ]
+                      }
+                    ],
+                    "not": {
+                      "anyOf": [
+                        {
+                          "properties": {
+                            "changes": {}
+                          },
+                          "required": [
+                            "changes"
+                          ]
+                        },
+                        {
+                          "properties": {
+                            "expected": {}
+                          },
+                          "required": [
+                            "expected"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
               }
             }
           }
@@ -14175,7 +14571,7 @@
             }
           },
           "409": {
-            "description": "That project slug is already taken",
+            "description": "Project archived, slug taken or expected fields changed",
             "content": {
               "text/plain": {
                 "schema": {
@@ -97016,6 +97412,8 @@
                                     "update_project_summary",
                                     "update_project_health",
                                     "update_project_contract",
+                                    "update_project",
+                                    "update_project_settings",
                                     "create_project",
                                     "get_project_settings_inheritance",
                                     "update_project_settings_inheritance",
@@ -97117,6 +97515,8 @@
                                     "update_project_summary",
                                     "update_project_health",
                                     "update_project_contract",
+                                    "update_project",
+                                    "update_project_settings",
                                     "create_project",
                                     "get_project_settings_inheritance",
                                     "update_project_settings_inheritance",
@@ -102307,6 +102707,8 @@
                       "update_project_summary",
                       "update_project_health",
                       "update_project_contract",
+                      "update_project",
+                      "update_project_settings",
                       "create_project",
                       "get_project_settings_inheritance",
                       "update_project_settings_inheritance",

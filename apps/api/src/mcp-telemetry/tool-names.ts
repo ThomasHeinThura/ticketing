@@ -12,6 +12,8 @@ export const MCP_TOOL_NAMES = [
   "update_project_summary",
   "update_project_health",
   "update_project_contract",
+  "update_project",
+  "update_project_settings",
   "create_project",
   "get_project_settings_inheritance",
   "update_project_settings_inheritance",

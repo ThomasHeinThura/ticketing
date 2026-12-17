@@ -21,6 +21,8 @@ export const TOOL_CAPABILITIES: Readonly<Record<string, readonly string[]>> = {
   update_project_summary: ["project:update"],
   update_project_health: ["project:update"],
   update_project_contract: ["project:manage_settings"],
+  update_project: ["project:update"],
+  update_project_settings: ["project:manage_settings"],
   create_project: ["project:create"],
   get_project_settings_inheritance: ["project:read"],
   update_project_settings_inheritance: ["project:manage_settings"],
