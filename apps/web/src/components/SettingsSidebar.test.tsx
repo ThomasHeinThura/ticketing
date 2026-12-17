@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tanstack/react-router", () => ({
@@ -46,6 +46,20 @@ describe("SettingsSidebar", () => {
     const sheet = await screen.findByRole("dialog");
     expect(sheet).toHaveClass("lg:hidden");
     expect(sheet).not.toHaveClass("md:hidden");
+  });
+
+  it("pins the mobile sheet header and gives the menu body its own vertical scroll area", async () => {
+    renderMenu(true);
+    const sheet = await screen.findByRole("dialog");
+    const back = within(sheet).getByRole("button", {
+      name: "navigation:page.backToWorkspace",
+    });
+    expect(back.parentElement).toHaveClass("shrink-0");
+
+    const menuLink = within(sheet).getByRole("link", { name: "Members" });
+    const scrollBody = menuLink.closest("div.min-h-0.flex-1.overflow-y-auto");
+    expect(scrollBody).not.toBeNull();
+    expect(scrollBody).toHaveClass("overscroll-y-contain");
   });
 
   it("disables the mobile back button inside a tooltip wrapper when workspaceId is absent", async () => {

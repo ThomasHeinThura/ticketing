@@ -313,9 +313,7 @@ function AgentRootRoute() {
   return (
     <Layout>
       <WorkspaceLayout title={<AgentSectionTitle pathname={pathname} />}>
-        <div className="h-full overflow-y-auto">
-          <Outlet />
-        </div>
+        <Outlet />
       </WorkspaceLayout>
     </Layout>
   );
