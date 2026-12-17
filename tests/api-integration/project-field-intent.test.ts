@@ -268,6 +268,30 @@ describe("API integration: project PUT applies only the supplied fields (PTM-04)
       },
     );
 
+    it("validates both dates again after a competing flat PUT changes the row", async () => {
+      const { app, project } = await arrange();
+      const lock = await holdProjectRowLock(project.id);
+      const requests: Promise<Response>[] = [];
+      try {
+        requests.push(put(app, project.id, { startDate: "2027-01-01" }));
+        await waitForBlockedBy(lock.pid, 1);
+        requests.push(put(app, project.id, { endDate: "2026-12-31" }));
+        await waitForBlockedBy(lock.pid, 2);
+      } finally {
+        lock.release();
+        await lock.done;
+        await Promise.allSettled(requests);
+      }
+      const [first, second] = await Promise.all(requests);
+      expect(first?.status).toBe(200);
+      expect(second?.status).toBe(422);
+      expect(await second?.text()).toContain("end_date_before_start_date");
+      expect(await read(project.id)).toMatchObject({
+        startDate: "2027-01-01",
+        endDate: null,
+      });
+    });
+
     it("mirror: a description edit and a rename from independent clients both persist", async () => {
       const { app, project } = await arrange();
       expect((await read(project.id))?.description).not.toBe("kept");
