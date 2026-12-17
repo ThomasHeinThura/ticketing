@@ -76,7 +76,9 @@ import unarchiveProjectCtrl from "./controllers/unarchive-project";
 import updateDocumentLinkCtrl from "./controllers/update-document-link";
 import updateMilestoneCtrl from "./controllers/update-milestone";
 import updatePrerequisiteCtrl from "./controllers/update-prerequisite";
-import updateProjectCtrl from "./controllers/update-project";
+import updateProjectCtrl, {
+  updateProjectFields,
+} from "./controllers/update-project";
 import updateProjectOwnershipCtrl from "./controllers/update-project-ownership";
 import updateStakeholderCtrl from "./controllers/update-stakeholder";
 import { resolveProjectServiceCalendarId } from "./effective-settings";
@@ -122,6 +124,7 @@ import {
   findProjectHealth,
   findProjectWorkspace,
 } from "./repository";
+import { requireActiveProject } from "./require-active-project";
 import {
   customerOrganisationListSchema,
   documentLinkSchema,
@@ -155,6 +158,7 @@ import {
   updateMilestoneBody,
   updatePrerequisiteBody,
   updateProjectBody,
+  updateProjectFieldsBody,
   updateProjectHealthBody,
   updateProjectOwnershipBody,
   updateProjectStateBody,
@@ -502,28 +506,20 @@ const updateProjectRoute = createRoute({
   description:
     "Update a project. Only the supplied fields apply: an omitted field is unchanged, " +
     "and a body with no known field is invalid. name, icon, slug and description are " +
-    "optional like the rest. Flat writes to the same field " +
+    "optional like the rest. There is no optimistic version: two writes to the same field " +
     "are last-writer-wins, and a client that sends all four base fields still overwrites " +
     "them. defaultCommentVisibility (CA-2), the engagement fields kind, supportLevel and " +
     "serviceCalendarId (#766), and managerId, startDate, endDate and defaultAssigneeId " +
     "(PR-6, PR-10, AS-11) are optional and each needs project:manage_settings. " +
     "parentId is never accepted here: re-parenting is PATCH /api/projects/{id}/ownership. " +
     "The generated request schema does not express the at-least-one-known-field rule: " +
-    "the server returns 400 for an empty or unknown-only body. For a conditional edit send matching changes and expected fields. " +
-    "Use the inheritance route for conditional service calendar changes.",
+    "the server returns 400 for an empty or unknown-only body.",
   middleware: [
     workspaceAccess.fromProject("id", {
       requireProjectReach: true,
       deferApiKeyCapability: true,
     }),
     requireWorkspacePermission({ project: ["update"] }),
-    async (c, next) => {
-      await next();
-      if (c.res.status !== 200 || !c.res.headers.has("idempotent-replayed"))
-        return;
-      const input = updateProjectBody.parse(await c.req.json());
-      await assertProjectSettingsFieldAccess(c, input.changes ?? input);
-    },
   ] as const,
   request: {
     params: projectParam,
@@ -544,9 +540,59 @@ const updateProjectRoute = createRoute({
     422: errorResponse(
       "PR-9, same-workspace service calendar, manager or default assignee not an active roster member, end date before start date, or managed_service_has_no_end_date (a managed service takes no new end date)",
     ),
+    409: errorResponse("That project slug is already taken"),
+  },
+});
+
+const updateProjectFieldsRoute = createRoute({
+  method: "patch",
+  operationId: "updateProjectFields",
+  path: "/{id}/fields",
+  tags: ["Projects"],
+  summary: "Edit project fields if they still match the expected values",
+  description:
+    "Send matching changes and expected objects. The server checks expected values under the project lock. Settings fields also need project:manage_settings.",
+  middleware: [
+    workspaceAccess.fromProject("id", { requireProjectReach: true }),
+    async (c, next) => {
+      await next();
+      if (c.res.status !== 200 || !c.res.headers.has("idempotent-replayed"))
+        return;
+      const input = updateProjectFieldsBody.safeParse(await c.req.json());
+      if (!input.success)
+        throw new HTTPException(400, { message: "Invalid body" });
+      await assertProjectSettingsFieldAccess(c, input.data.changes);
+      await requireActiveProject(
+        projectParam.parse(c.req.param()).id,
+        c.get("workspaceId"),
+        {
+          allowArchived: true,
+        },
+      );
+    },
+  ] as const,
+  request: {
+    params: projectParam,
+    body: {
+      required: true,
+      content: { "application/json": { schema: updateProjectFieldsBody } },
+    },
+  },
+  responses: {
+    200: jsonResponse(
+      "Applied project fields",
+      z.object({
+        projectId: z.string(),
+        changedFields: z.array(z.string()),
+      }),
+    ),
+    400: errorResponse("Invalid body"),
+    403: errorResponse("Missing project authority or API key scope"),
+    404: errorResponse("Project not found"),
     409: errorResponse(
       "Project archived, slug taken or expected fields changed",
     ),
+    422: errorResponse("Invalid project setting"),
   },
 });
 
@@ -1397,14 +1443,19 @@ const project = apiRouter<
   })
   .openapi(updateProjectRoute, async (c) => {
     const { id } = c.req.valid("param");
-    const input = c.req.valid("json");
-    const body: Omit<
-      z.infer<typeof updateProjectBody>,
-      "changes" | "expected"
-    > = input.changes ?? input;
+    const body = c.req.valid("json");
     const { name, icon, slug, description } = body;
     const workspaceId = c.get("workspaceId");
     // CA-2: `defaultCommentVisibility` is a project setting, so sending it needs the
+    // STRICT canonical `project:manage_settings` capability -- never the legacy
+    // better-auth map this route's `project:update` middleware reads (#708: that map
+    // grants more than rbac.md's matrix). The check runs after body validation (route
+    // middleware runs before the validators) and BEFORE any read or write, so a caller
+    // without it changes nothing. An API key must also carry the `project:manage_settings`
+    // scope; `assertCallerHasCapability` intersects the role with the key. A caller who
+    // omits the field is not asked for the capability, so today's update behaviour stands.
+    // #766: `kind`, `supportLevel` and `serviceCalendarId` drive SLA computation and are
+    // "SLA and calendar assignment" in rbac.md, so they take the same strict check.
     await assertProjectSettingsFieldAccess(c, body);
     const [current] = await db
       .select({
@@ -1489,8 +1540,6 @@ const project = apiRouter<
           defaultAssigneeId: body.defaultAssigneeId,
         },
         requestAuditActor(c),
-        input.expected,
-        input.changes ? idempotentWriteReservation(c) : undefined,
       );
       return c.json(updatedProject, 200);
     } catch (error) {
@@ -1499,6 +1548,32 @@ const project = apiRouter<
           message: "That project slug is already taken",
         });
       }
+      throw error;
+    }
+  })
+  .openapi(updateProjectFieldsRoute, async (c) => {
+    const { id } = c.req.valid("param");
+    const { changes, expected } = c.req.valid("json");
+    await assertProjectSettingsFieldAccess(c, changes);
+    try {
+      const result = await updateProjectFields(
+        id,
+        changes.name,
+        changes.icon,
+        changes.slug,
+        changes.description,
+        c.get("workspaceId"),
+        changes,
+        requestAuditActor(c),
+        expected,
+        idempotentWriteReservation(c),
+      );
+      return c.json(result, 200);
+    } catch (error) {
+      if (error instanceof ProjectSlugTakenError)
+        throw new HTTPException(409, {
+          message: "That project slug is already taken",
+        });
       throw error;
     }
   })

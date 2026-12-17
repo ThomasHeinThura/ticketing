@@ -890,7 +890,7 @@ export function registerTools(
     {
       name: "update_project_settings",
       description:
-        "Set project kind, support level, manager, dates, default assignee or comment visibility using project:manage_settings. Use the inheritance tool for calendar or SLA changes.",
+        "Set project kind, support level, manager, dates, default assignee or comment visibility using project:manage_settings. Use the inheritance tool for service calendar and inherited SLA settings.",
       changes: projectSettingsFields,
       expected: projectSettingsFields,
     },
@@ -920,8 +920,8 @@ export function registerTools(
       async ({ projectId, idempotencyKey, changes, expected }) =>
         run(() =>
           client.json(
-            `/api/project/${enc(projectId)}`,
-            writeInit("PUT", idempotencyKey, { changes, expected }),
+            `/api/project/${enc(projectId)}/fields`,
+            writeInit("PATCH", idempotencyKey, { changes, expected }),
           ),
         ),
     );

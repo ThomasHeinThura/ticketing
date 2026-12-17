@@ -1,3 +1,4 @@
+import { BUILT_IN_ROLES } from "@taskdesk/permissions";
 import { and, eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createPersonalApiKey } from "../../apps/api/src/api-key/service";
@@ -9,7 +10,7 @@ import { revokeProjectCreatorGrantsForProject } from "../../apps/api/src/project
 import { createCalendar } from "../../apps/api/src/service-calendar/repository";
 import { mockAuthenticatedSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
-import { createProjectFixture } from "./helpers/fixtures";
+import { createProjectFixture, grantProjectRole } from "./helpers/fixtures";
 import {
   callTool,
   connect,
@@ -21,6 +22,7 @@ import {
 } from "./helpers/mcp-remote";
 import {
   addCanonicalMember,
+  addMember,
   createItem,
   setupWorld,
 } from "./helpers/reach-world";
@@ -800,48 +802,120 @@ describe("remote MCP endpoint", () => {
     );
   });
 
-  it("applies project changes conditionally and rechecks settings permission before a replay", async () => {
+  it("applies one competing Project Lead edit and replays a bounded receipt", async () => {
     const world = await setupWorld();
-    const { app } = createApp();
-    const person = await personOf(world.admin.user.id);
-    const updater = await connect(app, person, ["project:update"]);
+    const { user } = await addMember(world.workspaceId, "member");
     const projectId = world.project.id;
-    const changes = { name: "Updated via MCP", description: "Delivery notes" };
-    const expected = {
-      name: world.project.name,
-      description: world.project.description,
-    };
+    await grantProjectRole(
+      user.id,
+      projectId,
+      BUILT_IN_ROLES.lead.capabilities,
+    );
+    const description = "d".repeat(270 * 1024);
+    await db
+      .update(schema.projectTable)
+      .set({ description })
+      .where(eq(schema.projectTable.id, projectId));
+    const { app } = createApp();
+    const updater = await connect(app, await personOf(user.id), [
+      "project:update",
+    ]);
     const fields = {
       projectId,
-      changes,
-      expected,
-      idempotencyKey: "project-fields",
+      changes: { name: "Ready for delivery", slug: "DELIVERY" },
+      expected: { name: world.project.name, slug: world.project.slug },
+      idempotencyKey: "test-write-storage-failure",
     };
-    const saved = await callTool(
-      app,
-      updater.access_token,
-      "update_project",
-      fields,
-    );
-    expect(toolJson(saved.result)).toMatchObject({
-      ...changes,
-      slug: world.project.slug,
-    });
-    expect(
-      toolJson(
-        (await callTool(app, updater.access_token, "update_project", fields))
-          .result,
-      ),
-    ).toEqual(toolJson(saved.result));
-    const stale = await callTool(app, updater.access_token, "update_project", {
+    const write = (input: typeof fields) =>
+      callTool(app, updater.access_token, "update_project", input);
+    const getRow = async () => {
+      const [row] = await db
+        .select()
+        .from(schema.projectTable)
+        .where(eq(schema.projectTable.id, projectId));
+      return row;
+    };
+    const failed = await withWriteReplayFailure(() => write(fields));
+    expect(failed.result?.isError).toBe(true);
+    expect(await getRow()).toMatchObject(fields.expected);
+    const other = {
       ...fields,
-      idempotencyKey: "stale-project-fields",
+      changes: { ...fields.changes, name: "Ready for handover" },
+      idempotencyKey: "competing-field-edit",
+    };
+    const results = await Promise.all([write(fields), write(other)]);
+    expect(
+      results.filter(({ result }) => result && !result.isError),
+    ).toHaveLength(1);
+    const won = results[0].result?.isError ? other : fields;
+    const receipt = { projectId, changedFields: ["name", "slug"] };
+    expect(toolJson((await write(won)).result)).toEqual(receipt);
+    const rejected = results.find(({ result }) => result?.isError);
+    expect(JSON.stringify(rejected?.result?.content)).toContain(
+      "Project fields changed",
+    );
+    expect(await getRow()).toMatchObject({ ...won.changes, description });
+    const outsider = await setupWorld();
+    const denied = await write({
+      ...fields,
+      projectId: outsider.project.id,
+      idempotencyKey: "outside",
     });
-    expect(stale.result?.isError).toBe(true);
+    expect(denied.result?.isError).toBe(true);
+    expect(JSON.stringify(denied.result?.content)).toContain(
+      "Project not found",
+    );
     expect(await listToolNames(app, updater.access_token)).not.toContain(
       "update_project_settings",
     );
+  });
 
+  it("writes settings with a settings-only grant and rechecks it on replay", async () => {
+    const world = await setupWorld();
+    const { app } = createApp();
+    const person = await personOf(world.admin.user.id);
+    const { user } = await addCanonicalMember(world.workspaceId, "lead");
+    const manager = await personOf(user.id);
+    const projectId = world.project.id;
+    await grantProjectRole(
+      user.id,
+      projectId,
+      BUILT_IN_ROLES.lead.capabilities,
+    );
+    const writer = await connect(app, person, ["project:manage_settings"]);
+    const settings = {
+      projectId,
+      idempotencyKey: "settings-only-grant",
+      changes: {
+        supportLevel: "L2",
+        managerId: manager.personId,
+        startDate: "2026-12-18",
+        endDate: "2027-01-18",
+      },
+      expected: {
+        supportLevel: null,
+        managerId: null,
+        startDate: null,
+        endDate: null,
+      },
+    };
+    const write = (input: Record<string, unknown>) =>
+      callTool(app, writer.access_token, "update_project_settings", input);
+    const saved = toolJson((await write(settings)).result);
+    expect(saved).toEqual({
+      projectId,
+      changedFields: expect.arrayContaining(Object.keys(settings.changes)),
+    });
+    const stale = await write({
+      ...settings,
+      idempotencyKey: "stale-start-date",
+      changes: { startDate: "2027-02-01" },
+      expected: { startDate: null },
+    });
+    expect(stale.result?.isError).toBe(true);
+    expect(JSON.stringify(stale.result?.content)).toContain(
+      "Project fields changed",
+    );
     const key = await createPersonalApiKey(
       { userId: person.userId },
       {
@@ -850,9 +924,9 @@ describe("remote MCP endpoint", () => {
         isMcp: false,
       },
     );
-    const put = (body: Record<string, unknown>, idempotencyKey: string) =>
-      app.request(`/api/project/${projectId}`, {
-        method: "PUT",
+    const patch = (body: Record<string, unknown>, idempotencyKey: string) =>
+      app.request(`/api/project/${projectId}/fields`, {
+        method: "PATCH",
         headers: {
           Authorization: `Bearer ${key.key}`,
           "Content-Type": "application/json",
@@ -860,13 +934,13 @@ describe("remote MCP endpoint", () => {
         },
         body: JSON.stringify(body),
       });
-    const settings = {
-      changes: { supportLevel: "L2" },
-      expected: { supportLevel: null },
+    const level = {
+      changes: { supportLevel: "L3" },
+      expected: { supportLevel: "L2" },
     };
-    expect((await put(settings, "settings-replay")).status).toBe(200);
+    expect((await patch(level, "settings-replay")).status).toBe(200);
     expect(
-      (await put(settings, "settings-replay")).headers.get(
+      (await patch(level, "settings-replay")).headers.get(
         "idempotent-replayed",
       ),
     ).toBe("true");
@@ -874,23 +948,37 @@ describe("remote MCP endpoint", () => {
       .update(schema.apikeyTable)
       .set({ permissions: JSON.stringify({ project: ["update"] }) })
       .where(eq(schema.apikeyTable.id, key.id));
-    expect((await put(settings, "settings-replay")).status).toBe(403);
+    expect((await patch(level, "settings-replay")).status).toBe(403);
     expect(
       (
-        await put(
+        await patch(
           { changes: { parentId: projectId }, expected: { parentId: null } },
           "ownership-change",
         )
       ).status,
     ).toBe(400);
+
+    const legacy = await app.request(`/api/project/${projectId}`, {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${key.key}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        description: "Legacy client",
+        changes: { supportLevel: null },
+        expected: { supportLevel: "L3" },
+      }),
+    });
+    expect(legacy.status).toBe(200);
     const [row] = await db
       .select()
       .from(schema.projectTable)
       .where(eq(schema.projectTable.id, projectId));
     expect(row).toMatchObject({
-      ...changes,
-      slug: world.project.slug,
-      supportLevel: "L2",
+      ...settings.changes,
+      description: "Legacy client",
+      supportLevel: "L3",
       parentId: null,
     });
   });

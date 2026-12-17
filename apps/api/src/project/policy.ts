@@ -289,6 +289,12 @@ export const projectPolicies = {
     scopeSource: "row",
     reach: "required",
   },
+  "PATCH /api/project/{id}/fields": {
+    capability: "project:update",
+    scope: "project",
+    scopeSource: "row",
+    reach: "required",
+  },
   "GET /api/project/{id}/health": {
     capability: "project:read",
     scope: "project",
