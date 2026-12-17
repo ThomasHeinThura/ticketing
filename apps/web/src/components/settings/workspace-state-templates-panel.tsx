@@ -175,6 +175,8 @@ export function WorkspaceStateTemplatesPanel({
     | "lastEnabled"
     | "inUseByWorkflow"
     | "cannotDeleteBuiltin"
+    | "workflowRequired"
+    | "scheduledTransition"
     | "generic"
     | null
   >(null);
@@ -252,7 +254,11 @@ export function WorkspaceStateTemplatesPanel({
               ? "inUseByWorkflow"
               : code === "builtin_state_template_cannot_be_deleted"
                 ? "cannotDeleteBuiltin"
-                : "stale",
+                : code === "workspace_state_workflow_required"
+                  ? "workflowRequired"
+                  : code === "workspace_state_scheduled_transition"
+                    ? "scheduledTransition"
+                    : "stale",
       );
       if (
         code !== "state_template_key_taken" &&
@@ -289,6 +295,12 @@ export function WorkspaceStateTemplatesPanel({
       queryClient.invalidateQueries({ queryKey: ["projects"] }),
       queryClient.invalidateQueries({
         queryKey: ["workspace", workspaceId, "project-settings"],
+      }),
+      queryClient.invalidateQueries({
+        queryKey: ["work-item-types"],
+      }),
+      queryClient.invalidateQueries({
+        queryKey: ["work-items", "transitions"],
       }),
     ]);
     setHydratedVersion(`${workspaceId}:${value.version}`);

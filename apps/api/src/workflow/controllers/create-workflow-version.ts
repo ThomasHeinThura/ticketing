@@ -13,6 +13,7 @@ import { workflowTable } from "../../database/schema";
 import { appendAuditSavepoint } from "../../events/audit-savepoint";
 import { notifyCurrentInstanceAdminsOfAuditFailure } from "../../instance/observability/audit-failure-notifier";
 import type { z } from "../../openapi";
+import { lockWorkspaceForShare } from "../../project/state.repository";
 import { lockReferencedRolesForShare } from "../../workspace/role.repository";
 import {
   findWorkflowWorkspaceId,
@@ -22,7 +23,6 @@ import {
   listReferenceableRoleIds,
   listStateTemplates,
   lockReferencedStateTemplatesForShare,
-  lockWorkspaceForShare,
 } from "../repository";
 import type { createWorkflowVersionBody } from "../schema";
 

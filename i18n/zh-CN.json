@@ -1891,8 +1891,8 @@
 				"inUse": "This state is still referenced by work items in this project (including soft-deleted items). Move them out first.",
 				"isDefault": "Choose another default state before removing this one.",
 				"lastActive": "A {{term_project_one}} must keep at least one active state.",
-				"scheduledTransition": "This state is the target of a pending scheduled transition in this project.",
-				"workflowRequired": "Removing this state would leave the project’s default or an occupied state with no available workflow exit."
+				"scheduledTransition": "待处理的计划转换或工作流计划效果与此项目更改冲突。",
+				"workflowRequired": "此更改会使某个可达状态没有可用的工作流出口。"
 			},
 			"groups": {
 				"backlog": "Backlog",
@@ -2121,7 +2121,18 @@
 				"stateNoOutbound": "\"{{state}}\" has no outbound transition in this workflow.",
 				"unknownProject": "Unknown {{term_project_one}}",
 				"unknownState": "an unavailable state",
-				"impact": "Potential impact — people: {{people}}; projects: {{projects}}; work items: {{workItems}}."
+				"impact": "Potential impact — people: {{people}}; projects: {{projects}}; work items: {{workItems}}.",
+				"recheck": "重新检查",
+				"publishStranded": "发布会使工作项停留在没有出口的状态。请更新转换或受影响项目的状态，然后重新检查。",
+				"publishScheduledTransition": "此版本会将转换调度到某个项目中已归档的状态。请选择其他目标或恢复该状态，然后重新检查。",
+				"publishConflict": "另一项更改同时发布了版本或编辑了状态。请重新检查预览，然后重试。",
+				"publishTemplateDeleted": "此版本使用的一个状态已被删除。请更新转换，然后重新检查。",
+				"publishFailed": "发布失败。请重新检查预览，然后重试。",
+				"reachableStatesNoExit": "可达状态将没有可用的工作流出口。",
+				"occupiedStatesUnavailable": "已占用状态不再对应项目中的活动状态。",
+				"noUsableDefaultState": "项目没有可用的默认状态。",
+				"defaultStateNoExit": "新工作项无法离开项目的默认状态。",
+				"scheduledTargetArchived": "某个转换会将工作计划到此项目中已归档的状态。"
 			},
 			"versions": {
 				"actions": "Actions",
@@ -2297,7 +2308,9 @@
 			"deleteImpact": "This template is used by these current work items. Move them to another state before deleting it.",
 			"deleteTitle": "Delete state template?",
 			"deleting": "Deleting...",
-			"inUseByWorkflow": "This template is used by an active custom or approval workflow. Remove it from that workflow before deleting."
+			"inUseByWorkflow": "This template is used by an active custom or approval workflow. Remove it from that workflow before deleting.",
+			"workflowRequired": "更改此模板会使某个可达状态没有可用的工作流出口。",
+			"scheduledTransition": "待处理的计划转换或工作流计划效果指向此更改停用的状态。"
 		},
 		"projectInheritance": {
 			"title": "Project inheritance",
@@ -2325,7 +2338,9 @@
 			"loadError": "Could not load project inheritance settings.",
 			"forbidden": "You do not have permission to view or change these project settings.",
 			"stale": "Project or workspace settings changed elsewhere. Reload before saving.",
-			"generic": "Could not save project inheritance settings."
+			"generic": "Could not save project inheritance settings.",
+			"workflowRequired": "切换到工作区状态集会使某个可达状态没有可用的工作流出口。",
+			"scheduledTransition": "待处理的计划转换或工作流计划效果指向工作区状态集移除的状态。"
 		},
 		"accessDenied": {
 			"title": "Your role cannot view this setting",

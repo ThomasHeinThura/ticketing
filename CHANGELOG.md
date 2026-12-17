@@ -21,6 +21,7 @@ follows [Semantic Versioning](https://semver.org/).
 - Refined V2 project views and settings, added the release version/revision badge with changelog link in the sidebar, and optimized work-item assignment paint performance (`#1458`, `#1460`).
 
 ### Fixed
+- Atomic workflow publish and state-compatibility checks (`#1462`): workflow version publication runs in one transaction under workspace-first advisory locks and refuses `409` if work items would be left without an available exit or a scheduled transition targets an archived state. Project state removal/reset, default-state changes, and workspace state-template edits refuse changes that introduce new unreachable exits or scheduled-target gaps, creatable work-item types exclude non-change CAB or change-risk-guarded transitions, and transitions and restores re-verify live bindings under lock.
 - Honored project-lead assignment authority across project-scoped work-item assignment endpoints (`#1461`).
 - Project member settings renders a read-only role badge on the caller's own row when self-assignment is not available, and the add-member dialog offers the caller only when self-assignment is available.
 - The direct-grant authority note in project member settings now appears for workspace roles that do not see all projects (member, viewer, custom roles), matching server-side authority.

@@ -1,3 +1,4 @@
+import { isTransitionOfferableForType } from "@taskdesk/domain";
 import { and, asc, eq, isNotNull } from "drizzle-orm";
 import db, { schema } from "../../database";
 import { workItemTypeTable } from "../../database/schema";
@@ -61,6 +62,8 @@ export async function listCreatableWorkItemTypes(
         workflowId: schema.workflowTable.id,
         fromStateTemplateId: schema.workflowTransitionTable.fromStateTemplateId,
         toStateTemplateId: schema.workflowTransitionTable.toStateTemplateId,
+        requiresCab: schema.workflowTransitionTable.requiresCab,
+        guards: schema.workflowTransitionTable.guards,
       })
       .from(schema.workflowTable)
       .innerJoin(
@@ -97,11 +100,18 @@ export async function listCreatableWorkItemTypes(
     const workflowId = bindings.find(
       (binding) => binding.id === type.id,
     )?.workflowId;
+    // #1462: non-change types can never offer CAB or change_risk_at_most edges —
+    // they cannot count as the default state's creation exit.
+    const offerableEdges = edges.filter(
+      (edge) =>
+        edge.workflowId === workflowId &&
+        isTransitionOfferableForType(edge, type.isChange),
+    );
     return canLeaveDefaultState(
       initial.stateTemplateId,
       projectTemplates,
       liveTemplates,
-      edges.filter((edge) => edge.workflowId === workflowId),
+      offerableEdges,
     );
   });
 }

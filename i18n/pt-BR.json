@@ -1893,8 +1893,8 @@
 				"inUse": "This state is still referenced by work items in this project (including soft-deleted items). Move them out first.",
 				"isDefault": "Choose another default state before removing this one.",
 				"lastActive": "A {{term_project_one}} must keep at least one active state.",
-				"scheduledTransition": "This state is the target of a pending scheduled transition in this project.",
-				"workflowRequired": "Removing this state would leave the project’s default or an occupied state with no available workflow exit."
+				"scheduledTransition": "Uma transição agendada pendente ou um efeito de agendamento do fluxo de trabalho entra em conflito com esta alteração do projeto.",
+				"workflowRequired": "Esta alteração deixaria um estado alcançável sem uma saída de fluxo de trabalho disponível."
 			},
 			"groups": {
 				"backlog": "Backlog",
@@ -2131,7 +2131,18 @@
 				"stateNoOutbound": "\"{{state}}\" has no outbound transition in this workflow.",
 				"unknownProject": "Unknown {{term_project_one}}",
 				"unknownState": "an unavailable state",
-				"impact": "Potential impact — people: {{people}}; projects: {{projects}}; work items: {{workItems}}."
+				"impact": "Potential impact — people: {{people}}; projects: {{projects}}; work items: {{workItems}}.",
+				"recheck": "Verificar novamente",
+				"publishStranded": "A publicação deixaria itens de trabalho em um estado sem saída. Atualize as transições ou os estados dos projetos afetados e verifique novamente.",
+				"publishScheduledTransition": "Esta versão agenda uma transição para um estado arquivado em um projeto. Escolha outro destino ou restaure esse estado e verifique novamente.",
+				"publishConflict": "Outra alteração publicou ou editou estados ao mesmo tempo. Verifique a pré-visualização novamente e tente de novo.",
+				"publishTemplateDeleted": "Um estado usado por esta versão foi excluído. Atualize as transições e verifique novamente.",
+				"publishFailed": "A publicação falhou. Verifique a pré-visualização novamente e tente de novo.",
+				"reachableStatesNoExit": "Estados alcançáveis não teriam uma saída de fluxo de trabalho disponível.",
+				"occupiedStatesUnavailable": "Estados ocupados não correspondem mais a um estado ativo do projeto.",
+				"noUsableDefaultState": "O projeto não tem um estado padrão utilizável.",
+				"defaultStateNoExit": "Novos itens de trabalho não podem sair do estado padrão do projeto.",
+				"scheduledTargetArchived": "Uma transição agenda trabalho para um estado arquivado neste projeto."
 			},
 			"versions": {
 				"actions": "Actions",
@@ -2307,7 +2318,9 @@
 			"deleteImpact": "This template is used by these current work items. Move them to another state before deleting it.",
 			"deleteTitle": "Delete state template?",
 			"deleting": "Deleting...",
-			"inUseByWorkflow": "This template is used by an active custom or approval workflow. Remove it from that workflow before deleting."
+			"inUseByWorkflow": "This template is used by an active custom or approval workflow. Remove it from that workflow before deleting.",
+			"workflowRequired": "Alterar este modelo deixaria um estado alcançável sem uma saída de fluxo de trabalho disponível.",
+			"scheduledTransition": "Uma transição agendada pendente ou um efeito de agendamento do fluxo de trabalho aponta para um estado que esta alteração retira."
 		},
 		"projectInheritance": {
 			"title": "Project inheritance",
@@ -2335,7 +2348,9 @@
 			"loadError": "Could not load project inheritance settings.",
 			"forbidden": "You do not have permission to view or change these project settings.",
 			"stale": "Project or workspace settings changed elsewhere. Reload before saving.",
-			"generic": "Could not save project inheritance settings."
+			"generic": "Could not save project inheritance settings.",
+			"workflowRequired": "Mudar para o conjunto do workspace deixaria um estado alcançável sem uma saída de fluxo de trabalho disponível.",
+			"scheduledTransition": "Uma transição agendada pendente ou um efeito de agendamento do fluxo de trabalho aponta para um estado que o conjunto do workspace remove."
 		},
 		"accessDenied": {
 			"title": "Your role cannot view this setting",

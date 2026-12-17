@@ -1892,8 +1892,8 @@
 				"inUse": "This state is still referenced by work items in this project (including soft-deleted items). Move them out first.",
 				"isDefault": "Choose another default state before removing this one.",
 				"lastActive": "A {{term_project_one}} must keep at least one active state.",
-				"scheduledTransition": "This state is the target of a pending scheduled transition in this project.",
-				"workflowRequired": "Removing this state would leave the project’s default or an occupied state with no available workflow exit."
+				"scheduledTransition": "Μια εκκρεμής προγραμματισμένη μετάβαση ή ένα εφέ χρονοπρογραμματισμού ροής εργασίας έρχεται σε σύγκρουση με αυτή την αλλαγή του έργου.",
+				"workflowRequired": "Αυτή η αλλαγή θα άφηνε μια προσβάσιμη κατάσταση χωρίς διαθέσιμη έξοδο ροής εργασίας."
 			},
 			"groups": {
 				"backlog": "Backlog",
@@ -2126,7 +2126,18 @@
 				"stateNoOutbound": "\"{{state}}\" has no outbound transition in this workflow.",
 				"unknownProject": "Unknown {{term_project_one}}",
 				"unknownState": "an unavailable state",
-				"impact": "Potential impact — people: {{people}}; projects: {{projects}}; work items: {{workItems}}."
+				"impact": "Potential impact — people: {{people}}; projects: {{projects}}; work items: {{workItems}}.",
+				"recheck": "Επανέλεγχος",
+				"publishStranded": "Η δημοσίευση θα άφηνε εργασίες σε κατάσταση χωρίς διέξοδο. Ενημερώστε τις μεταβάσεις ή τις καταστάσεις των επηρεαζόμενων έργων και επανελέγξτε.",
+				"publishScheduledTransition": "Αυτή η έκδοση προγραμματίζει μετάβαση σε κατάσταση αρχειοθετημένη σε ένα έργο. Επιλέξτε άλλο στόχο ή επαναφέρετε την κατάσταση και επανελέγξτε.",
+				"publishConflict": "Μια άλλη αλλαγή δημοσίευσε ή επεξεργάστηκε καταστάσεις ταυτόχρονα. Επανελέγξτε την προεπισκόπηση και δοκιμάστε ξανά.",
+				"publishTemplateDeleted": "Μια κατάσταση που χρησιμοποιεί αυτή η έκδοση διαγράφηκε. Ενημερώστε τις μεταβάσεις και επανελέγξτε.",
+				"publishFailed": "Η δημοσίευση απέτυχε. Επανελέγξτε την προεπισκόπηση και δοκιμάστε ξανά.",
+				"reachableStatesNoExit": "Προσβάσιμες καταστάσεις δεν θα είχαν διαθέσιμη έξοδο ροής εργασίας.",
+				"occupiedStatesUnavailable": "Οι κατειλημμένες καταστάσεις δεν αντιστοιχούν πλέον σε ενεργή κατάσταση του έργου.",
+				"noUsableDefaultState": "Το έργο δεν έχει χρησιμοποιήσιμη προεπιλεγμένη κατάσταση.",
+				"defaultStateNoExit": "Νέες εργασίες δεν μπορούν να βγουν από την προεπιλεγμένη κατάσταση του έργου.",
+				"scheduledTargetArchived": "Μια μετάβαση προγραμματίζει εργασία σε κατάσταση αρχειοθετημένη σε αυτό το έργο."
 			},
 			"versions": {
 				"actions": "Actions",
@@ -2302,7 +2313,9 @@
 			"deleteImpact": "This template is used by these current work items. Move them to another state before deleting it.",
 			"deleteTitle": "Delete state template?",
 			"deleting": "Deleting...",
-			"inUseByWorkflow": "This template is used by an active custom or approval workflow. Remove it from that workflow before deleting."
+			"inUseByWorkflow": "This template is used by an active custom or approval workflow. Remove it from that workflow before deleting.",
+			"workflowRequired": "Η αλλαγή αυτού του προτύπου θα άφηνε μια προσβάσιμη κατάσταση χωρίς διαθέσιμη έξοδο ροής εργασίας.",
+			"scheduledTransition": "Μια εκκρεμής προγραμματισμένη μετάβαση ή ένα εφέ χρονοπρογραμματισμού ροής εργασίας στοχεύει σε κατάσταση που αποσύρει αυτή η αλλαγή."
 		},
 		"projectInheritance": {
 			"title": "Project inheritance",
@@ -2330,7 +2343,9 @@
 			"loadError": "Could not load project inheritance settings.",
 			"forbidden": "You do not have permission to view or change these project settings.",
 			"stale": "Project or workspace settings changed elsewhere. Reload before saving.",
-			"generic": "Could not save project inheritance settings."
+			"generic": "Could not save project inheritance settings.",
+			"workflowRequired": "Η μετάβαση στο σύνολο του χώρου εργασίας θα άφηνε μια προσβάσιμη κατάσταση χωρίς διαθέσιμη έξοδο ροής εργασίας.",
+			"scheduledTransition": "Μια εκκρεμής προγραμματισμένη μετάβαση ή ένα εφέ χρονοπρογραμματισμού ροής εργασίας στοχεύει σε κατάσταση που καταργεί το σύνολο του χώρου εργασίας."
 		},
 		"accessDenied": {
 			"title": "Your role cannot view this setting",

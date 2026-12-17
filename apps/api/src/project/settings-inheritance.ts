@@ -1,3 +1,4 @@
+import { asStateTemplateId } from "@taskdesk/domain";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -25,6 +26,15 @@ import {
   resolveProjectServiceCalendarId,
   resolveProjectSetting,
 } from "./effective-settings";
+import {
+  countPendingScheduledTransitionsForStates,
+  loadWorkflowCompatibilityFacts,
+  lockWorkspaceForShare,
+} from "./state.repository";
+import {
+  assertNoDeltaViolations,
+  projectWorkflowDeltaViolations,
+} from "./state-compatibility";
 
 const projectParam = z.object({ projectId: z.string().min(1).max(128) });
 const inheritanceConflictSchema = z.object({
@@ -56,6 +66,30 @@ class StateSetInUse extends Error {
   constructor(readonly payload: z.infer<typeof stateSetConflictSchema>) {
     super("state_in_use");
   }
+}
+
+/**
+ * The default a workspace-set reset leaves behind, in the exact order the write
+ * below realises rows: a desired row already carrying `is_default` stays default
+ * even when it was archived; only when none exists does the first realised row
+ * become default. The compatibility projection and the write share this one
+ * answer, so neither can invent a default the other does not persist.
+ */
+function inheritedResetDefaultTemplateId(
+  existing: readonly { templateId: string; isDefault: boolean }[],
+  desiredTemplateIds: readonly string[],
+): string | null {
+  const realised = desiredTemplateIds.map((templateId) => ({
+    templateId,
+    isDefault:
+      existing.find((state) => state.templateId === templateId)?.isDefault ??
+      false,
+  }));
+  return (
+    realised.find((state) => state.isDefault)?.templateId ??
+    realised[0]?.templateId ??
+    null
+  );
 }
 
 function actorOf(c: Context): Actor {
@@ -277,10 +311,14 @@ const inheritStateSetRoute = createRoute({
     ),
     403: errorResponse("Missing project:manage_settings capability"),
     404: errorResponse("Project not found"),
-    409: jsonResponse(
-      "Project settings changed or a state is still in use",
-      inheritStateSetConflictSchema,
-    ),
+    409: {
+      description:
+        "Project settings changed, a state is still in use, or the state set is incompatible with live workflows",
+      content: {
+        "application/json": { schema: inheritStateSetConflictSchema },
+        "text/plain": { schema: z.string() },
+      },
+    },
   },
 });
 
@@ -473,10 +511,12 @@ export const projectSettingsInheritanceApi = apiRouter()
     let auditFailed = false;
     try {
       const result = await db.transaction(async (tx) => {
-        const [workspace] = await tx
+        // Discovery read only — it locates the workspace. The authoritative
+        // workspace version is re-read under the explicit `FOR SHARE` lock
+        // below, taken BEFORE the project's `FOR UPDATE` (#1462 lock order).
+        const [workspaceRef] = await tx
           .select({
             id: schema.workspaceTable.id,
-            version: schema.workspaceTable.projectSettingsVersion,
           })
           .from(schema.workspaceTable)
           .innerJoin(
@@ -489,8 +529,10 @@ export const projectSettingsInheritanceApi = apiRouter()
               isNull(schema.projectTable.deletedAt),
             ),
           )
-          .for("share")
           .limit(1);
+        if (!workspaceRef)
+          throw new HTTPException(404, { message: "Project not found" });
+        const workspace = await lockWorkspaceForShare(tx, workspaceRef.id);
         if (!workspace)
           throw new HTTPException(404, { message: "Project not found" });
         const [project] = await tx
@@ -509,11 +551,11 @@ export const projectSettingsInheritanceApi = apiRouter()
           throw new HTTPException(404, { message: "Project not found" });
         if (
           project.projectSettingsVersion !== body.expectedProjectVersion ||
-          workspace.version !== body.expectedWorkspaceVersion
+          workspace.projectSettingsVersion !== body.expectedWorkspaceVersion
         )
           throw new SettingsConflict(
             project.projectSettingsVersion,
-            workspace.version,
+            workspace.projectSettingsVersion,
           );
         if (project.stateSetMode === "inherit")
           return readInheritance(tx, projectId);
@@ -610,11 +652,59 @@ export const projectSettingsInheritanceApi = apiRouter()
             });
           }
         }
+        const obsoleteIds = obsolete.map((state) => state.id);
+        // Pending concrete timers against retiring states refuse outright —
+        // same guard archiveProjectState runs per row, batched here (#1462).
+        const pendingScheduled =
+          await countPendingScheduledTransitionsForStates(
+            tx,
+            obsoleteIds,
+            projectId,
+          );
+        if (pendingScheduled > 0) {
+          throw new HTTPException(409, {
+            message: "project_state_scheduled_transition",
+          });
+        }
+        // #1462 strict WF-9 before/after: the reset unarchives every desired
+        // template, archives the obsolete ones and may move the default —
+        // refuse only violations the reset introduces.
+        const facts = await loadWorkflowCompatibilityFacts(tx, {
+          workspaceId: workspace.id,
+          projectIds: [projectId],
+        });
+        const projectFacts = facts.projects.get(projectId);
+        const desiredIds = [...desired].map((id) => asStateTemplateId(id));
+        const resetDefaultTemplateId = inheritedResetDefaultTemplateId(
+          existing,
+          desiredIds,
+        );
+        if (projectFacts) {
+          const deltas = projectWorkflowDeltaViolations(facts, projectFacts, {
+            activeAdoptedTemplateIds: desiredIds,
+            explicitArchivedConcreteTemplateIds: [
+              ...new Set(
+                existing
+                  .filter((state) => !desired.has(state.templateId))
+                  .map((state) => asStateTemplateId(state.templateId)),
+              ),
+            ],
+            defaultTemplateId:
+              resetDefaultTemplateId === null
+                ? null
+                : asStateTemplateId(resetDefaultTemplateId),
+          });
+          assertNoDeltaViolations(deltas, {
+            workflowRequired: "project_state_workflow_required",
+            scheduledTransition: "project_state_scheduled_transition",
+          });
+        }
         let nextPosition =
           existing.reduce((max, state) => Math.max(max, state.position), -1) +
           1;
         const activeAfter: Array<{
           id: string;
+          templateId: string;
           position: number;
           isDefault: boolean;
         }> = [];
@@ -630,6 +720,7 @@ export const projectSettingsInheritanceApi = apiRouter()
                 .where(eq(schema.stateTable.id, prior.id));
             activeAfter.push({
               id: prior.id,
+              templateId: prior.templateId,
               position: prior.position,
               isDefault: prior.isDefault,
             });
@@ -646,16 +737,23 @@ export const projectSettingsInheritanceApi = apiRouter()
                 id: schema.stateTable.id,
                 position: schema.stateTable.position,
               });
-            if (created) activeAfter.push({ ...created, isDefault: false });
+            if (created)
+              activeAfter.push({
+                ...created,
+                templateId: template.id,
+                isDefault: false,
+              });
           }
         }
-        const obsoleteIds = obsolete.map((state) => state.id);
         if (obsoleteIds.length)
           await tx
             .update(schema.stateTable)
             .set({ archivedAt: new Date(), isDefault: false })
             .where(inArray(schema.stateTable.id, obsoleteIds));
-        if (!activeAfter.some((state) => state.isDefault) && activeAfter[0]) {
+        const defaultRow = activeAfter.find(
+          (state) => state.templateId === resetDefaultTemplateId,
+        );
+        if (defaultRow && !defaultRow.isDefault) {
           await tx
             .update(schema.stateTable)
             .set({ isDefault: false })
@@ -668,7 +766,7 @@ export const projectSettingsInheritanceApi = apiRouter()
           await tx
             .update(schema.stateTable)
             .set({ isDefault: true })
-            .where(eq(schema.stateTable.id, activeAfter[0].id));
+            .where(eq(schema.stateTable.id, defaultRow.id));
         }
         await tx
           .update(schema.projectTable)
