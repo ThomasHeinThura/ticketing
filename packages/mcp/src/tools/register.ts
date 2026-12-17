@@ -540,6 +540,35 @@ export function registerTools(
       ),
   );
 
+  const projectReadId = nonEmptyString.refine(
+    (id) => id !== "." && id !== "..",
+    "Expected a project ID",
+  );
+  const projectReadTools: ReadonlyArray<
+    readonly [toolName: string, endpoint: string, action: string]
+  > = [
+    ["get_project_overview", "overview", "Get project overview"],
+    ["get_project_health", "health", "Get project health"],
+    ["get_project_contract", "contract", "Get project contract"],
+    ["list_milestones", "milestones", "List milestones"],
+  ];
+
+  for (const [toolName, endpoint, action] of projectReadTools) {
+    registerTool(
+      toolName,
+      {
+        description: `${action} (GET /api/project/{id}/${endpoint}). Read-only; needs project:read.`,
+        inputSchema: z.object({ projectId: projectReadId }).strict(),
+      },
+      async (args) =>
+        run(() =>
+          client.json(`/api/project/${enc(args.projectId)}/${endpoint}`, {
+            method: "GET",
+          }),
+        ),
+    );
+  }
+
   registerTool(
     "search_work_items",
     {

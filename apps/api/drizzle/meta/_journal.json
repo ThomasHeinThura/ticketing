@@ -1758,6 +1758,13 @@
 			"when": 1797440000000,
 			"tag": "0250_project_self_assign_lead",
 			"breakpoints": true
+		},
+		{
+			"idx": 251,
+			"version": "7",
+			"when": 1797480564459,
+			"tag": "0251_mcp_project_reads",
+			"breakpoints": true
 		}
 	]
 }

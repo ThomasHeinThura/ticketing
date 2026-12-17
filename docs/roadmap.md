@@ -5,8 +5,9 @@
 **Next, in order:**
 1. Review and merge `feat/project-self-assign-lead` (`project:self_assign_lead`, migration `0250`).
 2. Address deferred follow-ups `#1462` (atomic `publishWorkflowVersion` project-state compatibility) and `#1465` (`POST /work-items/bulk` idempotent replay revalidation).
-3. Update default `TASKDESK_IMAGE_TAG` pins (`compose.yml`, `deploy/.env.example`, `scripts/deploy.sh`) from `v2.0.0-rc.1` to the target release tag, and clear `scripts/ci/openapi-approved-breaks.json` before publishing the first non-prerelease `v2.0.0` GitHub Release.
-4. Complete or waive the remaining manual `#626` GA stage-gate items and deploy `v2.0.0` for the internal BIM production run on `appservice` (`ticket.bimats.com` / `portal.bimats.com`).
+3. Deliver role-aware MCP coverage for v2.0.0 (Thomas, 17 Dec). Reconcile mounted routes with tool and permission tests. Start with project overviews and service contracts, then cover all eligible operational features. Preserve credential ceilings, session-only actions, confirmations and tenant isolation. Require conflict and replay protection, independent review and client evidence before GA.
+4. Update default `TASKDESK_IMAGE_TAG` pins (`compose.yml`, `deploy/.env.example`, `scripts/deploy.sh`) from `v2.0.0-rc.1` to the target release tag, and clear `scripts/ci/openapi-approved-breaks.json` before publishing the first non-prerelease `v2.0.0` GitHub Release.
+5. Complete or waive the remaining manual `#626` GA stage-gate items and deploy `v2.0.0` for the internal BIM production run on `appservice` (`ticket.bimats.com` / `portal.bimats.com`).
 
 **Direction (Thomas, 28 Oct 2026):** phases ended after P6. P0–P6 are implemented, independently AI-reviewed and accepted by Thomas (27 Oct, with open lows) and merged to `main` (28 Oct). All further work is one ordered backlog of fixes, bugs and features, worked top to bottom under [AGENTS.md](../AGENTS.md). Original Kaneo (`42bb8011`) stays the interface; real persisted data only; status counts come from the requirement index and evidence, never invented percentages. Progress is shown in the [report](archive/reports/report.html) and [status](status.md).
 

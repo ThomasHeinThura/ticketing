@@ -48,6 +48,8 @@ Two areas follow the same pattern as deletion. Approvals are requested with `POS
 
 `@taskdesk/mcp` is a stdio MCP server that you run on your own machine and sign in to with an API key. TaskDesk can also serve MCP remotely over HTTPS with OAuth sign-in, see [Remote MCP](#remote-mcp). Turn on `feature.mcp` in God Mode, Features first for either way, because it is off by default.
 
+For a project review, use `list_projects` to find a project ID. Pass only `projectId` to `get_project_overview`, `get_project_health`, `get_project_contract` or `list_milestones`. Each tool requires `project:read` and access to that project. A tool visible in one workspace may still be denied in another. These four tools read data only. Task completion alone does not establish delivery or contract status.
+
 1. In the agent app, open Account, Developer and create a key with the "Use with an AI agent" option. Grant only the capabilities the assistant needs. Ticket text comes from customers, so a key that can change work can be steered by a hostile ticket.
 2. Register the server in your MCP client:
 

@@ -485,7 +485,17 @@ describe("MCP prompt injection (MC-15, MC-17, MC-18, PA-10)", () => {
         await call(name, { runId: "run-mcp" });
         continue;
       }
-      await call(name, superset);
+      await call(
+        name,
+        [
+          "get_project_overview",
+          "get_project_health",
+          "get_project_contract",
+          "list_milestones",
+        ].includes(name)
+          ? { projectId: superset.projectId }
+          : superset,
+      );
     }
     // Every write the harness saw was a single idempotency-keyed canonical call.
     // (`POST /api/work-items/search` is a read: a search document, not a change.)
