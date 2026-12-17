@@ -498,6 +498,28 @@ export function registerTools(
   );
 
   registerTool(
+    "get_my_permissions",
+    {
+      description:
+        "List your MCP capability names for a workspace or a reachable project. Use projectId for project actions. Feature flags, field restrictions and API checks still apply.",
+      inputSchema: z
+        .object({
+          workspaceId: nonEmptyString,
+          projectId: nonEmptyString.optional(),
+        })
+        .strict(),
+    },
+    async (args) =>
+      run(() => {
+        const query = new URLSearchParams({ workspaceId: args.workspaceId });
+        if (args.projectId) query.set("projectId", args.projectId);
+        return client.json(`/api/capabilities/effective?${query}`, {
+          method: "GET",
+        });
+      }),
+  );
+
+  registerTool(
     "list_workspaces",
     {
       description:

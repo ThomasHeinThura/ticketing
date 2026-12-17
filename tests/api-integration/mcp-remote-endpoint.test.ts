@@ -159,6 +159,61 @@ describe("remote MCP endpoint", () => {
     expect(stored?.objective).toBe("First edit");
   });
 
+  it("reports only current target capabilities within the OAuth grant", async () => {
+    const world = await setupWorld();
+    const { app } = createApp();
+    const admin = await connect(app, await personOf(world.admin.user.id), [
+      "project:read",
+    ]);
+    const outsider = await connect(
+      app,
+      await personOf(world.outsiderMember.user.id),
+      ["project:read"],
+    );
+    const args = {
+      workspaceId: world.workspaceId,
+      projectId: world.project.id,
+    };
+    const name = "get_my_permissions";
+    for (const query of [args, { workspaceId: world.workspaceId }]) {
+      const response = await callTool(app, admin.access_token, name, query);
+      expect(toolJson(response.result)).toEqual({
+        capabilities: ["project:read"],
+      });
+    }
+    const blocked = await callTool(app, outsider.access_token, name, args);
+    expect(blocked.result?.isError).toBe(true);
+    const foreign = await callTool(app, admin.access_token, name, {
+      ...args,
+      workspaceId: "unreachable",
+    });
+    expect(foreign.result?.isError).toBe(true);
+  });
+
+  it("uses the project override when the same grant can edit elsewhere", async () => {
+    const world = await setupWorld();
+    const { app } = createApp();
+    const token = await connect(app, await personOf(world.readerLead.user.id), [
+      "project:read",
+      "project:update",
+    ]);
+    const inspect = async (projectId?: string) =>
+      toolJson(
+        (
+          await callTool(app, token.access_token, "get_my_permissions", {
+            workspaceId: world.workspaceId,
+            projectId,
+          })
+        ).result,
+      );
+    expect(await inspect()).toEqual({
+      capabilities: ["project:read", "project:update"],
+    });
+    expect(await inspect(world.project.id)).toEqual({
+      capabilities: ["project:read"],
+    });
+  });
+
   it("tools the grant cannot use are hidden from tools/list and refused when called", async () => {
     const world = await setupWorld();
     const { app } = createApp();

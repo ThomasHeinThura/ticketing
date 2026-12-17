@@ -8,6 +8,7 @@
  */
 export const TOOL_CAPABILITIES: Readonly<Record<string, readonly string[]>> = {
   whoami: [],
+  get_my_permissions: [],
   list_workspaces: [],
   get_pending_action: [],
   list_approvals: [],

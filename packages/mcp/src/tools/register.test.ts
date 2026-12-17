@@ -101,6 +101,7 @@ describe("canonical tool set", () => {
   it("registers the canonical tools and none of the legacy task tools", () => {
     const { tools } = harness();
     for (const name of [
+      "get_my_permissions",
       "list_projects",
       "get_project",
       "get_project_overview",
@@ -642,6 +643,10 @@ describe("canonical tool set", () => {
         name.startsWith("import_bundle_")
       )
         continue;
+      if (name === "get_my_permissions") {
+        await call(name, { workspaceId: "w-1" });
+        continue;
+      }
       if (name === "update_project_summary") {
         await call(name, {
           projectId: "p",

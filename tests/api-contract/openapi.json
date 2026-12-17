@@ -13349,6 +13349,91 @@
         }
       }
     },
+    "/capabilities/effective": {
+      "get": {
+        "operationId": "getEffectiveCapabilities",
+        "tags": [
+          "Capabilities"
+        ],
+        "summary": "Get the caller's effective capabilities in a workspace",
+        "description": "Returns the sorted capability names a staff MCP key holder effectively holds in this workspace, or in the given project when projectId is supplied. Instance-scoped capabilities are not included.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": false,
+            "name": "projectId",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The caller's effective capabilities for this workspace or project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "capabilities": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "capabilities"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Workspace ID could not be determined",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials"
+          },
+          "403": {
+            "description": "No access to the workspace",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Project not found or outside reach",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/project/organisations": {
       "get": {
         "operationId": "listProjectCustomerOrganisations",
@@ -96469,6 +96554,7 @@
                                   "type": "string",
                                   "enum": [
                                     "whoami",
+                                    "get_my_permissions",
                                     "list_workspaces",
                                     "list_projects",
                                     "get_project",
@@ -96562,6 +96648,7 @@
                                   "type": "string",
                                   "enum": [
                                     "whoami",
+                                    "get_my_permissions",
                                     "list_workspaces",
                                     "list_projects",
                                     "get_project",
@@ -101744,6 +101831,7 @@
                     "type": "string",
                     "enum": [
                       "whoami",
+                      "get_my_permissions",
                       "list_workspaces",
                       "list_projects",
                       "get_project",

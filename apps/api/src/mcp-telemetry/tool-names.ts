@@ -1,6 +1,7 @@
 /** Exact external tool names exposed by `@taskdesk/mcp`, including retained aliases. */
 export const MCP_TOOL_NAMES = [
   "whoami",
+  "get_my_permissions",
   "list_workspaces",
   "list_projects",
   "get_project",
