@@ -12,14 +12,12 @@ import {
   oauthAuthCodeTable,
 } from "../../apps/api/src/database/schema";
 import { createApp } from "../../apps/api/src/index";
-import {
-  bindRequestToUser,
-  createAuthorizationRequest,
-} from "../../apps/api/src/mcp-oauth/authorize";
+import { bindRequestToUser } from "../../apps/api/src/mcp-oauth/authorize";
 import { issueAuthCode } from "../../apps/api/src/mcp-oauth/code";
 import { hashToken } from "../../apps/api/src/mcp-oauth/tokens";
 import { resetTestDatabase } from "./helpers/database";
 import {
+  createAuthorizationRequest,
   createStaffUser,
   enableRemoteMcp,
   insertUsedStepUp,

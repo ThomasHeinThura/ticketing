@@ -1091,6 +1091,7 @@ export const prerequisiteTable = pgTable(
   },
   (table) => [
     index("prerequisite_projectId_idx").on(table.projectId),
+    index("prerequisite_project_id_id_idx").on(table.projectId, table.id),
     check(
       "prerequisite_owner_side_allowed",
       sql.raw(
@@ -1138,6 +1139,7 @@ export const stakeholderTable = pgTable(
   },
   (table) => [
     index("stakeholder_projectId_idx").on(table.projectId),
+    index("stakeholder_project_id_id_idx").on(table.projectId, table.id),
     index("stakeholder_personId_idx").on(table.personId),
   ],
 );
@@ -1173,6 +1175,7 @@ export const documentLinkTable = pgTable(
   },
   (table) => [
     index("document_link_projectId_idx").on(table.projectId),
+    index("document_link_project_id_id_idx").on(table.projectId, table.id),
     check(
       "document_link_kind_check",
       sql`${table.kind} IN ('contract', 'sow', 'design', 'handover', 'other')`,
@@ -3307,6 +3310,9 @@ export const membershipTable = pgTable(
       table.scopeId,
     ),
     index("membership_scope_scopeId_idx").on(table.scope, table.scopeId),
+    index("membership_roster_page_idx")
+      .on(table.scopeId, table.personId)
+      .where(sql`${table.scope} = 'project'`),
     // #181 S3: a membership's scope must equal its role's scope. Kept beside the plain
     // `role_id` FK above (same RESTRICT/CASCADE rules).
     foreignKey({

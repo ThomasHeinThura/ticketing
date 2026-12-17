@@ -7,6 +7,7 @@
  * The write path reuses the direct `membership_grant` model of the project-creator lead and
  * `projectMembershipKeys`; inherited rows are computed at read time and never written.
  */
+import { randomUUID } from "node:crypto";
 import { BUILT_IN_ROLES } from "@taskdesk/permissions";
 import { and, eq, isNull } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -21,7 +22,16 @@ import {
   createProjectFixture,
   createWorkspaceMember,
   grantProjectRole,
+  prepareAuthenticatedApiFixture,
+  requireRow,
 } from "./helpers/fixtures";
+import { mockSessionsByHeader } from "./helpers/intake-http";
+import {
+  backendPid,
+  openPostgresClient,
+  settlePromise,
+  waitForBackendBlockedBy,
+} from "./helpers/postgres-lock-wait";
 import { projectKey } from "./helpers/project-key";
 import { addMember, json } from "./helpers/reach-world";
 
@@ -165,6 +175,127 @@ describe("API integration: project roster (PR-2..PR-4)", () => {
     expect(response.status).toBe(422);
     expect(await response.text()).toContain("person_not_eligible");
   });
+
+  it("serializes concurrent suspension before roster admission and leaves no grant", async () => {
+    const w = await world();
+    const target = await addMember(w.workspaceId, "member");
+    const instanceAdmin = requireRow(
+      await db
+        .insert(schema.userTable)
+        .values({
+          id: `instance-admin-${randomUUID()}`,
+          email: `instance-admin-${randomUUID()}@example.test`,
+          emailVerified: true,
+          name: "Instance Admin",
+          role: "admin",
+        })
+        .returning(),
+      "instance admin",
+    );
+    await prepareAuthenticatedApiFixture(instanceAdmin.id);
+    const targetSession = requireRow(
+      await db
+        .insert(schema.sessionTable)
+        .values({
+          id: `suspension-lock-${randomUUID()}`,
+          token: `suspension-lock-${randomUUID()}`,
+          userId: target.user.id,
+          expiresAt: new Date(Date.now() + 60_000),
+          portal: "agent",
+        })
+        .returning(),
+      "target session",
+    );
+    mockSessionsByHeader([{ user: w.admin.user }, { user: instanceAdmin }]);
+    const asUser = (
+      user: typeof w.admin.user,
+      path: string,
+      init: { method?: string; body?: unknown } = {},
+    ) =>
+      w.app.request(path, {
+        method: init.method ?? "GET",
+        headers: {
+          "content-type": "application/json",
+          "x-test-user": user.id,
+        },
+        ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+      });
+    const sessionClient = await openPostgresClient();
+    const observer = await openPostgresClient();
+    const sessionPid = await backendPid(sessionClient);
+    let suspensionPromise:
+      | Promise<
+          | { status: "fulfilled"; value: Response }
+          | { status: "rejected"; reason: unknown }
+        >
+      | undefined;
+    let rosterPromise:
+      | Promise<
+          | { status: "fulfilled"; value: Response }
+          | { status: "rejected"; reason: unknown }
+        >
+      | undefined;
+    try {
+      await sessionClient.query("BEGIN");
+      await sessionClient.query(
+        "SELECT id FROM session WHERE id = $1 FOR UPDATE",
+        [targetSession.id],
+      );
+      suspensionPromise = settlePromise(
+        asUser(instanceAdmin, `/api/instance/users/${target.user.id}/suspend`, {
+          method: "POST",
+          body: {},
+        }),
+      );
+      const suspensionPid = await waitForBackendBlockedBy(observer, sessionPid);
+      rosterPromise = settlePromise(
+        asUser(w.admin.user, `/api/projects/${w.parent.id}/members`, {
+          method: "POST",
+          body: { personId: target.personId, roleKey: "project-member" },
+        }),
+      );
+      await waitForBackendBlockedBy(observer, suspensionPid);
+
+      await sessionClient.query("COMMIT");
+      if (!suspensionPromise || !rosterPromise)
+        throw new Error("suspension roster race did not start");
+      const suspensionResult = await suspensionPromise;
+      const rosterResult = await rosterPromise;
+      if (suspensionResult.status === "rejected") {
+        expect(String(suspensionResult.reason)).not.toContain("40P01");
+        throw suspensionResult.reason;
+      }
+      if (rosterResult.status === "rejected") {
+        expect(String(rosterResult.reason)).not.toContain("40P01");
+        throw rosterResult.reason;
+      }
+      const suspensionText = await suspensionResult.value.text();
+      const rosterText = await rosterResult.value.text();
+      expect(suspensionText).not.toContain("40P01");
+      expect(rosterText).not.toContain("40P01");
+      expect(suspensionResult.value.status, suspensionText).toBe(200);
+      expect(rosterResult.value.status, rosterText).toBe(422);
+      expect(rosterText).toContain("person_not_eligible");
+      expect(
+        await db
+          .select({ id: schema.membershipGrantTable.id })
+          .from(schema.membershipGrantTable)
+          .where(
+            and(
+              eq(schema.membershipGrantTable.personId, target.personId),
+              eq(schema.membershipGrantTable.scope, "project"),
+              eq(schema.membershipGrantTable.scopeId, w.parent.id),
+            ),
+          ),
+      ).toEqual([]);
+    } finally {
+      await sessionClient.query("ROLLBACK").catch(() => {});
+      if (suspensionPromise) await suspensionPromise.catch(() => {});
+      if (rosterPromise) await rosterPromise.catch(() => {});
+      await sessionClient.end();
+      await observer.end();
+    }
+  }, 10_000);
 
   it("shows ancestor members as inherited rows naming the parent; removal on the child is 409 inherited_membership with the parent id (PR-4)", async () => {
     const w = await world();

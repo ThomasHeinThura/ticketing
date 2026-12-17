@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, gte, isNull, lte, sql } from "drizzle-orm";
+import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { appendAuditLog } from "../audit/audit-writer";
 import db from "../database";
@@ -34,9 +35,8 @@ import {
   nullableResponseTimestamp,
   z,
 } from "../openapi";
-import { holds } from "../time-tracking/http";
-import { requireWorkspaceCapability } from "../utils/require-workspace-capability";
-import { requireWorkspacePermission } from "../utils/require-workspace-permission";
+import { holdsAtProject } from "../time-tracking/http";
+import { resolveCallerIdentity } from "../utils/has-project-reach";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
 import { compositionWarnings } from "./composition";
 import {
@@ -763,8 +763,7 @@ async function updateSummary(
       changedFields.push("status");
     }
     if (changedFields.length === 0) {
-      if (reservation)
-        await completeIdempotentWrite(tx, reservation, summaryOf(current));
+      await completeIdempotentWrite(tx, reservation, summaryOf(current));
       return current;
     }
     if (changedFields.includes("statusNote")) next.statusNoteAt = new Date();
@@ -788,8 +787,7 @@ async function updateSummary(
       before: { status: current.status },
       after: { status: updated.status, changedFields },
     });
-    if (reservation)
-      await completeIdempotentWrite(tx, reservation, summaryOf(updated));
+    await completeIdempotentWrite(tx, reservation, summaryOf(updated));
     return updated;
   });
 }
@@ -954,6 +952,23 @@ async function putContract(
       ...candidate.data,
       kickoffDate: candidate.data.kickoffDate ?? null,
     };
+    if (
+      before !== undefined &&
+      before.startDate === values.startDate &&
+      before.endDate === values.endDate &&
+      before.coverage === values.coverage &&
+      before.contractedMinutes === values.contractedMinutes &&
+      before.kickoffStatus === values.kickoffStatus &&
+      before.kickoffDate === values.kickoffDate
+    ) {
+      const result = await readContract(
+        tx,
+        projectId,
+        includeEntries && !body.changes,
+      );
+      await completeIdempotentWrite(tx, reservation, result);
+      return result;
+    }
     const [after] = await tx
       .insert(projectContractTable)
       .values({ projectId, ...values })
@@ -1019,11 +1034,7 @@ const updateProjectSummaryRoute = createRoute({
     "statusNoteAt is set by the server when the note changes. Needs project:update; audited " +
     "as project.summary_updated. For conditional edits send matching changes and expected objects instead of flat fields. The server compares expected values under a row lock.",
   middleware: [
-    workspaceAccess.fromProject("id", {
-      requireProjectReach: true,
-      deferApiKeyCapability: true,
-    }),
-    requireWorkspacePermission({ project: ["update"] }),
+    workspaceAccess.fromProject("id", { requireProjectReach: true }),
     requireLiveProjectOnReplay(),
   ] as const,
   request: {
@@ -1077,14 +1088,14 @@ const putProjectContractRoute = createRoute({
     "or null for creation. Conditional responses omit individual time entries.",
   middleware: [
     workspaceAccess.fromProject("id", { requireProjectReach: true }),
-    requireWorkspaceCapability("project:manage_settings"),
     requireLiveProjectOnReplay(),
     async (c, next) => {
+      const { id } = projectParam.parse(c.req.param());
       await next();
       if (
         c.res.status !== 200 ||
         !c.res.headers.has("idempotent-replayed") ||
-        (await holds(c, "time_entry:read_any"))
+        (await canReadProjectTimeEntries(c, id))
       )
         return;
       const body = projectContractSchema.parse(await c.res.json());
@@ -1117,6 +1128,19 @@ const putProjectContractRoute = createRoute({
   },
 });
 
+async function canReadProjectTimeEntries(c: Context, projectId: string) {
+  const userId = c.get("userId") as string | undefined;
+  if (!userId) return false;
+  const identity = await resolveCallerIdentity(c, userId);
+  if (!identity) return false;
+  return holdsAtProject(
+    identity,
+    "time_entry:read_any",
+    c.get("workspaceId") as string,
+    projectId,
+  );
+}
+
 function actorOf(c: {
   get(key: "userId"): string;
   get(key: "apiKey"): { id: string } | undefined;
@@ -1144,14 +1168,14 @@ export const projectOverviewApi = apiRouter<
       c.get("workspaceId"),
       input,
       actorOf(c),
-      input.changes ? idempotentWriteReservation(c) : undefined,
+      idempotentWriteReservation(c),
     );
     return c.json(summaryOf(updated), 200);
   })
   .openapi(getProjectContractRoute, async (c) => {
     const { id } = c.req.valid("param");
     await loadProject(id, c.get("workspaceId"));
-    const includeEntries = await holds(c, "time_entry:read_any");
+    const includeEntries = await canReadProjectTimeEntries(c, id);
     return c.json(await readContract(db, id, includeEntries), 200);
   })
   .openapi(putProjectContractRoute, async (c) => {
@@ -1162,7 +1186,7 @@ export const projectOverviewApi = apiRouter<
         c.get("workspaceId"),
         c.req.valid("json"),
         actorOf(c),
-        await holds(c, "time_entry:read_any"),
+        await canReadProjectTimeEntries(c, id),
         idempotentWriteReservation(c),
       ),
       200,

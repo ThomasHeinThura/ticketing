@@ -24,6 +24,7 @@ import { createApp } from "../../apps/api/src/index";
 import { issueAuthCode } from "../../apps/api/src/mcp-oauth/code";
 import { mcpResourceUrl } from "../../apps/api/src/mcp-oauth/config";
 import { hashToken } from "../../apps/api/src/mcp-oauth/tokens";
+import { CURRENT_MCP_TOOL_CATALOG_VERSION } from "../../apps/api/src/mcp-oauth/tool-catalog";
 import { assertDisposableTestDatabaseUrl } from "./helpers/disposable-database";
 import {
   createProjectFixture,
@@ -37,6 +38,7 @@ import {
 } from "./helpers/mcp-oauth";
 import {
   callTool,
+  connect,
   enableRemoteMcp,
   listToolNames,
   registerClient,
@@ -76,9 +78,15 @@ it("preserves populated OAuth requests, codes and grants through the catalog mig
     const boundary = journal.entries.findIndex(
       ({ tag }) => tag === "0258_mcp_oauth_tool_catalog",
     );
-    expect(journal.entries[boundary - 1]?.tag).toBe(
+    expect(
+      journal.entries.slice(boundary - 1, boundary + 4).map(({ tag }) => tag),
+    ).toEqual([
       "0257_mcp_project_field_edits",
-    );
+      "0258_mcp_oauth_tool_catalog",
+      "0259_mcp_project_resource_reads",
+      "0260_project_resource_pagination_indexes",
+      "0261_mcp_project_roster_reads",
+    ]);
     const entries = journal.entries.slice(0, boundary);
     await mkdir(join(beforeFolder, "meta"));
     await writeFile(
@@ -114,7 +122,8 @@ it("preserves populated OAuth requests, codes and grants through the catalog mig
       .from(schema.personTable)
       .where(eq(schema.personTable.userId, user.id));
     if (!person) throw new Error("Fixture person missing");
-    const { client, secret } = await registerClient();
+    const registered = await registerClient();
+    const { client, secret } = registered;
     const key = await createPersonalApiKey(
       { userId: user.id },
       {
@@ -179,11 +188,30 @@ it("preserves populated OAuth requests, codes and grants through the catalog mig
     );
 
     await migrate(migrationsFolder);
+    const [legacyRequest] = await database
+      .select({
+        toolCatalogVersion:
+          schema.oauthAuthorizationRequestTable.toolCatalogVersion,
+      })
+      .from(schema.oauthAuthorizationRequestTable)
+      .where(eq(schema.oauthAuthorizationRequestTable.id, requestId));
+    const [legacyGrant] = await database
+      .select({ toolCatalogVersion: schema.oauthGrantTable.toolCatalogVersion })
+      .from(schema.oauthGrantTable)
+      .where(eq(schema.oauthGrantTable.id, grantId));
+    expect(legacyRequest?.toolCatalogVersion).toBe(0);
+    expect(legacyGrant?.toolCatalogVersion).toBe(0);
     const { app } = createApp();
     const assertLegacyTools = async (token: string) => {
       const tools = await listToolNames(app, token);
       expect(tools).toContain("get_project");
-      expect(tools).not.toContain("get_project_health");
+      for (const tool of [
+        "get_project_health",
+        "list_project_prerequisites",
+        "list_project_members",
+        "list_project_member_candidates",
+      ])
+        expect(tools).not.toContain(tool);
       const result = await callTool(app, token, "get_project", {
         projectId: project.id,
       });
@@ -220,6 +248,34 @@ it("preserves populated OAuth requests, codes and grants through the catalog mig
       stepUpId: null,
     });
     await assertLegacyTools(await exchange(approved.code, pending.verifier));
+
+    // A grant consented after 0261 starts at the current catalog, while the migrated
+    // grant above remains pinned at version zero through refresh and code exchange.
+    const current = await connect(
+      app,
+      { userId: user.id, personId },
+      ["project:read", "project:manage_members"],
+      { client: registered },
+    );
+    const currentTools = await listToolNames(app, current.access_token);
+    for (const tool of [
+      "list_project_prerequisites",
+      "list_project_members",
+      "list_project_member_candidates",
+    ])
+      expect(currentTools).toContain(tool);
+    const [currentGrant] = await database
+      .select({ toolCatalogVersion: schema.oauthGrantTable.toolCatalogVersion })
+      .from(schema.oauthGrantTable)
+      .where(eq(schema.oauthGrantTable.id, current.grantId));
+    expect(currentGrant?.toolCatalogVersion).toBe(
+      CURRENT_MCP_TOOL_CATALOG_VERSION,
+    );
+    const [migratedGrant] = await database
+      .select({ toolCatalogVersion: schema.oauthGrantTable.toolCatalogVersion })
+      .from(schema.oauthGrantTable)
+      .where(eq(schema.oauthGrantTable.id, grantId));
+    expect(migratedGrant?.toolCatalogVersion).toBe(0);
   } finally {
     try {
       await pool?.end();
