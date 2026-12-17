@@ -2137,7 +2137,8 @@
                 "pattern": "^\\d{4}-\\d{2}-\\d{2}$/u"
               }
             },
-            "additionalProperties": false
+            "additionalProperties": false,
+            "minProperties": 1
           },
           "expected": {
             "type": [
@@ -2192,7 +2193,107 @@
             ],
             "additionalProperties": false
           }
-        }
+        },
+        "oneOf": [
+          {
+            "properties": {
+              "changes": {},
+              "expected": {}
+            },
+            "required": [
+              "changes",
+              "expected"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "properties": {
+                    "startDate": {}
+                  },
+                  "required": [
+                    "startDate"
+                  ]
+                },
+                {
+                  "properties": {
+                    "endDate": {}
+                  },
+                  "required": [
+                    "endDate"
+                  ]
+                },
+                {
+                  "properties": {
+                    "contractedMinutes": {}
+                  },
+                  "required": [
+                    "contractedMinutes"
+                  ]
+                },
+                {
+                  "properties": {
+                    "coverage": {}
+                  },
+                  "required": [
+                    "coverage"
+                  ]
+                },
+                {
+                  "properties": {
+                    "kickoffStatus": {}
+                  },
+                  "required": [
+                    "kickoffStatus"
+                  ]
+                },
+                {
+                  "properties": {
+                    "kickoffDate": {}
+                  },
+                  "required": [
+                    "kickoffDate"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "properties": {
+              "startDate": {},
+              "endDate": {},
+              "contractedMinutes": {},
+              "coverage": {},
+              "kickoffStatus": {}
+            },
+            "required": [
+              "startDate",
+              "endDate",
+              "contractedMinutes",
+              "coverage",
+              "kickoffStatus"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "properties": {
+                    "changes": {}
+                  },
+                  "required": [
+                    "changes"
+                  ]
+                },
+                {
+                  "properties": {
+                    "expected": {}
+                  },
+                  "required": [
+                    "expected"
+                  ]
+                }
+              ]
+            }
+          }
+        ]
       },
       "ProjectState": {
         "type": "object",

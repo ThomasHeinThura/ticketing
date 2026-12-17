@@ -949,7 +949,7 @@ PATCH  /api/projects/{projectId}/health                       project:update
 GET    /api/project/{id}/overview                             project:read            — derived counts, current/overdue milestones, facts, effective SLA targets (0213)
 PATCH  /api/project/{id}/summary                              project:update          — summary fields and lifecycle status; audited project.summary_updated
 GET    /api/project/{id}/contract                             project:read            — contract, derived state, aggregate hour bank (D3); the last five billable entries (date, minutes, item only) only with time_entry:read_any, else [] and recentEntriesVisible=false
-PUT    /api/project/{id}/contract                             project:manage_settings — upsert; audited project_contract.set; returns the GET shape under the same time_entry:read_any rule
+PUT    /api/project/{id}/contract                             project:manage_settings — upsert; audited project_contract.set. Flat writes keep the GET projection. Conditional writes compare expected fields under the project lock and omit individual time entries
 ```
 
 <a id="projects-and-engagements-edge-cases"></a>

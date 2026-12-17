@@ -711,6 +711,43 @@ describe("API integration: project overview, summary and contract (0213)", () =>
       }
     }
 
+    const keyed = await createPersonalApiKey(
+      { userId: admin.user.id },
+      {
+        name: "Flat contract with time read",
+        capabilities: ["project:manage_settings", "time_entry:read_any"],
+        isMcp: false,
+      },
+    );
+    const flat = { ...own.contract };
+    const flatWrite = () =>
+      app.request(`/api/project/${project.id}/contract`, {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${keyed.key}`,
+          "Content-Type": "application/json",
+          "Idempotency-Key": "flat-contract",
+        },
+        body: JSON.stringify(flat),
+      });
+    const beforeReplay = await flatWrite();
+    expect(beforeReplay.status).toBe(200);
+    expect(await beforeReplay.json()).toMatchObject({
+      recentEntries: [expect.objectContaining({ minutes: 150 })],
+    });
+    await db
+      .update(schema.apikeyTable)
+      .set({ permissions: JSON.stringify({ project: ["manage_settings"] }) })
+      .where(eq(schema.apikeyTable.id, keyed.id));
+    const replay = await flatWrite();
+    expect(replay.status).toBe(200);
+    expect(replay.headers.get("idempotent-replayed")).toBe("true");
+    expect(await replay.json()).toMatchObject({
+      contract: { contractedMinutes: 600 },
+      recentEntries: [],
+      recentEntriesVisible: false,
+    });
+
     const viewer = await createWorkspaceMember({ role: "viewer" });
     await db.insert(schema.workspaceUserTable).values({
       workspaceId,
@@ -738,6 +775,61 @@ describe("API integration: project overview, summary and contract (0213)", () =>
       expect(body.recentEntries).toEqual([]);
       expect(body.recentEntriesVisible).toBe(false);
     }
+  });
+
+  it("rechecks live project authority before replaying a conditional contract write", async () => {
+    const { workspace, user } = await createWorkspaceMember({ role: "admin" });
+    const { project } = await createProjectFixture({
+      workspaceId: workspace.id,
+    });
+    await grantProjectRole(user.id, project.id, ["project:read"]);
+    const writer = await createPersonalApiKey(
+      { userId: user.id },
+      {
+        name: "Contract scope",
+        capabilities: ["project:manage_settings"],
+        isMcp: false,
+      },
+    );
+    const reader = await createPersonalApiKey(
+      { userId: user.id },
+      {
+        name: "Read scope",
+        capabilities: ["project:read"],
+        isMcp: false,
+      },
+    );
+    const terms = {
+      startDate: isoDaysFromToday(-2),
+      endDate: isoDaysFromToday(30),
+      contractedMinutes: 600,
+      coverage: "9x5",
+      kickoffStatus: "completed",
+    };
+    const { app } = createApp();
+    const put = (key: string) =>
+      app.request(`/api/project/${project.id}/contract`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${key}`,
+          "Idempotency-Key": "contract-replay",
+        },
+        body: JSON.stringify({ changes: terms, expected: null }),
+      });
+    expect((await put(writer.key)).status).toBe(200);
+    expect((await put(reader.key)).status).toBe(403);
+    await db
+      .update(schema.workspaceUserTable)
+      .set({ role: "lead" })
+      .where(
+        and(
+          eq(schema.workspaceUserTable.userId, user.id),
+          eq(schema.workspaceUserTable.workspaceId, workspace.id),
+        ),
+      );
+    expect((await put(writer.key)).status).toBe(403);
+    expect(await db.select().from(schema.projectContractTable)).toHaveLength(1);
   });
 
   it("refuses a member without project:manage_settings on the contract write", async () => {

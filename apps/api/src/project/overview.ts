@@ -260,6 +260,7 @@ export const putProjectContractBody = contractFields
     changes: contractFields
       .partial()
       .strict()
+      .openapi({ minProperties: 1 })
       .refine(
         (fields) => Object.keys(fields).length > 0,
         "Send at least one contract field",
@@ -279,7 +280,42 @@ export const putProjectContractBody = contractFields
     }
     return contractFields.safeParse(flat).success;
   }, "Send the complete contract or send changes and expected together")
-  .openapi("PutProjectContractBody");
+  .openapi("PutProjectContractBody", {
+    oneOf: [
+      {
+        properties: { changes: {}, expected: {} },
+        required: ["changes", "expected"],
+        not: {
+          anyOf: Object.keys(contractFields.shape).map((field) => ({
+            properties: { [field]: {} },
+            required: [field],
+          })),
+        },
+      },
+      {
+        properties: {
+          startDate: {},
+          endDate: {},
+          contractedMinutes: {},
+          coverage: {},
+          kickoffStatus: {},
+        },
+        required: [
+          "startDate",
+          "endDate",
+          "contractedMinutes",
+          "coverage",
+          "kickoffStatus",
+        ],
+        not: {
+          anyOf: [
+            { properties: { changes: {} }, required: ["changes"] },
+            { properties: { expected: {} }, required: ["expected"] },
+          ],
+        },
+      },
+    ],
+  });
 
 export const projectContractSchema = z
   .object({
@@ -887,7 +923,9 @@ async function putContract(
     );
     if (!candidate.success)
       throw new HTTPException(400, {
-        message: "Contract creation requires all mandatory fields",
+        message: current
+          ? "Contract fields are invalid"
+          : "Contract creation requires all mandatory fields",
       });
     if (candidate.data.endDate < candidate.data.startDate)
       throw new HTTPException(422, { message: "end_date_before_start_date" });
@@ -1012,6 +1050,25 @@ const putProjectContractRoute = createRoute({
   middleware: [
     workspaceAccess.fromProject("id", { requireProjectReach: true }),
     requireWorkspaceCapability("project:manage_settings"),
+    async (c, next) => {
+      await next();
+      if (
+        !c.res.headers.has("idempotent-replayed") ||
+        (await holds(c, "time_entry:read_any"))
+      )
+        return;
+      const body = projectContractSchema.parse(await c.res.json());
+      const headers = new Headers(c.res.headers);
+      headers.delete("content-length");
+      c.res = new Response(
+        JSON.stringify({
+          ...body,
+          recentEntries: [],
+          recentEntriesVisible: false,
+        }),
+        { status: 200, headers },
+      );
+    },
   ] as const,
   request: {
     params: projectParam,
