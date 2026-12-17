@@ -237,7 +237,7 @@ Most clients use the `mcpServers` JSON shape shown for Claude Desktop. Cursor us
 
 An existing OAuth connection keeps the tools covered by its original consent. To use the new project and managed service tools, reconnect TaskDesk in your client and approve the capabilities you need. Refreshing a token keeps the same consent. Each call still checks the account's current workspace and project access.
 
-For a multi-replica upgrade to the expanded catalog, pause traffic to `/api/mcp` and `/api/oauth/*` at the agent ingress and let in-flight requests drain. Resume traffic after verifying every serving replica runs the catalog-aware build. Keep the Remote MCP setting enabled during this pause. Its kill switch revokes active grants and clears pending authorizations.
+For a multi-replica upgrade to the expanded catalog, pause `/api/mcp`, `/api/oauth/authorize`, `/api/oauth/consent/*`, `/api/oauth/token`, `/api/oauth/register`, and `/api/oauth/revoke` at the agent ingress. Let in-flight requests drain. Keep intermediate builds behind that pause and resume traffic after verifying every serving replica runs the catalog-aware release. Leave `/api/oauth/id-token` available for IdP sign-out. Keep the Remote MCP setting enabled during the pause. Its kill switch revokes active grants and clears pending authorizations.
 
 The agent host serves MCP at `https://<agent-host>/api/mcp`. Paste that URL into ChatGPT, Perplexity, Claude, Microsoft Copilot Studio, Claude Code or Codex, sign in through the browser popup and approve access. No API key, no manual Client ID or Client Secret, and no local package is required.
 

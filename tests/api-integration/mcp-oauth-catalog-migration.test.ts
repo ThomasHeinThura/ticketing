@@ -56,9 +56,11 @@ it("preserves populated OAuth requests, codes and grants through the catalog mig
   const admin = new Client({ connectionString: url.toString() });
   const beforeFolder = await mkdtemp(join(tmpdir(), "taskdesk-pre-catalog-"));
   let pool: ReturnType<typeof getDatabasePool> | undefined;
-  await admin.connect();
+  let created = false;
   try {
+    await admin.connect();
     await admin.query(`CREATE DATABASE "${name}"`);
+    created = true;
     url.pathname = `/${name}`;
     vi.stubEnv("TASKDESK_DATABASE_URL", url.toString());
     pool = getDatabasePool();
@@ -101,6 +103,7 @@ it("preserves populated OAuth requests, codes and grants through the catalog mig
         migrationsFolder: folder,
       });
     await migrate(beforeFolder);
+    await enableRemoteMcp();
 
     const { user, workspace } = await createWorkspaceMember({ role: "admin" });
     const { project } = await createProjectFixture({
@@ -127,6 +130,7 @@ it("preserves populated OAuth requests, codes and grants through the catalog mig
     const original = pkcePair();
     const pending = pkcePair();
     const accessToken = "tdo_catalog_test_access";
+    const refreshToken = "tdr_catalog_test_refresh";
     const priorCode = "tdc_catalog_test_code";
     const resource = mcpResourceUrl();
 
@@ -169,8 +173,12 @@ it("preserves populated OAuth requests, codes and grants through the catalog mig
       [hashToken(accessToken), grantId, expiresAt],
     );
 
+    await pool.query(
+      "INSERT INTO oauth_refresh_token (hash, grant_id, family_id) VALUES ($1, $2, $2)",
+      [hashToken(refreshToken), grantId],
+    );
+
     await migrate(migrationsFolder);
-    await enableRemoteMcp();
     const { app } = createApp();
     const assertLegacyTools = async (token: string) => {
       const tools = await listToolNames(app, token);
@@ -194,6 +202,16 @@ it("preserves populated OAuth requests, codes and grants through the catalog mig
       return ((await response.json()) as TokenBody).access_token;
     };
     await assertLegacyTools(accessToken);
+    const refreshed = await postForm(app, "/api/oauth/token", {
+      grant_type: "refresh_token",
+      refresh_token: refreshToken,
+      client_id: client.id,
+      client_secret: secret,
+    });
+    expect(refreshed.status).toBe(200);
+    await assertLegacyTools(
+      ((await refreshed.json()) as TokenBody).access_token,
+    );
     await assertLegacyTools(await exchange(priorCode, original.verifier));
     const approved = await issueAuthCode({
       requestId,
@@ -203,13 +221,16 @@ it("preserves populated OAuth requests, codes and grants through the catalog mig
     });
     await assertLegacyTools(await exchange(approved.code, pending.verifier));
   } finally {
-    await pool?.end();
-    vi.unstubAllEnvs();
     try {
-      await admin.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
+      await pool?.end();
     } finally {
-      await admin.end();
-      await rm(beforeFolder, { recursive: true, force: true });
+      vi.unstubAllEnvs();
+      try {
+        if (created) await admin.query(`DROP DATABASE "${name}" WITH (FORCE)`);
+      } finally {
+        await admin.end();
+        await rm(beforeFolder, { recursive: true, force: true });
+      }
     }
   }
 }, 90_000);
