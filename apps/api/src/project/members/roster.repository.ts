@@ -215,13 +215,14 @@ export async function lockPersonById(executor: Executor, personId: string) {
 }
 
 /**
- * Lock one or more person rows `FOR UPDATE` in ascending `id` order (first in the repo-wide
- * lock order) so concurrent peer roster mutations writing `granted_by_person_id` cannot
+ * Lock person rows in ascending `id` order before project and grant rows so concurrent
+ * roster mutations writing `granted_by_person_id` cannot
  * deadlock on person `FOR KEY SHARE` foreign-key checks.
  */
 export async function lockPersonsInOrder(
   executor: Executor,
   personIds: readonly string[],
+  lock: "update" | "key share" = "update",
 ) {
   const uniqueIds = [
     ...new Set(personIds.filter((id) => id.length > 0)),
@@ -238,7 +239,7 @@ export async function lockPersonsInOrder(
     .from(personTable)
     .where(inArray(personTable.id, uniqueIds))
     .orderBy(asc(personTable.id))
-    .for("update");
+    .for(lock);
 }
 
 /** Whether the person's login is a member of the workspace (people are added from there). */
