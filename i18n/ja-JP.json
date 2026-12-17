@@ -1891,8 +1891,8 @@
 				"inUse": "This state is still referenced by work items in this project (including soft-deleted items). Move them out first.",
 				"isDefault": "Choose another default state before removing this one.",
 				"lastActive": "A {{term_project_one}} must keep at least one active state.",
-				"scheduledTransition": "This state is the target of a pending scheduled transition in this project.",
-				"workflowRequired": "Removing this state would leave the project’s default or an occupied state with no available workflow exit."
+				"scheduledTransition": "保留中のスケジュール済みトランジションまたはワークフローのスケジュール効果が、このプロジェクト変更と競合しています。",
+				"workflowRequired": "この変更を行うと、到達可能な状態に利用できるワークフロー出口がなくなります。"
 			},
 			"groups": {
 				"backlog": "Backlog",
@@ -2121,7 +2121,18 @@
 				"stateNoOutbound": "\"{{state}}\" has no outbound transition in this workflow.",
 				"unknownProject": "Unknown {{term_project_one}}",
 				"unknownState": "an unavailable state",
-				"impact": "Potential impact — people: {{people}}; projects: {{projects}}; work items: {{workItems}}."
+				"impact": "Potential impact — people: {{people}}; projects: {{projects}}; work items: {{workItems}}.",
+				"recheck": "再確認",
+				"publishStranded": "公開すると、作業項目が出口のない状態に残ります。トランジションまたは影響を受けるプロジェクトの状態を更新してから、再確認してください。",
+				"publishScheduledTransition": "このバージョンは、プロジェクトでアーカイブされた状態へのトランジションをスケジュールします。別の対象を選ぶかその状態を復元してから、再確認してください。",
+				"publishConflict": "別の変更が同時に公開または状態を編集しました。プレビューを再確認してから、もう一度お試しください。",
+				"publishTemplateDeleted": "このバージョンが使用している状態が削除されました。トランジションを更新してから、再確認してください。",
+				"publishFailed": "公開に失敗しました。プレビューを再確認してから、もう一度お試しください。",
+				"reachableStatesNoExit": "到達可能な状態に利用できるワークフロー出口がありません。",
+				"occupiedStatesUnavailable": "使用中の状態がプロジェクトのアクティブな状態に対応しなくなっています。",
+				"noUsableDefaultState": "プロジェクトに使用可能なデフォルト状態がありません。",
+				"defaultStateNoExit": "新しい作業項目はプロジェクトのデフォルト状態から移動できません。",
+				"scheduledTargetArchived": "トランジションがこのプロジェクトでアーカイブされた状態へ作業をスケジュールします。"
 			},
 			"versions": {
 				"actions": "Actions",
@@ -2297,7 +2308,9 @@
 			"deleteImpact": "This template is used by these current work items. Move them to another state before deleting it.",
 			"deleteTitle": "Delete state template?",
 			"deleting": "Deleting...",
-			"inUseByWorkflow": "This template is used by an active custom or approval workflow. Remove it from that workflow before deleting."
+			"inUseByWorkflow": "This template is used by an active custom or approval workflow. Remove it from that workflow before deleting.",
+			"workflowRequired": "このテンプレートを変更すると、到達可能な状態に利用できるワークフロー出口がなくなります。",
+			"scheduledTransition": "保留中のスケジュール済みトランジションまたはワークフローのスケジュール効果が、この変更で廃止される状態を対象にしています。"
 		},
 		"projectInheritance": {
 			"title": "Project inheritance",
@@ -2325,7 +2338,9 @@
 			"loadError": "Could not load project inheritance settings.",
 			"forbidden": "You do not have permission to view or change these project settings.",
 			"stale": "Project or workspace settings changed elsewhere. Reload before saving.",
-			"generic": "Could not save project inheritance settings."
+			"generic": "Could not save project inheritance settings.",
+			"workflowRequired": "ワークスペースセットへ切り替えると、到達可能な状態に利用できるワークフロー出口がなくなります。",
+			"scheduledTransition": "保留中のスケジュール済みトランジションまたはワークフローのスケジュール効果が、ワークスペースセットで削除される状態を対象にしています。"
 		},
 		"accessDenied": {
 			"title": "Your role cannot view this setting",

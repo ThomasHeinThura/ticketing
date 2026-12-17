@@ -7,7 +7,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import { seedProjectStates } from "../../apps/api/src/utils/seed-project-states";
 import { seedWorkspaceDefaults } from "../../apps/api/src/utils/seed-workspace-defaults";
@@ -21,6 +21,9 @@ import {
 import { serviceWorld } from "./helpers/p5-service";
 
 beforeEach(resetTestDatabase);
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 function must<T>(value: T | undefined, context: string): T {
   if (value === undefined) throw new Error(`${context}: row missing`);
@@ -231,6 +234,76 @@ describe("the CAB workflow template (CH-2)", () => {
       "In Progress",
     );
     expect(taskOffers.map((offer) => offer.toStateName)).toContain("Approved");
+  });
+
+  it("a transition prefetched before apply is refused after the concurrent CAB rebind", async () => {
+    const t = await world();
+    const change = await t.itemIn(t.project.id, "change");
+    const inProgressTemplate = requireRow(
+      await db
+        .select({ id: schema.stateTemplateTable.id })
+        .from(schema.stateTemplateTable)
+        .where(
+          and(
+            eq(schema.stateTemplateTable.workspaceId, t.workspaceId),
+            eq(schema.stateTemplateTable.key, "in-progress"),
+          ),
+        ),
+      "in-progress template",
+    );
+    const contextModule = await import(
+      "../../apps/api/src/work-item/workflow-transition-context"
+    );
+    const originalLoad = contextModule.loadWorkflowTransitionContext;
+    let contextLoaded!: () => void;
+    let releaseTransition!: () => void;
+    const loaded = new Promise<void>((resolve) => {
+      contextLoaded = resolve;
+    });
+    const release = new Promise<void>((resolve) => {
+      releaseTransition = resolve;
+    });
+    let parkedOnce = false;
+    const spy = vi
+      .spyOn(contextModule, "loadWorkflowTransitionContext")
+      .mockImplementation(async (workItemId) => {
+        const context = await originalLoad(workItemId);
+        if (!parkedOnce && workItemId === change.id) {
+          parkedOnce = true;
+          contextLoaded();
+          await release;
+        }
+        return context;
+      });
+    try {
+      const transitionPromise = t.as(
+        t.owner.user,
+        `/api/work-items/${change.key}/transition`,
+        {
+          method: "POST",
+          body: { toStateTemplateId: inProgressTemplate.id },
+        },
+      );
+      await loaded;
+      const applyResponse = await t.apply([t.project.id]);
+      expect(applyResponse.status, await applyResponse.clone().text()).toBe(
+        200,
+      );
+      releaseTransition();
+      const response = await transitionPromise;
+      expect(response.status).toBe(409);
+      expect(await response.text()).toContain(
+        "state changed while this request was in flight",
+      );
+      const [stored] = await db
+        .select({ stateId: schema.workItemTable.stateId })
+        .from(schema.workItemTable)
+        .where(eq(schema.workItemTable.id, change.id));
+      expect(stored?.stateId).toBe(change.stateId);
+    } finally {
+      releaseTransition();
+      spy.mockRestore();
+    }
   });
 
   it("is idempotent and lets a second project opt in later", async () => {

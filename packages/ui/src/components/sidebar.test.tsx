@@ -107,6 +107,9 @@ describe("Sidebar", () => {
         document.querySelector('[data-slot="scroll-area-viewport"]'),
       ).toBeInTheDocument();
     });
+    expect(
+      document.querySelector('[data-slot="scroll-area-viewport"]'),
+    ).toHaveClass("overscroll-y-contain");
   });
 
   it("starts expanded by default and collapses on trigger click", () => {

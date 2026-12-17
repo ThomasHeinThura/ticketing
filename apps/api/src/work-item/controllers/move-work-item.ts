@@ -317,14 +317,15 @@ export async function moveWorkItem(input: MoveWorkItemInput) {
             "Work items with a requester or organisation visibility cannot move to a project of a different customer organisation",
         });
 
-      const [sourceStates, targetStates] = await Promise.all([
-        tx.select().from(stateTable).where(eq(stateTable.projectId, source.id)),
-        tx
-          .select()
-          .from(stateTable)
-          .where(eq(stateTable.projectId, target.id))
-          .for("share"),
-      ]);
+      const sourceStates = await tx
+        .select()
+        .from(stateTable)
+        .where(eq(stateTable.projectId, source.id));
+      const targetStates = await tx
+        .select()
+        .from(stateTable)
+        .where(eq(stateTable.projectId, target.id))
+        .for("share");
       const mapping = planStateMapping(
         moving.map((row) => row.stateId),
         sourceStates,

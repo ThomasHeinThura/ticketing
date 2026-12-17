@@ -20,6 +20,7 @@ import {
 } from "@taskdesk/ui";
 import { useTranslation } from "react-i18next";
 import type { WorkflowValidation } from "@/fetchers/workflow";
+import { HttpError } from "@/lib/http-error";
 import type { Translate } from "@/lib/i18n/translate";
 import { routes } from "@/lib/routes";
 import type { NamedOption } from "./workflow-add-transition-dialog";
@@ -31,10 +32,45 @@ export function stuckWorkItemKeys(report: WorkflowValidation): string[] {
   ].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 }
 
+const PUBLISH_ERROR_KEYS: Record<string, string> = {
+  workflow_version_strands_work_items:
+    "settings:workflows.validation.publishStranded",
+  workflow_version_scheduled_transition:
+    "settings:workflows.validation.publishScheduledTransition",
+  workflow_publish_conflict: "settings:workflows.validation.publishConflict",
+  workflow_state_template_deleted:
+    "settings:workflows.validation.publishTemplateDeleted",
+};
+
+/** The localized reason a publish attempt failed (`#1462`); `null` only when there is no error to show. */
+export function publishRefusalMessage(
+  error: unknown,
+  t: Translate,
+): string | null {
+  if (!error) return null;
+  if (error instanceof HttpError && error.status === 409) {
+    const key = PUBLISH_ERROR_KEYS[error.message];
+    if (key) return t(key);
+  }
+  return t("settings:workflows.validation.publishFailed");
+}
+
 const DEFAULT_MISSING = "no default state selected";
 const DEFAULT_NOT_ENABLED =
   /^default state (\S+) is not one of the project's enabled states$/;
 const NO_OUTBOUND = /^state (\S+) has no outbound transition in this workflow$/;
+const STRICT_PROBLEM_KEYS: Record<string, string> = {
+  "reachable states would have no usable outbound transition":
+    "settings:workflows.validation.reachableStatesNoExit",
+  "occupied states no longer resolve to an active project state":
+    "settings:workflows.validation.occupiedStatesUnavailable",
+  "the project has no usable default state":
+    "settings:workflows.validation.noUsableDefaultState",
+  "new work items cannot leave the project's default state":
+    "settings:workflows.validation.defaultStateNoExit",
+  "a usable transition's schedule_transition target is archived in this project":
+    "settings:workflows.validation.scheduledTargetArchived",
+};
 
 /**
  * One adopting project's problems as sentences. The API's English strings embed state ids;
@@ -62,6 +98,8 @@ export function projectProblemMessages(
       return t("settings:workflows.validation.stateNoOutbound", {
         state: nameOf(noOutbound[1]),
       });
+    const strictKey = STRICT_PROBLEM_KEYS[error];
+    if (strictKey) return t(strictKey);
     return states.reduce(
       (text, state) => text.split(state.id).join(state.name),
       error,
@@ -109,6 +147,10 @@ export function WorkflowValidationDialog({
   canPublish,
   publishing,
   onPublish,
+  publishError,
+  refreshError,
+  refreshingPreview,
+  onRefreshPreview,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -121,9 +163,16 @@ export function WorkflowValidationDialog({
   canPublish: boolean;
   publishing: boolean;
   onPublish: () => void;
+  /** A refused publish attempt (`#1462`) — shown inside the open dialog. */
+  publishError?: unknown;
+  /** A failed Re-check for the report already open in this dialog. */
+  refreshError?: unknown;
+  refreshingPreview?: boolean;
+  onRefreshPreview?: () => void;
 }) {
   const { t } = useTranslation();
   const stuck = report ? stuckWorkItemKeys(report) : [];
+  const refusal = publishRefusalMessage(publishError, t);
   const projectName = (projectId: string) =>
     projects.find((project) => project.id === projectId)?.name ??
     t("settings:workflows.validation.unknownProject");
@@ -147,6 +196,18 @@ export function WorkflowValidationDialog({
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4 px-6" data-testid="workflow-validation">
+          {refusal ? (
+            <Alert variant="error" role="alert">
+              <AlertDescription>{refusal}</AlertDescription>
+            </Alert>
+          ) : null}
+          {refreshError ? (
+            <Alert variant="error" role="alert">
+              <AlertDescription>
+                {t("settings:workflows.errorDescription")}
+              </AlertDescription>
+            </Alert>
+          ) : null}
           {report ? (
             <Alert variant="info">
               <AlertDescription>
@@ -195,6 +256,11 @@ export function WorkflowValidationDialog({
                 <div key={project.projectId} className="space-y-1">
                   <p className="font-medium text-sm">
                     {projectName(project.projectId)}
+                    {project.deleted ? (
+                      <Badge variant="secondary" className="ml-2">
+                        {t("workspace:projects.deletedBadge")}
+                      </Badge>
+                    ) : null}
                   </p>
                   <ul className="list-disc space-y-1 pl-5 text-sm">
                     {projectProblemMessages(project.errors, states, t).map(
@@ -266,10 +332,19 @@ export function WorkflowValidationDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {t("common:actions.close")}
           </Button>
+          {onRefreshPreview ? (
+            <Button
+              variant="outline"
+              disabled={refreshingPreview || publishing}
+              onClick={onRefreshPreview}
+            >
+              {t("settings:workflows.validation.recheck")}
+            </Button>
+          ) : null}
           {canPublish ? (
             <Button
               variant={report?.valid ? "default" : "destructive"}
-              disabled={!report || publishing}
+              disabled={!report || publishing || refreshingPreview}
               onClick={onPublish}
             >
               {report?.valid

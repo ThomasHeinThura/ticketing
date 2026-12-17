@@ -4619,6 +4619,9 @@
           "projectId": {
             "type": "string"
           },
+          "deleted": {
+            "type": "boolean"
+          },
           "valid": {
             "type": "boolean"
           },
@@ -4643,6 +4646,7 @@
         },
         "required": [
           "projectId",
+          "deleted",
           "valid",
           "errors",
           "refusedStateTemplateIds",
@@ -18824,7 +18828,7 @@
             }
           },
           "409": {
-            "description": "Project settings changed or a state is still in use",
+            "description": "Project settings changed, a state is still in use, or the state set is incompatible with live workflows",
             "content": {
               "application/json": {
                 "schema": {
@@ -18913,6 +18917,11 @@
                       "additionalProperties": false
                     }
                   ]
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -37267,6 +37276,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "workflow_state_template_deleted, workflow_version_scheduled_transition, workflow_version_strands_work_items, or workflow_publish_conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         }
       }
@@ -40598,7 +40617,7 @@
             }
           },
           "409": {
-            "description": "Workspace settings changed, the last state cannot be disabled, or a state is still in use",
+            "description": "Workspace settings changed, the last state cannot be disabled, a state is still in use, or the change is incompatible with live workflows",
             "content": {
               "application/json": {
                 "schema": {
@@ -40697,6 +40716,11 @@
                       "additionalProperties": false
                     }
                   ]
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }

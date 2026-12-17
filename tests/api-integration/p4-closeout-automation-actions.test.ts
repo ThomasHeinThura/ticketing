@@ -17,6 +17,7 @@ import { validateRuleDefinition } from "../../apps/api/src/automation/validation
 import db, { schema } from "../../apps/api/src/database";
 import {
   automationRunTable,
+  webhookDeliveryTable,
   webhookTable,
   workspaceFeatureFlagTable,
 } from "../../apps/api/src/database/schema";
@@ -26,6 +27,7 @@ import { resetTestDatabase } from "./helpers/database";
 import {
   createProjectFixture,
   createWorkspaceMember,
+  grantProjectRole,
   requireRow,
 } from "./helpers/fixtures";
 import { workItemWorld } from "./helpers/p4-closeout";
@@ -510,5 +512,227 @@ describe("sla_state condition", () => {
       .from(schema.workItemTable)
       .where(eq(schema.workItemTable.id, w.item.id));
     expect(item?.assigneeId).toBeNull();
+  });
+});
+
+describe("call_webhook payload enrichment", () => {
+  beforeEach(async () => resetTestDatabase());
+
+  it("enriches queued automation webhook delivery bodies with actor, project, work item, and transition state names", async () => {
+    const { user, workspace } = await createWorkspaceMember({
+      userName: "Thomas Hein Thura",
+    });
+    const person = requireRow(
+      await db
+        .select()
+        .from(schema.personTable)
+        .where(eq(schema.personTable.userId, user.id))
+        .limit(1),
+      "person",
+    );
+    const role = requireRow(
+      await db
+        .insert(schema.roleTable)
+        .values({
+          scope: "workspace",
+          workspaceId: workspace.id,
+          key: `automation-webhook-${randomUUID()}`,
+          name: "Automation webhook agent",
+          rank: 50,
+          capabilities: ["work_item:read"],
+        })
+        .returning(),
+      "role",
+    );
+    await db.insert(workspaceFeatureFlagTable).values({
+      workspaceId: workspace.id,
+      featureKey: "feature.automations",
+      enabled: true,
+    });
+    const { project } = await createProjectFixture({
+      workspaceId: workspace.id,
+      name: "MS - Canal Plus WSO2",
+    });
+    await grantProjectRole(user.id, project.id, [
+      "project:read",
+      "work_item:read",
+    ]);
+
+    const backlogTemplate = requireRow(
+      await db
+        .insert(schema.stateTemplateTable)
+        .values({
+          workspaceId: workspace.id,
+          key: `st-backlog-${randomUUID()}`,
+          name: "Backlog",
+          group: "backlog",
+        })
+        .returning(),
+      "backlogTemplate",
+    );
+    const backlogState = requireRow(
+      await db
+        .insert(schema.stateTable)
+        .values({
+          projectId: project.id,
+          stateTemplateId: backlogTemplate.id,
+          isDefault: true,
+        })
+        .returning(),
+      "backlogState",
+    );
+    const inProgressTemplate = requireRow(
+      await db
+        .insert(schema.stateTemplateTable)
+        .values({
+          workspaceId: workspace.id,
+          key: `st-progress-${randomUUID()}`,
+          name: "In Progress",
+          group: "started",
+        })
+        .returning(),
+      "inProgressTemplate",
+    );
+    const inProgressState = requireRow(
+      await db
+        .insert(schema.stateTable)
+        .values({
+          projectId: project.id,
+          stateTemplateId: inProgressTemplate.id,
+          isDefault: false,
+        })
+        .returning(),
+      "inProgressState",
+    );
+    const type = requireRow(
+      await db
+        .insert(schema.workItemTypeTable)
+        .values({
+          workspaceId: workspace.id,
+          key: `ticket-${randomUUID()}`,
+          name: "Ticket",
+          category: "service",
+        })
+        .returning(),
+      "type",
+    );
+    const item = requireRow(
+      await db
+        .insert(schema.workItemTable)
+        .values({
+          workspaceId: workspace.id,
+          projectId: project.id,
+          typeId: type.id,
+          stateId: inProgressState.id,
+          number: 26,
+          key: `${project.slug}-26`,
+          title: "Jira license issue",
+          priority: "high",
+          assigneeId: person.id,
+        })
+        .returning(),
+      "item",
+    );
+
+    const webhook = requireRow(
+      await db
+        .insert(webhookTable)
+        .values({
+          workspaceId: workspace.id,
+          name: "Teams hook",
+          url: "https://hooks.example.test/teams",
+          secret: "whsec_test_secret",
+          events: ["work_item.transitioned"],
+          active: true,
+          createdBy: person.id,
+        })
+        .returning(),
+      "webhook",
+    );
+
+    const actor: AutomationActor = {
+      userId: user.id,
+      personId: person.id,
+      actorType: "person",
+      apiKeyId: null,
+    };
+    const validated = validateRuleDefinition({
+      trigger: "work_item.transitioned",
+      conditions: [],
+      actions: [{ type: "call_webhook", webhookId: webhook.id }],
+    });
+    if (!validated.ok) throw new Error(JSON.stringify(validated.problems));
+    const createdRule = await createAutomation({
+      workspaceId: workspace.id,
+      projectId: null,
+      name: "Notify Teams",
+      effectiveRoleId: role.id,
+      stopProcessing: false,
+      definition: validated.value,
+      actor,
+    });
+    await setAutomationEnabled(createdRule.id, true, actor);
+
+    const eventId = `evt_${randomUUID()}`;
+    await db.transaction((tx) =>
+      enqueueOutboxEvent(tx, {
+        id: eventId,
+        kind: "work_item.transitioned",
+        occurredAt: new Date().toISOString(),
+        actor: { type: "person", id: user.id, name: "TaskDesk actor" },
+        scope: { workspaceId: workspace.id, projectId: project.id },
+        payload: {
+          workItemId: item.id,
+          key: item.key,
+          url: `/agent/work-items/${item.key}`,
+          fromStateId: backlogState.id,
+          toStateId: inProgressState.id,
+          workflowVersion: 1,
+        },
+        causationId: null,
+        depth: 0,
+        originAutomationId: null,
+      }),
+    );
+    const [outboxRow] = await db
+      .select()
+      .from(schema.outboxTable)
+      .where(eq(schema.outboxTable.eventId, eventId));
+    const envelope = parseParentEnvelope(
+      requireRow(outboxRow ? [outboxRow] : [], "outbox"),
+    );
+
+    await db.transaction((tx) => enqueueAutomationRuns(tx, envelope));
+    await processNextAutomationEvent();
+
+    const [run] = await db.select().from(automationRunTable);
+    expect(run?.state, JSON.stringify(run)).toBe("done");
+
+    const [delivery] = await db
+      .select()
+      .from(webhookDeliveryTable)
+      .where(eq(webhookDeliveryTable.webhookId, webhook.id));
+    expect(delivery?.source).toBe("automation");
+    expect(delivery?.requestBody).toMatchObject({
+      event: "work_item.transitioned",
+      actor: { id: user.id, name: "Thomas Hein Thura" },
+      data: {
+        project: { key: project.slug, name: "MS - Canal Plus WSO2" },
+        workItem: {
+          key: item.key,
+          title: "Jira license issue",
+          priority: "high",
+          stateName: "In Progress",
+          assigneeName: "Thomas Hein Thura",
+        },
+        details: {
+          fromStateId: backlogState.id,
+          fromStateName: "Backlog",
+          toStateId: inProgressState.id,
+          toStateName: "In Progress",
+        },
+        automation: { id: createdRule.id, name: "Notify Teams" },
+      },
+    });
   });
 });

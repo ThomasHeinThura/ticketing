@@ -1893,8 +1893,8 @@
 				"inUse": "This state is still referenced by work items in this project (including soft-deleted items). Move them out first.",
 				"isDefault": "Choose another default state before removing this one.",
 				"lastActive": "A {{term_project_one}} must keep at least one active state.",
-				"scheduledTransition": "This state is the target of a pending scheduled transition in this project.",
-				"workflowRequired": "Removing this state would leave the project’s default or an occupied state with no available workflow exit."
+				"scheduledTransition": "Una transizione pianificata in sospeso o un effetto di pianificazione del workflow è in conflitto con questa modifica del progetto.",
+				"workflowRequired": "Questa modifica lascerebbe uno stato raggiungibile senza un'uscita di workflow disponibile."
 			},
 			"groups": {
 				"backlog": "Backlog",
@@ -2131,7 +2131,18 @@
 				"stateNoOutbound": "\"{{state}}\" has no outbound transition in this workflow.",
 				"unknownProject": "Unknown {{term_project_one}}",
 				"unknownState": "an unavailable state",
-				"impact": "Potential impact — people: {{people}}; projects: {{projects}}; work items: {{workItems}}."
+				"impact": "Potential impact — people: {{people}}; projects: {{projects}}; work items: {{workItems}}.",
+				"recheck": "Ricontrolla",
+				"publishStranded": "La pubblicazione lascerebbe elementi di lavoro in uno stato senza via d'uscita. Aggiorna le transizioni o gli stati dei progetti interessati, quindi ricontrolla.",
+				"publishScheduledTransition": "Questa versione pianifica una transizione verso uno stato archiviato in un progetto. Scegli un'altra destinazione o ripristina quello stato, quindi ricontrolla.",
+				"publishConflict": "Un'altra modifica ha pubblicato o modificato stati contemporaneamente. Ricontrolla l'anteprima, quindi riprova.",
+				"publishTemplateDeleted": "Uno stato usato da questa versione è stato eliminato. Aggiorna le transizioni, quindi ricontrolla.",
+				"publishFailed": "La pubblicazione non è riuscita. Ricontrolla l'anteprima, quindi riprova.",
+				"reachableStatesNoExit": "Gli stati raggiungibili non avrebbero un'uscita di workflow disponibile.",
+				"occupiedStatesUnavailable": "Gli stati occupati non corrispondono più a uno stato attivo del progetto.",
+				"noUsableDefaultState": "Il progetto non ha uno stato predefinito utilizzabile.",
+				"defaultStateNoExit": "I nuovi elementi di lavoro non possono uscire dallo stato predefinito del progetto.",
+				"scheduledTargetArchived": "Una transizione pianifica lavoro verso uno stato archiviato in questo progetto."
 			},
 			"versions": {
 				"actions": "Actions",
@@ -2307,7 +2318,9 @@
 			"deleteImpact": "This template is used by these current work items. Move them to another state before deleting it.",
 			"deleteTitle": "Delete state template?",
 			"deleting": "Deleting...",
-			"inUseByWorkflow": "This template is used by an active custom or approval workflow. Remove it from that workflow before deleting."
+			"inUseByWorkflow": "This template is used by an active custom or approval workflow. Remove it from that workflow before deleting.",
+			"workflowRequired": "La modifica di questo modello lascerebbe uno stato raggiungibile senza un'uscita di workflow disponibile.",
+			"scheduledTransition": "Una transizione pianificata in sospeso o un effetto di pianificazione del workflow punta a uno stato che questa modifica ritira."
 		},
 		"projectInheritance": {
 			"title": "Project inheritance",
@@ -2335,7 +2348,9 @@
 			"loadError": "Could not load project inheritance settings.",
 			"forbidden": "You do not have permission to view or change these project settings.",
 			"stale": "Project or workspace settings changed elsewhere. Reload before saving.",
-			"generic": "Could not save project inheritance settings."
+			"generic": "Could not save project inheritance settings.",
+			"workflowRequired": "Il passaggio al set del workspace lascerebbe uno stato raggiungibile senza un'uscita di workflow disponibile.",
+			"scheduledTransition": "Una transizione pianificata in sospeso o un effetto di pianificazione del workflow punta a uno stato che il set del workspace rimuove."
 		},
 		"accessDenied": {
 			"title": "Your role cannot view this setting",

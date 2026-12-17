@@ -1891,8 +1891,8 @@
 				"inUse": "This state is still referenced by work items in this project (including soft-deleted items). Move them out first.",
 				"isDefault": "Choose another default state before removing this one.",
 				"lastActive": "A {{term_project_one}} must keep at least one active state.",
-				"scheduledTransition": "This state is the target of a pending scheduled transition in this project.",
-				"workflowRequired": "Removing this state would leave the project’s default or an occupied state with no available workflow exit."
+				"scheduledTransition": "Transisi terjadwal yang tertunda atau efek penjadwalan alur kerja bertentangan dengan perubahan proyek ini.",
+				"workflowRequired": "Perubahan ini akan membuat status yang dapat dijangkau tanpa jalan keluar alur kerja yang tersedia."
 			},
 			"groups": {
 				"backlog": "Backlog",
@@ -2121,7 +2121,18 @@
 				"stateNoOutbound": "\"{{state}}\" has no outbound transition in this workflow.",
 				"unknownProject": "Unknown {{term_project_one}}",
 				"unknownState": "an unavailable state",
-				"impact": "Potential impact — people: {{people}}; projects: {{projects}}; work items: {{workItems}}."
+				"impact": "Potential impact — people: {{people}}; projects: {{projects}}; work items: {{workItems}}.",
+				"recheck": "Periksa ulang",
+				"publishStranded": "Publikasi akan meninggalkan item kerja dalam status tanpa jalan keluar. Perbarui transisi atau status proyek yang terdampak, lalu periksa ulang.",
+				"publishScheduledTransition": "Versi ini menjadwalkan transisi ke status yang diarsipkan di sebuah proyek. Pilih target lain atau pulihkan status tersebut, lalu periksa ulang.",
+				"publishConflict": "Perubahan lain memublikasikan atau mengedit status pada saat yang sama. Periksa ulang pratinjau, lalu coba lagi.",
+				"publishTemplateDeleted": "Status yang digunakan versi ini telah dihapus. Perbarui transisi, lalu periksa ulang.",
+				"publishFailed": "Publikasi gagal. Periksa ulang pratinjau, lalu coba lagi.",
+				"reachableStatesNoExit": "Status yang dapat dijangkau tidak akan memiliki jalan keluar alur kerja yang tersedia.",
+				"occupiedStatesUnavailable": "Status terisi tidak lagi terhubung ke status proyek yang aktif.",
+				"noUsableDefaultState": "Proyek tidak memiliki status default yang dapat digunakan.",
+				"defaultStateNoExit": "Item kerja baru tidak dapat keluar dari status default proyek.",
+				"scheduledTargetArchived": "Sebuah transisi menjadwalkan pekerjaan ke status yang diarsipkan dalam proyek ini."
 			},
 			"versions": {
 				"actions": "Actions",
@@ -2297,7 +2308,9 @@
 			"deleteImpact": "This template is used by these current work items. Move them to another state before deleting it.",
 			"deleteTitle": "Delete state template?",
 			"deleting": "Deleting...",
-			"inUseByWorkflow": "This template is used by an active custom or approval workflow. Remove it from that workflow before deleting."
+			"inUseByWorkflow": "This template is used by an active custom or approval workflow. Remove it from that workflow before deleting.",
+			"workflowRequired": "Mengubah templat ini akan membuat status yang dapat dijangkau tanpa jalan keluar alur kerja yang tersedia.",
+			"scheduledTransition": "Transisi terjadwal yang tertunda atau efek penjadwalan alur kerja menargetkan status yang dihentikan oleh perubahan ini."
 		},
 		"projectInheritance": {
 			"title": "Project inheritance",
@@ -2325,7 +2338,9 @@
 			"loadError": "Could not load project inheritance settings.",
 			"forbidden": "You do not have permission to view or change these project settings.",
 			"stale": "Project or workspace settings changed elsewhere. Reload before saving.",
-			"generic": "Could not save project inheritance settings."
+			"generic": "Could not save project inheritance settings.",
+			"workflowRequired": "Beralih ke set workspace akan membuat status yang dapat dijangkau tanpa jalan keluar alur kerja yang tersedia.",
+			"scheduledTransition": "Transisi terjadwal yang tertunda atau efek penjadwalan alur kerja menargetkan status yang dihapus oleh set workspace."
 		},
 		"accessDenied": {
 			"title": "Your role cannot view this setting",

@@ -1892,8 +1892,8 @@
 				"inUse": "This state is still referenced by work items in this project (including soft-deleted items). Move them out first.",
 				"isDefault": "Choose another default state before removing this one.",
 				"lastActive": "A {{term_project_one}} must keep at least one active state.",
-				"scheduledTransition": "This state is the target of a pending scheduled transition in this project.",
-				"workflowRequired": "Removing this state would leave the project’s default or an occupied state with no available workflow exit."
+				"scheduledTransition": "Eine ausstehende geplante Transition oder ein Workflow-Planungseffekt steht im Konflikt mit dieser Projektänderung.",
+				"workflowRequired": "Diese Änderung würde einen erreichbaren Zustand ohne verfügbaren Workflow-Ausgang hinterlassen."
 			},
 			"groups": {
 				"backlog": "Backlog",
@@ -2126,7 +2126,18 @@
 				"stateNoOutbound": "\"{{state}}\" has no outbound transition in this workflow.",
 				"unknownProject": "Unknown {{term_project_one}}",
 				"unknownState": "an unavailable state",
-				"impact": "Potential impact — people: {{people}}; projects: {{projects}}; work items: {{workItems}}."
+				"impact": "Potential impact — people: {{people}}; projects: {{projects}}; work items: {{workItems}}.",
+				"recheck": "Erneut prüfen",
+				"publishStranded": "Die Veröffentlichung würde Arbeitselemente in einem Zustand ohne Ausweg zurücklassen. Aktualisiere die Übergänge oder die Zustände der betroffenen Projekte und prüfe erneut.",
+				"publishScheduledTransition": "Diese Version plant einen Übergang in einen in einem Projekt archivierten Zustand. Wähle ein anderes Ziel oder stelle den Zustand wieder her und prüfe erneut.",
+				"publishConflict": "Eine andere Änderung hat gleichzeitig Zustände veröffentlicht oder bearbeitet. Prüfe die Vorschau erneut und versuche es dann noch einmal.",
+				"publishTemplateDeleted": "Ein von dieser Version verwendeter Zustand wurde gelöscht. Aktualisiere die Übergänge und prüfe erneut.",
+				"publishFailed": "Die Veröffentlichung ist fehlgeschlagen. Prüfe die Vorschau erneut und versuche es dann noch einmal.",
+				"reachableStatesNoExit": "Erreichbare Zustände hätten keinen verfügbaren Workflow-Ausgang.",
+				"occupiedStatesUnavailable": "Belegte Zustände verweisen nicht mehr auf einen aktiven Zustand des Projekts.",
+				"noUsableDefaultState": "Das Projekt hat keinen verwendbaren Standardzustand.",
+				"defaultStateNoExit": "Neue Arbeitselemente können den Standardzustand des Projekts nicht verlassen.",
+				"scheduledTargetArchived": "Eine Transition plant Arbeit in einen in diesem Projekt archivierten Zustand."
 			},
 			"versions": {
 				"actions": "Actions",
@@ -2302,7 +2313,9 @@
 			"deleteImpact": "This template is used by these current work items. Move them to another state before deleting it.",
 			"deleteTitle": "Delete state template?",
 			"deleting": "Deleting...",
-			"inUseByWorkflow": "This template is used by an active custom or approval workflow. Remove it from that workflow before deleting."
+			"inUseByWorkflow": "This template is used by an active custom or approval workflow. Remove it from that workflow before deleting.",
+			"workflowRequired": "Das Ändern dieser Vorlage würde einen erreichbaren Zustand ohne verfügbaren Workflow-Ausgang hinterlassen.",
+			"scheduledTransition": "Eine ausstehende geplante Transition oder ein Workflow-Planungseffekt zielt auf einen Zustand, den diese Änderung entfernt."
 		},
 		"projectInheritance": {
 			"title": "Project inheritance",
@@ -2330,7 +2343,9 @@
 			"loadError": "Could not load project inheritance settings.",
 			"forbidden": "You do not have permission to view or change these project settings.",
 			"stale": "Project or workspace settings changed elsewhere. Reload before saving.",
-			"generic": "Could not save project inheritance settings."
+			"generic": "Could not save project inheritance settings.",
+			"workflowRequired": "Der Wechsel zum Workspace-Set würde einen erreichbaren Zustand ohne verfügbaren Workflow-Ausgang hinterlassen.",
+			"scheduledTransition": "Eine ausstehende geplante Transition oder ein Workflow-Planungseffekt zielt auf einen Zustand, den das Workspace-Set entfernt."
 		},
 		"accessDenied": {
 			"title": "Your role cannot view this setting",

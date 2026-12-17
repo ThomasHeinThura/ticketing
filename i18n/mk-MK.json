@@ -1892,8 +1892,8 @@
 				"inUse": "This state is still referenced by work items in this project (including soft-deleted items). Move them out first.",
 				"isDefault": "Choose another default state before removing this one.",
 				"lastActive": "A {{term_project_one}} must keep at least one active state.",
-				"scheduledTransition": "This state is the target of a pending scheduled transition in this project.",
-				"workflowRequired": "Removing this state would leave the project’s default or an occupied state with no available workflow exit."
+				"scheduledTransition": "Чекање закажан премин или ефект на распоредување од работниот тек се коси со оваа промена на проектот.",
+				"workflowRequired": "Оваа промена ќе остави достапна состојба без достапен излез од работниот тек."
 			},
 			"groups": {
 				"backlog": "Backlog",
@@ -2126,7 +2126,18 @@
 				"stateNoOutbound": "\"{{state}}\" has no outbound transition in this workflow.",
 				"unknownProject": "Unknown {{term_project_one}}",
 				"unknownState": "an unavailable state",
-				"impact": "Potential impact — people: {{people}}; projects: {{projects}}; work items: {{workItems}}."
+				"impact": "Potential impact — people: {{people}}; projects: {{projects}}; work items: {{workItems}}.",
+				"recheck": "Провери повторно",
+				"publishStranded": "Објавувањето ќе ги остави работните ставки во состојба без излез. Ажурирајте ги премините или состојбите на засегнатите проекти, па проверете повторно.",
+				"publishScheduledTransition": "Оваа верзија закажува премин кон состојба архивирана во проект. Изберете друга цел или вратете ја состојбата, па проверете повторно.",
+				"publishConflict": "Друга промена објави или уреди состојби истовремено. Проверете го прегледот повторно, па обидете се повторно.",
+				"publishTemplateDeleted": "Состојба што ја користи оваа верзија е избришана. Ажурирајте ги премините, па проверете повторно.",
+				"publishFailed": "Објавувањето не успеа. Проверете го прегледот повторно, па обидете се повторно.",
+				"reachableStatesNoExit": "Достапните состојби нема да имаат достапен излез од работниот тек.",
+				"occupiedStatesUnavailable": "Зафатените состојби веќе не се поврзуваат со активна состојба на проектот.",
+				"noUsableDefaultState": "Проектот нема употреблива стандардна состојба.",
+				"defaultStateNoExit": "Новите работни ставки не можат да излезат од стандардната состојба на проектот.",
+				"scheduledTargetArchived": "Премин закажува работа кон состојба архивирана во овој проект."
 			},
 			"versions": {
 				"actions": "Actions",
@@ -2302,7 +2313,9 @@
 			"deleteImpact": "This template is used by these current work items. Move them to another state before deleting it.",
 			"deleteTitle": "Delete state template?",
 			"deleting": "Deleting...",
-			"inUseByWorkflow": "This template is used by an active custom or approval workflow. Remove it from that workflow before deleting."
+			"inUseByWorkflow": "This template is used by an active custom or approval workflow. Remove it from that workflow before deleting.",
+			"workflowRequired": "Менувањето на овој шаблон ќе остави достапна состојба без достапен излез од работниот тек.",
+			"scheduledTransition": "Чекање закажан премин или ефект на распоредување од работниот тек е насочен кон состојба што ја повлекува оваа промена."
 		},
 		"projectInheritance": {
 			"title": "Project inheritance",
@@ -2330,7 +2343,9 @@
 			"loadError": "Could not load project inheritance settings.",
 			"forbidden": "You do not have permission to view or change these project settings.",
 			"stale": "Project or workspace settings changed elsewhere. Reload before saving.",
-			"generic": "Could not save project inheritance settings."
+			"generic": "Could not save project inheritance settings.",
+			"workflowRequired": "Преминот на множеството на работниот простор ќе остави достапна состојба без достапен излез од работниот тек.",
+			"scheduledTransition": "Чекање закажан премин или ефект на распоредување од работниот тек е насочен кон состојба што ја отстранува множеството на работниот простор."
 		},
 		"accessDenied": {
 			"title": "Your role cannot view this setting",

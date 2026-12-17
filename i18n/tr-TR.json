@@ -1892,8 +1892,8 @@
 				"inUse": "This state is still referenced by work items in this project (including soft-deleted items). Move them out first.",
 				"isDefault": "Choose another default state before removing this one.",
 				"lastActive": "A {{term_project_one}} must keep at least one active state.",
-				"scheduledTransition": "This state is the target of a pending scheduled transition in this project.",
-				"workflowRequired": "Removing this state would leave the project’s default or an occupied state with no available workflow exit."
+				"scheduledTransition": "Bekleyen zamanlanmış bir geçiş veya iş akışı zamanlama etkisi bu proje değişikliğiyle çakışıyor.",
+				"workflowRequired": "Bu değişiklik, erişilebilir bir durumu kullanılabilir iş akışı çıkışı olmadan bırakır."
 			},
 			"groups": {
 				"backlog": "Backlog",
@@ -2126,7 +2126,18 @@
 				"stateNoOutbound": "\"{{state}}\" has no outbound transition in this workflow.",
 				"unknownProject": "Unknown {{term_project_one}}",
 				"unknownState": "an unavailable state",
-				"impact": "Potential impact — people: {{people}}; projects: {{projects}}; work items: {{workItems}}."
+				"impact": "Potential impact — people: {{people}}; projects: {{projects}}; work items: {{workItems}}.",
+				"recheck": "Yeniden denetle",
+				"publishStranded": "Yayımlamak, iş öğelerini çıkışı olmayan bir durumda bırakır. Geçişleri veya etkilenen projelerin durumlarını güncelleyin, sonra yeniden denetleyin.",
+				"publishScheduledTransition": "Bu sürüm, bir projede arşivlenmiş bir duruma zamanlanmış geçiş içeriyor. Başka bir hedef seçin veya durumu geri yükleyin, sonra yeniden denetleyin.",
+				"publishConflict": "Başka bir değişiklik aynı anda durumları yayımladı veya düzenledi. Önizlemeyi yeniden denetleyin, sonra tekrar deneyin.",
+				"publishTemplateDeleted": "Bu sürümün kullandığı bir durum silindi. Geçişleri güncelleyin, sonra yeniden denetleyin.",
+				"publishFailed": "Yayımlama başarısız oldu. Önizlemeyi yeniden denetleyin, sonra tekrar deneyin.",
+				"reachableStatesNoExit": "Erişilebilir durumların kullanılabilir iş akışı çıkışı olmaz.",
+				"occupiedStatesUnavailable": "Dolu durumlar artık projenin etkin bir durumuyla eşleşmiyor.",
+				"noUsableDefaultState": "Projenin kullanılabilir bir varsayılan durumu yok.",
+				"defaultStateNoExit": "Yeni iş öğeleri projenin varsayılan durumundan çıkamaz.",
+				"scheduledTargetArchived": "Bir geçiş, bu projede arşivlenmiş bir duruma iş zamanlıyor."
 			},
 			"versions": {
 				"actions": "Actions",
@@ -2302,7 +2313,9 @@
 			"deleteImpact": "This template is used by these current work items. Move them to another state before deleting it.",
 			"deleteTitle": "Delete state template?",
 			"deleting": "Deleting...",
-			"inUseByWorkflow": "This template is used by an active custom or approval workflow. Remove it from that workflow before deleting."
+			"inUseByWorkflow": "This template is used by an active custom or approval workflow. Remove it from that workflow before deleting.",
+			"workflowRequired": "Bu şablonu değiştirmek, erişilebilir bir durumu kullanılabilir iş akışı çıkışı olmadan bırakır.",
+			"scheduledTransition": "Bekleyen zamanlanmış bir geçiş veya iş akışı zamanlama etkisi, bu değişikliğin kullanımdan kaldırdığı bir durumu hedefliyor."
 		},
 		"projectInheritance": {
 			"title": "Project inheritance",
@@ -2330,7 +2343,9 @@
 			"loadError": "Could not load project inheritance settings.",
 			"forbidden": "You do not have permission to view or change these project settings.",
 			"stale": "Project or workspace settings changed elsewhere. Reload before saving.",
-			"generic": "Could not save project inheritance settings."
+			"generic": "Could not save project inheritance settings.",
+			"workflowRequired": "Çalışma alanı kümesine geçmek, erişilebilir bir durumu kullanılabilir iş akışı çıkışı olmadan bırakır.",
+			"scheduledTransition": "Bekleyen zamanlanmış bir geçiş veya iş akışı zamanlama etkisi, çalışma alanı kümesinin kaldırdığı bir durumu hedefliyor."
 		},
 		"accessDenied": {
 			"title": "Your role cannot view this setting",

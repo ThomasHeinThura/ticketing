@@ -1902,8 +1902,8 @@
 				"inUse": "This state is still referenced by work items in this project (including soft-deleted items). Move them out first.",
 				"isDefault": "Choose another default state before removing this one.",
 				"lastActive": "A {{term_project_one}} must keep at least one active state.",
-				"scheduledTransition": "This state is the target of a pending scheduled transition in this project.",
-				"workflowRequired": "Removing this state would leave the project’s default or an occupied state with no available workflow exit."
+				"scheduledTransition": "Ожидающий запланированный переход или эффект планирования рабочего процесса конфликтует с этим изменением проекта.",
+				"workflowRequired": "Это изменение оставит достижимое состояние без доступного выхода из рабочего процесса."
 			},
 			"groups": {
 				"backlog": "Backlog",
@@ -2144,7 +2144,18 @@
 				"stateNoOutbound": "\"{{state}}\" has no outbound transition in this workflow.",
 				"unknownProject": "Unknown {{term_project_one}}",
 				"unknownState": "an unavailable state",
-				"impact": "Potential impact — people: {{people}}; projects: {{projects}}; work items: {{workItems}}."
+				"impact": "Potential impact — people: {{people}}; projects: {{projects}}; work items: {{workItems}}.",
+				"recheck": "Проверить снова",
+				"publishStranded": "Публикация оставит рабочие элементы в состоянии без выхода. Обновите переходы или состояния затронутых проектов и проверьте снова.",
+				"publishScheduledTransition": "Эта версия планирует переход в состояние, архивированное в проекте. Выберите другую цель или восстановите состояние и проверьте снова.",
+				"publishConflict": "Другое изменение одновременно опубликовало или отредактировало состояния. Проверьте предпросмотр снова и повторите попытку.",
+				"publishTemplateDeleted": "Состояние, используемое этой версией, удалено. Обновите переходы и проверьте снова.",
+				"publishFailed": "Публикация не удалась. Проверьте предпросмотр снова и повторите попытку.",
+				"reachableStatesNoExit": "У достижимых состояний не будет доступного выхода из рабочего процесса.",
+				"occupiedStatesUnavailable": "Занятые состояния больше не соответствуют активному состоянию проекта.",
+				"noUsableDefaultState": "В проекте нет пригодного состояния по умолчанию.",
+				"defaultStateNoExit": "Новые рабочие элементы не могут выйти из состояния проекта по умолчанию.",
+				"scheduledTargetArchived": "Переход планирует работу в состояние, архивированное в этом проекте."
 			},
 			"versions": {
 				"actions": "Actions",
@@ -2320,7 +2331,9 @@
 			"deleteImpact": "This template is used by these current work items. Move them to another state before deleting it.",
 			"deleteTitle": "Delete state template?",
 			"deleting": "Deleting...",
-			"inUseByWorkflow": "This template is used by an active custom or approval workflow. Remove it from that workflow before deleting."
+			"inUseByWorkflow": "This template is used by an active custom or approval workflow. Remove it from that workflow before deleting.",
+			"workflowRequired": "Изменение этого шаблона оставит достижимое состояние без доступного выхода из рабочего процесса.",
+			"scheduledTransition": "Ожидающий запланированный переход или эффект планирования рабочего процесса указывает на состояние, которое это изменение выводит из использования."
 		},
 		"projectInheritance": {
 			"title": "Project inheritance",
@@ -2348,7 +2361,9 @@
 			"loadError": "Could not load project inheritance settings.",
 			"forbidden": "You do not have permission to view or change these project settings.",
 			"stale": "Project or workspace settings changed elsewhere. Reload before saving.",
-			"generic": "Could not save project inheritance settings."
+			"generic": "Could not save project inheritance settings.",
+			"workflowRequired": "Переход к набору рабочей области оставит достижимое состояние без доступного выхода из рабочего процесса.",
+			"scheduledTransition": "Ожидающий запланированный переход или эффект планирования рабочего процесса указывает на состояние, которое набор рабочей области удаляет."
 		},
 		"accessDenied": {
 			"title": "Your role cannot view this setting",

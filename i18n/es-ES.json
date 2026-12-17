@@ -1893,8 +1893,8 @@
 				"inUse": "This state is still referenced by work items in this project (including soft-deleted items). Move them out first.",
 				"isDefault": "Choose another default state before removing this one.",
 				"lastActive": "A {{term_project_one}} must keep at least one active state.",
-				"scheduledTransition": "This state is the target of a pending scheduled transition in this project.",
-				"workflowRequired": "Removing this state would leave the project’s default or an occupied state with no available workflow exit."
+				"scheduledTransition": "Una transición programada pendiente o un efecto de programación del flujo de trabajo entra en conflicto con este cambio del proyecto.",
+				"workflowRequired": "Este cambio dejaría un estado accesible sin una salida de flujo de trabajo disponible."
 			},
 			"groups": {
 				"backlog": "Backlog",
@@ -2131,7 +2131,18 @@
 				"stateNoOutbound": "\"{{state}}\" has no outbound transition in this workflow.",
 				"unknownProject": "Unknown {{term_project_one}}",
 				"unknownState": "an unavailable state",
-				"impact": "Potential impact — people: {{people}}; projects: {{projects}}; work items: {{workItems}}."
+				"impact": "Potential impact — people: {{people}}; projects: {{projects}}; work items: {{workItems}}.",
+				"recheck": "Volver a comprobar",
+				"publishStranded": "La publicación dejaría elementos de trabajo en un estado sin salida. Actualiza las transiciones o los estados de los proyectos afectados y vuelve a comprobar.",
+				"publishScheduledTransition": "Esta versión programa una transición hacia un estado archivado en un proyecto. Elige otro destino o restaura ese estado y vuelve a comprobar.",
+				"publishConflict": "Otro cambio publicó o editó estados al mismo tiempo. Vuelve a comprobar la vista previa e inténtalo de nuevo.",
+				"publishTemplateDeleted": "Se eliminó un estado que usa esta versión. Actualiza las transiciones y vuelve a comprobar.",
+				"publishFailed": "La publicación falló. Vuelve a comprobar la vista previa e inténtalo de nuevo.",
+				"reachableStatesNoExit": "Los estados accesibles no tendrían una salida de flujo de trabajo disponible.",
+				"occupiedStatesUnavailable": "Los estados ocupados ya no corresponden a un estado activo del proyecto.",
+				"noUsableDefaultState": "El proyecto no tiene un estado predeterminado utilizable.",
+				"defaultStateNoExit": "Los nuevos elementos de trabajo no pueden salir del estado predeterminado del proyecto.",
+				"scheduledTargetArchived": "Una transición programa trabajo hacia un estado archivado en este proyecto."
 			},
 			"versions": {
 				"actions": "Actions",
@@ -2307,7 +2318,9 @@
 			"deleteImpact": "This template is used by these current work items. Move them to another state before deleting it.",
 			"deleteTitle": "Delete state template?",
 			"deleting": "Deleting...",
-			"inUseByWorkflow": "This template is used by an active custom or approval workflow. Remove it from that workflow before deleting."
+			"inUseByWorkflow": "This template is used by an active custom or approval workflow. Remove it from that workflow before deleting.",
+			"workflowRequired": "Cambiar esta plantilla dejaría un estado accesible sin una salida de flujo de trabajo disponible.",
+			"scheduledTransition": "Una transición programada pendiente o un efecto de programación del flujo de trabajo apunta a un estado que este cambio retira."
 		},
 		"projectInheritance": {
 			"title": "Project inheritance",
@@ -2335,7 +2348,9 @@
 			"loadError": "Could not load project inheritance settings.",
 			"forbidden": "You do not have permission to view or change these project settings.",
 			"stale": "Project or workspace settings changed elsewhere. Reload before saving.",
-			"generic": "Could not save project inheritance settings."
+			"generic": "Could not save project inheritance settings.",
+			"workflowRequired": "Cambiar al conjunto del espacio de trabajo dejaría un estado accesible sin una salida de flujo de trabajo disponible.",
+			"scheduledTransition": "Una transición programada pendiente o un efecto de programación del flujo de trabajo apunta a un estado que el conjunto del espacio de trabajo elimina."
 		},
 		"accessDenied": {
 			"title": "Your role cannot view this setting",

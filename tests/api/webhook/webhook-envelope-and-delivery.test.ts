@@ -13,7 +13,11 @@ import {
 } from "../../../apps/api/src/webhook/delivery";
 import {
   absoluteUrl,
+  extractWebhookContextInput,
   type InternalEnvelope,
+  isPlaceholderActorName,
+  isStoredWebhookBodyDeliverable,
+  pickSafeWebhookDisplayName,
   projectWebhookEnvelope,
   visibleChanges,
 } from "../../../apps/api/src/webhook/envelope";
@@ -150,6 +154,9 @@ describe("envelope projection", () => {
           key: "SUP-1",
           title: "Printer offline",
           url: "https://ticket.example.com/agent/work-items/SUP-1",
+          priority: null,
+          stateName: null,
+          assigneeName: null,
         },
         project: { key: "SUP", name: "Contoso Support" },
         url: "https://ticket.example.com/agent/work-items/SUP-1",
@@ -294,6 +301,416 @@ describe("envelope projection", () => {
     );
     expect(absoluteUrl("https://x.test", "javascript:1")).toBeNull();
     expect(absoluteUrl("https://x.test", 5)).toBeNull();
+  });
+
+  it("projects additive workItem priority, stateName and assigneeName", () => {
+    const projected = projectWebhookEnvelope(baseEnvelope, {
+      ...context,
+      workItem: {
+        key: "SUP-1",
+        title: "Printer offline",
+        priority: "medium",
+        stateName: "In Progress",
+        assigneeName: "Thomas Hein Thura",
+      },
+    });
+    if (projected.kind !== "deliver") throw new Error("expected delivery");
+    expect(projected.body.data.workItem).toEqual({
+      key: "SUP-1",
+      title: "Printer offline",
+      url: "https://ticket.example.com/agent/work-items/SUP-1",
+      priority: "medium",
+      stateName: "In Progress",
+      assigneeName: "Thomas Hein Thura",
+    });
+  });
+
+  it("picks normal display names and rejects empty or mailbox-shaped candidates", () => {
+    expect(pickSafeWebhookDisplayName("Alice Smith", null)).toBe("Alice Smith");
+    expect(pickSafeWebhookDisplayName("Bob (Ops)", null)).toBe("Bob (Ops)");
+    expect(pickSafeWebhookDisplayName("Alex Example")).toBe("Alex Example");
+    expect(pickSafeWebhookDisplayName("Ops @ Team")).toBe("Ops @ Team");
+    expect(pickSafeWebhookDisplayName("Alex <internal>")).toBe(
+      "Alex <internal>",
+    );
+    expect(pickSafeWebhookDisplayName("@example.com")).toBe("@example.com");
+    expect(pickSafeWebhookDisplayName("foo@bar")).toBe("foo@bar");
+    expect(pickSafeWebhookDisplayName("user@-bad.com")).toBe("user@-bad.com");
+    expect(pickSafeWebhookDisplayName(null, "sign-in@example.com")).toBeNull();
+    expect(pickSafeWebhookDisplayName("alice@example.com")).toBeNull();
+    expect(pickSafeWebhookDisplayName("alex'@example.com")).toBeNull();
+    expect(pickSafeWebhookDisplayName("ops+alert!@sub.example.com")).toBeNull();
+    expect(pickSafeWebhookDisplayName("ALEX@EXAMPLE.COM")).toBeNull();
+    expect(pickSafeWebhookDisplayName("Alex x@example.com")).toBeNull();
+    expect(
+      pickSafeWebhookDisplayName("sign-in@example.com", "sign-in@example.com"),
+    ).toBeNull();
+    expect(
+      pickSafeWebhookDisplayName("Alex Example <alex@example.com>"),
+    ).toBeNull();
+    expect(pickSafeWebhookDisplayName("Alex (alex@example.com)")).toBeNull();
+    expect(
+      pickSafeWebhookDisplayName("Alex Example <alex'@example.com>"),
+    ).toBeNull();
+    expect(pickSafeWebhookDisplayName("Alex (alex'@example.com)")).toBeNull();
+    expect(
+      pickSafeWebhookDisplayName(
+        "Alex Example <alex@example.com>",
+        "Alex Example",
+      ),
+    ).toBe("Alex Example");
+    expect(
+      pickSafeWebhookDisplayName("sign-in@example.com", "Alice Smith"),
+    ).toBe("Alice Smith");
+    expect(pickSafeWebhookDisplayName(" ", "")).toBeNull();
+  });
+
+  it("never emits a mailbox-shaped actor or assignee name", () => {
+    const unsafeContext = {
+      ...context,
+      actorName: "Alex Example <alex'@example.com>",
+      workItem: {
+        key: "SUP-1",
+        title: "Printer offline",
+        assigneeName: "Alex (alex'@example.com)",
+      },
+    };
+    const person = projectWebhookEnvelope(
+      {
+        ...baseEnvelope,
+        actor: { type: "person", id: "p1", name: "TaskDesk actor" },
+      },
+      unsafeContext,
+    );
+    if (person.kind !== "deliver") throw new Error("expected delivery");
+    expect(person.body.actor).toEqual({ id: "p1", name: "TaskDesk actor" });
+    expect(person.body.data.workItem).toMatchObject({ assigneeName: null });
+    expect(JSON.stringify(person.body)).not.toContain("@example.com");
+
+    const apiKey = projectWebhookEnvelope(
+      {
+        ...baseEnvelope,
+        actor: { type: "api_key", id: "p1", name: "API key actor" },
+      },
+      unsafeContext,
+    );
+    if (apiKey.kind !== "deliver") throw new Error("expected delivery");
+    expect(apiKey.body.actor).toEqual({ id: "p1", name: "API key actor" });
+
+    const directEmail = projectWebhookEnvelope(
+      {
+        ...baseEnvelope,
+        actor: { type: "person", id: "p1", name: "sign-in@example.com" },
+      },
+      { ...context, actorName: null },
+    );
+    if (directEmail.kind !== "deliver") throw new Error("expected delivery");
+    expect(directEmail.body.actor).toEqual({
+      id: "p1",
+      name: "TaskDesk actor",
+    });
+
+    const directMailbox = projectWebhookEnvelope(
+      {
+        ...baseEnvelope,
+        actor: {
+          type: "person",
+          id: "p1",
+          name: "Alex Example <alex@example.com>",
+        },
+      },
+      { ...context, actorName: null },
+    );
+    if (directMailbox.kind !== "deliver") throw new Error("expected delivery");
+    expect(directMailbox.body.actor).toEqual({
+      id: "p1",
+      name: "TaskDesk actor",
+    });
+
+    for (const unsafeActorName of [
+      "alex'@example.com",
+      "ops+alert!@sub.example.com",
+      "Alex Example <alex'@example.com>",
+      "Alex (alex'@example.com)",
+    ]) {
+      const directPunctuation = projectWebhookEnvelope(
+        {
+          ...baseEnvelope,
+          actor: { type: "person", id: "p1", name: unsafeActorName },
+        },
+        { ...context, actorName: null },
+      );
+      if (directPunctuation.kind !== "deliver") {
+        throw new Error("expected delivery");
+      }
+      expect(directPunctuation.body.actor).toEqual({
+        id: "p1",
+        name: "TaskDesk actor",
+      });
+    }
+
+    const resolved = projectWebhookEnvelope(
+      {
+        ...baseEnvelope,
+        actor: { type: "person", id: "p1", name: "sign-in@example.com" },
+      },
+      { ...context, actorName: "Directory Name" },
+    );
+    if (resolved.kind !== "deliver") throw new Error("expected delivery");
+    expect(resolved.body.actor).toEqual({ id: "p1", name: "Directory Name" });
+  });
+
+  it("delivers work_item.commented only when visibility is explicitly public", () => {
+    const commentPayload = {
+      key: "SUP-1",
+      url: "/agent/work-items/SUP-1",
+      commentId: "comment_1",
+    };
+    const publicComment = projectWebhookEnvelope(
+      {
+        ...baseEnvelope,
+        kind: "work_item.commented",
+        payload: { ...commentPayload, visibility: "public" },
+      },
+      context,
+    );
+    if (publicComment.kind !== "deliver")
+      throw new Error("expected public comment delivery");
+    expect(publicComment.body.data.details).toEqual({
+      commentId: "comment_1",
+      visibility: "public",
+    });
+    expect(publicComment.body.data.workItem).toMatchObject({
+      key: "SUP-1",
+      title: "Printer offline",
+    });
+
+    for (const payload of [
+      { ...commentPayload, visibility: "internal" },
+      commentPayload,
+    ]) {
+      expect(
+        projectWebhookEnvelope(
+          {
+            ...baseEnvelope,
+            kind: "work_item.commented",
+            payload,
+          },
+          context,
+        ),
+      ).toEqual({ kind: "nothing_visible" });
+    }
+  });
+
+  it("classifies stored comment bodies by their projected details visibility", () => {
+    const body = (details: unknown) => ({ data: { details } });
+    expect(
+      isStoredWebhookBodyDeliverable(
+        "work_item.commented",
+        body({ visibility: "public" }),
+      ),
+    ).toBe(true);
+    expect(
+      isStoredWebhookBodyDeliverable(
+        "work_item.commented",
+        body({ visibility: "internal" }),
+      ),
+    ).toBe(false);
+    expect(
+      isStoredWebhookBodyDeliverable("work_item.commented", body({})),
+    ).toBe(false);
+    expect(isStoredWebhookBodyDeliverable("work_item.commented", null)).toBe(
+      false,
+    );
+    expect(isStoredWebhookBodyDeliverable("work_item.created", body({}))).toBe(
+      true,
+    );
+  });
+
+  it("hydrates work_item.transitioned state names while preserving NO-19 note filtering", () => {
+    const transitionEnvelope: InternalEnvelope = {
+      ...baseEnvelope,
+      kind: "work_item.transitioned",
+      payload: {
+        key: "SUP-1",
+        url: "/agent/work-items/SUP-1",
+        fromStateId: "st_1",
+        toStateId: "st_2",
+        workflowVersion: 1,
+        note: "secret internal note",
+        noteVisibility: "internal",
+      },
+    };
+    const projected = projectWebhookEnvelope(transitionEnvelope, {
+      ...context,
+      transitionStates: {
+        fromStateName: "Backlog",
+        toStateName: "In Progress",
+      },
+    });
+    if (projected.kind !== "deliver") throw new Error("expected delivery");
+    expect(projected.body.data.details).toEqual({
+      fromStateId: "st_1",
+      fromStateName: "Backlog",
+      toStateId: "st_2",
+      toStateName: "In Progress",
+      workflowVersion: 1,
+      noteVisibility: "internal",
+    });
+
+    // Preserves explicit payload state names if already supplied.
+    const explicit = projectWebhookEnvelope(
+      {
+        ...transitionEnvelope,
+        payload: {
+          ...transitionEnvelope.payload,
+          fromStateName: "Explicit From",
+          toStateName: "Explicit To",
+        },
+      },
+      {
+        ...context,
+        transitionStates: {
+          fromStateName: "Ignored From",
+          toStateName: "Ignored To",
+        },
+      },
+    );
+    if (explicit.kind !== "deliver") throw new Error("expected delivery");
+    expect(explicit.body.data.details).toMatchObject({
+      fromStateName: "Explicit From",
+      toStateName: "Explicit To",
+    });
+
+    // Defaults unresolved state names to null when state IDs are present.
+    const unresolved = projectWebhookEnvelope(transitionEnvelope, context);
+    if (unresolved.kind !== "deliver") throw new Error("expected delivery");
+    expect(unresolved.body.data.details).toMatchObject({
+      fromStateId: "st_1",
+      fromStateName: null,
+      toStateId: "st_2",
+      toStateName: null,
+    });
+
+    // Does not add state name keys when state IDs are absent.
+    const noStateIds = projectWebhookEnvelope(
+      {
+        ...baseEnvelope,
+        kind: "work_item.transitioned",
+        payload: { key: "SUP-1", url: "/agent/work-items/SUP-1" },
+      },
+      {
+        ...context,
+        transitionStates: { fromStateName: "Backlog", toStateName: "Done" },
+      },
+    );
+    if (noStateIds.kind !== "deliver") throw new Error("expected delivery");
+    expect(noStateIds.body.data.details).toEqual({});
+  });
+
+  it("replaces placeholder actor names with context.actorName and preserves explicit actor names", () => {
+    expect(isPlaceholderActorName("")).toBe(true);
+    expect(isPlaceholderActorName("   ")).toBe(true);
+    expect(isPlaceholderActorName("TaskDesk actor")).toBe(true);
+    expect(isPlaceholderActorName("API key actor")).toBe(true);
+    expect(isPlaceholderActorName("sign-in@example.com")).toBe(true);
+    expect(isPlaceholderActorName("alex'@example.com")).toBe(true);
+    expect(isPlaceholderActorName("Alex Example <alex@example.com>")).toBe(
+      true,
+    );
+    expect(isPlaceholderActorName("Alex Example <alex'@example.com>")).toBe(
+      true,
+    );
+    expect(isPlaceholderActorName("Jane Smith")).toBe(false);
+
+    for (const placeholder of ["TaskDesk actor", "API key actor", "", "  "]) {
+      const projected = projectWebhookEnvelope(
+        {
+          ...baseEnvelope,
+          actor: { type: "person", id: "p1", name: placeholder },
+        },
+        { ...context, actorName: "Thomas Hein Thura" },
+      );
+      if (projected.kind !== "deliver") throw new Error("expected delivery");
+      expect(projected.body.actor).toEqual({
+        id: "p1",
+        name: "Thomas Hein Thura",
+      });
+    }
+
+    for (const explicitName of [
+      "Jane Smith",
+      "Customer",
+      "Auto-triage rule",
+      "Ops @ Team",
+    ]) {
+      const projected = projectWebhookEnvelope(
+        {
+          ...baseEnvelope,
+          actor: { type: "person", id: "p1", name: explicitName },
+        },
+        { ...context, actorName: "Someone Else" },
+      );
+      if (projected.kind !== "deliver") throw new Error("expected delivery");
+      expect(projected.body.actor).toEqual({ id: "p1", name: explicitName });
+    }
+
+    const fallback = projectWebhookEnvelope(
+      {
+        ...baseEnvelope,
+        actor: { type: "person", id: "p1", name: "TaskDesk actor" },
+      },
+      { ...context, actorName: null },
+    );
+    if (fallback.kind !== "deliver") throw new Error("expected delivery");
+    expect(fallback.body.actor).toEqual({ id: "p1", name: "TaskDesk actor" });
+
+    const sys = projectWebhookEnvelope(
+      { ...baseEnvelope, actor: { type: "system", id: null, name: "" } },
+      { ...context, actorName: "Thomas Hein Thura" },
+    );
+    if (sys.kind !== "deliver") throw new Error("expected delivery");
+    expect(sys.body.actor).toBeNull();
+  });
+
+  it("extracts transition state IDs only for work_item.transitioned", () => {
+    const transitionInput = extractWebhookContextInput(
+      {
+        ...baseEnvelope,
+        kind: "work_item.transitioned",
+        payload: {
+          key: " SUP-1 ",
+          fromStateId: "st_1",
+          toStateId: "st_2",
+        },
+      },
+      { workspaceId: "ws1", projectId: "pr1", instance: "https://x.test" },
+    );
+    expect(transitionInput).toEqual({
+      kind: "work_item.transitioned",
+      workspaceId: "ws1",
+      projectId: "pr1",
+      instance: "https://x.test",
+      workItemKey: "SUP-1",
+      actor: baseEnvelope.actor,
+      fromStateId: "st_1",
+      toStateId: "st_2",
+    });
+
+    const otherInput = extractWebhookContextInput(
+      {
+        ...baseEnvelope,
+        kind: "work_item.updated",
+        payload: {
+          key: "SUP-1",
+          fromStateId: "st_1",
+          toStateId: "st_2",
+        },
+      },
+      { workspaceId: "ws1", projectId: "pr1", instance: "https://x.test" },
+    );
+    expect(otherInput.fromStateId).toBeNull();
+    expect(otherInput.toStateId).toBeNull();
   });
 });
 

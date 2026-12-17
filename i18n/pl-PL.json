@@ -2653,8 +2653,8 @@
 				"inUse": "This state is still referenced by work items in this project (including soft-deleted items). Move them out first.",
 				"isDefault": "Choose another default state before removing this one.",
 				"lastActive": "A {{term_project_one}} must keep at least one active state.",
-				"scheduledTransition": "This state is the target of a pending scheduled transition in this project.",
-				"workflowRequired": "Removing this state would leave the project’s default or an occupied state with no available workflow exit."
+				"scheduledTransition": "Oczekujące zaplanowane przejście lub efekt planowania przepływu pracy koliduje z tą zmianą projektu.",
+				"workflowRequired": "Ta zmiana pozostawi osiągalny stan bez dostępnego wyjścia z przepływu pracy."
 			},
 			"groups": {
 				"backlog": "Backlog",
@@ -2895,7 +2895,18 @@
 				"stateNoOutbound": "\"{{state}}\" has no outbound transition in this workflow.",
 				"unknownProject": "Unknown {{term_project_one}}",
 				"unknownState": "an unavailable state",
-				"impact": "Potential impact — people: {{people}}; projects: {{projects}}; work items: {{workItems}}."
+				"impact": "Potential impact — people: {{people}}; projects: {{projects}}; work items: {{workItems}}.",
+				"recheck": "Sprawdź ponownie",
+				"publishStranded": "Opublikowanie pozostawiłoby elementy pracy w stanie bez wyjścia. Zaktualizuj przejścia lub stany dotkniętych projektów, a następnie sprawdź ponownie.",
+				"publishScheduledTransition": "Ta wersja planuje przejście do stanu zarchiwizowanego w projekcie. Wybierz inny cel lub przywróć ten stan, a następnie sprawdź ponownie.",
+				"publishConflict": "Inna zmiana opublikowała lub edytowała stany w tym samym czasie. Sprawdź ponownie podgląd, a następnie spróbuj jeszcze raz.",
+				"publishTemplateDeleted": "Stan używany przez tę wersję został usunięty. Zaktualizuj przejścia, a następnie sprawdź ponownie.",
+				"publishFailed": "Publikowanie nie powiodło się. Sprawdź ponownie podgląd, a następnie spróbuj jeszcze raz.",
+				"reachableStatesNoExit": "Osiągalne stany nie miałyby dostępnego wyjścia z przepływu pracy.",
+				"occupiedStatesUnavailable": "Zajęte stany nie odpowiadają już aktywnemu stanowi projektu.",
+				"noUsableDefaultState": "Projekt nie ma użytecznego stanu domyślnego.",
+				"defaultStateNoExit": "Nowe elementy pracy nie mogą opuścić stanu domyślnego projektu.",
+				"scheduledTargetArchived": "Przejście planuje pracę do stanu zarchiwizowanego w tym projekcie."
 			},
 			"versions": {
 				"actions": "Actions",
@@ -3071,7 +3082,9 @@
 			"deleteImpact": "This template is used by these current work items. Move them to another state before deleting it.",
 			"deleteTitle": "Delete state template?",
 			"deleting": "Deleting...",
-			"inUseByWorkflow": "This template is used by an active custom or approval workflow. Remove it from that workflow before deleting."
+			"inUseByWorkflow": "This template is used by an active custom or approval workflow. Remove it from that workflow before deleting.",
+			"workflowRequired": "Zmiana tego szablonu pozostawi osiągalny stan bez dostępnego wyjścia z przepływu pracy.",
+			"scheduledTransition": "Oczekujące zaplanowane przejście lub efekt planowania przepływu pracy wskazuje stan, który ta zmiana wycofuje."
 		},
 		"projectInheritance": {
 			"title": "Project inheritance",
@@ -3099,7 +3112,9 @@
 			"loadError": "Could not load project inheritance settings.",
 			"forbidden": "You do not have permission to view or change these project settings.",
 			"stale": "Project or workspace settings changed elsewhere. Reload before saving.",
-			"generic": "Could not save project inheritance settings."
+			"generic": "Could not save project inheritance settings.",
+			"workflowRequired": "Przejście na zestaw przestrzeni roboczej pozostawi osiągalny stan bez dostępnego wyjścia z przepływu pracy.",
+			"scheduledTransition": "Oczekujące zaplanowane przejście lub efekt planowania przepływu pracy wskazuje stan, który zestaw przestrzeni roboczej usuwa."
 		},
 		"accessDenied": {
 			"title": "Your role cannot view this setting",

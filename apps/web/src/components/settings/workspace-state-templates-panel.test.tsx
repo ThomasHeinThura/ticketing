@@ -260,6 +260,39 @@ describe("WorkspaceStateTemplatesPanel", () => {
     );
   });
 
+  it("maps 409 workspace_state_workflow_required and workspace_state_scheduled_transition on disable (#1462)", async () => {
+    const { patchWorkspaceStateTemplate, WorkspaceSettingsError } =
+      await import("@/fetchers/project-settings-inheritance");
+    vi.mocked(patchWorkspaceStateTemplate).mockReset();
+
+    renderPanel();
+    await screen.findByTestId("workspace-state-templates");
+
+    vi.mocked(patchWorkspaceStateTemplate).mockRejectedValueOnce(
+      new WorkspaceSettingsError(409, "workspace_state_workflow_required"),
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "settings:workspaceStateTemplates.disable",
+      }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "settings:workspaceStateTemplates.workflowRequired",
+    );
+
+    vi.mocked(patchWorkspaceStateTemplate).mockRejectedValueOnce(
+      new WorkspaceSettingsError(409, "workspace_state_scheduled_transition"),
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "settings:workspaceStateTemplates.disable",
+      }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "settings:workspaceStateTemplates.scheduledTransition",
+    );
+  });
+
   it("shows Delete button only for custom templates, confirms in AlertDialog, and handles delete conflicts", async () => {
     const {
       deleteWorkspaceStateTemplate,

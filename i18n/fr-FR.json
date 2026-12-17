@@ -1893,8 +1893,8 @@
 				"inUse": "This state is still referenced by work items in this project (including soft-deleted items). Move them out first.",
 				"isDefault": "Choose another default state before removing this one.",
 				"lastActive": "A {{term_project_one}} must keep at least one active state.",
-				"scheduledTransition": "This state is the target of a pending scheduled transition in this project.",
-				"workflowRequired": "Removing this state would leave the project’s default or an occupied state with no available workflow exit."
+				"scheduledTransition": "Une transition planifiée en attente ou un effet de planification du workflow entre en conflit avec cette modification du projet.",
+				"workflowRequired": "Cette modification laisserait un état accessible sans sortie de workflow disponible."
 			},
 			"groups": {
 				"backlog": "Backlog",
@@ -2131,7 +2131,18 @@
 				"stateNoOutbound": "\"{{state}}\" has no outbound transition in this workflow.",
 				"unknownProject": "Unknown {{term_project_one}}",
 				"unknownState": "an unavailable state",
-				"impact": "Potential impact — people: {{people}}; projects: {{projects}}; work items: {{workItems}}."
+				"impact": "Potential impact — people: {{people}}; projects: {{projects}}; work items: {{workItems}}.",
+				"recheck": "Revérifier",
+				"publishStranded": "La publication laisserait des éléments de travail dans un état sans issue. Mettez à jour les transitions ou les états des projets concernés, puis revérifiez.",
+				"publishScheduledTransition": "Cette version programme une transition vers un état archivé dans un projet. Choisissez une autre cible ou restaurez cet état, puis revérifiez.",
+				"publishConflict": "Une autre modification a publié ou édité des états en même temps. Revérifiez l'aperçu, puis réessayez.",
+				"publishTemplateDeleted": "Un état utilisé par cette version a été supprimé. Mettez à jour les transitions, puis revérifiez.",
+				"publishFailed": "La publication a échoué. Revérifiez l'aperçu, puis réessayez.",
+				"reachableStatesNoExit": "Des états accessibles n’auraient aucune sortie de workflow disponible.",
+				"occupiedStatesUnavailable": "Les états occupés ne correspondent plus à un état actif du projet.",
+				"noUsableDefaultState": "Le projet n’a pas d’état par défaut utilisable.",
+				"defaultStateNoExit": "Les nouveaux éléments de travail ne peuvent pas quitter l’état par défaut du projet.",
+				"scheduledTargetArchived": "Une transition planifie du travail vers un état archivé dans ce projet."
 			},
 			"versions": {
 				"actions": "Actions",
@@ -2307,7 +2318,9 @@
 			"deleteImpact": "This template is used by these current work items. Move them to another state before deleting it.",
 			"deleteTitle": "Delete state template?",
 			"deleting": "Deleting...",
-			"inUseByWorkflow": "This template is used by an active custom or approval workflow. Remove it from that workflow before deleting."
+			"inUseByWorkflow": "This template is used by an active custom or approval workflow. Remove it from that workflow before deleting.",
+			"workflowRequired": "Modifier ce modèle laisserait un état accessible sans sortie de workflow disponible.",
+			"scheduledTransition": "Une transition planifiée en attente ou un effet de planification du workflow cible un état que cette modification retire."
 		},
 		"projectInheritance": {
 			"title": "Project inheritance",
@@ -2335,7 +2348,9 @@
 			"loadError": "Could not load project inheritance settings.",
 			"forbidden": "You do not have permission to view or change these project settings.",
 			"stale": "Project or workspace settings changed elsewhere. Reload before saving.",
-			"generic": "Could not save project inheritance settings."
+			"generic": "Could not save project inheritance settings.",
+			"workflowRequired": "Passer à l’ensemble de l’espace de travail laisserait un état accessible sans sortie de workflow disponible.",
+			"scheduledTransition": "Une transition planifiée en attente ou un effet de planification du workflow cible un état que l’ensemble de l’espace de travail supprime."
 		},
 		"accessDenied": {
 			"title": "Your role cannot view this setting",
