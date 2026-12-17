@@ -462,6 +462,18 @@ describe("remote MCP endpoint", () => {
       },
       { contract: { contractedMinutes: 900 } },
     ],
+    [
+      "create_project",
+      "project:create",
+      schema.projectTable,
+      {
+        name: "Atomic project",
+        icon: "Layout",
+        slug: "ATOMIC",
+        kind: "project",
+      },
+      { name: "Atomic project" },
+    ],
   ] as const)(
     "rolls back %s when saving its replay fails",
     async (tool, capability, table, fields, result) => {
@@ -471,10 +483,13 @@ describe("remote MCP endpoint", () => {
         capability,
       ]);
       const args = {
-        projectId: world.project.id,
+        ...(tool === "create_project"
+          ? { workspaceId: world.workspaceId }
+          : { projectId: world.project.id }),
         ...fields,
         idempotencyKey: "test-write-storage-failure",
       };
+      const priorRows = await db.select().from(table);
       await db.execute(sql`
       CREATE FUNCTION test_fail_write_replay() RETURNS trigger LANGUAGE plpgsql AS $$
       BEGIN
@@ -491,7 +506,7 @@ describe("remote MCP endpoint", () => {
         FOR EACH ROW EXECUTE FUNCTION test_fail_write_replay()`);
         const failed = await callTool(app, writer.access_token, tool, args);
         expect(failed.result?.isError).toBe(true);
-        expect(await db.select().from(table)).toHaveLength(0);
+        expect(await db.select().from(table)).toEqual(priorRows);
       } finally {
         await db.execute(
           sql`DROP TRIGGER IF EXISTS test_fail_write_replay ON idempotency_key`,
@@ -502,7 +517,7 @@ describe("remote MCP endpoint", () => {
       expect(toolJson(retried.result)).toMatchObject(result);
       const replay = await callTool(app, writer.access_token, tool, args);
       expect(toolJson(replay.result)).toEqual(toolJson(retried.result));
-      expect(await db.select().from(table)).toHaveLength(1);
+      expect(await db.select().from(table)).toHaveLength(priorRows.length + 1);
     },
   );
 

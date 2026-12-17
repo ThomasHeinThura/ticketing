@@ -13,7 +13,7 @@ import {
 import { enqueueOutboxEvent, eventScope } from "../../events/outbox";
 import { isCurrentInstanceAdmin } from "../../instance/observability/audit-failure-notifier";
 import type { IdempotentWriteReservation } from "../../middleware/idempotency";
-import { completeIdempotentCreation } from "../../middleware/idempotency.repository";
+import { completeIdempotentWrite } from "../../middleware/idempotency.repository";
 import { isUniqueViolation } from "../../utils/is-unique-violation";
 import { seedProjectStates } from "../../utils/seed-project-states";
 import { workspaceMemberRoles } from "../../utils/workspace-member-roles";
@@ -402,7 +402,7 @@ async function createProjectRow(
       });
     }
 
-    await completeIdempotentCreation(tx, reservation, createdProject);
+    await completeIdempotentWrite(tx, reservation, createdProject);
     return createdProject;
   });
 }
