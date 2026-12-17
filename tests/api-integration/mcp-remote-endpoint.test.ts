@@ -7,7 +7,7 @@ import { apiKeyExtensionTable } from "../../apps/api/src/database/schema";
 import { createApp } from "../../apps/api/src/index";
 import { issueAuthCode } from "../../apps/api/src/mcp-oauth/code";
 import { mcpResourceUrl } from "../../apps/api/src/mcp-oauth/config";
-import { insertAuthorizationRequest } from "../../apps/api/src/mcp-oauth/request.repository";
+import { makeInProcessFetch } from "../../apps/api/src/mcp-oauth/in-process-fetch";
 import { revokeGrant } from "../../apps/api/src/mcp-oauth/revoke";
 import { revokeProjectCreatorGrantsForProject } from "../../apps/api/src/project/project-creator-grant";
 import { createCalendar } from "../../apps/api/src/service-calendar/repository";
@@ -15,6 +15,7 @@ import { mockAuthenticatedSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
 import { createProjectFixture, grantProjectRole } from "./helpers/fixtures";
 import {
+  createAuthorizationRequest,
   pkcePair,
   postForm,
   REDIRECT_URI,
@@ -75,6 +76,26 @@ async function personOf(userId: string) {
     .where(eq(schema.personTable.userId, userId));
   if (!person) throw new Error("person missing");
   return { userId, personId: person.id };
+}
+
+async function directApiForGrant(
+  app: ReturnType<typeof createApp>["app"],
+  grantId: string,
+) {
+  const [grant] = await db
+    .select({
+      apiKeyId: schema.oauthGrantTable.apiKeyId,
+      clientId: schema.oauthGrantTable.clientId,
+    })
+    .from(schema.oauthGrantTable)
+    .where(eq(schema.oauthGrantTable.id, grantId));
+  if (!grant) throw new Error("OAuth grant missing");
+  return makeInProcessFetch(app, {
+    keyId: grant.apiKeyId,
+    grantId,
+    clientId: grant.clientId,
+    clientIp: "127.0.0.1",
+  });
 }
 
 /** The owner approves in the browser: a real session row plus the mocked session lookup. */
@@ -201,7 +222,7 @@ describe("remote MCP endpoint", () => {
     const { app } = createApp();
     const { client, secret } = await registerClient();
     const { verifier, challenge } = pkcePair();
-    const { id } = await insertAuthorizationRequest({
+    const { id } = await createAuthorizationRequest({
       clientId: client.id,
       redirectUri: REDIRECT_URI,
       codeChallenge: challenge,
@@ -366,12 +387,27 @@ describe("remote MCP endpoint", () => {
       .where(eq(schema.projectTable.id, child.id));
     const inherited = await addMember(world.workspaceId, "member");
     const direct = await addMember(world.workspaceId, "member");
+    await addMember(world.workspaceId, "member");
     await grantProjectRole(inherited.user.id, parent.id, ["project:read"]);
     await grantProjectRole(direct.user.id, parent.id, ["project:read"]);
-    const override = await grantProjectRole(direct.user.id, child.id, [
-      "project:read",
-      "project:update",
-    ]);
+    mockAuthenticatedSession(world.admin.user);
+    const overrideWrite = await app.request(
+      `/api/projects/${child.id}/members/${direct.personId}`,
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ roleKey: "project-member" }),
+      },
+    );
+    expect(overrideWrite.status, await overrideWrite.clone().text()).toBe(200);
+    const overrideRoster = (await overrideWrite.json()) as Array<{
+      personId: string;
+      roleId: string;
+    }>;
+    const overrideRoleId = overrideRoster.find(
+      (row) => row.personId === direct.personId,
+    )?.roleId;
+    if (!overrideRoleId) throw new Error("direct override missing");
     const first = toolJson(
       (
         await callTool(app, reader.access_token, "list_project_members", {
@@ -401,7 +437,7 @@ describe("remote MCP endpoint", () => {
         expect.objectContaining({
           personId: direct.personId,
           source: "direct",
-          roleId: override.id,
+          roleId: overrideRoleId,
           overridesInherited: expect.any(Object),
         }),
       ]),
@@ -425,12 +461,46 @@ describe("remote MCP endpoint", () => {
         })
       ).result,
     ) as { items: Array<{ personId: string }>; nextCursor: string | null };
-    expect(available.items.length).toBeGreaterThan(0);
-    expect(available.items.map((item) => item.personId)).not.toContain(
-      actor.personId,
-    );
+    const availableIds = available.items.map((item) => item.personId);
+    expect(availableIds).toContain(inherited.personId);
+    expect(availableIds).not.toContain(actor.personId);
+    expect(availableIds).not.toContain(direct.personId);
     for (const item of available.items)
       expect(item).not.toHaveProperty("email");
+
+    const candidatePage = async (cursor?: string) =>
+      toolJson(
+        (
+          await callTool(app, manager.access_token, candidates, {
+            projectId: child.id,
+            limit: 1,
+            cursor,
+          })
+        ).result,
+      ) as typeof available;
+    const candidateFirst = await candidatePage();
+    expect(candidateFirst.items).toEqual(available.items.slice(0, 1));
+    expect(candidateFirst.nextCursor).toBe(availableIds[0]);
+    if (!candidateFirst.nextCursor)
+      throw new Error("Expected another candidate page");
+    const candidateSecond = await candidatePage(candidateFirst.nextCursor);
+    expect(candidateSecond.items).toEqual(available.items.slice(1, 2));
+    expect(candidateSecond.nextCursor).toBe(
+      availableIds.length > 2 ? availableIds[1] : null,
+    );
+
+    for (const [tool, token] of [
+      ["list_project_members", reader.access_token],
+      [candidates, manager.access_token],
+    ] as const) {
+      for (const invalid of [{ limit: 101 }, { cursor: "\u0000" }]) {
+        const response = await callTool(app, token, tool, {
+          projectId: child.id,
+          ...invalid,
+        });
+        expect(response.result?.isError || response.error).toBeTruthy();
+      }
+    }
     const foreign = await setupWorld();
     const denied = await callTool(app, manager.access_token, candidates, {
       projectId: foreign.project.id,
@@ -442,8 +512,111 @@ describe("remote MCP endpoint", () => {
       .set({ toolCatalogVersion: 2 })
       .where(eq(schema.oauthGrantTable.id, manager.grantId));
     const previous = await listToolNames(app, manager.access_token);
-    expect(previous).not.toContain(candidates);
-    expect(previous).not.toContain("list_project_members");
+    for (const tool of [candidates, "list_project_members"]) {
+      expect(previous).not.toContain(tool);
+      const prior = await callTool(app, manager.access_token, tool, {
+        projectId: child.id,
+      });
+      expect(JSON.stringify(prior)).toMatch(/not found|unknown tool/i);
+    }
+  });
+
+  it("excludes banned staff from both candidate lists and add-member while keeping existing roster rows visible", async () => {
+    const world = await setupWorld();
+    const { app } = createApp();
+    const actor = await personOf(world.admin.user.id);
+    const manager = await connect(app, actor, ["project:manage_members"]);
+    const bannedOpen = await addMember(world.workspaceId, "member");
+    const bannedFuture = await addMember(world.workspaceId, "member");
+    const expiredBan = await addMember(world.workspaceId, "member");
+    const alreadyMember = await addMember(world.workspaceId, "member");
+
+    mockAuthenticatedSession(world.admin.user);
+    const add = (personId: string) =>
+      app.request(`/api/projects/${world.project.id}/members`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ personId, roleKey: "project-member" }),
+      });
+    const preBanAdd = await add(alreadyMember.personId);
+    expect(preBanAdd.status, await preBanAdd.clone().text()).toBe(200);
+
+    await db
+      .update(schema.userTable)
+      .set({ banned: true, banExpires: null })
+      .where(eq(schema.userTable.id, bannedOpen.user.id));
+    await db
+      .update(schema.userTable)
+      .set({
+        banned: true,
+        banExpires: new Date(Date.now() + 60 * 60_000),
+      })
+      .where(eq(schema.userTable.id, bannedFuture.user.id));
+    await db
+      .update(schema.userTable)
+      .set({
+        banned: true,
+        banExpires: new Date(Date.now() - 60_000),
+      })
+      .where(eq(schema.userTable.id, expiredBan.user.id));
+    await db
+      .update(schema.userTable)
+      .set({ banned: true, banExpires: null })
+      .where(eq(schema.userTable.id, alreadyMember.user.id));
+
+    const directResponse = await app.request(
+      `/api/projects/${world.project.id}/members/candidates`,
+    );
+    expect(directResponse.status, await directResponse.clone().text()).toBe(
+      200,
+    );
+    const directCandidates = (await directResponse.json()) as Array<{
+      personId: string;
+      email?: string | null;
+    }>;
+    const directIds = directCandidates.map((row) => row.personId);
+    expect(directIds).toContain(expiredBan.personId);
+    expect(directIds).not.toContain(bannedOpen.personId);
+    expect(directIds).not.toContain(bannedFuture.personId);
+    expect(
+      directCandidates.find((row) => row.personId === expiredBan.personId),
+    ).toHaveProperty("email");
+
+    const paged = toolJson(
+      (
+        await callTool(
+          app,
+          manager.access_token,
+          "list_project_member_candidates",
+          { projectId: world.project.id, limit: 100 },
+        )
+      ).result,
+    ) as { items: Array<{ personId: string }> };
+    const pagedIds = paged.items.map((row) => row.personId);
+    expect(pagedIds).toContain(expiredBan.personId);
+    expect(pagedIds).not.toContain(bannedOpen.personId);
+    expect(pagedIds).not.toContain(bannedFuture.personId);
+
+    mockAuthenticatedSession(world.admin.user);
+    for (const banned of [bannedOpen, bannedFuture]) {
+      const refused = await add(banned.personId);
+      expect(refused.status).toBe(422);
+      expect(await refused.text()).toContain("person_not_eligible");
+    }
+    const expiredAdd = await add(expiredBan.personId);
+    expect(expiredAdd.status, await expiredAdd.clone().text()).toBe(200);
+    const rosterResponse = await app.request(
+      `/api/projects/${world.project.id}/members`,
+    );
+    expect(rosterResponse.status, await rosterResponse.clone().text()).toBe(
+      200,
+    );
+    const roster = (await rosterResponse.json()) as {
+      members: Array<{ personId: string }>;
+    };
+    expect(roster.members.map((row) => row.personId)).toEqual(
+      expect.arrayContaining([alreadyMember.personId, expiredBan.personId]),
+    );
   });
 
   it("checks project reads against the connected user's reach on every call", async () => {
@@ -480,6 +653,34 @@ describe("remote MCP endpoint", () => {
         world.project.id,
       );
     }
+
+    const itemReader = await connect(app, await personOf(world.admin.user.id), [
+      "work_item:read",
+    ]);
+    const directItemReader = await directApiForGrant(app, itemReader.grantId);
+    for (const resource of ["overview", "health", "contract", "milestones"]) {
+      const denied = await directItemReader(
+        `http://taskdesk.test/api/project/${world.project.id}/${resource}`,
+      );
+      expect(denied.status, resource).toBe(403);
+    }
+    const projectReader = await connect(
+      app,
+      await personOf(world.admin.user.id),
+      ["project:read"],
+    );
+    const directProjectReader = await directApiForGrant(
+      app,
+      projectReader.grantId,
+    );
+    await db
+      .update(schema.projectTable)
+      .set({ deletedAt: new Date() })
+      .where(eq(schema.projectTable.id, world.project.id));
+    const deletedHealth = await directProjectReader(
+      `http://taskdesk.test/api/project/${world.project.id}/health`,
+    );
+    expect(deletedHealth.status).toBe(404);
   });
 
   it("checks summary writes against the grant and refuses stale values without overwriting newer work", async () => {
@@ -573,6 +774,97 @@ describe("remote MCP endpoint", () => {
     });
   });
 
+  it("keeps effective project capabilities aligned with contract writes", async () => {
+    const world = await setupWorld();
+    const { app } = createApp();
+    const member = await addMember(world.workspaceId, "member");
+    const lead = await addCanonicalMember(world.workspaceId, "lead");
+    const manager = await addCanonicalMember(world.workspaceId, "manager");
+    const leadProject = await createProjectFixture({
+      workspaceId: world.workspaceId,
+    });
+    const managerProject = await createProjectFixture({
+      workspaceId: world.workspaceId,
+    });
+    const writeCapabilities = [
+      "project:manage_settings",
+      "project:read",
+      "project:update",
+    ] as const;
+    const cases = [
+      {
+        label: "member",
+        userId: member.user.id,
+        projectId: world.project.id,
+        projectCapabilities: ["project:manage_settings"],
+        capabilities: writeCapabilities,
+        status: 200,
+      },
+      {
+        label: "lead",
+        userId: lead.user.id,
+        projectId: leadProject.project.id,
+        projectCapabilities: ["project:read"],
+        capabilities: ["project:read"],
+        status: 403,
+      },
+      {
+        label: "manager",
+        userId: manager.user.id,
+        projectId: managerProject.project.id,
+        projectCapabilities: ["project:read"],
+        capabilities: writeCapabilities,
+        status: 200,
+      },
+    ] as const;
+
+    for (const row of cases) {
+      await grantProjectRole(
+        row.userId,
+        row.projectId,
+        row.projectCapabilities,
+      );
+      const key = await createPersonalApiKey(
+        { userId: row.userId },
+        {
+          name: `${row.label} effective capabilities`,
+          capabilities: ["project:read", "project:manage_settings"],
+          isMcp: true,
+        },
+      );
+      const headers = {
+        Authorization: `Bearer ${key.key}`,
+        "Content-Type": "application/json",
+      };
+      const effective = await app.request(
+        `/api/capabilities/effective?workspaceId=${world.workspaceId}&projectId=${row.projectId}`,
+        { headers },
+      );
+      expect(effective.status, `${row.label} effective`).toBe(200);
+      expect(await effective.json()).toEqual({
+        capabilities: row.capabilities,
+      });
+
+      const write = await app.request(
+        `/api/project/${row.projectId}/contract`,
+        {
+          method: "PUT",
+          headers,
+          body: JSON.stringify({
+            startDate: "2026-12-01",
+            endDate: "2027-02-01",
+            contractedMinutes: 120,
+            coverage: "9x5",
+            kickoffStatus: "pending",
+          }),
+        },
+      );
+      expect(write.status, `${row.label}: ${await write.text()}`).toBe(
+        row.status,
+      );
+    }
+  });
+
   it("protects project health and milestone writes through OAuth", async () => {
     const world = await setupWorld();
     const { app } = createApp();
@@ -616,6 +908,29 @@ describe("remote MCP endpoint", () => {
     expect(staleHealth.result?.isError).toBe(true);
     expect(toolJson((await call("get_project_health", {})).result)).toEqual({
       health: "green",
+    });
+    const healthRacers = [
+      { health: "red", idempotencyKey: "health-race-red" },
+      { health: "amber", idempotencyKey: "health-race-amber" },
+    ] as const;
+    const healthRace = await Promise.all(
+      healthRacers.map((racer) =>
+        call("update_project_health", {
+          idempotencyKey: racer.idempotencyKey,
+          changes: { health: racer.health },
+          expected: { health: "green" },
+        }),
+      ),
+    );
+    expect(
+      healthRace.filter((outcome) => outcome.result?.isError === true),
+    ).toHaveLength(1);
+    const healthWinnerIndex = healthRace.findIndex(
+      (outcome) => outcome.result?.isError !== true,
+    );
+    expect(healthWinnerIndex).toBeGreaterThanOrEqual(0);
+    expect(toolJson((await call("get_project_health", {})).result)).toEqual({
+      health: healthRacers[healthWinnerIndex]?.health,
     });
 
     const draft = {
@@ -705,6 +1020,47 @@ describe("remote MCP endpoint", () => {
     expect(stale.result?.isError).toBe(true);
     expect(toolJson((await call("list_milestones", {})).result)).toEqual([
       expect.objectContaining({ name: "Accepted", customerVisible: false }),
+    ]);
+    const [currentMilestone] = toolJson(
+      (await call("list_milestones", {})).result,
+    ) as Array<{
+      name: string;
+      date: string;
+      reachedAt: string | null;
+      customerVisible: boolean;
+    }>;
+    if (!currentMilestone) throw new Error("current milestone missing");
+    const milestoneExpected = {
+      name: currentMilestone.name,
+      date: currentMilestone.date,
+      reachedAt: currentMilestone.reachedAt,
+      customerVisible: currentMilestone.customerVisible,
+    };
+    const milestoneRacers = [
+      { name: "Race A", idempotencyKey: "milestone-race-a" },
+      { name: "Race B", idempotencyKey: "milestone-race-b" },
+    ] as const;
+    const milestoneRace = await Promise.all(
+      milestoneRacers.map((racer) =>
+        call("update_milestone", {
+          milestoneId,
+          expected: milestoneExpected,
+          changes: { name: racer.name },
+          idempotencyKey: racer.idempotencyKey,
+        }),
+      ),
+    );
+    expect(
+      milestoneRace.filter((outcome) => outcome.result?.isError === true),
+    ).toHaveLength(1);
+    const milestoneWinnerIndex = milestoneRace.findIndex(
+      (outcome) => outcome.result?.isError !== true,
+    );
+    expect(milestoneWinnerIndex).toBeGreaterThanOrEqual(0);
+    expect(toolJson((await call("list_milestones", {})).result)).toEqual([
+      expect.objectContaining({
+        name: milestoneRacers[milestoneWinnerIndex]?.name,
+      }),
     ]);
   });
 
@@ -881,7 +1237,7 @@ describe("remote MCP endpoint", () => {
       update_milestone: {
         ...common,
         milestoneId: "",
-        changes: { name: "Updated milestone" },
+        changes: { name: "Updated milestone", customerVisible: true },
         expected: {},
       },
     };
@@ -934,6 +1290,19 @@ describe("remote MCP endpoint", () => {
     const saved = toolJson((await write()).result);
     expect(saved).toMatchObject(editedCases[tool].changes);
     expect(toolJson((await write()).result)).toEqual(saved);
+    if (tool === "update_milestone") {
+      const visibilityRows = (rows: typeof before.audit) =>
+        rows.filter(
+          (row) =>
+            row.action === "milestone.visibility_changed" &&
+            row.entityId === editedCases.update_milestone.milestoneId,
+        );
+      const afterSuccess = await snapshot();
+      expect(afterSuccess.audit).toHaveLength(before.audit.length + 1);
+      expect(visibilityRows(afterSuccess.audit)).toHaveLength(
+        visibilityRows(before.audit).length + 1,
+      );
+    }
 
     if (tool === "update_milestone") {
       await db

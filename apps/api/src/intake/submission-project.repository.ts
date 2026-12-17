@@ -30,10 +30,6 @@ export async function resolveSubmissionProject(
       workspaceId: schema.projectTable.workspaceId,
     })
     .from(schema.projectTable)
-    .innerJoin(
-      schema.customerProjectAccessTable,
-      eq(schema.customerProjectAccessTable.projectId, schema.projectTable.id),
-    )
     .where(
       and(
         eq(schema.projectTable.slug, projectKey),
@@ -41,15 +37,25 @@ export async function resolveSubmissionProject(
         eq(schema.projectTable.organisationId, viewer.organisationId),
         isNull(schema.projectTable.deletedAt),
         isNull(schema.projectTable.archivedAt),
-        eq(schema.customerProjectAccessTable.personId, viewer.personId),
       ),
     )
-    .for("share", {
-      of: [schema.projectTable, schema.customerProjectAccessTable],
-    })
+    .for("share")
+    .limit(1);
+  if (!project)
+    throw new HTTPException(404, { message: "Request type not found" });
+  const [access] = await tx
+    .select({ projectId: schema.customerProjectAccessTable.projectId })
+    .from(schema.customerProjectAccessTable)
+    .where(
+      and(
+        eq(schema.customerProjectAccessTable.personId, viewer.personId),
+        eq(schema.customerProjectAccessTable.projectId, project.id),
+      ),
+    )
+    .for("share")
     .limit(1);
   if (
-    !project ||
+    !access ||
     !customerPortalOnFor(
       await customerPortalScope(),
       project.workspaceId,

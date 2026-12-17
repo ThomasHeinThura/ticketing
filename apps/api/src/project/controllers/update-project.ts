@@ -16,6 +16,7 @@ import { isUniqueViolation } from "../../utils/is-unique-violation";
 import { retryDatabaseDeadlock } from "../../utils/retry-database-deadlock";
 import { resolveAssigneeEligibility } from "../../work-item/assignee-eligibility";
 import { resolveProjectServiceCalendarId } from "../effective-settings";
+import { lockPersonsInOrder } from "../members/roster.repository";
 import {
   PROJECT_KEY_MESSAGE,
   PROJECT_KEY_PATTERN,
@@ -113,6 +114,14 @@ async function writeProject(
       .limit(1);
     if (!workspace)
       throw new HTTPException(404, { message: "Project not found" });
+    // Match workspace, person, and project lock order across membership writers.
+    await lockPersonsInOrder(
+      tx,
+      [configuration.managerId, configuration.defaultAssigneeId].filter(
+        (id): id is string => id != null,
+      ),
+      "key share",
+    );
     const [existingProject] = await tx
       .select()
       .from(projectTable)

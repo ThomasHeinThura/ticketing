@@ -891,6 +891,14 @@ export async function createSubmission(input: {
   if (!selected)
     throw new HTTPException(404, { message: "Request type not found" });
   const submission = await db.transaction(async (tx) => {
+    const [lockedWorkspace] = await tx
+      .select({ id: schema.workspaceTable.id })
+      .from(schema.workspaceTable)
+      .where(eq(schema.workspaceTable.id, selected.workspaceId))
+      .for("share")
+      .limit(1);
+    if (!lockedWorkspace)
+      throw new HTTPException(404, { message: "Request type not found" });
     const [currentType] = await tx
       .select({
         type: schema.requestTypeTable,
@@ -945,6 +953,18 @@ export async function createSubmission(input: {
     const targetProjectId =
       version.defaultProjectId ?? currentType.type.defaultProjectId ?? null;
     if (targetProjectId !== null) {
+      await tx
+        .select({ id: schema.projectTable.id })
+        .from(schema.projectTable)
+        .where(
+          and(
+            eq(schema.projectTable.id, targetProjectId),
+            eq(schema.projectTable.workspaceId, selected.workspaceId),
+            isNull(schema.projectTable.deletedAt),
+          ),
+        )
+        .for(version.autoAccept ? "no key update" : "share")
+        .limit(1);
       const [granted] = await tx
         .select({ projectId: schema.customerProjectAccessTable.projectId })
         .from(schema.customerProjectAccessTable)

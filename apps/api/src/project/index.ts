@@ -580,11 +580,7 @@ const updateProjectHealthRoute = createRoute({
   tags: ["Projects"],
   summary: "Set project health",
   middleware: [
-    workspaceAccess.fromProject("id", {
-      requireProjectReach: true,
-      deferApiKeyCapability: true,
-    }),
-    requireWorkspacePermission({ project: ["update"] }),
+    workspaceAccess.fromProject("id", { requireProjectReach: true }),
     requireLiveProjectOnReplay(),
   ] as const,
   request: {
@@ -599,7 +595,7 @@ const updateProjectHealthRoute = createRoute({
     400: errorResponse("Invalid body"),
     403: errorResponse("Missing project:update permission"),
     404: errorResponse("Project not found"),
-    409: errorResponse("Project health has changed"),
+    409: errorResponse("Project archived or project health has changed"),
   },
 });
 
@@ -711,7 +707,8 @@ const restoreProjectRoute = createRoute({
   },
 });
 
-// Project-scoped writes retain the workspace and API-key gates as well as project reach.
+// Milestone create/update use project reach and the registered policy;
+// deletion keeps the legacy gates.
 
 const listMilestonesRoute = createRoute({
   method: "get",
@@ -747,11 +744,7 @@ const createMilestoneRoute = createRoute({
   tags: ["Projects"],
   summary: "Create a milestone",
   middleware: [
-    workspaceAccess.fromProject("id", {
-      requireProjectReach: true,
-      deferApiKeyCapability: true,
-    }),
-    requireWorkspacePermission({ project: ["update"] }),
+    workspaceAccess.fromProject("id", { requireProjectReach: true }),
     requireLiveProjectOnReplay(),
     requireMilestoneOnReplay,
   ] as const,
@@ -779,11 +772,7 @@ const updateMilestoneRoute = createRoute({
   description:
     "Partial update. `reached: true` marks it reached now; `reached: false` clears it.",
   middleware: [
-    workspaceAccess.fromProject("id", {
-      requireProjectReach: true,
-      deferApiKeyCapability: true,
-    }),
-    requireWorkspacePermission({ project: ["update"] }),
+    workspaceAccess.fromProject("id", { requireProjectReach: true }),
     requireLiveProjectOnReplay(),
     requireMilestoneOnReplay,
   ] as const,
@@ -1417,14 +1406,13 @@ const project = apiRouter<
     if (health === undefined)
       throw new HTTPException(400, { message: "Project health is required" });
     const workspaceId = c.get("workspaceId");
-    const reservation = body.changes
-      ? idempotentWriteReservation(c)
-      : undefined;
+    const reservation = idempotentWriteReservation(c);
     const result = await db.transaction(async (tx) => {
       const [before] = await tx
         .select({
           health: projectTable.health,
           organisationId: projectTable.organisationId,
+          archivedAt: projectTable.archivedAt,
         })
         .from(projectTable)
         .where(
@@ -1438,6 +1426,8 @@ const project = apiRouter<
         .limit(1);
       if (!before)
         throw new HTTPException(404, { message: "Project not found" });
+      if (before.archivedAt != null)
+        throw new HTTPException(409, { message: "Project is archived" });
       if (body.expected && body.expected.health !== before.health)
         throw new HTTPException(409, {
           message:
@@ -1689,7 +1679,7 @@ const project = apiRouter<
             customerVisible: body.customerVisible,
           },
       documentLinkActorOf(c),
-      body.changes ? idempotentWriteReservation(c) : undefined,
+      idempotentWriteReservation(c),
     );
     return c.json(updated, 200);
   })
@@ -2409,13 +2399,12 @@ export const projectStates = apiRouter<
     const { projectId } = c.req.valid("param");
     const { limit, cursor } = c.req.valid("query");
     const scope = { projectId, workspaceId: c.get("workspaceId") };
-    const identity = await resolveCallerIdentity(c, c.get("userId"));
     return c.json(
       await listProjectMemberCandidatesPage(
         scope,
+        c.get("userId"),
         limit,
         cursor,
-        identity?.personId,
       ),
       200,
     );

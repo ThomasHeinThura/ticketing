@@ -1,18 +1,18 @@
 import type { Context } from "hono";
 import { findClient } from "./client.repository";
 import { MCP_OAUTH_SCOPE, mcpResourceUrl } from "./config";
+import { mcpOAuthDisabledResponse } from "./enabled-guard";
 import { isS256Challenge } from "./pkce";
 import { redirectUriMatches } from "./redirect-uri";
 import {
   bindAuthorizationRequest,
   findAuthorizationRequest,
-  insertAuthorizationRequest,
+  insertEnabledAuthorizationRequest,
 } from "./request.repository";
 
 export {
   bindAuthorizationRequest as bindRequestToUser,
   findAuthorizationRequest as loadRequest,
-  insertAuthorizationRequest as createAuthorizationRequest,
 };
 
 /** The SPA consent route (slice 3). Only the request id travels in the URL. */
@@ -89,12 +89,13 @@ export async function handleAuthorize(c: Context, query: AuthorizeQuery) {
   )
     return redirectBack("invalid_scope", "the only scope is mcp");
 
-  const { id } = await insertAuthorizationRequest({
+  const created = await insertEnabledAuthorizationRequest({
     clientId: client.id,
     redirectUri: query.redirect_uri,
     codeChallenge: query.code_challenge,
     resource,
     state: query.state ?? null,
   });
-  return c.redirect(`${CONSENT_PATH}?request=${id}`, 302);
+  if (!created) return mcpOAuthDisabledResponse(c);
+  return c.redirect(`${CONSENT_PATH}?request=${created.id}`, 302);
 }
