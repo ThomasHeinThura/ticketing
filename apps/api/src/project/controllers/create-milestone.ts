@@ -1,6 +1,8 @@
 import { appendAuditLog } from "../../audit/audit-writer";
 import db from "../../database";
 import { milestoneTable } from "../../database/schema";
+import type { IdempotentWriteReservation } from "../../middleware/idempotency";
+import { completeIdempotentCreation } from "../../middleware/idempotency.repository";
 import { requireActiveProject } from "../require-active-project";
 import type { DocumentLinkActor } from "./document-link-audit";
 
@@ -15,6 +17,7 @@ async function createMilestone(
   workspaceId: string,
   input: CreateMilestoneInput,
   actor: DocumentLinkActor,
+  reservation?: IdempotentWriteReservation,
 ) {
   return db.transaction(async (tx) => {
     await requireActiveProject(projectId, workspaceId, { tx, lock: "share" });
@@ -41,6 +44,7 @@ async function createMilestone(
         before: null,
         after: { customerVisible: false },
       });
+    await completeIdempotentCreation(tx, reservation, created);
     return created;
   });
 }

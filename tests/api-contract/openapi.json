@@ -14461,7 +14461,55 @@
                     ],
                     "additionalProperties": false
                   }
-                }
+                },
+                "oneOf": [
+                  {
+                    "properties": {
+                      "changes": {},
+                      "expected": {}
+                    },
+                    "required": [
+                      "changes",
+                      "expected"
+                    ],
+                    "not": {
+                      "properties": {
+                        "health": {}
+                      },
+                      "required": [
+                        "health"
+                      ]
+                    }
+                  },
+                  {
+                    "properties": {
+                      "health": {}
+                    },
+                    "required": [
+                      "health"
+                    ],
+                    "not": {
+                      "anyOf": [
+                        {
+                          "properties": {
+                            "changes": {}
+                          },
+                          "required": [
+                            "changes"
+                          ]
+                        },
+                        {
+                          "properties": {
+                            "expected": {}
+                          },
+                          "required": [
+                            "expected"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
               }
             }
           }
@@ -15064,7 +15112,8 @@
                         "type": "boolean"
                       }
                     },
-                    "additionalProperties": false
+                    "additionalProperties": false,
+                    "minProperties": 1
                   },
                   "expected": {
                     "type": "object",
@@ -15095,7 +15144,111 @@
                     ],
                     "additionalProperties": false
                   }
-                }
+                },
+                "oneOf": [
+                  {
+                    "properties": {
+                      "changes": {},
+                      "expected": {}
+                    },
+                    "required": [
+                      "changes",
+                      "expected"
+                    ],
+                    "not": {
+                      "anyOf": [
+                        {
+                          "properties": {
+                            "name": {}
+                          },
+                          "required": [
+                            "name"
+                          ]
+                        },
+                        {
+                          "properties": {
+                            "date": {}
+                          },
+                          "required": [
+                            "date"
+                          ]
+                        },
+                        {
+                          "properties": {
+                            "reached": {}
+                          },
+                          "required": [
+                            "reached"
+                          ]
+                        },
+                        {
+                          "properties": {
+                            "customerVisible": {}
+                          },
+                          "required": [
+                            "customerVisible"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "name": {}
+                        },
+                        "required": [
+                          "name"
+                        ]
+                      },
+                      {
+                        "properties": {
+                          "date": {}
+                        },
+                        "required": [
+                          "date"
+                        ]
+                      },
+                      {
+                        "properties": {
+                          "reached": {}
+                        },
+                        "required": [
+                          "reached"
+                        ]
+                      },
+                      {
+                        "properties": {
+                          "customerVisible": {}
+                        },
+                        "required": [
+                          "customerVisible"
+                        ]
+                      }
+                    ],
+                    "not": {
+                      "anyOf": [
+                        {
+                          "properties": {
+                            "changes": {}
+                          },
+                          "required": [
+                            "changes"
+                          ]
+                        },
+                        {
+                          "properties": {
+                            "expected": {}
+                          },
+                          "required": [
+                            "expected"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
               }
             }
           }

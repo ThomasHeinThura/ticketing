@@ -15,6 +15,7 @@ import {
   isCurrentInstanceAdmin,
   notifyCurrentInstanceAdminsOfAuditFailure,
 } from "../instance/observability/audit-failure-notifier";
+import { idempotentWriteReservation } from "../middleware/idempotency";
 import {
   apiRouter,
   type BaseVariables,
@@ -1521,6 +1522,7 @@ const project = apiRouter<
       workspaceId,
       body,
       documentLinkActorOf(c),
+      idempotentWriteReservation(c),
     );
     return c.json(created, 200);
   })
