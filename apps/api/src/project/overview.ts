@@ -55,6 +55,7 @@ import {
   PROJECT_STATUSES,
   utcToday,
 } from "./overview-logic";
+import { requireLiveProjectOnReplay } from "./require-active-project";
 import { projectParam } from "./schema";
 
 /**
@@ -710,6 +711,7 @@ async function updateSummary(
   workspaceId: string,
   input: z.infer<typeof updateProjectSummaryBody>,
   actor: Actor,
+  reservation?: IdempotentWriteReservation,
 ) {
   const body = input.changes ?? input;
   return db.transaction(async (tx) => {
@@ -760,7 +762,11 @@ async function updateSummary(
       next.status = body.status;
       changedFields.push("status");
     }
-    if (changedFields.length === 0) return current;
+    if (changedFields.length === 0) {
+      if (reservation)
+        await completeIdempotentWrite(tx, reservation, summaryOf(current));
+      return current;
+    }
     if (changedFields.includes("statusNote")) next.statusNoteAt = new Date();
 
     const [updated] = await tx
@@ -782,6 +788,8 @@ async function updateSummary(
       before: { status: current.status },
       after: { status: updated.status, changedFields },
     });
+    if (reservation)
+      await completeIdempotentWrite(tx, reservation, summaryOf(updated));
     return updated;
   });
 }
@@ -1016,6 +1024,7 @@ const updateProjectSummaryRoute = createRoute({
       deferApiKeyCapability: true,
     }),
     requireWorkspacePermission({ project: ["update"] }),
+    requireLiveProjectOnReplay(),
   ] as const,
   request: {
     params: projectParam,
@@ -1069,6 +1078,7 @@ const putProjectContractRoute = createRoute({
   middleware: [
     workspaceAccess.fromProject("id", { requireProjectReach: true }),
     requireWorkspaceCapability("project:manage_settings"),
+    requireLiveProjectOnReplay(),
     async (c, next) => {
       await next();
       if (
@@ -1128,11 +1138,13 @@ export const projectOverviewApi = apiRouter<
   })
   .openapi(updateProjectSummaryRoute, async (c) => {
     const { id } = c.req.valid("param");
+    const input = c.req.valid("json");
     const updated = await updateSummary(
       id,
       c.get("workspaceId"),
-      c.req.valid("json"),
+      input,
       actorOf(c),
+      input.changes ? idempotentWriteReservation(c) : undefined,
     );
     return c.json(summaryOf(updated), 200);
   })

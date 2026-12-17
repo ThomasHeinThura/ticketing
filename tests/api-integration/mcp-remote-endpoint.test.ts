@@ -535,6 +535,108 @@ describe("remote MCP endpoint", () => {
     },
   );
 
+  it.each([
+    "update_project_summary",
+    "update_project_health",
+    "update_milestone",
+  ] as const)("rolls back %s when saving its replay fails", async (tool) => {
+    const world = await setupWorld();
+    const { app } = createApp();
+    const writer = await connect(app, await personOf(world.admin.user.id), [
+      "project:update",
+    ]);
+    const projectId = world.project.id;
+    const common = { projectId, idempotencyKey: "test-write-storage-failure" };
+    const editedCases = {
+      update_project_summary: {
+        ...common,
+        changes: { objective: "Commit the project objective" },
+        expected: { objective: world.project.objective },
+      },
+      update_project_health: {
+        ...common,
+        changes: { health: "green" },
+        expected: { health: world.project.health },
+      },
+      update_milestone: {
+        ...common,
+        milestoneId: "",
+        changes: { name: "Updated milestone" },
+        expected: {},
+      },
+    };
+    if (tool === "update_milestone") {
+      const milestone = toolJson(
+        (
+          await callTool(app, writer.access_token, "create_milestone", {
+            projectId,
+            idempotencyKey: "preexisting-milestone",
+            name: "Original milestone",
+            date: "2026-12-20T00:00:00.000Z",
+            customerVisible: false,
+          })
+        ).result,
+      ) as {
+        id: string;
+        name: string;
+        date: string;
+        reachedAt: null;
+        customerVisible: boolean;
+      };
+      editedCases.update_milestone.milestoneId = milestone.id;
+      editedCases.update_milestone.expected = {
+        name: milestone.name,
+        date: milestone.date,
+        reachedAt: milestone.reachedAt,
+        customerVisible: milestone.customerVisible,
+      };
+    }
+    const snapshot = async () => ({
+      project: await db
+        .select()
+        .from(schema.projectTable)
+        .where(eq(schema.projectTable.id, projectId)),
+      milestones: await db
+        .select()
+        .from(schema.milestoneTable)
+        .where(eq(schema.milestoneTable.projectId, projectId)),
+      audit: await db
+        .select()
+        .from(schema.auditLogTable)
+        .where(eq(schema.auditLogTable.projectId, projectId)),
+    });
+    const before = await snapshot();
+    const write = () =>
+      callTool(app, writer.access_token, tool, editedCases[tool]);
+    expect((await withWriteReplayFailure(write)).result?.isError).toBe(true);
+    expect(await snapshot()).toEqual(before);
+
+    const saved = toolJson((await write()).result);
+    expect(saved).toMatchObject(editedCases[tool].changes);
+    expect(toolJson((await write()).result)).toEqual(saved);
+
+    if (tool === "update_milestone") {
+      await db
+        .delete(schema.milestoneTable)
+        .where(
+          eq(
+            schema.milestoneTable.id,
+            editedCases.update_milestone.milestoneId,
+          ),
+        );
+    } else {
+      await db
+        .update(schema.projectTable)
+        .set({ deletedAt: new Date() })
+        .where(eq(schema.projectTable.id, projectId));
+    }
+    const replay = await write();
+    expect(replay.result?.isError).toBe(true);
+    expect(JSON.stringify(replay.result?.content)).toContain(
+      tool === "update_milestone" ? "Milestone not found" : "Project not found",
+    );
+  });
+
   it("refuses to replay creation after a workspace Lead loses access to the live project", async () => {
     const world = await setupWorld();
     const { user } = await addCanonicalMember(world.workspaceId, "lead");

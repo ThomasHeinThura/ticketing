@@ -1,7 +1,7 @@
 import type { ProjectReachFacts } from "@taskdesk/permissions";
 import { workspaceRoleSeesAllProjects } from "@taskdesk/permissions";
 import { and, eq, isNull } from "drizzle-orm";
-import type { Context } from "hono";
+import type { Context, MiddlewareHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { requestAuditActor } from "../audit/controllers/audit-read-common";
 import { listServableCustomerOrganisations } from "../customer-organisation/reach.repository";
@@ -17,6 +17,7 @@ import {
   notifyCurrentInstanceAdminsOfAuditFailure,
 } from "../instance/observability/audit-failure-notifier";
 import { idempotentWriteReservation } from "../middleware/idempotency";
+import { completeIdempotentWrite } from "../middleware/idempotency.repository";
 import {
   apiRouter,
   type BaseVariables,
@@ -111,6 +112,7 @@ import {
   removeProjectMember,
   updateProjectMemberRole,
 } from "./members/service";
+import { findMilestone } from "./milestone.repository";
 import {
   DOCUMENT_LINK_DELETION_ROUTE,
   MILESTONE_DELETION_ROUTE,
@@ -122,6 +124,7 @@ import {
   findProjectHealth,
   findProjectWorkspace,
 } from "./repository";
+import { requireLiveProjectOnReplay } from "./require-active-project";
 import {
   customerOrganisationListSchema,
   documentLinkSchema,
@@ -517,6 +520,7 @@ const updateProjectRoute = createRoute({
       deferApiKeyCapability: true,
     }),
     requireWorkspacePermission({ project: ["update"] }),
+    requireLiveProjectOnReplay(),
     async (c, next) => {
       await next();
       if (c.res.status !== 200 || !c.res.headers.has("idempotent-replayed"))
@@ -583,6 +587,7 @@ const updateProjectHealthRoute = createRoute({
       deferApiKeyCapability: true,
     }),
     requireWorkspacePermission({ project: ["update"] }),
+    requireLiveProjectOnReplay(),
   ] as const,
   request: {
     params: projectParam,
@@ -728,6 +733,15 @@ const listMilestonesRoute = createRoute({
   },
 });
 
+const requireMilestoneOnReplay: MiddlewareHandler = async (c, next) => {
+  await next();
+  if (c.res.status !== 200 || !c.res.headers.has("idempotent-replayed")) return;
+  const { id: projectId } = projectParam.parse(c.req.param());
+  const { id } = z.object({ id: z.string() }).parse(await c.res.clone().json());
+  if (!(await findMilestone(db, projectId, id)))
+    throw new HTTPException(404, { message: "Milestone not found" });
+};
+
 const createMilestoneRoute = createRoute({
   method: "post",
   operationId: "createMilestone",
@@ -740,6 +754,8 @@ const createMilestoneRoute = createRoute({
       deferApiKeyCapability: true,
     }),
     requireWorkspacePermission({ project: ["update"] }),
+    requireLiveProjectOnReplay(),
+    requireMilestoneOnReplay,
   ] as const,
   request: {
     params: projectParam,
@@ -770,6 +786,8 @@ const updateMilestoneRoute = createRoute({
       deferApiKeyCapability: true,
     }),
     requireWorkspacePermission({ project: ["update"] }),
+    requireLiveProjectOnReplay(),
+    requireMilestoneOnReplay,
   ] as const,
   request: {
     params: milestoneParam,
@@ -1331,6 +1349,9 @@ const project = apiRouter<
     if (health === undefined)
       throw new HTTPException(400, { message: "Project health is required" });
     const workspaceId = c.get("workspaceId");
+    const reservation = body.changes
+      ? idempotentWriteReservation(c)
+      : undefined;
     const result = await db.transaction(async (tx) => {
       const [before] = await tx
         .select({
@@ -1354,7 +1375,10 @@ const project = apiRouter<
           message:
             "Project health changed. Read current health before retrying.",
         });
-      if (before.health === health) return { health, auditFailed: false };
+      if (before.health === health) {
+        await completeIdempotentWrite(tx, reservation, { health });
+        return { health, auditFailed: false };
+      }
       const [updated] = await tx
         .update(projectTable)
         .set({ health })
@@ -1377,6 +1401,9 @@ const project = apiRouter<
         entityType: "project",
         entityId: id,
         after: { changedFields: ["health"] },
+      });
+      await completeIdempotentWrite(tx, reservation, {
+        health: updated.health,
       });
       return { health: updated.health, auditFailed };
     });
@@ -1575,6 +1602,7 @@ const project = apiRouter<
             customerVisible: body.customerVisible,
           },
       documentLinkActorOf(c),
+      body.changes ? idempotentWriteReservation(c) : undefined,
     );
     return c.json(updated, 200);
   })
