@@ -1,3 +1,4 @@
+import { isTransitionOfferableForType } from "@taskdesk/domain";
 import { can, reaches } from "@taskdesk/permissions";
 import { and, eq, gt, isNotNull, isNull, or } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
@@ -257,12 +258,17 @@ export async function prepareWorkItemCreation(
         .from(schema.workflowTransitionTable)
         .where(eq(schema.workflowTransitionTable.versionId, version.id))
     : [];
+  // #1462: CAB and change_risk_at_most-gated edges are never offerable to a
+  // non-change type — they cannot serve as the default's creation exit.
+  const offerableEdges = edges.filter((edge) =>
+    isTransitionOfferableForType(edge, type.isChange),
+  );
   if (
     !canLeaveDefaultState(
       defaultState.stateTemplateId,
       new Set(states.map((state) => state.stateTemplateId)),
       liveTemplates,
-      edges,
+      offerableEdges,
     )
   )
     throw new HTTPException(422, {

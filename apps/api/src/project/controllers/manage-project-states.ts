@@ -1,7 +1,9 @@
+import { asStateTemplateId } from "@taskdesk/domain";
 import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import type { AppendAuditLogInput } from "../../audit/audit-writer";
 import db from "../../database";
+import type { Transaction } from "../../database/executor";
 import {
   projectTable,
   stateTable,
@@ -13,19 +15,23 @@ import {
 } from "../../database/schema";
 import { appendAuditSavepoint } from "../../events/audit-savepoint";
 import { notifyCurrentInstanceAdminsOfAuditFailure } from "../../instance/observability/audit-failure-notifier";
-import { canLeaveDefaultState } from "../../work-item/creation-workflow";
 import {
   archiveProjectStateRow,
-  countPendingScheduledTransitionsToState,
+  countPendingScheduledTransitionsForStates,
   countWorkItemsInState,
   findArchivedProjectStateForTemplate,
-  listWorkflowReachabilityInputs,
+  loadWorkflowCompatibilityFacts,
   lockActiveProjectStates,
-  lockWorkspaceAndWorkflowsForShare,
   markProjectStateSetOverride,
+  type ProjectCompatibilityFacts,
   unarchiveProjectStateRow,
   updateProjectStatePosition,
 } from "../state.repository";
+import {
+  assertNoDeltaViolations,
+  type CompatibilityAfterProjection,
+  projectWorkflowDeltaViolations,
+} from "../state-compatibility";
 import {
   moveStateToPosition,
   templateHasOutboundTransition,
@@ -104,6 +110,41 @@ async function lockLiveProject(
     .limit(1);
   if (!project) throw new HTTPException(404, { message: "Project not found" });
   return project;
+}
+
+/**
+ * The strict-`WF-9` before/after check every project state edit runs (`#1462`):
+ * `after` describes the project's concrete-state set as the edit would leave
+ * it; only violations the edit *introduces* — a newly stranded state, a
+ * stranded occupied/default reference, a broken creation path, or a newly
+ * reachable `schedule_transition` edge whose target stays archived — refuse
+ * the write, so legacy graphs keep accepting unrelated edits (owner decision
+ * 2026-12-17). Stranded-workflow conflicts are reported before
+ * schedule-target conflicts, matching the pre-#1462 check order.
+ */
+async function assertStateEditCompatible(
+  tx: Transaction,
+  workspaceId: string,
+  projectId: string,
+  projectAfter: (
+    facts: ProjectCompatibilityFacts,
+  ) => CompatibilityAfterProjection,
+) {
+  const facts = await loadWorkflowCompatibilityFacts(tx, {
+    workspaceId,
+    projectIds: [projectId],
+  });
+  const projectFacts = facts.projects.get(projectId);
+  if (!projectFacts) return;
+  const deltas = projectWorkflowDeltaViolations(
+    facts,
+    projectFacts,
+    projectAfter(projectFacts),
+  );
+  assertNoDeltaViolations(deltas, {
+    workflowRequired: "project_state_workflow_required",
+    scheduledTransition: "project_state_scheduled_transition",
+  });
 }
 
 /** The workspace's active state templates with whether this project already has an active
@@ -211,6 +252,23 @@ export async function createProjectState(
       });
     }
 
+    // #1462: adding/restoring a state may re-enable a published edge whose
+    // schedule_transition target stays archived, or strand the graph — refuse.
+    await assertStateEditCompatible(tx, workspaceId, projectId, (facts) => ({
+      activeAdoptedTemplateIds: [
+        ...active.map((row) => asStateTemplateId(row.templateId)),
+        asStateTemplateId(stateTemplateId),
+      ],
+      explicitArchivedConcreteTemplateIds:
+        facts.explicitArchivedConcreteTemplateIds.filter(
+          (id) => id !== asStateTemplateId(stateTemplateId),
+        ),
+      defaultTemplateId:
+        active.length === 0
+          ? asStateTemplateId(stateTemplateId)
+          : facts.defaultTemplateId,
+    }));
+
     const nextPosition =
       active.reduce((max, row) => Math.max(max, row.position), -1) + 1;
     const archivedPrior = await findArchivedProjectStateForTemplate(
@@ -284,6 +342,7 @@ export async function updateProjectState(
     const active = await tx
       .select({
         id: stateTable.id,
+        templateId: stateTable.stateTemplateId,
         position: stateTable.position,
         isDefault: stateTable.isDefault,
       })
@@ -321,6 +380,14 @@ export async function updateProjectState(
     }
 
     if (change.isDefault === true && !target.isDefault) {
+      // #1462: the new default must still let items of every bound type be
+      // created and leave it — only the default changes in the projection.
+      await assertStateEditCompatible(tx, workspaceId, projectId, (facts) => ({
+        activeAdoptedTemplateIds: facts.activeAdoptedTemplateIds,
+        explicitArchivedConcreteTemplateIds:
+          facts.explicitArchivedConcreteTemplateIds,
+        defaultTemplateId: asStateTemplateId(target.templateId),
+      }));
       changedFields.push("isDefault");
       // The partial unique index `state_project_default_unique` allows one default: clear
       // the old one first, in the same transaction.
@@ -368,7 +435,6 @@ export async function archiveProjectState(
   actor: AuditActor,
 ) {
   const result = await db.transaction(async (tx) => {
-    await lockWorkspaceAndWorkflowsForShare(tx, workspaceId);
     const project = await lockLiveProject(tx, projectId, workspaceId);
 
     const active = await lockActiveProjectStates(tx, projectId);
@@ -387,10 +453,10 @@ export async function archiveProjectState(
       throw new HTTPException(409, { message: "project_state_in_use" });
     }
 
-    const pendingScheduled = await countPendingScheduledTransitionsToState(
+    const pendingScheduled = await countPendingScheduledTransitionsForStates(
       tx,
+      [stateId],
       projectId,
-      stateId,
     );
     if (pendingScheduled > 0) {
       throw new HTTPException(409, {
@@ -399,95 +465,21 @@ export async function archiveProjectState(
     }
 
     const remaining = active.filter((row) => row.id !== stateId);
-    const beforeTemplates = new Set(active.map((row) => row.templateId));
-    const afterTemplates = new Set(remaining.map((row) => row.templateId));
-    const templateByStateId = new Map(
-      active.map((row) => [row.id, row.templateId] as const),
-    );
-    const reachability = await listWorkflowReachabilityInputs(
-      tx,
-      projectId,
-      workspaceId,
-    );
-    const offerableEdges = (workflowId: string, isChange: boolean) => {
-      const wfEdges = reachability.edgesByWorkflow.get(workflowId) ?? [];
-      // Non-change items resolve changeRiskLevel to null, so a
-      // change_risk_at_most guard fails closed at runtime just like a CAB gate.
-      return isChange
-        ? wfEdges
-        : wfEdges.filter((edge) => !edge.requiresCab && !edge.riskGated);
-    };
-    const defaultRow = remaining.find((row) => row.isDefault);
-    if (defaultRow) {
-      for (const bound of reachability.boundWorkflowTypes) {
-        const wfEdges = offerableEdges(bound.workflowId, bound.isChange);
-        if (
-          canLeaveDefaultState(
-            defaultRow.templateId,
-            beforeTemplates,
-            reachability.liveTemplateIds,
-            wfEdges,
-          ) &&
-          !canLeaveDefaultState(
-            defaultRow.templateId,
-            afterTemplates,
-            reachability.liveTemplateIds,
-            wfEdges,
-          )
-        ) {
-          throw new HTTPException(409, {
-            message: "project_state_workflow_required",
-          });
-        }
-      }
-    }
-    for (const occupied of reachability.occupiedStateWorkflows) {
-      const occupiedTemplateId = templateByStateId.get(occupied.stateId);
-      if (!occupiedTemplateId) continue;
-      const wfEdges = offerableEdges(occupied.workflowId, occupied.isChange);
-      // Runtime transitions resolve concrete active states even if their workspace
-      // template was later archived (only deleted templates are unusable).
-      if (
-        canLeaveDefaultState(
-          occupiedTemplateId,
-          beforeTemplates,
-          reachability.nonDeletedTemplateIds,
-          wfEdges,
-        ) &&
-        !canLeaveDefaultState(
-          occupiedTemplateId,
-          afterTemplates,
-          reachability.nonDeletedTemplateIds,
-          wfEdges,
-        )
-      ) {
-        throw new HTTPException(409, {
-          message: "project_state_workflow_required",
-        });
-      }
-    }
-
-    // Refuse removing a state targeted by a schedule_transition effect on any
-    // published edge that remains usable in this project.
-    for (const bound of reachability.boundWorkflowTypes) {
-      const wfEdges = offerableEdges(bound.workflowId, bound.isChange);
-      for (const edge of wfEdges) {
-        const edgeUsable =
-          (edge.fromStateTemplateId === null ||
-            afterTemplates.has(edge.fromStateTemplateId)) &&
-          afterTemplates.has(edge.toStateTemplateId) &&
-          reachability.nonDeletedTemplateIds.has(edge.toStateTemplateId);
-        if (!edgeUsable) continue;
-        const targetsArchived = edge.scheduledTargetTemplateIds.includes(
-          target.templateId,
-        );
-        if (targetsArchived) {
-          throw new HTTPException(409, {
-            message: "project_state_scheduled_transition",
-          });
-        }
-      }
-    }
+    // #1462 strict WF-9: refuse only violations this archive introduces —
+    // newly stranded reachable/occupied states (the F1 reachable-empty-dead-end
+    // case), a broken creation path, or a schedule_transition edge whose
+    // archived target this removal creates.
+    await assertStateEditCompatible(tx, workspaceId, projectId, (facts) => ({
+      activeAdoptedTemplateIds: remaining.map((row) =>
+        asStateTemplateId(row.templateId),
+      ),
+      explicitArchivedConcreteTemplateIds: [
+        ...facts.explicitArchivedConcreteTemplateIds,
+        asStateTemplateId(target.templateId),
+      ],
+      // The default can never be the archived row — refused above.
+      defaultTemplateId: facts.defaultTemplateId,
+    }));
 
     await archiveProjectStateRow(tx, projectId, stateId, new Date());
     for (const [index, row] of remaining.entries()) {

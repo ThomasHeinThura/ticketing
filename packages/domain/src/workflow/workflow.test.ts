@@ -4,6 +4,8 @@ import type {
   Guard,
   GuardContext,
   ProjectStateAdoption,
+  ProjectWorkflowAnalysis,
+  ProjectWorkflowAnalysisInput,
   TransitionOfferContext,
   Workflow,
   WorkflowState,
@@ -12,6 +14,7 @@ import type {
 } from "./types.js";
 import { asStateId, asStateTemplateId, STATE_GROUPS } from "./types.js";
 import {
+  analyzeProjectWorkflow,
   evaluateGuard,
   evaluateGuards,
   filterOfferableForType,
@@ -19,7 +22,9 @@ import {
   findReopenTransition,
   isClosedGroup,
   isCompletedGroup,
+  isTransitionOfferableForType,
   legalTransitions,
+  newlyIntroducedProjectWorkflowViolations,
   noOutboundStateIds,
   noteBlocked,
   offerTransition,
@@ -1755,5 +1760,778 @@ describe("the empty workflow", () => {
 
   it("findReopenTransition answers null", () => {
     expect(findReopenTransition([])).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// #1462 — per-type offerability + the strict WF-9 project/workflow compatibility
+// analyzer. The fixtures reuse the transition() helper; a project fixture is just
+// the analyzer's own input record, so each test states its graph once and varies
+// the fact under test (archived/deleted/occupied/type-class).
+// ---------------------------------------------------------------------------
+
+describe("isTransitionOfferableForType", () => {
+  const edge = (overrides: Partial<WorkflowTransition>) =>
+    transition({ id: "t", toStateTemplateId: CLOSED, ...overrides });
+
+  it("offers every transition to a change type", () => {
+    expect(
+      isTransitionOfferableForType(
+        edge({
+          requiresCab: true,
+          guards: [{ type: "change_risk_at_most", level: "low" }],
+        }),
+        true,
+      ),
+    ).toBe(true);
+  });
+
+  it.each([
+    ["requiresCab", { requiresCab: true }],
+    [
+      "a change_risk_at_most guard",
+      { guards: [{ type: "change_risk_at_most", level: "high" }] },
+    ],
+    [
+      "change_risk_at_most among other guards",
+      {
+        guards: [
+          { type: "assignee_present" },
+          { type: "change_risk_at_most", level: "low" },
+        ],
+      },
+    ],
+  ])("hides %s from non-change types", (_label, overrides) => {
+    expect(isTransitionOfferableForType(edge(overrides), false)).toBe(false);
+  });
+
+  it("offers non-CAB transitions with ordinary guards to non-change types", () => {
+    expect(
+      isTransitionOfferableForType(
+        edge({ guards: [{ type: "children_closed" }] }),
+        false,
+      ),
+    ).toBe(true);
+  });
+
+  it.each([
+    ["non-array", "not-an-array"],
+    ["null", null],
+    ["scalar elements", [42, "change_risk_at_most"]],
+    ["type-less objects", [{ level: "low" }, null]],
+    ["wrong-typed type field", [{ type: 7 }]],
+  ])(
+    "treats malformed guards (%s) as carrying no change_risk_at_most",
+    (_l, g) => {
+      const malformed = { requiresCab: false, guards: g };
+      expect(isTransitionOfferableForType(malformed, false)).toBe(true);
+    },
+  );
+});
+
+describe("analyzeProjectWorkflow", () => {
+  const OPEN2 = tid("f1_open");
+  const IP2 = tid("f1_in_progress");
+  const REVIEW = tid("f1_review");
+  const DONE2 = tid("f1_done");
+  const CANCEL2 = tid("f1_cancelled");
+
+  const analyze = (input: Partial<ProjectWorkflowAnalysisInput>) =>
+    analyzeProjectWorkflow({
+      activeAdoptedTemplateIds: [],
+      explicitArchivedConcreteTemplateIds: [],
+      enabledTemplateIds: [],
+      nonDeletedTemplateIds: [],
+      defaultTemplateId: null,
+      occupiedTemplateIds: [],
+      isChangeType: false,
+      edges: [],
+      ...input,
+    });
+
+  /** F1: Open → In Progress → Review → Open — the shape where archiving an EMPTY state strands its reachable predecessor (#1462). */
+  const f1Edges = [
+    transition({
+      id: "o_ip",
+      fromStateTemplateId: OPEN2,
+      toStateTemplateId: IP2,
+    }),
+    transition({
+      id: "ip_r",
+      fromStateTemplateId: IP2,
+      toStateTemplateId: REVIEW,
+    }),
+    transition({
+      id: "r_o",
+      fromStateTemplateId: REVIEW,
+      toStateTemplateId: OPEN2,
+    }),
+  ];
+  const f1Base = {
+    enabledTemplateIds: [OPEN2, IP2, REVIEW],
+    nonDeletedTemplateIds: [OPEN2, IP2, REVIEW],
+    defaultTemplateId: OPEN2,
+    edges: f1Edges,
+  };
+
+  it("passes the intact F1 cycle", () => {
+    const a = analyze({
+      ...f1Base,
+      activeAdoptedTemplateIds: [OPEN2, IP2, REVIEW],
+    });
+    expect(a).toMatchObject({
+      deadEndTemplateIds: [],
+      invalidOccupiedTemplateIds: [],
+      defaultMissing: false,
+      canCreateFromDefault: true,
+      archivedScheduledTargets: [],
+    });
+    expect(a.reachableTemplateIds).toEqual([OPEN2, IP2, REVIEW].sort());
+  });
+
+  it("F1 — archiving an empty Review strands reachable In Progress", () => {
+    const a = analyze({
+      ...f1Base,
+      activeAdoptedTemplateIds: [OPEN2, IP2],
+      explicitArchivedConcreteTemplateIds: [REVIEW],
+    });
+    expect(a.reachableTemplateIds).toEqual([OPEN2, IP2].sort());
+    expect(a.deadEndTemplateIds).toEqual([IP2]);
+  });
+
+  it("ignores an unreachable empty sink, before and after archiving it", () => {
+    const edges = [
+      transition({
+        id: "o_ip",
+        fromStateTemplateId: OPEN2,
+        toStateTemplateId: IP2,
+      }),
+      transition({
+        id: "ip_o",
+        fromStateTemplateId: IP2,
+        toStateTemplateId: OPEN2,
+      }),
+    ];
+    const base = { ...f1Base, edges };
+    const before = analyze({
+      ...base,
+      activeAdoptedTemplateIds: [OPEN2, IP2, REVIEW],
+    });
+    expect(before.reachableTemplateIds).toEqual([OPEN2, IP2].sort());
+    expect(before.deadEndTemplateIds).toEqual([]);
+    const after = analyze({
+      ...base,
+      activeAdoptedTemplateIds: [OPEN2, IP2],
+      explicitArchivedConcreteTemplateIds: [REVIEW],
+    });
+    expect(newlyIntroducedProjectWorkflowViolations(before, after)).toEqual([]);
+  });
+
+  it("roots reachability at an occupied template that has no inbound edges", () => {
+    const a = analyze({
+      ...f1Base,
+      activeAdoptedTemplateIds: [OPEN2, IP2, REVIEW],
+      occupiedTemplateIds: [REVIEW],
+    });
+    expect(a.reachableTemplateIds).toEqual([OPEN2, IP2, REVIEW].sort());
+    expect(a.deadEndTemplateIds).toEqual([]);
+  });
+
+  it("flags an occupied state with no outbound exit", () => {
+    const edges = [
+      transition({
+        id: "o_ip",
+        fromStateTemplateId: OPEN2,
+        toStateTemplateId: IP2,
+      }),
+      transition({
+        id: "ip_o",
+        fromStateTemplateId: IP2,
+        toStateTemplateId: OPEN2,
+      }),
+    ];
+    const a = analyze({
+      ...f1Base,
+      edges,
+      activeAdoptedTemplateIds: [OPEN2, IP2, REVIEW],
+      occupiedTemplateIds: [REVIEW],
+    });
+    expect(a.deadEndTemplateIds).toEqual([REVIEW]);
+  });
+
+  it("reports an occupied template outside the active runtime set instead of dropping it", () => {
+    const a = analyze({
+      ...f1Base,
+      activeAdoptedTemplateIds: [OPEN2, IP2],
+      occupiedTemplateIds: [REVIEW],
+    });
+    expect(a.invalidOccupiedTemplateIds).toEqual([REVIEW]);
+    expect(a.reachableTemplateIds).toEqual([OPEN2, IP2, REVIEW].sort());
+    expect(a.deadEndTemplateIds).toContain(REVIEW);
+  });
+
+  // Seeded closed-state exits: the flexible default board passes strict WF-9 because
+  // Done reopens to Open and Cancelled reopens; the same graph without them strands
+  // the closed states.
+  const seededEdges = [
+    transition({
+      id: "o_ip",
+      fromStateTemplateId: OPEN2,
+      toStateTemplateId: IP2,
+    }),
+    transition({
+      id: "ip_d",
+      fromStateTemplateId: IP2,
+      toStateTemplateId: DONE2,
+    }),
+    transition({
+      id: "d_o",
+      fromStateTemplateId: DONE2,
+      toStateTemplateId: OPEN2,
+      isReopen: true,
+    }),
+    transition({
+      id: "cancel",
+      fromStateTemplateId: null,
+      toStateTemplateId: CANCEL2,
+    }),
+    transition({
+      id: "c_o",
+      fromStateTemplateId: CANCEL2,
+      toStateTemplateId: OPEN2,
+      isReopen: true,
+    }),
+  ];
+  const seededBase = {
+    activeAdoptedTemplateIds: [OPEN2, IP2, DONE2, CANCEL2],
+    enabledTemplateIds: [OPEN2, IP2, DONE2, CANCEL2],
+    nonDeletedTemplateIds: [OPEN2, IP2, DONE2, CANCEL2],
+    defaultTemplateId: OPEN2,
+  };
+
+  it("satisfies strict WF-9 on the seeded board: closed states have reopen exits", () => {
+    const a = analyze({ ...seededBase, edges: seededEdges });
+    expect(a.reachableTemplateIds).toEqual([OPEN2, IP2, DONE2, CANCEL2].sort());
+    expect(a.deadEndTemplateIds).toEqual([]);
+  });
+
+  it("holds completed/cancelled states to the same exit rule (strict WF-9)", () => {
+    // Removing the reopens strands Cancelled outright; Done still exits through the
+    // Cancel wildcard (null source = from any state, WF-5).
+    const withoutReopens = analyze({
+      ...seededBase,
+      edges: seededEdges.filter((e) => !e.isReopen),
+    });
+    expect(withoutReopens.deadEndTemplateIds).toEqual([CANCEL2]);
+    // Remove the wildcard too and Done has no way out either (Cancelled is now
+    // unreachable and therefore ignored, like any other empty sink).
+    const withoutWildcard = analyze({
+      ...seededBase,
+      edges: seededEdges.filter(
+        (e) => e.fromStateTemplateId === OPEN2 || e.fromStateTemplateId === IP2,
+      ),
+    });
+    expect(withoutWildcard.deadEndTemplateIds).toEqual([DONE2]);
+  });
+
+  it("does not count an explicit self-loop as an exit", () => {
+    const a = analyze({
+      ...seededBase,
+      edges: [
+        transition({
+          id: "self",
+          fromStateTemplateId: OPEN2,
+          toStateTemplateId: OPEN2,
+        }),
+      ],
+      activeAdoptedTemplateIds: [OPEN2],
+    });
+    expect(a.deadEndTemplateIds).toEqual([OPEN2]);
+  });
+
+  it("does not count a wildcard edge landing back on the same state as an exit", () => {
+    const a = analyze({
+      ...seededBase,
+      edges: [
+        transition({
+          id: "wild_self",
+          fromStateTemplateId: null,
+          toStateTemplateId: OPEN2,
+        }),
+      ],
+      activeAdoptedTemplateIds: [OPEN2],
+    });
+    expect(a.deadEndTemplateIds).toEqual([OPEN2]);
+    // ...but the wildcard still counts as a real schedule-target carrier for
+    // archived effects — see the schedule-transition cases below.
+  });
+
+  it("counts the Cancel wildcard as an exit from every open state", () => {
+    const a = analyze({
+      ...seededBase,
+      edges: [
+        transition({
+          id: "cancel",
+          fromStateTemplateId: null,
+          toStateTemplateId: CANCEL2,
+        }),
+        transition({
+          id: "c_o",
+          fromStateTemplateId: CANCEL2,
+          toStateTemplateId: OPEN2,
+        }),
+      ],
+      activeAdoptedTemplateIds: [OPEN2, CANCEL2],
+    });
+    expect(a.reachableTemplateIds).toEqual([OPEN2, CANCEL2].sort());
+    expect(a.deadEndTemplateIds).toEqual([]);
+  });
+
+  it("excludes requiresCab edges from a non-change type's exits but keeps them for change types", () => {
+    const edges = [
+      transition({
+        id: "o_ip",
+        fromStateTemplateId: OPEN2,
+        toStateTemplateId: IP2,
+      }),
+      transition({
+        id: "ip_d_cab",
+        fromStateTemplateId: IP2,
+        toStateTemplateId: DONE2,
+        requiresCab: true,
+      }),
+      transition({
+        id: "d_o",
+        fromStateTemplateId: DONE2,
+        toStateTemplateId: OPEN2,
+      }),
+    ];
+    const nonChange = analyze({ ...seededBase, edges });
+    expect(nonChange.deadEndTemplateIds).toEqual([IP2]);
+    const change = analyze({ ...seededBase, edges, isChangeType: true });
+    expect(change.deadEndTemplateIds).toEqual([]);
+  });
+
+  it("excludes change_risk_at_most-guarded edges from a non-change type's exits", () => {
+    const edges = [
+      transition({
+        id: "o_ip",
+        fromStateTemplateId: OPEN2,
+        toStateTemplateId: IP2,
+      }),
+      transition({
+        id: "ip_d_risk",
+        fromStateTemplateId: IP2,
+        toStateTemplateId: DONE2,
+        guards: [{ type: "change_risk_at_most", level: "medium" }],
+      }),
+      transition({
+        id: "d_o",
+        fromStateTemplateId: DONE2,
+        toStateTemplateId: OPEN2,
+      }),
+    ];
+    const nonChange = analyze({ ...seededBase, edges });
+    expect(nonChange.deadEndTemplateIds).toEqual([IP2]);
+    const change = analyze({ ...seededBase, edges, isChangeType: true });
+    expect(change.deadEndTemplateIds).toEqual([]);
+  });
+
+  it("keeps a workspace-archived template usable for an override project's topology but not for creation", () => {
+    // The override project still maps T concretely; only enabled templates may be
+    // entered by NEW work, so an edge THROUGH T still exits, but O→T is not a valid
+    // creation exit when T is the default's only target.
+    const edges = [
+      transition({
+        id: "o_t",
+        fromStateTemplateId: OPEN2,
+        toStateTemplateId: REVIEW,
+      }),
+      transition({
+        id: "t_d",
+        fromStateTemplateId: REVIEW,
+        toStateTemplateId: DONE2,
+      }),
+      transition({
+        id: "d_o",
+        fromStateTemplateId: DONE2,
+        toStateTemplateId: OPEN2,
+      }),
+    ];
+    const a = analyze({
+      activeAdoptedTemplateIds: [OPEN2, REVIEW, DONE2],
+      enabledTemplateIds: [OPEN2, DONE2], // REVIEW archived workspace-wide
+      nonDeletedTemplateIds: [OPEN2, REVIEW, DONE2],
+      defaultTemplateId: OPEN2,
+      edges,
+    });
+    expect(a.reachableTemplateIds).toEqual([OPEN2, REVIEW, DONE2].sort());
+    expect(a.deadEndTemplateIds).toEqual([]);
+    expect(a.canCreateFromDefault).toBe(false);
+  });
+
+  it("treats an edge to a deleted template as unusable", () => {
+    const gone = tid("gone");
+    const a = analyze({
+      ...seededBase,
+      edges: [
+        transition({
+          id: "o_ip",
+          fromStateTemplateId: OPEN2,
+          toStateTemplateId: IP2,
+        }),
+        transition({
+          id: "ip_gone",
+          fromStateTemplateId: IP2,
+          toStateTemplateId: gone,
+        }),
+      ],
+      // `gone` is absent from nonDeletedTemplateIds — workspace-deleted.
+      activeAdoptedTemplateIds: [OPEN2, IP2],
+    });
+    expect(a.deadEndTemplateIds).toEqual([IP2]);
+  });
+
+  it("reaches a sink through a usable edge's schedule_transition effect and flags its missing exit", () => {
+    const edges = [
+      transition({
+        id: "o_ip",
+        fromStateTemplateId: OPEN2,
+        toStateTemplateId: IP2,
+        effects: [
+          {
+            kind: "schedule_transition",
+            afterMinutes: 60,
+            toStateTemplateId: REVIEW,
+          },
+        ],
+      }),
+      transition({
+        id: "ip_o",
+        fromStateTemplateId: IP2,
+        toStateTemplateId: OPEN2,
+      }),
+    ];
+    const a = analyze({
+      ...f1Base,
+      edges,
+      activeAdoptedTemplateIds: [OPEN2, IP2, REVIEW],
+    });
+    expect(a.reachableTemplateIds).toEqual([OPEN2, IP2, REVIEW].sort());
+    expect(a.deadEndTemplateIds).toEqual([REVIEW]);
+  });
+
+  it("flags schedule_transition effects whose target the project explicitly archived", () => {
+    const edges = [
+      transition({
+        id: "o_ip",
+        fromStateTemplateId: OPEN2,
+        toStateTemplateId: IP2,
+        effects: [
+          {
+            kind: "schedule_transition",
+            afterMinutes: 60,
+            toStateTemplateId: REVIEW,
+          },
+        ],
+      }),
+      transition({
+        id: "ip_o",
+        fromStateTemplateId: IP2,
+        toStateTemplateId: OPEN2,
+      }),
+    ];
+    const a = analyze({
+      ...f1Base,
+      edges,
+      activeAdoptedTemplateIds: [OPEN2, IP2],
+      explicitArchivedConcreteTemplateIds: [REVIEW],
+    });
+    expect(a.archivedScheduledTargets).toEqual([
+      { edgeId: "o_ip", toStateTemplateId: REVIEW },
+    ]);
+  });
+
+  it("checks schedule targets on wildcard and self edges too, and deduplicates identical effects", () => {
+    const edges = [
+      transition({
+        id: "wild",
+        fromStateTemplateId: null,
+        toStateTemplateId: OPEN2,
+        effects: [
+          {
+            kind: "schedule_transition",
+            afterMinutes: 30,
+            toStateTemplateId: REVIEW,
+          },
+          {
+            kind: "schedule_transition",
+            afterMinutes: 60,
+            toStateTemplateId: REVIEW,
+          },
+        ],
+      }),
+      transition({
+        id: "self",
+        fromStateTemplateId: OPEN2,
+        toStateTemplateId: OPEN2,
+        effects: [
+          {
+            kind: "schedule_transition",
+            afterMinutes: 15,
+            toStateTemplateId: DONE2,
+          },
+        ],
+      }),
+      transition({
+        id: "o_ip",
+        fromStateTemplateId: OPEN2,
+        toStateTemplateId: IP2,
+      }),
+      transition({
+        id: "ip_o",
+        fromStateTemplateId: IP2,
+        toStateTemplateId: OPEN2,
+      }),
+    ];
+    const a = analyze({
+      ...seededBase,
+      edges,
+      activeAdoptedTemplateIds: [OPEN2, IP2],
+      explicitArchivedConcreteTemplateIds: [REVIEW, DONE2],
+    });
+    expect(a.archivedScheduledTargets).toEqual([
+      { edgeId: "wild", toStateTemplateId: REVIEW },
+      { edgeId: "self", toStateTemplateId: DONE2 },
+    ]);
+  });
+
+  it("leaves a never-adopted schedule target non-blocking (WF-2 optional target)", () => {
+    const edges = [
+      transition({
+        id: "o_ip",
+        fromStateTemplateId: OPEN2,
+        toStateTemplateId: IP2,
+        effects: [
+          {
+            kind: "schedule_transition",
+            afterMinutes: 60,
+            toStateTemplateId: REVIEW,
+          },
+        ],
+      }),
+      transition({
+        id: "ip_o",
+        fromStateTemplateId: IP2,
+        toStateTemplateId: OPEN2,
+      }),
+    ];
+    const a = analyze({
+      ...f1Base,
+      edges,
+      activeAdoptedTemplateIds: [OPEN2, IP2],
+    });
+    expect(a.archivedScheduledTargets).toEqual([]);
+  });
+
+  it("ignores malformed schedule_transition effects defensively", () => {
+    const edges = [
+      transition({
+        id: "o_ip",
+        fromStateTemplateId: OPEN2,
+        toStateTemplateId: IP2,
+        effects: [
+          "junk",
+          null,
+          { kind: "schedule_transition" }, // no target
+          { kind: "schedule_transition", toStateTemplateId: 42 },
+        ] as unknown as Effect[],
+      }),
+      transition({
+        id: "ip_o",
+        fromStateTemplateId: IP2,
+        toStateTemplateId: OPEN2,
+      }),
+    ];
+    const a = analyze({
+      ...f1Base,
+      edges,
+      activeAdoptedTemplateIds: [OPEN2, IP2],
+      explicitArchivedConcreteTemplateIds: [REVIEW],
+    });
+    expect(a.archivedScheduledTargets).toEqual([]);
+  });
+
+  it("re-enabling a state's edge clears both the dead end and the delta", () => {
+    const edges = [
+      transition({
+        id: "o_ip",
+        fromStateTemplateId: OPEN2,
+        toStateTemplateId: IP2,
+      }),
+      transition({
+        id: "ip_r",
+        fromStateTemplateId: IP2,
+        toStateTemplateId: REVIEW,
+      }),
+      transition({
+        id: "r_o",
+        fromStateTemplateId: REVIEW,
+        toStateTemplateId: OPEN2,
+      }),
+    ];
+    const archived = analyze({
+      ...f1Base,
+      edges,
+      activeAdoptedTemplateIds: [OPEN2, IP2],
+      explicitArchivedConcreteTemplateIds: [REVIEW],
+    });
+    const restored = analyze({
+      ...f1Base,
+      edges,
+      activeAdoptedTemplateIds: [OPEN2, IP2, REVIEW],
+    });
+    expect(archived.deadEndTemplateIds).toEqual([IP2]);
+    expect(restored.deadEndTemplateIds).toEqual([]);
+    expect(
+      newlyIntroducedProjectWorkflowViolations(archived, restored),
+    ).toEqual([]);
+    expect(
+      newlyIntroducedProjectWorkflowViolations(restored, archived),
+    ).toEqual([{ kind: "dead_end", templateId: IP2 }]);
+  });
+
+  it("requires a usable default: none set, or an archived one, blocks creation", () => {
+    const noDefault = analyze({
+      ...f1Base,
+      activeAdoptedTemplateIds: [OPEN2, IP2, REVIEW],
+      defaultTemplateId: null,
+    });
+    expect(noDefault.defaultMissing).toBe(true);
+    expect(noDefault.canCreateFromDefault).toBe(false);
+    const archivedDefault = analyze({
+      ...f1Base,
+      activeAdoptedTemplateIds: [IP2, REVIEW],
+      explicitArchivedConcreteTemplateIds: [OPEN2],
+      defaultTemplateId: OPEN2,
+    });
+    expect(archivedDefault.defaultMissing).toBe(true);
+    expect(archivedDefault.canCreateFromDefault).toBe(false);
+  });
+
+  it("requires the creation exit to be offerable for the type class", () => {
+    const cabOnlyExit = analyze({
+      ...seededBase,
+      edges: [
+        transition({
+          id: "o_ip_cab",
+          fromStateTemplateId: OPEN2,
+          toStateTemplateId: IP2,
+          requiresCab: true,
+        }),
+        transition({
+          id: "ip_o",
+          fromStateTemplateId: IP2,
+          toStateTemplateId: OPEN2,
+        }),
+      ],
+    });
+    expect(cabOnlyExit.canCreateFromDefault).toBe(false);
+    expect(
+      analyze({
+        ...seededBase,
+        edges:
+          cabOnlyExit === undefined
+            ? []
+            : [
+                transition({
+                  id: "o_ip_cab",
+                  fromStateTemplateId: OPEN2,
+                  toStateTemplateId: IP2,
+                  requiresCab: true,
+                }),
+                transition({
+                  id: "ip_o",
+                  fromStateTemplateId: IP2,
+                  toStateTemplateId: OPEN2,
+                }),
+              ],
+        isChangeType: true,
+      }).canCreateFromDefault,
+    ).toBe(true);
+  });
+});
+
+describe("newlyIntroducedProjectWorkflowViolations", () => {
+  const base: ProjectWorkflowAnalysis = {
+    reachableTemplateIds: [],
+    deadEndTemplateIds: [],
+    invalidOccupiedTemplateIds: [],
+    defaultMissing: false,
+    canCreateFromDefault: true,
+    archivedScheduledTargets: [],
+  };
+
+  it("reports nothing when nothing changed", () => {
+    expect(newlyIntroducedProjectWorkflowViolations(base, { ...base })).toEqual(
+      [],
+    );
+  });
+
+  it("does not re-report violations the before projection already carried", () => {
+    const before = {
+      ...base,
+      deadEndTemplateIds: [tid("s1"), tid("s2")],
+      invalidOccupiedTemplateIds: [tid("occ")],
+      archivedScheduledTargets: [{ edgeId: "e1", toStateTemplateId: tid("t") }],
+    };
+    expect(
+      newlyIntroducedProjectWorkflowViolations(before, { ...before }),
+    ).toEqual([]);
+  });
+
+  it("reports each newly introduced violation kind", () => {
+    const after = {
+      ...base,
+      deadEndTemplateIds: [tid("s2")],
+      invalidOccupiedTemplateIds: [tid("occ")],
+      defaultMissing: true,
+      canCreateFromDefault: false,
+      archivedScheduledTargets: [
+        { edgeId: "e2", toStateTemplateId: tid("t2") },
+      ],
+    };
+    expect(newlyIntroducedProjectWorkflowViolations(base, after)).toEqual([
+      { kind: "dead_end", templateId: tid("s2") },
+      { kind: "invalid_occupied", templateId: tid("occ") },
+      { kind: "default_missing" },
+      { kind: "cannot_create_from_default" },
+      {
+        kind: "archived_scheduled_target",
+        edgeId: "e2",
+        toStateTemplateId: tid("t2"),
+      },
+    ]);
+  });
+
+  it("compares scheduled-target violations by (edgeId, target) — a different edge to the same archived target is new", () => {
+    const before = {
+      ...base,
+      archivedScheduledTargets: [{ edgeId: "e1", toStateTemplateId: tid("t") }],
+    };
+    const after = {
+      ...base,
+      archivedScheduledTargets: [
+        { edgeId: "e1", toStateTemplateId: tid("t") },
+        { edgeId: "e2", toStateTemplateId: tid("t") },
+      ],
+    };
+    expect(newlyIntroducedProjectWorkflowViolations(before, after)).toEqual([
+      {
+        kind: "archived_scheduled_target",
+        edgeId: "e2",
+        toStateTemplateId: tid("t"),
+      },
+    ]);
   });
 });

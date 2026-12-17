@@ -177,7 +177,7 @@ export function capabilityCredential(
  */
 export async function assertCallerHasCapability(
   workspaceId: string,
-  userId: string,
+  userId: string | null,
   capability: Capability,
   credential: CapabilityCredential,
   executor: DbOrTx = executorOrDefault(),
@@ -198,6 +198,9 @@ export async function assertCallerHasCapability(
     if (!serviceKeyHolds(service, workspaceId, capability))
       throw new HTTPException(403, { message: "Insufficient permissions" });
     return;
+  }
+  if (!userId) {
+    throw new HTTPException(403, { message: "Insufficient permissions" });
   }
   // Fail-closed against duplicate `workspace_member` rows for this pair
   // (`workspace_member` has no unique constraint on

@@ -294,7 +294,12 @@ export default function ProjectStatesEditor({
   const [removeFailure, setRemoveFailure] = useState<StateFailure | null>(null);
   const [failure, setFailure] = useState<StateFailure | null>(null);
   const [inheritanceFailure, setInheritanceFailure] = useState<
-    "forbidden" | "stale" | "generic" | null
+    | "forbidden"
+    | "stale"
+    | "workflowRequired"
+    | "scheduledTransition"
+    | "generic"
+    | null
   >(null);
   const [syncingInheritance, setSyncingInheritance] = useState(false);
   const sensors = useSensors(
@@ -365,6 +370,9 @@ export default function ProjectStatesEditor({
       }),
       queryClient.invalidateQueries({
         queryKey: ["work-items", "transitions"],
+      }),
+      queryClient.invalidateQueries({
+        queryKey: ["work-item-types"],
       }),
       queryClient.invalidateQueries({
         predicate: isCombinedBoardQuery,
@@ -547,7 +555,11 @@ export default function ProjectStatesEditor({
     } catch (error) {
       setInheritanceFailure(
         error instanceof WorkspaceSettingsError && error.status === 409
-          ? "stale"
+          ? error.message.includes("project_state_workflow_required")
+            ? "workflowRequired"
+            : error.message.includes("project_state_scheduled_transition")
+              ? "scheduledTransition"
+              : "stale"
           : error instanceof WorkspaceSettingsError && error.status === 403
             ? "forbidden"
             : "generic",

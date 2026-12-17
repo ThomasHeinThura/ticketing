@@ -31,6 +31,10 @@ import type {
   GuardResult,
   ProjectStateAdoption,
   ProjectStateValidationResult,
+  ProjectWorkflowAnalysis,
+  ProjectWorkflowAnalysisInput,
+  ProjectWorkflowEdge,
+  ProjectWorkflowViolation,
   StateGroup,
   StateTemplateId,
   StateTemplateResolution,
@@ -42,7 +46,7 @@ import type {
   WorkflowValidationResult,
   WorkflowVersion,
 } from "./types.js";
-import { CHANGE_RISK_LEVELS } from "./types.js";
+import { asStateTemplateId, CHANGE_RISK_LEVELS } from "./types.js";
 
 // ---------------------------------------------------------------------------
 // State groups — ADR 0011's fixed vocabulary. "Closed" means `group` is `completed` or
@@ -152,10 +156,9 @@ export function filterOfferableForType(
   transitions: readonly WorkflowTransition[],
   isChangeType: boolean,
 ): WorkflowTransition[] {
-  if (isChangeType) {
-    return [...transitions];
-  }
-  return transitions.filter((t) => !t.requiresCab);
+  return transitions.filter((transition) =>
+    isTransitionOfferableForType(transition, isChangeType),
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -708,4 +711,276 @@ export function validateProjectStateSelection(
   }
 
   return { valid: errors.length === 0, refusedStateIds, errors };
+}
+
+// ---------------------------------------------------------------------------
+// Per-type offerability + project/workflow compatibility analysis (#1462). The
+// publish gate (`apps/api/src/workflow`) runs the analyzer once per adopting
+// project per bound type against the candidate version, and project/workspace
+// state edits run it before/after against active versions, refusing only newly
+// introduced violations (`AGENTS.md` owner decision 2026-12-17).
+// ---------------------------------------------------------------------------
+
+/**
+ * Whether a transition is offerable at all for work items of the bound type
+ * class (`workflows.md` `WF-14`, `#1462`). Change types see every transition;
+ * non-change types never see a `requiresCab` edge — the CAB lane is the change
+ * type's own, and a non-change item cannot satisfy it — and never see an edge
+ * gated by `change_risk_at_most`, a guard defined only on change work items.
+ * `guards` arrives as raw `jsonb`, so the scan is defensive: non-array input or
+ * malformed elements carry no `change_risk_at_most` guard rather than throwing.
+ */
+export function isTransitionOfferableForType(
+  transition: { requiresCab: boolean; guards: unknown },
+  isChangeType: boolean,
+): boolean {
+  if (isChangeType) return true;
+  if (transition.requiresCab) return false;
+  const guards = transition.guards;
+  if (!Array.isArray(guards)) return true;
+  return !guards.some(
+    (guard) =>
+      guard !== null &&
+      typeof guard === "object" &&
+      (guard as { type?: unknown }).type === "change_risk_at_most",
+  );
+}
+
+/**
+ * Whether `edge` can carry a work item of the analysed type class inside this
+ * project: offerable for the type, landing on a template the project actively
+ * maps, and starting — when it names a source — at one it actively maps too.
+ * Wildcard (`null` source) edges start anywhere (`WF-5`), so only the target is
+ * checked for them. A workspace-deleted template can never appear in
+ * `activeRuntime` and so can never be a usable edge's endpoint.
+ */
+function isUsableEdge(
+  edge: ProjectWorkflowEdge,
+  isChangeType: boolean,
+  activeRuntime: ReadonlySet<StateTemplateId>,
+): boolean {
+  return (
+    isTransitionOfferableForType(edge, isChangeType) &&
+    activeRuntime.has(edge.toStateTemplateId) &&
+    (edge.fromStateTemplateId === null ||
+      activeRuntime.has(edge.fromStateTemplateId))
+  );
+}
+
+/**
+ * The per-project, per-type-class compatibility projection behind strict `WF-9`
+ * publication and the state-edit deltas (`#1462`; the caller's
+ * `ProjectWorkflowAnalysisInput` contract lists what every input set means).
+ *
+ * - **Topology.** Vertices are the project's active adopted templates that are
+ *   not workspace-deleted; usable edges are the offerable ones whose endpoints
+ *   (explicit source and target) both sit in that set. Reachability BFS-roots
+ *   at the usable default plus every occupied template — a work item stranded
+ *   on an occupied state keeps that state a root even when the graph does not
+ *   mention it — and expands over usable edges; a wildcard edge fires as soon
+ *   as any vertex is reached (`WF-5`). Occupied templates outside the runtime
+ *   set are reported as `invalidOccupiedTemplateIds` and added to the reached
+ *   set rather than dropped, so a stale reference is a finding, never a silent
+ *   hole.
+ * - **Strict `WF-9` exits.** Every reached template — `completed`/`cancelled`
+ *   included, reopen transitions are the seeded closed states' way out — needs
+ *   at least one usable edge to a *distinct* template: an explicit `S→S` or a
+ *   wildcard `null→S` self-edge is not a way out of `S`. Empty unreachable
+ *   sinks stay ignored exactly as before; only the reached and the invalid
+ *   occupied set are held to the exit requirement.
+ * - **Creation.** `canCreateFromDefault` asks the stricter question the create
+ *   path asks (`create-preparation.ts`): the default must be active, enabled
+ *   and non-deleted, and an offerable edge must leave it to a distinct adopted,
+ *   enabled, non-deleted target.
+ * - **Scheduled targets.** Every usable edge's `schedule_transition` effects
+ *   (`WF-19`) are checked against `explicitArchivedConcreteTemplateIds` — the
+ *   timer resolves to a concrete state at execution, so a deliberately archived
+ *   target is a defect. A target the project simply never adopted stays a
+ *   non-blocking `WF-2` optional target. Malformed effect entries are skipped.
+ */
+export function analyzeProjectWorkflow(
+  input: ProjectWorkflowAnalysisInput,
+): ProjectWorkflowAnalysis {
+  const nonDeleted = new Set(input.nonDeletedTemplateIds);
+  const enabled = new Set(input.enabledTemplateIds);
+  const activeRuntime = new Set(
+    input.activeAdoptedTemplateIds.filter((id) => nonDeleted.has(id)),
+  );
+  const creatableTargets = new Set(
+    [...activeRuntime].filter((id) => enabled.has(id)),
+  );
+  const usable = (edge: ProjectWorkflowEdge) =>
+    isUsableEdge(edge, input.isChangeType, activeRuntime);
+
+  const roots = new Set<StateTemplateId>();
+  const { defaultTemplateId } = input;
+  const defaultMissing =
+    defaultTemplateId === null || !activeRuntime.has(defaultTemplateId);
+  if (!defaultMissing) roots.add(defaultTemplateId);
+  const invalidOccupied = new Set<StateTemplateId>();
+  for (const templateId of input.occupiedTemplateIds) {
+    if (activeRuntime.has(templateId)) roots.add(templateId);
+    else invalidOccupied.add(templateId);
+  }
+
+  const outgoing = new Map<StateTemplateId, ProjectWorkflowEdge[]>();
+  const wildcardEdges: ProjectWorkflowEdge[] = [];
+  const scheduleTargetsByEdge = new Map<string, StateTemplateId[]>();
+  for (const edge of input.edges) {
+    if (!usable(edge)) continue;
+    if (edge.fromStateTemplateId === null) wildcardEdges.push(edge);
+    else {
+      const edges = outgoing.get(edge.fromStateTemplateId) ?? [];
+      edges.push(edge);
+      outgoing.set(edge.fromStateTemplateId, edges);
+    }
+    if (!Array.isArray(edge.effects)) continue;
+    const targets: StateTemplateId[] = [];
+    for (const effect of edge.effects) {
+      if (
+        effect === null ||
+        typeof effect !== "object" ||
+        (effect as { kind?: unknown }).kind !== "schedule_transition"
+      )
+        continue;
+      const target = (effect as { toStateTemplateId?: unknown })
+        .toStateTemplateId;
+      if (typeof target !== "string") continue;
+      const targetTemplateId = asStateTemplateId(target);
+      if (activeRuntime.has(targetTemplateId)) targets.push(targetTemplateId);
+    }
+    if (targets.length > 0) scheduleTargetsByEdge.set(edge.id, targets);
+  }
+  const exitsFrom = (templateId: StateTemplateId) => [
+    ...(outgoing.get(templateId) ?? []),
+    ...wildcardEdges,
+  ];
+  const enqueue = (
+    templateId: StateTemplateId,
+    reachable: Set<StateTemplateId>,
+    queue: StateTemplateId[],
+  ) => {
+    if (reachable.has(templateId)) return;
+    reachable.add(templateId);
+    queue.push(templateId);
+  };
+
+  const reachable = new Set<StateTemplateId>();
+  const queue: StateTemplateId[] = [];
+  for (const id of roots) enqueue(id, reachable, queue);
+  for (const id of invalidOccupied) enqueue(id, reachable, queue);
+  for (let index = 0; index < queue.length; index += 1) {
+    const source = queue[index];
+    if (source === undefined) continue;
+    for (const edge of exitsFrom(source)) {
+      enqueue(edge.toStateTemplateId, reachable, queue);
+      for (const target of scheduleTargetsByEdge.get(edge.id) ?? []) {
+        enqueue(target, reachable, queue);
+      }
+    }
+  }
+
+  const deadEndTemplateIds = [...reachable]
+    .filter(
+      (templateId) =>
+        !exitsFrom(templateId).some(
+          (edge) => edge.toStateTemplateId !== templateId,
+        ),
+    )
+    .sort();
+
+  const canCreateFromDefault =
+    defaultTemplateId !== null &&
+    creatableTargets.has(defaultTemplateId) &&
+    input.edges.some(
+      (edge) =>
+        isTransitionOfferableForType(edge, input.isChangeType) &&
+        (edge.fromStateTemplateId === null ||
+          edge.fromStateTemplateId === defaultTemplateId) &&
+        edge.toStateTemplateId !== defaultTemplateId &&
+        creatableTargets.has(edge.toStateTemplateId),
+    );
+
+  const archivedTargets = new Set(input.explicitArchivedConcreteTemplateIds);
+  const archivedScheduledTargets: ProjectWorkflowAnalysis["archivedScheduledTargets"] =
+    [];
+  const seenTargets = new Set<string>();
+  for (const edge of input.edges) {
+    if (!usable(edge) || !Array.isArray(edge.effects)) continue;
+    for (const effect of edge.effects) {
+      if (
+        effect === null ||
+        typeof effect !== "object" ||
+        (effect as { kind?: unknown }).kind !== "schedule_transition"
+      ) {
+        continue;
+      }
+      const target = (effect as { toStateTemplateId?: unknown })
+        .toStateTemplateId;
+      if (typeof target !== "string") continue;
+      const targetTemplateId = asStateTemplateId(target);
+      if (!archivedTargets.has(targetTemplateId)) continue;
+      const key = `${edge.id}:${target}`;
+      if (seenTargets.has(key)) continue;
+      seenTargets.add(key);
+      archivedScheduledTargets.push({
+        edgeId: edge.id,
+        toStateTemplateId: targetTemplateId,
+      });
+    }
+  }
+
+  return {
+    reachableTemplateIds: [...reachable].sort(),
+    deadEndTemplateIds,
+    invalidOccupiedTemplateIds: [...invalidOccupied].sort(),
+    defaultMissing,
+    canCreateFromDefault,
+    archivedScheduledTargets,
+  };
+}
+
+/**
+ * The delta between two `analyzeProjectWorkflow` projections of the same
+ * project/type pair — the violations the `after` projection introduces that the
+ * `before` projection did not already carry (`#1462`). Project- and
+ * workspace-state edits refuse only this set, so a legacy graph defect the edit
+ * did not touch never blocks an unrelated archive/add/default/reset. Scheduled
+ * targets compare by `(edgeId, target)` pairs: the same edge re-targeted, or a
+ * different edge reaching the same archived target, is a different violation.
+ */
+export function newlyIntroducedProjectWorkflowViolations(
+  before: ProjectWorkflowAnalysis,
+  after: ProjectWorkflowAnalysis,
+): ProjectWorkflowViolation[] {
+  const violations: ProjectWorkflowViolation[] = [];
+  const beforeDeadEnds = new Set(before.deadEndTemplateIds);
+  for (const templateId of after.deadEndTemplateIds) {
+    if (!beforeDeadEnds.has(templateId)) {
+      violations.push({ kind: "dead_end", templateId });
+    }
+  }
+  const beforeInvalid = new Set(before.invalidOccupiedTemplateIds);
+  for (const templateId of after.invalidOccupiedTemplateIds) {
+    if (!beforeInvalid.has(templateId)) {
+      violations.push({ kind: "invalid_occupied", templateId });
+    }
+  }
+  if (!before.defaultMissing && after.defaultMissing) {
+    violations.push({ kind: "default_missing" });
+  }
+  if (before.canCreateFromDefault && !after.canCreateFromDefault) {
+    violations.push({ kind: "cannot_create_from_default" });
+  }
+  const beforeTargets = new Set(
+    before.archivedScheduledTargets.map(
+      (target) => `${target.edgeId}:${target.toStateTemplateId}`,
+    ),
+  );
+  for (const target of after.archivedScheduledTargets) {
+    if (!beforeTargets.has(`${target.edgeId}:${target.toStateTemplateId}`)) {
+      violations.push({ kind: "archived_scheduled_target", ...target });
+    }
+  }
+  return violations;
 }
