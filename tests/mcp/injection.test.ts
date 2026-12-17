@@ -584,6 +584,8 @@ describe("MCP prompt injection (MC-15, MC-17, MC-18, PA-10)", () => {
           "get_project_contract",
           "list_milestones",
           "list_project_prerequisites",
+          "list_project_members",
+          "list_project_member_candidates",
           "list_project_stakeholders",
           "list_project_document_links",
         ].includes(name)

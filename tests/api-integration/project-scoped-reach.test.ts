@@ -651,6 +651,20 @@ const READS: Case[] = [
       json(a, "GET", `/api/projects/${i.projectId}/members/candidates`),
   },
   {
+    matrixKey: "GET /api/projects/{projectId}/members/candidates/page",
+    call: (a, _w, i) =>
+      json(
+        a,
+        "GET",
+        `/api/projects/${i.projectId}/members/candidates/page?limit=1`,
+      ),
+  },
+  {
+    matrixKey: "GET /api/projects/{projectId}/members/page",
+    call: (a, _w, i) =>
+      json(a, "GET", `/api/projects/${i.projectId}/members/page?limit=1`),
+  },
+  {
     matrixKey: "GET /api/projects/{projectId}/ownership/preview",
     call: (a, _w, i) =>
       json(a, "GET", `/api/projects/${i.projectId}/ownership/preview`),

@@ -634,6 +634,46 @@ export function registerTools(
     );
   }
 
+  for (const [toolName, memberPath, description, permission] of [
+    [
+      "list_project_members",
+      "members/page",
+      "List project members",
+      "project:read",
+    ],
+    [
+      "list_project_member_candidates",
+      "members/candidates/page",
+      "List users who can be added to the project",
+      "project:manage_members",
+    ],
+  ] as const) {
+    registerTool(
+      toolName,
+      {
+        description: `${description}. Needs ${permission}. Use nextCursor to continue.`,
+        annotations: { readOnlyHint: true, openWorldHint: false },
+        inputSchema: z.strictObject({
+          projectId: projectReadId,
+          cursor: z.string().min(1).max(128).optional(),
+          limit: z.number().int().min(1).max(100).optional(),
+        }),
+      },
+      async ({ projectId, cursor, limit }) => {
+        const query = new URLSearchParams();
+        if (limit !== undefined) query.set("limit", String(limit));
+        if (cursor !== undefined) query.set("cursor", cursor);
+        const suffix = query.size ? `?${query.toString()}` : "";
+        return run(() =>
+          client.json(
+            `/api/projects/${enc(projectId)}/${memberPath}${suffix}`,
+            { method: "GET" },
+          ),
+        );
+      },
+    );
+  }
+
   const updateProjectSummaryFieldsSchema = z
     .object({
       objective: z.string().max(4000).nullable().optional(),

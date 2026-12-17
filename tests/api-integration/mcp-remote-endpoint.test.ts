@@ -348,6 +348,104 @@ describe("remote MCP endpoint", () => {
     }
   });
 
+  it("pages direct and inherited members and limits candidates to roster managers", async () => {
+    const world = await setupWorld();
+    const { app } = createApp();
+    const actor = await personOf(world.admin.user.id);
+    const reader = await connect(app, actor, ["project:read"]);
+    const manager = await connect(app, actor, ["project:manage_members"]);
+    const { project: parent } = await createProjectFixture({
+      workspaceId: world.workspaceId,
+    });
+    const { project: child } = await createProjectFixture({
+      workspaceId: world.workspaceId,
+    });
+    await db
+      .update(schema.projectTable)
+      .set({ parentId: parent.id })
+      .where(eq(schema.projectTable.id, child.id));
+    const inherited = await addMember(world.workspaceId, "member");
+    const direct = await addMember(world.workspaceId, "member");
+    await grantProjectRole(inherited.user.id, parent.id, ["project:read"]);
+    await grantProjectRole(direct.user.id, parent.id, ["project:read"]);
+    const override = await grantProjectRole(direct.user.id, child.id, [
+      "project:read",
+      "project:update",
+    ]);
+    const first = toolJson(
+      (
+        await callTool(app, reader.access_token, "list_project_members", {
+          projectId: child.id,
+          limit: 1,
+        })
+      ).result,
+    ) as { items: unknown[]; nextCursor: string };
+    expect(first.items).toHaveLength(1);
+    expect(first.nextCursor).toEqual(expect.any(String));
+    const last = toolJson(
+      (
+        await callTool(app, reader.access_token, "list_project_members", {
+          projectId: child.id,
+          limit: 1,
+          cursor: first.nextCursor,
+        })
+      ).result,
+    ) as { items: unknown[]; nextCursor: string | null };
+    expect(last.nextCursor).toBeNull();
+    expect([...first.items, ...last.items]).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          personId: inherited.personId,
+          source: "inherited",
+        }),
+        expect.objectContaining({
+          personId: direct.personId,
+          source: "direct",
+          roleId: override.id,
+          overridesInherited: expect.any(Object),
+        }),
+      ]),
+    );
+
+    const candidates = "list_project_member_candidates";
+    expect(await listToolNames(app, reader.access_token)).not.toContain(
+      candidates,
+    );
+    expect(
+      JSON.stringify(
+        await callTool(app, reader.access_token, candidates, {
+          projectId: child.id,
+        }),
+      ),
+    ).toMatch(/not found|unknown tool/i);
+    const available = toolJson(
+      (
+        await callTool(app, manager.access_token, candidates, {
+          projectId: child.id,
+        })
+      ).result,
+    ) as { items: Array<{ personId: string }>; nextCursor: string | null };
+    expect(available.items.length).toBeGreaterThan(0);
+    expect(available.items.map((item) => item.personId)).not.toContain(
+      actor.personId,
+    );
+    for (const item of available.items)
+      expect(item).not.toHaveProperty("email");
+    const foreign = await setupWorld();
+    const denied = await callTool(app, manager.access_token, candidates, {
+      projectId: foreign.project.id,
+    });
+    expect(denied.result?.isError).toBe(true);
+
+    await db
+      .update(schema.oauthGrantTable)
+      .set({ toolCatalogVersion: 2 })
+      .where(eq(schema.oauthGrantTable.id, manager.grantId));
+    const previous = await listToolNames(app, manager.access_token);
+    expect(previous).not.toContain(candidates);
+    expect(previous).not.toContain("list_project_members");
+  });
+
   it("checks project reads against the connected user's reach on every call", async () => {
     const world = await setupWorld();
     const { app } = createApp();

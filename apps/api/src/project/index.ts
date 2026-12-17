@@ -101,6 +101,7 @@ import {
   projectMemberParam,
   projectMemberSchema,
   projectMembersResponseSchema,
+  projectRosterPageQuery,
   reparentPreviewQuery,
   reparentPreviewSchema,
   updateProjectMemberBody,
@@ -108,7 +109,9 @@ import {
 import {
   addProjectMember,
   listProjectMemberCandidates,
+  listProjectMemberCandidatesPage,
   listProjectMembers,
+  listProjectMembersPage,
   previewReparent,
   removeProjectMember,
   updateProjectMemberRole,
@@ -2107,6 +2110,52 @@ const listProjectMemberCandidatesRoute = createRoute({
   },
 });
 
+const listProjectMembersPageRoute = createRoute({
+  ...listProjectMembersRoute,
+  path: "/{projectId}/members/page",
+  operationId: "listProjectMembersPage",
+  summary: "Page through direct and inherited project members",
+  description: "Ordered by person ID. Requires project:read.",
+  request: {
+    ...listProjectMembersRoute.request,
+    query: projectRosterPageQuery,
+  },
+  responses: {
+    ...listProjectMembersRoute.responses,
+    200: jsonResponse(
+      "Project member page",
+      z.object({
+        items: z.array(projectMemberSchema),
+        nextCursor: z.string().nullable(),
+      }),
+    ),
+  },
+});
+
+const listProjectMemberCandidatesPageRoute = createRoute({
+  ...listProjectMemberCandidatesRoute,
+  path: "/{projectId}/members/candidates/page",
+  operationId: "listProjectMemberCandidatesPage",
+  summary: "Page through staff candidates for the project roster",
+  description:
+    "Ordered by person ID. Requires project:manage_members. Omits email addresses and the caller.",
+  request: {
+    ...listProjectMemberCandidatesRoute.request,
+    query: projectRosterPageQuery,
+  },
+  responses: {
+    ...listProjectMemberCandidatesRoute.responses,
+    200: jsonResponse(
+      "Project member candidate page",
+      z.object({
+        items: z.array(projectMemberCandidateSchema.omit({ email: true })),
+        nextCursor: z.string().nullable(),
+      }),
+    ),
+    400: errorResponse("Invalid paging query"),
+  },
+});
+
 const joinProjectRoute = createRoute({
   method: "post",
   operationId: "joinProject",
@@ -2347,6 +2396,27 @@ export const projectStates = apiRouter<
         projectId,
         workspaceId: c.get("workspaceId"),
       }),
+      200,
+    );
+  })
+  .openapi(listProjectMembersPageRoute, async (c) => {
+    const { projectId } = c.req.valid("param");
+    const { limit, cursor } = c.req.valid("query");
+    const scope = { projectId, workspaceId: c.get("workspaceId") };
+    return c.json(await listProjectMembersPage(scope, limit, cursor), 200);
+  })
+  .openapi(listProjectMemberCandidatesPageRoute, async (c) => {
+    const { projectId } = c.req.valid("param");
+    const { limit, cursor } = c.req.valid("query");
+    const scope = { projectId, workspaceId: c.get("workspaceId") };
+    const identity = await resolveCallerIdentity(c, c.get("userId"));
+    return c.json(
+      await listProjectMemberCandidatesPage(
+        scope,
+        limit,
+        cursor,
+        identity?.personId,
+      ),
       200,
     );
   })

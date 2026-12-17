@@ -18370,6 +18370,340 @@
         }
       }
     },
+    "/projects/{projectId}/members/page": {
+      "get": {
+        "operationId": "listProjectMembersPage",
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Page through direct and inherited project members",
+        "description": "Ordered by person ID. Requires project:read.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "projectId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Project member page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "personId": {
+                            "type": "string"
+                          },
+                          "displayName": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "active": {
+                            "type": "boolean"
+                          },
+                          "jobTitle": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "roleId": {
+                            "type": "string"
+                          },
+                          "roleKey": {
+                            "type": "string"
+                          },
+                          "roleName": {
+                            "type": "string"
+                          },
+                          "roleRank": {
+                            "type": "integer"
+                          },
+                          "membershipId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "source": {
+                            "type": "string",
+                            "enum": [
+                              "direct",
+                              "inherited"
+                            ]
+                          },
+                          "inheritedFrom": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "projectId": {
+                                "type": "string"
+                              },
+                              "projectName": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "projectId",
+                              "projectName"
+                            ],
+                            "description": "PR-2: the nearest ancestor project holding this person (inherited rows, and direct rows that override it)."
+                          },
+                          "overridesInherited": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "roleKey": {
+                                "type": "string"
+                              },
+                              "roleName": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "roleKey",
+                              "roleName"
+                            ],
+                            "description": "PR-3: the inherited role this explicit row replaces."
+                          },
+                          "managedExternally": {
+                            "type": "boolean",
+                            "description": "Held by an identity-provider mapping, so not removable here."
+                          },
+                          "removable": {
+                            "type": "boolean",
+                            "description": "PR-4: false for an inherited row, which is removed at the parent."
+                          }
+                        },
+                        "required": [
+                          "personId",
+                          "displayName",
+                          "active",
+                          "jobTitle",
+                          "roleId",
+                          "roleKey",
+                          "roleName",
+                          "roleRank",
+                          "membershipId",
+                          "source",
+                          "inheritedFrom",
+                          "overridesInherited",
+                          "managedExternally",
+                          "removable"
+                        ]
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed project ID (including a NUL byte)",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials"
+          },
+          "403": {
+            "description": "Missing project:read capability",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Project not found or out of reach",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{projectId}/members/candidates/page": {
+      "get": {
+        "operationId": "listProjectMemberCandidatesPage",
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Page through staff candidates for the project roster",
+        "description": "Ordered by person ID. Requires project:manage_members. Omits email addresses and the caller.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "projectId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Project member candidate page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "personId": {
+                            "type": "string"
+                          },
+                          "displayName": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "workspaceRole": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "personId",
+                          "displayName",
+                          "workspaceRole"
+                        ]
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid paging query",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials"
+          },
+          "403": {
+            "description": "Missing project:manage_members capability",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Project not found or out of reach",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/projects/{projectId}/join": {
       "post": {
         "operationId": "joinProject",
@@ -97537,6 +97871,8 @@
                                     "get_project_health",
                                     "get_project_contract",
                                     "list_milestones",
+                                    "list_project_members",
+                                    "list_project_member_candidates",
                                     "list_project_prerequisites",
                                     "list_project_stakeholders",
                                     "list_project_document_links",
@@ -97643,6 +97979,8 @@
                                     "get_project_health",
                                     "get_project_contract",
                                     "list_milestones",
+                                    "list_project_members",
+                                    "list_project_member_candidates",
                                     "list_project_prerequisites",
                                     "list_project_stakeholders",
                                     "list_project_document_links",
@@ -102838,6 +103176,8 @@
                       "get_project_health",
                       "get_project_contract",
                       "list_milestones",
+                      "list_project_members",
+                      "list_project_member_candidates",
                       "list_project_prerequisites",
                       "list_project_stakeholders",
                       "list_project_document_links",

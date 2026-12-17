@@ -33,6 +33,7 @@ import {
   isWorkspaceMemberPerson,
   listProjectScopeRoles,
   listRosterCandidates,
+  listRosterPersonIds,
   loadProjectNames,
   loadProjectRoleCapabilities,
   loadRosterRows,
@@ -89,9 +90,18 @@ async function loadRoster(
     scope.workspaceId,
     scope.projectId,
   );
+  return loadRosterEntries(executor, scope, ancestorIds);
+}
+
+async function loadRosterEntries(
+  executor: Transaction | typeof db,
+  scope: Scope,
+  ancestorIds: string[],
+  personIds?: string[],
+) {
   const ids = [scope.projectId, ...ancestorIds];
   const [rowsByProject, names] = await Promise.all([
-    loadRosterRows(executor, ids),
+    loadRosterRows(executor, ids, personIds),
     loadProjectNames(executor, scope.workspaceId, ancestorIds),
   ]);
   return buildRoster({
@@ -253,6 +263,60 @@ async function computeSelfAssignableRoleKeys(
 
 function builtInRank(key: (typeof ROSTER_ROLE_KEYS)[number]): number {
   return key === "project-lead" ? 50 : key === "project-member" ? 40 : 20;
+}
+
+export async function listProjectMembersPage(
+  scope: Scope,
+  limit: number,
+  cursor?: string,
+) {
+  await requireProject(db, scope);
+  const ancestors = await loadProjectAncestorIds(
+    db,
+    scope.workspaceId,
+    scope.projectId,
+  );
+  const people = await listRosterPersonIds(
+    db,
+    [scope.projectId, ...ancestors],
+    { limit: limit + 1, cursor },
+  );
+  const ids = people.slice(0, limit).map(({ personId }) => personId);
+  const entries = await loadRosterEntries(db, scope, ancestors, ids);
+  const byId = new Map(entries.map((entry) => [entry.personId, entry]));
+  return {
+    items: ids.flatMap((id) => {
+      const row = byId.get(id);
+      return row ? [row] : [];
+    }),
+    nextCursor: people.length > limit ? (ids.at(-1) ?? null) : null,
+  };
+}
+
+export async function listProjectMemberCandidatesPage(
+  scope: Scope,
+  limit: number,
+  cursor?: string,
+  excludePersonId?: string,
+) {
+  await requireProject(db, scope);
+  const rows = await listRosterCandidates(
+    db,
+    scope.workspaceId,
+    scope.projectId,
+    {
+      limit: limit + 1,
+      cursor,
+      excludePersonId,
+    },
+  );
+  const items = rows
+    .slice(0, limit)
+    .map(({ email: _email, ...candidate }) => candidate);
+  return {
+    items,
+    nextCursor: rows.length > limit ? (items.at(-1)?.personId ?? null) : null,
+  };
 }
 
 /** `GET /api/projects/{projectId}/members/candidates` */

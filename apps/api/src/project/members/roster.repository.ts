@@ -5,7 +5,7 @@ import {
   expandCapabilities,
   roleScopeTier,
 } from "@taskdesk/permissions";
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 import { schema } from "../../database";
 import type { Executor } from "../../database/executor";
 import type { RosterRoleRef, RosterRow } from "./roster";
@@ -46,13 +46,33 @@ export function isRosterRoleKey(key: string): key is RosterRoleKey {
   return Object.hasOwn(ROSTER_ROLE_DEFINITIONS, key);
 }
 
+export async function listRosterPersonIds(
+  executor: Executor,
+  projectIds: string[],
+  page: { limit: number; cursor?: string },
+) {
+  return await executor
+    .selectDistinct({ personId: membershipTable.personId })
+    .from(membershipTable)
+    .where(
+      and(
+        eq(membershipTable.scope, "project"),
+        inArray(membershipTable.scopeId, projectIds),
+        page.cursor ? gt(membershipTable.personId, page.cursor) : undefined,
+      ),
+    )
+    .orderBy(asc(membershipTable.personId))
+    .limit(page.limit);
+}
+
 /** Project-scope `membership` rows of the given projects, joined with person and role. */
 export async function loadRosterRows(
   executor: Executor,
   projectIds: readonly string[],
+  personIds?: string[],
 ): Promise<Map<string, RosterRow[]>> {
   const out = new Map<string, RosterRow[]>();
-  if (projectIds.length === 0) return out;
+  if (projectIds.length === 0 || personIds?.length === 0) return out;
   const rows = await executor
     .select({
       membershipId: membershipTable.id,
@@ -94,6 +114,7 @@ export async function loadRosterRows(
       and(
         eq(membershipTable.scope, "project"),
         inArray(membershipTable.scopeId, [...projectIds]),
+        personIds ? inArray(membershipTable.personId, personIds) : undefined,
       ),
     )
     .orderBy(asc(personTable.id));
@@ -412,16 +433,21 @@ export async function listRosterCandidates(
   executor: Executor,
   workspaceId: string,
   projectId: string,
+  page?: { limit: number; cursor?: string; excludePersonId?: string },
 ): Promise<RosterCandidate[]> {
-  return executor
-    .select({
-      personId: personTable.id,
-      displayName: sql<
-        string | null
-      >`coalesce(${personTable.displayName}, ${schema.userTable.name})`,
-      email: schema.userTable.email,
-      workspaceRole: schema.workspaceUserTable.role,
-    })
+  const selection = {
+    personId: personTable.id,
+    displayName: sql<
+      string | null
+    >`coalesce(${personTable.displayName}, ${schema.userTable.name})`,
+    email: schema.userTable.email,
+    workspaceRole: schema.workspaceUserTable.role,
+  };
+  const query = (
+    page
+      ? executor.selectDistinctOn([personTable.id], selection)
+      : executor.select(selection)
+  )
     .from(schema.workspaceUserTable)
     .innerJoin(
       personTable,
@@ -436,6 +462,10 @@ export async function listRosterCandidates(
         eq(schema.workspaceUserTable.workspaceId, workspaceId),
         eq(personTable.side, "staff"),
         eq(personTable.active, true),
+        page?.cursor ? gt(personTable.id, page.cursor) : undefined,
+        page?.excludePersonId
+          ? ne(personTable.id, page.excludePersonId)
+          : undefined,
         sql`not exists (
           select 1 from ${membershipTable} m
           where m.person_id = ${personTable.id}
@@ -449,7 +479,12 @@ export async function listRosterCandidates(
         )`,
       ),
     )
-    .orderBy(asc(personTable.displayName), asc(personTable.id));
+    .orderBy(
+      ...(page
+        ? [asc(personTable.id), asc(schema.workspaceUserTable.role)]
+        : [asc(personTable.displayName), asc(personTable.id)]),
+    );
+  return await (page ? query.limit(page.limit) : query);
 }
 
 /**

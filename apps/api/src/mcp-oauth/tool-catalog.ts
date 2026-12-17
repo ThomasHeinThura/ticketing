@@ -67,6 +67,7 @@ const toolsByConsentVersion = [
     "list_project_stakeholders",
     "list_project_document_links",
   ],
+  ["list_project_members", "list_project_member_candidates"],
 ] as const satisfies readonly (readonly McpToolName[])[];
 
 export const CURRENT_MCP_TOOL_CATALOG_VERSION =

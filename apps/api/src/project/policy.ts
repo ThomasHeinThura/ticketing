@@ -121,7 +121,22 @@ export const projectPolicies = {
     scopeSource: "row",
     reach: "required",
   },
+  "GET /api/projects/{projectId}/members/page": {
+    capability: "project:read",
+    scope: "project",
+    scopeSource: "row",
+    reach: "required",
+  },
   "GET /api/projects/{projectId}/members/candidates": {
+    capability: "project:manage_members",
+    scope: "project",
+    scopeSource: "row",
+    reach: "required",
+    elevated: false,
+    elevationExemptionReason:
+      "read-only list of workspace people eligible to be added; writes nothing and grants nothing",
+  },
+  "GET /api/projects/{projectId}/members/candidates/page": {
     capability: "project:manage_members",
     scope: "project",
     scopeSource: "row",
