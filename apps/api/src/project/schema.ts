@@ -188,7 +188,11 @@ const hasMilestoneEdits = (changes: z.infer<typeof milestoneChanges>) =>
   Object.values(changes).some((field) => field !== undefined);
 export const updateMilestoneBody = milestoneChanges
   .extend({
-    changes: milestoneChanges.strict().refine(hasMilestoneEdits).optional(),
+    changes: milestoneChanges
+      .strict()
+      .refine(hasMilestoneEdits)
+      .openapi({ minProperties: 1 })
+      .optional(),
     expected: z
       .strictObject({
         name: z.string(),
@@ -204,7 +208,33 @@ export const updateMilestoneBody = milestoneChanges
         ? !!changes && !!expected && !hasMilestoneEdits(flat)
         : hasMilestoneEdits(flat),
     "send flat milestone fields or changes with the current milestone in expected",
-  );
+  )
+  .openapi({
+    oneOf: [
+      {
+        properties: { changes: {}, expected: {} },
+        required: ["changes", "expected"],
+        not: {
+          anyOf: Object.keys(milestoneChanges.shape).map((key) => ({
+            properties: { [key]: {} },
+            required: [key],
+          })),
+        },
+      },
+      {
+        anyOf: Object.keys(milestoneChanges.shape).map((key) => ({
+          properties: { [key]: {} },
+          required: [key],
+        })),
+        not: {
+          anyOf: [
+            { properties: { changes: {} }, required: ["changes"] },
+            { properties: { expected: {} }, required: ["expected"] },
+          ],
+        },
+      },
+    ],
+  });
 
 const OWNER_SIDES = ["us", "customer", "both"] as const;
 
@@ -475,7 +505,26 @@ export const updateProjectHealthBody = z
         ? !!changes && !!expected && health === undefined
         : health !== undefined,
     "send health or send both changes and expected",
-  );
+  )
+  .openapi({
+    oneOf: [
+      {
+        properties: { changes: {}, expected: {} },
+        required: ["changes", "expected"],
+        not: { properties: { health: {} }, required: ["health"] },
+      },
+      {
+        properties: { health: {} },
+        required: ["health"],
+        not: {
+          anyOf: [
+            { properties: { changes: {} }, required: ["changes"] },
+            { properties: { expected: {} }, required: ["expected"] },
+          ],
+        },
+      },
+    ],
+  });
 
 export const reorderProjectsBody = z.object({
   // Positions express a relative order only; the controller renumbers the
