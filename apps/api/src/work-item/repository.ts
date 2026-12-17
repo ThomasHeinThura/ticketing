@@ -381,12 +381,12 @@ export async function listActiveProjectStatesForProject(
   return options?.shareLock ? base.for("share") : base;
 }
 
-export function listBulkReplayTargets(
+export async function listBulkReplayTargets(
   executor: Executor,
   workspaceId: string,
   keys: string[],
 ) {
-  return executor
+  return await executor
     .select({
       id: workItemTable.id,
       key: workItemTable.key,

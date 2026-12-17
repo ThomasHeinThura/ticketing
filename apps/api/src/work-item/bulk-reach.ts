@@ -1,7 +1,12 @@
+import { reaches } from "@taskdesk/permissions";
 import { and, eq, isNull } from "drizzle-orm";
 import type { Context } from "hono";
 import db, { schema } from "../database";
 import { callerReach } from "../utils/caller-reach";
+import {
+  hasProjectReadCapability,
+  ownerAuthorityView,
+} from "../utils/has-project-reach";
 import type { BulkWorkItemResult } from "./controllers/bulk-work-items";
 import { listBulkReplayTargets } from "./repository";
 
@@ -71,6 +76,7 @@ export async function revalidateBulkWorkItemResult(
   workspaceId: string,
   capability: BulkWorkItemCapability,
   result: BulkWorkItemResult,
+  requestedKeys: readonly string[],
 ): Promise<BulkWorkItemResult> {
   const keys = [
     ...result.succeeded,
@@ -82,28 +88,54 @@ export async function revalidateBulkWorkItemResult(
 
   // An authorized archive replay still reports the original success.
   const rows = await listBulkReplayTargets(db, workspaceId, keys);
-  const byKey = new Map(rows.map((row) => [row.key, row]));
   const reach = await callerReach(c, c.get("userId"));
-  const failures = new Map<string, string>();
-  for (const key of keys) {
-    const row = byKey.get(key);
-    if (!row || !(await reach.reaches(row)))
-      failures.set(key, "Work item not found");
-    else if (!(await reach.can(capability, row)))
-      failures.set(key, "Insufficient permissions");
+  const identity = reach.identity;
+  const authority =
+    identity && (c.get("apiKey") ? ownerAuthorityView(identity) : identity);
+  const projects = new Map(
+    (await reach.projectFactsFor([workspaceId])).map((row) => [row.id, row]),
+  );
+  const reasons = new Map(result.failed.map(({ id, reason }) => [id, reason]));
+  const redacted = new Set<string>();
+  const setFailure = (key: string, reason: string) => {
+    if (reasons.get(key) === reason) return;
+    reasons.set(key, reason);
+    redacted.add(key);
+  };
+  const found = new Set<string>();
+  for (const row of rows) {
+    found.add(row.key);
+    const project = projects.get(row.projectId);
+    const context = project && {
+      ...project,
+      projectId: row.projectId,
+      workItemId: row.id,
+    };
+    if (!identity || !context || !reaches(identity, context)) {
+      setFailure(row.key, "Work item not found");
+    } else if (
+      !authority ||
+      !hasProjectReadCapability(authority, capability, "work_item", context)
+    ) {
+      setFailure(row.key, "Insufficient permissions");
+    }
   }
-  if (failures.size === 0) return result;
+  for (const key of keys) {
+    if (found.has(key)) continue;
+    setFailure(key, "Work item not found");
+  }
+  if (redacted.size === 0) return result;
+  const succeeded = result.succeeded.filter((key) => !redacted.has(key));
+  // Place newly hidden successes where an ordinary failed item would have appeared.
+  const failedKeys =
+    succeeded.length !== result.succeeded.length
+      ? [...new Set(requestedKeys)]
+      : result.failed.map(({ id }) => id);
   return {
-    succeeded: result.succeeded.filter((key) => !failures.has(key)),
-    failed: [
-      ...result.failed.map((entry) => ({
-        id: entry.id,
-        reason: failures.get(entry.id) ?? entry.reason,
-      })),
-      ...result.succeeded.flatMap((id) => {
-        const reason = failures.get(id);
-        return reason === undefined ? [] : [{ id, reason }];
-      }),
-    ],
+    succeeded,
+    failed: failedKeys.flatMap((id) => {
+      const reason = reasons.get(id);
+      return reason === undefined ? [] : [{ id, reason }];
+    }),
   };
 }

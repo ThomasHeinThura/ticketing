@@ -3002,6 +3002,75 @@ describe("API integration: bulk work item operations (#23 fourth slice)", () => 
     expect(polledBody.targetIds).toEqual([]);
   });
 
+  it("preserves request order when a prior bulk success is no longer reachable", async () => {
+    const { creator, project, type } = await setupProjectWithDefaultState();
+    const workspaceId = creator.workspace.id;
+    const user = await addWorkspaceMember(workspaceId, "member");
+    await grantProjectRole(user.id, project.id, [
+      "work_item:read",
+      "work_item:update",
+    ]);
+    const [person] = await db
+      .select()
+      .from(schema.personTable)
+      .where(eq(schema.personTable.userId, user.id));
+    if (!person) throw new Error("Missing staff person");
+
+    const { app } = createApp();
+    mockAuthenticatedSession(creator.user);
+    const created = await createWorkItemRequest(app, project.id, {
+      typeId: type.id,
+      title: "Archive and move out of reach",
+    });
+    const item = (await created.json()) as { key: string };
+    mockAuthenticatedSession(user);
+    const write = () =>
+      bulkRequest(
+        app,
+        {
+          workspaceId,
+          operation: "archive",
+          workItemKeys: [item.key, "MISSING-1"],
+        },
+        { "idempotency-key": "mixed-archive-results" },
+      );
+    const first = await write();
+    expect(first.status).toBe(200);
+    expect(await first.json()).toEqual({
+      succeeded: [item.key],
+      failed: [{ id: "MISSING-1", reason: "Work item not found" }],
+    });
+    await db
+      .delete(schema.membershipTable)
+      .where(
+        and(
+          eq(schema.membershipTable.personId, person.id),
+          eq(schema.membershipTable.scope, "project"),
+          eq(schema.membershipTable.scopeId, project.id),
+        ),
+      );
+    const replay = await write();
+    expect(replay.headers.get("idempotent-replayed")).toBe("true");
+    expect(await replay.json()).toEqual({
+      succeeded: [],
+      failed: [
+        { id: item.key, reason: "Work item not found" },
+        { id: "MISSING-1", reason: "Work item not found" },
+      ],
+    });
+    await db
+      .delete(schema.workspaceUserTable)
+      .where(
+        and(
+          eq(schema.workspaceUserTable.userId, user.id),
+          eq(schema.workspaceUserTable.workspaceId, workspaceId),
+        ),
+      );
+    const denied = await write();
+    expect(denied.status).toBe(403);
+    expect(await denied.text()).not.toContain('"failed"');
+  });
+
   it.each(["assign", "delete"] as const)(
     "rechecks access before replaying a zero-eligible bulk %s",
     async (operation) => {
@@ -3115,6 +3184,18 @@ describe("API integration: bulk work item operations (#23 fourth slice)", () => 
           { id: item.key, reason: "Work item not found" },
         ]),
       });
+      await db
+        .update(schema.apikeyTable)
+        .set({
+          permissions: JSON.stringify({
+            project: ["read"],
+            work_item: ["read"],
+          }),
+        })
+        .where(eq(schema.apikeyTable.id, key.id));
+      const revoked = await write();
+      expect(revoked.status).toBe(403);
+      expect(await revoked.text()).not.toContain('"failed"');
     },
   );
 

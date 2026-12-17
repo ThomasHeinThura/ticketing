@@ -1533,7 +1533,7 @@ const bulkWorkItemsRoute = createRoute({
       const request = bulkWorkItemsBody.safeParse(await c.req.json());
       if (!request.success)
         throw new HTTPException(400, { message: "Invalid body" });
-      const { workspaceId, operation } = request.data;
+      const { workspaceId, operation, workItemKeys } = request.data;
       const capability = await requireBulkWorkItemAccess(
         c,
         workspaceId,
@@ -1547,6 +1547,7 @@ const bulkWorkItemsRoute = createRoute({
         workspaceId,
         capability,
         saved,
+        workItemKeys,
       );
       const headers = new Headers(replay.headers);
       headers.delete("content-length");
