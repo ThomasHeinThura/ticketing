@@ -27,8 +27,8 @@ import {
   submissionTable,
   userTable,
   workflowTable,
-  workflowVersionTable,
   workItemTable,
+  workItemTypeTable,
   workspaceTable,
   workspaceUserTable,
 } from "../database/schema";
@@ -304,14 +304,24 @@ export async function isFromForcePrivateRequestType(
   return row !== undefined;
 }
 
+export type ActiveVersionExpectation =
+  | { kind: "assert"; value: string | null }
+  | { kind: "unasserted" };
+
+export type TargetStateAndWorkflowRecheck =
+  | "valid"
+  | "target_unavailable"
+  | "active_version_mismatch";
+
 export async function isTargetStateAndWorkflowStillValid(
   executor: Executor,
   input: {
     projectId: string;
     toStateId: string;
-    expectedActiveVersionId: string | null;
+    typeId: string;
+    expectedActiveVersion: ActiveVersionExpectation;
   },
-): Promise<boolean> {
+): Promise<TargetStateAndWorkflowRecheck> {
   const [targetState] = await executor
     .select({
       stateArchivedAt: stateTable.archivedAt,
@@ -334,23 +344,29 @@ export async function isTargetStateAndWorkflowStillValid(
     targetState.stateArchivedAt !== null ||
     targetState.templateDeletedAt !== null
   ) {
-    return false;
+    return "target_unavailable";
   }
-  if (input.expectedActiveVersionId) {
-    const [activeWf] = await executor
+  if (input.expectedActiveVersion.kind === "assert") {
+    // #1462: re-check through the item's live type binding, not the version row —
+    // a concurrent CAB rebind (work_item_type.workflowId) or a publish flipping
+    // activeVersionId both surface here as a stale expected version. `null` is a
+    // real comparable value: a stored scheduled hop can legitimately have been
+    // resolved while the binding had no active version.
+    const [binding] = await executor
       .select({ activeVersionId: workflowTable.activeVersionId })
-      .from(workflowVersionTable)
+      .from(workItemTypeTable)
       .innerJoin(
         workflowTable,
-        eq(workflowTable.id, workflowVersionTable.workflowId),
+        eq(workflowTable.id, workItemTypeTable.workflowId),
       )
-      .where(eq(workflowVersionTable.id, input.expectedActiveVersionId))
+      .where(eq(workItemTypeTable.id, input.typeId))
       .limit(1);
-    if (activeWf?.activeVersionId !== input.expectedActiveVersionId) {
-      return false;
+    const liveActiveVersionId = binding?.activeVersionId ?? null;
+    if (liveActiveVersionId !== input.expectedActiveVersion.value) {
+      return "active_version_mismatch";
     }
   }
-  return true;
+  return "valid";
 }
 
 export async function lockProjectShareForTransition(
@@ -379,4 +395,27 @@ export async function listActiveProjectStatesForProject(
     )
     .orderBy(stateTable.id);
   return options?.shareLock ? base.for("share") : base;
+}
+
+export async function listBulkReplayTargets(
+  executor: Executor,
+  workspaceId: string,
+  keys: string[],
+) {
+  return await executor
+    .select({
+      id: workItemTable.id,
+      key: workItemTable.key,
+      projectId: workItemTable.projectId,
+    })
+    .from(workItemTable)
+    .innerJoin(projectTable, eq(workItemTable.projectId, projectTable.id))
+    .where(
+      and(
+        eq(workItemTable.workspaceId, workspaceId),
+        inArray(workItemTable.key, keys),
+        isNull(workItemTable.deletedAt),
+        isNull(projectTable.deletedAt),
+      ),
+    );
 }

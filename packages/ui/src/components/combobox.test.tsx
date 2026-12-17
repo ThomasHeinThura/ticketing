@@ -6,6 +6,9 @@ import {
   ComboboxChip,
   ComboboxChips,
   ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+  ComboboxPopup,
 } from "./combobox";
 
 afterEach(() => {
@@ -53,6 +56,24 @@ describe("Combobox", () => {
     expect(
       screen.getByRole("button", { name: "Remove Apple" }),
     ).toBeInTheDocument();
+  });
+
+  it("contains vertical overscroll in an open popup list", async () => {
+    render(
+      <Combobox defaultOpen items={["Apple", "Banana"]}>
+        <ComboboxInput aria-label="Fruit" />
+        <ComboboxPopup>
+          <ComboboxList>
+            {(item: string) => <ComboboxItem key={item}>{item}</ComboboxItem>}
+          </ComboboxList>
+        </ComboboxPopup>
+      </Combobox>,
+    );
+
+    expect(await screen.findByText("Apple")).toBeInTheDocument();
+    expect(
+      document.querySelector('[data-slot="scroll-area-viewport"]'),
+    ).toHaveClass("overscroll-y-contain");
   });
 
   it("has no accessibility violations", async () => {

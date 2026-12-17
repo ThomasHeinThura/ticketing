@@ -183,6 +183,18 @@ export class TransitionDeadlockError extends TransitionConflictError {
   }
 }
 
+/**
+ * The active workflow binding/version changed between this attempt's context read and
+ * its locked write. Like a deadlock this is transient for a scheduled timer: the row
+ * stays `pending` and the next tick resolves the hop against the new active version.
+ */
+export class TransitionVersionConflictError extends TransitionConflictError {
+  constructor(currentStateId: string) {
+    super(currentStateId);
+    this.name = "TransitionVersionConflictError";
+  }
+}
+
 /** A waiting-customer pause already exists for at least one SLA metric. */
 export class SlaPauseConflictError extends Error {
   constructor() {
@@ -671,6 +683,7 @@ export async function transitionWorkItem(
           firstResponseAt: workItemTable.firstResponseAt,
           deletedAt: workItemTable.deletedAt,
           archivedAt: workItemTable.archivedAt,
+          typeId: workItemTable.typeId,
         })
         .from(workItemTable)
         .where(eq(workItemTable.id, ctx.workItem.id))
@@ -686,19 +699,28 @@ export async function transitionWorkItem(
         !locked ||
         locked.stateId !== fromStateId ||
         locked.deletedAt !== null ||
-        locked.archivedAt !== null
+        locked.archivedAt !== null ||
+        // #1462: nothing in the API currently rewrites either immutable row fact.
+        // These remain defense-in-depth assertions: if a future move/rebind path does
+        // write them, the unlocked ctx snapshot of project, edges and version is stale.
+        locked.typeId !== ctx.workItem.typeId ||
+        locked.projectId !== ctx.workItem.projectId
       ) {
         throw new TransitionConflictError(locked?.stateId ?? fromStateId);
       }
-      if (
-        !(await isTargetStateAndWorkflowStillValid(tx, {
-          projectId: locked.projectId,
-          toStateId,
-          expectedActiveVersionId: system
-            ? null
-            : (ctx.activeVersion?.id ?? null),
-        }))
-      ) {
+      const targetRecheck = await isTargetStateAndWorkflowStillValid(tx, {
+        projectId: locked.projectId,
+        toStateId,
+        typeId: locked.typeId,
+        expectedActiveVersion: {
+          kind: "assert",
+          value: ctx.activeVersion?.id ?? null,
+        },
+      });
+      if (targetRecheck !== "valid") {
+        if (system && targetRecheck === "active_version_mismatch") {
+          throw new TransitionVersionConflictError(locked.stateId);
+        }
         throw new TransitionConflictError(locked.stateId);
       }
 
@@ -1218,10 +1240,11 @@ export async function transitionWorkItem(
           {
             projectId: ctx.workItem.projectId,
             toStateId: scheduleResolution.stateId,
-            expectedActiveVersionId: null,
+            typeId: ctx.workItem.typeId,
+            expectedActiveVersion: { kind: "unasserted" },
           },
         );
-        if (!scheduleTargetValid) {
+        if (scheduleTargetValid !== "valid") {
           continue;
         }
         // Opus security review of PR #457, N7: `afterMinutes` carries no schema upper
@@ -1561,9 +1584,13 @@ export async function executeSystemTransition(
     );
     return { kind: "applied" };
   } catch (error) {
-    if (error instanceof TransitionDeadlockError) {
-      // A deadlock is transient: the scheduled hop stays `pending` (its claim rolled back with
-      // the transaction) and is retried, never cancelled as if the item had left `from_state_id`.
+    if (
+      error instanceof TransitionDeadlockError ||
+      error instanceof TransitionVersionConflictError
+    ) {
+      // Both races are transient for a scheduled hop: it stays `pending` (its claim
+      // rolled back with the transaction) and is retried on the active version the next
+      // tick resolves, never cancelled as if the item had left `from_state_id`.
       if (request.kind === "scheduled") throw error;
       return { kind: "left_state" };
     }

@@ -196,6 +196,17 @@ export type PendingActionRequestResult = {
   auditFailure: boolean;
 };
 
+export function assertPendingActionNotImpersonating(
+  impersonatedBy?: string | null,
+) {
+  if ((impersonatedBy ?? currentImpersonatorId()) !== null) {
+    throw new HTTPException(403, {
+      message:
+        "impersonation: requesting a deletion is not allowed during an impersonation session",
+    });
+  }
+}
+
 /**
  * Create a pending action inside a caller-owned transaction. Import chunks use this so
  * staging the operation and creating its approval request are one atomic commit.
@@ -204,11 +215,7 @@ export async function createPendingActionInTransaction(
   tx: PendingActionTransaction,
   requested: CreatePendingActionInput,
 ): Promise<PendingActionRequestResult> {
-  if (currentImpersonatorId() !== null)
-    throw new HTTPException(403, {
-      message:
-        "impersonation: requesting a deletion is not allowed during an impersonation session",
-    });
+  assertPendingActionNotImpersonating();
   const input = await bindKeyCredentialOrigin(requested, tx);
   assertRegisteredRouteKey(input.routeKey);
   if (input.targetVersions !== undefined && input.targetVersions !== null)
@@ -387,12 +394,7 @@ export async function createPendingAction(
 ) {
   // GM-9: an impersonator may not request a deletion (or any other pending action) as the
   // target. Every route that opens one, single or bulk, DELETE or POST, passes through here.
-  if (currentImpersonatorId() !== null) {
-    throw new HTTPException(403, {
-      message:
-        "impersonation: requesting a deletion is not allowed during an impersonation session",
-    });
-  }
+  assertPendingActionNotImpersonating();
   const input = await bindKeyCredentialOrigin(requested);
   assertRegisteredRouteKey(input.routeKey);
   const now = new Date();

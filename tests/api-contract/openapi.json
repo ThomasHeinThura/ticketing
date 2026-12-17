@@ -4839,6 +4839,9 @@
           "projectId": {
             "type": "string"
           },
+          "deleted": {
+            "type": "boolean"
+          },
           "valid": {
             "type": "boolean"
           },
@@ -4863,6 +4866,7 @@
         },
         "required": [
           "projectId",
+          "deleted",
           "valid",
           "errors",
           "refusedStateTemplateIds",
@@ -20264,7 +20268,7 @@
             }
           },
           "409": {
-            "description": "Project archived, project settings changed, or a state is still in use",
+            "description": "Project archived, project settings changed, a state is still in use, or the state set is incompatible with live workflows",
             "content": {
               "application/json": {
                 "schema": {
@@ -38538,6 +38542,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "workflow_state_template_deleted, workflow_version_scheduled_transition, workflow_version_strands_work_items, or workflow_publish_conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         }
       }
@@ -41869,7 +41883,7 @@
             }
           },
           "409": {
-            "description": "Workspace settings changed, the last state cannot be disabled, or a state is still in use",
+            "description": "Workspace settings changed, the last state cannot be disabled, a state is still in use, or the change is incompatible with live workflows",
             "content": {
               "application/json": {
                 "schema": {
@@ -41968,6 +41982,11 @@
                       "additionalProperties": false
                     }
                   ]
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -45778,7 +45797,7 @@
           "Work items"
         ],
         "summary": "Bulk work item operation",
-        "description": "Bulk delete returns durable approval with typed count and step-up above 50 affected targets. Nothing is deleted until browser approval. Other operations (`assign`, `set_priority`, `set_due_date`, `set_customer_visibility`, `add_label`, `remove_label`, `archive`, or `transition`) run over multiple work items, transactional PER ITEM (`WI-25`): a partial failure reports per-item reasons rather than rolling back the whole batch. `workspaceId` scopes the batch; every id is re-checked for reach and capability the same way a single-item call would (`WI-25`: 'not found' and 'out of reach' share one reason).",
+        "description": "Bulk delete returns durable approval with typed count and step-up above 50 affected targets. Nothing is deleted until browser approval. Other operations (`assign`, `set_priority`, `set_due_date`, `set_customer_visibility`, `add_label`, `remove_label`, `archive`, or `transition`) run over multiple work items, transactional PER ITEM (`WI-25`): a partial failure reports per-item reasons rather than rolling back the whole batch. `workspaceId` scopes the batch; every id is re-checked for reach and capability the same way a single-item call would (`WI-25`: 'not found' and 'out of reach' share one reason). An idempotent 200 replay never re-executes the batch: the stored receipt is returned only after the same entry authority passes and each item is projected through live reach and credential-aware work_item:read, with rows no longer readable redacted as 'Work item not found'.",
         "requestBody": {
           "required": true,
           "content": {
@@ -45956,7 +45975,7 @@
             }
           },
           "409": {
-            "description": "An equivalent deletion is already pending",
+            "description": "An equivalent deletion is already pending, or the cached idempotent bulk receipt is malformed or unattributable",
             "content": {
               "text/plain": {
                 "schema": {

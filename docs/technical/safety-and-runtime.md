@@ -939,9 +939,16 @@ Mutable resources carry a `version` integer — the tables marked **v** in the
 ### Idempotency
 
 Unsafe requests may send `Idempotency-Key`. The key, request hash and response are stored
-in `idempotency_key` for 24 hours; a repeat returns the original response; a duplicate that
-arrives **while the first is still in flight** returns `409`. Required for importers,
-mandatory for anything invoked by an AI agent, which may retry.
+in `idempotency_key` for 24 hours; a repeat returns the stored response without re-executing
+the request; a duplicate that arrives **while the first is still in flight** returns `409`.
+Required for importers, mandatory for anything invoked by an AI agent, which may retry.
+
+A stored `POST /api/work-items/bulk` 200 is a receipt, not authority to repeat the batch. Its
+mutations never run again. Before the receipt is returned, the server rechecks the same entry
+authority as a fresh request, verifies that the stored result belongs exactly to the submitted
+keys, and projects every item through live reach plus credential-aware `work_item:read`. Rows
+no longer readable are redacted as `Work item not found`; malformed or unattributable cached
+results fail closed with `409 bulk_replay_result_unavailable` while the reservation remains.
 
 **Order matters for deletions.** The idempotency middleware runs **before** the pending-action
 layer, so a keyed retry of a `DELETE` replays the stored `202` and creates nothing. An unkeyed
@@ -2538,6 +2545,12 @@ thing that is hashed or executed.
     new** — with or without an idempotency key. There is no path that produces two pending
     actions for the same targets, and `target_ids` (not the rendered summary) is what
     establishes identity.
+  - **Bulk 200 receipts are projected, not re-executed.** This same retry rule also covers the
+    zero-eligible bulk responses and every direct bulk operation that answered 200: the stored
+    receipt never runs the mutations again. Before it is returned, current entry authority,
+    live reach and credential-aware `work_item:read` are evaluated; entries no longer readable
+    are returned only as `Work item not found`. An invalid or unattributable cached receipt
+    fails closed with `409 bulk_replay_result_unavailable` and does not invalidate the key.
 - `PA-5` **Two credential classes, two answers.** Deleting a **workspace, organisation,
   project, API key, webhook, identity connection or `auth.*` plugin** is on the elevated list
   and carries `sessionOnly: true` ([rbac.md](permissions.md)). The credential

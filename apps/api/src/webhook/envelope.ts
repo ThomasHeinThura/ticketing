@@ -13,11 +13,37 @@ export type InternalEnvelope = {
   payload: Record<string, unknown>;
 };
 
+export type EnvelopeWorkItemContext = {
+  key: string;
+  title: string;
+  priority?: string | null;
+  stateName?: string | null;
+  assigneeName?: string | null;
+};
+
+export type EnvelopeTransitionStatesContext = {
+  fromStateName: string | null;
+  toStateName: string | null;
+};
+
 export type EnvelopeContext = {
   /** Public base URL of the instance (`TASKDESK_AGENT_URL`); relative links are made absolute. */
   instance: string;
-  workItem?: { key: string; title: string } | null;
+  workItem?: EnvelopeWorkItemContext | null;
   project?: { key: string; name: string } | null;
+  actorName?: string | null;
+  transitionStates?: EnvelopeTransitionStatesContext | null;
+};
+
+export type WebhookEnvelopeContextInput = {
+  kind: string;
+  workspaceId: string;
+  projectId: string | null;
+  instance: string;
+  workItemKey: string | null;
+  actor: { type: string; id: string | null; name: string };
+  fromStateId: string | null;
+  toStateId: string | null;
 };
 
 export type WebhookBody = {
@@ -51,11 +77,139 @@ export function visibleChanges(value: unknown): Change[] {
   );
 }
 
+export function isStoredWebhookBodyDeliverable(
+  eventKind: string,
+  requestBody: unknown,
+): boolean {
+  if (eventKind !== "work_item.commented") return true;
+  if (typeof requestBody !== "object" || requestBody === null) return false;
+  const data = (requestBody as { data?: unknown }).data;
+  if (typeof data !== "object" || data === null) return false;
+  const details = (data as { details?: unknown }).details;
+  if (typeof details !== "object" || details === null) return false;
+  return (details as { visibility?: unknown }).visibility === "public";
+}
+
 export function absoluteUrl(instance: string, url: unknown): string | null {
   if (typeof url !== "string" || url.length === 0) return null;
   if (/^https?:\/\//i.test(url)) return url;
   if (!url.startsWith("/")) return null;
   return `${instance.replace(/\/+$/, "")}${url}`;
+}
+
+const PLACEHOLDER_ACTOR_NAMES = new Set([
+  "",
+  "TaskDesk actor",
+  "API key actor",
+]);
+
+function nonEmptyText(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+function isAsciiDomainCharacterCode(code: number): boolean {
+  return (
+    (code >= 0x30 && code <= 0x39) ||
+    (code >= 0x41 && code <= 0x5a) ||
+    (code >= 0x61 && code <= 0x7a) ||
+    code === 0x2d ||
+    code === 0x2e
+  );
+}
+
+function isLowerAsciiAlphanumericCode(code: number): boolean {
+  return (code >= 0x30 && code <= 0x39) || (code >= 0x61 && code <= 0x7a);
+}
+
+function isValidEmailDomainLabel(label: string): boolean {
+  if (label.length === 0 || label.length > 63) return false;
+  if (!isLowerAsciiAlphanumericCode(label.charCodeAt(0))) return false;
+  if (!isLowerAsciiAlphanumericCode(label.charCodeAt(label.length - 1))) {
+    return false;
+  }
+  for (let index = 1; index < label.length - 1; index += 1) {
+    const code = label.charCodeAt(index);
+    if (!isLowerAsciiAlphanumericCode(code) && code !== 0x2d) return false;
+  }
+  return true;
+}
+
+function isValidEmailDomainCandidate(value: string): boolean {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 0x2e) end -= 1;
+  if (end === 0 || end > 253) return false;
+  const labels = value.slice(0, end).toLowerCase().split(".");
+  if (labels.length < 2) return false;
+  for (const label of labels) {
+    if (!isValidEmailDomainLabel(label)) return false;
+  }
+  return true;
+}
+
+function containsEmailAddress(text: string): boolean {
+  for (let index = 0; index < text.length; index += 1) {
+    if (text[index] !== "@" || index === 0 || index === text.length - 1) {
+      continue;
+    }
+    const previous = text.charCodeAt(index - 1);
+    if (previous <= 0x20 || previous >= 0x7f || previous === 0x40) continue;
+
+    let end = index + 1;
+    while (
+      end < text.length &&
+      isAsciiDomainCharacterCode(text.charCodeAt(end))
+    ) {
+      end += 1;
+    }
+    const candidateDomain = text.slice(index + 1, end);
+    index = end - 1;
+    if (isValidEmailDomainCandidate(candidateDomain)) return true;
+  }
+  return false;
+}
+
+/**
+ * Picks the first non-empty display-name candidate that cannot be a sign-in address.
+ * OIDC provisioning may use the address as `user.name`, or copy it into `person.displayName`.
+ */
+export function pickSafeWebhookDisplayName(
+  ...candidates: unknown[]
+): string | null {
+  for (const candidate of candidates) {
+    const text = nonEmptyText(candidate);
+    if (text !== null && !containsEmailAddress(text)) return text;
+  }
+  return null;
+}
+
+/** True when the envelope carries a generic or unsafe producer name rather than a resolved display name. */
+export function isPlaceholderActorName(name: string): boolean {
+  return (
+    PLACEHOLDER_ACTOR_NAMES.has(name.trim()) ||
+    pickSafeWebhookDisplayName(name) === null
+  );
+}
+
+/** Extracts the narrow lookup parameters needed to hydrate `EnvelopeContext` for a delivery. */
+export function extractWebhookContextInput(
+  envelope: InternalEnvelope,
+  scope: { workspaceId: string; projectId: string | null; instance: string },
+): WebhookEnvelopeContextInput {
+  const isTransition = envelope.kind === "work_item.transitioned";
+  return {
+    kind: envelope.kind,
+    workspaceId: scope.workspaceId,
+    projectId: scope.projectId,
+    instance: scope.instance,
+    workItemKey: nonEmptyText(envelope.payload.key),
+    actor: envelope.actor,
+    fromStateId: isTransition
+      ? nonEmptyText(envelope.payload.fromStateId)
+      : null,
+    toStateId: isTransition ? nonEmptyText(envelope.payload.toStateId) : null,
+  };
 }
 
 /** Payload fields that become `workItem` / the top-level `url`, not repeated in the detail bag. */
@@ -88,6 +242,12 @@ export function projectWebhookEnvelope(
     // that names no visibility (an older outbox row) fails closed: the note is dropped.
     if (payload.noteVisibility !== "public") delete payload.note;
   }
+  if (
+    envelope.kind === "work_item.commented" &&
+    payload.visibility !== "public"
+  ) {
+    return { kind: "nothing_visible" };
+  }
 
   const data: Record<string, unknown> = {};
   const workItemFamily = family === "work_item" || family === "sla";
@@ -96,6 +256,9 @@ export function projectWebhookEnvelope(
       key: payload.key,
       title: context.workItem?.title ?? null,
       url,
+      priority: context.workItem?.priority ?? null,
+      stateName: context.workItem?.stateName ?? null,
+      assigneeName: pickSafeWebhookDisplayName(context.workItem?.assigneeName),
     };
   }
   if (context.project) {
@@ -106,6 +269,20 @@ export function projectWebhookEnvelope(
   for (const [name, value] of Object.entries(payload)) {
     if (LIFTED.has(name)) continue;
     detail[name] = value;
+  }
+  if (envelope.kind === "work_item.transitioned") {
+    if (typeof detail.fromStateId === "string") {
+      detail.fromStateName =
+        nonEmptyText(detail.fromStateName) ??
+        nonEmptyText(context.transitionStates?.fromStateName) ??
+        null;
+    }
+    if (typeof detail.toStateId === "string") {
+      detail.toStateName =
+        nonEmptyText(detail.toStateName) ??
+        nonEmptyText(context.transitionStates?.toStateName) ??
+        null;
+    }
   }
   const detailKey =
     workItemFamily && family === "work_item"
@@ -123,10 +300,18 @@ export function projectWebhookEnvelope(
   }
   data.url = url ?? context.instance;
 
+  const explicitActorName = pickSafeWebhookDisplayName(envelope.actor.name);
+  const actorName =
+    explicitActorName !== null && !isPlaceholderActorName(explicitActorName)
+      ? explicitActorName
+      : (pickSafeWebhookDisplayName(context.actorName) ??
+        (envelope.actor.type === "api_key"
+          ? "API key actor"
+          : "TaskDesk actor"));
   const actor =
     envelope.actor.type === "system"
       ? null
-      : { id: envelope.actor.id, name: envelope.actor.name };
+      : { id: envelope.actor.id, name: actorName };
 
   return {
     kind: "deliver",
