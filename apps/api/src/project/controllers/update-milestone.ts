@@ -2,20 +2,27 @@ import { HTTPException } from "hono/http-exception";
 import { appendAuditLog } from "../../audit/audit-writer";
 import db from "../../database";
 import { milestoneTable } from "../../database/schema";
-import {
-  lockMilestoneVisibility,
-  milestoneScope,
-} from "../milestone.repository";
+import { milestoneScope } from "../milestone.repository";
 import { requireActiveProject } from "../require-active-project";
 import type { DocumentLinkActor } from "./document-link-audit";
 
-export type UpdateMilestoneInput = {
+type MilestoneChanges = {
   name?: string;
   date?: Date;
   /** `true` stamps `reachedAt` to now; `false` clears it. Omitted leaves it untouched. */
   reached?: boolean;
   customerVisible?: boolean;
 };
+
+type UpdateMilestoneInput =
+  | MilestoneChanges
+  | {
+      changes: MilestoneChanges;
+      expected: Pick<
+        typeof milestoneTable.$inferSelect,
+        "name" | "date" | "reachedAt" | "customerVisible"
+      >;
+    };
 
 async function updateMilestone(
   projectId: string,
@@ -26,25 +33,43 @@ async function updateMilestone(
 ) {
   return db.transaction(async (tx) => {
     await requireActiveProject(projectId, workspaceId, { tx, lock: "share" });
-    const wasVisible = await lockMilestoneVisibility(
-      tx,
-      projectId,
-      milestoneId,
-    );
-    if (wasVisible === null) {
+    const [before] = await tx
+      .select({
+        name: milestoneTable.name,
+        date: milestoneTable.date,
+        reachedAt: milestoneTable.reachedAt,
+        customerVisible: milestoneTable.customerVisible,
+      })
+      .from(milestoneTable)
+      .where(milestoneScope(projectId, milestoneId))
+      .for("update")
+      .limit(1);
+    if (!before)
       throw new HTTPException(404, { message: "Milestone not found" });
+    const changes = "changes" in input ? input.changes : input;
+    if (
+      "expected" in input &&
+      (input.expected.name !== before.name ||
+        input.expected.date.getTime() !== before.date.getTime() ||
+        input.expected.reachedAt?.getTime() !== before.reachedAt?.getTime() ||
+        input.expected.customerVisible !== before.customerVisible)
+    ) {
+      throw new HTTPException(409, {
+        message:
+          "Milestone changed. Read the current milestone before retrying.",
+      });
     }
 
     const [updated] = await tx
       .update(milestoneTable)
       .set({
-        ...(input.name !== undefined ? { name: input.name } : {}),
-        ...(input.date !== undefined ? { date: input.date } : {}),
-        ...(input.reached !== undefined
-          ? { reachedAt: input.reached ? new Date() : null }
+        ...(changes.name !== undefined ? { name: changes.name } : {}),
+        ...(changes.date !== undefined ? { date: changes.date } : {}),
+        ...(changes.reached !== undefined
+          ? { reachedAt: changes.reached ? new Date() : null }
           : {}),
-        ...(input.customerVisible !== undefined
-          ? { customerVisible: input.customerVisible }
+        ...(changes.customerVisible !== undefined
+          ? { customerVisible: changes.customerVisible }
           : {}),
       })
       .where(milestoneScope(projectId, milestoneId))
@@ -53,7 +78,7 @@ async function updateMilestone(
       throw new HTTPException(404, { message: "Milestone not found" });
     }
 
-    if (updated.customerVisible !== wasVisible)
+    if (updated.customerVisible !== before.customerVisible)
       await appendAuditLog(tx, {
         ...actor,
         workspaceId,
@@ -61,7 +86,7 @@ async function updateMilestone(
         action: "milestone.visibility_changed",
         entityType: "milestone",
         entityId: updated.id,
-        before: { customerVisible: wasVisible },
+        before: { customerVisible: before.customerVisible },
         after: { customerVisible: updated.customerVisible },
       });
     return updated;

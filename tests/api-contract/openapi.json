@@ -14229,11 +14229,50 @@
                       "green",
                       null
                     ]
+                  },
+                  "changes": {
+                    "type": "object",
+                    "properties": {
+                      "health": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "enum": [
+                          "red",
+                          "amber",
+                          "green",
+                          null
+                        ]
+                      }
+                    },
+                    "required": [
+                      "health"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "expected": {
+                    "type": "object",
+                    "properties": {
+                      "health": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "enum": [
+                          "red",
+                          "amber",
+                          "green",
+                          null
+                        ]
+                      }
+                    },
+                    "required": [
+                      "health"
+                    ],
+                    "additionalProperties": false
                   }
-                },
-                "required": [
-                  "health"
-                ]
+                }
               }
             }
           }
@@ -14291,6 +14330,16 @@
           },
           "404": {
             "description": "Project not found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Project health has changed",
             "content": {
               "text/plain": {
                 "schema": {
@@ -14806,6 +14855,56 @@
                   },
                   "customerVisible": {
                     "type": "boolean"
+                  },
+                  "changes": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "date": {
+                        "type": "string",
+                        "pattern": "^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2}):(\\d{2})(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2})$"
+                      },
+                      "reached": {
+                        "type": "boolean"
+                      },
+                      "customerVisible": {
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "expected": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "date": {
+                        "type": "string",
+                        "pattern": "^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2}):(\\d{2})(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2})$"
+                      },
+                      "reachedAt": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "pattern": "^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2}):(\\d{2})(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2})$"
+                      },
+                      "customerVisible": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "date",
+                      "reachedAt",
+                      "customerVisible"
+                    ],
+                    "additionalProperties": false
                   }
                 }
               }
@@ -14848,6 +14947,16 @@
           },
           "404": {
             "description": "Project or milestone not found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Project archived or milestone has changed",
             "content": {
               "text/plain": {
                 "schema": {
@@ -96563,6 +96672,9 @@
                                     "get_project_contract",
                                     "list_milestones",
                                     "update_project_summary",
+                                    "update_project_health",
+                                    "create_milestone",
+                                    "update_milestone",
                                     "search_work_items",
                                     "get_work_item",
                                     "get_work_item_activity",
@@ -96657,6 +96769,9 @@
                                     "get_project_contract",
                                     "list_milestones",
                                     "update_project_summary",
+                                    "update_project_health",
+                                    "create_milestone",
+                                    "update_milestone",
                                     "search_work_items",
                                     "get_work_item",
                                     "get_work_item_activity",
@@ -101840,6 +101955,9 @@
                       "get_project_contract",
                       "list_milestones",
                       "update_project_summary",
+                      "update_project_health",
+                      "create_milestone",
+                      "update_milestone",
                       "search_work_items",
                       "get_work_item",
                       "get_work_item_activity",

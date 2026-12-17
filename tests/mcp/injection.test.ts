@@ -451,6 +451,33 @@ describe("MCP prompt injection (MC-15, MC-17, MC-18, PA-10)", () => {
         await call(name, { workspaceId: "w-1" });
         continue;
       }
+      const milestone = {
+        name: "Handover",
+        date: "2026-12-20T00:00:00.000Z",
+        customerVisible: false,
+      };
+      const common = { projectId: "p", idempotencyKey: KEY };
+      if (name === "update_project_health") {
+        await call(name, {
+          ...common,
+          changes: { health: "green" },
+          expected: { health: null },
+        });
+        continue;
+      }
+      if (name === "create_milestone") {
+        await call(name, { ...common, ...milestone });
+        continue;
+      }
+      if (name === "update_milestone") {
+        await call(name, {
+          ...common,
+          milestoneId: "milestone",
+          changes: { reached: true },
+          expected: { ...milestone, reachedAt: null },
+        });
+        continue;
+      }
       if (name === "update_project_summary") {
         await call(name, {
           projectId: "p",

@@ -519,6 +519,7 @@ const updateProjectHealthRoute = createRoute({
     400: errorResponse("Invalid body"),
     403: errorResponse("Missing project:update permission"),
     404: errorResponse("Project not found"),
+    409: errorResponse("Project health has changed"),
   },
 });
 
@@ -705,6 +706,7 @@ const updateMilestoneRoute = createRoute({
     400: errorResponse("Invalid body"),
     403: errorResponse("Missing project:update permission"),
     404: errorResponse("Project or milestone not found"),
+    409: errorResponse("Project archived or milestone has changed"),
   },
 });
 
@@ -1245,7 +1247,10 @@ const project = apiRouter<
   })
   .openapi(updateProjectHealthRoute, async (c) => {
     const { id } = c.req.valid("param");
-    const { health } = c.req.valid("json");
+    const body = c.req.valid("json");
+    const health = body.changes ? body.changes.health : body.health;
+    if (health === undefined)
+      throw new HTTPException(400, { message: "Project health is required" });
     const workspaceId = c.get("workspaceId");
     const result = await db.transaction(async (tx) => {
       const [before] = await tx
@@ -1265,6 +1270,11 @@ const project = apiRouter<
         .limit(1);
       if (!before)
         throw new HTTPException(404, { message: "Project not found" });
+      if (body.expected && body.expected.health !== before.health)
+        throw new HTTPException(409, {
+          message:
+            "Project health changed. Read current health before retrying.",
+        });
       if (before.health === health) return { health, auditFailed: false };
       const [updated] = await tx
         .update(projectTable)
@@ -1511,7 +1521,14 @@ const project = apiRouter<
       id,
       milestoneId,
       workspaceId,
-      body,
+      body.changes && body.expected
+        ? { changes: body.changes, expected: body.expected }
+        : {
+            name: body.name,
+            date: body.date,
+            reached: body.reached,
+            customerVisible: body.customerVisible,
+          },
       documentLinkActorOf(c),
     );
     return c.json(updated, 200);

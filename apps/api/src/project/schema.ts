@@ -175,19 +175,36 @@ export const createMilestoneBody = z.object({
   customerVisible: z.boolean().optional(),
 });
 
-export const updateMilestoneBody = z
-  .object({
-    name: nulSafeText().optional(),
-    date: projectDateTime.optional(),
-    // Sets or clears `reachedAt`: `true` stamps it "now"; `false` clears it back to
-    // not-yet-reached. Projects-and-engagements.md: "The current milestone is derived
-    // as the first not yet reached" -- this is the one field that moves that pointer.
-    reached: z.boolean().optional(),
-    customerVisible: z.boolean().optional(),
+const milestoneChanges = z.object({
+  name: nulSafeText().optional(),
+  date: projectDateTime.optional(),
+  // Sets or clears `reachedAt`: `true` stamps it "now"; `false` clears it back to
+  // not-yet-reached. Projects-and-engagements.md: "The current milestone is derived
+  // as the first not yet reached" -- this is the one field that moves that pointer.
+  reached: z.boolean().optional(),
+  customerVisible: z.boolean().optional(),
+});
+const hasMilestoneEdits = (changes: z.infer<typeof milestoneChanges>) =>
+  Object.values(changes).some((field) => field !== undefined);
+export const updateMilestoneBody = milestoneChanges
+  .extend({
+    changes: milestoneChanges.strict().refine(hasMilestoneEdits).optional(),
+    expected: z
+      .strictObject({
+        name: z.string(),
+        date: projectDateTime,
+        reachedAt: projectDateTime.nullable(),
+        customerVisible: z.boolean(),
+      })
+      .optional(),
   })
-  .refine((body) => Object.keys(body).length > 0, {
-    message: "at least one field must be supplied",
-  });
+  .refine(
+    ({ changes, expected, ...flat }) =>
+      changes || expected
+        ? !!changes && !!expected && !hasMilestoneEdits(flat)
+        : hasMilestoneEdits(flat),
+    "send flat milestone fields or changes with the current milestone in expected",
+  );
 
 const OWNER_SIDES = ["us", "customer", "both"] as const;
 
@@ -444,9 +461,21 @@ export const updateProjectStateBody = z
     message: "at least one field must be supplied",
   });
 
-export const updateProjectHealthBody = z.object({
-  health: z.enum(["red", "amber", "green"]).nullable(),
-});
+const healthValue = z.enum(["red", "amber", "green"]).nullable();
+const projectHealthFields = z.strictObject({ health: healthValue });
+export const updateProjectHealthBody = z
+  .object({
+    health: healthValue.optional(),
+    changes: projectHealthFields.optional(),
+    expected: projectHealthFields.optional(),
+  })
+  .refine(
+    ({ health, changes, expected }) =>
+      changes || expected
+        ? !!changes && !!expected && health === undefined
+        : health !== undefined,
+    "send health or send both changes and expected",
+  );
 
 export const reorderProjectsBody = z.object({
   // Positions express a relative order only; the controller renumbers the

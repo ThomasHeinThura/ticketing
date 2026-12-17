@@ -6,6 +6,7 @@ import { createApp } from "../../apps/api/src/index";
 import { revokeGrant } from "../../apps/api/src/mcp-oauth/revoke";
 import { mockAuthenticatedSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
+import { createProjectFixture } from "./helpers/fixtures";
 import {
   callTool,
   connect,
@@ -212,6 +213,141 @@ describe("remote MCP endpoint", () => {
     expect(await inspect(world.project.id)).toEqual({
       capabilities: ["project:read"],
     });
+  });
+
+  it("protects project health and milestone writes through OAuth", async () => {
+    const world = await setupWorld();
+    const { app } = createApp();
+    const person = await personOf(world.admin.user.id);
+    const reader = await connect(app, person, ["project:read"]);
+    const writer = await connect(app, person, [
+      "project:read",
+      "project:update",
+    ]);
+    const projectId = world.project.id;
+    const call = (name: string, args: Record<string, unknown>) =>
+      callTool(app, writer.access_token, name, { projectId, ...args });
+    const readOnlyTools = await listToolNames(app, reader.access_token);
+    const expectHidden = async (
+      name: string,
+      args: Record<string, unknown>,
+    ) => {
+      expect(readOnlyTools).not.toContain(name);
+      const denied = await callTool(app, reader.access_token, name, {
+        projectId,
+        ...args,
+      });
+      expect(JSON.stringify(denied)).toMatch(/not found|unknown tool/i);
+    };
+    const health = {
+      idempotencyKey: "health-first",
+      changes: { health: "green" },
+      expected: { health: null },
+    };
+    await expectHidden("update_project_health", health);
+    const firstHealth = await call("update_project_health", health);
+    expect(
+      toolJson((await call("update_project_health", health)).result),
+    ).toEqual(toolJson(firstHealth.result));
+    expect(toolJson(firstHealth.result)).toEqual({ health: "green" });
+    const staleHealth = await call("update_project_health", {
+      idempotencyKey: "health-stale",
+      changes: { health: "red" },
+      expected: { health: null },
+    });
+    expect(staleHealth.result?.isError).toBe(true);
+    expect(toolJson((await call("get_project_health", {})).result)).toEqual({
+      health: "green",
+    });
+
+    const draft = {
+      name: "Acceptance",
+      date: "2026-12-20T00:00:00.000Z",
+      customerVisible: false,
+    };
+    const args = { ...draft, idempotencyKey: "milestone-create" };
+    await expectHidden("create_milestone", args);
+    const limited = await connect(
+      app,
+      await personOf(world.readerLead.user.id),
+      ["project:read", "project:update"],
+    );
+    const denied = await callTool(
+      app,
+      limited.access_token,
+      "create_milestone",
+      { projectId, ...args },
+    );
+    expect(denied.result?.isError).toBe(true);
+    expect(
+      await db
+        .select()
+        .from(schema.milestoneTable)
+        .where(eq(schema.milestoneTable.projectId, projectId)),
+    ).toHaveLength(0);
+    const foreignWorkspace = await setupWorld();
+    const foreign = await call("update_project_health", {
+      ...health,
+      projectId: foreignWorkspace.project.id,
+      idempotencyKey: "foreign-health",
+    });
+    expect(foreign.result?.isError).toBe(true);
+    const [foreignProject] = await db
+      .select()
+      .from(schema.projectTable)
+      .where(eq(schema.projectTable.id, foreignWorkspace.project.id));
+    expect(foreignProject?.health).toBeNull();
+    const created = toolJson((await call("create_milestone", args)).result);
+    expect(created).toMatchObject({ ...draft, projectId, reachedAt: null });
+    expect(toolJson((await call("create_milestone", args)).result)).toEqual(
+      created,
+    );
+    expect(
+      await db
+        .select()
+        .from(schema.milestoneTable)
+        .where(eq(schema.milestoneTable.projectId, projectId)),
+    ).toHaveLength(1);
+    const milestoneId = (created as { id: string }).id;
+    const update = {
+      milestoneId,
+      expected: { ...draft, reachedAt: null },
+      changes: { name: "Accepted", reached: true },
+    };
+    const edit = { ...update, idempotencyKey: "milestone-update" };
+    await expectHidden("update_milestone", edit);
+    const { project: otherProject } = await createProjectFixture({
+      workspaceId: world.workspaceId,
+    });
+    expect(
+      toolJson(
+        (await call("list_milestones", { projectId: otherProject.id })).result,
+      ),
+    ).toEqual([]);
+    const wrongMilestone = await call("update_milestone", {
+      ...edit,
+      projectId: otherProject.id,
+      idempotencyKey: "wrong-parent",
+    });
+    expect(wrongMilestone.result?.isError).toBe(true);
+    const changed = await call("update_milestone", edit);
+    expect(toolJson((await call("update_milestone", edit)).result)).toEqual(
+      toolJson(changed.result),
+    );
+    expect(toolJson(changed.result)).toMatchObject({
+      name: "Accepted",
+      reachedAt: expect.any(String),
+      customerVisible: false,
+    });
+    const stale = await call("update_milestone", {
+      ...update,
+      changes: { name: "Old plan" },
+      idempotencyKey: "milestone-stale",
+    });
+    expect(stale.result?.isError).toBe(true);
+    expect(toolJson((await call("list_milestones", {})).result)).toEqual([
+      expect.objectContaining({ name: "Accepted", customerVisible: false }),
+    ]);
   });
 
   it("tools the grant cannot use are hidden from tools/list and refused when called", async () => {

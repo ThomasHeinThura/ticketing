@@ -638,6 +638,93 @@ export function registerTools(
       }),
   );
 
+  const projectHealthShapeSchema = z.strictObject({
+    health: z.enum(["red", "amber", "green"]).nullable(),
+  });
+
+  registerTool(
+    "update_project_health",
+    {
+      description:
+        "Update project health using project:update. Pass the current health in expected. After a conflict, reread it and submit a new request with a new key.",
+      inputSchema: z.strictObject({
+        projectId: projectReadId,
+        idempotencyKey: idempotencyKeySchema,
+        changes: projectHealthShapeSchema,
+        expected: projectHealthShapeSchema,
+      }),
+    },
+    async ({ projectId, idempotencyKey, changes, expected }) =>
+      run(() =>
+        client.json(
+          `/api/project/${enc(projectId)}/health`,
+          writeInit("PATCH", idempotencyKey, {
+            changes: { health: changes.health },
+            expected: { health: expected.health },
+          }),
+        ),
+      ),
+  );
+
+  registerTool(
+    "create_milestone",
+    {
+      description:
+        "Create a milestone using project:update. Specify whether customers can see it. Reuse the key on retry.",
+      inputSchema: z.strictObject({
+        projectId: projectReadId,
+        idempotencyKey: idempotencyKeySchema,
+        name: nonEmptyString.max(200),
+        date: isoDateTimeSchema,
+        customerVisible: z.boolean(),
+      }),
+    },
+    async ({ projectId, idempotencyKey, name, date, customerVisible }) =>
+      run(() =>
+        client.json(
+          `/api/project/${enc(projectId)}/milestones`,
+          writeInit("POST", idempotencyKey, { name, date, customerVisible }),
+        ),
+      ),
+  );
+
+  registerTool(
+    "update_milestone",
+    {
+      description:
+        "Edit a milestone using project:update. Read it with list_milestones first and copy its name, date, reachedAt and customerVisible values into expected. After a conflict, reread and submit a new request with a new key.",
+      inputSchema: z.strictObject({
+        projectId: projectReadId,
+        milestoneId: projectReadId,
+        idempotencyKey: idempotencyKeySchema,
+        changes: z
+          .strictObject({
+            name: nonEmptyString.max(200).optional(),
+            date: isoDateTimeSchema.optional(),
+            reached: z.boolean().optional(),
+            customerVisible: z.boolean().optional(),
+          })
+          .refine(
+            (changes) => Object.keys(changes).length > 0,
+            "Send at least one field",
+          ),
+        expected: z.strictObject({
+          name: z.string(),
+          date: isoDateTimeSchema,
+          reachedAt: isoDateTimeSchema.nullable(),
+          customerVisible: z.boolean(),
+        }),
+      }),
+    },
+    async ({ projectId, milestoneId, idempotencyKey, changes, expected }) =>
+      run(() =>
+        client.json(
+          `/api/project/${enc(projectId)}/milestones/${enc(milestoneId)}`,
+          writeInit("PATCH", idempotencyKey, { changes, expected }),
+        ),
+      ),
+  );
+
   registerTool(
     "search_work_items",
     {

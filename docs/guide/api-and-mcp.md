@@ -54,6 +54,8 @@ For a project review, use `list_projects` to find a project ID. Pass only `proje
 
 For a summary edit, read the current project first. Call `update_project_summary` with `projectId`, a unique `idempotencyKey`, and matching `changes` and `expected` objects. For example, use `{"changes":{"objective":"Document the handover"},"expected":{"objective":null}}` only if the current objective is empty. The tool requires `project:update`. It accepts objective, inScope, outOfScope, successCriteria, statusNote and status. Use null to clear a text field. After a timeout, retry the same request with the same key. On a conflict, read the project again and review the difference before submitting a new edit with a new key.
 
+Use `update_project_health` with the existing value in `expected.health` and the replacement in `changes.health`. For milestones, `create_milestone` requires you to choose whether customers can see the milestone. To edit a milestone, use `list_milestones` and copy the current name, date, reachedAt and customerVisible into `expected`. Send only the desired edits in `changes`. These three tools require `project:update` and an idempotency key.
+
 1. In the agent app, open Account, Developer and create a key with the "Use with an AI agent" option. Grant only the capabilities the assistant needs. Ticket text comes from customers, so a key that can change work can be steered by a hostile ticket.
 2. Register the server in your MCP client:
 

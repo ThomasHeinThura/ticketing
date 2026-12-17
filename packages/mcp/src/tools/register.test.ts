@@ -109,6 +109,9 @@ describe("canonical tool set", () => {
       "get_project_contract",
       "list_milestones",
       "update_project_summary",
+      "update_project_health",
+      "create_milestone",
+      "update_milestone",
       "search_work_items",
       "get_work_item",
       "get_work_item_activity",
@@ -645,6 +648,33 @@ describe("canonical tool set", () => {
         continue;
       if (name === "get_my_permissions") {
         await call(name, { workspaceId: "w-1" });
+        continue;
+      }
+      const milestone = {
+        name: "Handover",
+        date: "2026-12-20T00:00:00.000Z",
+        customerVisible: false,
+      };
+      const common = { projectId: "p", idempotencyKey: FIXTURE_ID };
+      if (name === "update_project_health") {
+        await call(name, {
+          ...common,
+          changes: { health: "green" },
+          expected: { health: null },
+        });
+        continue;
+      }
+      if (name === "create_milestone") {
+        await call(name, { ...common, ...milestone });
+        continue;
+      }
+      if (name === "update_milestone") {
+        await call(name, {
+          ...common,
+          milestoneId: "milestone",
+          changes: { reached: true },
+          expected: { ...milestone, reachedAt: null },
+        });
         continue;
       }
       if (name === "update_project_summary") {
