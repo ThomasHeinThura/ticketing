@@ -124,7 +124,7 @@ async function holdProjectRowLock(projectId: string) {
 async function waitForBlockedBy(
   holderPid: number,
   count: number,
-  includePerson = false,
+  additionalTable?: "person" | "workspace",
 ) {
   const deadline = Date.now() + 10_000;
   let blocked = 0;
@@ -140,7 +140,7 @@ async function waitForBlockedBy(
             (activity.query ILIKE '%from "project"%'
               AND activity.query ILIKE '%for update%')
             OR activity.query ILIKE '%update "project"%'
-            OR (${includePerson} AND activity.query ILIKE '%from "person"%')
+            OR activity.query ILIKE ${additionalTable ? `%from "${additionalTable}"%` : "%never-a-matching-test-query%"}
           )
         UNION
         SELECT chain.waiter_pid, unnest(pg_blocking_pids(chain.blocker_pid)),
@@ -302,6 +302,37 @@ describe("API integration: project PUT applies only the supplied fields (PTM-04)
       });
     });
 
+    it("waits for the workspace lock before locking the assignment target", async () => {
+      const { app, project, actor } = await arrange();
+      const { user, personId } = await addMember(actor.workspace.id, "member");
+      await grantProjectRole(user.id, project.id, ["project:read"]);
+      let assignment: Promise<Response> | undefined;
+      try {
+        await db.transaction(async (tx) => {
+          await tx
+            .select({ id: schema.workspaceTable.id })
+            .from(schema.workspaceTable)
+            .where(eq(schema.workspaceTable.id, actor.workspace.id))
+            .for("update");
+          const backend = await tx.execute(sql`SELECT pg_backend_pid() AS pid`);
+          const pid = Number((backend.rows[0] as { pid: number | string }).pid);
+          assignment = put(app, project.id, { defaultAssigneeId: personId });
+          await waitForBlockedBy(pid, 1, "workspace");
+          await tx
+            .select({ id: schema.personTable.id })
+            .from(schema.personTable)
+            .where(eq(schema.personTable.id, personId))
+            .for("update", { noWait: true });
+        });
+      } finally {
+        await assignment;
+      }
+      expect((await assignment)?.status).toBe(200);
+      expect(await read(project.id)).toMatchObject({
+        defaultAssigneeId: personId,
+      });
+    });
+
     it("allows a roster removal to finish before assigning the removed person", async () => {
       const { app, project, actor } = await arrange();
       const { user, personId } = await addMember(actor.workspace.id, "member");
@@ -317,7 +348,7 @@ describe("API integration: project PUT applies only the supplied fields (PTM-04)
           const backend = await tx.execute(sql`SELECT pg_backend_pid() AS pid`);
           const pid = Number((backend.rows[0] as { pid: number | string }).pid);
           assignment = put(app, project.id, { defaultAssigneeId: personId });
-          await waitForBlockedBy(pid, 1, true);
+          await waitForBlockedBy(pid, 1, "person");
 
           // Roster changes lock the person before taking a shared project lock.
           await tx
