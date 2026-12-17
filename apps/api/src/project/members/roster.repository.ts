@@ -242,6 +242,50 @@ export async function lockPersonsInOrder(
     .for(lock);
 }
 
+/** Use the same workspace, person, then project order as project settings writes. */
+export async function lockProjectCustomerAccessTarget(
+  executor: Executor,
+  input: {
+    workspaceId: string;
+    projectId: string;
+    personId: string;
+    actorPersonId: string;
+  },
+) {
+  const [workspace] = await executor
+    .select({ id: schema.workspaceTable.id })
+    .from(schema.workspaceTable)
+    .where(eq(schema.workspaceTable.id, input.workspaceId))
+    .for("share");
+  if (!workspace) return undefined;
+  const people = await lockPersonsInOrder(executor, [
+    input.personId,
+    input.actorPersonId,
+  ]);
+  if (!people.some((person) => person.id === input.personId)) return undefined;
+  const [row] = await executor
+    .select({ organisationId: schema.projectTable.organisationId })
+    .from(schema.projectTable)
+    .innerJoin(
+      schema.personTable,
+      eq(schema.personTable.organisationId, schema.projectTable.organisationId),
+    )
+    .where(
+      and(
+        eq(schema.projectTable.id, input.projectId),
+        eq(schema.projectTable.workspaceId, input.workspaceId),
+        eq(schema.personTable.id, input.personId),
+        eq(schema.personTable.side, "customer"),
+        eq(schema.personTable.active, true),
+        eq(schema.personTable.isPlaceholder, false),
+        isNull(schema.projectTable.deletedAt),
+        isNull(schema.projectTable.archivedAt),
+      ),
+    )
+    .for("update", { of: schema.projectTable });
+  return row;
+}
+
 /** Whether the person's login is a member of the workspace (people are added from there). */
 export async function isWorkspaceMemberPerson(
   executor: Executor,
