@@ -98,6 +98,9 @@ describe("remote MCP endpoint", () => {
     const admin = await connect(app, await personOf(world.admin.user.id), [
       "project:read",
     ]);
+    const updater = await connect(app, await personOf(world.admin.user.id), [
+      "project:update",
+    ]);
     const outsider = await connect(
       app,
       await personOf(world.outsiderMember.user.id),
@@ -115,6 +118,8 @@ describe("remote MCP endpoint", () => {
       const allowed = await callTool(app, admin.access_token, name, args);
       expect(allowed.result?.content.length, name).toBeGreaterThan(0);
       expect(allowed.result?.isError, name).not.toBe(true);
+      const implied = await callTool(app, updater.access_token, name, args);
+      expect(implied.result?.isError, name).toBe(false);
       const denied = await callTool(app, outsider.access_token, name, args);
       expect(denied.result?.isError, name).toBe(true);
       expect(JSON.stringify(denied.result?.content)).not.toContain(

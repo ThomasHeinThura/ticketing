@@ -7,6 +7,7 @@
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
+import { createPersonalApiKey } from "../../apps/api/src/api-key/service";
 import db, { schema } from "../../apps/api/src/database";
 import { slaPauseTable } from "../../apps/api/src/database/migration-schema";
 import {
@@ -656,6 +657,30 @@ describe("API integration: project overview, summary and contract (0213)", () =>
     ).json()) as Contract;
     expect(own.recentEntriesVisible).toBe(true);
     expect(own.recentEntries.map((row) => row.minutes)).toEqual([150]);
+
+    const personal = await createPersonalApiKey(
+      { userId: admin.user.id },
+      {
+        name: "Project update only",
+        capabilities: ["project:update"],
+        isMcp: false,
+      },
+    );
+    const { app } = createApp();
+    for (const resource of ["overview", "contract", "health", "milestones"]) {
+      const read = await app.request(`/api/project/${project.id}/${resource}`, {
+        headers: { Authorization: `Bearer ${personal.key}` },
+      });
+      expect(read.status, resource).toBe(200);
+      if (resource === "contract") {
+        expect(await read.json()).toMatchObject({
+          contract: { contractedMinutes: 600 },
+          hourBank: { usedMinutes: 150 },
+          recentEntries: [],
+          recentEntriesVisible: false,
+        });
+      }
+    }
 
     const viewer = await createWorkspaceMember({ role: "viewer" });
     await db.insert(schema.workspaceUserTable).values({
