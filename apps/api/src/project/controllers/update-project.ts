@@ -12,6 +12,7 @@ import { notifyCurrentInstanceAdminsOfAuditFailure } from "../../instance/observ
 import type { IdempotentWriteReservation } from "../../middleware/idempotency";
 import { completeIdempotentWrite } from "../../middleware/idempotency.repository";
 import { isUniqueViolation } from "../../utils/is-unique-violation";
+import { resolveAssigneeEligibility } from "../../work-item/assignee-eligibility";
 import { resolveProjectServiceCalendarId } from "../effective-settings";
 import {
   PROJECT_KEY_MESSAGE,
@@ -47,7 +48,7 @@ export function changedProjectGeneralFields(
   );
 }
 
-async function updateProject(
+async function writeProject(
   id: string,
   name: string | undefined,
   icon: string | undefined,
@@ -140,8 +141,19 @@ async function updateProject(
       configuration.endDate === undefined
         ? existingProject.endDate
         : configuration.endDate;
-    if (start !== null && end !== null && end < start)
-      throw new HTTPException(422, { message: "end_date_before_start_date" });
+    if (expected) {
+      if (start !== null && end !== null && end < start)
+        throw new HTTPException(422, { message: "end_date_before_start_date" });
+      for (const [field, message] of [
+        ["managerId", "manager_must_be_active_project_member"],
+        ["defaultAssigneeId", "default_assignee_must_be_active_project_member"],
+      ] as const) {
+        const requested = configuration[field];
+        if (requested == null || requested === existingProject[field]) continue;
+        const eligibility = await resolveAssigneeEligibility(tx, id, requested);
+        if (!eligibility.eligible) throw new HTTPException(422, { message });
+      }
+    }
 
     const effectiveServiceCalendarId = resolveProjectServiceCalendarId({
       mode: (configuration.serviceCalendarMode ??
@@ -310,8 +322,9 @@ async function updateProject(
               after: { changedFields },
             })
           : false;
-      await completeIdempotentWrite(tx, reservation, updatedProject);
-      return { updatedProject, auditFailed };
+      const receipt = { projectId: id, changedFields };
+      await completeIdempotentWrite(tx, reservation, receipt);
+      return { updatedProject, receipt, auditFailed };
     } catch (error) {
       // Exact constraint name, not a substring match on `"slug"` (issue #269): the
       // rename above can only raise `project`'s own `project_slug_unique` --
@@ -329,7 +342,17 @@ async function updateProject(
   });
   if (result.auditFailed)
     await notifyCurrentInstanceAdminsOfAuditFailure("mutation");
-  return result.updatedProject;
+  return result;
 }
 
-export default updateProject;
+export default async function updateProject(
+  ...args: Parameters<typeof writeProject>
+) {
+  return (await writeProject(...args)).updatedProject;
+}
+
+export async function updateProjectFields(
+  ...args: Parameters<typeof writeProject>
+) {
+  return (await writeProject(...args)).receipt;
+}

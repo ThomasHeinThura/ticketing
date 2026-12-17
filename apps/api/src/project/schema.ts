@@ -452,49 +452,24 @@ export type ProjectFieldPrecondition = z.infer<
   typeof conditionalProjectExpected
 >;
 
-export const updateProjectBody = projectUpdateFields
-  .extend({
-    changes: conditionalProjectChanges.openapi({ minProperties: 1 }).optional(),
-    expected: conditionalProjectExpected
-      .openapi({ minProperties: 1 })
-      .optional(),
+export const updateProjectBody = projectUpdateFields.refine(
+  (body) => Object.values(body).some((value) => value !== undefined),
+  { message: "At least one field must be supplied" },
+);
+
+export const updateProjectFieldsBody = z
+  .strictObject({
+    changes: conditionalProjectChanges.openapi({ minProperties: 1 }),
+    expected: conditionalProjectExpected.openapi({ minProperties: 1 }),
   })
-  .refine(({ changes, expected, ...flat }) => {
-    if (!changes && !expected) return Object.keys(flat).length > 0;
-    if (!changes || !expected || Object.keys(flat).length) return false;
+  .refine(({ changes, expected }) => {
     const keys = Object.keys(changes);
     return (
       keys.length > 0 &&
       keys.length === Object.keys(expected).length &&
       keys.every((key) => Object.hasOwn(expected, key))
     );
-  }, "Send project fields or matching nonempty changes and expected objects")
-  .openapi({
-    oneOf: [
-      {
-        properties: { changes: {}, expected: {} },
-        required: ["changes", "expected"],
-        not: {
-          anyOf: Object.keys(projectUpdateFields.shape).map((key) => ({
-            properties: { [key]: {} },
-            required: [key],
-          })),
-        },
-      },
-      {
-        anyOf: Object.keys(projectUpdateFields.shape).map((key) => ({
-          properties: { [key]: {} },
-          required: [key],
-        })),
-        not: {
-          anyOf: [
-            { properties: { changes: {} }, required: ["changes"] },
-            { properties: { expected: {} }, required: ["expected"] },
-          ],
-        },
-      },
-    ],
-  });
+  }, "Send matching nonempty changes and expected objects");
 
 export const updateProjectOwnershipBody = z
   .object({

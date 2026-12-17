@@ -10,6 +10,7 @@ export const PROJECT_WRITE_ROUTE_KEYS = [
   "PATCH /api/projects/{projectId}/settings/inheritance",
   "PATCH /api/projects/{projectId}/state-set",
   "PUT /api/project/{id}",
+  "PATCH /api/project/{id}/fields",
   "PATCH /api/project/{id}/health",
   "PATCH /api/project/{id}/summary",
   "PUT /api/project/{id}/contract",
