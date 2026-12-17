@@ -84,6 +84,7 @@ export function PrerequisitesPage({ projectKey }: { projectKey: string }) {
   const failure = useFailureMessage();
   const refresh = useRefreshOverview(projectId);
   const openPendingAction = useOpenPendingAction();
+  const now = useServerToday();
   const [adding, setAdding] = useState(false);
   const now = useServerToday();
   const query = useQuery({

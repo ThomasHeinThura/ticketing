@@ -16837,6 +16837,17 @@
                     "canManageMembers": {
                       "type": "boolean",
                       "description": "Whether the caller holds project:manage_members on this project (including inherited ancestor grants and API-key capability clamping)."
+                    },
+                    "callerPersonId": {
+                      "type": "string",
+                      "description": "The calling person's id, so the roster UI can mark the caller's own row."
+                    },
+                    "selfAssignableRoleKeys": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Canonical roster roles the caller may assign to themselves here (empty for API-key callers, ineligible workspace roles and managed-externally rows)."
                     }
                   },
                   "required": [
@@ -17083,7 +17094,7 @@
             }
           },
           "409": {
-            "description": "The person already holds a direct roster row",
+            "description": "The person already holds a direct roster row, or the project is archived",
             "content": {
               "text/plain": {
                 "schema": {
@@ -17795,8 +17806,18 @@
               }
             }
           },
+          "409": {
+            "description": "The project is archived",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "422": {
-            "description": "Role not found",
+            "description": "Person not eligible, or role not found",
             "content": {
               "text/plain": {
                 "schema": {

@@ -2045,7 +2045,7 @@
 			},
 			"roleGroupBuiltIn": "Встроенные",
 			"roleGroupCustom": "Пользовательские роли",
-			"roleDescriptionLead": "Руководит {{term_project_one}}: управляет участниками и настройками, назначает и сортирует {{term_work_item_other}}.",
+			"roleDescriptionLead": "Руководит {{term_project_one}}: управляет участниками, назначает и сортирует {{term_work_item_other}}.",
 			"roleDescriptionMember": "Создаёт и обновляет {{term_work_item_other}}, комментирует внутри команды и берёт работу.",
 			"roleDescriptionViewer": "Доступ только для чтения к {{term_project_one}}."
 		},
@@ -7757,7 +7757,9 @@
 			"impliedTitle": "Added because they are needed",
 			"label": "Capabilities",
 			"notHeld": "You do not hold this capability yourself, so you cannot grant it.",
-			"requiredBy": "Needed by {{names}}. Remove that first."
+			"requiredBy": "Needed by {{names}}. Remove that first.",
+			"requiresManageMembers": "Требуется право «Управление участниками проекта». Сначала выберите его.",
+			"selfAssignLeadEligibleRolesOnly": "Этим правом могут обладать только встроенные роли рабочего пространства: Owner, Admin и Manager."
 		},
 		"people": {
 			"active": "Active",
@@ -7863,6 +7865,7 @@
 				"project__read": "Project: read",
 				"project__update": "Project: update",
 				"project__manage_members": "Project: manage members",
+				"project__self_assign_lead": "Проект: назначить себя руководителем проекта",
 				"project__manage_settings": "Project: manage settings",
 				"project__archive": "Project: archive",
 				"project__delete": "Project: delete",
@@ -7940,6 +7943,7 @@
 				"project__read": "See a project in reach",
 				"project__update": "Edit project fields, health, milestones, prerequisites, stakeholders, document links — not parent_id or owner_team_id",
 				"project__manage_members": "Manage the project roster and per-project roles, and the two reach-affecting fields parent_id and owner_team_id (see Reach)",
+				"project__self_assign_lead": "Позволяет пользователям назначать себя на роль Project Lead. Требуются право «Управление участниками проекта» и все права роли Project Lead. Доступно только ролям Owner, Admin и Manager рабочего пространства.",
 				"project__manage_settings": "Project states, features, labels, SLA and calendar assignment, automations",
 				"project__archive": "Archive and restore",
 				"project__delete": "Soft-delete",

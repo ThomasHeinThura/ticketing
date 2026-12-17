@@ -31,11 +31,13 @@ describe("project members model", () => {
     ]);
   });
 
-  it("warns for the workspace roles a project role would lower", () => {
-    for (const role of ["owner", "admin", "manager"]) {
+  it("warns for the workspace roles a project grant replaces", () => {
+    // See-all workspace roles stay additive in a project; every other workspace role,
+    // including custom roles, is replaced by the project grant on that project.
+    for (const role of ["lead", "member", "viewer", "customer", "custom"]) {
       expect(isAuthorityReplacingWorkspaceRole(role)).toBe(true);
     }
-    for (const role of ["lead", "member", "viewer", "custom"]) {
+    for (const role of ["owner", "admin", "manager"]) {
       expect(isAuthorityReplacingWorkspaceRole(role)).toBe(false);
     }
   });

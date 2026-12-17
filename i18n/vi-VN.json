@@ -2031,7 +2031,7 @@
 			},
 			"roleGroupBuiltIn": "Tích hợp sẵn",
 			"roleGroupCustom": "Vai trò tùy chỉnh",
-			"roleDescriptionLead": "Điều hành {{term_project_one}}: quản lý thành viên và cài đặt, giao và phân loại {{term_work_item_other}}.",
+			"roleDescriptionLead": "Điều hành {{term_project_one}}: quản lý thành viên, giao và phân loại {{term_work_item_other}}.",
 			"roleDescriptionMember": "Tạo và cập nhật {{term_work_item_other}}, bình luận nội bộ và nhận việc.",
 			"roleDescriptionViewer": "Quyền chỉ đọc đối với {{term_project_one}}."
 		},
@@ -7629,7 +7629,9 @@
 			"impliedTitle": "Added because they are needed",
 			"label": "Capabilities",
 			"notHeld": "You do not hold this capability yourself, so you cannot grant it.",
-			"requiredBy": "Needed by {{names}}. Remove that first."
+			"requiredBy": "Needed by {{names}}. Remove that first.",
+			"requiresManageMembers": "Yêu cầu quyền Quản lý thành viên dự án. Hãy chọn quyền đó trước.",
+			"selfAssignLeadEligibleRolesOnly": "Chỉ các vai trò không gian làm việc tích hợp sẵn là Owner, Admin và Manager mới có thể giữ quyền này."
 		},
 		"people": {
 			"active": "Active",
@@ -7725,6 +7727,7 @@
 				"project__read": "Project: read",
 				"project__update": "Project: update",
 				"project__manage_members": "Project: manage members",
+				"project__self_assign_lead": "Dự án: tự chỉ định làm Project Lead",
 				"project__manage_settings": "Project: manage settings",
 				"project__archive": "Project: archive",
 				"project__delete": "Project: delete",
@@ -7802,6 +7805,7 @@
 				"project__read": "See a project in reach",
 				"project__update": "Edit project fields, health, milestones, prerequisites, stakeholders, document links — not parent_id or owner_team_id",
 				"project__manage_members": "Manage the project roster and per-project roles, and the two reach-affecting fields parent_id and owner_team_id (see Reach)",
+				"project__self_assign_lead": "Cho phép người dùng tự chỉ định mình làm Project Lead. Yêu cầu quyền Quản lý thành viên dự án và toàn bộ quyền của vai trò Project Lead. Chỉ khả dụng cho Owner, Admin và Manager của không gian làm việc.",
 				"project__manage_settings": "Project states, features, labels, SLA and calendar assignment, automations",
 				"project__archive": "Archive and restore",
 				"project__delete": "Soft-delete",

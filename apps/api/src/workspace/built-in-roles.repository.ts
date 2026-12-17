@@ -119,6 +119,7 @@ export async function seedWorkspaceBuiltInRolesFor(
           eq(schema.roleTable.scope, "workspace"),
           eq(schema.roleTable.key, key),
           eq(schema.roleTable.isSystem, true),
+          eq(schema.roleTable.isEditable, false),
           sql`${schema.roleTable.capabilities} = '[]'::jsonb`,
         ),
       );

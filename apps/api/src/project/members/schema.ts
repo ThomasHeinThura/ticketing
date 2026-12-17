@@ -103,6 +103,14 @@ export const projectMembersResponseSchema = z.object({
     description:
       "Whether the caller holds project:manage_members on this project (including inherited ancestor grants and API-key capability clamping).",
   }),
+  callerPersonId: z.string().optional().openapi({
+    description:
+      "The calling person's id, so the roster UI can mark the caller's own row.",
+  }),
+  selfAssignableRoleKeys: z.array(z.string()).optional().openapi({
+    description:
+      "Canonical roster roles the caller may assign to themselves here (empty for API-key callers, ineligible workspace roles and managed-externally rows).",
+  }),
 });
 
 export const projectMemberCandidateSchema = z.object({

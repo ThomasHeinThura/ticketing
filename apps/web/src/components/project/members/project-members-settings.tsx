@@ -105,6 +105,11 @@ function ProjectMembersSettings({ projectId }: Props) {
   const { canUpdateProjects } = useWorkspacePermission();
   const { data, isLoading, isError, error, refetch } =
     useGetProjectMembers(projectId);
+  // The members response names the caller; only when it does not (older server, mocked data)
+  // is the identity endpoint asked, and an unanswered read fails closed on self-rows.
+  const ownIdentity = useOwnPersonId(
+    data !== undefined && data.callerPersonId === undefined,
+  );
   const { mutateAsync: updateRole, isPending: isChangingRole } =
     useUpdateProjectMemberRole();
   const { mutateAsync: removeMember, isPending: isRemoving } =
@@ -177,11 +182,14 @@ function ProjectMembersSettings({ projectId }: Props) {
   // RL-3 custom role rank/capability decoupling); workspace capability remains the fallback
   // when the response omits canManageMembers. callerRank bounds assignableRoles only.
   const callerRank = data.callerRank;
+  const callerPersonId = data.callerPersonId ?? ownIdentity.data;
+  const selfAssignableRoleKeys = data.selfAssignableRoleKeys ?? [];
   const canManage =
     typeof data.canManageMembers === "boolean"
       ? data.canManageMembers
       : Boolean(canUpdateProjects());
   const grantableRoles = assignableRoles(roles, callerRank);
+  const rosterPersonIds = new Set(data.members.map((m) => m.personId));
 
   const handleChangeRole = async (
     member: RosterMemberView,
@@ -293,6 +301,23 @@ function ProjectMembersSettings({ projectId }: Props) {
             {data.members.map((member, index) => {
               const inherited = member.source === "inherited";
               const membershipId = member.membershipId;
+              const isOwnRow =
+                callerPersonId !== undefined &&
+                member.personId === callerPersonId;
+              const rowRoles =
+                callerPersonId === undefined
+                  ? []
+                  : isOwnRow
+                    ? selfAssignableRoleKeys.length === 0
+                      ? []
+                      : roles.filter(
+                          (role) =>
+                            role.roleKey === member.roleKey ||
+                            selfAssignableRoleKeys.includes(role.roleKey),
+                        )
+                    : canManage && !member.managedExternally
+                      ? assignableRoles(roles, callerRank, member.roleKey)
+                      : [];
               return (
                 <TableRow key={member.personId}>
                   <TableCell className="ps-6 py-3">
@@ -322,9 +347,9 @@ function ProjectMembersSettings({ projectId }: Props) {
                     </div>
                   </TableCell>
                   <TableCell className="py-3">
-                    {canManage && !member.managedExternally ? (
+                    {rowRoles.length > 0 ? (
                       <Select
-                        items={rosterRoleItems(roles)}
+                        items={rosterRoleItems(isOwnRow ? rowRoles : roles)}
                         value={member.roleKey}
                         disabled={isChangingRole}
                         onValueChange={(value) =>
@@ -344,13 +369,7 @@ function ProjectMembersSettings({ projectId }: Props) {
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          <RoleSelectOptions
-                            roles={assignableRoles(
-                              roles,
-                              callerRank,
-                              member.roleKey,
-                            )}
-                          />
+                          <RoleSelectOptions roles={rowRoles} />
                         </SelectContent>
                       </Select>
                     ) : (
@@ -496,6 +515,12 @@ function ProjectMembersSettings({ projectId }: Props) {
         projectId={projectId}
         open={addOpen}
         roles={grantableRoles}
+        callerPersonId={callerPersonId}
+        callerIdentityLoading={
+          callerPersonId === undefined && ownIdentity.isLoading
+        }
+        selfAssignableRoleKeys={selfAssignableRoleKeys}
+        rosterPersonIds={rosterPersonIds}
         onClose={() => setAddOpen(false)}
       />
 
@@ -639,11 +664,19 @@ function AddMemberDialog({
   projectId,
   open,
   roles,
+  callerPersonId,
+  callerIdentityLoading,
+  selfAssignableRoleKeys,
+  rosterPersonIds,
   onClose,
 }: {
   projectId: string;
   open: boolean;
   roles: RosterRoleView[];
+  callerPersonId: string | undefined;
+  callerIdentityLoading: boolean;
+  selfAssignableRoleKeys: readonly string[];
+  rosterPersonIds: ReadonlySet<string>;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -652,14 +685,17 @@ function AddMemberDialog({
   const candidates = useGetProjectMemberCandidates(projectId, open);
   const { mutateAsync: addMember, isPending } = useAddProjectMember();
   const { data: workspace } = useActiveWorkspace();
-  const identity = useOwnPersonId(open);
-  const ownPersonId = identity.data;
 
-  const roleItems = rosterRoleItems(roles);
-  // The API refuses self-grants; hide the caller instead of offering a doomed choice. The picker
-  // waits for the identity read; if that read fails the server still refuses with a clear message.
+  // The API refuses self-grants unless the caller holds project:self_assign_lead, so the
+  // caller is offered only then, and only while they are not already on the roster.
+  const selfCandidate =
+    callerPersonId !== undefined &&
+    !rosterPersonIds.has(callerPersonId) &&
+    selfAssignableRoleKeys.includes("project-lead");
   const candidateList = (candidates.data ?? []).filter(
-    (candidate) => candidate.personId !== ownPersonId,
+    (candidate) =>
+      callerPersonId !== undefined &&
+      (candidate.personId !== callerPersonId || selfCandidate),
   );
   const personItems = candidateList.map((candidate) => ({
     value: candidate.personId,
@@ -670,6 +706,13 @@ function AddMemberDialog({
   const selected = candidateList.find(
     (candidate) => candidate.personId === personId,
   );
+  const selfSelected =
+    selected !== undefined && selected.personId === callerPersonId;
+  // Self-addition offers only the roles the caller may assign to themselves.
+  const roleOptions = selfSelected
+    ? roles.filter((role) => selfAssignableRoleKeys.includes(role.roleKey))
+    : roles;
+  const roleItems = rosterRoleItems(roleOptions);
 
   const close = () => {
     setPersonId(null);
@@ -723,10 +766,22 @@ function AddMemberDialog({
             <Select
               items={personItems}
               value={personId}
-              disabled={candidates.isLoading || identity.isLoading}
-              onValueChange={(value) =>
-                setPersonId(typeof value === "string" ? value : null)
-              }
+              disabled={candidates.isLoading || callerIdentityLoading}
+              onValueChange={(value) => {
+                const next = typeof value === "string" ? value : null;
+                const wasSelf =
+                  personId !== null && personId === callerPersonId;
+                const isSelf = next !== null && next === callerPersonId;
+                setPersonId(next);
+                if (isSelf) {
+                  setRoleKey("project-lead");
+                } else if (
+                  wasSelf ||
+                  !roles.some((role) => role.roleKey === roleKey)
+                ) {
+                  setRoleKey("project-member");
+                }
+              }}
             >
               <SelectTrigger id="project-member-person" className="w-full">
                 <SelectValue
@@ -764,7 +819,7 @@ function AddMemberDialog({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <RoleSelectOptions roles={roles} />
+                <RoleSelectOptions roles={roleOptions} />
               </SelectContent>
             </Select>
           </div>

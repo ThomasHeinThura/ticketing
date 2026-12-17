@@ -2034,7 +2034,7 @@
 			},
 			"roleGroupBuiltIn": "Integrados",
 			"roleGroupCustom": "Roles personalizados",
-			"roleDescriptionLead": "Dirige el {{term_project_one}}: gestiona miembros y ajustes, asigna y clasifica {{term_work_item_other}}.",
+			"roleDescriptionLead": "Dirige el {{term_project_one}}: gestiona miembros, asigna y clasifica {{term_work_item_other}}.",
 			"roleDescriptionMember": "Crea y actualiza {{term_work_item_other}}, comenta de forma interna y asume trabajo.",
 			"roleDescriptionViewer": "Acceso de solo lectura al {{term_project_one}}."
 		},
@@ -7665,7 +7665,9 @@
 			"impliedTitle": "Added because they are needed",
 			"label": "Capabilities",
 			"notHeld": "You do not hold this capability yourself, so you cannot grant it.",
-			"requiredBy": "Needed by {{names}}. Remove that first."
+			"requiredBy": "Needed by {{names}}. Remove that first.",
+			"requiresManageMembers": "Requiere Gestionar miembros del proyecto. Márquela primero.",
+			"selfAssignLeadEligibleRolesOnly": "Solo los roles integrados del espacio de trabajo Owner, Admin y Manager pueden tener esta capacidad."
 		},
 		"people": {
 			"active": "Active",
@@ -7766,6 +7768,7 @@
 				"project__read": "Project: read",
 				"project__update": "Project: update",
 				"project__manage_members": "Project: manage members",
+				"project__self_assign_lead": "Proyecto: asignarse como responsable del proyecto",
 				"project__manage_settings": "Project: manage settings",
 				"project__archive": "Project: archive",
 				"project__delete": "Project: delete",
@@ -7843,6 +7846,7 @@
 				"project__read": "See a project in reach",
 				"project__update": "Edit project fields, health, milestones, prerequisites, stakeholders, document links — not parent_id or owner_team_id",
 				"project__manage_members": "Manage the project roster and per-project roles, and the two reach-affecting fields parent_id and owner_team_id (see Reach)",
+				"project__self_assign_lead": "Permite a los usuarios asignarse a sí mismos como Project Lead. Requiere Gestionar miembros del proyecto y todos los permisos del rol Project Lead. Disponible solo para Owners, Admins y Managers del espacio de trabajo.",
 				"project__manage_settings": "Project states, features, labels, SLA and calendar assignment, automations",
 				"project__archive": "Archive and restore",
 				"project__delete": "Soft-delete",

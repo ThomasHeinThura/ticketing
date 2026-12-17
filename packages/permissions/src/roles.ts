@@ -76,6 +76,7 @@ const MANAGER_CAPABILITIES: Capability[] = [
   "project:read",
   "project:update",
   "project:manage_members",
+  "project:self_assign_lead",
   "project:manage_settings",
   "project:archive",
   ...withPrefix("work_item:"),

@@ -157,6 +157,22 @@ export function closureOfRequested(requested: readonly string[]): Capability[] {
   return [...expandCapabilities(requested, { tier: "workspace" })].sort();
 }
 
+/**
+ * Only the three system workspace roles that see every project may hold
+ * `project:self_assign_lead` — a custom or narrower role must never carry it.
+ */
+export function canRoleHoldSelfAssignLead(role: {
+  scope?: string;
+  isSystem: boolean;
+  key: string;
+}): boolean {
+  return (
+    role.isSystem === true &&
+    (role.scope === undefined || role.scope === "workspace") &&
+    (role.key === "owner" || role.key === "admin" || role.key === "manager")
+  );
+}
+
 /** The legacy `{resource: action[]}` body, validated the way the inherited route did. */
 export function capabilitiesFromLegacyBody(
   permission: Record<string, string[]>,
@@ -545,6 +561,10 @@ export async function createRole(input: CreateRoleInput): Promise<RoleView> {
       "cloneFromRoleId together with capabilities",
     ]);
   }
+  // Newly created roles are always custom roles, which may never hold it.
+  if (closure?.includes("project:self_assign_lead")) {
+    throw new InvalidCapabilityError(["project:self_assign_lead"]);
+  }
 
   const callerRank = input.caller?.rank ?? 0;
   const rank =
@@ -574,9 +594,13 @@ export async function createRole(input: CreateRoleInput): Promise<RoleView> {
       );
       if (!source) throw new WorkspaceRoleNotFoundError(input.cloneFromRoleId);
       closure = closureOfRequested(
-        // A clone never inherits an instance-tier entry, whatever the source row says.
+        // A clone never inherits an instance-tier entry, whatever the source row says;
+        // nor `project:self_assign_lead`, which only the three system roles may hold.
         storedCapabilities(source.capabilities).filter(
-          (name) => isCapability(name) && capabilityTier(name) === "workspace",
+          (name) =>
+            isCapability(name) &&
+            capabilityTier(name) === "workspace" &&
+            name !== "project:self_assign_lead",
         ),
       );
     }
@@ -734,6 +758,12 @@ export async function updateRole(
       if (discoveredRole.key === "owner" || !discoveredRole.isEditable) {
         throw new RoleNotEditableError(discoveredRole.key);
       }
+      if (
+        closure?.includes("project:self_assign_lead") &&
+        !canRoleHoldSelfAssignLead(discoveredRole)
+      ) {
+        throw new InvalidCapabilityError(["project:self_assign_lead"]);
+      }
       // A built-in role keeps its key, name and rank; only its capabilities and description change,
       // and only through `capabilities` (a legacy statement body is not a faithful edit of a row
       // whose compiled list is wider than the legacy vocabulary).
@@ -789,6 +819,13 @@ export async function updateRole(
         storedCapabilities(existing.capabilities),
       );
       const nextCapabilities = closure ?? [...before].sort();
+      if (
+        closure !== null &&
+        nextCapabilities.includes("project:self_assign_lead") &&
+        !canRoleHoldSelfAssignLead(existing)
+      ) {
+        throw new InvalidCapabilityError(["project:self_assign_lead"]);
+      }
       const { added, removed } = diffCapabilities(
         [...before],
         nextCapabilities,

@@ -6,7 +6,13 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { Sheet, SheetPopup, SheetTitle, SheetTrigger } from "./sheet";
+import {
+  Sheet,
+  SheetPanel,
+  SheetPopup,
+  SheetTitle,
+  SheetTrigger,
+} from "./sheet";
 
 afterEach(() => {
   cleanup();
@@ -75,6 +81,24 @@ describe("Sheet", () => {
     );
 
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("contains vertical overscroll inside its scrolling panel", () => {
+    render(
+      <Sheet defaultOpen>
+        <SheetPopup closeLabel="Close">
+          <SheetTitle>Filters</SheetTitle>
+          <SheetPanel>
+            <div>Panel content</div>
+          </SheetPanel>
+        </SheetPopup>
+      </Sheet>,
+    );
+
+    const panel = screen
+      .getByText("Panel content")
+      .closest('[data-slot="sheet-panel"]');
+    expect(panel?.parentElement).toHaveClass("overscroll-y-contain");
   });
 });
 

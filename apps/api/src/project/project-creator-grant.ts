@@ -13,6 +13,7 @@ import {
   listCreatorGrantPersonIds,
   lockCreatorGrantPeople,
   lockCreatorGrants,
+  lockSelfIssuedDirectProjectGrants,
   PROJECT_CREATOR_ORIGIN,
   PROJECT_LEAD_ROLE_KEY,
   type ProjectCreatorGrantFilter,
@@ -195,7 +196,7 @@ async function revokeCreatorGrants(
         source: PROJECT_CREATOR_ORIGIN,
         scope: "project",
         scopeId: grant.scopeId,
-        role: PROJECT_LEAD_ROLE_KEY,
+        role: grant.roleKey,
         granted: false,
         reason,
       },
@@ -206,8 +207,11 @@ async function revokeCreatorGrants(
 
 /**
  * The person is no longer a member of the workspace (removed, left, or their account was
- * erased): revoke every creator grant they hold on that workspace's projects. A person who is
- * still a member is left alone, so this is safe to call from any membership writer.
+ * erased): revoke every creator grant they hold on that workspace's projects, along with the
+ * direct project grants they issued to themselves. Lock order is strict across both kinds:
+ * person row first, then all matching grant rows, then projection, then audit log writes. A
+ * person who is still a member is left alone, so this is safe to call from any membership
+ * writer.
  */
 export async function revokeProjectCreatorGrantsForMember(
   tx: Tx,
@@ -219,11 +223,79 @@ export async function revokeProjectCreatorGrantsForMember(
   }
   const person = await findCreatorPerson(tx, userId);
   if (!person) return 0;
-  return revokeCreatorGrants(
+  const [departing] = await lockCreatorGrantPeople(tx, [person.id]);
+  if (!departing) return 0;
+
+  const creatorGrants = await lockCreatorGrants(tx, {
+    kind: "member",
+    workspaceId,
+    personId: departing.id,
+  });
+  const selfIssuedGrants = await lockSelfIssuedDirectProjectGrants(
     tx,
-    { kind: "member", workspaceId, personId: person.id },
-    "workspace_membership_ended",
+    workspaceId,
+    departing.id,
   );
+  if (creatorGrants.length === 0 && selfIssuedGrants.length === 0) return 0;
+
+  await revokeCreatorGrantRows(
+    tx,
+    [
+      ...creatorGrants.map((grant) => grant.id),
+      ...selfIssuedGrants.map((grant) => grant.id),
+    ],
+    new Date(),
+  );
+  await projectMembershipKeys(
+    tx,
+    [...creatorGrants, ...selfIssuedGrants].map((grant) => ({
+      personId: departing.id,
+      scope: "project" as const,
+      scopeId: grant.scopeId,
+    })),
+  );
+
+  for (const grant of creatorGrants) {
+    await appendAuditLog(tx, {
+      actorId: null,
+      actorType: "system",
+      organisationId: departing.organisationId,
+      workspaceId,
+      projectId: grant.scopeId,
+      action: "membership.changed",
+      entityType: "membership",
+      entityId: departing.id,
+      after: {
+        source: PROJECT_CREATOR_ORIGIN,
+        scope: "project",
+        scopeId: grant.scopeId,
+        role: grant.roleKey,
+        granted: false,
+        reason: "workspace_membership_ended",
+      },
+    });
+  }
+  for (const grant of selfIssuedGrants) {
+    await appendAuditLog(tx, {
+      actorId: null,
+      actorType: "system",
+      organisationId: departing.organisationId,
+      workspaceId,
+      projectId: grant.scopeId,
+      action: "membership.changed",
+      entityType: "membership",
+      entityId: departing.id,
+      after: {
+        source: "project_roster",
+        scope: "project",
+        scopeId: grant.scopeId,
+        role: grant.roleKey,
+        granted: false,
+        reason: "workspace_membership_ended",
+      },
+    });
+  }
+  return creatorGrants.length + selfIssuedGrants.length;
 }
 
 /** The project was deleted: revoke every creator grant on it. */

@@ -29,7 +29,10 @@ import { BUILT_IN_ROLES, defaultRolePayloads } from "@taskdesk/permissions";
  * they stood then; each later capability reaches existing rows through its own backfill (the
  * `organisation:manage` one is in 0235), so these are compared without them.
  */
-const ADDED_AFTER_0145 = new Set(["organisation:manage"]);
+const ADDED_AFTER_0145 = new Set([
+  "organisation:manage",
+  "project:self_assign_lead",
+]);
 const at0145 = (capabilities: readonly string[]) =>
   capabilities.filter((name) => !ADDED_AFTER_0145.has(name));
 

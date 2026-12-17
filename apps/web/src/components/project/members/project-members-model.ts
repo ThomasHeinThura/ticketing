@@ -1,6 +1,8 @@
 // Pure helpers for the project Members settings; kept free of React for unit tests. The server
 // remains the authority for every roster rule (`PR-2`..`PR-4`).
 
+import { workspaceRoleSeesAllProjects } from "@taskdesk/permissions";
+
 export type RosterRoleView = {
   roleKey: string;
   roleName: string;
@@ -63,11 +65,13 @@ export function groupRosterRoles(roles: readonly RosterRoleView[]) {
 
 /**
  * A project-scope role replaces the person's workspace role on this one project
- * (permissions.md "Project authority overrides workspace authority for that project"), so
- * adding a workspace owner, admin or manager can lower their authority here. The dialog says so.
+ * (permissions.md "Project authority overrides workspace authority for that project") unless
+ * the workspace role sees all projects: owner, admin and manager grants stay additive, while
+ * member, viewer, customer and every custom role are replaced by the project grant. The
+ * dialog says so.
  */
 export function isAuthorityReplacingWorkspaceRole(workspaceRole: string) {
-  return ["owner", "admin", "manager"].includes(workspaceRole);
+  return !workspaceRoleSeesAllProjects(workspaceRole);
 }
 
 /**

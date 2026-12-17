@@ -88,6 +88,7 @@ export async function getProjectContract(id: string) {
     param: { id },
   });
   if (!response.ok) return failWith(response, "Failed to load the contract");
+  recordServerDate(response);
   return response.json();
 }
 
@@ -105,6 +106,7 @@ export async function listMilestones(id: string) {
     param: { id },
   });
   if (!response.ok) return failWith(response, "Failed to load milestones");
+  recordServerDate(response);
   return response.json();
 }
 

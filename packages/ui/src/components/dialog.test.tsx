@@ -10,6 +10,7 @@ import { expectNoA11yViolations } from "../test/a11y";
 import {
   Dialog,
   DialogDescription,
+  DialogPanel,
   DialogPopup,
   DialogTitle,
   DialogTrigger,
@@ -146,6 +147,24 @@ describe("Dialog", () => {
     );
 
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("contains vertical overscroll inside its scrolling panel", () => {
+    render(
+      <Dialog defaultOpen>
+        <DialogPopup closeLabel="Close">
+          <DialogTitle>Settings</DialogTitle>
+          <DialogPanel>
+            <div>Panel content</div>
+          </DialogPanel>
+        </DialogPopup>
+      </Dialog>,
+    );
+
+    const panel = screen
+      .getByText("Panel content")
+      .closest('[data-slot="dialog-panel"]');
+    expect(panel?.parentElement).toHaveClass("overscroll-y-contain");
   });
 
   it("has no accessibility violations when open", async () => {

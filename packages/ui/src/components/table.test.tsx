@@ -90,6 +90,25 @@ describe("Table", () => {
     expect(viewport()?.className).toContain("mask-r-from-");
   });
 
+  it("leaves vertical overscroll chaining on for an inline scrolling table", () => {
+    render(
+      <Table scrollLabel="Wide rows">
+        <TableBody>
+          <TableRow>
+            <TableCell>Alpha</TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>,
+    );
+
+    const viewport = screen
+      .getByRole("region", { name: "Wide rows" })
+      .querySelector('[data-slot="scroll-area-viewport"]');
+    expect(viewport).toHaveClass("data-has-overflow-x:overscroll-x-contain");
+    expect(viewport).not.toHaveClass("overscroll-contain");
+    expect(viewport).not.toHaveClass("overscroll-y-contain");
+  });
+
   it("adds shared pointer and keyboard press feedback only to interactive rows and suppresses scale when disabled or dragging", async () => {
     const styles = await mountCompiledMotionStyles([
       "press-feedback",

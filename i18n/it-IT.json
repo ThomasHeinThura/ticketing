@@ -2034,7 +2034,7 @@
 			},
 			"roleGroupBuiltIn": "Predefiniti",
 			"roleGroupCustom": "Ruoli personalizzati",
-			"roleDescriptionLead": "Gestisce il {{term_project_one}}: amministra membri e impostazioni, assegna e smista {{term_work_item_other}}.",
+			"roleDescriptionLead": "Gestisce il {{term_project_one}}: amministra membri, assegna e smista {{term_work_item_other}}.",
 			"roleDescriptionMember": "Crea e aggiorna {{term_work_item_other}}, commenta internamente e prende in carico il lavoro.",
 			"roleDescriptionViewer": "Accesso in sola lettura al {{term_project_one}}."
 		},
@@ -7665,7 +7665,9 @@
 			"impliedTitle": "Added because they are needed",
 			"label": "Capabilities",
 			"notHeld": "You do not hold this capability yourself, so you cannot grant it.",
-			"requiredBy": "Needed by {{names}}. Remove that first."
+			"requiredBy": "Needed by {{names}}. Remove that first.",
+			"requiresManageMembers": "Richiede Gestisci membri del progetto. Selezionala prima.",
+			"selfAssignLeadEligibleRolesOnly": "Solo i ruoli integrati dello spazio di lavoro Owner, Admin e Manager possono avere questa capacità."
 		},
 		"people": {
 			"active": "Active",
@@ -7766,6 +7768,7 @@
 				"project__read": "Project: read",
 				"project__update": "Project: update",
 				"project__manage_members": "Project: manage members",
+				"project__self_assign_lead": "Progetto: autoassegnazione a Project Lead",
 				"project__manage_settings": "Project: manage settings",
 				"project__archive": "Project: archive",
 				"project__delete": "Project: delete",
@@ -7843,6 +7846,7 @@
 				"project__read": "See a project in reach",
 				"project__update": "Edit project fields, health, milestones, prerequisites, stakeholders, document links — not parent_id or owner_team_id",
 				"project__manage_members": "Manage the project roster and per-project roles, and the two reach-affecting fields parent_id and owner_team_id (see Reach)",
+				"project__self_assign_lead": "Consente agli utenti di assegnarsi autonomamente come Project Lead. Richiede Gestisci membri del progetto e tutte le autorizzazioni del ruolo Project Lead. Disponibile solo per Owner, Admin e Manager dello spazio di lavoro.",
 				"project__manage_settings": "Project states, features, labels, SLA and calendar assignment, automations",
 				"project__archive": "Archive and restore",
 				"project__delete": "Soft-delete",

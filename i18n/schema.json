@@ -7945,9 +7945,34 @@
 								},
 								"generic": {
 									"type": "string"
+								},
+								"inUse": {
+									"type": "string"
+								},
+								"isDefault": {
+									"type": "string"
+								},
+								"lastActive": {
+									"type": "string"
+								},
+								"scheduledTransition": {
+									"type": "string"
+								},
+								"workflowRequired": {
+									"type": "string"
 								}
 							},
-							"required": ["forbidden", "noTransition", "exists", "generic"]
+							"required": [
+								"forbidden",
+								"noTransition",
+								"exists",
+								"generic",
+								"inUse",
+								"isDefault",
+								"lastActive",
+								"scheduledTransition",
+								"workflowRequired"
+							]
 						},
 						"reorder": {
 							"type": "string"
@@ -7976,6 +8001,21 @@
 								}
 							},
 							"required": ["label", "none", "save", "clear", "saved", "failed"]
+						},
+						"remove": {
+							"type": "string"
+						},
+						"removeNamed": {
+							"type": "string"
+						},
+						"removed": {
+							"type": "string"
+						},
+						"removeDialogTitle": {
+							"type": "string"
+						},
+						"removeDialogDescription": {
+							"type": "string"
 						}
 					},
 					"required": [
@@ -7991,7 +8031,12 @@
 						"groups",
 						"failure",
 						"reorder",
-						"wip"
+						"wip",
+						"remove",
+						"removeNamed",
+						"removed",
+						"removeDialogTitle",
+						"removeDialogDescription"
 					]
 				},
 				"workflows": {
@@ -20953,6 +20998,95 @@
 					},
 					"required": ["targets", "recovery", "result", "action"]
 				},
+				"bulkAssign": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"count_one": {
+							"type": "string"
+						},
+						"count_zero": {
+							"type": "string"
+						},
+						"count_two": {
+							"type": "string"
+						},
+						"count_few": {
+							"type": "string"
+						},
+						"count_many": {
+							"type": "string"
+						},
+						"count_other": {
+							"type": "string"
+						},
+						"assignee": {
+							"type": "string"
+						},
+						"targets": {
+							"type": "string"
+						},
+						"hidden": {
+							"type": "string"
+						},
+						"excluded": {
+							"type": "string"
+						},
+						"excluded_zero": {
+							"type": "string"
+						},
+						"excluded_one": {
+							"type": "string"
+						},
+						"excluded_two": {
+							"type": "string"
+						},
+						"excluded_few": {
+							"type": "string"
+						},
+						"excluded_many": {
+							"type": "string"
+						},
+						"excluded_other": {
+							"type": "string"
+						},
+						"result": {
+							"type": "string"
+						},
+						"succeeded_one": {
+							"type": "string"
+						},
+						"succeeded_zero": {
+							"type": "string"
+						},
+						"succeeded_two": {
+							"type": "string"
+						},
+						"succeeded_few": {
+							"type": "string"
+						},
+						"succeeded_many": {
+							"type": "string"
+						},
+						"succeeded_other": {
+							"type": "string"
+						},
+						"action": {
+							"type": "string"
+						},
+						"approve": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"assignee",
+						"targets",
+						"hidden",
+						"result",
+						"action",
+						"approve"
+					]
+				},
 				"comment": {
 					"type": "object",
 					"additionalProperties": false,
@@ -21789,6 +21923,7 @@
 				"copy",
 				"dynamic",
 				"bulk",
+				"bulkAssign",
 				"comment",
 				"attachment",
 				"registered",
@@ -31210,6 +31345,12 @@
 						},
 						"requiredBy": {
 							"type": "string"
+						},
+						"requiresManageMembers": {
+							"type": "string"
+						},
+						"selfAssignLeadEligibleRolesOnly": {
+							"type": "string"
 						}
 					},
 					"required": [
@@ -31217,7 +31358,9 @@
 						"impliedTitle",
 						"label",
 						"notHeld",
-						"requiredBy"
+						"requiredBy",
+						"requiresManageMembers",
+						"selfAssignLeadEligibleRolesOnly"
 					]
 				},
 				"people": {
@@ -31624,6 +31767,9 @@
 								"project__manage_members": {
 									"type": "string"
 								},
+								"project__self_assign_lead": {
+									"type": "string"
+								},
 								"project__manage_settings": {
 									"type": "string"
 								},
@@ -31829,6 +31975,7 @@
 								"project__read",
 								"project__update",
 								"project__manage_members",
+								"project__self_assign_lead",
 								"project__manage_settings",
 								"project__archive",
 								"project__delete",
@@ -31930,6 +32077,9 @@
 									"type": "string"
 								},
 								"project__manage_members": {
+									"type": "string"
+								},
+								"project__self_assign_lead": {
 									"type": "string"
 								},
 								"project__manage_settings": {
@@ -32146,6 +32296,7 @@
 								"project__read",
 								"project__update",
 								"project__manage_members",
+								"project__self_assign_lead",
 								"project__manage_settings",
 								"project__archive",
 								"project__delete",
