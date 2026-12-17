@@ -285,7 +285,8 @@ const createProjectRoute = createRoute({
     requireWorkspaceCapability("project:create"),
     async (c, next) => {
       await next();
-      if (!c.res.headers.has("idempotent-replayed")) return;
+      if (c.res.status !== 200 || !c.res.headers.has("idempotent-replayed"))
+        return;
       const { id } = z
         .object({ id: z.string() })
         .parse(await c.res.clone().json());
