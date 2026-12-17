@@ -1,4 +1,4 @@
-import { and, eq, inArray, or, sql } from "drizzle-orm";
+import { and, eq, inArray, or } from "drizzle-orm";
 import db from "../database";
 import {
   personTable,
@@ -15,14 +15,9 @@ import {
   type EnvelopeTransitionStatesContext,
   type EnvelopeWorkItemContext,
   isPlaceholderActorName,
+  pickSafeWebhookDisplayName,
   type WebhookEnvelopeContextInput,
 } from "./envelope";
-
-function displayNameSql() {
-  return sql<
-    string | null
-  >`coalesce(nullif(btrim(${personTable.displayName}), ''), nullif(btrim(${userTable.name}), ''))`;
-}
 
 async function loadWorkItemContext(
   input: WebhookEnvelopeContextInput,
@@ -37,7 +32,8 @@ async function loadWorkItemContext(
       title: workItemTable.title,
       priority: workItemTable.priority,
       stateName: stateTemplateTable.name,
-      assigneeDisplayName: displayNameSql(),
+      assigneePersonDisplayName: personTable.displayName,
+      assigneeUserName: userTable.name,
       assigneeIsWorkspaceMember: workspaceUserTable.id,
     })
     .from(workItemTable)
@@ -56,7 +52,14 @@ async function loadWorkItemContext(
         eq(stateTemplateTable.workspaceId, workItemTable.workspaceId),
       ),
     )
-    .leftJoin(personTable, eq(workItemTable.assigneeId, personTable.id))
+    .leftJoin(
+      personTable,
+      and(
+        eq(workItemTable.assigneeId, personTable.id),
+        eq(personTable.side, "staff"),
+        eq(personTable.active, true),
+      ),
+    )
     .leftJoin(userTable, eq(personTable.userId, userTable.id))
     .leftJoin(
       workspaceUserTable,
@@ -84,7 +87,10 @@ async function loadWorkItemContext(
     stateName: row.stateName ?? null,
     // #320 S3: only disclose the assignee's name when they hold a membership in this workspace.
     assigneeName: row.assigneeIsWorkspaceMember
-      ? (row.assigneeDisplayName ?? null)
+      ? pickSafeWebhookDisplayName(
+          row.assigneePersonDisplayName,
+          row.assigneeUserName,
+        )
       : null,
   };
 }
@@ -181,7 +187,8 @@ async function loadScopedActorName(
 
   const rows = await db
     .select({
-      displayName: displayNameSql(),
+      personDisplayName: personTable.displayName,
+      userName: userTable.name,
       side: personTable.side,
       organisationId: personTable.organisationId,
       userRole: userTable.role,
@@ -215,7 +222,11 @@ async function loadScopedActorName(
       projectOrganisationId !== null &&
       row.organisationId === projectOrganisationId);
 
-  return authorized && row.displayName ? row.displayName : null;
+  const displayName = pickSafeWebhookDisplayName(
+    row.personDisplayName,
+    row.userName,
+  );
+  return authorized ? displayName : null;
 }
 
 /**

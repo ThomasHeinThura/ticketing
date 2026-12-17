@@ -26,6 +26,7 @@ import { requireWorkspaceCapability } from "../utils/require-workspace-capabilit
 import { validateWorkspaceAccess } from "../utils/validate-workspace-access";
 import { WEBHOOK_DELETION_ROUTE } from "./deletion-target";
 import { deliverWebhookNow } from "./delivery";
+import { isStoredWebhookBodyDeliverable } from "./envelope";
 import { ownerReceivesEverything, receivesEverything } from "./reach";
 import {
   createWebhook,
@@ -672,6 +673,12 @@ const router = apiRouter<BaseVariables & { workspaceId: string }>()
       original.createdAt < webhook.destinationChangedAt
     )
       throw new HTTPException(409, { message: "webhook_destination_changed" });
+    if (
+      original.source !== "test" &&
+      original.requestBody != null &&
+      !isStoredWebhookBodyDeliverable(original.eventKind, original.requestBody)
+    )
+      throw new HTTPException(409, { message: "no_visible_changes" });
     const queued = await enqueueRedelivery(original);
     await deliverWebhookNow(queued.id);
     const finished = await getDelivery(queued.id);

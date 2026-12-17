@@ -25,6 +25,7 @@ import {
 import {
   extractWebhookContextInput,
   type InternalEnvelope,
+  isStoredWebhookBodyDeliverable,
   projectWebhookEnvelope,
 } from "./envelope";
 import { loadWebhookEnvelopeContext } from "./envelope-context.repository";
@@ -444,6 +445,13 @@ async function processClaimedWebhookDelivery(
         return { kind: "cancelled", deliveryId: delivery.id, webhookId };
       }
       requestBody = projected.body;
+    }
+    if (
+      requestBody != null &&
+      !isStoredWebhookBodyDeliverable(delivery.eventKind, requestBody)
+    ) {
+      await finishWithoutSend(delivery, "cancelled", "no_visible_changes");
+      return { kind: "cancelled", deliveryId: delivery.id, webhookId };
     }
   }
   if (requestBody === null || requestBody === undefined) {
