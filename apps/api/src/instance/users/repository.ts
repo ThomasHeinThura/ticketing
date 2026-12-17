@@ -1,5 +1,5 @@
 import type { SQL } from "drizzle-orm";
-import { and, desc, eq, gt, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNull, ne, or, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db, { schema } from "../../database";
 import { dbNowUtc } from "../../utils/db-time";
@@ -69,6 +69,19 @@ export async function lockUserForMutation(executor: Executor, id: string) {
     .where(eq(schema.userTable.id, id))
     .for("update")
     .limit(1);
+}
+
+/** Lock every person row linked to a login in the roster writers' ascending-id order. */
+export async function lockUserPersonsForMutation(
+  executor: Executor,
+  userId: string,
+) {
+  return await executor
+    .select({ id: schema.personTable.id })
+    .from(schema.personTable)
+    .where(eq(schema.personTable.userId, userId))
+    .orderBy(asc(schema.personTable.id))
+    .for("update");
 }
 
 export async function lockUserId(executor: Executor, id: string) {

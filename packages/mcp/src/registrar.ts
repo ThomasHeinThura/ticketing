@@ -19,6 +19,7 @@ export function createRemoteMcpServer(opts: {
   telemetry?: (invocation: ToolInvocation) => void;
   /** Omit to register every remote tool (no filtering). */
   capabilities?: ReadonlySet<string>;
+  allowTool?: (name: string) => boolean;
   version?: string;
 }): McpServer {
   const server = new McpServer({
@@ -31,7 +32,8 @@ export function createRemoteMcpServer(opts: {
   ) => unknown;
   const visible = {
     registerTool: (name: string, ...rest: unknown[]) =>
-      held === undefined || toolIsVisible(name, held)
+      opts.allowTool?.(name) !== false &&
+      (held === undefined || toolIsVisible(name, held))
         ? register(name, ...rest)
         : undefined,
   };

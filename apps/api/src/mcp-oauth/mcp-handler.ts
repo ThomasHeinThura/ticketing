@@ -14,6 +14,7 @@ import { isAllowedMcpOrigin } from "./origin";
 import { digest, MCP_TRANSPORT_LIMIT } from "./rate-limit";
 import { hitFixedWindow } from "./rate-limit.repository";
 import { getMcpOAuthSettings } from "./settings";
+import { allowsToolCatalogVersion } from "./tool-catalog";
 import {
   resolveGrantKeyPrincipal,
   verifyAccessToken,
@@ -117,6 +118,8 @@ export function createMcpHandler(app: AppLike) {
     const server = createRemoteMcpServer({
       client,
       capabilities: await liveKeyCapabilities(grantKey.key),
+      allowTool: (name) =>
+        allowsToolCatalogVersion(verified.toolCatalogVersion, name),
       telemetry: (invocation) => {
         if (!KNOWN_TOOLS.has(invocation.toolName)) return;
         pendingTelemetry.push(
