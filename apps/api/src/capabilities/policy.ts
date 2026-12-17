@@ -11,6 +11,16 @@ import type { PolicyMap } from "@taskdesk/permissions";
  * workspace membership, not instance-admin reach. See rbac.md § Route policies.
  */
 export const capabilitiesPolicies = {
+  "GET /api/capabilities/effective": {
+    authenticated: true,
+    self: true,
+    personParam: {
+      exempt: "no_person_parameter",
+      reason:
+        "Returns only the connected staff member's effective MCP capabilities for a reachable target.",
+    },
+    workspaceMembership: true,
+  },
   "GET /api/capabilities": {
     authenticated: true,
     self: true,

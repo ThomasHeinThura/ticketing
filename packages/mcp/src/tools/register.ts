@@ -130,7 +130,7 @@ function enc(value: string): string {
 }
 
 function writeInit(
-  method: "POST" | "PATCH" | "DELETE",
+  method: "POST" | "PUT" | "PATCH" | "DELETE",
   idempotencyKey: string,
   body?: unknown,
   headers: Record<string, string> = {},
@@ -498,6 +498,28 @@ export function registerTools(
   );
 
   registerTool(
+    "get_my_permissions",
+    {
+      description:
+        "List your MCP capability names for a workspace or a reachable project. Use projectId for project actions. Feature flags, field restrictions and API checks still apply.",
+      inputSchema: z
+        .object({
+          workspaceId: nonEmptyString,
+          projectId: nonEmptyString.optional(),
+        })
+        .strict(),
+    },
+    async (args) =>
+      run(() => {
+        const query = new URLSearchParams({ workspaceId: args.workspaceId });
+        if (args.projectId) query.set("projectId", args.projectId);
+        return client.json(`/api/capabilities/effective?${query}`, {
+          method: "GET",
+        });
+      }),
+  );
+
+  registerTool(
     "list_workspaces",
     {
       description:
@@ -565,6 +587,425 @@ export function registerTools(
           client.json(`/api/project/${enc(args.projectId)}/${endpoint}`, {
             method: "GET",
           }),
+        ),
+    );
+  }
+
+  for (const [toolName, resource, description] of [
+    [
+      "list_project_prerequisites",
+      "prerequisites",
+      "List project prerequisites",
+    ],
+    [
+      "list_project_stakeholders",
+      "stakeholders",
+      "List project stakeholders and escalation order",
+    ],
+    [
+      "list_project_document_links",
+      "document-links",
+      "List stored project document links",
+    ],
+  ] as const) {
+    registerTool(
+      toolName,
+      {
+        description: `${description}. Needs project:read. Use nextCursor to continue.`,
+        annotations: { readOnlyHint: true, openWorldHint: false },
+        inputSchema: z.strictObject({
+          projectId: projectReadId,
+          cursor: z.string().min(1).max(128).optional(),
+          limit: z.number().int().min(1).max(100).optional(),
+        }),
+      },
+      async ({ projectId, cursor, limit }) => {
+        const query = new URLSearchParams();
+        if (limit !== undefined) query.set("limit", String(limit));
+        if (cursor !== undefined) query.set("cursor", cursor);
+        const suffix = query.size ? `?${query.toString()}` : "";
+        return run(() =>
+          client.json(
+            `/api/project/${enc(projectId)}/resources/${resource}${suffix}`,
+            { method: "GET" },
+          ),
+        );
+      },
+    );
+  }
+
+  for (const [toolName, memberPath, description, permission] of [
+    [
+      "list_project_members",
+      "members/page",
+      "List project members",
+      "project:read",
+    ],
+    [
+      "list_project_member_candidates",
+      "members/candidates/page",
+      "List users who can be added to the project",
+      "project:manage_members",
+    ],
+  ] as const) {
+    registerTool(
+      toolName,
+      {
+        description: `${description}. Needs ${permission}. Use nextCursor to continue.`,
+        annotations: { readOnlyHint: true, openWorldHint: false },
+        inputSchema: z.strictObject({
+          projectId: projectReadId,
+          cursor: z.string().min(1).max(128).optional(),
+          limit: z.number().int().min(1).max(100).optional(),
+        }),
+      },
+      async ({ projectId, cursor, limit }) => {
+        const query = new URLSearchParams();
+        if (limit !== undefined) query.set("limit", String(limit));
+        if (cursor !== undefined) query.set("cursor", cursor);
+        const suffix = query.size ? `?${query.toString()}` : "";
+        return run(() =>
+          client.json(
+            `/api/projects/${enc(projectId)}/${memberPath}${suffix}`,
+            { method: "GET" },
+          ),
+        );
+      },
+    );
+  }
+
+  const updateProjectSummaryFieldsSchema = z
+    .object({
+      objective: z.string().max(4000).nullable().optional(),
+      inScope: z.string().max(4000).nullable().optional(),
+      outOfScope: z.string().max(4000).nullable().optional(),
+      successCriteria: z.string().max(4000).nullable().optional(),
+      statusNote: z.string().max(2000).nullable().optional(),
+      status: z.enum(["planning", "active", "on_hold", "closed"]).optional(),
+    })
+    .strict()
+    .refine((fields) => Object.keys(fields).length > 0, {
+      message: "at least one summary field is required",
+    });
+
+  registerTool(
+    "update_project_summary",
+    {
+      description:
+        "Update project summary fields with optimistic concurrency. changes contains replacement values. Use null to clear text. Requires project:update. expected must contain the same non-empty keys with their current values.",
+      inputSchema: z
+        .object({
+          projectId: projectReadId,
+          idempotencyKey: idempotencyKeySchema,
+          changes: updateProjectSummaryFieldsSchema,
+          expected: updateProjectSummaryFieldsSchema,
+        })
+        .strict()
+        .refine(({ changes, expected }) => {
+          const keys = Object.keys(changes);
+          return (
+            keys.length === Object.keys(expected).length &&
+            keys.every((key) => Object.hasOwn(expected, key))
+          );
+        }, "changes and expected must contain identical keys"),
+    },
+    async (args) =>
+      run(() => {
+        return client.json(
+          `/api/project/${enc(args.projectId)}/summary`,
+          writeInit("PATCH", args.idempotencyKey, {
+            changes: args.changes,
+            expected: args.expected,
+          }),
+        );
+      }),
+  );
+
+  const projectHealthShapeSchema = z.strictObject({
+    health: z.enum(["red", "amber", "green"]).nullable(),
+  });
+
+  registerTool(
+    "update_project_health",
+    {
+      description:
+        "Update project health using project:update. Pass the current health in expected. After a conflict, reread it and submit a new request with a new key.",
+      inputSchema: z.strictObject({
+        projectId: projectReadId,
+        idempotencyKey: idempotencyKeySchema,
+        changes: projectHealthShapeSchema,
+        expected: projectHealthShapeSchema,
+      }),
+    },
+    async ({ projectId, idempotencyKey, changes, expected }) =>
+      run(() =>
+        client.json(
+          `/api/project/${enc(projectId)}/health`,
+          writeInit("PATCH", idempotencyKey, {
+            changes: { health: changes.health },
+            expected: { health: expected.health },
+          }),
+        ),
+      ),
+  );
+
+  registerTool(
+    "create_milestone",
+    {
+      description:
+        "Create a milestone using project:update. Specify whether customers can see it. Reuse the key on retry.",
+      inputSchema: z.strictObject({
+        projectId: projectReadId,
+        idempotencyKey: idempotencyKeySchema,
+        name: nonEmptyString.max(200),
+        date: isoDateTimeSchema,
+        customerVisible: z.boolean(),
+      }),
+    },
+    async ({ projectId, idempotencyKey, name, date, customerVisible }) =>
+      run(() =>
+        client.json(
+          `/api/project/${enc(projectId)}/milestones`,
+          writeInit("POST", idempotencyKey, { name, date, customerVisible }),
+        ),
+      ),
+  );
+
+  registerTool(
+    "update_milestone",
+    {
+      description:
+        "Edit a milestone using project:update. Read it with list_milestones first and copy its name, date, reachedAt and customerVisible values into expected. After a conflict, reread and submit a new request with a new key.",
+      inputSchema: z.strictObject({
+        projectId: projectReadId,
+        milestoneId: projectReadId,
+        idempotencyKey: idempotencyKeySchema,
+        changes: z
+          .strictObject({
+            name: nonEmptyString.max(200).optional(),
+            date: isoDateTimeSchema.optional(),
+            reached: z.boolean().optional(),
+            customerVisible: z.boolean().optional(),
+          })
+          .refine(
+            (changes) => Object.keys(changes).length > 0,
+            "Send at least one field",
+          ),
+        expected: z.strictObject({
+          name: z.string(),
+          date: isoDateTimeSchema,
+          reachedAt: isoDateTimeSchema.nullable(),
+          customerVisible: z.boolean(),
+        }),
+      }),
+    },
+    async ({ projectId, milestoneId, idempotencyKey, changes, expected }) =>
+      run(() =>
+        client.json(
+          `/api/project/${enc(projectId)}/milestones/${enc(milestoneId)}`,
+          writeInit("PATCH", idempotencyKey, { changes, expected }),
+        ),
+      ),
+  );
+
+  const projectContractDateSchema = z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Use a calendar date in YYYY-MM-DD format");
+
+  const projectContractSchema = z.strictObject({
+    startDate: projectContractDateSchema,
+    endDate: projectContractDateSchema,
+    contractedMinutes: z.number().int().min(1).max(60_000_000),
+    coverage: z.enum(["9x5", "12x5", "24x7"]),
+    kickoffStatus: z.enum(["pending", "scheduled", "completed"]),
+    kickoffDate: projectContractDateSchema.nullable(),
+  });
+
+  const projectContractChangesSchema = projectContractSchema
+    .partial()
+    .refine((changes) => Object.keys(changes).length > 0, {
+      message: "changes must contain at least one contract field",
+    });
+
+  registerTool(
+    "update_project_contract",
+    {
+      description:
+        "Create or update a project's contract fields. Runtime requires the project:manage_settings permission. Pass the complete current contract fields as expected (omit updatedAt), or null when creating the contract. If the contract changed, reread it and use a new key for the revised edit. If the key is in flight or the result is uncertain, wait and retry the same request with the same key.",
+      inputSchema: z.strictObject({
+        projectId: projectReadId,
+        idempotencyKey: idempotencyKeySchema,
+        changes: projectContractChangesSchema,
+        expected: projectContractSchema.nullable(),
+      }),
+    },
+    async (input) =>
+      run(() =>
+        client.json(
+          `/api/project/${enc(input.projectId)}/contract`,
+          writeInit("PUT", input.idempotencyKey, {
+            changes: input.changes,
+            expected: input.expected,
+          }),
+        ),
+      ),
+  );
+
+  const inheritanceSettingSchema = z.discriminatedUnion("mode", [
+    z.object({ mode: z.literal("inherit") }).strict(),
+    z
+      .object({
+        mode: z.literal("override"),
+        id: nonEmptyString.nullable(),
+      })
+      .strict(),
+  ]);
+
+  registerTool(
+    "create_project",
+    {
+      description:
+        "Create a project or managed service using project:create. Managed services need a support level and an explicit or inherited service calendar. Reuse the same key for the same request after a timeout.",
+      inputSchema: z
+        .object({
+          idempotencyKey: idempotencyKeySchema,
+          name: nonEmptyString,
+          workspaceId: nonEmptyString,
+          icon: nonEmptyString,
+          slug: z
+            .string()
+            .regex(/^[A-Z]{2,15}$/, "Use 2 to 15 uppercase letters"),
+          kind: z.enum(["project", "managed_service"]),
+          supportLevel: z.enum(["L1", "L2", "L3"]).nullable().optional(),
+          serviceCalendarId: nonEmptyString.nullable().optional(),
+          organisationId: nonEmptyString.nullable().optional(),
+        })
+        .strict(),
+    },
+    async ({ idempotencyKey, ...body }) =>
+      run(() =>
+        client.json("/api/project", writeInit("POST", idempotencyKey, body)),
+      ),
+  );
+
+  registerTool(
+    "get_project_settings_inheritance",
+    {
+      description:
+        "Read effective SLA, calendar and state-set settings, including both versions. Requires project:read.",
+      inputSchema: z
+        .object({
+          projectId: projectReadId,
+        })
+        .strict(),
+    },
+    async ({ projectId }) =>
+      run(() =>
+        client.json(`/api/projects/${enc(projectId)}/settings/inheritance`, {
+          method: "GET",
+        }),
+      ),
+  );
+
+  registerTool(
+    "update_project_settings_inheritance",
+    {
+      description:
+        "Set project SLA or service calendar inheritance using project:manage_settings. Read both settings versions first. After a conflict, reread and use a new key for the revised request.",
+      inputSchema: z
+        .object({
+          idempotencyKey: idempotencyKeySchema,
+          projectId: projectReadId,
+          expectedProjectVersion: z.number().int().min(1).max(2_147_483_647),
+          expectedWorkspaceVersion: z.number().int().min(1).max(2_147_483_647),
+          slaPolicy: inheritanceSettingSchema.optional(),
+          serviceCalendar: inheritanceSettingSchema.optional(),
+        })
+        .strict()
+        .refine(
+          (body) =>
+            body.slaPolicy !== undefined || body.serviceCalendar !== undefined,
+          "At least one project setting must be provided",
+        ),
+    },
+    async ({ idempotencyKey, projectId, ...body }) =>
+      run(() =>
+        client.json(
+          `/api/projects/${enc(projectId)}/settings/inheritance`,
+          writeInit("PATCH", idempotencyKey, body),
+        ),
+      ),
+  );
+
+  const projectGeneralChanges = z.strictObject({
+    name: nonEmptyString.optional(),
+    icon: z.string().optional(),
+    slug: z
+      .string()
+      .regex(/^[A-Z]{2,15}$/)
+      .optional(),
+    description: z.string().optional(),
+  });
+  const projectGeneralExpected = z.strictObject({
+    name: z.string().optional(),
+    icon: z.string().nullable().optional(),
+    slug: z.string().optional(),
+    description: z.string().nullable().optional(),
+  });
+  const projectSettingsFields = z.strictObject({
+    kind: z.enum(["project", "managed_service"]).optional(),
+    supportLevel: z.enum(["L1", "L2", "L3"]).nullable().optional(),
+    managerId: nonEmptyString.nullable().optional(),
+    defaultAssigneeId: nonEmptyString.nullable().optional(),
+    startDate: projectContractDateSchema.nullable().optional(),
+    endDate: projectContractDateSchema.nullable().optional(),
+    defaultCommentVisibility: z.enum(["public", "internal"]).optional(),
+  });
+
+  for (const tool of [
+    {
+      name: "update_project",
+      description:
+        "Set basic project fields using project:update. Use a separate summary tool for objectives, scope or lifecycle status.",
+      changes: projectGeneralChanges,
+      expected: projectGeneralExpected,
+    },
+    {
+      name: "update_project_settings",
+      description:
+        "Set project kind, support level, manager, dates, default assignee or comment visibility using project:manage_settings. Use the inheritance tool for service calendar and inherited SLA settings.",
+      changes: projectSettingsFields,
+      expected: projectSettingsFields,
+    },
+  ]) {
+    registerTool(
+      tool.name,
+      {
+        description:
+          tool.description +
+          " Read the project first and provide current values for each changed field. On stale data, reread and use a new key for the revised edit. For an in-flight or uncertain reply, wait and retry with the same key.",
+        inputSchema: z
+          .strictObject({
+            projectId: projectReadId,
+            idempotencyKey: idempotencyKeySchema,
+            changes: tool.changes,
+            expected: tool.expected,
+          })
+          .refine(({ changes, expected }) => {
+            const names = Object.keys(changes);
+            return (
+              names.length > 0 &&
+              names.length === Object.keys(expected).length &&
+              names.every((name) => Object.hasOwn(expected, name))
+            );
+          }, "changes and expected must contain the same nonempty keys"),
+      },
+      async ({ projectId, idempotencyKey, changes, expected }) =>
+        run(() =>
+          client.json(
+            `/api/project/${enc(projectId)}/fields`,
+            writeInit("PATCH", idempotencyKey, { changes, expected }),
+          ),
         ),
     );
   }

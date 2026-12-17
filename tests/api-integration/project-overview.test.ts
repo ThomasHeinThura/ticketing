@@ -25,22 +25,38 @@ import {
   grantProjectRole,
   requireRow,
 } from "./helpers/fixtures";
+import { makeTeam } from "./helpers/p4-closeout";
 
 type User = Parameters<typeof mockAuthenticatedSession>[0];
 
 async function call(
   user: User | null,
   path: string,
-  init: { method?: string; body?: unknown } = {},
+  init: {
+    method?: string;
+    body?: unknown;
+    headers?: Record<string, string>;
+  } = {},
 ) {
   if (user) mockAuthenticatedSession(user);
   else mockAnonymousSession();
   const { app } = createApp();
   return app.request(path, {
     method: init.method ?? "GET",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...init.headers },
     ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
   });
+}
+
+async function addWorkspaceUser(workspaceId: string, role: string) {
+  const actor = await createWorkspaceMember({ role });
+  await db.insert(schema.workspaceUserTable).values({
+    workspaceId,
+    userId: actor.user.id,
+    role,
+    joinedAt: new Date(),
+  });
+  return actor;
 }
 
 async function adminWorld() {
@@ -343,6 +359,35 @@ describe("API integration: project overview, summary and contract (0213)", () =>
     const body = (await response.json()) as Overview;
     expect(Object.values(body.counts).every((value) => value === 0)).toBe(true);
     expect(body.currentMilestone).toBeNull();
+  });
+
+  it("accepts one conditional edit per observed summary and rejects mixed or incomplete conditions", async () => {
+    const { admin, project } = await adminWorld();
+    const path = `/api/project/${project.id}/summary`;
+    const patch = (body: Record<string, unknown>) =>
+      call(admin.user, path, { method: "PATCH", body });
+    const changes = { objective: "A" };
+    const expected = { objective: null };
+    for (const body of [
+      { changes },
+      { expected },
+      { changes, expected: { inScope: null } },
+      { changes, expected, status: "closed" },
+    ]) {
+      expect((await patch(body)).status).toBe(400);
+    }
+    const results = await Promise.all([
+      patch({ changes, expected }),
+      patch({ changes: { objective: "B" }, expected }),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    const independent = await patch({
+      changes: { inScope: "Different field" },
+      expected: { inScope: null },
+    });
+    expect(independent.status).toBe(200);
+    const saved = (await independent.json()) as { objective: string };
+    expect(saved.objective).toBe(results[0].status === 200 ? "A" : "B");
   });
 
   it("updates the summary and status, stamps the status note time and audits only field names", async () => {
@@ -682,6 +727,43 @@ describe("API integration: project overview, summary and contract (0213)", () =>
       }
     }
 
+    const keyed = await createPersonalApiKey(
+      { userId: admin.user.id },
+      {
+        name: "Flat contract with time read",
+        capabilities: ["project:manage_settings", "time_entry:read_any"],
+        isMcp: false,
+      },
+    );
+    const flat = { ...own.contract };
+    const flatWrite = () =>
+      app.request(`/api/project/${project.id}/contract`, {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${keyed.key}`,
+          "Content-Type": "application/json",
+          "Idempotency-Key": "flat-contract",
+        },
+        body: JSON.stringify(flat),
+      });
+    const beforeReplay = await flatWrite();
+    expect(beforeReplay.status).toBe(200);
+    expect(await beforeReplay.json()).toMatchObject({
+      recentEntries: [expect.objectContaining({ minutes: 150 })],
+    });
+    await db
+      .update(schema.apikeyTable)
+      .set({ permissions: JSON.stringify({ project: ["manage_settings"] }) })
+      .where(eq(schema.apikeyTable.id, keyed.id));
+    const replay = await flatWrite();
+    expect(replay.status).toBe(200);
+    expect(replay.headers.get("idempotent-replayed")).toBe("true");
+    expect(await replay.json()).toMatchObject({
+      contract: { contractedMinutes: 600 },
+      recentEntries: [],
+      recentEntriesVisible: false,
+    });
+
     const viewer = await createWorkspaceMember({ role: "viewer" });
     await db.insert(schema.workspaceUserTable).values({
       workspaceId,
@@ -711,6 +793,61 @@ describe("API integration: project overview, summary and contract (0213)", () =>
     }
   });
 
+  it("rechecks live project authority before replaying a conditional contract write", async () => {
+    const { workspace, user } = await createWorkspaceMember({ role: "admin" });
+    const { project } = await createProjectFixture({
+      workspaceId: workspace.id,
+    });
+    await grantProjectRole(user.id, project.id, ["project:read"]);
+    const writer = await createPersonalApiKey(
+      { userId: user.id },
+      {
+        name: "Contract scope",
+        capabilities: ["project:manage_settings"],
+        isMcp: false,
+      },
+    );
+    const reader = await createPersonalApiKey(
+      { userId: user.id },
+      {
+        name: "Read scope",
+        capabilities: ["project:read"],
+        isMcp: false,
+      },
+    );
+    const terms = {
+      startDate: isoDaysFromToday(-2),
+      endDate: isoDaysFromToday(30),
+      contractedMinutes: 600,
+      coverage: "9x5",
+      kickoffStatus: "completed",
+    };
+    const { app } = createApp();
+    const put = (key: string) =>
+      app.request(`/api/project/${project.id}/contract`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${key}`,
+          "Idempotency-Key": "contract-replay",
+        },
+        body: JSON.stringify({ changes: terms, expected: null }),
+      });
+    expect((await put(writer.key)).status).toBe(200);
+    expect((await put(reader.key)).status).toBe(403);
+    await db
+      .update(schema.workspaceUserTable)
+      .set({ role: "lead" })
+      .where(
+        and(
+          eq(schema.workspaceUserTable.userId, user.id),
+          eq(schema.workspaceUserTable.workspaceId, workspace.id),
+        ),
+      );
+    expect((await put(writer.key)).status).toBe(403);
+    expect(await db.select().from(schema.projectContractTable)).toHaveLength(1);
+  });
+
   it("refuses a member without project:manage_settings on the contract write", async () => {
     const { project, workspaceId } = await adminWorld();
     const member = await createWorkspaceMember({ role: "member" });
@@ -720,7 +857,11 @@ describe("API integration: project overview, summary and contract (0213)", () =>
       role: "member",
       joinedAt: new Date(),
     });
-    await grantProjectManageAccess(member.user.id, project.id);
+    await grantProjectRole(member.user.id, project.id, [
+      "project:read",
+      "project:update",
+      "time_entry:read_any",
+    ]);
     const contract = await call(
       member.user,
       `/api/project/${project.id}/contract`,
@@ -904,6 +1045,357 @@ describe("API integration: project overview, summary and contract (0213)", () =>
         displayName: "Integration Test User",
       }),
     ]);
+  });
+
+  it("honors a project manage_settings role on overview writes without workspace project update", async () => {
+    const { project, workspaceId } = await adminWorld();
+    const member = await addWorkspaceUser(workspaceId, "member");
+    await grantProjectRole(member.user.id, project.id, [
+      "project:manage_settings",
+    ]);
+
+    const summary = await call(
+      member.user,
+      `/api/project/${project.id}/summary`,
+      { method: "PATCH", body: { objective: "Project-scoped objective" } },
+    );
+    expect(summary.status, await summary.clone().text()).toBe(200);
+    const health = await call(
+      member.user,
+      `/api/project/${project.id}/health`,
+      { method: "PATCH", body: { health: "green" } },
+    );
+    expect(health.status, await health.clone().text()).toBe(200);
+    const milestone = await call(
+      member.user,
+      `/api/project/${project.id}/milestones`,
+      {
+        method: "POST",
+        body: {
+          name: "Project-scoped milestone",
+          date: "2026-12-20T00:00:00.000Z",
+          customerVisible: false,
+        },
+      },
+    );
+    expect(milestone.status, await milestone.clone().text()).toBe(200);
+    const milestoneId = ((await milestone.json()) as { id: string }).id;
+    const milestoneUpdate = await call(
+      member.user,
+      `/api/project/${project.id}/milestones/${milestoneId}`,
+      { method: "PATCH", body: { name: "Project-scoped acceptance" } },
+    );
+    expect(milestoneUpdate.status, await milestoneUpdate.clone().text()).toBe(
+      200,
+    );
+    const contract = await call(
+      member.user,
+      `/api/project/${project.id}/contract`,
+      {
+        method: "PUT",
+        body: {
+          startDate: "2026-01-01",
+          endDate: "2026-12-31",
+          contractedMinutes: 600,
+          coverage: "9x5",
+          kickoffStatus: "pending",
+        },
+      },
+    );
+    expect(contract.status, await contract.clone().text()).toBe(200);
+  });
+
+  it("narrows a workspace lead to the project role on overview writes", async () => {
+    const { project, workspaceId } = await adminWorld();
+    const lead = await addWorkspaceUser(workspaceId, "lead");
+    const milestone = requireRow(
+      await db
+        .insert(schema.milestoneTable)
+        .values({
+          projectId: project.id,
+          name: "Existing milestone",
+          date: new Date("2026-12-20T00:00:00.000Z"),
+        })
+        .returning(),
+      "existing milestone",
+    );
+    // Owner-team membership supplies reach only, so the baseline authority comes from the
+    // workspace lead role; the later refusals can then only be direct project-role narrowing.
+    const ownerTeam = await makeTeam(workspaceId, [lead.user.id]);
+    await db
+      .update(schema.projectTable)
+      .set({ ownerTeamId: ownerTeam.id })
+      .where(eq(schema.projectTable.id, project.id));
+    const baseline = await call(
+      lead.user,
+      `/api/project/${project.id}/summary`,
+      { method: "PATCH", body: { objective: "Workspace lead baseline" } },
+    );
+    expect(baseline.status, await baseline.clone().text()).toBe(200);
+    await grantProjectRole(lead.user.id, project.id, ["project:read"]);
+
+    const attempts = [
+      [
+        "summary",
+        await call(lead.user, `/api/project/${project.id}/summary`, {
+          method: "PATCH",
+          body: { objective: "Denied objective" },
+        }),
+      ],
+      [
+        "health",
+        await call(lead.user, `/api/project/${project.id}/health`, {
+          method: "PATCH",
+          body: { health: "red" },
+        }),
+      ],
+      [
+        "milestone create",
+        await call(lead.user, `/api/project/${project.id}/milestones`, {
+          method: "POST",
+          body: {
+            name: "Denied milestone",
+            date: "2026-12-21T00:00:00.000Z",
+            customerVisible: false,
+          },
+        }),
+      ],
+      [
+        "milestone update",
+        await call(
+          lead.user,
+          `/api/project/${project.id}/milestones/${milestone.id}`,
+          { method: "PATCH", body: { name: "Denied milestone update" } },
+        ),
+      ],
+      [
+        "contract",
+        await call(lead.user, `/api/project/${project.id}/contract`, {
+          method: "PUT",
+          body: {
+            startDate: "2026-01-01",
+            endDate: "2026-12-31",
+            contractedMinutes: 600,
+            coverage: "9x5",
+            kickoffStatus: "pending",
+          },
+        }),
+      ],
+    ] as const;
+    for (const [name, response] of attempts) {
+      expect(response.status, `${name}: ${await response.text()}`).toBe(403);
+    }
+    const [row] = await db
+      .select()
+      .from(schema.projectTable)
+      .where(eq(schema.projectTable.id, project.id));
+    expect(row).toMatchObject({
+      objective: "Workspace lead baseline",
+      health: null,
+    });
+    expect(
+      await db
+        .select()
+        .from(schema.milestoneTable)
+        .where(eq(schema.milestoneTable.projectId, project.id)),
+    ).toEqual([
+      expect.objectContaining({
+        id: milestone.id,
+        name: "Existing milestone",
+      }),
+    ]);
+    expect(await db.select().from(schema.projectContractTable)).toHaveLength(0);
+  });
+
+  it("keeps a workspace manager additive with a direct project read role on overview writes", async () => {
+    const { project, workspaceId } = await adminWorld();
+    const manager = await addWorkspaceUser(workspaceId, "manager");
+    await grantProjectRole(manager.user.id, project.id, ["project:read"]);
+
+    const summary = await call(
+      manager.user,
+      `/api/project/${project.id}/summary`,
+      { method: "PATCH", body: { objective: "Additive manager objective" } },
+    );
+    expect(summary.status, await summary.clone().text()).toBe(200);
+  });
+
+  it("returns 409 on archived health writes, 404 after deletion, and still replays a pre-archive key", async () => {
+    const { admin, project } = await adminWorld();
+    const path = `/api/project/${project.id}/health`;
+    const keyed = {
+      method: "PATCH",
+      body: { health: "green" },
+      headers: { "Idempotency-Key": "health-before-archive" },
+    };
+    const first = await call(admin.user, path, keyed);
+    expect(first.status, await first.clone().text()).toBe(200);
+
+    await db
+      .update(schema.projectTable)
+      .set({ archivedAt: new Date() })
+      .where(eq(schema.projectTable.id, project.id));
+    const replay = await call(admin.user, path, keyed);
+    expect(replay.status, await replay.clone().text()).toBe(200);
+    expect(replay.headers.get("idempotent-replayed")).toBe("true");
+    const archived = await call(admin.user, path, {
+      method: "PATCH",
+      body: { health: "red" },
+    });
+    expect(archived.status).toBe(409);
+    expect(await archived.text()).toContain("Project is archived");
+
+    await db
+      .update(schema.projectTable)
+      .set({ deletedAt: new Date() })
+      .where(eq(schema.projectTable.id, project.id));
+    const deleted = await call(admin.user, path, {
+      method: "PATCH",
+      body: { health: "red" },
+    });
+    expect(deleted.status).toBe(404);
+  });
+
+  it("returns 409 on fresh archived milestone create and update writes", async () => {
+    const { admin, project } = await adminWorld();
+    const milestone = requireRow(
+      await db
+        .insert(schema.milestoneTable)
+        .values({
+          projectId: project.id,
+          name: "Before archive",
+          date: new Date("2026-12-20T00:00:00.000Z"),
+          customerVisible: false,
+        })
+        .returning(),
+      "pre-archive milestone",
+    );
+    await db
+      .update(schema.projectTable)
+      .set({ archivedAt: new Date() })
+      .where(eq(schema.projectTable.id, project.id));
+
+    const created = await call(
+      admin.user,
+      `/api/project/${project.id}/milestones`,
+      {
+        method: "POST",
+        body: {
+          name: "Archived create",
+          date: "2026-12-21T00:00:00.000Z",
+          customerVisible: false,
+        },
+      },
+    );
+    expect(created.status).toBe(409);
+    expect(await created.text()).toContain("Project is archived");
+    const updated = await call(
+      admin.user,
+      `/api/project/${project.id}/milestones/${milestone.id}`,
+      { method: "PATCH", body: { name: "Archived update" } },
+    );
+    expect(updated.status).toBe(409);
+    expect(await updated.text()).toContain("Project is archived");
+    expect(
+      await db
+        .select({
+          id: schema.milestoneTable.id,
+          name: schema.milestoneTable.name,
+        })
+        .from(schema.milestoneTable)
+        .where(eq(schema.milestoneTable.projectId, project.id)),
+    ).toEqual([{ id: milestone.id, name: "Before archive" }]);
+  });
+
+  it("narrows time entries out of a lead's contract read, no-op write and replay without a new audit row", async () => {
+    const { admin, project, workspaceId } = await adminWorld();
+    const saved = await call(
+      admin.user,
+      `/api/project/${project.id}/contract`,
+      {
+        method: "PUT",
+        body: {
+          startDate: isoDaysFromToday(-30),
+          endDate: isoDaysFromToday(60),
+          contractedMinutes: 600,
+          coverage: "9x5",
+          kickoffStatus: "completed",
+        },
+      },
+    );
+    expect(saved.status, await saved.clone().text()).toBe(200);
+    const [person] = await db
+      .select({ id: schema.personTable.id })
+      .from(schema.personTable)
+      .where(eq(schema.personTable.userId, admin.user.id))
+      .limit(1);
+    const activity = requireRow(
+      await db
+        .insert(timeActivityTable)
+        .values({ workspaceId, name: "Support" })
+        .returning(),
+      "activity",
+    );
+    await db.insert(timeEntryTable).values({
+      workspaceId,
+      projectId: project.id,
+      personId: person?.id as string,
+      date: isoDaysFromToday(-2),
+      minutes: 150,
+      activityId: activity.id,
+      billable: true,
+    });
+
+    const lead = await addWorkspaceUser(workspaceId, "lead");
+    await grantProjectRole(lead.user.id, project.id, [
+      "project:manage_settings",
+    ]);
+    const contractAudits = async () =>
+      db
+        .select()
+        .from(schema.auditLogTable)
+        .where(
+          and(
+            eq(schema.auditLogTable.action, "project_contract.set"),
+            eq(schema.auditLogTable.projectId, project.id),
+          ),
+        );
+    expect(await contractAudits()).toHaveLength(1);
+
+    const read = await call(lead.user, `/api/project/${project.id}/contract`);
+    expect(read.status, await read.clone().text()).toBe(200);
+    const readBody = (await read.json()) as Contract;
+    expect(readBody.hourBank?.usedMinutes).toBe(150);
+    expect(readBody.recentEntries).toEqual([]);
+    expect(readBody.recentEntriesVisible).toBe(false);
+    const flat = Object.fromEntries(
+      [
+        "startDate",
+        "endDate",
+        "contractedMinutes",
+        "coverage",
+        "kickoffStatus",
+        "kickoffDate",
+      ].map((field) => [field, readBody.contract?.[field]]),
+    );
+    const noOp = () =>
+      call(lead.user, `/api/project/${project.id}/contract`, {
+        method: "PUT",
+        body: flat,
+        headers: { "Idempotency-Key": "lead-contract-no-op" },
+      });
+    const write = await noOp();
+    expect(write.status, await write.clone().text()).toBe(200);
+    const written = (await write.json()) as Contract;
+    expect(written.recentEntries).toEqual([]);
+    expect(written.recentEntriesVisible).toBe(false);
+    const replay = await noOp();
+    expect(replay.status, await replay.clone().text()).toBe(200);
+    expect(replay.headers.get("idempotent-replayed")).toBe("true");
+    const replayed = (await replay.json()) as Contract;
+    expect(replayed.recentEntries).toEqual([]);
+    expect(replayed.recentEntriesVisible).toBe(false);
+    expect(await contractAudits()).toHaveLength(1);
   });
 
   it("deletes the contract with its project", async () => {

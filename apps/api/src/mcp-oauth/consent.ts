@@ -205,6 +205,7 @@ async function handleDeny(c: Context, id: string, userId: string) {
     const consumed = await consumeAuthorizationRequest(tx, {
       requestId: id,
       userId,
+      clientId: request.clientId,
       now: new Date(),
     });
     if (!consumed) return null;

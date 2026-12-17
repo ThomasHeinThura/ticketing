@@ -97,7 +97,10 @@ describe("permission matrix — route", () => {
       for (const key of BUILT_IN_ROLE_KEYS) {
         const { inReach, outOfReach } = row[key];
         if (inReach === outOfReach) continue;
-        if (routeKey === "GET /api/capabilities") {
+        if (
+          routeKey === "GET /api/capabilities" ||
+          routeKey === "GET /api/capabilities/effective"
+        ) {
           // This self endpoint reports only the caller's map. Its explicit policy
           // requires exact workspace membership, so a nonmember gets the ordinary
           // workspace-access 403; it does not expose a resource row whose existence
