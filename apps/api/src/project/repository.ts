@@ -145,3 +145,34 @@ export async function insertProjectColumn(
 ) {
   await executor.insert(columnTable).values(values);
 }
+
+export async function findProjectHealth(
+  executor: Executor,
+  workspaceId: string,
+  id: string,
+) {
+  const [row] = await executor
+    .select({ health: projectTable.health })
+    .from(projectTable)
+    .where(
+      and(
+        eq(projectTable.id, id),
+        eq(projectTable.workspaceId, workspaceId),
+        isNull(projectTable.deletedAt),
+      ),
+    )
+    .limit(1);
+  return row;
+}
+
+export async function findProjectWorkspace(
+  executor: Executor,
+  projectId: string,
+) {
+  const [project] = await executor
+    .select({ workspaceId: projectTable.workspaceId })
+    .from(projectTable)
+    .where(eq(projectTable.id, projectId))
+    .limit(1);
+  return project;
+}
