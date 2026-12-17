@@ -30,7 +30,12 @@ import {
   projectSnapshot,
   setupProjectWorld,
 } from "./helpers/project-reach-world";
-import { MATRIX, makeApiKey, matrixStatus } from "./helpers/reach-world";
+import {
+  addMember,
+  MATRIX,
+  makeApiKey,
+  matrixStatus,
+} from "./helpers/reach-world";
 
 type App = ReturnType<typeof createApp>["app"];
 
@@ -116,7 +121,11 @@ async function holdProjectRowLock(projectId: string) {
  * (`waitForBlockedProjectAcceptances`): the walk stops at the holder, and the depth bound
  * prevents endless recursion if the blocking graph contains a cycle.
  */
-async function waitForBlockedBy(holderPid: number, count: number) {
+async function waitForBlockedBy(
+  holderPid: number,
+  count: number,
+  includePerson = false,
+) {
   const deadline = Date.now() + 10_000;
   let blocked = 0;
   while (Date.now() < deadline) {
@@ -131,6 +140,7 @@ async function waitForBlockedBy(holderPid: number, count: number) {
             (activity.query ILIKE '%from "project"%'
               AND activity.query ILIKE '%for update%')
             OR activity.query ILIKE '%update "project"%'
+            OR (${includePerson} AND activity.query ILIKE '%from "person"%')
           )
         UNION
         SELECT chain.waiter_pid, unnest(pg_blocking_pids(chain.blocker_pid)),
@@ -267,6 +277,74 @@ describe("API integration: project PUT applies only the supplied fields (PTM-04)
         expect(await claimHolder("FIELDLOCK")).toBe(project.id);
       },
     );
+
+    it("validates both dates again after a competing flat PUT changes the row", async () => {
+      const { app, project } = await arrange();
+      const lock = await holdProjectRowLock(project.id);
+      const requests: Promise<Response>[] = [];
+      try {
+        requests.push(put(app, project.id, { startDate: "2027-01-01" }));
+        await waitForBlockedBy(lock.pid, 1);
+        requests.push(put(app, project.id, { endDate: "2026-12-31" }));
+        await waitForBlockedBy(lock.pid, 2);
+      } finally {
+        lock.release();
+        await lock.done;
+        await Promise.allSettled(requests);
+      }
+      const [first, second] = await Promise.all(requests);
+      expect(first?.status).toBe(200);
+      expect(second?.status).toBe(422);
+      expect(await second?.text()).toContain("end_date_before_start_date");
+      expect(await read(project.id)).toMatchObject({
+        startDate: "2027-01-01",
+        endDate: null,
+      });
+    });
+
+    it("allows a roster removal to finish before assigning the removed person", async () => {
+      const { app, project, actor } = await arrange();
+      const { user, personId } = await addMember(actor.workspace.id, "member");
+      await grantProjectRole(user.id, project.id, ["project:read"]);
+      let assignment: Promise<Response> | undefined;
+      try {
+        await db.transaction(async (tx) => {
+          await tx
+            .select({ id: schema.personTable.id })
+            .from(schema.personTable)
+            .where(eq(schema.personTable.id, personId))
+            .for("update");
+          const backend = await tx.execute(sql`SELECT pg_backend_pid() AS pid`);
+          const pid = Number((backend.rows[0] as { pid: number | string }).pid);
+          assignment = put(app, project.id, { defaultAssigneeId: personId });
+          await waitForBlockedBy(pid, 1, true);
+
+          // Roster changes lock the person before taking a shared project lock.
+          await tx
+            .select({ id: schema.projectTable.id })
+            .from(schema.projectTable)
+            .where(eq(schema.projectTable.id, project.id))
+            .for("share", { noWait: true });
+          await tx
+            .delete(schema.membershipTable)
+            .where(
+              and(
+                eq(schema.membershipTable.personId, personId),
+                eq(schema.membershipTable.scope, "project"),
+                eq(schema.membershipTable.scopeId, project.id),
+              ),
+            );
+        });
+      } finally {
+        await assignment;
+      }
+      const response = await assignment;
+      expect(response?.status).toBe(422);
+      expect(await response?.text()).toContain(
+        "default_assignee_must_be_active_project_member",
+      );
+      expect(await read(project.id)).toMatchObject({ defaultAssigneeId: null });
+    });
 
     it("mirror: a description edit and a rename from independent clients both persist", async () => {
       const { app, project } = await arrange();
