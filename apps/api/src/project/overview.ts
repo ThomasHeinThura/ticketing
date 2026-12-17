@@ -245,15 +245,40 @@ export const projectOverviewSchema = z
   })
   .openapi("ProjectOverview");
 
-export const putProjectContractBody = z
-  .object({
-    startDate: isoDate,
-    endDate: isoDate,
-    contractedMinutes: z.number().int().min(1).max(MAX_CONTRACTED_MINUTES),
-    coverage: z.enum(CONTRACT_COVERAGES),
-    kickoffStatus: z.enum(KICKOFF_STATUSES),
-    kickoffDate: isoDate.nullable().optional(),
+const contractFields = z.object({
+  startDate: isoDate,
+  endDate: isoDate,
+  contractedMinutes: z.number().int().min(1).max(MAX_CONTRACTED_MINUTES),
+  coverage: z.enum(CONTRACT_COVERAGES),
+  kickoffStatus: z.enum(KICKOFF_STATUSES),
+  kickoffDate: isoDate.nullable().optional(),
+});
+
+export const putProjectContractBody = contractFields
+  .partial()
+  .extend({
+    changes: contractFields
+      .partial()
+      .strict()
+      .refine(
+        (fields) => Object.keys(fields).length > 0,
+        "Send at least one contract field",
+      )
+      .optional(),
+    expected: contractFields
+      .extend({ kickoffDate: isoDate.nullable() })
+      .strict()
+      .nullable()
+      .optional(),
   })
+  .refine(({ changes, expected, ...flat }) => {
+    if (changes || expected !== undefined) {
+      return (
+        !!changes && expected !== undefined && Object.keys(flat).length === 0
+      );
+    }
+    return contractFields.safeParse(flat).success;
+  }, "Send the complete contract or send changes and expected together")
   .openapi("PutProjectContractBody");
 
 export const projectContractSchema = z
@@ -818,8 +843,6 @@ async function putContract(
   actor: Actor,
   includeEntries: boolean,
 ) {
-  if (body.endDate < body.startDate)
-    throw new HTTPException(422, { message: "end_date_before_start_date" });
   return db.transaction(async (tx) => {
     const [project] = await tx
       .select({ id: projectTable.id, archivedAt: projectTable.archivedAt })
@@ -843,13 +866,34 @@ async function putContract(
       .from(projectContractTable)
       .where(eq(projectContractTable.projectId, projectId))
       .limit(1);
+    const current = contractAuditShape(before);
+    if (body.expected !== undefined) {
+      const expected = body.expected;
+      const matches =
+        current && expected
+          ? (Object.keys(current) as (keyof typeof current)[]).every(
+              (key) => current[key] === expected[key],
+            )
+          : current === expected;
+      if (!matches)
+        throw new HTTPException(409, {
+          message:
+            "Contract changed. Read the current contract before retrying.",
+        });
+    }
+
+    const candidate = contractFields.safeParse(
+      body.changes ? { ...current, ...body.changes } : body,
+    );
+    if (!candidate.success)
+      throw new HTTPException(400, {
+        message: "Contract creation requires all mandatory fields",
+      });
+    if (candidate.data.endDate < candidate.data.startDate)
+      throw new HTTPException(422, { message: "end_date_before_start_date" });
     const values = {
-      startDate: body.startDate,
-      endDate: body.endDate,
-      contractedMinutes: body.contractedMinutes,
-      coverage: body.coverage,
-      kickoffStatus: body.kickoffStatus,
-      kickoffDate: body.kickoffDate ?? null,
+      ...candidate.data,
+      kickoffDate: candidate.data.kickoffDate ?? null,
     };
     const [after] = await tx
       .insert(projectContractTable)
@@ -871,7 +915,8 @@ async function putContract(
       before: contractAuditShape(before),
       after: { ...contractAuditShape(after), created: before === undefined },
     });
-    return readContract(tx, projectId, includeEntries);
+    // Conditional writes can be replayed. Fetch individual entries through the live read gate.
+    return readContract(tx, projectId, includeEntries && !body.changes);
   });
 }
 
@@ -962,7 +1007,8 @@ const putProjectContractRoute = createRoute({
   summary: "Create or replace a project's contract",
   description:
     "Upsert the project's one contract. Needs project:manage_settings; audited as " +
-    "project_contract.set.",
+    "project_contract.set. To edit conditionally, send changes and the full current contract fields in expected, " +
+    "or null for creation. Conditional responses omit individual time entries.",
   middleware: [
     workspaceAccess.fromProject("id", { requireProjectReach: true }),
     requireWorkspaceCapability("project:manage_settings"),
@@ -979,7 +1025,7 @@ const putProjectContractRoute = createRoute({
     400: errorResponse("Invalid body"),
     403: errorResponse("Missing project:manage_settings capability"),
     404: errorResponse("Project not found or out of reach"),
-    409: errorResponse("Project is archived"),
+    409: errorResponse("Project archived or contract has changed"),
     422: errorResponse("End date before start date"),
   },
 });

@@ -130,7 +130,7 @@ function enc(value: string): string {
 }
 
 function writeInit(
-  method: "POST" | "PATCH" | "DELETE",
+  method: "POST" | "PUT" | "PATCH" | "DELETE",
   idempotencyKey: string,
   body?: unknown,
   headers: Record<string, string> = {},
@@ -721,6 +721,49 @@ export function registerTools(
         client.json(
           `/api/project/${enc(projectId)}/milestones/${enc(milestoneId)}`,
           writeInit("PATCH", idempotencyKey, { changes, expected }),
+        ),
+      ),
+  );
+
+  const projectContractDateSchema = z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Use a calendar date in YYYY-MM-DD format");
+
+  const projectContractSchema = z.strictObject({
+    startDate: projectContractDateSchema,
+    endDate: projectContractDateSchema,
+    contractedMinutes: z.number().int().min(1).max(60_000_000),
+    coverage: z.enum(["9x5", "12x5", "24x7"]),
+    kickoffStatus: z.enum(["pending", "scheduled", "completed"]),
+    kickoffDate: projectContractDateSchema.nullable(),
+  });
+
+  const projectContractChangesSchema = projectContractSchema
+    .partial()
+    .refine((changes) => Object.keys(changes).length > 0, {
+      message: "changes must contain at least one contract field",
+    });
+
+  registerTool(
+    "update_project_contract",
+    {
+      description:
+        "Create or update a project's contract fields. Runtime requires the project:manage_settings permission. Pass the complete current contract fields as expected (omit updatedAt), or null when creating the contract. If the server reports a conflict, reread the current contract and retry with updated expected state and a new idempotency key. If the request times out or its result is uncertain, retry with the same idempotency key.",
+      inputSchema: z.strictObject({
+        projectId: projectReadId,
+        idempotencyKey: idempotencyKeySchema,
+        changes: projectContractChangesSchema,
+        expected: projectContractSchema.nullable(),
+      }),
+    },
+    async (input) =>
+      run(() =>
+        client.json(
+          `/api/project/${enc(input.projectId)}/contract`,
+          writeInit("PUT", input.idempotencyKey, {
+            changes: input.changes,
+            expected: input.expected,
+          }),
         ),
       ),
   );

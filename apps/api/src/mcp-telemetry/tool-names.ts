@@ -11,6 +11,7 @@ export const MCP_TOOL_NAMES = [
   "list_milestones",
   "update_project_summary",
   "update_project_health",
+  "update_project_contract",
   "create_milestone",
   "update_milestone",
   "search_work_items",

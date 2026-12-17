@@ -355,6 +355,84 @@ describe("remote MCP endpoint", () => {
     ]);
   });
 
+  it("edits contract terms only with manage_settings and a matching snapshot", async () => {
+    const world = await setupWorld();
+    const { app } = createApp();
+    const person = await personOf(world.admin.user.id);
+    const updater = await connect(app, person, ["project:update"]);
+    const manager = await connect(app, person, [
+      "project:manage_settings",
+      "time_entry:read_any",
+    ]);
+    const projectId = world.project.id;
+    const name = "update_project_contract";
+    const terms = {
+      startDate: "2026-12-01",
+      endDate: "2027-02-01",
+      contractedMinutes: 900,
+      coverage: "12x5",
+      kickoffStatus: "scheduled",
+      kickoffDate: "2026-12-21",
+    };
+    const args = {
+      projectId,
+      changes: terms,
+      expected: null,
+      idempotencyKey: "create-contract",
+    };
+    expect(await listToolNames(app, updater.access_token)).not.toContain(name);
+    const denied = await callTool(app, updater.access_token, name, args);
+    expect(JSON.stringify(denied)).toMatch(/not found|unknown tool/i);
+    expect(await db.select().from(schema.projectContractTable)).toHaveLength(0);
+    const write = (patch: Record<string, unknown>) =>
+      callTool(app, manager.access_token, name, { projectId, ...patch });
+    const partialCreation = await write({
+      ...args,
+      changes: { contractedMinutes: 900 },
+      idempotencyKey: "incomplete-contract",
+    });
+    expect(partialCreation.result?.isError).toBe(true);
+    const created = toolJson((await write(args)).result);
+    expect(created).toMatchObject({
+      contract: terms,
+      recentEntries: [],
+      recentEntriesVisible: false,
+    });
+    expect(toolJson((await write(args)).result)).toEqual(created);
+
+    const edit = {
+      changes: { contractedMinutes: 1200 },
+      expected: terms,
+      idempotencyKey: "edit-contract",
+    };
+    const staleEdit = {
+      changes: { contractedMinutes: 1500 },
+      expected: terms,
+      idempotencyKey: "competing-contract",
+    };
+    const outcomes = await Promise.all([write(edit), write(staleEdit)]);
+    expect(outcomes.map((outcome) => outcome.result?.isError).sort()).toEqual([
+      false,
+      true,
+    ]);
+    const winner = outcomes[0].result?.isError ? staleEdit : edit;
+    const stored = toolJson(
+      (
+        await callTool(app, manager.access_token, "get_project_contract", {
+          projectId,
+        })
+      ).result,
+    );
+    expect(stored).toMatchObject({ contract: { ...terms, ...winner.changes } });
+    const staleCreate = await write({
+      ...args,
+      idempotencyKey: "competing-create",
+    });
+    expect(staleCreate.result?.isError).toBe(true);
+    const [row] = await db.select().from(schema.projectContractTable);
+    expect(row).toMatchObject({ ...terms, ...winner.changes });
+  });
+
   it("tools the grant cannot use are hidden from tools/list and refused when called", async () => {
     const world = await setupWorld();
     const { app } = createApp();

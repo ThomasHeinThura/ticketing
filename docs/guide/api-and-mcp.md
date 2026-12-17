@@ -56,6 +56,8 @@ For a summary edit, read the current project first. Call `update_project_summary
 
 Use `update_project_health` with the existing value in `expected.health` and the replacement in `changes.health`. For milestones, `create_milestone` requires you to choose whether customers can see the milestone. To edit a milestone, use `list_milestones` and copy the current name, date, reachedAt and customerVisible into `expected`. Send only the desired edits in `changes`. These three tools require `project:update` and an idempotency key.
 
+Use `update_project_contract` to change selected contract fields with `project:manage_settings`. For `expected`, copy the current contract fields from `get_project_contract` and omit `updatedAt`. Use null when creating a contract. The update returns the saved terms and aggregate hour bank. Read the contract separately for individual time entries if your credential permits them.
+
 1. In the agent app, open Account, Developer and create a key with the "Use with an AI agent" option. Grant only the capabilities the assistant needs. Ticket text comes from customers, so a key that can change work can be steered by a hostile ticket.
 2. Register the server in your MCP client:
 

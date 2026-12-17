@@ -110,6 +110,7 @@ describe("canonical tool set", () => {
       "list_milestones",
       "update_project_summary",
       "update_project_health",
+      "update_project_contract",
       "create_milestone",
       "update_milestone",
       "search_work_items",
@@ -646,6 +647,15 @@ describe("canonical tool set", () => {
         name.startsWith("import_bundle_")
       )
         continue;
+      if (name === "update_project_contract") {
+        await call(name, {
+          projectId: "p",
+          idempotencyKey: FIXTURE_ID,
+          changes: { contractedMinutes: 60 },
+          expected: null,
+        });
+        continue;
+      }
       if (name === "get_my_permissions") {
         await call(name, { workspaceId: "w-1" });
         continue;

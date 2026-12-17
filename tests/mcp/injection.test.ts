@@ -447,6 +447,15 @@ describe("MCP prompt injection (MC-15, MC-17, MC-18, PA-10)", () => {
         name.startsWith("import_bundle_")
       )
         continue;
+      if (name === "update_project_contract") {
+        await call(name, {
+          projectId: "p",
+          idempotencyKey: KEY,
+          changes: { contractedMinutes: 60 },
+          expected: null,
+        });
+        continue;
+      }
       if (name === "get_my_permissions") {
         await call(name, { workspaceId: "w-1" });
         continue;
