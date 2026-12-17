@@ -17,6 +17,7 @@ export const TOOL_CAPABILITIES: Readonly<Record<string, readonly string[]>> = {
   get_project_health: ["project:read"],
   get_project_contract: ["project:read"],
   list_milestones: ["project:read"],
+  update_project_summary: ["project:update"],
   list_states: ["project:read"],
   search_work_items: ["work_item:read"],
   get_work_item: ["work_item:read"],

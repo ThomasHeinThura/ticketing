@@ -107,6 +107,7 @@ describe("canonical tool set", () => {
       "get_project_health",
       "get_project_contract",
       "list_milestones",
+      "update_project_summary",
       "search_work_items",
       "get_work_item",
       "get_work_item_activity",
@@ -641,6 +642,15 @@ describe("canonical tool set", () => {
         name.startsWith("import_bundle_")
       )
         continue;
+      if (name === "update_project_summary") {
+        await call(name, {
+          projectId: "p",
+          idempotencyKey: FIXTURE_ID,
+          changes: { objective: "revised" },
+          expected: { objective: null },
+        });
+        continue;
+      }
       if (name === "bulk_create_work_items") {
         await call(name, {
           action: "preview",
@@ -1157,5 +1167,33 @@ it.each([
   expect(calls[0]).toMatchObject({
     path: `/api/project/p%201/${endpoint}`,
     init: { method: "GET" },
+  });
+});
+
+it("sends only requested summary edits and matching current values", async () => {
+  const { call, calls } = harness();
+  const args = {
+    projectId: "p",
+    idempotencyKey: FIXTURE_ID,
+    changes: { objective: "new" },
+    expected: { objective: null },
+  };
+  await expect(
+    call("update_project_summary", {
+      ...args,
+      changes: { managerId: "other" },
+    }),
+  ).rejects.toThrow();
+  await expect(
+    call("update_project_summary", { ...args, expected: { status: "active" } }),
+  ).rejects.toThrow(/identical keys/);
+  await call("update_project_summary", args);
+  expect(calls).toHaveLength(1);
+  expect(calls[0]?.path).toBe("/api/project/p/summary");
+  expect(calls[0]?.init?.method).toBe("PATCH");
+  expect(headerOf(calls[0]?.init, "Idempotency-Key")).toBe(FIXTURE_ID);
+  expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({
+    changes: { objective: "new" },
+    expected: { objective: null },
   });
 });

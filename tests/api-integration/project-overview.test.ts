@@ -344,6 +344,35 @@ describe("API integration: project overview, summary and contract (0213)", () =>
     expect(body.currentMilestone).toBeNull();
   });
 
+  it("accepts one conditional edit per observed summary and rejects mixed or incomplete conditions", async () => {
+    const { admin, project } = await adminWorld();
+    const path = `/api/project/${project.id}/summary`;
+    const patch = (body: Record<string, unknown>) =>
+      call(admin.user, path, { method: "PATCH", body });
+    const changes = { objective: "A" };
+    const expected = { objective: null };
+    for (const body of [
+      { changes },
+      { expected },
+      { changes, expected: { inScope: null } },
+      { changes, expected, status: "closed" },
+    ]) {
+      expect((await patch(body)).status).toBe(400);
+    }
+    const results = await Promise.all([
+      patch({ changes, expected }),
+      patch({ changes: { objective: "B" }, expected }),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    const independent = await patch({
+      changes: { inScope: "Different field" },
+      expected: { inScope: null },
+    });
+    expect(independent.status).toBe(200);
+    const saved = (await independent.json()) as { objective: string };
+    expect(saved.objective).toBe(results[0].status === 200 ? "A" : "B");
+  });
+
   it("updates the summary and status, stamps the status note time and audits only field names", async () => {
     const { admin, project } = await adminWorld();
     const response = await call(

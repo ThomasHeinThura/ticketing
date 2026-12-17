@@ -447,6 +447,15 @@ describe("MCP prompt injection (MC-15, MC-17, MC-18, PA-10)", () => {
         name.startsWith("import_bundle_")
       )
         continue;
+      if (name === "update_project_summary") {
+        await call(name, {
+          projectId: "p",
+          idempotencyKey: KEY,
+          changes: { objective: "revised" },
+          expected: { objective: null },
+        });
+        continue;
+      }
       if (name === "bulk_create_work_items") {
         const { result, body } = await call(name, {
           action: "preview",

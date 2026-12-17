@@ -569,6 +569,53 @@ export function registerTools(
     );
   }
 
+  const updateProjectSummaryFieldsSchema = z
+    .object({
+      objective: z.string().max(4000).nullable().optional(),
+      inScope: z.string().max(4000).nullable().optional(),
+      outOfScope: z.string().max(4000).nullable().optional(),
+      successCriteria: z.string().max(4000).nullable().optional(),
+      statusNote: z.string().max(2000).nullable().optional(),
+      status: z.enum(["planning", "active", "on_hold", "closed"]).optional(),
+    })
+    .strict()
+    .refine((fields) => Object.keys(fields).length > 0, {
+      message: "at least one summary field is required",
+    });
+
+  registerTool(
+    "update_project_summary",
+    {
+      description:
+        "Update project summary fields with optimistic concurrency. changes contains replacement values. Use null to clear text. Requires project:update. expected must contain the same non-empty keys with their current values.",
+      inputSchema: z
+        .object({
+          projectId: projectReadId,
+          idempotencyKey: idempotencyKeySchema,
+          changes: updateProjectSummaryFieldsSchema,
+          expected: updateProjectSummaryFieldsSchema,
+        })
+        .strict()
+        .refine(({ changes, expected }) => {
+          const keys = Object.keys(changes);
+          return (
+            keys.length === Object.keys(expected).length &&
+            keys.every((key) => Object.hasOwn(expected, key))
+          );
+        }, "changes and expected must contain identical keys"),
+    },
+    async (args) =>
+      run(() => {
+        return client.json(
+          `/api/project/${enc(args.projectId)}/summary`,
+          writeInit("PATCH", args.idempotencyKey, {
+            changes: args.changes,
+            expected: args.expected,
+          }),
+        );
+      }),
+  );
+
   registerTool(
     "search_work_items",
     {

@@ -123,6 +123,42 @@ describe("remote MCP endpoint", () => {
     }
   });
 
+  it("checks summary writes against the grant and refuses stale values without overwriting newer work", async () => {
+    const world = await setupWorld();
+    const { app } = createApp();
+    const person = await personOf(world.admin.user.id);
+    const reader = await connect(app, person, ["project:read"]);
+    const writer = await connect(app, person, [
+      "project:read",
+      "project:update",
+    ]);
+    const name = "update_project_summary";
+    expect(await listToolNames(app, reader.access_token)).not.toContain(name);
+    const args = {
+      projectId: world.project.id,
+      idempotencyKey: "summary-first",
+      changes: { objective: "First edit" },
+      expected: { objective: null },
+    };
+    const denied = await callTool(app, reader.access_token, name, args);
+    expect(denied.error ?? denied.result?.isError).toBeTruthy();
+    const first = await callTool(app, writer.access_token, name, args);
+    expect(toolJson(first.result)).toMatchObject({ objective: "First edit" });
+    const retry = await callTool(app, writer.access_token, name, args);
+    expect(toolJson(retry.result)).toEqual(toolJson(first.result));
+    const stale = await callTool(app, writer.access_token, name, {
+      ...args,
+      idempotencyKey: "summary-stale",
+      changes: { objective: "Stale edit" },
+    });
+    expect(stale.result?.isError).toBe(true);
+    const [stored] = await db
+      .select()
+      .from(schema.projectTable)
+      .where(eq(schema.projectTable.id, world.project.id));
+    expect(stored?.objective).toBe("First edit");
+  });
+
   it("tools the grant cannot use are hidden from tools/list and refused when called", async () => {
     const world = await setupWorld();
     const { app } = createApp();

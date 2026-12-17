@@ -50,6 +50,8 @@ Two areas follow the same pattern as deletion. Approvals are requested with `POS
 
 For a project review, use `list_projects` to find a project ID. Pass only `projectId` to `get_project_overview`, `get_project_health`, `get_project_contract` or `list_milestones`. Each tool requires `project:read` and access to that project. A tool visible in one workspace may still be denied in another. These four tools read data only. Task completion alone does not establish delivery or contract status.
 
+For a summary edit, read the current project first. Call `update_project_summary` with `projectId`, a unique `idempotencyKey`, and matching `changes` and `expected` objects. For example, use `{"changes":{"objective":"Document the handover"},"expected":{"objective":null}}` only if the current objective is empty. The tool requires `project:update`. It accepts objective, inScope, outOfScope, successCriteria, statusNote and status. Use null to clear a text field. After a timeout, retry the same request with the same key. On a conflict, read the project again and review the difference before submitting a new edit with a new key.
+
 1. In the agent app, open Account, Developer and create a key with the "Use with an AI agent" option. Grant only the capabilities the assistant needs. Ticket text comes from customers, so a key that can change work can be steered by a hostile ticket.
 2. Register the server in your MCP client:
 

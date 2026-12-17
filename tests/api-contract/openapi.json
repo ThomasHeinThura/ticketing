@@ -1805,6 +1805,106 @@
               "on_hold",
               "closed"
             ]
+          },
+          "changes": {
+            "type": "object",
+            "properties": {
+              "objective": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 4000
+              },
+              "inScope": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 4000
+              },
+              "outOfScope": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 4000
+              },
+              "successCriteria": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 4000
+              },
+              "statusNote": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 2000
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "planning",
+                  "active",
+                  "on_hold",
+                  "closed"
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          "expected": {
+            "type": "object",
+            "properties": {
+              "objective": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 4000
+              },
+              "inScope": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 4000
+              },
+              "outOfScope": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 4000
+              },
+              "successCriteria": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 4000
+              },
+              "statusNote": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 2000
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "planning",
+                  "active",
+                  "on_hold",
+                  "closed"
+                ]
+              }
+            },
+            "additionalProperties": false
           }
         }
       },
@@ -15980,7 +16080,7 @@
           "Projects"
         ],
         "summary": "Update a project's summary and status",
-        "description": "Partial update of objective, inScope, outOfScope, successCriteria, statusNote and the lifecycle status (planning, active, on_hold, closed). Blank text clears a field. statusNoteAt is set by the server when the note changes. Needs project:update; audited as project.summary_updated.",
+        "description": "Partial update of objective, inScope, outOfScope, successCriteria, statusNote and the lifecycle status (planning, active, on_hold, closed). Blank text clears a field. statusNoteAt is set by the server when the note changes. Needs project:update; audited as project.summary_updated. For conditional edits send matching changes and expected objects instead of flat fields. The server compares expected values under a row lock.",
         "parameters": [
           {
             "schema": {
@@ -16037,6 +16137,16 @@
           },
           "404": {
             "description": "Project not found or out of reach",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Project archived or an expected field value has changed",
             "content": {
               "text/plain": {
                 "schema": {
@@ -96366,6 +96476,7 @@
                                     "get_project_health",
                                     "get_project_contract",
                                     "list_milestones",
+                                    "update_project_summary",
                                     "search_work_items",
                                     "get_work_item",
                                     "get_work_item_activity",
@@ -96458,6 +96569,7 @@
                                     "get_project_health",
                                     "get_project_contract",
                                     "list_milestones",
+                                    "update_project_summary",
                                     "search_work_items",
                                     "get_work_item",
                                     "get_work_item_activity",
@@ -101639,6 +101751,7 @@
                       "get_project_health",
                       "get_project_contract",
                       "list_milestones",
+                      "update_project_summary",
                       "search_work_items",
                       "get_work_item",
                       "get_work_item_activity",

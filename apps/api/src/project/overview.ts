@@ -94,19 +94,32 @@ const isoDate = z
     );
   }, "must be a real calendar date");
 
-export const updateProjectSummaryBody = z
-  .object({
-    objective: summaryText(4000),
-    inScope: summaryText(4000),
-    outOfScope: summaryText(4000),
-    successCriteria: summaryText(4000),
-    statusNote: summaryText(2000),
-    status: z.enum(PROJECT_STATUSES).optional(),
+const summaryFields = z.object({
+  objective: summaryText(4000),
+  inScope: summaryText(4000),
+  outOfScope: summaryText(4000),
+  successCriteria: summaryText(4000),
+  statusNote: summaryText(2000),
+  status: z.enum(PROJECT_STATUSES).optional(),
+});
+
+export const updateProjectSummaryBody = summaryFields
+  // Older servers reject a nested-only patch as empty instead of silently
+  // applying a conditional write without checking its preconditions.
+  .extend({
+    changes: summaryFields.strict().optional(),
+    expected: summaryFields.strict().optional(),
   })
-  .refine(
-    (body) => Object.values(body).some((value) => value !== undefined),
-    "send at least one field",
-  )
+  .refine(({ changes, expected, ...flat }) => {
+    if (!changes && !expected) return Object.keys(flat).length > 0;
+    if (!changes || !expected || Object.keys(flat).length) return false;
+    const keys = Object.keys(changes);
+    return (
+      keys.length > 0 &&
+      keys.length === Object.keys(expected).length &&
+      keys.every((key) => Object.hasOwn(expected, key))
+    );
+  }, "send summary fields or matching nonempty changes and expected objects")
   .openapi("UpdateProjectSummaryBody");
 
 export const projectSummarySchema = z
@@ -622,9 +635,10 @@ const SUMMARY_TEXT_FIELDS = [
 async function updateSummary(
   projectId: string,
   workspaceId: string,
-  body: z.infer<typeof updateProjectSummaryBody>,
+  input: z.infer<typeof updateProjectSummaryBody>,
   actor: Actor,
 ) {
+  const body = input.changes ?? input;
   return db.transaction(async (tx) => {
     const [current] = await tx
       .select()
@@ -642,6 +656,21 @@ async function updateSummary(
       throw new HTTPException(404, { message: "Project not found" });
     if (current.archivedAt != null) {
       throw new HTTPException(409, { message: "Project is archived" });
+    }
+
+    // Compare after locking so concurrent edits cannot pass the same precondition.
+    if (input.expected) {
+      for (const field of [...SUMMARY_TEXT_FIELDS, "status"] as const) {
+        if (
+          input.expected[field] !== undefined &&
+          input.expected[field] !== current[field]
+        ) {
+          throw new HTTPException(409, {
+            message:
+              "Project summary changed. Read the current values before retrying.",
+          });
+        }
+      }
     }
 
     const next: Partial<typeof projectTable.$inferInsert> = {};
@@ -879,7 +908,7 @@ const updateProjectSummaryRoute = createRoute({
     "Partial update of objective, inScope, outOfScope, successCriteria, statusNote and the " +
     "lifecycle status (planning, active, on_hold, closed). Blank text clears a field. " +
     "statusNoteAt is set by the server when the note changes. Needs project:update; audited " +
-    "as project.summary_updated.",
+    "as project.summary_updated. For conditional edits send matching changes and expected objects instead of flat fields. The server compares expected values under a row lock.",
   middleware: [
     workspaceAccess.fromProject("id", {
       requireProjectReach: true,
@@ -896,6 +925,9 @@ const updateProjectSummaryRoute = createRoute({
   },
   responses: {
     200: jsonResponse("The project summary", projectSummarySchema),
+    409: errorResponse(
+      "Project archived or an expected field value has changed",
+    ),
     400: errorResponse("Invalid body"),
     403: errorResponse("Missing project:update permission"),
     404: errorResponse("Project not found or out of reach"),
