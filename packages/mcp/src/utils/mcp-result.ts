@@ -41,6 +41,8 @@ export function explainFailure(
     case 404:
       return "That item was not found, or it is outside what this key can see. Check the id or key you used.";
     case 409:
+      if (detail === "idempotency_key_in_flight")
+        return "TaskDesk is still processing this request. Wait, then resend the same request with the same idempotency key.";
       return "The request conflicts with the current state: the item changed since it was read, or an equivalent request is already waiting for approval. Read it again before retrying.";
     case 422:
       return "TaskDesk understood the request but cannot do it in the item's current state. The explanation below says why.";

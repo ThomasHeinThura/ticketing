@@ -10,6 +10,19 @@ export function milestoneScope(projectId: string, milestoneId: string) {
   );
 }
 
+export async function findMilestone(
+  executor: Executor,
+  projectId: string,
+  id: string,
+) {
+  const [milestone] = await executor
+    .select({ id: milestoneTable.id })
+    .from(milestoneTable)
+    .where(milestoneScope(projectId, id))
+    .limit(1);
+  return milestone;
+}
+
 export async function lockMilestoneForUpdate(
   executor: Executor,
   projectId: string,

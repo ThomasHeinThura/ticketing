@@ -2,7 +2,7 @@ import { appendAuditLog } from "../../audit/audit-writer";
 import db from "../../database";
 import { milestoneTable } from "../../database/schema";
 import type { IdempotentWriteReservation } from "../../middleware/idempotency";
-import { completeIdempotentCreation } from "../../middleware/idempotency.repository";
+import { completeIdempotentWrite } from "../../middleware/idempotency.repository";
 import { requireActiveProject } from "../require-active-project";
 import type { DocumentLinkActor } from "./document-link-audit";
 
@@ -44,7 +44,7 @@ async function createMilestone(
         before: null,
         after: { customerVisible: false },
       });
-    await completeIdempotentCreation(tx, reservation, created);
+    await completeIdempotentWrite(tx, reservation, created);
     return created;
   });
 }

@@ -1,22 +1,68 @@
-import { eq, sql } from "drizzle-orm";
+import { BUILT_IN_ROLES } from "@taskdesk/permissions";
+import { and, eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
+import { createPersonalApiKey } from "../../apps/api/src/api-key/service";
 import db, { schema } from "../../apps/api/src/database";
 import { apiKeyExtensionTable } from "../../apps/api/src/database/schema";
 import { createApp } from "../../apps/api/src/index";
+import { issueAuthCode } from "../../apps/api/src/mcp-oauth/code";
+import { mcpResourceUrl } from "../../apps/api/src/mcp-oauth/config";
+import { makeInProcessFetch } from "../../apps/api/src/mcp-oauth/in-process-fetch";
 import { revokeGrant } from "../../apps/api/src/mcp-oauth/revoke";
+import { revokeProjectCreatorGrantsForProject } from "../../apps/api/src/project/project-creator-grant";
+import { createCalendar } from "../../apps/api/src/service-calendar/repository";
 import { mockAuthenticatedSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
-import { createProjectFixture } from "./helpers/fixtures";
+import { createProjectFixture, grantProjectRole } from "./helpers/fixtures";
+import {
+  createAuthorizationRequest,
+  pkcePair,
+  postForm,
+  REDIRECT_URI,
+  type TokenBody,
+} from "./helpers/mcp-oauth";
 import {
   callTool,
   connect,
   enableRemoteMcp,
   listToolNames,
+  registerClient,
   rpc,
   toolJson,
   WRITE_GRANT_CAPABILITIES,
 } from "./helpers/mcp-remote";
-import { createItem, setupWorld } from "./helpers/reach-world";
+import {
+  addCanonicalMember,
+  addMember,
+  createItem,
+  setupWorld,
+} from "./helpers/reach-world";
+
+async function withWriteReplayFailure<T>(
+  request: () => Promise<T>,
+): Promise<T> {
+  await db.execute(sql`
+      CREATE OR REPLACE FUNCTION test_fail_write_replay() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        IF NEW.key = 'test-write-storage-failure' AND NEW.state = 'done' THEN
+          RAISE EXCEPTION 'test replay storage failure';
+        END IF;
+        RETURN NEW;
+      END;
+      $$;
+    `);
+  try {
+    await db.execute(sql`CREATE TRIGGER test_fail_write_replay
+        BEFORE UPDATE ON idempotency_key
+        FOR EACH ROW EXECUTE FUNCTION test_fail_write_replay()`);
+    return await request();
+  } finally {
+    await db.execute(
+      sql`DROP TRIGGER IF EXISTS test_fail_write_replay ON idempotency_key`,
+    );
+    await db.execute(sql`DROP FUNCTION test_fail_write_replay()`);
+  }
+}
 
 beforeEach(async () => {
   await resetTestDatabase();
@@ -30,6 +76,26 @@ async function personOf(userId: string) {
     .where(eq(schema.personTable.userId, userId));
   if (!person) throw new Error("person missing");
   return { userId, personId: person.id };
+}
+
+async function directApiForGrant(
+  app: ReturnType<typeof createApp>["app"],
+  grantId: string,
+) {
+  const [grant] = await db
+    .select({
+      apiKeyId: schema.oauthGrantTable.apiKeyId,
+      clientId: schema.oauthGrantTable.clientId,
+    })
+    .from(schema.oauthGrantTable)
+    .where(eq(schema.oauthGrantTable.id, grantId));
+  if (!grant) throw new Error("OAuth grant missing");
+  return makeInProcessFetch(app, {
+    keyId: grant.apiKeyId,
+    grantId,
+    clientId: grant.clientId,
+    clientIp: "127.0.0.1",
+  });
 }
 
 /** The owner approves in the browser: a real session row plus the mocked session lookup. */
@@ -93,6 +159,466 @@ describe("remote MCP endpoint", () => {
     );
   });
 
+  it("preserves existing OAuth tools through refresh and requires consent for new tools", async () => {
+    const world = await setupWorld();
+    const person = await personOf(world.admin.user.id);
+    const registered = await registerClient();
+    const { app } = createApp();
+    const capabilities = ["project:read", "project:update"];
+    const prior = await connect(app, person, capabilities, {
+      client: registered,
+    });
+    await db
+      .update(schema.oauthGrantTable)
+      .set({ toolCatalogVersion: 0 })
+      .where(eq(schema.oauthGrantTable.id, prior.grantId));
+    const expectLegacyToolList = async (accessToken: string) => {
+      const names = await listToolNames(app, accessToken);
+      expect(names).toContain("get_project");
+      expect(names).not.toContain("get_project_health");
+      expect(names).not.toContain("update_project_health");
+      const denied = await callTool(app, accessToken, "update_project_health", {
+        projectId: world.project.id,
+        changes: { health: "green" },
+        expected: { health: null },
+        idempotencyKey: "consent-required",
+      });
+      expect(JSON.stringify(denied)).toMatch(/not found|unknown tool/i);
+    };
+    await expectLegacyToolList(prior.access_token);
+    const refreshed = await postForm(app, "/api/oauth/token", {
+      grant_type: "refresh_token",
+      refresh_token: prior.refresh_token,
+      client_id: registered.client.id,
+      client_secret: registered.secret,
+    });
+    expect(refreshed.status).toBe(200);
+    const token = (await refreshed.json()) as TokenBody;
+    await expectLegacyToolList(token.access_token);
+
+    const current = await connect(app, person, capabilities, {
+      client: registered,
+    });
+    const names = await listToolNames(app, current.access_token);
+    expect(names).toEqual(
+      expect.arrayContaining(["get_project_health", "update_project_health"]),
+    );
+    expect(
+      toolJson(
+        (
+          await callTool(app, current.access_token, "update_project_health", {
+            projectId: world.project.id,
+            changes: { health: "green" },
+            expected: { health: null },
+            idempotencyKey: "current-catalog-consent",
+          })
+        ).result,
+      ),
+    ).toEqual({ health: "green" });
+  });
+
+  it("keeps a pre-upgrade authorization request on its original tool catalog", async () => {
+    const world = await setupWorld();
+    const { app } = createApp();
+    const { client, secret } = await registerClient();
+    const { verifier, challenge } = pkcePair();
+    const { id } = await createAuthorizationRequest({
+      clientId: client.id,
+      redirectUri: REDIRECT_URI,
+      codeChallenge: challenge,
+      resource: mcpResourceUrl(),
+      state: null,
+    });
+    await db
+      .update(schema.oauthAuthorizationRequestTable)
+      .set({ toolCatalogVersion: 0, boundUserId: world.admin.user.id })
+      .where(eq(schema.oauthAuthorizationRequestTable.id, id));
+    const { code } = await issueAuthCode({
+      requestId: id,
+      userId: world.admin.user.id,
+      capabilities: ["project:read"],
+      stepUpId: null,
+    });
+    const response = await postForm(app, "/api/oauth/token", {
+      grant_type: "authorization_code",
+      code,
+      code_verifier: verifier,
+      redirect_uri: REDIRECT_URI,
+      client_id: client.id,
+      client_secret: secret,
+    });
+    expect(response.status).toBe(200);
+    const token = (await response.json()) as TokenBody;
+    const names = await listToolNames(app, token.access_token);
+    expect(names).toContain("get_project");
+    expect(names).not.toContain("get_project_health");
+  });
+
+  it("pages project resources within reach and preserves their stored field values", async () => {
+    const world = await setupWorld();
+    const foreign = await setupWorld();
+    const person = await personOf(world.admin.user.id);
+    const { app } = createApp();
+    const reader = await connect(app, person, ["project:read"]);
+    const projectId = world.project.id;
+    await db.insert(schema.prerequisiteTable).values([
+      {
+        id: "prerequisite-a",
+        projectId,
+        title: "Access approved",
+        ownerSide: "customer",
+        isBlocking: true,
+      },
+      {
+        id: "prerequisite-b",
+        projectId,
+        title: "Input confirmed",
+        ownerSide: "us",
+      },
+      {
+        id: "prerequisite-c",
+        projectId: foreign.project.id,
+        title: "Foreign",
+        ownerSide: "us",
+      },
+    ]);
+    await db.insert(schema.stakeholderTable).values(
+      ["a", "b"].map((suffix) => ({
+        id: `stakeholder-${suffix}`,
+        projectId,
+        personId: person.personId,
+        role: "Untrusted:Role",
+        escalationOrder: suffix === "a" ? 1 : 2,
+        escalationWaitMinutes: 30,
+      })),
+    );
+    await db.insert(schema.documentLinkTable).values(
+      ["a", "b"].map((suffix) => ({
+        id: `document-link-${suffix}`,
+        projectId,
+        url: `https://example.test/service-design-${suffix}`,
+        title: "Service design",
+        kind: "design" as const,
+      })),
+    );
+    const examples = [
+      ["list_project_prerequisites", "prerequisites", "prerequisite"],
+      ["list_project_stakeholders", "stakeholders", "stakeholder"],
+      ["list_project_document_links", "document-links", "document-link"],
+    ] as const;
+
+    for (const [tool, kind, id] of examples) {
+      const page = await callTool(app, reader.access_token, tool, {
+        projectId,
+        limit: 1,
+      });
+      expect(toolJson(page.result)).toMatchObject({
+        kind,
+        items: [{ id: `${id}-a` }],
+        nextCursor: `${id}-a`,
+      });
+      if (kind === "stakeholders") {
+        const payload = JSON.parse(page.result?.content[0]?.text ?? "null");
+        expect(payload.items[0]).toMatchObject({
+          stakeholderRole: { untrusted_content: { data: "Untrusted:Role" } },
+          escalationWaitMinutes: 30,
+        });
+        expect(payload.items[0]).not.toHaveProperty("role");
+      }
+      const last = await callTool(app, reader.access_token, tool, {
+        projectId,
+        limit: 1,
+        cursor: `${id}-a`,
+      });
+      expect(toolJson(last.result)).toMatchObject({
+        items: [{ id: `${id}-b` }],
+        nextCursor: null,
+      });
+      for (const paging of [
+        { limit: 101 },
+        { cursor: "" },
+        { cursor: "\u0000" },
+      ]) {
+        const invalid = await callTool(app, reader.access_token, tool, {
+          projectId,
+          ...paging,
+        });
+        expect(invalid.result?.isError || invalid.error).toBeTruthy();
+      }
+      const denied = await callTool(app, reader.access_token, tool, {
+        projectId: foreign.project.id,
+        cursor: `${id}-a`,
+      });
+      expect(denied.result?.isError).toBe(true);
+      expect(JSON.stringify(denied.result?.content)).toContain(
+        "Project not found",
+      );
+    }
+    await db
+      .update(schema.oauthGrantTable)
+      .set({ toolCatalogVersion: 1 })
+      .where(eq(schema.oauthGrantTable.id, reader.grantId));
+    const priorCatalog = await listToolNames(app, reader.access_token);
+    expect(priorCatalog).toContain("get_project_overview");
+    for (const [tool] of examples) {
+      expect(priorCatalog).not.toContain(tool);
+      const denied = await callTool(app, reader.access_token, tool, {
+        projectId,
+      });
+      expect(JSON.stringify(denied)).toMatch(/not found|unknown tool/i);
+    }
+  });
+
+  it("pages direct and inherited members and limits candidates to roster managers", async () => {
+    const world = await setupWorld();
+    const { app } = createApp();
+    const actor = await personOf(world.admin.user.id);
+    const reader = await connect(app, actor, ["project:read"]);
+    const manager = await connect(app, actor, ["project:manage_members"]);
+    const { project: parent } = await createProjectFixture({
+      workspaceId: world.workspaceId,
+    });
+    const { project: child } = await createProjectFixture({
+      workspaceId: world.workspaceId,
+    });
+    await db
+      .update(schema.projectTable)
+      .set({ parentId: parent.id })
+      .where(eq(schema.projectTable.id, child.id));
+    const inherited = await addMember(world.workspaceId, "member");
+    const direct = await addMember(world.workspaceId, "member");
+    await addMember(world.workspaceId, "member");
+    await grantProjectRole(inherited.user.id, parent.id, ["project:read"]);
+    await grantProjectRole(direct.user.id, parent.id, ["project:read"]);
+    mockAuthenticatedSession(world.admin.user);
+    const overrideWrite = await app.request(
+      `/api/projects/${child.id}/members/${direct.personId}`,
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ roleKey: "project-member" }),
+      },
+    );
+    expect(overrideWrite.status, await overrideWrite.clone().text()).toBe(200);
+    const overrideRoster = (await overrideWrite.json()) as Array<{
+      personId: string;
+      roleId: string;
+    }>;
+    const overrideRoleId = overrideRoster.find(
+      (row) => row.personId === direct.personId,
+    )?.roleId;
+    if (!overrideRoleId) throw new Error("direct override missing");
+    const first = toolJson(
+      (
+        await callTool(app, reader.access_token, "list_project_members", {
+          projectId: child.id,
+          limit: 1,
+        })
+      ).result,
+    ) as { items: unknown[]; nextCursor: string };
+    expect(first.items).toHaveLength(1);
+    expect(first.nextCursor).toEqual(expect.any(String));
+    const last = toolJson(
+      (
+        await callTool(app, reader.access_token, "list_project_members", {
+          projectId: child.id,
+          limit: 1,
+          cursor: first.nextCursor,
+        })
+      ).result,
+    ) as { items: unknown[]; nextCursor: string | null };
+    expect(last.nextCursor).toBeNull();
+    expect([...first.items, ...last.items]).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          personId: inherited.personId,
+          source: "inherited",
+        }),
+        expect.objectContaining({
+          personId: direct.personId,
+          source: "direct",
+          roleId: overrideRoleId,
+          overridesInherited: expect.any(Object),
+        }),
+      ]),
+    );
+
+    const candidates = "list_project_member_candidates";
+    expect(await listToolNames(app, reader.access_token)).not.toContain(
+      candidates,
+    );
+    expect(
+      JSON.stringify(
+        await callTool(app, reader.access_token, candidates, {
+          projectId: child.id,
+        }),
+      ),
+    ).toMatch(/not found|unknown tool/i);
+    const available = toolJson(
+      (
+        await callTool(app, manager.access_token, candidates, {
+          projectId: child.id,
+        })
+      ).result,
+    ) as { items: Array<{ personId: string }>; nextCursor: string | null };
+    const availableIds = available.items.map((item) => item.personId);
+    expect(availableIds).toContain(inherited.personId);
+    expect(availableIds).not.toContain(actor.personId);
+    expect(availableIds).not.toContain(direct.personId);
+    for (const item of available.items)
+      expect(item).not.toHaveProperty("email");
+
+    const candidatePage = async (cursor?: string) =>
+      toolJson(
+        (
+          await callTool(app, manager.access_token, candidates, {
+            projectId: child.id,
+            limit: 1,
+            cursor,
+          })
+        ).result,
+      ) as typeof available;
+    const candidateFirst = await candidatePage();
+    expect(candidateFirst.items).toEqual(available.items.slice(0, 1));
+    expect(candidateFirst.nextCursor).toBe(availableIds[0]);
+    if (!candidateFirst.nextCursor)
+      throw new Error("Expected another candidate page");
+    const candidateSecond = await candidatePage(candidateFirst.nextCursor);
+    expect(candidateSecond.items).toEqual(available.items.slice(1, 2));
+    expect(candidateSecond.nextCursor).toBe(
+      availableIds.length > 2 ? availableIds[1] : null,
+    );
+
+    for (const [tool, token] of [
+      ["list_project_members", reader.access_token],
+      [candidates, manager.access_token],
+    ] as const) {
+      for (const invalid of [{ limit: 101 }, { cursor: "\u0000" }]) {
+        const response = await callTool(app, token, tool, {
+          projectId: child.id,
+          ...invalid,
+        });
+        expect(response.result?.isError || response.error).toBeTruthy();
+      }
+    }
+    const foreign = await setupWorld();
+    const denied = await callTool(app, manager.access_token, candidates, {
+      projectId: foreign.project.id,
+    });
+    expect(denied.result?.isError).toBe(true);
+
+    await db
+      .update(schema.oauthGrantTable)
+      .set({ toolCatalogVersion: 2 })
+      .where(eq(schema.oauthGrantTable.id, manager.grantId));
+    const previous = await listToolNames(app, manager.access_token);
+    for (const tool of [candidates, "list_project_members"]) {
+      expect(previous).not.toContain(tool);
+      const prior = await callTool(app, manager.access_token, tool, {
+        projectId: child.id,
+      });
+      expect(JSON.stringify(prior)).toMatch(/not found|unknown tool/i);
+    }
+  });
+
+  it("excludes banned staff from both candidate lists and add-member while keeping existing roster rows visible", async () => {
+    const world = await setupWorld();
+    const { app } = createApp();
+    const actor = await personOf(world.admin.user.id);
+    const manager = await connect(app, actor, ["project:manage_members"]);
+    const bannedOpen = await addMember(world.workspaceId, "member");
+    const bannedFuture = await addMember(world.workspaceId, "member");
+    const expiredBan = await addMember(world.workspaceId, "member");
+    const alreadyMember = await addMember(world.workspaceId, "member");
+
+    mockAuthenticatedSession(world.admin.user);
+    const add = (personId: string) =>
+      app.request(`/api/projects/${world.project.id}/members`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ personId, roleKey: "project-member" }),
+      });
+    const preBanAdd = await add(alreadyMember.personId);
+    expect(preBanAdd.status, await preBanAdd.clone().text()).toBe(200);
+
+    await db
+      .update(schema.userTable)
+      .set({ banned: true, banExpires: null })
+      .where(eq(schema.userTable.id, bannedOpen.user.id));
+    await db
+      .update(schema.userTable)
+      .set({
+        banned: true,
+        banExpires: new Date(Date.now() + 60 * 60_000),
+      })
+      .where(eq(schema.userTable.id, bannedFuture.user.id));
+    await db
+      .update(schema.userTable)
+      .set({
+        banned: true,
+        banExpires: new Date(Date.now() - 60_000),
+      })
+      .where(eq(schema.userTable.id, expiredBan.user.id));
+    await db
+      .update(schema.userTable)
+      .set({ banned: true, banExpires: null })
+      .where(eq(schema.userTable.id, alreadyMember.user.id));
+
+    const directResponse = await app.request(
+      `/api/projects/${world.project.id}/members/candidates`,
+    );
+    expect(directResponse.status, await directResponse.clone().text()).toBe(
+      200,
+    );
+    const directCandidates = (await directResponse.json()) as Array<{
+      personId: string;
+      email?: string | null;
+    }>;
+    const directIds = directCandidates.map((row) => row.personId);
+    expect(directIds).toContain(expiredBan.personId);
+    expect(directIds).not.toContain(bannedOpen.personId);
+    expect(directIds).not.toContain(bannedFuture.personId);
+    expect(
+      directCandidates.find((row) => row.personId === expiredBan.personId),
+    ).toHaveProperty("email");
+
+    const paged = toolJson(
+      (
+        await callTool(
+          app,
+          manager.access_token,
+          "list_project_member_candidates",
+          { projectId: world.project.id, limit: 100 },
+        )
+      ).result,
+    ) as { items: Array<{ personId: string }> };
+    const pagedIds = paged.items.map((row) => row.personId);
+    expect(pagedIds).toContain(expiredBan.personId);
+    expect(pagedIds).not.toContain(bannedOpen.personId);
+    expect(pagedIds).not.toContain(bannedFuture.personId);
+
+    mockAuthenticatedSession(world.admin.user);
+    for (const banned of [bannedOpen, bannedFuture]) {
+      const refused = await add(banned.personId);
+      expect(refused.status).toBe(422);
+      expect(await refused.text()).toContain("person_not_eligible");
+    }
+    const expiredAdd = await add(expiredBan.personId);
+    expect(expiredAdd.status, await expiredAdd.clone().text()).toBe(200);
+    const rosterResponse = await app.request(
+      `/api/projects/${world.project.id}/members`,
+    );
+    expect(rosterResponse.status, await rosterResponse.clone().text()).toBe(
+      200,
+    );
+    const roster = (await rosterResponse.json()) as {
+      members: Array<{ personId: string }>;
+    };
+    expect(roster.members.map((row) => row.personId)).toEqual(
+      expect.arrayContaining([alreadyMember.personId, expiredBan.personId]),
+    );
+  });
+
   it("checks project reads against the connected user's reach on every call", async () => {
     const world = await setupWorld();
     const { app } = createApp();
@@ -127,6 +653,34 @@ describe("remote MCP endpoint", () => {
         world.project.id,
       );
     }
+
+    const itemReader = await connect(app, await personOf(world.admin.user.id), [
+      "work_item:read",
+    ]);
+    const directItemReader = await directApiForGrant(app, itemReader.grantId);
+    for (const resource of ["overview", "health", "contract", "milestones"]) {
+      const denied = await directItemReader(
+        `http://taskdesk.test/api/project/${world.project.id}/${resource}`,
+      );
+      expect(denied.status, resource).toBe(403);
+    }
+    const projectReader = await connect(
+      app,
+      await personOf(world.admin.user.id),
+      ["project:read"],
+    );
+    const directProjectReader = await directApiForGrant(
+      app,
+      projectReader.grantId,
+    );
+    await db
+      .update(schema.projectTable)
+      .set({ deletedAt: new Date() })
+      .where(eq(schema.projectTable.id, world.project.id));
+    const deletedHealth = await directProjectReader(
+      `http://taskdesk.test/api/project/${world.project.id}/health`,
+    );
+    expect(deletedHealth.status).toBe(404);
   });
 
   it("checks summary writes against the grant and refuses stale values without overwriting newer work", async () => {
@@ -220,6 +774,97 @@ describe("remote MCP endpoint", () => {
     });
   });
 
+  it("keeps effective project capabilities aligned with contract writes", async () => {
+    const world = await setupWorld();
+    const { app } = createApp();
+    const member = await addMember(world.workspaceId, "member");
+    const lead = await addCanonicalMember(world.workspaceId, "lead");
+    const manager = await addCanonicalMember(world.workspaceId, "manager");
+    const leadProject = await createProjectFixture({
+      workspaceId: world.workspaceId,
+    });
+    const managerProject = await createProjectFixture({
+      workspaceId: world.workspaceId,
+    });
+    const writeCapabilities = [
+      "project:manage_settings",
+      "project:read",
+      "project:update",
+    ] as const;
+    const cases = [
+      {
+        label: "member",
+        userId: member.user.id,
+        projectId: world.project.id,
+        projectCapabilities: ["project:manage_settings"],
+        capabilities: writeCapabilities,
+        status: 200,
+      },
+      {
+        label: "lead",
+        userId: lead.user.id,
+        projectId: leadProject.project.id,
+        projectCapabilities: ["project:read"],
+        capabilities: ["project:read"],
+        status: 403,
+      },
+      {
+        label: "manager",
+        userId: manager.user.id,
+        projectId: managerProject.project.id,
+        projectCapabilities: ["project:read"],
+        capabilities: writeCapabilities,
+        status: 200,
+      },
+    ] as const;
+
+    for (const row of cases) {
+      await grantProjectRole(
+        row.userId,
+        row.projectId,
+        row.projectCapabilities,
+      );
+      const key = await createPersonalApiKey(
+        { userId: row.userId },
+        {
+          name: `${row.label} effective capabilities`,
+          capabilities: ["project:read", "project:manage_settings"],
+          isMcp: true,
+        },
+      );
+      const headers = {
+        Authorization: `Bearer ${key.key}`,
+        "Content-Type": "application/json",
+      };
+      const effective = await app.request(
+        `/api/capabilities/effective?workspaceId=${world.workspaceId}&projectId=${row.projectId}`,
+        { headers },
+      );
+      expect(effective.status, `${row.label} effective`).toBe(200);
+      expect(await effective.json()).toEqual({
+        capabilities: row.capabilities,
+      });
+
+      const write = await app.request(
+        `/api/project/${row.projectId}/contract`,
+        {
+          method: "PUT",
+          headers,
+          body: JSON.stringify({
+            startDate: "2026-12-01",
+            endDate: "2027-02-01",
+            contractedMinutes: 120,
+            coverage: "9x5",
+            kickoffStatus: "pending",
+          }),
+        },
+      );
+      expect(write.status, `${row.label}: ${await write.text()}`).toBe(
+        row.status,
+      );
+    }
+  });
+
   it("protects project health and milestone writes through OAuth", async () => {
     const world = await setupWorld();
     const { app } = createApp();
@@ -263,6 +908,29 @@ describe("remote MCP endpoint", () => {
     expect(staleHealth.result?.isError).toBe(true);
     expect(toolJson((await call("get_project_health", {})).result)).toEqual({
       health: "green",
+    });
+    const healthRacers = [
+      { health: "red", idempotencyKey: "health-race-red" },
+      { health: "amber", idempotencyKey: "health-race-amber" },
+    ] as const;
+    const healthRace = await Promise.all(
+      healthRacers.map((racer) =>
+        call("update_project_health", {
+          idempotencyKey: racer.idempotencyKey,
+          changes: { health: racer.health },
+          expected: { health: "green" },
+        }),
+      ),
+    );
+    expect(
+      healthRace.filter((outcome) => outcome.result?.isError === true),
+    ).toHaveLength(1);
+    const healthWinnerIndex = healthRace.findIndex(
+      (outcome) => outcome.result?.isError !== true,
+    );
+    expect(healthWinnerIndex).toBeGreaterThanOrEqual(0);
+    expect(toolJson((await call("get_project_health", {})).result)).toEqual({
+      health: healthRacers[healthWinnerIndex]?.health,
     });
 
     const draft = {
@@ -353,64 +1021,837 @@ describe("remote MCP endpoint", () => {
     expect(toolJson((await call("list_milestones", {})).result)).toEqual([
       expect.objectContaining({ name: "Accepted", customerVisible: false }),
     ]);
+    const [currentMilestone] = toolJson(
+      (await call("list_milestones", {})).result,
+    ) as Array<{
+      name: string;
+      date: string;
+      reachedAt: string | null;
+      customerVisible: boolean;
+    }>;
+    if (!currentMilestone) throw new Error("current milestone missing");
+    const milestoneExpected = {
+      name: currentMilestone.name,
+      date: currentMilestone.date,
+      reachedAt: currentMilestone.reachedAt,
+      customerVisible: currentMilestone.customerVisible,
+    };
+    const milestoneRacers = [
+      { name: "Race A", idempotencyKey: "milestone-race-a" },
+      { name: "Race B", idempotencyKey: "milestone-race-b" },
+    ] as const;
+    const milestoneRace = await Promise.all(
+      milestoneRacers.map((racer) =>
+        call("update_milestone", {
+          milestoneId,
+          expected: milestoneExpected,
+          changes: { name: racer.name },
+          idempotencyKey: racer.idempotencyKey,
+        }),
+      ),
+    );
+    expect(
+      milestoneRace.filter((outcome) => outcome.result?.isError === true),
+    ).toHaveLength(1);
+    const milestoneWinnerIndex = milestoneRace.findIndex(
+      (outcome) => outcome.result?.isError !== true,
+    );
+    expect(milestoneWinnerIndex).toBeGreaterThanOrEqual(0);
+    expect(toolJson((await call("list_milestones", {})).result)).toEqual([
+      expect.objectContaining({
+        name: milestoneRacers[milestoneWinnerIndex]?.name,
+      }),
+    ]);
   });
 
-  it("rolls back milestone creation when saving the replay response fails", async () => {
+  it("edits contract terms only with manage_settings and a matching snapshot", async () => {
+    const world = await setupWorld();
+    const { app } = createApp();
+    const person = await personOf(world.admin.user.id);
+    const updater = await connect(app, person, ["project:update"]);
+    const manager = await connect(app, person, [
+      "project:manage_settings",
+      "time_entry:read_any",
+    ]);
+    const projectId = world.project.id;
+    const name = "update_project_contract";
+    const terms = {
+      startDate: "2026-12-01",
+      endDate: "2027-02-01",
+      contractedMinutes: 900,
+      coverage: "12x5",
+      kickoffStatus: "scheduled",
+      kickoffDate: "2026-12-21",
+    };
+    const args = {
+      projectId,
+      changes: terms,
+      expected: null,
+      idempotencyKey: "create-contract",
+    };
+    expect(await listToolNames(app, updater.access_token)).not.toContain(name);
+    const denied = await callTool(app, updater.access_token, name, args);
+    expect(JSON.stringify(denied)).toMatch(/not found|unknown tool/i);
+    expect(await db.select().from(schema.projectContractTable)).toHaveLength(0);
+    const write = (patch: Record<string, unknown>) =>
+      callTool(app, manager.access_token, name, { projectId, ...patch });
+    const partialCreation = await write({
+      ...args,
+      changes: { contractedMinutes: 900 },
+      idempotencyKey: "incomplete-contract",
+    });
+    expect(partialCreation.result?.isError).toBe(true);
+    const created = toolJson((await write(args)).result);
+    expect(created).toMatchObject({
+      contract: terms,
+      recentEntries: [],
+      recentEntriesVisible: false,
+    });
+    expect(toolJson((await write(args)).result)).toEqual(created);
+
+    const edit = {
+      changes: { contractedMinutes: 1200 },
+      expected: terms,
+      idempotencyKey: "edit-contract",
+    };
+    const staleEdit = {
+      changes: { contractedMinutes: 1500 },
+      expected: terms,
+      idempotencyKey: "competing-contract",
+    };
+    const outcomes = await Promise.all([write(edit), write(staleEdit)]);
+    expect(outcomes.map((outcome) => outcome.result?.isError).sort()).toEqual([
+      false,
+      true,
+    ]);
+    const winner = outcomes[0].result?.isError ? staleEdit : edit;
+    const stored = toolJson(
+      (
+        await callTool(app, manager.access_token, "get_project_contract", {
+          projectId,
+        })
+      ).result,
+    );
+    expect(stored).toMatchObject({ contract: { ...terms, ...winner.changes } });
+    const staleCreate = await write({
+      ...args,
+      idempotencyKey: "competing-create",
+    });
+    expect(staleCreate.result?.isError).toBe(true);
+    const [row] = await db.select().from(schema.projectContractTable);
+    expect(row).toMatchObject({ ...terms, ...winner.changes });
+  });
+
+  it.each([
+    [
+      "create_milestone",
+      "project:update",
+      schema.milestoneTable,
+      {
+        name: "Atomic milestone",
+        date: "2026-12-20T00:00:00.000Z",
+        customerVisible: false,
+      },
+      { name: "Atomic milestone" },
+    ],
+    [
+      "update_project_contract",
+      "project:manage_settings",
+      schema.projectContractTable,
+      {
+        changes: {
+          startDate: "2026-12-01",
+          endDate: "2027-02-01",
+          contractedMinutes: 900,
+          coverage: "12x5",
+          kickoffStatus: "pending",
+        },
+        expected: null,
+      },
+      { contract: { contractedMinutes: 900 } },
+    ],
+    [
+      "create_project",
+      "project:create",
+      schema.projectTable,
+      {
+        name: "Atomic project",
+        icon: "Layout",
+        slug: "ATOMIC",
+        kind: "project",
+      },
+      { name: "Atomic project" },
+    ],
+  ] as const)(
+    "rolls back %s when saving its replay fails",
+    async (tool, capability, table, fields, result) => {
+      const world = await setupWorld();
+      const { app } = createApp();
+      const writer = await connect(app, await personOf(world.admin.user.id), [
+        capability,
+      ]);
+      const args = {
+        ...(tool === "create_project"
+          ? { workspaceId: world.workspaceId }
+          : { projectId: world.project.id }),
+        ...fields,
+        idempotencyKey: "test-write-storage-failure",
+      };
+      const priorRows = await db.select().from(table);
+      const failed = await withWriteReplayFailure(() =>
+        callTool(app, writer.access_token, tool, args),
+      );
+      expect(failed.result?.isError).toBe(true);
+      expect(await db.select().from(table)).toEqual(priorRows);
+      const retried = await callTool(app, writer.access_token, tool, args);
+      expect(toolJson(retried.result)).toMatchObject(result);
+      const replay = await callTool(app, writer.access_token, tool, args);
+      expect(toolJson(replay.result)).toEqual(toolJson(retried.result));
+      expect(await db.select().from(table)).toHaveLength(priorRows.length + 1);
+    },
+  );
+
+  it.each([
+    "update_project_summary",
+    "update_project_health",
+    "update_milestone",
+  ] as const)("rolls back %s when saving its replay fails", async (tool) => {
     const world = await setupWorld();
     const { app } = createApp();
     const writer = await connect(app, await personOf(world.admin.user.id), [
       "project:update",
     ]);
-    const args = {
-      projectId: world.project.id,
-      name: "Atomic milestone",
-      date: "2026-12-20T00:00:00.000Z",
-      customerVisible: false,
-      idempotencyKey: "test-milestone-storage-failure",
+    const projectId = world.project.id;
+    const common = { projectId, idempotencyKey: "test-write-storage-failure" };
+    const editedCases = {
+      update_project_summary: {
+        ...common,
+        changes: { objective: "Commit the project objective" },
+        expected: { objective: world.project.objective },
+      },
+      update_project_health: {
+        ...common,
+        changes: { health: "green" },
+        expected: { health: world.project.health },
+      },
+      update_milestone: {
+        ...common,
+        milestoneId: "",
+        changes: { name: "Updated milestone", customerVisible: true },
+        expected: {},
+      },
     };
-    await db.execute(sql`
-      CREATE FUNCTION test_fail_milestone_replay() RETURNS trigger LANGUAGE plpgsql AS $$
-      BEGIN
-        IF NEW.key = 'test-milestone-storage-failure' AND NEW.state = 'done' THEN
-          RAISE EXCEPTION 'test replay storage failure';
-        END IF;
-        RETURN NEW;
-      END;
-      $$;
-    `);
-    try {
-      await db.execute(sql`CREATE TRIGGER test_fail_milestone_replay
-        BEFORE UPDATE ON idempotency_key
-        FOR EACH ROW EXECUTE FUNCTION test_fail_milestone_replay()`);
-      const failed = await callTool(
-        app,
-        writer.access_token,
-        "create_milestone",
-        args,
+    if (tool === "update_milestone") {
+      const milestone = toolJson(
+        (
+          await callTool(app, writer.access_token, "create_milestone", {
+            projectId,
+            idempotencyKey: "preexisting-milestone",
+            name: "Original milestone",
+            date: "2026-12-20T00:00:00.000Z",
+            customerVisible: false,
+          })
+        ).result,
+      ) as {
+        id: string;
+        name: string;
+        date: string;
+        reachedAt: null;
+        customerVisible: boolean;
+      };
+      editedCases.update_milestone.milestoneId = milestone.id;
+      editedCases.update_milestone.expected = {
+        name: milestone.name,
+        date: milestone.date,
+        reachedAt: milestone.reachedAt,
+        customerVisible: milestone.customerVisible,
+      };
+    }
+    const snapshot = async () => ({
+      project: await db
+        .select()
+        .from(schema.projectTable)
+        .where(eq(schema.projectTable.id, projectId)),
+      milestones: await db
+        .select()
+        .from(schema.milestoneTable)
+        .where(eq(schema.milestoneTable.projectId, projectId)),
+      audit: await db
+        .select()
+        .from(schema.auditLogTable)
+        .where(eq(schema.auditLogTable.projectId, projectId)),
+    });
+    const before = await snapshot();
+    const write = () =>
+      callTool(app, writer.access_token, tool, editedCases[tool]);
+    expect((await withWriteReplayFailure(write)).result?.isError).toBe(true);
+    expect(await snapshot()).toEqual(before);
+
+    const saved = toolJson((await write()).result);
+    expect(saved).toMatchObject(editedCases[tool].changes);
+    expect(toolJson((await write()).result)).toEqual(saved);
+    if (tool === "update_milestone") {
+      const visibilityRows = (rows: typeof before.audit) =>
+        rows.filter(
+          (row) =>
+            row.action === "milestone.visibility_changed" &&
+            row.entityId === editedCases.update_milestone.milestoneId,
+        );
+      const afterSuccess = await snapshot();
+      expect(afterSuccess.audit).toHaveLength(before.audit.length + 1);
+      expect(visibilityRows(afterSuccess.audit)).toHaveLength(
+        visibilityRows(before.audit).length + 1,
       );
-      expect(failed.result?.isError).toBe(true);
-      expect(await db.select().from(schema.milestoneTable)).toHaveLength(0);
+    }
+
+    if (tool === "update_milestone") {
+      await db
+        .delete(schema.milestoneTable)
+        .where(
+          eq(
+            schema.milestoneTable.id,
+            editedCases.update_milestone.milestoneId,
+          ),
+        );
+    } else {
+      await db
+        .update(schema.projectTable)
+        .set({ deletedAt: new Date() })
+        .where(eq(schema.projectTable.id, projectId));
+    }
+    const replay = await write();
+    expect(replay.result?.isError).toBe(true);
+    expect(JSON.stringify(replay.result?.content)).toContain(
+      tool === "update_milestone" ? "Milestone not found" : "Project not found",
+    );
+  });
+
+  it("refuses to replay creation after a workspace Lead loses access to the live project", async () => {
+    const world = await setupWorld();
+    const { user } = await addCanonicalMember(world.workspaceId, "lead");
+    // Workspaces can give a Lead project creation without granting reach to other projects.
+    await db
+      .update(schema.roleTable)
+      .set({
+        capabilities: sql`${schema.roleTable.capabilities} || '["project:create"]'::jsonb`,
+      })
+      .where(
+        and(
+          eq(schema.roleTable.workspaceId, world.workspaceId),
+          eq(schema.roleTable.scope, "workspace"),
+          eq(schema.roleTable.key, "lead"),
+        ),
+      );
+    const { app } = createApp();
+    const writer = await connect(app, await personOf(user.id), [
+      "project:create",
+    ]);
+    const args = {
+      workspaceId: world.workspaceId,
+      name: "Lead-created project",
+      slug: "LEADCREATED",
+      kind: "project",
+      icon: "Layout",
+      idempotencyKey: "lead-project-create",
+    };
+    const create = () =>
+      callTool(app, writer.access_token, "create_project", args);
+    const created = toolJson((await create()).result) as { id: string };
+    expect(created).toMatchObject({ slug: "LEADCREATED" });
+    expect(toolJson((await create()).result)).toEqual(created);
+
+    expect(
+      await db.transaction((tx) =>
+        revokeProjectCreatorGrantsForProject(tx, world.workspaceId, created.id),
+      ),
+    ).toBe(1);
+    const denied = await create();
+    expect(denied.result?.isError).toBe(true);
+    expect(JSON.stringify(denied.result?.content)).toContain(
+      "Project not found",
+    );
+    const [project] = await db
+      .select()
+      .from(schema.projectTable)
+      .where(eq(schema.projectTable.id, created.id));
+    expect(project?.deletedAt).toBeNull();
+  });
+
+  it("creates a managed service once and enforces inheritance versions and capability", async () => {
+    const world = await setupWorld();
+    const { app } = createApp();
+    const person = await personOf(world.admin.user.id);
+    const reader = await connect(app, person, ["project:read"]);
+    const creator = await connect(app, person, [
+      "project:create",
+      "project:read",
+      "project:manage_settings",
+    ]);
+    const calendar = await createCalendar({
+      workspaceId: world.workspaceId,
+      name: "Business hours",
+      timezone: "UTC",
+      windows: { mon: [{ from: 540, to: 1020 }] },
+      holidays: [],
+      actor: {
+        actorId: world.admin.user.id,
+        actorType: "person",
+        apiKeyId: null,
+      },
+    });
+    const args = {
+      workspaceId: world.workspaceId,
+      idempotencyKey: "managed-create",
+      name: "Coverage",
+      icon: "Layout",
+      slug: "COVERAGE",
+      kind: "managed_service",
+      supportLevel: "L2",
+      serviceCalendarId: calendar.id,
+    };
+    expect(await listToolNames(app, reader.access_token)).not.toContain(
+      "create_project",
+    );
+    expect(
+      JSON.stringify(
+        await callTool(app, reader.access_token, "create_project", args),
+      ),
+    ).toMatch(/not found|unknown tool/i);
+    const created = toolJson(
+      (await callTool(app, creator.access_token, "create_project", args))
+        .result,
+    ) as { id: string };
+    expect(created).toMatchObject({
+      slug: "COVERAGE",
+      kind: "managed_service",
+      supportLevel: "L2",
+      serviceCalendarId: calendar.id,
+    });
+    expect(
+      toolJson(
+        (await callTool(app, creator.access_token, "create_project", args))
+          .result,
+      ),
+    ).toEqual(created);
+    expect(
+      await db
+        .select()
+        .from(schema.projectTable)
+        .where(eq(schema.projectTable.slug, "COVERAGE")),
+    ).toHaveLength(1);
+
+    const projectId = created.id;
+    const get = (token: string) =>
+      callTool(app, token, "get_project_settings_inheritance", { projectId });
+    const settings = toolJson((await get(reader.access_token)).result) as {
+      projectVersion: number;
+      workspaceVersion: number;
+    };
+    expect(settings).toMatchObject({
+      serviceCalendar: { mode: "override", effectiveId: calendar.id },
+    });
+    const edit = {
+      projectId,
+      idempotencyKey: "test-write-storage-failure",
+      expectedProjectVersion: settings.projectVersion,
+      expectedWorkspaceVersion: settings.workspaceVersion,
+      slaPolicy: { mode: "override", id: null },
+    };
+    const name = "update_project_settings_inheritance";
+    expect(
+      JSON.stringify(await callTool(app, reader.access_token, name, edit)),
+    ).toMatch(/not found|unknown tool/i);
+    expect(await listToolNames(app, reader.access_token)).not.toContain(name);
+    const listing = await rpc(app, creator.access_token, {
+      id: 1,
+      method: "tools/list",
+      params: {},
+    });
+    const catalog = (await listing.json()) as {
+      result: { tools: Array<{ name: string; inputSchema: unknown }> };
+    };
+    expect(
+      catalog.result.tools.find((tool) => tool.name === name)?.inputSchema,
+    ).toMatchObject({
+      type: "object",
+      properties: {
+        expectedProjectVersion: { type: "integer", minimum: 1 },
+        expectedWorkspaceVersion: { type: "integer", minimum: 1 },
+      },
+      required: expect.arrayContaining([
+        "projectId",
+        "idempotencyKey",
+        "expectedProjectVersion",
+        "expectedWorkspaceVersion",
+      ]),
+      additionalProperties: false,
+    });
+    const failed = await withWriteReplayFailure(() =>
+      callTool(app, creator.access_token, name, edit),
+    );
+    expect(failed.result?.isError).toBe(true);
+    expect(toolJson((await get(reader.access_token)).result)).toEqual(settings);
+    const saved = toolJson(
+      (await callTool(app, creator.access_token, name, edit)).result,
+    );
+    expect(saved).toMatchObject({
+      projectVersion: settings.projectVersion + 1,
+      slaPolicy: { mode: "override", effectiveId: null },
+    });
+    expect(
+      toolJson((await callTool(app, creator.access_token, name, edit)).result),
+    ).toEqual(saved);
+    const noOp = {
+      ...edit,
+      idempotencyKey: "same-inheritance",
+      expectedProjectVersion: settings.projectVersion + 1,
+    };
+    const settingsAudit = () =>
+      db
+        .select()
+        .from(schema.auditLogTable)
+        .where(eq(schema.auditLogTable.projectId, projectId));
+    const auditBeforeNoOp = await settingsAudit();
+    expect(
+      toolJson((await callTool(app, creator.access_token, name, noOp)).result),
+    ).toEqual(saved);
+    expect(await settingsAudit()).toEqual(auditBeforeNoOp);
+
+    const competingEdit = {
+      ...noOp,
+      slaPolicy: { mode: "inherit" },
+    };
+    const attempts = await Promise.all(
+      ["first-inheritance-writer", "second-inheritance-writer"].map(
+        (idempotencyKey) =>
+          callTool(app, creator.access_token, name, {
+            ...competingEdit,
+            idempotencyKey,
+          }),
+      ),
+    );
+    expect(attempts.filter(({ result }) => !result?.isError)).toHaveLength(1);
+    const rejected = attempts.find(({ result }) => result?.isError);
+    expect(JSON.stringify(rejected?.result?.content)).toContain(
+      "project_settings_conflict",
+    );
+    expect(toolJson((await get(reader.access_token)).result)).toMatchObject({
+      projectVersion: settings.projectVersion + 2,
+      slaPolicy: { mode: "inherit" },
+    });
+    expect(
+      toolJson((await callTool(app, creator.access_token, name, noOp)).result),
+    ).toEqual(saved);
+    const stale = await callTool(app, creator.access_token, name, {
+      ...edit,
+      idempotencyKey: "stale-inheritance",
+      slaPolicy: { mode: "inherit" },
+    });
+    expect(stale.result?.isError).toBe(true);
+    expect(JSON.stringify(stale.result?.content)).toContain(
+      "project_settings_conflict",
+    );
+    const foreign = await setupWorld();
+    const cross = await callTool(app, creator.access_token, "create_project", {
+      ...args,
+      workspaceId: foreign.workspaceId,
+      slug: "FOREIGN",
+      idempotencyKey: "foreign-create",
+    });
+    expect(cross.result?.isError).toBe(true);
+    expect(
+      await db
+        .select()
+        .from(schema.projectTable)
+        .where(eq(schema.projectTable.slug, "FOREIGN")),
+    ).toHaveLength(0);
+    await db
+      .update(schema.projectTable)
+      .set({ deletedAt: new Date() })
+      .where(eq(schema.projectTable.id, projectId));
+    const deletedInheritanceReplay = await callTool(
+      app,
+      creator.access_token,
+      name,
+      edit,
+    );
+    expect(deletedInheritanceReplay.result?.isError).toBe(true);
+    expect(JSON.stringify(deletedInheritanceReplay.result?.content)).toContain(
+      "Project not found",
+    );
+    const deletedReplay = await callTool(
+      app,
+      creator.access_token,
+      "create_project",
+      args,
+    );
+    expect(deletedReplay.result?.isError).toBe(true);
+    expect(JSON.stringify(deletedReplay.result?.content)).toContain(
+      "Project not found",
+    );
+  });
+
+  it("applies one competing Project Lead edit and replays a bounded receipt", async () => {
+    const world = await setupWorld();
+    const { user } = await addMember(world.workspaceId, "member");
+    const projectId = world.project.id;
+    await grantProjectRole(
+      user.id,
+      projectId,
+      BUILT_IN_ROLES.lead.capabilities,
+    );
+    const description = "d".repeat(270 * 1024);
+    await db
+      .update(schema.projectTable)
+      .set({ description })
+      .where(eq(schema.projectTable.id, projectId));
+    const { app } = createApp();
+    const updater = await connect(app, await personOf(user.id), [
+      "project:update",
+    ]);
+    const fields = {
+      projectId,
+      changes: { name: "Ready for delivery", slug: "DELIVERY" },
+      expected: { name: world.project.name, slug: world.project.slug },
+      idempotencyKey: "test-write-storage-failure",
+    };
+    const write = (input: typeof fields) =>
+      callTool(app, updater.access_token, "update_project", input);
+    const getRow = async () => {
+      const [row] = await db
+        .select()
+        .from(schema.projectTable)
+        .where(eq(schema.projectTable.id, projectId));
+      return row;
+    };
+    const failed = await withWriteReplayFailure(() => write(fields));
+    expect(failed.result?.isError).toBe(true);
+    expect(await getRow()).toMatchObject(fields.expected);
+    const other = {
+      ...fields,
+      changes: { ...fields.changes, name: "Ready for handover" },
+      idempotencyKey: "competing-field-edit",
+    };
+    const results = await Promise.all([write(fields), write(other)]);
+    expect(
+      results.filter(({ result }) => result && !result.isError),
+    ).toHaveLength(1);
+    const won = results[0].result?.isError ? other : fields;
+    const receipt = { projectId, changedFields: ["name", "slug"] };
+    expect(toolJson((await write(won)).result)).toEqual(receipt);
+    const rejected = results.find(({ result }) => result?.isError);
+    expect(JSON.stringify(rejected?.result?.content)).toContain(
+      "Project fields changed",
+    );
+    expect(await getRow()).toMatchObject({ ...won.changes, description });
+    const outsider = await setupWorld();
+    const denied = await write({
+      ...fields,
+      projectId: outsider.project.id,
+      idempotencyKey: "outside",
+    });
+    expect(denied.result?.isError).toBe(true);
+    expect(JSON.stringify(denied.result?.content)).toContain(
+      "Project not found",
+    );
+    expect(await listToolNames(app, updater.access_token)).not.toContain(
+      "update_project_settings",
+    );
+  });
+
+  it("retries a project edit when PostgreSQL aborts its commit with a deadlock", async () => {
+    const world = await setupWorld();
+    const { app } = createApp();
+    const writer = await connect(app, await personOf(world.admin.user.id), [
+      "project:update",
+    ]);
+    const projectId = world.project.id;
+    const key = "test-field-edit-deadlock";
+    await db.execute(sql`CREATE SEQUENCE test_field_edit_deadlock_attempt`);
+    try {
+      await db.execute(sql`
+        CREATE FUNCTION test_field_edit_deadlock() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+          IF NEW.key = 'test-field-edit-deadlock' AND NEW.state = 'done'
+             AND nextval('test_field_edit_deadlock_attempt') = 1 THEN
+            RAISE EXCEPTION 'test deadlock at transaction commit' USING ERRCODE = '40P01';
+          END IF;
+          RETURN NEW;
+        END;
+        $$`);
+      await db.execute(sql`
+        CREATE CONSTRAINT TRIGGER test_field_edit_deadlock
+        AFTER UPDATE ON idempotency_key DEFERRABLE INITIALLY DEFERRED
+        FOR EACH ROW EXECUTE FUNCTION test_field_edit_deadlock()`);
+      const write = () =>
+        callTool(app, writer.access_token, "update_project", {
+          projectId,
+          idempotencyKey: key,
+          changes: { slug: "DEADLOCKRETRY" },
+          expected: { slug: world.project.slug },
+        });
+      const first = toolJson((await write()).result);
+      expect(first).toEqual({ projectId, changedFields: ["slug"] });
+      expect(toolJson((await write()).result)).toEqual(first);
+      const attempts = await db.execute<{ last_value: string }>(
+        sql`SELECT last_value FROM test_field_edit_deadlock_attempt`,
+      );
+      expect(Number(attempts.rows[0]?.last_value)).toBe(2);
+      expect(
+        await db
+          .select()
+          .from(schema.projectSlugClaimTable)
+          .where(eq(schema.projectSlugClaimTable.slug, "DEADLOCKRETRY")),
+      ).toHaveLength(1);
+      expect(
+        await db
+          .select()
+          .from(schema.auditLogTable)
+          .where(
+            and(
+              eq(schema.auditLogTable.projectId, projectId),
+              eq(
+                schema.auditLogTable.action,
+                "project.general_settings_updated",
+              ),
+            ),
+          ),
+      ).toHaveLength(1);
     } finally {
       await db.execute(
-        sql`DROP TRIGGER IF EXISTS test_fail_milestone_replay ON idempotency_key`,
+        sql`DROP TRIGGER IF EXISTS test_field_edit_deadlock ON idempotency_key`,
       );
-      await db.execute(sql`DROP FUNCTION test_fail_milestone_replay()`);
+      await db.execute(sql`DROP FUNCTION IF EXISTS test_field_edit_deadlock()`);
+      await db.execute(sql`DROP SEQUENCE test_field_edit_deadlock_attempt`);
     }
-    const retried = await callTool(
-      app,
-      writer.access_token,
-      "create_milestone",
-      args,
+  });
+
+  it("writes settings with a settings-only grant and rechecks it on replay", async () => {
+    const world = await setupWorld();
+    const { app } = createApp();
+    const person = await personOf(world.admin.user.id);
+    const { user } = await addCanonicalMember(world.workspaceId, "lead");
+    const manager = await personOf(user.id);
+    const projectId = world.project.id;
+    await grantProjectRole(
+      user.id,
+      projectId,
+      BUILT_IN_ROLES.lead.capabilities,
     );
-    expect(toolJson(retried.result)).toMatchObject({ name: args.name });
-    const replay = await callTool(
-      app,
-      writer.access_token,
-      "create_milestone",
-      args,
+    const writer = await connect(app, person, ["project:manage_settings"]);
+    const settings = {
+      projectId,
+      idempotencyKey: "settings-only-grant",
+      changes: {
+        supportLevel: "L2",
+        managerId: manager.personId,
+        startDate: "2026-12-18",
+        endDate: "2027-01-18",
+      },
+      expected: {
+        supportLevel: null,
+        managerId: null,
+        startDate: null,
+        endDate: null,
+      },
+    };
+    const write = (input: Record<string, unknown>) =>
+      callTool(app, writer.access_token, "update_project_settings", input);
+    const saved = toolJson((await write(settings)).result);
+    expect(saved).toEqual({
+      projectId,
+      changedFields: expect.arrayContaining(Object.keys(settings.changes)),
+    });
+    const stale = await write({
+      ...settings,
+      idempotencyKey: "stale-start-date",
+      changes: { startDate: "2027-02-01" },
+      expected: { startDate: null },
+    });
+    expect(stale.result?.isError).toBe(true);
+    expect(JSON.stringify(stale.result?.content)).toContain(
+      "Project fields changed",
     );
-    expect(toolJson(replay.result)).toEqual(toolJson(retried.result));
-    expect(await db.select().from(schema.milestoneTable)).toHaveLength(1);
+    const key = await createPersonalApiKey(
+      { userId: person.userId },
+      {
+        name: "Project settings",
+        capabilities: ["project:update", "project:manage_settings"],
+        isMcp: false,
+      },
+    );
+    const patch = (body: Record<string, unknown>, idempotencyKey: string) =>
+      app.request(`/api/project/${projectId}/fields`, {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${key.key}`,
+          "Content-Type": "application/json",
+          "Idempotency-Key": idempotencyKey,
+        },
+        body: JSON.stringify(body),
+      });
+    const level = {
+      changes: { supportLevel: "L3" },
+      expected: { supportLevel: "L2" },
+    };
+    expect((await patch(level, "settings-replay")).status).toBe(200);
+    expect(
+      (await patch(level, "settings-replay")).headers.get(
+        "idempotent-replayed",
+      ),
+    ).toBe("true");
+    const legacyPut = (body: Record<string, unknown>, idempotencyKey: string) =>
+      app.request(`/api/project/${projectId}`, {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${key.key}`,
+          "Content-Type": "application/json",
+          "Idempotency-Key": idempotencyKey,
+        },
+        body: JSON.stringify(body),
+      });
+    expect(
+      (await legacyPut({ supportLevel: "L3" }, "legacy-settings")).status,
+    ).toBe(200);
+    await db
+      .update(schema.apikeyTable)
+      .set({ permissions: JSON.stringify({ project: ["update"] }) })
+      .where(eq(schema.apikeyTable.id, key.id));
+    expect((await patch(level, "settings-replay")).status).toBe(403);
+    expect(
+      (await legacyPut({ supportLevel: "L3" }, "legacy-settings")).status,
+    ).toBe(403);
+    expect(
+      (
+        await patch(
+          { changes: { parentId: projectId }, expected: { parentId: null } },
+          "ownership-change",
+        )
+      ).status,
+    ).toBe(400);
+
+    const legacyBody = {
+      description: "Legacy client",
+      changes: { supportLevel: null },
+      expected: { supportLevel: "L3" },
+    };
+    const legacy = await legacyPut(legacyBody, "legacy-fields");
+    expect(legacy.status).toBe(200);
+    const [row] = await db
+      .select()
+      .from(schema.projectTable)
+      .where(eq(schema.projectTable.id, projectId));
+    expect(row).toMatchObject({
+      ...settings.changes,
+      description: "Legacy client",
+      supportLevel: "L3",
+      parentId: null,
+    });
+    await db
+      .update(schema.projectTable)
+      .set({ deletedAt: new Date() })
+      .where(eq(schema.projectTable.id, projectId));
+    expect((await legacyPut(legacyBody, "legacy-fields")).status).toBe(404);
   });
 
   it("tools the grant cannot use are hidden from tools/list and refused when called", async () => {

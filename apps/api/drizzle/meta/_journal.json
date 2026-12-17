@@ -1786,6 +1786,55 @@
 			"when": 1797483107997,
 			"tag": "0254_mcp_health_milestones",
 			"breakpoints": true
+		},
+		{
+			"idx": 255,
+			"version": "7",
+			"when": 1797483902934,
+			"tag": "0255_mcp_project_contract",
+			"breakpoints": true
+		},
+		{
+			"idx": 256,
+			"version": "7",
+			"when": 1797484697241,
+			"tag": "0256_mcp_project_creation_settings",
+			"breakpoints": true
+		},
+		{
+			"idx": 257,
+			"version": "7",
+			"when": 1797490648430,
+			"tag": "0257_mcp_project_field_edits",
+			"breakpoints": true
+		},
+		{
+			"idx": 258,
+			"version": "7",
+			"when": 1797492806027,
+			"tag": "0258_mcp_oauth_tool_catalog",
+			"breakpoints": true
+		},
+		{
+			"idx": 259,
+			"version": "7",
+			"when": 1797493406575,
+			"tag": "0259_mcp_project_resource_reads",
+			"breakpoints": true
+		},
+		{
+			"idx": 260,
+			"version": "7",
+			"when": 1797494569394,
+			"tag": "0260_project_resource_pagination_indexes",
+			"breakpoints": true
+		},
+		{
+			"idx": 261,
+			"version": "7",
+			"when": 1797495187323,
+			"tag": "0261_mcp_project_roster_reads",
+			"breakpoints": true
 		}
 	]
 }

@@ -5,6 +5,8 @@ import { appendAuditLog } from "../audit/audit-writer";
 import db, { schema } from "../database";
 import { notifyCurrentInstanceAdminsOfAuditFailure } from "../instance/observability/audit-failure-notifier";
 import { recordAuditWriteFailure } from "../instance/observability/runtime";
+import { idempotentWriteReservation } from "../middleware/idempotency";
+import { completeIdempotentWrite } from "../middleware/idempotency.repository";
 import {
   apiRouter,
   createRoute,
@@ -13,7 +15,6 @@ import {
   z,
 } from "../openapi";
 import { listReachOf, requireReachContext } from "../utils/reach-filtered-list";
-import { requireWorkspaceCapability } from "../utils/require-workspace-capability";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
 import {
   inheritProjectStateSetBodySchema,
@@ -25,6 +26,7 @@ import {
   resolveProjectServiceCalendarId,
   resolveProjectSetting,
 } from "./effective-settings";
+import { requireLiveProjectOnReplay } from "./require-active-project";
 
 const projectParam = z.object({ projectId: z.string().min(1).max(128) });
 const inheritanceConflictSchema = z.object({
@@ -222,7 +224,7 @@ const updateInheritanceRoute = createRoute({
   summary: "Set project SLA and calendar inheritance",
   middleware: [
     workspaceAccess.fromProject("projectId", { requireProjectReach: true }),
-    requireWorkspaceCapability("project:manage_settings"),
+    requireLiveProjectOnReplay("projectId"),
   ] as const,
   request: {
     params: projectParam,
@@ -242,10 +244,14 @@ const updateInheritanceRoute = createRoute({
     ),
     403: errorResponse("Missing project:manage_settings capability"),
     404: errorResponse("Project or referenced setting not found"),
-    409: jsonResponse(
-      "Project settings changed since they were loaded",
-      inheritanceConflictSchema,
-    ),
+    409: {
+      description:
+        "Project archived or project settings changed since they were loaded",
+      content: {
+        "application/json": { schema: inheritanceConflictSchema },
+        "text/plain": { schema: z.string() },
+      },
+    },
     422: errorResponse("Referenced setting is unavailable in this workspace"),
   },
 });
@@ -258,7 +264,6 @@ const inheritStateSetRoute = createRoute({
   summary: "Adopt the enabled workspace state set",
   middleware: [
     workspaceAccess.fromProject("projectId", { requireProjectReach: true }),
-    requireWorkspaceCapability("project:manage_settings"),
     requireReachContext,
   ] as const,
   request: {
@@ -277,10 +282,14 @@ const inheritStateSetRoute = createRoute({
     ),
     403: errorResponse("Missing project:manage_settings capability"),
     404: errorResponse("Project not found"),
-    409: jsonResponse(
-      "Project settings changed or a state is still in use",
-      inheritStateSetConflictSchema,
-    ),
+    409: {
+      description:
+        "Project archived, project settings changed, or a state is still in use",
+      content: {
+        "application/json": { schema: inheritStateSetConflictSchema },
+        "text/plain": { schema: z.string() },
+      },
+    },
   },
 });
 
@@ -297,6 +306,7 @@ export const projectSettingsInheritanceApi = apiRouter()
     const { projectId } = c.req.valid("param");
     const body = c.req.valid("json");
     const actor = actorOf(c);
+    const reservation = idempotentWriteReservation(c);
     let auditFailed = false;
     try {
       const result = await db.transaction(async (tx) => {
@@ -318,7 +328,7 @@ export const projectSettingsInheritanceApi = apiRouter()
               isNull(schema.projectTable.deletedAt),
             ),
           )
-          .for("share")
+          .for("share", { of: schema.workspaceTable })
           .limit(1);
         if (!workspace)
           throw new HTTPException(404, { message: "Project not found" });
@@ -336,6 +346,8 @@ export const projectSettingsInheritanceApi = apiRouter()
           .limit(1);
         if (!project)
           throw new HTTPException(404, { message: "Project not found" });
+        if (project.archivedAt != null)
+          throw new HTTPException(409, { message: "Project is archived" });
         if (
           project.projectSettingsVersion !== body.expectedProjectVersion ||
           workspace.version !== body.expectedWorkspaceVersion
@@ -415,40 +427,43 @@ export const projectSettingsInheritanceApi = apiRouter()
           ...(slaChanged ? ["slaPolicy"] : []),
           ...(calendarChanged ? ["serviceCalendar"] : []),
         ];
-        if (changedFields.length === 0) return readInheritance(tx, projectId);
-        await tx
-          .update(schema.projectTable)
-          .set({
-            ...(slaChanged && body.slaPolicy
-              ? {
-                  slaPolicyMode: body.slaPolicy.mode,
-                  slaPolicyId:
-                    body.slaPolicy.mode === "override"
-                      ? body.slaPolicy.id
-                      : null,
-                }
-              : {}),
-            ...(calendarChanged && body.serviceCalendar
-              ? {
-                  serviceCalendarMode: body.serviceCalendar.mode,
-                  serviceCalendarId:
-                    body.serviceCalendar.mode === "override"
-                      ? body.serviceCalendar.id
-                      : null,
-                }
-              : {}),
-            projectSettingsVersion: sql`${schema.projectTable.projectSettingsVersion} + 1`,
-          })
-          .where(eq(schema.projectTable.id, projectId));
-        auditFailed = await appendProjectSettingsAudit(tx, {
-          actor,
-          workspaceId: workspace.id,
-          projectId,
-          before: project.projectSettingsVersion,
-          after: project.projectSettingsVersion + 1,
-          changedFields,
-        });
-        return readInheritance(tx, projectId);
+        if (changedFields.length > 0) {
+          await tx
+            .update(schema.projectTable)
+            .set({
+              ...(slaChanged && body.slaPolicy
+                ? {
+                    slaPolicyMode: body.slaPolicy.mode,
+                    slaPolicyId:
+                      body.slaPolicy.mode === "override"
+                        ? body.slaPolicy.id
+                        : null,
+                  }
+                : {}),
+              ...(calendarChanged && body.serviceCalendar
+                ? {
+                    serviceCalendarMode: body.serviceCalendar.mode,
+                    serviceCalendarId:
+                      body.serviceCalendar.mode === "override"
+                        ? body.serviceCalendar.id
+                        : null,
+                  }
+                : {}),
+              projectSettingsVersion: sql`${schema.projectTable.projectSettingsVersion} + 1`,
+            })
+            .where(eq(schema.projectTable.id, projectId));
+          auditFailed = await appendProjectSettingsAudit(tx, {
+            actor,
+            workspaceId: workspace.id,
+            projectId,
+            before: project.projectSettingsVersion,
+            after: project.projectSettingsVersion + 1,
+            changedFields,
+          });
+        }
+        const saved = await readInheritance(tx, projectId);
+        await completeIdempotentWrite(tx, reservation, saved);
+        return saved;
       });
       if (auditFailed)
         await notifyCurrentInstanceAdminsOfAuditFailure("mutation");
@@ -489,7 +504,7 @@ export const projectSettingsInheritanceApi = apiRouter()
               isNull(schema.projectTable.deletedAt),
             ),
           )
-          .for("share")
+          .for("share", { of: schema.workspaceTable })
           .limit(1);
         if (!workspace)
           throw new HTTPException(404, { message: "Project not found" });
@@ -507,6 +522,9 @@ export const projectSettingsInheritanceApi = apiRouter()
           .limit(1);
         if (!project)
           throw new HTTPException(404, { message: "Project not found" });
+        if (project.archivedAt !== null) {
+          throw new HTTPException(409, { message: "Project is archived" });
+        }
         if (
           project.projectSettingsVersion !== body.expectedProjectVersion ||
           workspace.version !== body.expectedWorkspaceVersion

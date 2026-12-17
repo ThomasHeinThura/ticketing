@@ -9,13 +9,13 @@ import { isReadCapability } from "../../apps/api/src/api-key/capability-set";
 import { getConfiguredAgentOrigin } from "../../apps/api/src/auth";
 import db, { schema } from "../../apps/api/src/database";
 import { createApp } from "../../apps/api/src/index";
-import { createAuthorizationRequest } from "../../apps/api/src/mcp-oauth/authorize";
 import { issueAuthCode } from "../../apps/api/src/mcp-oauth/code";
 import { mcpResourceUrl } from "../../apps/api/src/mcp-oauth/config";
 import { apiBodyLimitFor } from "../../apps/api/src/middleware/body-limits";
 import { csrfRequest } from "./helpers/csrf";
 import { resetTestDatabase } from "./helpers/database";
 import {
+  createAuthorizationRequest,
   enableRemoteMcp,
   pkcePair,
   postForm,
