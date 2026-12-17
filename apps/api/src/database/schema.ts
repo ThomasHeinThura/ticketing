@@ -7851,6 +7851,7 @@ export const oauthGrantTable = pgTable(
       .unique()
       .references(() => apikeyTable.id, { onDelete: "cascade" }),
     familyId: uuid("family_id").notNull().defaultRandom(),
+    toolCatalogVersion: integer("tool_catalog_version").notNull().default(0),
     refreshIdleExpiresAt: oauthTimestamp("refresh_idle_expires_at").notNull(),
     absoluteExpiresAt: oauthTimestamp("absolute_expires_at").notNull(),
     revokedAt: oauthTimestamp("revoked_at"),
@@ -7914,6 +7915,7 @@ export const oauthAuthorizationRequestTable = pgTable(
     redirectUri: text("redirect_uri").notNull(),
     codeChallenge: text("code_challenge").notNull(),
     resource: text("resource").notNull(),
+    toolCatalogVersion: integer("tool_catalog_version").notNull().default(0),
     state: text("state"),
     boundUserId: text("bound_user_id").references(() => userTable.id, {
       onDelete: "cascade",
@@ -7963,6 +7965,7 @@ export const oauthAuthCodeTable = pgTable(
     codeChallenge: text("code_challenge").notNull(),
     resource: text("resource").notNull(),
     capabilities: jsonb("capabilities").$type<string[]>().notNull(),
+    toolCatalogVersion: integer("tool_catalog_version").notNull().default(0),
     stepUpId: uuid("step_up_id").references(() => oauthStepUpTable.id, {
       onDelete: "set null",
     }),

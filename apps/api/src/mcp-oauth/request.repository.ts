@@ -2,6 +2,7 @@ import { and, eq, gt, isNull, or, sql } from "drizzle-orm";
 import db from "../database";
 import { oauthAuthorizationRequestTable } from "../database/schema";
 import { AUTH_REQUEST_TTL_MS } from "./config";
+import { CURRENT_MCP_TOOL_CATALOG_VERSION } from "./tool-catalog";
 
 export type AuthorizationRequest =
   typeof oauthAuthorizationRequestTable.$inferSelect;
@@ -24,6 +25,7 @@ export async function insertAuthorizationRequest(input: {
       redirectUri: input.redirectUri,
       codeChallenge: input.codeChallenge,
       resource: input.resource,
+      toolCatalogVersion: CURRENT_MCP_TOOL_CATALOG_VERSION,
       state: input.state,
       expiresAt: new Date(now.getTime() + AUTH_REQUEST_TTL_MS),
     })

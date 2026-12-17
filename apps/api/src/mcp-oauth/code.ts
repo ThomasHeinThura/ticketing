@@ -140,6 +140,7 @@ export async function issueAuthCode(input: {
       redirectUri: request.redirectUri,
       codeChallenge: request.codeChallenge,
       resource: request.resource,
+      toolCatalogVersion: request.toolCatalogVersion,
       capabilities,
       stepUpId,
       expiresAt: new Date(now.getTime() + AUTH_CODE_TTL_MS),

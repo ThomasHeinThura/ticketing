@@ -5,6 +5,9 @@ import { createPersonalApiKey } from "../../apps/api/src/api-key/service";
 import db, { schema } from "../../apps/api/src/database";
 import { apiKeyExtensionTable } from "../../apps/api/src/database/schema";
 import { createApp } from "../../apps/api/src/index";
+import { issueAuthCode } from "../../apps/api/src/mcp-oauth/code";
+import { mcpResourceUrl } from "../../apps/api/src/mcp-oauth/config";
+import { insertAuthorizationRequest } from "../../apps/api/src/mcp-oauth/request.repository";
 import { revokeGrant } from "../../apps/api/src/mcp-oauth/revoke";
 import { revokeProjectCreatorGrantsForProject } from "../../apps/api/src/project/project-creator-grant";
 import { createCalendar } from "../../apps/api/src/service-calendar/repository";
@@ -12,10 +15,17 @@ import { mockAuthenticatedSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
 import { createProjectFixture, grantProjectRole } from "./helpers/fixtures";
 import {
+  pkcePair,
+  postForm,
+  REDIRECT_URI,
+  type TokenBody,
+} from "./helpers/mcp-oauth";
+import {
   callTool,
   connect,
   enableRemoteMcp,
   listToolNames,
+  registerClient,
   rpc,
   toolJson,
   WRITE_GRANT_CAPABILITIES,
@@ -126,6 +136,101 @@ describe("remote MCP endpoint", () => {
     expect(names.filter((name) => name.startsWith("import_bundle_"))).toEqual(
       [],
     );
+  });
+
+  it("preserves existing OAuth tools through refresh and requires consent for new tools", async () => {
+    const world = await setupWorld();
+    const person = await personOf(world.admin.user.id);
+    const registered = await registerClient();
+    const { app } = createApp();
+    const capabilities = ["project:read", "project:update"];
+    const prior = await connect(app, person, capabilities, {
+      client: registered,
+    });
+    await db
+      .update(schema.oauthGrantTable)
+      .set({ toolCatalogVersion: 0 })
+      .where(eq(schema.oauthGrantTable.id, prior.grantId));
+    const expectLegacyToolList = async (accessToken: string) => {
+      const names = await listToolNames(app, accessToken);
+      expect(names).toContain("get_project");
+      expect(names).not.toContain("get_project_health");
+      expect(names).not.toContain("update_project_health");
+      const denied = await callTool(app, accessToken, "update_project_health", {
+        projectId: world.project.id,
+        changes: { health: "green" },
+        expected: { health: null },
+        idempotencyKey: "consent-required",
+      });
+      expect(JSON.stringify(denied)).toMatch(/not found|unknown tool/i);
+    };
+    await expectLegacyToolList(prior.access_token);
+    const refreshed = await postForm(app, "/api/oauth/token", {
+      grant_type: "refresh_token",
+      refresh_token: prior.refresh_token,
+      client_id: registered.client.id,
+      client_secret: registered.secret,
+    });
+    expect(refreshed.status).toBe(200);
+    const token = (await refreshed.json()) as TokenBody;
+    await expectLegacyToolList(token.access_token);
+
+    const current = await connect(app, person, capabilities, {
+      client: registered,
+    });
+    const names = await listToolNames(app, current.access_token);
+    expect(names).toEqual(
+      expect.arrayContaining(["get_project_health", "update_project_health"]),
+    );
+    expect(
+      toolJson(
+        (
+          await callTool(app, current.access_token, "update_project_health", {
+            projectId: world.project.id,
+            changes: { health: "green" },
+            expected: { health: null },
+            idempotencyKey: "current-catalog-consent",
+          })
+        ).result,
+      ),
+    ).toEqual({ health: "green" });
+  });
+
+  it("keeps a pre-upgrade authorization request on its original tool catalog", async () => {
+    const world = await setupWorld();
+    const { app } = createApp();
+    const { client, secret } = await registerClient();
+    const { verifier, challenge } = pkcePair();
+    const { id } = await insertAuthorizationRequest({
+      clientId: client.id,
+      redirectUri: REDIRECT_URI,
+      codeChallenge: challenge,
+      resource: mcpResourceUrl(),
+      state: null,
+    });
+    await db
+      .update(schema.oauthAuthorizationRequestTable)
+      .set({ toolCatalogVersion: 0, boundUserId: world.admin.user.id })
+      .where(eq(schema.oauthAuthorizationRequestTable.id, id));
+    const { code } = await issueAuthCode({
+      requestId: id,
+      userId: world.admin.user.id,
+      capabilities: ["project:read"],
+      stepUpId: null,
+    });
+    const response = await postForm(app, "/api/oauth/token", {
+      grant_type: "authorization_code",
+      code,
+      code_verifier: verifier,
+      redirect_uri: REDIRECT_URI,
+      client_id: client.id,
+      client_secret: secret,
+    });
+    expect(response.status).toBe(200);
+    const token = (await response.json()) as TokenBody;
+    const names = await listToolNames(app, token.access_token);
+    expect(names).toContain("get_project");
+    expect(names).not.toContain("get_project_health");
   });
 
   it("checks project reads against the connected user's reach on every call", async () => {
