@@ -17,6 +17,7 @@ import { resolveProjectServiceCalendarId } from "../effective-settings";
 import {
   PROJECT_KEY_MESSAGE,
   PROJECT_KEY_PATTERN,
+  type ProjectFieldEdit,
   type ProjectFieldPrecondition,
 } from "../schema";
 import { ProjectSlugTakenError } from "./create-project";
@@ -48,7 +49,7 @@ export function changedProjectGeneralFields(
   );
 }
 
-async function writeProject(
+type ProjectEditArguments = [
   id: string,
   name: string | undefined,
   icon: string | undefined,
@@ -76,6 +77,19 @@ async function writeProject(
     | "userAgent"
     | "traceId"
   >,
+];
+
+async function writeProject(
+  [
+    id,
+    name,
+    icon,
+    slug,
+    description,
+    workspaceId,
+    configuration,
+    actor,
+  ]: ProjectEditArguments,
   expected?: ProjectFieldPrecondition,
   reservation?: IdempotentWriteReservation,
 ) {
@@ -141,18 +155,17 @@ async function writeProject(
       configuration.endDate === undefined
         ? existingProject.endDate
         : configuration.endDate;
-    if (expected) {
-      if (start !== null && end !== null && end < start)
-        throw new HTTPException(422, { message: "end_date_before_start_date" });
-      for (const [field, message] of [
-        ["managerId", "manager_must_be_active_project_member"],
-        ["defaultAssigneeId", "default_assignee_must_be_active_project_member"],
-      ] as const) {
-        const requested = configuration[field];
-        if (requested == null || requested === existingProject[field]) continue;
-        const eligibility = await resolveAssigneeEligibility(tx, id, requested);
-        if (!eligibility.eligible) throw new HTTPException(422, { message });
-      }
+    if (start !== null && end !== null && end < start)
+      throw new HTTPException(422, { message: "end_date_before_start_date" });
+
+    for (const [field, message] of [
+      ["managerId", "manager_must_be_active_project_member"],
+      ["defaultAssigneeId", "default_assignee_must_be_active_project_member"],
+    ] as const) {
+      const requested = configuration[field];
+      if (requested == null || requested === existingProject[field]) continue;
+      const eligibility = await resolveAssigneeEligibility(tx, id, requested);
+      if (!eligibility.eligible) throw new HTTPException(422, { message });
     }
 
     const effectiveServiceCalendarId = resolveProjectServiceCalendarId({
@@ -345,14 +358,23 @@ async function writeProject(
   return result;
 }
 
-export default async function updateProject(
-  ...args: Parameters<typeof writeProject>
-) {
-  return (await writeProject(...args)).updatedProject;
+export default async function updateProject(...args: ProjectEditArguments) {
+  return (await writeProject(args)).updatedProject;
 }
 
 export async function updateProjectFields(
-  ...args: Parameters<typeof writeProject>
+  id: string,
+  workspaceId: string,
+  { changes, expected }: ProjectFieldEdit,
+  actor: ProjectEditArguments[7],
+  reservation?: IdempotentWriteReservation,
 ) {
-  return (await writeProject(...args)).receipt;
+  const { name, icon, slug, description, ...settings } = changes;
+  return (
+    await writeProject(
+      [id, name, icon, slug, description, workspaceId, settings, actor],
+      expected,
+      reservation,
+    )
+  ).receipt;
 }

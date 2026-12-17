@@ -944,11 +944,27 @@ describe("remote MCP endpoint", () => {
         "idempotent-replayed",
       ),
     ).toBe("true");
+    const legacyPut = (body: Record<string, unknown>, idempotencyKey: string) =>
+      app.request(`/api/project/${projectId}`, {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${key.key}`,
+          "Content-Type": "application/json",
+          "Idempotency-Key": idempotencyKey,
+        },
+        body: JSON.stringify(body),
+      });
+    expect(
+      (await legacyPut({ supportLevel: "L3" }, "legacy-settings")).status,
+    ).toBe(200);
     await db
       .update(schema.apikeyTable)
       .set({ permissions: JSON.stringify({ project: ["update"] }) })
       .where(eq(schema.apikeyTable.id, key.id));
     expect((await patch(level, "settings-replay")).status).toBe(403);
+    expect(
+      (await legacyPut({ supportLevel: "L3" }, "legacy-settings")).status,
+    ).toBe(403);
     expect(
       (
         await patch(
@@ -958,18 +974,12 @@ describe("remote MCP endpoint", () => {
       ).status,
     ).toBe(400);
 
-    const legacy = await app.request(`/api/project/${projectId}`, {
-      method: "PUT",
-      headers: {
-        Authorization: `Bearer ${key.key}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        description: "Legacy client",
-        changes: { supportLevel: null },
-        expected: { supportLevel: "L3" },
-      }),
-    });
+    const legacyBody = {
+      description: "Legacy client",
+      changes: { supportLevel: null },
+      expected: { supportLevel: "L3" },
+    };
+    const legacy = await legacyPut(legacyBody, "legacy-fields");
     expect(legacy.status).toBe(200);
     const [row] = await db
       .select()
@@ -981,6 +991,11 @@ describe("remote MCP endpoint", () => {
       supportLevel: "L3",
       parentId: null,
     });
+    await db
+      .update(schema.projectTable)
+      .set({ deletedAt: new Date() })
+      .where(eq(schema.projectTable.id, projectId));
+    expect((await legacyPut(legacyBody, "legacy-fields")).status).toBe(404);
   });
 
   it("tools the grant cannot use are hidden from tools/list and refused when called", async () => {
