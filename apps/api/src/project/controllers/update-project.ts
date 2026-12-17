@@ -2,6 +2,7 @@ import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import type { AppendAuditLogInput } from "../../audit/audit-writer";
 import db from "../../database";
+import type { Transaction } from "../../database/executor";
 import {
   projectSlugClaimTable,
   projectTable,
@@ -12,9 +13,9 @@ import { notifyCurrentInstanceAdminsOfAuditFailure } from "../../instance/observ
 import type { IdempotentWriteReservation } from "../../middleware/idempotency";
 import { completeIdempotentWrite } from "../../middleware/idempotency.repository";
 import { isUniqueViolation } from "../../utils/is-unique-violation";
+import { retryDatabaseDeadlock } from "../../utils/retry-database-deadlock";
 import { resolveAssigneeEligibility } from "../../work-item/assignee-eligibility";
 import { resolveProjectServiceCalendarId } from "../effective-settings";
-import { lockPersonsInOrder } from "../members/roster.repository";
 import {
   PROJECT_KEY_MESSAGE,
   PROJECT_KEY_PATTERN,
@@ -100,7 +101,7 @@ async function writeProject(
   // permanently claimed by a project that never actually got it (or, worse, leave it
   // unclaimed after a rename that did succeed). Wrapped in a transaction for exactly that
   // reason -- `create-project.ts`'s own create path is the same shape.
-  const result = await db.transaction(async (tx) => {
+  async function write(tx: Transaction, attempt?: IdempotentWriteReservation) {
     const [workspace] = await tx
       .select({
         id: workspaceTable.id,
@@ -112,14 +113,6 @@ async function writeProject(
       .limit(1);
     if (!workspace)
       throw new HTTPException(404, { message: "Project not found" });
-    // Match workspace, person, and project lock order across membership writers.
-    await lockPersonsInOrder(
-      tx,
-      [configuration.managerId, configuration.defaultAssigneeId].filter(
-        (id): id is string => id != null,
-      ),
-      "key share",
-    );
     const [existingProject] = await tx
       .select()
       .from(projectTable)
@@ -345,8 +338,13 @@ async function writeProject(
             })
           : false;
       const receipt = { projectId: id, changedFields };
-      await completeIdempotentWrite(tx, reservation, receipt);
-      return { updatedProject, receipt, auditFailed };
+      await completeIdempotentWrite(tx, attempt, receipt);
+      return {
+        updatedProject,
+        receipt,
+        auditFailed,
+        replayStored: attempt?.completedInTransaction,
+      };
     } catch (error) {
       // Exact constraint name, not a substring match on `"slug"` (issue #269): the
       // rename above can only raise `project`'s own `project_slug_unique` --
@@ -361,7 +359,12 @@ async function writeProject(
       }
       throw error;
     }
-  });
+  }
+  const result = await retryDatabaseDeadlock(() =>
+    db.transaction((tx) => write(tx, reservation && { ...reservation })),
+  );
+  if (reservation && result.replayStored)
+    reservation.completedInTransaction = true;
   if (result.auditFailed)
     await notifyCurrentInstanceAdminsOfAuditFailure("mutation");
   return result;

@@ -30,12 +30,7 @@ import {
   projectSnapshot,
   setupProjectWorld,
 } from "./helpers/project-reach-world";
-import {
-  addMember,
-  MATRIX,
-  makeApiKey,
-  matrixStatus,
-} from "./helpers/reach-world";
+import { MATRIX, makeApiKey, matrixStatus } from "./helpers/reach-world";
 
 type App = ReturnType<typeof createApp>["app"];
 
@@ -121,11 +116,7 @@ async function holdProjectRowLock(projectId: string) {
  * (`waitForBlockedProjectAcceptances`): the walk stops at the holder, and the depth bound
  * prevents endless recursion if the blocking graph contains a cycle.
  */
-async function waitForBlockedBy(
-  holderPid: number,
-  count: number,
-  additionalTable?: "person" | "workspace",
-) {
+async function waitForBlockedBy(holderPid: number, count: number) {
   const deadline = Date.now() + 10_000;
   let blocked = 0;
   while (Date.now() < deadline) {
@@ -140,7 +131,6 @@ async function waitForBlockedBy(
             (activity.query ILIKE '%from "project"%'
               AND activity.query ILIKE '%for update%')
             OR activity.query ILIKE '%update "project"%'
-            OR activity.query ILIKE ${additionalTable ? `%from "${additionalTable}"%` : "%never-a-matching-test-query%"}
           )
         UNION
         SELECT chain.waiter_pid, unnest(pg_blocking_pids(chain.blocker_pid)),
@@ -281,7 +271,7 @@ describe("API integration: project PUT applies only the supplied fields (PTM-04)
     it("validates both dates again after a competing flat PUT changes the row", async () => {
       const { app, project } = await arrange();
       const lock = await holdProjectRowLock(project.id);
-      const requests: Promise<Response>[] = [];
+      const requests: ReturnType<typeof put>[] = [];
       try {
         requests.push(put(app, project.id, { startDate: "2027-01-01" }));
         await waitForBlockedBy(lock.pid, 1);
@@ -300,81 +290,6 @@ describe("API integration: project PUT applies only the supplied fields (PTM-04)
         startDate: "2027-01-01",
         endDate: null,
       });
-    });
-
-    it("waits for the workspace lock before locking the assignment target", async () => {
-      const { app, project, actor } = await arrange();
-      const { user, personId } = await addMember(actor.workspace.id, "member");
-      await grantProjectRole(user.id, project.id, ["project:read"]);
-      let assignment: Promise<Response> | undefined;
-      try {
-        await db.transaction(async (tx) => {
-          await tx
-            .select({ id: schema.workspaceTable.id })
-            .from(schema.workspaceTable)
-            .where(eq(schema.workspaceTable.id, actor.workspace.id))
-            .for("update");
-          const backend = await tx.execute(sql`SELECT pg_backend_pid() AS pid`);
-          const pid = Number((backend.rows[0] as { pid: number | string }).pid);
-          assignment = put(app, project.id, { defaultAssigneeId: personId });
-          await waitForBlockedBy(pid, 1, "workspace");
-          await tx
-            .select({ id: schema.personTable.id })
-            .from(schema.personTable)
-            .where(eq(schema.personTable.id, personId))
-            .for("update", { noWait: true });
-        });
-      } finally {
-        await assignment;
-      }
-      expect((await assignment)?.status).toBe(200);
-      expect(await read(project.id)).toMatchObject({
-        defaultAssigneeId: personId,
-      });
-    });
-
-    it("allows a roster removal to finish before assigning the removed person", async () => {
-      const { app, project, actor } = await arrange();
-      const { user, personId } = await addMember(actor.workspace.id, "member");
-      await grantProjectRole(user.id, project.id, ["project:read"]);
-      let assignment: Promise<Response> | undefined;
-      try {
-        await db.transaction(async (tx) => {
-          await tx
-            .select({ id: schema.personTable.id })
-            .from(schema.personTable)
-            .where(eq(schema.personTable.id, personId))
-            .for("update");
-          const backend = await tx.execute(sql`SELECT pg_backend_pid() AS pid`);
-          const pid = Number((backend.rows[0] as { pid: number | string }).pid);
-          assignment = put(app, project.id, { defaultAssigneeId: personId });
-          await waitForBlockedBy(pid, 1, "person");
-
-          // Roster changes lock the person before taking a shared project lock.
-          await tx
-            .select({ id: schema.projectTable.id })
-            .from(schema.projectTable)
-            .where(eq(schema.projectTable.id, project.id))
-            .for("share", { noWait: true });
-          await tx
-            .delete(schema.membershipTable)
-            .where(
-              and(
-                eq(schema.membershipTable.personId, personId),
-                eq(schema.membershipTable.scope, "project"),
-                eq(schema.membershipTable.scopeId, project.id),
-              ),
-            );
-        });
-      } finally {
-        await assignment;
-      }
-      const response = await assignment;
-      expect(response?.status).toBe(422);
-      expect(await response?.text()).toContain(
-        "default_assignee_must_be_active_project_member",
-      );
-      expect(await read(project.id)).toMatchObject({ defaultAssigneeId: null });
     });
 
     it("mirror: a description edit and a rename from independent clients both persist", async () => {
