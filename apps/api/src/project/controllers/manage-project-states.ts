@@ -1,4 +1,4 @@
-import { asStateTemplateId } from "@taskdesk/domain";
+import { asStateTemplateId, type StateTemplateId } from "@taskdesk/domain";
 import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import type { AppendAuditLogInput } from "../../audit/audit-writer";
@@ -129,6 +129,7 @@ async function assertStateEditCompatible(
   projectAfter: (
     facts: ProjectCompatibilityFacts,
   ) => CompatibilityAfterProjection,
+  options?: { ignoreBootstrapDeadEndTemplateId?: StateTemplateId },
 ) {
   const facts = await loadWorkflowCompatibilityFacts(tx, {
     workspaceId,
@@ -136,11 +137,21 @@ async function assertStateEditCompatible(
   });
   const projectFacts = facts.projects.get(projectId);
   if (!projectFacts) return;
+  const bootstrapId = options?.ignoreBootstrapDeadEndTemplateId;
   const deltas = projectWorkflowDeltaViolations(
     facts,
     projectFacts,
     projectAfter(projectFacts),
-  );
+  ).flatMap((delta) => {
+    if (!bootstrapId) return [delta];
+    const violations = delta.violations.filter(
+      (violation) =>
+        !(
+          violation.kind === "dead_end" && violation.templateId === bootstrapId
+        ),
+    );
+    return violations.length > 0 ? [{ ...delta, violations }] : [];
+  });
   assertNoDeltaViolations(deltas, {
     workflowRequired: "project_state_workflow_required",
     scheduledTransition: "project_state_scheduled_transition",
@@ -252,22 +263,32 @@ export async function createProjectState(
       });
     }
 
+    const targetTemplateId = asStateTemplateId(stateTemplateId);
     // #1462: adding/restoring a state may re-enable a published edge whose
     // schedule_transition target stays archived, or strand the graph — refuse.
-    await assertStateEditCompatible(tx, workspaceId, projectId, (facts) => ({
-      activeAdoptedTemplateIds: [
-        ...active.map((row) => asStateTemplateId(row.templateId)),
-        asStateTemplateId(stateTemplateId),
-      ],
-      explicitArchivedConcreteTemplateIds:
-        facts.explicitArchivedConcreteTemplateIds.filter(
-          (id) => id !== asStateTemplateId(stateTemplateId),
-        ),
-      defaultTemplateId:
-        active.length === 0
-          ? asStateTemplateId(stateTemplateId)
-          : facts.defaultTemplateId,
-    }));
+    // Bootstrapping the very first active state of an uninitialized project
+    // cannot yet leave to a second active state until the next add, so only
+    // allow that initial dead_end while still refusing archived timers.
+    await assertStateEditCompatible(
+      tx,
+      workspaceId,
+      projectId,
+      (facts) => ({
+        activeAdoptedTemplateIds: [
+          ...active.map((row) => asStateTemplateId(row.templateId)),
+          targetTemplateId,
+        ],
+        explicitArchivedConcreteTemplateIds:
+          facts.explicitArchivedConcreteTemplateIds.filter(
+            (id) => id !== targetTemplateId,
+          ),
+        defaultTemplateId:
+          active.length === 0 ? targetTemplateId : facts.defaultTemplateId,
+      }),
+      active.length === 0
+        ? { ignoreBootstrapDeadEndTemplateId: targetTemplateId }
+        : undefined,
+    );
 
     const nextPosition =
       active.reduce((max, row) => Math.max(max, row.position), -1) + 1;

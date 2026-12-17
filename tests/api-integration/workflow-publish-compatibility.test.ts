@@ -1882,4 +1882,84 @@ describe("#1462 lock protocol: publish vs work-item writes", () => {
       spy.mockRestore();
     }
   });
+
+  it("allows bootstrapping the first and second state on an empty project using the seeded default workflow", async () => {
+    const owner = await createWorkspaceMember({ role: "owner" });
+    await seedWorkspaceDefaults(owner.workspace.id);
+    const { project } = await createProjectFixture({
+      workspaceId: owner.workspace.id,
+    });
+    await grantProjectRole(owner.user.id, project.id, [
+      "project:read",
+      "project:manage_settings",
+    ]);
+    mockAuthenticatedSession(owner.user);
+    const t = await templatesFor(owner.workspace.id, ["to-do", "in-progress"]);
+
+    const first = await createState(project.id, t["to-do"]);
+    expect(first.status, await first.clone().text()).toBe(200);
+
+    const second = await createState(project.id, t["in-progress"]);
+    expect(second.status, await second.clone().text()).toBe(200);
+
+    const activeRows = await db
+      .select({
+        templateId: schema.stateTable.stateTemplateId,
+        isDefault: schema.stateTable.isDefault,
+      })
+      .from(schema.stateTable)
+      .where(
+        and(
+          eq(schema.stateTable.projectId, project.id),
+          isNull(schema.stateTable.archivedAt),
+        ),
+      );
+    expect(activeRows).toHaveLength(2);
+    expect(
+      activeRows.find((row) => row.templateId === t["to-do"])?.isDefault,
+    ).toBe(true);
+  });
+
+  it("refuses 409 project_state_scheduled_transition when bootstrapping a first state activates an archived timer target", async () => {
+    const owner = await createWorkspaceMember({ role: "owner" });
+    await seedWorkspaceDefaults(owner.workspace.id);
+    const { project } = await createProjectFixture({
+      workspaceId: owner.workspace.id,
+    });
+    await grantProjectRole(owner.user.id, project.id, [
+      "project:read",
+      "project:manage_settings",
+    ]);
+    mockAuthenticatedSession(owner.user);
+    const t = await templatesFor(owner.workspace.id, ["to-do", "done"]);
+
+    await db.insert(schema.stateTable).values({
+      projectId: project.id,
+      stateTemplateId: t.done,
+      position: 0,
+      isDefault: false,
+      archivedAt: new Date(),
+    });
+    await bindWorkflow({
+      workspaceId: owner.workspace.id,
+      published: true,
+      edges: [
+        {
+          from: null,
+          to: t["to-do"],
+          effects: [
+            {
+              kind: "schedule_transition",
+              afterHours: 24,
+              toStateTemplateId: t.done,
+            },
+          ],
+        },
+      ],
+    });
+
+    const first = await createState(project.id, t["to-do"]);
+    expect(first.status).toBe(409);
+    expect(await first.text()).toContain("project_state_scheduled_transition");
+  });
 });
