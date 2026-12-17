@@ -237,6 +237,8 @@ Most clients use the `mcpServers` JSON shape shown for Claude Desktop. Cursor us
 
 An existing OAuth connection keeps the tools covered by its original consent. To use the new project and managed service tools, reconnect TaskDesk in your client and approve the capabilities you need. Refreshing a token keeps the same consent. Each call still checks the account's current workspace and project access.
 
+For a multi-replica upgrade to the expanded catalog, turn off Remote MCP before replacing the replicas. Turn it back on after every replica runs the catalog-aware release. An older replica can complete approval or code exchange without carrying the catalog version forward, leaving that connection on the original tools.
+
 The agent host serves MCP at `https://<agent-host>/api/mcp`. Paste that URL into ChatGPT, Perplexity, Claude, Microsoft Copilot Studio, Claude Code or Codex, sign in through the browser popup and approve access. No API key, no manual Client ID or Client Secret, and no local package is required.
 
 Status: RFC 7591 Dynamic Client Registration (DCR), OAuth discovery, PKCE consent, ChatGPT, Perplexity, Antigravity, and Microsoft 365 Copilot custom federated MCP connectors are verified.
