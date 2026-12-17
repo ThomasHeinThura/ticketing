@@ -14,6 +14,7 @@ import { completeIdempotentWrite } from "../../middleware/idempotency.repository
 import { isUniqueViolation } from "../../utils/is-unique-violation";
 import { resolveAssigneeEligibility } from "../../work-item/assignee-eligibility";
 import { resolveProjectServiceCalendarId } from "../effective-settings";
+import { lockPersonsInOrder } from "../members/roster.repository";
 import {
   PROJECT_KEY_MESSAGE,
   PROJECT_KEY_PATTERN,
@@ -100,6 +101,14 @@ async function writeProject(
   // unclaimed after a rename that did succeed). Wrapped in a transaction for exactly that
   // reason -- `create-project.ts`'s own create path is the same shape.
   const result = await db.transaction(async (tx) => {
+    // Match roster writers' person-before-project order for the assignee foreign keys.
+    await lockPersonsInOrder(
+      tx,
+      [configuration.managerId, configuration.defaultAssigneeId].filter(
+        (id): id is string => id != null,
+      ),
+      "key share",
+    );
     const [workspace] = await tx
       .select({
         id: workspaceTable.id,
