@@ -3,10 +3,8 @@ import { and, eq, isNull } from "drizzle-orm";
 import type { Context } from "hono";
 import db, { schema } from "../database";
 import { callerReach } from "../utils/caller-reach";
-import {
-  hasProjectReadCapability,
-  ownerAuthorityView,
-} from "../utils/has-project-reach";
+import { hasProjectReadCapability } from "../utils/has-project-reach";
+import { projectBulkReplayResult } from "./bulk-replay";
 import type { BulkWorkItemResult } from "./controllers/bulk-work-items";
 import { listBulkReplayTargets } from "./repository";
 
@@ -70,72 +68,66 @@ export async function workItemBulkAuthoriser(
   };
 }
 
-/** Replays never expose cached details for rows outside live reach or capability. */
+/**
+ * Replays never expose cached details for rows outside live reach or live
+ * credential-aware `work_item:read`. The mutation capability that originally
+ * ran is deliberately irrelevant here: a replay performs no mutation, and a
+ * caller who may still read the row keeps the original receipt even after
+ * losing the write grant.
+ */
 export async function revalidateBulkWorkItemResult(
   c: Context,
   workspaceId: string,
-  capability: BulkWorkItemCapability,
   result: BulkWorkItemResult,
   requestedKeys: readonly string[],
 ): Promise<BulkWorkItemResult> {
   const keys = [
-    ...result.succeeded,
-    ...result.failed
-      .filter(({ reason }) => reason !== "Work item not found")
-      .map(({ id }) => id),
+    ...new Set([
+      ...result.succeeded,
+      ...result.failed
+        .filter(({ reason }) => reason !== "Work item not found")
+        .map(({ id }) => id),
+    ]),
   ];
   if (keys.length === 0) return result;
 
-  // An authorized archive replay still reports the original success.
+  // Archived rows stay readable (an archive replay still reports its original
+  // success); the repository query excludes only soft-deleted items/projects.
   const rows = await listBulkReplayTargets(db, workspaceId, keys);
   const reach = await callerReach(c, c.get("userId"));
   const identity = reach.identity;
-  const authority =
-    identity && (c.get("apiKey") ? ownerAuthorityView(identity) : identity);
   const projects = new Map(
     (await reach.projectFactsFor([workspaceId])).map((row) => [row.id, row]),
   );
-  const reasons = new Map(result.failed.map(({ id, reason }) => [id, reason]));
-  const redacted = new Set<string>();
-  const setFailure = (key: string, reason: string) => {
-    if (reasons.get(key) === reason) return;
-    reasons.set(key, reason);
-    redacted.add(key);
-  };
   const found = new Set<string>();
+  const unreadable = new Set<string>();
+
   for (const row of rows) {
     found.add(row.key);
     const project = projects.get(row.projectId);
-    const context = project && {
+    if (!project || project.deleted || !identity) {
+      unreadable.add(row.key);
+      continue;
+    }
+    const context = {
       ...project,
       projectId: row.projectId,
       workItemId: row.id,
     };
-    if (!identity || !context || !reaches(identity, context)) {
-      setFailure(row.key, "Work item not found");
-    } else if (
-      !authority ||
-      !hasProjectReadCapability(authority, capability, "work_item", context)
+    if (
+      !reaches(identity, context) ||
+      !hasProjectReadCapability(
+        identity,
+        "work_item:read",
+        "work_item",
+        context,
+      )
     ) {
-      setFailure(row.key, "Insufficient permissions");
+      unreadable.add(row.key);
     }
   }
   for (const key of keys) {
-    if (found.has(key)) continue;
-    setFailure(key, "Work item not found");
+    if (!found.has(key)) unreadable.add(key);
   }
-  if (redacted.size === 0) return result;
-  const succeeded = result.succeeded.filter((key) => !redacted.has(key));
-  // Place newly hidden successes where an ordinary failed item would have appeared.
-  const failedKeys =
-    succeeded.length !== result.succeeded.length
-      ? [...new Set(requestedKeys)]
-      : result.failed.map(({ id }) => id);
-  return {
-    succeeded,
-    failed: failedKeys.flatMap((id) => {
-      const reason = reasons.get(id);
-      return reason === undefined ? [] : [{ id, reason }];
-    }),
-  };
+  return projectBulkReplayResult(result, unreadable, requestedKeys);
 }

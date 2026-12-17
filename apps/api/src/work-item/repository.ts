@@ -391,8 +391,6 @@ export async function listBulkReplayTargets(
       id: workItemTable.id,
       key: workItemTable.key,
       projectId: workItemTable.projectId,
-      workspaceId: workItemTable.workspaceId,
-      organisationId: projectTable.organisationId,
     })
     .from(workItemTable)
     .innerJoin(projectTable, eq(workItemTable.projectId, projectTable.id))
