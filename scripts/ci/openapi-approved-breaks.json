@@ -1254,5 +1254,53 @@
 		"pr": 1477,
 		"reason": "Include update_project_contract in keys/items/serverObservedTools/items/toolName so usage reports can identify this MCP tool. Existing names remain valid.",
 		"decision": "Thomas approved the exact new MCP tool names in both usage report enums for this release on 17 December 2026."
+	},
+	{
+		"operation": "GET /instance/mcp/usage",
+		"rule": "response-property-enum-value-added",
+		"fingerprint": "5091cf5f97b5",
+		"pr": 1478,
+		"reason": "Include create_project in keys/items/clientReportedTools/items/toolName so usage reports can identify this MCP tool. Existing names remain valid.",
+		"decision": "Thomas approved the exact new MCP tool names in both usage report enums for this release on 17 December 2026."
+	},
+	{
+		"operation": "GET /instance/mcp/usage",
+		"rule": "response-property-enum-value-added",
+		"fingerprint": "8eb2b1bf7199",
+		"pr": 1478,
+		"reason": "Include create_project in keys/items/serverObservedTools/items/toolName so usage reports can identify this MCP tool. Existing names remain valid.",
+		"decision": "Thomas approved the exact new MCP tool names in both usage report enums for this release on 17 December 2026."
+	},
+	{
+		"operation": "GET /instance/mcp/usage",
+		"rule": "response-property-enum-value-added",
+		"fingerprint": "f80ceb87be16",
+		"pr": 1478,
+		"reason": "Include get_project_settings_inheritance in keys/items/clientReportedTools/items/toolName so usage reports can identify this MCP tool. Existing names remain valid.",
+		"decision": "Thomas approved the exact new MCP tool names in both usage report enums for this release on 17 December 2026."
+	},
+	{
+		"operation": "GET /instance/mcp/usage",
+		"rule": "response-property-enum-value-added",
+		"fingerprint": "61e8a12713e9",
+		"pr": 1478,
+		"reason": "Include get_project_settings_inheritance in keys/items/serverObservedTools/items/toolName so usage reports can identify this MCP tool. Existing names remain valid.",
+		"decision": "Thomas approved the exact new MCP tool names in both usage report enums for this release on 17 December 2026."
+	},
+	{
+		"operation": "GET /instance/mcp/usage",
+		"rule": "response-property-enum-value-added",
+		"fingerprint": "36a81d7fc659",
+		"pr": 1478,
+		"reason": "Include update_project_settings_inheritance in keys/items/clientReportedTools/items/toolName so usage reports can identify this MCP tool. Existing names remain valid.",
+		"decision": "Thomas approved the exact new MCP tool names in both usage report enums for this release on 17 December 2026."
+	},
+	{
+		"operation": "GET /instance/mcp/usage",
+		"rule": "response-property-enum-value-added",
+		"fingerprint": "a33b473e7ec9",
+		"pr": 1478,
+		"reason": "Include update_project_settings_inheritance in keys/items/serverObservedTools/items/toolName so usage reports can identify this MCP tool. Existing names remain valid.",
+		"decision": "Thomas approved the exact new MCP tool names in both usage report enums for this release on 17 December 2026."
 	}
 ]
