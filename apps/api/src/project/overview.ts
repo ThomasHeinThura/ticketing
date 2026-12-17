@@ -887,7 +887,6 @@ const getProjectOverviewRoute = createRoute({
     "effective service levels. Needs project:read.",
   middleware: [
     workspaceAccess.fromProject("id", { requireProjectReach: true }),
-    requireWorkspaceCapability("project:read"),
   ] as const,
   request: { params: projectParam },
   responses: {
@@ -945,7 +944,6 @@ const getProjectContractRoute = createRoute({
     "time in the period). contract is null when none is recorded. Needs project:read.",
   middleware: [
     workspaceAccess.fromProject("id", { requireProjectReach: true }),
-    requireWorkspaceCapability("project:read"),
   ] as const,
   request: { params: projectParam },
   responses: {
