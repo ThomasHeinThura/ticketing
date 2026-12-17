@@ -2,7 +2,10 @@ import { HTTPException } from "hono/http-exception";
 import { appendAuditLog } from "../../audit/audit-writer";
 import db from "../../database";
 import { milestoneTable } from "../../database/schema";
-import { milestoneScope } from "../milestone.repository";
+import {
+  lockMilestoneForUpdate,
+  milestoneScope,
+} from "../milestone.repository";
 import { requireActiveProject } from "../require-active-project";
 import type { DocumentLinkActor } from "./document-link-audit";
 
@@ -33,17 +36,7 @@ async function updateMilestone(
 ) {
   return db.transaction(async (tx) => {
     await requireActiveProject(projectId, workspaceId, { tx, lock: "share" });
-    const [before] = await tx
-      .select({
-        name: milestoneTable.name,
-        date: milestoneTable.date,
-        reachedAt: milestoneTable.reachedAt,
-        customerVisible: milestoneTable.customerVisible,
-      })
-      .from(milestoneTable)
-      .where(milestoneScope(projectId, milestoneId))
-      .for("update")
-      .limit(1);
+    const before = await lockMilestoneForUpdate(tx, projectId, milestoneId);
     if (!before)
       throw new HTTPException(404, { message: "Milestone not found" });
     const changes = "changes" in input ? input.changes : input;
