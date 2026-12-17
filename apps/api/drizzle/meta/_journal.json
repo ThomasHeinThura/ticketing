@@ -1793,6 +1793,13 @@
 			"when": 1797483902934,
 			"tag": "0255_mcp_project_contract",
 			"breakpoints": true
+		},
+		{
+			"idx": 256,
+			"version": "7",
+			"when": 1797484697241,
+			"tag": "0256_mcp_project_creation_settings",
+			"breakpoints": true
 		}
 	]
 }

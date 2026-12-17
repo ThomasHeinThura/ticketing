@@ -12,6 +12,8 @@ import {
 } from "../../database/schema";
 import { enqueueOutboxEvent, eventScope } from "../../events/outbox";
 import { isCurrentInstanceAdmin } from "../../instance/observability/audit-failure-notifier";
+import type { IdempotentWriteReservation } from "../../middleware/idempotency";
+import { completeIdempotentCreation } from "../../middleware/idempotency.repository";
 import { isUniqueViolation } from "../../utils/is-unique-violation";
 import { seedProjectStates } from "../../utils/seed-project-states";
 import { workspaceMemberRoles } from "../../utils/workspace-member-roles";
@@ -89,6 +91,7 @@ async function createProject(
   creatorUserId: string,
   apiKeyId?: string,
   eligibleAdminSession = false,
+  reservation?: IdempotentWriteReservation,
 ) {
   try {
     return await createProjectRow(
@@ -100,6 +103,7 @@ async function createProject(
       creatorUserId,
       apiKeyId,
       eligibleAdminSession,
+      reservation,
     );
   } catch (error) {
     // Exact constraint names, not a substring match on `"slug"` (issue #269): this
@@ -129,6 +133,7 @@ async function createProjectRow(
   creatorUserId: string,
   apiKeyId?: string,
   eligibleAdminSession = false,
+  reservation?: IdempotentWriteReservation,
 ) {
   return db.transaction(async (tx) => {
     const [workspace] = await tx
@@ -397,6 +402,7 @@ async function createProjectRow(
       });
     }
 
+    await completeIdempotentCreation(tx, reservation, createdProject);
     return createdProject;
   });
 }

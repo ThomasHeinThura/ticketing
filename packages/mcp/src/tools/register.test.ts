@@ -111,6 +111,9 @@ describe("canonical tool set", () => {
       "update_project_summary",
       "update_project_health",
       "update_project_contract",
+      "create_project",
+      "get_project_settings_inheritance",
+      "update_project_settings_inheritance",
       "create_milestone",
       "update_milestone",
       "search_work_items",
@@ -653,6 +656,31 @@ describe("canonical tool set", () => {
           idempotencyKey: FIXTURE_ID,
           changes: { contractedMinutes: 60 },
           expected: null,
+        });
+        continue;
+      }
+      if (name === "create_project") {
+        await call(name, {
+          workspaceId: "w-1",
+          idempotencyKey: FIXTURE_ID,
+          name: "Delivery",
+          icon: "Layout",
+          slug: "DELV",
+          kind: "project",
+        });
+        continue;
+      }
+      if (name === "get_project_settings_inheritance") {
+        await call(name, { projectId: "p" });
+        continue;
+      }
+      if (name === "update_project_settings_inheritance") {
+        await call(name, {
+          projectId: "p",
+          idempotencyKey: FIXTURE_ID,
+          expectedProjectVersion: 1,
+          expectedWorkspaceVersion: 1,
+          slaPolicy: { mode: "inherit" },
         });
         continue;
       }

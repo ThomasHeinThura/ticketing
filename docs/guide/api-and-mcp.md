@@ -58,6 +58,8 @@ Use `update_project_health` with the existing value in `expected.health` and the
 
 Use `update_project_contract` to change selected contract fields with `project:manage_settings`. For `expected`, copy the current contract fields from `get_project_contract` and omit `updatedAt`. Use null when creating a contract. The update returns the saved terms and aggregate hour bank. Read the contract separately for individual time entries if your credential permits them.
 
+Use `create_project` with `project:create`. A managed service needs a support level and an effective service calendar. Use `get_project_settings_inheritance` to inspect the project and workspace versions and `update_project_settings_inheritance` to change SLA or calendar inheritance with `project:manage_settings`.
+
 1. In the agent app, open Account, Developer and create a key with the "Use with an AI agent" option. Grant only the capabilities the assistant needs. Ticket text comes from customers, so a key that can change work can be steered by a hostile ticket.
 2. Register the server in your MCP client:
 

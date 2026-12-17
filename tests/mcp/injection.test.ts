@@ -456,6 +456,31 @@ describe("MCP prompt injection (MC-15, MC-17, MC-18, PA-10)", () => {
         });
         continue;
       }
+      if (name === "create_project") {
+        await call(name, {
+          workspaceId: "w-1",
+          idempotencyKey: KEY,
+          name: "Delivery",
+          icon: "Layout",
+          slug: "DELV",
+          kind: "project",
+        });
+        continue;
+      }
+      if (name === "get_project_settings_inheritance") {
+        await call(name, { projectId: "p" });
+        continue;
+      }
+      if (name === "update_project_settings_inheritance") {
+        await call(name, {
+          projectId: "p",
+          idempotencyKey: KEY,
+          expectedProjectVersion: 1,
+          expectedWorkspaceVersion: 1,
+          slaPolicy: { mode: "inherit" },
+        });
+        continue;
+      }
       if (name === "get_my_permissions") {
         await call(name, { workspaceId: "w-1" });
         continue;

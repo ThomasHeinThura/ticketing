@@ -768,6 +768,92 @@ export function registerTools(
       ),
   );
 
+  const inheritanceSettingSchema = z.discriminatedUnion("mode", [
+    z.object({ mode: z.literal("inherit") }).strict(),
+    z
+      .object({
+        mode: z.literal("override"),
+        id: nonEmptyString.nullable(),
+      })
+      .strict(),
+  ]);
+
+  registerTool(
+    "create_project",
+    {
+      description:
+        "Create a project or managed service using project:create. Managed services need a support level and an explicit or inherited service calendar. Reuse the same key for the same request after a timeout.",
+      inputSchema: z
+        .object({
+          idempotencyKey: idempotencyKeySchema,
+          name: nonEmptyString,
+          workspaceId: nonEmptyString,
+          icon: nonEmptyString,
+          slug: z
+            .string()
+            .regex(/^[A-Z]{2,15}$/, "Use 2 to 15 uppercase letters"),
+          kind: z.enum(["project", "managed_service"]),
+          supportLevel: z.enum(["L1", "L2", "L3"]).nullable().optional(),
+          serviceCalendarId: nonEmptyString.nullable().optional(),
+          organisationId: nonEmptyString.nullable().optional(),
+        })
+        .strict(),
+    },
+    async ({ idempotencyKey, ...body }) =>
+      run(() =>
+        client.json("/api/project", writeInit("POST", idempotencyKey, body)),
+      ),
+  );
+
+  registerTool(
+    "get_project_settings_inheritance",
+    {
+      description:
+        "Read effective SLA, calendar and state-set settings, including both versions. Requires project:read.",
+      inputSchema: z
+        .object({
+          projectId: projectReadId,
+        })
+        .strict(),
+    },
+    async ({ projectId }) =>
+      run(() =>
+        client.json(`/api/projects/${enc(projectId)}/settings/inheritance`, {
+          method: "GET",
+        }),
+      ),
+  );
+
+  registerTool(
+    "update_project_settings_inheritance",
+    {
+      description:
+        "Set project SLA or service calendar inheritance using project:manage_settings. Read both settings versions first. After a conflict, reread and use a new key for the revised request.",
+      inputSchema: z
+        .object({
+          idempotencyKey: idempotencyKeySchema,
+          projectId: projectReadId,
+          expectedProjectVersion: z.number().int().min(1).max(2_147_483_647),
+          expectedWorkspaceVersion: z.number().int().min(1).max(2_147_483_647),
+          slaPolicy: inheritanceSettingSchema.optional(),
+          serviceCalendar: inheritanceSettingSchema.optional(),
+        })
+        .strict()
+        .refine(
+          (body) =>
+            body.slaPolicy !== undefined || body.serviceCalendar !== undefined,
+          "At least one project setting must be provided",
+        ),
+    },
+    async ({ idempotencyKey, projectId, ...body }) =>
+      run(() =>
+        client.json(
+          `/api/projects/${enc(projectId)}/settings/inheritance`,
+          writeInit("PATCH", idempotencyKey, body),
+        ),
+      ),
+  );
+
   registerTool(
     "search_work_items",
     {

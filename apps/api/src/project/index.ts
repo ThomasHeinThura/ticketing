@@ -28,6 +28,7 @@ import {
   registeredDeletionRequestSchema,
   requestRegisteredDeletion,
 } from "../pending-action/deletion-targets";
+import { callerReach } from "../utils/caller-reach";
 import {
   evaluateProjectRead,
   resolveCallerIdentity,
@@ -78,7 +79,10 @@ import updateProjectCtrl from "./controllers/update-project";
 import updateProjectOwnershipCtrl from "./controllers/update-project-ownership";
 import updateStakeholderCtrl from "./controllers/update-stakeholder";
 import { resolveProjectServiceCalendarId } from "./effective-settings";
-import { countProjectRosterRows } from "./hierarchy.repository";
+import {
+  countProjectRosterRows,
+  findLiveProject,
+} from "./hierarchy.repository";
 import { inheritedServiceCalendarId } from "./inherited-calendar";
 import {
   assertCanManageProspectiveParent,
@@ -275,6 +279,17 @@ const createProjectRoute = createRoute({
   middleware: [
     workspaceAccess.fromBody(),
     requireWorkspaceCapability("project:create"),
+    async (c, next) => {
+      await next();
+      if (!c.res.headers.has("idempotent-replayed")) return;
+      const { id } = z
+        .object({ id: z.string() })
+        .parse(await c.res.clone().json());
+      const row = await findLiveProject(db, c.get("workspaceId"), id);
+      const reach = await callerReach(c, c.get("userId"));
+      if (!row || !(await reach.reaches({ ...row, projectId: row.id })))
+        throw new HTTPException(404, { message: "Project not found" });
+    },
   ] as const,
   request: {
     body: {
@@ -1211,6 +1226,7 @@ const project = apiRouter<
           !c.get("apiKey") &&
           !(c.get("session") as { impersonatedBy?: string | null } | null)
             ?.impersonatedBy,
+        idempotentWriteReservation(c),
       );
       return c.json(newProject, 200);
     } catch (error) {

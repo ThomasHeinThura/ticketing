@@ -4,6 +4,7 @@ import db, { schema } from "../../apps/api/src/database";
 import { apiKeyExtensionTable } from "../../apps/api/src/database/schema";
 import { createApp } from "../../apps/api/src/index";
 import { revokeGrant } from "../../apps/api/src/mcp-oauth/revoke";
+import { createCalendar } from "../../apps/api/src/service-calendar/repository";
 import { mockAuthenticatedSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
 import { createProjectFixture } from "./helpers/fixtures";
@@ -489,6 +490,109 @@ describe("remote MCP endpoint", () => {
     );
     expect(toolJson(replay.result)).toEqual(toolJson(retried.result));
     expect(await db.select().from(schema.milestoneTable)).toHaveLength(1);
+  });
+
+  it("creates a managed service once and enforces inheritance versions and capability", async () => {
+    const world = await setupWorld();
+    const { app } = createApp();
+    const person = await personOf(world.admin.user.id);
+    const reader = await connect(app, person, ["project:read"]);
+    const creator = await connect(app, person, [
+      "project:create",
+      "project:read",
+      "project:manage_settings",
+    ]);
+    const calendar = await createCalendar({
+      workspaceId: world.workspaceId,
+      name: "Business hours",
+      timezone: "UTC",
+      windows: { mon: [{ from: 540, to: 1020 }] },
+      holidays: [],
+      actor: {
+        actorId: world.admin.user.id,
+        actorType: "person",
+        apiKeyId: null,
+      },
+    });
+    const args = {
+      workspaceId: world.workspaceId,
+      idempotencyKey: "managed-create",
+      name: "Coverage",
+      icon: "Layout",
+      slug: "COVERAGE",
+      kind: "managed_service",
+      supportLevel: "L2",
+      serviceCalendarId: calendar.id,
+    };
+    expect(await listToolNames(app, reader.access_token)).not.toContain(
+      "create_project",
+    );
+    expect(
+      JSON.stringify(
+        await callTool(app, reader.access_token, "create_project", args),
+      ),
+    ).toMatch(/not found|unknown tool/i);
+    const created = toolJson(
+      (await callTool(app, creator.access_token, "create_project", args))
+        .result,
+    ) as { id: string };
+    expect(created).toMatchObject({
+      slug: "COVERAGE",
+      kind: "managed_service",
+      supportLevel: "L2",
+      serviceCalendarId: calendar.id,
+    });
+    expect(
+      toolJson(
+        (await callTool(app, creator.access_token, "create_project", args))
+          .result,
+      ),
+    ).toEqual(created);
+    expect(
+      await db
+        .select()
+        .from(schema.projectTable)
+        .where(eq(schema.projectTable.slug, "COVERAGE")),
+    ).toHaveLength(1);
+
+    const projectId = created.id;
+    const get = (token: string) =>
+      callTool(app, token, "get_project_settings_inheritance", { projectId });
+    const settings = toolJson((await get(reader.access_token)).result) as {
+      projectVersion: number;
+      workspaceVersion: number;
+    };
+    expect(settings).toMatchObject({
+      serviceCalendar: { mode: "override", effectiveId: calendar.id },
+    });
+    const edit = {
+      projectId,
+      idempotencyKey: "sla-override",
+      expectedProjectVersion: settings.projectVersion,
+      expectedWorkspaceVersion: settings.workspaceVersion,
+      slaPolicy: { mode: "override", id: null },
+    };
+    const name = "update_project_settings_inheritance";
+    expect(
+      JSON.stringify(await callTool(app, reader.access_token, name, edit)),
+    ).toMatch(/not found|unknown tool/i);
+    const saved = toolJson(
+      (await callTool(app, creator.access_token, name, edit)).result,
+    );
+    expect(saved).toMatchObject({
+      projectVersion: settings.projectVersion + 1,
+      slaPolicy: { mode: "override", effectiveId: null },
+    });
+    expect(
+      toolJson((await callTool(app, creator.access_token, name, edit)).result),
+    ).toEqual(saved);
+    const stale = await callTool(app, creator.access_token, name, {
+      ...edit,
+      idempotencyKey: "stale-inheritance",
+      slaPolicy: { mode: "inherit" },
+    });
+    expect(stale.result?.isError).toBe(true);
+    expect(toolJson((await get(reader.access_token)).result)).toEqual(saved);
   });
 
   it("tools the grant cannot use are hidden from tools/list and refused when called", async () => {
