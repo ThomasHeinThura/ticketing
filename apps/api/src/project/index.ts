@@ -111,7 +111,11 @@ import {
   PREREQUISITE_DELETION_ROUTE,
   PROJECT_DELETION_ROUTE,
 } from "./project-deletion-target";
-import { findCurrentSlugByClaim } from "./repository";
+import {
+  findCurrentSlugByClaim,
+  findProjectHealth,
+  findProjectWorkspace,
+} from "./repository";
 import {
   customerOrganisationListSchema,
   documentLinkSchema,
@@ -1240,17 +1244,7 @@ const project = apiRouter<
   })
   .openapi(getProjectHealthRoute, async (c) => {
     const { id } = c.req.valid("param");
-    const [row] = await db
-      .select({ health: projectTable.health })
-      .from(projectTable)
-      .where(
-        and(
-          eq(projectTable.id, id),
-          eq(projectTable.workspaceId, c.get("workspaceId")),
-          isNull(projectTable.deletedAt),
-        ),
-      )
-      .limit(1);
+    const row = await findProjectHealth(db, c.get("workspaceId"), id);
     if (!row) throw new HTTPException(404, { message: "Project not found" });
     return c.json(projectHealthSchema.parse(row), 200);
   })
@@ -1911,11 +1905,10 @@ const joinProjectRoute = createRoute({
     async (c, next) => {
       if (c.req.param("projectId")?.includes("\u0000"))
         throw new HTTPException(400, { message: "Invalid project ID" });
-      const [project] = await db
-        .select({ workspaceId: projectTable.workspaceId })
-        .from(projectTable)
-        .where(eq(projectTable.id, c.req.param("projectId") ?? ""))
-        .limit(1);
+      const project = await findProjectWorkspace(
+        db,
+        c.req.param("projectId") ?? "",
+      );
       const identity = await resolveCallerIdentity(c, c.get("userId"));
       if (
         !project ||
