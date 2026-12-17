@@ -7,11 +7,12 @@
  * `approval` table (#36) for full `requires_approval`/`requires_cab` semantics.
  */
 import { createHash, randomUUID } from "node:crypto";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import { createApp } from "../../apps/api/src/index";
 import { resolveIdentity } from "../../apps/api/src/permissions/resolve-identity";
+import createProjectCtrl from "../../apps/api/src/project/controllers/create-project";
 import {
   insertWorkflow,
   listWorkflowsInWorkspace,
@@ -29,6 +30,11 @@ import {
   deleteThroughApproval,
   ensureAgentSession,
 } from "./helpers/pending-deletion";
+import {
+  captureBackendPid,
+  waitForLockBlockedBy,
+} from "./helpers/postgres-lock-wait";
+import { addMember } from "./helpers/reach-world";
 
 async function listWorkflows(workspaceId: string, init?: RequestInit) {
   const { app } = createApp();
@@ -536,7 +542,7 @@ describe("API integration: workflow persistence", () => {
     expect(await validation.text()).toBe("Workflow project access required");
   });
 
-  it("retries the full serializable WF-9 publication after a project-insert SSI cycle", async () => {
+  it("re-reads the adopting set after the workspace fence, so a project inserted mid-publish blocks with 403", async () => {
     const admin = await createProjectLimitedWorkspaceMember({ role: "admin" });
     mockAuthenticatedSession(admin.user);
     const { backlog, done } = await seedStateTemplates(admin.workspace.id);
@@ -561,60 +567,55 @@ describe("API integration: workflow persistence", () => {
       id: string;
     };
     const repository = await import("../../apps/api/src/workflow/repository");
-    const originalStamp = repository.stampVersionPublished;
-    let releaseWrite!: () => void;
-    let reachedWrite!: () => void;
-    const writePaused = new Promise<void>((resolve) => {
-      reachedWrite = resolve;
+    // Hold the workspace FOR NO KEY UPDATE on a second connection — the same
+    // lock publish takes first — so publish parks on its fence until the
+    // competing project insert has committed underneath it.
+    let lockHeld!: () => void;
+    const held = new Promise<void>((resolve) => {
+      lockHeld = resolve;
     });
-    const continueWrite = new Promise<void>((resolve) => {
-      releaseWrite = resolve;
+    let publishAtLock!: () => void;
+    const atLock = new Promise<void>((resolve) => {
+      publishAtLock = resolve;
     });
-    let firstWrite = true;
-    const stampSpy = vi
-      .spyOn(repository, "stampVersionPublished")
-      .mockImplementation(async (executor, versionId, publishedBy) => {
-        if (firstWrite) {
-          firstWrite = false;
-          reachedWrite();
-          await continueWrite;
-        }
-        return originalStamp(executor, versionId, publishedBy);
-      });
-    let reachChecks = 0;
-    const originalReach = repository.hasCompleteWorkflowProjectReach;
-    const reachSpy = vi
-      .spyOn(repository, "hasCompleteWorkflowProjectReach")
+    const originalLock = repository.lockWorkspaceForNoKeyUpdate;
+    const lockSpy = vi
+      .spyOn(repository, "lockWorkspaceForNoKeyUpdate")
       .mockImplementation(async (...args) => {
-        reachChecks += 1;
-        return originalReach(...args);
+        publishAtLock();
+        return originalLock(...args);
       });
+    let gatePid: number | undefined;
+    const gate = db.transaction(async (tx) => {
+      await tx
+        .select({ id: schema.workspaceTable.id })
+        .from(schema.workspaceTable)
+        .where(eq(schema.workspaceTable.id, admin.workspace.id))
+        .for("no key update")
+        .limit(1);
+      gatePid = await captureBackendPid(tx);
+      lockHeld();
+      // Publish has invoked its workspace fence; wait for PostgreSQL itself to
+      // report it queued behind this row lock before inserting the project.
+      await atLock;
+      if (gatePid === undefined) throw new Error("missing gate backend pid");
+      await waitForLockBlockedBy(gatePid);
+      await tx.insert(schema.projectTable).values({
+        workspaceId: admin.workspace.id,
+        name: "Inserted mid-publish adopting project",
+        slug: `mid-publish-${randomUUID()}`,
+      });
+    });
     try {
+      await held;
       const responsePromise = publishWorkflowVersion(
         workflow.id,
         version.number,
       );
-      await writePaused;
-      await db.transaction(
-        async (tx) => {
-          await tx
-            .select({ id: schema.workflowTable.id })
-            .from(schema.workflowTable)
-            .where(eq(schema.workflowTable.id, workflow.id))
-            .limit(1);
-          await tx.insert(schema.projectTable).values({
-            workspaceId: admin.workspace.id,
-            name: "SSI inserted adopting project",
-            slug: `ssi-${randomUUID()}`,
-          });
-        },
-        { isolationLevel: "serializable" },
-      );
-      releaseWrite();
+      await gate;
       const response = await responsePromise;
       expect(response.status).toBe(403);
       expect(await response.text()).toBe("Workflow project access required");
-      expect(reachChecks).toBeGreaterThanOrEqual(2);
       const [storedWorkflow] = await db
         .select()
         .from(schema.workflowTable)
@@ -627,9 +628,282 @@ describe("API integration: workflow persistence", () => {
       expect(storedVersion?.publishedAt).toBeNull();
       expect(storedVersion?.publishedBy).toBeNull();
     } finally {
-      releaseWrite();
+      lockSpy.mockRestore();
+    }
+  });
+
+  it("publish waits behind createProject's workspace lock, then re-reads the new unreachable project and returns 403", async () => {
+    const admin = await createProjectLimitedWorkspaceMember({ role: "admin" });
+    mockAuthenticatedSession(admin.user);
+    const creator = await addMember(admin.workspace.id, "admin");
+    const { backlog, done } = await seedStateTemplates(admin.workspace.id);
+    const workflowResponse = await createWorkflow({
+      workspaceId: admin.workspace.id,
+      key: "create-project-race",
+      name: "Create project race",
+    });
+    const workflow = (await workflowResponse.json()) as { id: string };
+    const versionResponse = await createWorkflowVersion(workflow.id, {
+      transitions: [
+        { fromStateTemplateId: backlog.id, toStateTemplateId: done.id },
+        { fromStateTemplateId: done.id, toStateTemplateId: backlog.id },
+      ],
+    });
+    const version = (await versionResponse.json()) as {
+      id: string;
+      number: number;
+    };
+    const projectRepository = await import(
+      "../../apps/api/src/project/repository"
+    );
+    const originalOrderingLock = projectRepository.lockProjectOrdering;
+    let releaseCreate!: () => void;
+    let createParked!: () => void;
+    const parked = new Promise<void>((resolve) => {
+      createParked = resolve;
+    });
+    const release = new Promise<void>((resolve) => {
+      releaseCreate = resolve;
+    });
+    let createPid: number | undefined;
+    let parkedOnce = false;
+    const spy = vi
+      .spyOn(projectRepository, "lockProjectOrdering")
+      .mockImplementation(async (...args) => {
+        if (!parkedOnce && args[1] === admin.workspace.id) {
+          parkedOnce = true;
+          createPid = await captureBackendPid(args[0]);
+          createParked();
+          await release;
+        }
+        return originalOrderingLock(...args);
+      });
+    try {
+      const createPromise = createProjectCtrl(
+        admin.workspace.id,
+        "Inserted by concurrent createProject",
+        "Folder",
+        `create-race-${randomUUID()}`,
+        {
+          kind: "project",
+          supportLevel: null,
+          serviceCalendarId: null,
+          organisationId: null,
+        },
+        creator.user.id,
+      );
+      await parked;
+      const publishPromise = publishWorkflowVersion(
+        workflow.id,
+        version.number,
+      );
+      if (createPid === undefined)
+        throw new Error("missing create backend pid");
+      await waitForLockBlockedBy(createPid);
+      releaseCreate();
+      const [createdProject, publishResponse] = await Promise.all([
+        createPromise,
+        publishPromise,
+      ]);
+      if (!createdProject) throw new Error("createProject returned no row");
+      expect(createdProject.workspaceId).toBe(admin.workspace.id);
+      expect(publishResponse.status).toBe(403);
+      expect(await publishResponse.text()).toBe(
+        "Workflow project access required",
+      );
+      const [storedWorkflow] = await db
+        .select()
+        .from(schema.workflowTable)
+        .where(eq(schema.workflowTable.id, workflow.id));
+      const [storedVersion] = await db
+        .select()
+        .from(schema.workflowVersionTable)
+        .where(eq(schema.workflowVersionTable.id, version.id));
+      expect(storedWorkflow?.activeVersionId).toBeNull();
+      expect(storedVersion?.publishedAt).toBeNull();
+      expect(storedVersion?.publishedBy).toBeNull();
+    } finally {
+      releaseCreate();
+      spy.mockRestore();
+    }
+  });
+
+  it("re-checks workflow:manage after the workspace lock, so a downgrade committed while publish waited returns 403", async () => {
+    const admin = await createProjectLimitedWorkspaceMember({ role: "admin" });
+    mockAuthenticatedSession(admin.user);
+    const { backlog, done } = await seedStateTemplates(admin.workspace.id);
+    const workflowResponse = await createWorkflow({
+      workspaceId: admin.workspace.id,
+      key: "capability-downgrade",
+      name: "Capability downgrade",
+    });
+    const workflow = (await workflowResponse.json()) as { id: string };
+    const versionResponse = await createWorkflowVersion(workflow.id, {
+      transitions: [
+        { fromStateTemplateId: backlog.id, toStateTemplateId: done.id },
+        { fromStateTemplateId: done.id, toStateTemplateId: backlog.id },
+      ],
+    });
+    const version = (await versionResponse.json()) as {
+      id: string;
+      number: number;
+    };
+
+    let releaseHolder!: () => void;
+    let holderParked!: () => void;
+    const parked = new Promise<void>((resolve) => {
+      holderParked = resolve;
+    });
+    const release = new Promise<void>((resolve) => {
+      releaseHolder = resolve;
+    });
+    let holderPid: number | undefined;
+    const holder = db.transaction(async (tx) => {
+      await tx
+        .select({ id: schema.workspaceTable.id })
+        .from(schema.workspaceTable)
+        .where(eq(schema.workspaceTable.id, admin.workspace.id))
+        .for("no key update")
+        .limit(1);
+      holderPid = await captureBackendPid(tx);
+      holderParked();
+      await release;
+    });
+    try {
+      await parked;
+      const responsePromise = publishWorkflowVersion(
+        workflow.id,
+        version.number,
+      );
+      if (holderPid === undefined)
+        throw new Error("missing holder backend pid");
+      await waitForLockBlockedBy(holderPid);
+      await db
+        .update(schema.workspaceUserTable)
+        .set({ role: "member" })
+        .where(
+          and(
+            eq(schema.workspaceUserTable.workspaceId, admin.workspace.id),
+            eq(schema.workspaceUserTable.userId, admin.user.id),
+          ),
+        );
+      releaseHolder();
+      await holder;
+      const response = await responsePromise;
+      expect(response.status).toBe(403);
+      expect(await response.text()).toBe("Insufficient permissions");
+      const [storedWorkflow] = await db
+        .select()
+        .from(schema.workflowTable)
+        .where(eq(schema.workflowTable.id, workflow.id));
+      const [storedVersion] = await db
+        .select()
+        .from(schema.workflowVersionTable)
+        .where(eq(schema.workflowVersionTable.id, version.id));
+      expect(storedWorkflow?.activeVersionId).toBeNull();
+      expect(storedVersion?.publishedAt).toBeNull();
+      expect(storedVersion?.publishedBy).toBeNull();
+    } finally {
+      releaseHolder();
+      await holder.catch(() => {});
+    }
+  });
+
+  it("retries a wrapped 40001 once, then publishes", async () => {
+    const admin = await createProjectLimitedWorkspaceMember({ role: "admin" });
+    mockAuthenticatedSession(admin.user);
+    const { backlog, done } = await seedStateTemplates(admin.workspace.id);
+    const workflowResponse = await createWorkflow({
+      workspaceId: admin.workspace.id,
+      key: "retry-40001",
+      name: "Retry 40001",
+    });
+    const workflow = (await workflowResponse.json()) as { id: string };
+    const versionResponse = await createWorkflowVersion(workflow.id, {
+      transitions: [
+        { fromStateTemplateId: backlog.id, toStateTemplateId: done.id },
+        { fromStateTemplateId: done.id, toStateTemplateId: backlog.id },
+      ],
+    });
+    const version = (await versionResponse.json()) as {
+      number: number;
+      id: string;
+    };
+    const repository = await import("../../apps/api/src/workflow/repository");
+    const originalStamp = repository.stampVersionPublished;
+    let thrown = false;
+    const stampSpy = vi
+      .spyOn(repository, "stampVersionPublished")
+      .mockImplementation(async (executor, versionId, publishedBy) => {
+        if (!thrown) {
+          thrown = true;
+          throw Object.assign(new Error("serialization_failure"), {
+            code: "40001",
+          });
+        }
+        return originalStamp(executor, versionId, publishedBy);
+      });
+    try {
+      const response = await publishWorkflowVersion(
+        workflow.id,
+        version.number,
+      );
+      expect(response.status).toBe(200);
+      const [storedVersion] = await db
+        .select()
+        .from(schema.workflowVersionTable)
+        .where(eq(schema.workflowVersionTable.id, version.id));
+      expect(storedVersion?.publishedAt).not.toBeNull();
+    } finally {
       stampSpy.mockRestore();
-      reachSpy.mockRestore();
+    }
+  });
+
+  it("exhausts the retry loop into 409 workflow_publish_conflict on persistent 40P01", async () => {
+    const admin = await createProjectLimitedWorkspaceMember({ role: "admin" });
+    mockAuthenticatedSession(admin.user);
+    const { backlog, done } = await seedStateTemplates(admin.workspace.id);
+    const workflowResponse = await createWorkflow({
+      workspaceId: admin.workspace.id,
+      key: "retry-40p01",
+      name: "Retry 40P01",
+    });
+    const workflow = (await workflowResponse.json()) as { id: string };
+    const versionResponse = await createWorkflowVersion(workflow.id, {
+      transitions: [
+        { fromStateTemplateId: backlog.id, toStateTemplateId: done.id },
+        { fromStateTemplateId: done.id, toStateTemplateId: backlog.id },
+      ],
+    });
+    const version = (await versionResponse.json()) as {
+      number: number;
+      id: string;
+    };
+    const repository = await import("../../apps/api/src/workflow/repository");
+    let attempts = 0;
+    const stampSpy = vi
+      .spyOn(repository, "stampVersionPublished")
+      .mockImplementation(async () => {
+        attempts += 1;
+        throw Object.assign(new Error("deadlock_detected"), {
+          code: "40P01",
+        });
+      });
+    try {
+      const response = await publishWorkflowVersion(
+        workflow.id,
+        version.number,
+      );
+      expect(response.status).toBe(409);
+      expect(await response.text()).toBe("workflow_publish_conflict");
+      expect(attempts).toBe(3);
+      const [storedVersion] = await db
+        .select()
+        .from(schema.workflowVersionTable)
+        .where(eq(schema.workflowVersionTable.id, version.id));
+      expect(storedVersion?.publishedAt).toBeNull();
+    } finally {
+      stampSpy.mockRestore();
     }
   });
 

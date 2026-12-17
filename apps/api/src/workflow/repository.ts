@@ -22,13 +22,11 @@ import {
   personTable,
   projectTable,
   roleTable,
-  stateTable,
   stateTemplateTable,
   userTable,
   workflowTable,
   workflowTransitionTable,
   workflowVersionTable,
-  workItemTable,
   workspaceTable,
   workspaceUserTable,
 } from "../database/schema";
@@ -424,30 +422,6 @@ export async function insertWorkflowTransitions(
   return inserted.map(materializeWorkflowTransition);
 }
 
-/** All project rows in the workflow's workspace are its WF-9 adopting-project set,
- * including projects without items and archived projects. */
-export async function listWorkflowAdoptingProjectIds(
-  identity: ResolvedIdentity,
-  workflowId: string,
-  executor?: Executor,
-) {
-  return executorOrDefault(executor)
-    .select({ projectId: projectTable.id })
-    .from(projectTable)
-    .innerJoin(
-      workflowTable,
-      eq(workflowTable.workspaceId, projectTable.workspaceId),
-    )
-    .innerJoin(workspaceTable, eq(workspaceTable.id, workflowTable.workspaceId))
-    .where(
-      and(
-        eq(workflowTable.id, workflowId),
-        workflowWorkspaceReach(identity, workspaceTable.id, executor ?? db),
-        projectReach(identity, projectTable.id, executor),
-      ),
-    );
-}
-
 /** Active staff account candidates; each is still checked with canonical project reach. */
 export async function listActiveWorkflowWorkspaceUserIds(
   executor: Executor,
@@ -512,74 +486,15 @@ export async function hasCompleteWorkflowProjectReach(
   return rows.length === 0;
 }
 
-export async function listDefaultStateTemplates(
-  identity: ResolvedIdentity,
-  projectIds: string[],
-  executor?: Executor,
-) {
-  if (projectIds.length === 0) return [];
-  return executorOrDefault(executor)
-    .select({
-      projectId: stateTable.projectId,
-      stateTemplateId: stateTable.stateTemplateId,
-    })
-    .from(stateTable)
-    .innerJoin(projectTable, eq(projectTable.id, stateTable.projectId))
-    .where(
-      and(
-        inArray(stateTable.projectId, projectIds),
-        eq(stateTable.isDefault, true),
-        projectReach(identity, projectTable.id, executor) ?? sql`false`,
-      ),
-    );
-}
-
-export async function listEnabledProjectStates(
-  identity: ResolvedIdentity,
-  projectId: string,
-  executor?: Executor,
-) {
-  return executorOrDefault(executor)
-    .select({
-      stateTemplateId: stateTable.stateTemplateId,
-      isDefault: stateTable.isDefault,
-    })
-    .from(stateTable)
-    .innerJoin(projectTable, eq(projectTable.id, stateTable.projectId))
-    .where(
-      and(
-        eq(stateTable.projectId, projectId),
-        projectReach(identity, projectTable.id, executor) ?? sql`false`,
-        isNull(stateTable.archivedAt),
-      ),
-    );
-}
-
-/** Live work items of a project with the template of their current state. */
-export async function listLiveItemsWithStateTemplate(
-  identity: ResolvedIdentity,
-  projectId: string,
-  executor?: Executor,
-) {
-  return executorOrDefault(executor)
-    .select({
-      key: workItemTable.key,
-      stateTemplateId: stateTable.stateTemplateId,
-    })
-    .from(workItemTable)
-    .innerJoin(stateTable, eq(workItemTable.stateId, stateTable.id))
-    .innerJoin(projectTable, eq(projectTable.id, workItemTable.projectId))
-    .where(
-      and(
-        eq(workItemTable.projectId, projectId),
-        projectReach(identity, projectTable.id, executor) ?? sql`false`,
-        isNull(workItemTable.archivedAt),
-        isNull(workItemTable.deletedAt),
-      ),
-    );
-}
-
-export async function lockWorkspaceForShare(
+/**
+ * The publish fence's workspace lock (`#1462`): `FOR NO KEY UPDATE` conflicts
+ * with the `FOR UPDATE` workspace writers (`currentWorkspaceSettings`,
+ * `applyCabTemplate`, seed repair) AND with the `FOR SHARE` fences project-
+ * and workspace-state edits take, so a publish serializes against every path
+ * that can move the projection it is about to certify — without upgrading to
+ * the full `FOR UPDATE` those writers hold.
+ */
+export async function lockWorkspaceForNoKeyUpdate(
   executor: Executor,
   workspaceId: string,
 ): Promise<boolean> {
@@ -587,7 +502,7 @@ export async function lockWorkspaceForShare(
     .select({ id: workspaceTable.id })
     .from(workspaceTable)
     .where(eq(workspaceTable.id, workspaceId))
-    .for("share")
+    .for("no key update")
     .limit(1);
   return row !== undefined;
 }

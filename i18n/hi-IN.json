@@ -1892,8 +1892,8 @@
 				"inUse": "This state is still referenced by work items in this project (including soft-deleted items). Move them out first.",
 				"isDefault": "Choose another default state before removing this one.",
 				"lastActive": "A {{term_project_one}} must keep at least one active state.",
-				"scheduledTransition": "This state is the target of a pending scheduled transition in this project.",
-				"workflowRequired": "Removing this state would leave the project’s default or an occupied state with no available workflow exit."
+				"scheduledTransition": "कोई लंबित निर्धारित ट्रांज़िशन या वर्कफ़्लो शेड्यूलिंग प्रभाव इस प्रोजेक्ट बदलाव से टकराता है।",
+				"workflowRequired": "यह बदलाव किसी पहुँच योग्य स्थिति को उपलब्ध वर्कफ़्लो निकास के बिना छोड़ देगा।"
 			},
 			"groups": {
 				"backlog": "Backlog",
@@ -2126,7 +2126,18 @@
 				"stateNoOutbound": "\"{{state}}\" has no outbound transition in this workflow.",
 				"unknownProject": "Unknown {{term_project_one}}",
 				"unknownState": "an unavailable state",
-				"impact": "Potential impact — people: {{people}}; projects: {{projects}}; work items: {{workItems}}."
+				"impact": "Potential impact — people: {{people}}; projects: {{projects}}; work items: {{workItems}}.",
+				"recheck": "फिर से जाँचें",
+				"publishStranded": "प्रकाशित करने से वर्क आइटम ऐसी स्थिति में फँस जाएँगे जहाँ से कोई रास्ता नहीं है। ट्रांज़िशन या प्रभावित प्रोजेक्ट की स्थितियाँ अपडेट करें, फिर दोबारा जाँचें।",
+				"publishScheduledTransition": "यह संस्करण किसी प्रोजेक्ट में संग्रहीत स्थिति की ओर ट्रांज़िशन शेड्यूल करता है। कोई और लक्ष्य चुनें या उस स्थिति को पुनर्स्थापित करें, फिर दोबारा जाँचें।",
+				"publishConflict": "एक अन्य परिवर्तन ने उसी समय स्थितियाँ प्रकाशित या संपादित कीं। पूर्वावलोकन दोबारा जाँचें, फिर पुनः प्रयास करें।",
+				"publishTemplateDeleted": "इस संस्करण द्वारा उपयोग की गई एक स्थिति हटा दी गई है। ट्रांज़िशन अपडेट करें, फिर दोबारा जाँचें।",
+				"publishFailed": "प्रकाशन विफल रहा। पूर्वावलोकन दोबारा जाँचें, फिर पुनः प्रयास करें।",
+				"reachableStatesNoExit": "पहुँच योग्य स्थितियों के पास कोई उपलब्ध वर्कफ़्लो निकास नहीं होगा।",
+				"occupiedStatesUnavailable": "भरी हुई स्थितियाँ अब प्रोजेक्ट की किसी सक्रिय स्थिति से नहीं जुड़तीं।",
+				"noUsableDefaultState": "प्रोजेक्ट में कोई उपयोग योग्य डिफ़ॉल्ट स्थिति नहीं है।",
+				"defaultStateNoExit": "नए वर्क आइटम प्रोजेक्ट की डिफ़ॉल्ट स्थिति से बाहर नहीं जा सकते।",
+				"scheduledTargetArchived": "एक ट्रांज़िशन इस प्रोजेक्ट में संग्रहीत स्थिति की ओर कार्य शेड्यूल करता है।"
 			},
 			"versions": {
 				"actions": "Actions",
@@ -2302,7 +2313,9 @@
 			"deleteImpact": "This template is used by these current work items. Move them to another state before deleting it.",
 			"deleteTitle": "Delete state template?",
 			"deleting": "Deleting...",
-			"inUseByWorkflow": "This template is used by an active custom or approval workflow. Remove it from that workflow before deleting."
+			"inUseByWorkflow": "This template is used by an active custom or approval workflow. Remove it from that workflow before deleting.",
+			"workflowRequired": "इस टेम्पलेट को बदलने से कोई पहुँच योग्य स्थिति उपलब्ध वर्कफ़्लो निकास के बिना रह जाएगी।",
+			"scheduledTransition": "कोई लंबित निर्धारित ट्रांज़िशन या वर्कफ़्लो शेड्यूलिंग प्रभाव ऐसी स्थिति को लक्ष्य करता है जिसे यह बदलाव हटा देता है।"
 		},
 		"projectInheritance": {
 			"title": "Project inheritance",
@@ -2330,7 +2343,9 @@
 			"loadError": "Could not load project inheritance settings.",
 			"forbidden": "You do not have permission to view or change these project settings.",
 			"stale": "Project or workspace settings changed elsewhere. Reload before saving.",
-			"generic": "Could not save project inheritance settings."
+			"generic": "Could not save project inheritance settings.",
+			"workflowRequired": "वर्कस्पेस सेट पर जाने से कोई पहुँच योग्य स्थिति उपलब्ध वर्कफ़्लो निकास के बिना रह जाएगी।",
+			"scheduledTransition": "कोई लंबित निर्धारित ट्रांज़िशन या वर्कफ़्लो शेड्यूलिंग प्रभाव ऐसी स्थिति को लक्ष्य करता है जिसे वर्कस्पेस सेट हटा देता है।"
 		},
 		"accessDenied": {
 			"title": "Your role cannot view this setting",

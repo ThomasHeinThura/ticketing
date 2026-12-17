@@ -27,10 +27,22 @@ vi.mock("../../../apps/api/src/workflow/repository", () => ({
   stampVersionPublished: async () => ({ id: "version-1" }),
   setActiveWorkflowVersion: calls.activate,
   lockWorkflowForUpdate: async () => {},
-  lockWorkspaceForShare: async () => true,
+  lockWorkspaceForNoKeyUpdate: async () => true,
   listVersionStateTemplateIds: async () => [],
   lockReferencedStateTemplatesForShare: async () => 0,
   listVersionTransitions: async () => [],
+}));
+vi.mock("../../../apps/api/src/utils/require-workspace-capability", () => ({
+  assertCallerHasCapability: vi.fn(),
+}));
+vi.mock("../../../apps/api/src/project/state.repository", () => ({
+  loadWorkflowCompatibilityFacts: async () => ({
+    enabledTemplateIds: new Set(),
+    nonDeletedTemplateIds: new Set(),
+    edgesByWorkflow: new Map(),
+    boundWorkflowTypes: [],
+    projects: new Map(),
+  }),
 }));
 
 import publishWorkflowVersion from "../../../apps/api/src/workflow/controllers/publish-workflow-version";
@@ -49,6 +61,7 @@ describe("workflow publication audit", () => {
       "workflow-1",
       1,
       actor,
+      { userId: "user-1", credential: { kind: "session" } },
     );
     expect(calls.activate).toHaveBeenCalledOnce();
     expect(calls.append).toHaveBeenCalledWith(expect.anything(), {
@@ -69,6 +82,7 @@ describe("workflow publication audit", () => {
       "workflow-1",
       1,
       actor,
+      { userId: "user-1", credential: { kind: "session" } },
     );
     expect(calls.activate).toHaveBeenCalledTimes(1);
     expect(calls.append).toHaveBeenCalledTimes(1);

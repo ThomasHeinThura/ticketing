@@ -512,7 +512,9 @@ function WorkflowDetailView({
   const [validating, setValidating] = useState<{
     number: number;
     report: WorkflowValidation | undefined;
+    generation: number;
   } | null>(null);
+  const validationGeneration = useRef(0);
   const workflow = detail.data;
   const detailPlaceholder = useDelayedPending(detail.isLoading || !workflow);
   const latest = workflow?.versions.reduce<
@@ -540,11 +542,46 @@ function WorkflowDetailView({
       ? t("settings:workflows.transitions.anyRole")
       : (roles.find((role) => role.id === id)?.name ?? id);
 
-  const validate = useMutation({
-    mutationFn: (number: number) =>
-      previewWorkflowPublication({ id: workflowId, number }),
-    onSuccess: (report, number) => setValidating({ number, report }),
+  const publish = useMutation({
+    mutationFn: async (number: number) => {
+      const version = await publishWorkflowVersion({ id: workflowId, number });
+      return { version, workflowId, workspaceId: workspaceId ?? "" };
+    },
+    meta: { audits: { targets: workflowTarget } },
+    onSuccess: async ({ version }) => {
+      await Promise.all([
+        cache.invalidateQueries({ queryKey: ["workflows"] }),
+        cache.invalidateQueries({ queryKey: ["work-item-types"] }),
+        cache.invalidateQueries({ queryKey: ["work-items", "transitions"] }),
+      ]);
+      if (!mounted.current) return;
+      validationGeneration.current += 1;
+      setValidating(null);
+      toast.success(
+        t("settings:workflows.published", { number: version.number }),
+      );
+    },
   });
+  const validate = useMutation({
+    mutationFn: ({ number }: { number: number; generation: number }) =>
+      previewWorkflowPublication({ id: workflowId, number }),
+    onSuccess: (report, { number, generation }) => {
+      if (!mounted.current || generation !== validationGeneration.current)
+        return;
+      // A fresh report supersedes any earlier refused attempt on this dialog.
+      publish.reset();
+      setValidating({ number, report, generation });
+    },
+  });
+  const startValidation = (number: number) => {
+    const generation = validationGeneration.current + 1;
+    validationGeneration.current = generation;
+    validate.mutate({ number, generation });
+  };
+  const closeValidation = () => {
+    validationGeneration.current += 1;
+    setValidating(null);
+  };
   const saveDraft = useMutation({
     mutationFn: async () => {
       const savedWorking = working;
@@ -568,25 +605,12 @@ function WorkflowDetailView({
       toast.success(
         t("settings:workflows.draftSaved", { number: version.number }),
       );
-      validate.mutate(version.number);
+      startValidation(version.number);
     },
   });
-  const publish = useMutation({
-    mutationFn: async (number: number) => {
-      const version = await publishWorkflowVersion({ id: workflowId, number });
-      return { version, workflowId, workspaceId: workspaceId ?? "" };
-    },
-    meta: { audits: { targets: workflowTarget } },
-    onSuccess: async ({ version }) => {
-      await cache.invalidateQueries({ queryKey: ["workflows"] });
-      if (!mounted.current) return;
-      setValidating(null);
-      toast.success(
-        t("settings:workflows.published", { number: version.number }),
-      );
-    },
-  });
-  const failed = [detail, saveDraft, validate, publish].find(
+  // Publish refusals surface inside the still-open validation dialog (#1462),
+  // not the page-level error band — the dialog keeps its draft and focus.
+  const failed = [detail, saveDraft, ...(validating ? [] : [validate])].find(
     (operation) => operation.isError,
   );
   if (isForbiddenError(detail.error)) return <NoAccessPage />;
@@ -703,7 +727,7 @@ function WorkflowDetailView({
                                   size="xs"
                                   disabled={validate.isPending}
                                   onClick={() =>
-                                    validate.mutate(version.number)
+                                    startValidation(version.number)
                                   }
                                 >
                                   {t("settings:workflows.versions.validate")}
@@ -901,7 +925,7 @@ function WorkflowDetailView({
           <WorkflowValidationDialog
             open={validating !== null}
             onOpenChange={(open) => {
-              if (!open) setValidating(null);
+              if (!open) closeValidation();
             }}
             versionNumber={validating?.number ?? 0}
             report={validating?.report}
@@ -911,7 +935,17 @@ function WorkflowDetailView({
             canPublish={canManage}
             publishing={publish.isPending}
             onPublish={() => {
-              if (validating) publish.mutate(validating.number);
+              if (validating && !validate.isPending)
+                publish.mutate(validating.number);
+            }}
+            publishError={publish.isError ? publish.error : null}
+            refreshError={
+              validating && validate.isError ? validate.error : null
+            }
+            refreshingPreview={validate.isPending}
+            onRefreshPreview={() => {
+              if (validating && !publish.isPending)
+                startValidation(validating.number);
             }}
           />
         </>

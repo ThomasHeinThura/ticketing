@@ -12,23 +12,26 @@ import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import type { ResolveIdentityInput } from "../../permissions/resolve-identity";
 import { resolveIdentity } from "../../permissions/resolve-identity";
+import {
+  listLiveWorkItemKeysForTemplateIds,
+  loadWorkflowCompatibilityFacts,
+  type ProjectCompatibilityFacts,
+} from "../../project/state.repository";
+import { analyzeProjectCompatibility } from "../../project/state-compatibility";
 import { listLiveProjectReachFacts } from "../../user-preference/repository";
 import {
   findWorkflowVersionId,
   findWorkflowWorkspaceId,
   hasCompleteWorkflowProjectReach,
   listActiveWorkflowWorkspaceUserIds,
-  listDefaultStateTemplates,
-  listEnabledProjectStates,
-  listLiveItemsWithStateTemplate,
   listReferenceableRoleIds,
   listStateTemplates,
   listVersionTransitions,
-  listWorkflowAdoptingProjectIds,
 } from "../repository";
 
 export type WorkflowVersionProjectValidation = {
   projectId: string;
+  deleted: boolean;
   valid: boolean;
   errors: string[];
   refusedStateTemplateIds: string[];
@@ -127,19 +130,20 @@ export async function validateWorkflowVersion(
       const roleIds = roleRows.map((r) => r.id);
 
       const noOutboundIds = noOutboundStateIds(states, transitions);
-      const noOutboundIdSet = new Set(noOutboundIds);
 
       const projects: WorkflowVersionProjectValidation[] = [];
       let unreachableIds: StateTemplateId[] = [];
 
       // WF-9's adopting-project set is every project in this workflow's workspace,
-      // including projects with no work items and archived projects.
-      const adoptingProjectRows = await listWorkflowAdoptingProjectIds(
-        identity,
-        workflowId,
-        tx,
-      );
-      const projectIds = adoptingProjectRows.map((r) => r.projectId);
+      // including projects with no work items and archived projects — the same set
+      // `hasCompleteWorkflowProjectReach` just certified. One batched read supplies
+      // every project's concrete states, defaults and live occupancy plus the
+      // candidate version's edges, so the per-project loop below runs no queries.
+      const facts = await loadWorkflowCompatibilityFacts(tx, {
+        workspaceId: workflow.workspaceId,
+        versionId: version.id,
+      });
+      const projectIds = [...facts.projects.keys()];
       let affectedWorkItems = 0;
 
       if (projectIds.length > 0) {
@@ -147,14 +151,13 @@ export async function validateWorkflowVersion(
         // own `initialStateIds` argument (WF-9's own reasoning: reachability is checked
         // from wherever a new work item can actually start, across every project, not one
         // arbitrary project).
-        const defaultStateRows = await listDefaultStateTemplates(
-          identity,
-          projectIds,
-          tx,
-        );
         const initialStateIds = [
           ...new Set(
-            defaultStateRows.map((r) => asStateTemplateId(r.stateTemplateId)),
+            [...facts.projects.values()].flatMap((project) =>
+              project.defaultTemplateId === null
+                ? []
+                : [project.defaultTemplateId],
+            ),
           ),
         ];
         unreachableIds = unreachableStates(
@@ -163,47 +166,149 @@ export async function validateWorkflowVersion(
           initialStateIds,
         );
 
-        for (const projectId of projectIds) {
-          const enabledRows = await listEnabledProjectStates(
-            identity,
-            projectId,
-            tx,
-          );
-          const enabledStateIds = enabledRows.map((r) =>
-            asStateTemplateId(r.stateTemplateId),
-          );
-          const defaultRow = enabledRows.find((r) => r.isDefault);
-          const defaultStateId = defaultRow
-            ? asStateTemplateId(defaultRow.stateTemplateId)
-            : null;
-
+        type PendingProjectValidation = {
+          projectFacts: ProjectCompatibilityFacts;
+          projectResult: ReturnType<typeof validateProjectStateSelection>;
+          errors: Set<string>;
+          refused: Set<StateTemplateId>;
+          publishBlocked: boolean;
+          stuckRequests: Array<{
+            workflowId: string;
+            isChange: boolean;
+            templateIds: StateTemplateId[];
+          }>;
+        };
+        const pendingProjects: PendingProjectValidation[] = [];
+        const stuckTemplateIds = new Set<StateTemplateId>();
+        for (const projectFacts of facts.projects.values()) {
+          const enabledStateIds = projectFacts.activeAdoptedTemplateIds;
           const projectResult = validateProjectStateSelection(
             transitions,
             enabledStateIds,
-            defaultStateId,
+            projectFacts.defaultTemplateId,
           );
+          affectedWorkItems += projectFacts.liveWorkItemCount;
 
-          // `WF-9`: work items currently sitting in a template this version has no
-          // outbound transition from -- stuck.
-          const liveRows = await listLiveItemsWithStateTemplate(
-            identity,
-            projectId,
-            tx,
+          // #1462: the same strict-WF-9 findings that block publication — a
+          // reachable dead end (occupied or not), a stranded occupied reference,
+          // a missing/unusable default, or a usable edge whose
+          // schedule_transition target this project has archived — reported in
+          // the same `errors`/`refusedStateTemplateIds`/`stuckWorkItemKeys`
+          // fields, alongside the existing advisory diagnostics.
+          const errors = new Set(projectResult.errors);
+          const refused = new Set<StateTemplateId>(
+            projectResult.refusedStateIds,
           );
-          affectedWorkItems += liveRows.length;
-          const stuckRows = noOutboundIdSet.size === 0 ? [] : liveRows;
-          const stuckWorkItemKeys = stuckRows
-            .filter((row) =>
-              noOutboundIdSet.has(asStateTemplateId(row.stateTemplateId)),
-            )
-            .map((row) => row.key);
+          let publishBlocked = false;
+          const stuckRequests: PendingProjectValidation["stuckRequests"] = [];
+          for (const bound of analyzeProjectCompatibility(facts, projectFacts, {
+            workflowId,
+          })) {
+            const { analysis } = bound;
+            for (const id of analysis.deadEndTemplateIds) refused.add(id);
+            for (const id of analysis.invalidOccupiedTemplateIds)
+              refused.add(id);
+            const stuckTemplates = [
+              ...new Set([
+                ...analysis.deadEndTemplateIds,
+                ...analysis.invalidOccupiedTemplateIds,
+              ]),
+            ];
+            if (stuckTemplates.length > 0) {
+              stuckRequests.push({
+                workflowId: bound.workflowId,
+                isChange: bound.isChange,
+                templateIds: stuckTemplates,
+              });
+              for (const templateId of stuckTemplates)
+                stuckTemplateIds.add(templateId);
+            }
+            if (analysis.deadEndTemplateIds.length > 0) {
+              publishBlocked = true;
+              errors.add(
+                "reachable states would have no usable outbound transition",
+              );
+            }
+            if (analysis.invalidOccupiedTemplateIds.length > 0) {
+              publishBlocked = true;
+              errors.add(
+                "occupied states no longer resolve to an active project state",
+              );
+            }
+            if (analysis.defaultMissing) {
+              publishBlocked = true;
+              if (!projectResult.errors.includes("no default state selected")) {
+                errors.add("the project has no usable default state");
+              }
+            } else if (!analysis.canCreateFromDefault) {
+              publishBlocked = true;
+              errors.add(
+                "new work items cannot leave the project's default state",
+              );
+            }
+            if (analysis.archivedScheduledTargets.length > 0) {
+              publishBlocked = true;
+              errors.add(
+                "a usable transition's schedule_transition target is archived in this project",
+              );
+            }
+          }
+          pendingProjects.push({
+            projectFacts,
+            projectResult,
+            errors,
+            refused,
+            publishBlocked,
+            stuckRequests,
+          });
+        }
 
+        // Read item keys only for templates the analysis proved stuck. Publish
+        // and state-edit checks never load keys at all; this preview needs them
+        // so the dialog can link the exact affected work items.
+        const keyRows = await listLiveWorkItemKeysForTemplateIds(tx, {
+          workspaceId: workflow.workspaceId,
+          templateIds: [...stuckTemplateIds],
+        });
+        const keysByStuckFact = new Map<string, string[]>();
+        for (const row of keyRows) {
+          if (row.workflowId === null) continue;
+          const factKey = JSON.stringify([
+            row.projectId,
+            row.workflowId,
+            Boolean(row.isChange),
+            row.templateId,
+          ]);
+          const keys = keysByStuckFact.get(factKey) ?? [];
+          keys.push(row.key);
+          keysByStuckFact.set(factKey, keys);
+        }
+        for (const pending of pendingProjects) {
+          const stuckWorkItemKeys = new Set<string>();
+          for (const request of pending.stuckRequests) {
+            for (const templateId of request.templateIds) {
+              const keys =
+                keysByStuckFact.get(
+                  JSON.stringify([
+                    pending.projectFacts.projectId,
+                    request.workflowId,
+                    request.isChange,
+                    templateId,
+                  ]),
+                ) ?? [];
+              for (const key of keys) stuckWorkItemKeys.add(key);
+            }
+          }
           projects.push({
-            projectId,
-            valid: projectResult.valid && stuckWorkItemKeys.length === 0,
-            errors: projectResult.errors,
-            refusedStateTemplateIds: projectResult.refusedStateIds,
-            stuckWorkItemKeys,
+            projectId: pending.projectFacts.projectId,
+            deleted: pending.projectFacts.deletedAt !== null,
+            valid:
+              pending.projectResult.valid &&
+              stuckWorkItemKeys.size === 0 &&
+              !pending.publishBlocked,
+            errors: [...pending.errors],
+            refusedStateTemplateIds: [...pending.refused],
+            stuckWorkItemKeys: [...stuckWorkItemKeys],
           });
         }
       }
@@ -219,9 +324,7 @@ export async function validateWorkflowVersion(
         roleIdsWithNoLegalTransition.length === 0 &&
         projects.every((p) => p.valid);
 
-      const candidateProjectIds = adoptingProjectRows.map(
-        (row) => row.projectId,
-      );
+      const candidateProjectIds = projectIds;
       const activeStaffUserIds = await listActiveWorkflowWorkspaceUserIds(
         tx,
         workflow.workspaceId,

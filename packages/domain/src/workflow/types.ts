@@ -349,3 +349,100 @@ export type StateTemplateResolution =
       reason: "template_not_adopted";
       stateTemplateId: StateTemplateId;
     };
+
+/**
+ * The edge shape `analyzeProjectWorkflow` (`workflow.ts`) consumes — the persisted
+ * `workflow_transition` columns it actually reads, with `guards`/`effects` kept as
+ * `unknown` rather than the declared `Guard[]`/`Effect[]` unions: those columns are
+ * `jsonb`, so a stored row is not obliged to satisfy the build's union (the same
+ * reasoning `evaluateGuard`'s `guard.unrecognized` branch documents). A typed
+ * `WorkflowTransition` is structurally assignable here, so the editor/test fixtures can
+ * pass it directly while repository callers pass raw rows unchanged.
+ */
+export interface ProjectWorkflowEdge {
+  id: string;
+  fromStateTemplateId: StateTemplateId | null;
+  toStateTemplateId: StateTemplateId;
+  requiresCab: boolean;
+  guards: unknown;
+  effects: unknown;
+}
+
+/**
+ * Every fact `analyzeProjectWorkflow` needs about one project bound to one workflow —
+ * caller-loaded, never queried here (`#1462`). All ids are `state_template.id`s.
+ *
+ * - `activeAdoptedTemplateIds`: templates of the project's concrete `state` rows with
+ *   `archived_at IS NULL` — the states a work item in this project may sit on today.
+ * - `explicitArchivedConcreteTemplateIds`: templates whose concrete `state` row(s) in
+ *   this project are all archived — deliberately removed, as opposed to a template the
+ *   project never adopted at all (`WF-2`'s optional targets stay non-blocking).
+ * - `enabledTemplateIds`: workspace templates with `archived_at`/`deleted_at` null —
+ *   the set a NEW work item's state may enter.
+ * - `nonDeletedTemplateIds`: workspace templates with `deleted_at` null, archived or not
+ *   — a workspace-archived template still backs an already-adopted concrete state.
+ * - `defaultTemplateId`: template of the project's `is_default` active state, `null`
+ *   when the project has none.
+ * - `occupiedTemplateIds`: templates of concrete states currently occupied by live work
+ *   items of the analysed type class — extra reachability roots (`WF-9`).
+ * - `isChangeType`: the bound work-item-type class (`work_item_type.is_change`, `WF-14`),
+ *   which decides which edges are offerable at all.
+ * - `edges`: the version's transitions (candidate version on publish, active versions
+ *   for project/workspace state edits).
+ */
+export interface ProjectWorkflowAnalysisInput {
+  activeAdoptedTemplateIds: readonly StateTemplateId[];
+  explicitArchivedConcreteTemplateIds: readonly StateTemplateId[];
+  enabledTemplateIds: readonly StateTemplateId[];
+  nonDeletedTemplateIds: readonly StateTemplateId[];
+  defaultTemplateId: StateTemplateId | null;
+  occupiedTemplateIds: readonly StateTemplateId[];
+  isChangeType: boolean;
+  edges: readonly ProjectWorkflowEdge[];
+}
+
+/** A `schedule_transition` effect (`WF-19`) on a usable edge whose target template is explicitly archived in the project. */
+export interface ArchivedScheduledTarget {
+  edgeId: string;
+  toStateTemplateId: StateTemplateId;
+}
+
+/**
+ * The per-project, per-type-class compatibility projection `analyzeProjectWorkflow`
+ * computes (`#1462`). The publish gate and the before/after delta on project- and
+ * workspace-state edits both consume this shape; sorting is stable so two analyses of
+ * the same facts compare equal.
+ */
+export interface ProjectWorkflowAnalysis {
+  /** Templates reached from the default+occupied roots over usable edges. */
+  reachableTemplateIds: StateTemplateId[];
+  /** Reached (or invalidly occupied) templates without one distinct usable outbound transition — strict `WF-9`. */
+  deadEndTemplateIds: StateTemplateId[];
+  /** Occupied templates outside the active runtime set — stranded references, never silently dropped. */
+  invalidOccupiedTemplateIds: StateTemplateId[];
+  /** `true` when the project has no usable default: none selected, or it is not an active non-deleted adopted template. */
+  defaultMissing: boolean;
+  /** A new work item of this type can be created at the default and leave it via an offerable edge to a distinct creatable target. */
+  canCreateFromDefault: boolean;
+  /** Usable edges whose `schedule_transition` effects target a template explicitly archived in this project. */
+  archivedScheduledTargets: ArchivedScheduledTarget[];
+}
+
+/**
+ * One newly introduced incompatibility `newlyIntroducedProjectWorkflowViolations`
+ * reports when a project/workspace state edit makes a bound workflow's projection worse
+ * (`#1462`): comparing a before/after pair of `ProjectWorkflowAnalysis` and refusing
+ * only the delta leaves unrelated legacy defects unblocked. `archived_scheduled_target`
+ * carries the schedule-target class callers map to `*_scheduled_transition` conflicts;
+ * every other kind maps to `*_workflow_required`.
+ */
+export type ProjectWorkflowViolation =
+  | { kind: "dead_end"; templateId: StateTemplateId }
+  | { kind: "invalid_occupied"; templateId: StateTemplateId }
+  | { kind: "default_missing" }
+  | { kind: "cannot_create_from_default" }
+  | {
+      kind: "archived_scheduled_target";
+      edgeId: string;
+      toStateTemplateId: StateTemplateId;
+    };

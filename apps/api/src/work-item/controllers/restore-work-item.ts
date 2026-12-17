@@ -6,6 +6,7 @@ import type { Transaction } from "../../database/executor";
 import { projectTable, workItemTable } from "../../database/schema";
 import { publishEvent } from "../../events";
 import { lockProjectHierarchy } from "../../project/hierarchy.repository";
+import { lockWorkspaceForShare } from "../../project/state.repository";
 import { dbClockUtc } from "../../utils/db-time";
 import { type ActivityActorType, recordWorkItemActivity } from "../activity";
 import { WORK_ITEM_HIERARCHY_LOCK_NAMESPACE } from "../hierarchy-lock";
@@ -68,6 +69,11 @@ async function restoreWorkItemInTransaction(
     )
     .limit(1);
   if (!anchor) throw new HTTPException(404, { message: "Work item not found" });
+
+  // #1462: fence against concurrent publish/state-template writers before any
+  // project or item lock — the same workspace-first order publish uses.
+  if (!(await lockWorkspaceForShare(tx, workspaceId)))
+    throw new HTTPException(404, { message: "Work item not found" });
 
   // Serialize against project deletion/restoration before locking the parent project row.
   await lockProjectHierarchy(tx, workspaceId);

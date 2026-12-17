@@ -59,6 +59,8 @@ export const workflowWithVersionsSchema = workflowSchema.extend({
 export const workflowVersionProjectValidationSchema = z
   .object({
     projectId: z.string(),
+    /** WF-9 still includes soft-deleted projects; the dialog must say so because state edits on them stay unavailable. */
+    deleted: z.boolean(),
     valid: z.boolean(),
     errors: z.array(z.string()),
     refusedStateTemplateIds: z.array(z.string()),

@@ -1894,8 +1894,8 @@
 				"inUse": "This state is still referenced by work items in this project (including soft-deleted items). Move them out first.",
 				"isDefault": "Choose another default state before removing this one.",
 				"lastActive": "A {{term_project_one}} must keep at least one active state.",
-				"scheduledTransition": "This state is the target of a pending scheduled transition in this project.",
-				"workflowRequired": "Removing this state would leave the project’s default or an occupied state with no available workflow exit."
+				"scheduledTransition": "Очікуваний запланований перехід або ефект планування робочого процесу конфліктує з цією зміною проєкту.",
+				"workflowRequired": "Ця зміна залишить досяжний стан без доступного виходу з робочого процесу."
 			},
 			"groups": {
 				"backlog": "Backlog",
@@ -2136,7 +2136,18 @@
 				"stateNoOutbound": "\"{{state}}\" has no outbound transition in this workflow.",
 				"unknownProject": "Unknown {{term_project_one}}",
 				"unknownState": "an unavailable state",
-				"impact": "Potential impact — people: {{people}}; projects: {{projects}}; work items: {{workItems}}."
+				"impact": "Potential impact — people: {{people}}; projects: {{projects}}; work items: {{workItems}}.",
+				"recheck": "Перевірити знову",
+				"publishStranded": "Публікація залишить робочі елементи в стані без виходу. Оновіть переходи або стани відповідних проєктів і перевірте знову.",
+				"publishScheduledTransition": "Ця версія планує перехід у стан, архівований у проєкті. Виберіть іншу ціль або відновіть стан і перевірте знову.",
+				"publishConflict": "Інша зміна одночасно опублікувала або відредагувала стани. Перевірте попередній перегляд знову та повторіть спробу.",
+				"publishTemplateDeleted": "Стан, який використовує ця версія, видалено. Оновіть переходи та перевірте знову.",
+				"publishFailed": "Публікація не вдалася. Перевірте попередній перегляд знову та повторіть спробу.",
+				"reachableStatesNoExit": "Досяжні стани не матимуть доступного виходу з робочого процесу.",
+				"occupiedStatesUnavailable": "Зайняті стани більше не відповідають активному стану проєкту.",
+				"noUsableDefaultState": "Проєкт не має придатного стандартного стану.",
+				"defaultStateNoExit": "Нові робочі елементи не можуть вийти зі стандартного стану проєкту.",
+				"scheduledTargetArchived": "Перехід планує роботу в стан, архівований у цьому проєкті."
 			},
 			"versions": {
 				"actions": "Actions",
@@ -2312,7 +2323,9 @@
 			"deleteImpact": "This template is used by these current work items. Move them to another state before deleting it.",
 			"deleteTitle": "Delete state template?",
 			"deleting": "Deleting...",
-			"inUseByWorkflow": "This template is used by an active custom or approval workflow. Remove it from that workflow before deleting."
+			"inUseByWorkflow": "This template is used by an active custom or approval workflow. Remove it from that workflow before deleting.",
+			"workflowRequired": "Зміна цього шаблона залишить досяжний стан без доступного виходу з робочого процесу.",
+			"scheduledTransition": "Очікуваний запланований перехід або ефект планування робочого процесу спрямований у стан, який ця зміна виводить з ужитку."
 		},
 		"projectInheritance": {
 			"title": "Project inheritance",
@@ -2340,7 +2353,9 @@
 			"loadError": "Could not load project inheritance settings.",
 			"forbidden": "You do not have permission to view or change these project settings.",
 			"stale": "Project or workspace settings changed elsewhere. Reload before saving.",
-			"generic": "Could not save project inheritance settings."
+			"generic": "Could not save project inheritance settings.",
+			"workflowRequired": "Перехід до набору робочої області залишить досяжний стан без доступного виходу з робочого процесу.",
+			"scheduledTransition": "Очікуваний запланований перехід або ефект планування робочого процесу спрямований у стан, який набір робочої області вилучає."
 		},
 		"accessDenied": {
 			"title": "Your role cannot view this setting",
