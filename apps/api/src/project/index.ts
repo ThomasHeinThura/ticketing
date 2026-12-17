@@ -309,6 +309,9 @@ const createProjectRoute = createRoute({
     403: errorResponse(
       "No workspace access, missing project:create permission, or instance_admin_required_for_new_customer_organisation",
     ),
+    404: errorResponse(
+      "The previously created project is no longer accessible",
+    ),
     422: errorResponse(
       "PR-9, same-workspace service calendar, or customer organisation validation failed",
     ),
