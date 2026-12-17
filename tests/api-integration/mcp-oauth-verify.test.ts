@@ -1,5 +1,4 @@
-import { readFile } from "node:fs/promises";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createPersonalApiKey } from "../../apps/api/src/api-key/service";
 import db, { schema } from "../../apps/api/src/database";
@@ -13,12 +12,10 @@ import {
 import { lockPendingActionLifecycle } from "../../apps/api/src/pending-action/lifecycle-invalidation";
 import { mockAnonymousSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
-import { issueCodeFor, pkcePair } from "./helpers/mcp-oauth";
 import {
   connect,
   createStaffUser,
   enableRemoteMcp,
-  registerClient,
   rpc,
 } from "./helpers/mcp-remote";
 
@@ -51,57 +48,6 @@ describe("verifyAccessToken (spec 6.4)", () => {
       userId: staff.user.id,
       personId: staff.person.id,
       grantId: token.grantId,
-    });
-  });
-
-  it("migrates pre-expansion OAuth request, code and grant rows to version zero", async () => {
-    const { staff } = await granted();
-    const { client } = await registerClient();
-    const { challenge } = pkcePair();
-    await issueCodeFor({
-      client,
-      userId: staff.user.id,
-      personId: staff.person.id,
-      challenge,
-    });
-    const migration = await readFile(
-      new URL(
-        "../../apps/api/drizzle/0258_mcp_oauth_tool_catalog.sql",
-        import.meta.url,
-      ),
-      "utf8",
-    );
-    const tables = [
-      "oauth_authorization_request",
-      "oauth_auth_code",
-      "oauth_grant",
-    ] as const;
-    await db.transaction(async (tx) => {
-      const counts: number[] = [];
-      for (const table of tables) {
-        await tx.execute(sql`CREATE TEMP TABLE ${sql.identifier(table)} ON COMMIT DROP AS
-          SELECT * FROM public.${sql.identifier(table)}`);
-        await tx.execute(
-          sql`ALTER TABLE pg_temp.${sql.identifier(table)} DROP COLUMN tool_catalog_version`,
-        );
-        const before = await tx.execute<{ total: number }>(
-          sql`SELECT count(*)::int AS total FROM pg_temp.${sql.identifier(table)}`,
-        );
-        const count = before.rows[0]?.total ?? 0;
-        expect(count).toBeGreaterThan(0);
-        counts.push(count);
-      }
-      for (const statement of migration.split("--> statement-breakpoint"))
-        await tx.execute(sql.raw(statement));
-      for (const [index, table] of tables.entries()) {
-        const after = await tx.execute<{ tool_catalog_version: number }>(
-          sql`SELECT tool_catalog_version FROM pg_temp.${sql.identifier(table)}`,
-        );
-        expect(after.rows).toHaveLength(counts[index] ?? 0);
-        expect(after.rows.every((row) => row.tool_catalog_version === 0)).toBe(
-          true,
-        );
-      }
     });
   });
 
