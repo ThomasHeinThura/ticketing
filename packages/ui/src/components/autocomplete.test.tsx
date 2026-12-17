@@ -66,6 +66,23 @@ describe("Autocomplete", () => {
     ).toBeInTheDocument();
   });
 
+  it("contains vertical overscroll in the list scroll viewport", () => {
+    render(
+      <Autocomplete inline items={["Apple", "Banana"]} open>
+        <AutocompleteInput aria-label="Search fruit" />
+        <AutocompleteList>
+          {(item: string) => (
+            <AutocompleteItem key={item}>{item}</AutocompleteItem>
+          )}
+        </AutocompleteList>
+      </Autocomplete>,
+    );
+
+    expect(
+      document.querySelector('[data-slot="scroll-area-viewport"]'),
+    ).toHaveClass("overscroll-y-contain");
+  });
+
   it("has no accessibility violations", async () => {
     const { baseElement } = render(
       <Autocomplete inline items={["Apple", "Banana"]} open>
