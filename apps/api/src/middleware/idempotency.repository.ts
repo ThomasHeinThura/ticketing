@@ -30,8 +30,8 @@ async function completeReservation(
   return result.rows.length === 1;
 }
 
-/** Store the successful response inside the business transaction so a retry cannot repeat a create. */
-export async function completeIdempotentCreation(
+/** Store the successful response inside the business transaction so a retry cannot repeat the write. */
+export async function completeIdempotentWrite(
   tx: Executor,
   reservation: IdempotentWriteReservation | undefined,
   result: unknown,

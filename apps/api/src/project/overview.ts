@@ -21,6 +21,11 @@ import {
 import { timeEntryTable } from "../database/schema-p5-time";
 import { projectsWithFeatureEnabled } from "../feature-flag/enforce";
 import {
+  type IdempotentWriteReservation,
+  idempotentWriteReservation,
+} from "../middleware/idempotency";
+import { completeIdempotentWrite } from "../middleware/idempotency.repository";
+import {
   apiRouter,
   type BaseVariables,
   createRoute,
@@ -81,9 +86,10 @@ function summaryText(max: number) {
     .optional();
 }
 
+const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/u;
 const isoDate = z
   .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/u, "must be a calendar date, YYYY-MM-DD")
+  .regex(ISO_DATE_PATTERN, "must be a calendar date, YYYY-MM-DD")
   // Round-trip, not just `Date.parse`: V8 rolls 2026-02-30 over to 2 March instead of
   // returning NaN, and Postgres then rejects the value as a 500.
   .refine((value) => {
@@ -254,10 +260,20 @@ const contractFields = z.object({
   kickoffDate: isoDate.nullable().optional(),
 });
 
+// Keep the published flat schema stable while exporting valid JSON Schema regexes for conditional fields.
+const conditionalContractDate = isoDate.openapi({
+  pattern: ISO_DATE_PATTERN.source,
+});
+const conditionalContractFields = contractFields.extend({
+  startDate: conditionalContractDate,
+  endDate: conditionalContractDate,
+  kickoffDate: conditionalContractDate.nullable(),
+});
+
 export const putProjectContractBody = contractFields
   .partial()
   .extend({
-    changes: contractFields
+    changes: conditionalContractFields
       .partial()
       .strict()
       .openapi({ minProperties: 1 })
@@ -266,11 +282,7 @@ export const putProjectContractBody = contractFields
         "Send at least one contract field",
       )
       .optional(),
-    expected: contractFields
-      .extend({ kickoffDate: isoDate.nullable() })
-      .strict()
-      .nullable()
-      .optional(),
+    expected: conditionalContractFields.strict().nullable().optional(),
   })
   .refine(({ changes, expected, ...flat }) => {
     if (changes || expected !== undefined) {
@@ -878,6 +890,7 @@ async function putContract(
   body: z.infer<typeof putProjectContractBody>,
   actor: Actor,
   includeEntries: boolean,
+  reservation?: IdempotentWriteReservation,
 ) {
   return db.transaction(async (tx) => {
     const [project] = await tx
@@ -954,7 +967,13 @@ async function putContract(
       after: { ...contractAuditShape(after), created: before === undefined },
     });
     // Conditional writes can be replayed. Fetch individual entries through the live read gate.
-    return readContract(tx, projectId, includeEntries && !body.changes);
+    const result = await readContract(
+      tx,
+      projectId,
+      includeEntries && !body.changes,
+    );
+    await completeIdempotentWrite(tx, reservation, result);
+    return result;
   });
 }
 
@@ -1053,6 +1072,7 @@ const putProjectContractRoute = createRoute({
     async (c, next) => {
       await next();
       if (
+        c.res.status !== 200 ||
         !c.res.headers.has("idempotent-replayed") ||
         (await holds(c, "time_entry:read_any"))
       )
@@ -1131,6 +1151,7 @@ export const projectOverviewApi = apiRouter<
         c.req.valid("json"),
         actorOf(c),
         await holds(c, "time_entry:read_any"),
+        idempotentWriteReservation(c),
       ),
       200,
     );
