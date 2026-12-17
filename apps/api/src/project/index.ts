@@ -1240,8 +1240,19 @@ const project = apiRouter<
   })
   .openapi(getProjectHealthRoute, async (c) => {
     const { id } = c.req.valid("param");
-    const row = await getProjectCtrl(id, c.get("workspaceId"));
-    return c.json(projectHealthSchema.parse({ health: row.health }), 200);
+    const [row] = await db
+      .select({ health: projectTable.health })
+      .from(projectTable)
+      .where(
+        and(
+          eq(projectTable.id, id),
+          eq(projectTable.workspaceId, c.get("workspaceId")),
+          isNull(projectTable.deletedAt),
+        ),
+      )
+      .limit(1);
+    if (!row) throw new HTTPException(404, { message: "Project not found" });
+    return c.json(projectHealthSchema.parse(row), 200);
   })
   .openapi(updateProjectHealthRoute, async (c) => {
     const { id } = c.req.valid("param");
