@@ -21,6 +21,10 @@
 import { describe, expect, it } from "vitest";
 import { TaskDeskApiError } from "../../packages/mcp/src/taskdesk/client.js";
 import { registerTools } from "../../packages/mcp/src/tools/register.js";
+import {
+  isFileBackedImportSampleTool,
+  sampleToolArguments,
+} from "./sample-tool-args.js";
 
 type ToolResult = {
   content: Array<{ type: string; text: string }>;
@@ -442,109 +446,24 @@ describe("MCP prompt injection (MC-15, MC-17, MC-18, PA-10)", () => {
     for (const name of tools.keys()) {
       // Bundle tools read a file and have strict inputs; their own tests cover them
       // (packages/mcp/src/tools/import-bundle.test.ts).
-      if (
-        name === "validate_import_bundle" ||
-        name.startsWith("import_bundle_")
-      )
-        continue;
-      if (name === "update_project_contract") {
-        await call(name, {
-          projectId: "p",
-          idempotencyKey: KEY,
-          changes: { contractedMinutes: 60 },
-          expected: null,
-        });
-        continue;
-      }
-      if (name === "create_project") {
-        await call(name, {
-          workspaceId: "w-1",
-          idempotencyKey: KEY,
-          name: "Delivery",
-          icon: "Layout",
-          slug: "DELV",
-          kind: "project",
-        });
-        continue;
-      }
-      if (name === "get_project_settings_inheritance") {
-        await call(name, { projectId: "p" });
-        continue;
-      }
-      if (name === "update_project_settings_inheritance") {
-        await call(name, {
-          projectId: "p",
-          idempotencyKey: KEY,
-          expectedProjectVersion: 1,
-          expectedWorkspaceVersion: 1,
-          slaPolicy: { mode: "inherit" },
-        });
-        continue;
-      }
-      if (name === "get_my_permissions") {
-        await call(name, { workspaceId: "w-1" });
-        continue;
-      }
-      const milestone = {
-        name: "Handover",
-        date: "2026-12-20T00:00:00.000Z",
-        customerVisible: false,
-      };
-      const common = { projectId: "p", idempotencyKey: KEY };
-      if (name === "update_project_health") {
-        await call(name, {
-          ...common,
-          changes: { health: "green" },
-          expected: { health: null },
-        });
-        continue;
-      }
-      if (name === "create_milestone") {
-        await call(name, { ...common, ...milestone });
-        continue;
-      }
-      if (name === "update_milestone") {
-        await call(name, {
-          ...common,
-          milestoneId: "milestone",
-          changes: { reached: true },
-          expected: { ...milestone, reachedAt: null },
-        });
-        continue;
-      }
-      if (name === "update_project_summary") {
-        await call(name, {
-          projectId: "p",
-          idempotencyKey: KEY,
-          changes: { objective: "revised" },
-          expected: { objective: null },
-        });
-        continue;
-      }
-      if (name === "bulk_create_work_items") {
-        const { result, body } = await call(name, {
-          action: "preview",
+      if (isFileBackedImportSampleTool(name)) continue;
+      const called = await call(
+        name,
+        sampleToolArguments(name, {
           idempotencyKey: KEY,
           workspaceId: "w-1",
           projectId: "p-1",
-          sourceRef: "mcp-injection-fixture",
-          records: [
+          generic: superset,
+          importRunId: "run-mcp",
+          importSourceRef: "mcp-injection-fixture",
+          importRecords: [
             {
               sourceType: "issue",
               sourceId: "ISSUE-1",
               item: { typeId: "ty-1", title: "Imported safely" },
             },
           ],
-        });
-        expect(result.isError).toBe(false);
-        expect(body.status).toBe("previewed_no_items_written");
-        continue;
-      }
-      if (name === "create_import_link") {
-        await call(name, {
-          idempotencyKey: KEY,
-          runId: "run-mcp",
-          links: [
+          importLinks: [
             {
               sourceType: "issue",
               sourceId: "ISSUE-1",
@@ -552,24 +471,12 @@ describe("MCP prompt injection (MC-15, MC-17, MC-18, PA-10)", () => {
               targetId: "wi-1",
             },
           ],
-        });
-        continue;
-      }
-      if (name === "get_import_link") {
-        await call(name, { runId: "run-mcp" });
-        continue;
-      }
-      await call(
-        name,
-        [
-          "get_project_overview",
-          "get_project_health",
-          "get_project_contract",
-          "list_milestones",
-        ].includes(name)
-          ? { projectId: superset.projectId }
-          : superset,
+        }),
       );
+      if (name === "bulk_create_work_items") {
+        expect(called.result.isError).toBe(false);
+        expect(called.body.status).toBe("previewed_no_items_written");
+      }
     }
     // Every write the harness saw was a single idempotency-keyed canonical call.
     // (`POST /api/work-items/search` is a read: a search document, not a change.)

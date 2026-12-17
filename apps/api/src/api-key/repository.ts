@@ -525,9 +525,9 @@ export async function disableApiKey(
 
 export async function findPersonIdForUser(
   userId: string,
-  executor?: Executor,
+  executor: Executor = db,
 ): Promise<string | undefined> {
-  const [row] = await executorOrDefault(executor)
+  const [row] = await executor
     .select({ id: personTable.id })
     .from(personTable)
     .where(eq(personTable.userId, userId))

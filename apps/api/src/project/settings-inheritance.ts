@@ -15,7 +15,6 @@ import {
   z,
 } from "../openapi";
 import { listReachOf, requireReachContext } from "../utils/reach-filtered-list";
-import { requireWorkspaceCapability } from "../utils/require-workspace-capability";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
 import {
   inheritProjectStateSetBodySchema,
@@ -27,7 +26,7 @@ import {
   resolveProjectServiceCalendarId,
   resolveProjectSetting,
 } from "./effective-settings";
-import { requireActiveProject } from "./require-active-project";
+import { requireLiveProjectOnReplay } from "./require-active-project";
 
 const projectParam = z.object({ projectId: z.string().min(1).max(128) });
 const inheritanceConflictSchema = z.object({
@@ -225,18 +224,7 @@ const updateInheritanceRoute = createRoute({
   summary: "Set project SLA and calendar inheritance",
   middleware: [
     workspaceAccess.fromProject("projectId", { requireProjectReach: true }),
-    requireWorkspaceCapability("project:manage_settings"),
-    async (c, next) => {
-      await next();
-      if (c.res.headers.has("idempotent-replayed"))
-        await requireActiveProject(
-          projectParam.parse(c.req.param()).projectId,
-          c.get("workspaceId"),
-          {
-            allowArchived: true,
-          },
-        );
-    },
+    requireLiveProjectOnReplay("projectId"),
   ] as const,
   request: {
     params: projectParam,
@@ -256,10 +244,14 @@ const updateInheritanceRoute = createRoute({
     ),
     403: errorResponse("Missing project:manage_settings capability"),
     404: errorResponse("Project or referenced setting not found"),
-    409: jsonResponse(
-      "Project settings changed since they were loaded",
-      inheritanceConflictSchema,
-    ),
+    409: {
+      description:
+        "Project archived or project settings changed since they were loaded",
+      content: {
+        "application/json": { schema: inheritanceConflictSchema },
+        "text/plain": { schema: z.string() },
+      },
+    },
     422: errorResponse("Referenced setting is unavailable in this workspace"),
   },
 });
@@ -272,7 +264,6 @@ const inheritStateSetRoute = createRoute({
   summary: "Adopt the enabled workspace state set",
   middleware: [
     workspaceAccess.fromProject("projectId", { requireProjectReach: true }),
-    requireWorkspaceCapability("project:manage_settings"),
     requireReachContext,
   ] as const,
   request: {
@@ -291,10 +282,14 @@ const inheritStateSetRoute = createRoute({
     ),
     403: errorResponse("Missing project:manage_settings capability"),
     404: errorResponse("Project not found"),
-    409: jsonResponse(
-      "Project settings changed or a state is still in use",
-      inheritStateSetConflictSchema,
-    ),
+    409: {
+      description:
+        "Project archived, project settings changed, or a state is still in use",
+      content: {
+        "application/json": { schema: inheritStateSetConflictSchema },
+        "text/plain": { schema: z.string() },
+      },
+    },
   },
 });
 
@@ -351,6 +346,8 @@ export const projectSettingsInheritanceApi = apiRouter()
           .limit(1);
         if (!project)
           throw new HTTPException(404, { message: "Project not found" });
+        if (project.archivedAt != null)
+          throw new HTTPException(409, { message: "Project is archived" });
         if (
           project.projectSettingsVersion !== body.expectedProjectVersion ||
           workspace.version !== body.expectedWorkspaceVersion
@@ -525,6 +522,9 @@ export const projectSettingsInheritanceApi = apiRouter()
           .limit(1);
         if (!project)
           throw new HTTPException(404, { message: "Project not found" });
+        if (project.archivedAt !== null) {
+          throw new HTTPException(409, { message: "Project is archived" });
+        }
         if (
           project.projectSettingsVersion !== body.expectedProjectVersion ||
           workspace.version !== body.expectedWorkspaceVersion

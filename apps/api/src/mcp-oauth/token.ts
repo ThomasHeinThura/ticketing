@@ -159,6 +159,7 @@ export async function exchangeAuthCode(input: {
         clientId: input.client.id,
         personId: code.personId,
         apiKeyId: keyId,
+        toolCatalogVersion: code.toolCatalogVersion,
         familyId: grantId,
         refreshIdleExpiresAt,
         absoluteExpiresAt,

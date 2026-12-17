@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { count, eq } from "drizzle-orm";
+import { BUILT_IN_ROLES } from "@taskdesk/permissions";
+import { and, count, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import { invalidateFeatureFlagCache } from "../../apps/api/src/feature-flag/enforce";
@@ -10,9 +11,11 @@ import {
   createProjectFixture,
   createWorkspaceMember,
   grantProjectManageAccess,
+  grantProjectRole,
   grantWorkItemProjectAccess,
   requireRow,
 } from "./helpers/fixtures";
+import { makeTeam } from "./helpers/p4-closeout";
 
 /**
  * ST-3: exactly SLA policy, service calendar and the enabled state set inherit from the
@@ -20,11 +23,22 @@ import {
  * still use is refused while work items use it (Thomas, 26 Oct).
  */
 
-const json = (body: unknown) => ({
+const json = (body: unknown, headers: Record<string, string> = {}) => ({
   method: "PATCH",
-  headers: { "content-type": "application/json" },
+  headers: { "content-type": "application/json", ...headers },
   body: JSON.stringify(body),
 });
+
+async function addWorkspaceUser(workspaceId: string, role: string) {
+  const actor = await createWorkspaceMember({ role });
+  await db.insert(schema.workspaceUserTable).values({
+    workspaceId,
+    userId: actor.user.id,
+    role,
+    joinedAt: new Date(),
+  });
+  return actor;
+}
 
 type Inheritance = {
   projectVersion: number;
@@ -313,6 +327,245 @@ describe("project settings inheritance", () => {
       json({ expectedVersion: version, enabled: false }),
     );
     expect(allowed.status, await allowed.clone().text()).toBe(200);
+  });
+
+  it("honors a project manage_settings role on inheritance writes without workspace project update", async () => {
+    const w = await world();
+    const member = await addWorkspaceUser(w.workspaceId, "member");
+    await grantProjectRole(member.user.id, w.project.id, [
+      "project:manage_settings",
+    ]);
+    mockAuthenticatedSession(member.user);
+
+    const current = await w.readInheritance();
+    const updated = await w.app.request(
+      `/api/projects/${w.project.id}/settings/inheritance`,
+      json({
+        expectedProjectVersion: current.projectVersion,
+        expectedWorkspaceVersion: current.workspaceVersion,
+        slaPolicy: { mode: "override", id: null },
+      }),
+    );
+    expect(updated.status, await updated.clone().text()).toBe(200);
+    const saved = (await updated.json()) as Inheritance;
+    expect(saved.slaPolicy).toMatchObject({ mode: "override" });
+    const inheritStates = await w.app.request(
+      `/api/projects/${w.project.id}/state-set`,
+      json({
+        expectedProjectVersion: saved.projectVersion,
+        expectedWorkspaceVersion: saved.workspaceVersion,
+        mode: "inherit",
+      }),
+    );
+    expect(inheritStates.status, await inheritStates.clone().text()).toBe(200);
+  });
+
+  it("narrows a workspace lead to the project role on inheritance writes", async () => {
+    const w = await world();
+    const lead = await addWorkspaceUser(w.workspaceId, "lead");
+    // The editable lead role needs manage_settings in this workspace before the baseline can
+    // prove what the later project-role override removes.
+    await db
+      .update(schema.roleTable)
+      .set({
+        capabilities: [
+          ...BUILT_IN_ROLES.lead.capabilities,
+          "project:manage_settings",
+        ],
+      })
+      .where(
+        and(
+          eq(schema.roleTable.workspaceId, w.workspaceId),
+          eq(schema.roleTable.scope, "workspace"),
+          eq(schema.roleTable.key, "lead"),
+        ),
+      );
+    // Owner-team membership supplies reach only; the workspace role supplies baseline authority.
+    const ownerTeam = await makeTeam(w.workspaceId, [lead.user.id]);
+    await db
+      .update(schema.projectTable)
+      .set({ ownerTeamId: ownerTeam.id })
+      .where(eq(schema.projectTable.id, w.project.id));
+    mockAuthenticatedSession(lead.user);
+    const initial = await w.readInheritance();
+    const baseline = await w.app.request(
+      `/api/projects/${w.project.id}/settings/inheritance`,
+      json({
+        expectedProjectVersion: initial.projectVersion,
+        expectedWorkspaceVersion: initial.workspaceVersion,
+        slaPolicy: { mode: "override", id: null },
+      }),
+    );
+    expect(baseline.status, await baseline.clone().text()).toBe(200);
+    await grantProjectRole(lead.user.id, w.project.id, ["project:read"]);
+
+    const current = await w.readInheritance();
+    const inheritance = await w.app.request(
+      `/api/projects/${w.project.id}/settings/inheritance`,
+      json({
+        expectedProjectVersion: current.projectVersion,
+        expectedWorkspaceVersion: current.workspaceVersion,
+        serviceCalendar: { mode: "override", id: null },
+      }),
+    );
+    expect(inheritance.status, await inheritance.clone().text()).toBe(403);
+    const stateSet = await w.app.request(
+      `/api/projects/${w.project.id}/state-set`,
+      json({
+        expectedProjectVersion: current.projectVersion,
+        expectedWorkspaceVersion: current.workspaceVersion,
+        mode: "inherit",
+      }),
+    );
+    expect(stateSet.status, await stateSet.clone().text()).toBe(403);
+    const [row] = await db
+      .select({
+        serviceCalendarMode: schema.projectTable.serviceCalendarMode,
+        stateSetMode: schema.projectTable.stateSetMode,
+      })
+      .from(schema.projectTable)
+      .where(eq(schema.projectTable.id, w.project.id));
+    expect(row).toMatchObject({
+      serviceCalendarMode: "inherit",
+      stateSetMode: "inherit",
+    });
+  });
+
+  it("returns 409 on archived state-set adoption and leaves every persisted settings row unchanged", async () => {
+    const w = await world();
+    const now = new Date();
+    const templates = await db
+      .insert(schema.stateTemplateTable)
+      .values(
+        [
+          ["backlog", "Custom backlog"],
+          ["started", "Custom progress"],
+        ].map(([group, name], index) => ({
+          workspaceId: w.workspaceId,
+          key: `archived-state-set-${index}-${randomUUID()}`,
+          name: name as string,
+          group: group as string,
+          createdAt: now,
+          updatedAt: now,
+        })),
+      )
+      .returning();
+    expect(templates).toHaveLength(2);
+    const states = await db
+      .insert(schema.stateTable)
+      .values(
+        templates.map((template, index) => ({
+          projectId: w.project.id,
+          stateTemplateId: template.id,
+          position: index,
+          isDefault: index === 0,
+          createdAt: now,
+          updatedAt: now,
+        })),
+      )
+      .returning();
+    expect(states).toHaveLength(2);
+    await db
+      .update(schema.projectTable)
+      .set({ stateSetMode: "override" })
+      .where(eq(schema.projectTable.id, w.project.id));
+    const current = await w.readInheritance();
+    const projectSnapshot = async () =>
+      (
+        await db
+          .select({
+            stateSetMode: schema.projectTable.stateSetMode,
+            projectSettingsVersion: schema.projectTable.projectSettingsVersion,
+          })
+          .from(schema.projectTable)
+          .where(eq(schema.projectTable.id, w.project.id))
+      )[0];
+    const stateSnapshot = async () =>
+      (
+        await db
+          .select({
+            id: schema.stateTable.id,
+            stateTemplateId: schema.stateTable.stateTemplateId,
+            position: schema.stateTable.position,
+            isDefault: schema.stateTable.isDefault,
+            archivedAt: schema.stateTable.archivedAt,
+          })
+          .from(schema.stateTable)
+          .where(eq(schema.stateTable.projectId, w.project.id))
+      ).sort((left, right) => left.id.localeCompare(right.id));
+    const auditCount = async () =>
+      (
+        await db
+          .select({ n: count() })
+          .from(schema.auditLogTable)
+          .where(
+            and(
+              eq(schema.auditLogTable.action, "project.settings_updated"),
+              eq(schema.auditLogTable.entityId, w.project.id),
+            ),
+          )
+      )[0]?.n;
+    const beforeProject = await projectSnapshot();
+    const beforeStates = await stateSnapshot();
+    const beforeAuditCount = await auditCount();
+    expect(beforeProject).toMatchObject({ stateSetMode: "override" });
+    expect(beforeStates.some((state) => state.isDefault)).toBe(true);
+
+    await db
+      .update(schema.projectTable)
+      .set({ archivedAt: new Date() })
+      .where(eq(schema.projectTable.id, w.project.id));
+    const response = await w.app.request(
+      `/api/projects/${w.project.id}/state-set`,
+      json({
+        expectedProjectVersion: current.projectVersion,
+        expectedWorkspaceVersion: current.workspaceVersion,
+        mode: "inherit",
+      }),
+    );
+
+    expect(response.status).toBe(409);
+    expect(await response.text()).toContain("Project is archived");
+    expect(await projectSnapshot()).toEqual(beforeProject);
+    expect(await stateSnapshot()).toEqual(beforeStates);
+    expect(await auditCount()).toBe(beforeAuditCount);
+  });
+
+  it("returns 409 on archived inheritance writes, 404 after deletion, and still replays a pre-archive key", async () => {
+    const w = await world();
+    const current = await w.readInheritance();
+    const path = `/api/projects/${w.project.id}/settings/inheritance`;
+    const body = {
+      expectedProjectVersion: current.projectVersion,
+      expectedWorkspaceVersion: current.workspaceVersion,
+      slaPolicy: { mode: "override", id: null },
+    };
+    const first = await w.app.request(
+      path,
+      json(body, { "Idempotency-Key": "inheritance-before-archive" }),
+    );
+    expect(first.status, await first.clone().text()).toBe(200);
+
+    await db
+      .update(schema.projectTable)
+      .set({ archivedAt: new Date() })
+      .where(eq(schema.projectTable.id, w.project.id));
+    const replay = await w.app.request(
+      path,
+      json(body, { "Idempotency-Key": "inheritance-before-archive" }),
+    );
+    expect(replay.status, await replay.clone().text()).toBe(200);
+    expect(replay.headers.get("idempotent-replayed")).toBe("true");
+    const archived = await w.app.request(path, json(body));
+    expect(archived.status).toBe(409);
+    expect(await archived.text()).toContain("Project is archived");
+
+    await db
+      .update(schema.projectTable)
+      .set({ deletedAt: new Date() })
+      .where(eq(schema.projectTable.id, w.project.id));
+    const deleted = await w.app.request(path, json(body));
+    expect(deleted.status).toBe(404);
   });
 });
 

@@ -53,6 +53,7 @@ import {
   lockInstanceAdminSerialization,
   lockUserForMutation,
   lockUserId,
+  lockUserPersonsForMutation,
 } from "./repository";
 
 const limitSchema = z.coerce.number().int().min(1).max(200).default(50);
@@ -495,6 +496,7 @@ const routes = apiRouter()
           throw new HTTPException(400, { message: "Invalid expiry" });
         }
       }
+      await lockUserPersonsForMutation(tx, id);
       await tx
         .update(schema.userTable)
         .set({

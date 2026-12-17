@@ -1,3 +1,4 @@
+import type { MiddlewareHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import {
   findActiveProjectRecord,
@@ -31,4 +32,21 @@ export async function requireActiveProject(
   if (!options?.allowArchived && project.archivedAt !== null) {
     throw new HTTPException(409, { message: "Project is archived" });
   }
+}
+
+/** Cached writes still require a project that exists in the caller's workspace. */
+export function requireLiveProjectOnReplay(
+  parameter: "id" | "projectId" = "id",
+): MiddlewareHandler<{ Variables: { workspaceId: string } }> {
+  return async (c, next) => {
+    await next();
+    if (c.res.status !== 200 || !c.res.headers.has("idempotent-replayed"))
+      return;
+    const projectId = c.req.param(parameter);
+    if (!projectId)
+      throw new HTTPException(404, { message: "Project not found" });
+    await requireActiveProject(projectId, c.get("workspaceId"), {
+      allowArchived: true,
+    });
+  };
 }
