@@ -101,14 +101,6 @@ async function writeProject(
   // unclaimed after a rename that did succeed). Wrapped in a transaction for exactly that
   // reason -- `create-project.ts`'s own create path is the same shape.
   const result = await db.transaction(async (tx) => {
-    // Match roster writers' person-before-project order for the assignee foreign keys.
-    await lockPersonsInOrder(
-      tx,
-      [configuration.managerId, configuration.defaultAssigneeId].filter(
-        (id): id is string => id != null,
-      ),
-      "key share",
-    );
     const [workspace] = await tx
       .select({
         id: workspaceTable.id,
@@ -120,6 +112,14 @@ async function writeProject(
       .limit(1);
     if (!workspace)
       throw new HTTPException(404, { message: "Project not found" });
+    // Match workspace, person, and project lock order across membership writers.
+    await lockPersonsInOrder(
+      tx,
+      [configuration.managerId, configuration.defaultAssigneeId].filter(
+        (id): id is string => id != null,
+      ),
+      "key share",
+    );
     const [existingProject] = await tx
       .select()
       .from(projectTable)
