@@ -1892,8 +1892,8 @@
 				"inUse": "This state is still referenced by work items in this project (including soft-deleted items). Move them out first.",
 				"isDefault": "Choose another default state before removing this one.",
 				"lastActive": "A {{term_project_one}} must keep at least one active state.",
-				"scheduledTransition": "This state is the target of a pending scheduled transition in this project.",
-				"workflowRequired": "Removing this state would leave the project’s default or an occupied state with no available workflow exit."
+				"scheduledTransition": "Een geplande overgang in behandeling of een workflow-planningseffect conflicteert met deze projectwijziging.",
+				"workflowRequired": "Deze wijziging zou een bereikbare status zonder beschikbare workflowuitgang achterlaten."
 			},
 			"groups": {
 				"backlog": "Backlog",
@@ -2126,7 +2126,18 @@
 				"stateNoOutbound": "\"{{state}}\" has no outbound transition in this workflow.",
 				"unknownProject": "Unknown {{term_project_one}}",
 				"unknownState": "an unavailable state",
-				"impact": "Potential impact — people: {{people}}; projects: {{projects}}; work items: {{workItems}}."
+				"impact": "Potential impact — people: {{people}}; projects: {{projects}}; work items: {{workItems}}.",
+				"recheck": "Opnieuw controleren",
+				"publishStranded": "Publiceren zou werkitems achterlaten in een status zonder uitweg. Werk de overgangen of de statussen van de betrokken projecten bij en controleer opnieuw.",
+				"publishScheduledTransition": "Deze versie plant een overgang naar een status die in een project is gearchiveerd. Kies een ander doel of herstel die status en controleer opnieuw.",
+				"publishConflict": "Een andere wijziging heeft tegelijk statussen gepubliceerd of bewerkt. Controleer het voorbeeld opnieuw en probeer het dan nog eens.",
+				"publishTemplateDeleted": "Een status die deze versie gebruikt, is verwijderd. Werk de overgangen bij en controleer opnieuw.",
+				"publishFailed": "Publiceren is mislukt. Controleer het voorbeeld opnieuw en probeer het dan nog eens.",
+				"reachableStatesNoExit": "Bereikbare statussen zouden geen beschikbare workflowuitgang hebben.",
+				"occupiedStatesUnavailable": "Bezette statussen verwijzen niet meer naar een actieve projectstatus.",
+				"noUsableDefaultState": "Het project heeft geen bruikbare standaardstatus.",
+				"defaultStateNoExit": "Nieuwe werkitems kunnen de standaardstatus van het project niet verlaten.",
+				"scheduledTargetArchived": "Een overgang plant werk naar een status die in dit project is gearchiveerd."
 			},
 			"versions": {
 				"actions": "Actions",
@@ -2302,7 +2313,9 @@
 			"deleteImpact": "This template is used by these current work items. Move them to another state before deleting it.",
 			"deleteTitle": "Delete state template?",
 			"deleting": "Deleting...",
-			"inUseByWorkflow": "This template is used by an active custom or approval workflow. Remove it from that workflow before deleting."
+			"inUseByWorkflow": "This template is used by an active custom or approval workflow. Remove it from that workflow before deleting.",
+			"workflowRequired": "Het wijzigen van deze sjabloon zou een bereikbare status zonder beschikbare workflowuitgang achterlaten.",
+			"scheduledTransition": "Een geplande overgang in behandeling of een workflow-planningseffect richt zich op een status die deze wijziging buiten gebruik stelt."
 		},
 		"projectInheritance": {
 			"title": "Project inheritance",
@@ -2330,7 +2343,9 @@
 			"loadError": "Could not load project inheritance settings.",
 			"forbidden": "You do not have permission to view or change these project settings.",
 			"stale": "Project or workspace settings changed elsewhere. Reload before saving.",
-			"generic": "Could not save project inheritance settings."
+			"generic": "Could not save project inheritance settings.",
+			"workflowRequired": "Overschakelen naar de workspace-set zou een bereikbare status zonder beschikbare workflowuitgang achterlaten.",
+			"scheduledTransition": "Een geplande overgang in behandeling of een workflow-planningseffect richt zich op een status die de workspace-set verwijdert."
 		},
 		"accessDenied": {
 			"title": "Your role cannot view this setting",

@@ -360,7 +360,7 @@ describe("project states editor remove (PR-17 / ADR 0011)", () => {
         stateId: "b",
       }),
     );
-    await waitFor(() => expect(mocks.invalidate).toHaveBeenCalledTimes(6));
+    await waitFor(() => expect(mocks.invalidate).toHaveBeenCalledTimes(7));
     const combinedCall = mocks.invalidate.mock.calls.find(
       ([arg]) => typeof arg?.predicate === "function",
     );
@@ -383,6 +383,9 @@ describe("project states editor remove (PR-17 / ADR 0011)", () => {
     });
     expect(mocks.invalidate).toHaveBeenCalledWith({
       queryKey: ["work-items", "transitions"],
+    });
+    expect(mocks.invalidate).toHaveBeenCalledWith({
+      queryKey: ["work-item-types"],
     });
     expect(mocks.invalidate).toHaveBeenCalledWith({
       predicate: expect.any(Function),
@@ -544,6 +547,40 @@ describe("project states editor remove (PR-17 / ADR 0011)", () => {
     expect(
       screen.getByText("settings:projectStates.removeDialogTitle"),
     ).toBeInTheDocument();
+  });
+
+  it("maps the #1462 archive refusals to workflow and scheduled-transition copy", async () => {
+    const { HttpError } = await import("@/lib/http-error");
+    render(<ProjectStatesEditor projectId="p1" workspaceId="w1" />);
+
+    mocks.archiveState.mockRejectedValueOnce(
+      new HttpError(409, "project_state_workflow_required"),
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "settings:projectStates.removeNamed:Doing",
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "settings:projectStates.remove" }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "settings:projectStates.failure.workflowRequired",
+      ),
+    );
+
+    mocks.archiveState.mockRejectedValueOnce(
+      new HttpError(409, "project_state_scheduled_transition"),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "settings:projectStates.remove" }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "settings:projectStates.failure.scheduledTransition",
+      ),
+    );
   });
 });
 

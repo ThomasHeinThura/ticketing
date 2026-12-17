@@ -13,7 +13,10 @@ import {
 import type { ResolveIdentityInput } from "../permissions/resolve-identity";
 import { resolveRequestIdentity } from "../permissions/resolve-request-identity";
 import { apiKeyCapabilitySubset } from "../utils/require-api-key-permission-scope";
-import { requireWorkspaceCapability } from "../utils/require-workspace-capability";
+import {
+  capabilityCredential,
+  requireWorkspaceCapability,
+} from "../utils/require-workspace-capability";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
 import createWorkflow, {
   WorkflowKeyTakenError,
@@ -202,6 +205,10 @@ const publishWorkflowVersionRoute = createRoute({
       "No workspace access, or missing workflow:manage permission",
     ),
     404: errorResponse("Workflow or version not found"),
+    409: errorResponse(
+      "workflow_state_template_deleted, workflow_version_scheduled_transition, " +
+        "workflow_version_strands_work_items, or workflow_publish_conflict",
+    ),
   },
 });
 
@@ -295,6 +302,10 @@ const workflow = apiRouter<BaseVariables & { workspaceId: string }>()
       id,
       number,
       requestAuditActor(c),
+      {
+        userId: c.get("userId"),
+        credential: capabilityCredential(c.get("apiKey")),
+      },
     );
     return c.json(workflowVersionSchema.parse(published), 200);
   })

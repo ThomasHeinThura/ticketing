@@ -1981,8 +1981,8 @@
 				"inUse": "This state is still referenced by work items in this project (including soft-deleted items). Move them out first.",
 				"isDefault": "Choose another default state before removing this one.",
 				"lastActive": "A {{term_project_one}} must keep at least one active state.",
-				"scheduledTransition": "This state is the target of a pending scheduled transition in this project.",
-				"workflowRequired": "Removing this state would leave the project’s default or an occupied state with no available workflow exit."
+				"scheduledTransition": "A pending scheduled transition or a workflow scheduling effect conflicts with this project change.",
+				"workflowRequired": "This change would leave a reachable state with no available workflow exit."
 			},
 			"reorder": "Reorder {{name}}",
 			"wip": {
@@ -2115,7 +2115,18 @@
 				"noDefaultState": "No default state is selected.",
 				"defaultNotEnabled": "The default state \"{{state}}\" is not one of the enabled states.",
 				"stateNoOutbound": "\"{{state}}\" has no outbound transition in this workflow.",
-				"impact": "Potential impact — people: {{people}}; projects: {{projects}}; work items: {{workItems}}."
+				"impact": "Potential impact — people: {{people}}; projects: {{projects}}; work items: {{workItems}}.",
+				"recheck": "Re-check",
+				"publishStranded": "Publishing would leave work items in a state with no way out. Update the transitions or the affected projects’ states, then re-check.",
+				"publishScheduledTransition": "This version schedules a transition into a state archived in a project. Pick another target or restore that state, then re-check.",
+				"publishConflict": "Another change published or edited states at the same time. Re-check the preview, then try again.",
+				"publishTemplateDeleted": "A state this version uses was deleted. Update the transitions, then re-check.",
+				"publishFailed": "Publishing failed. Re-check the preview, then try again.",
+				"reachableStatesNoExit": "Reachable states would have no available workflow exit.",
+				"occupiedStatesUnavailable": "Occupied states no longer resolve to an active project state.",
+				"noUsableDefaultState": "The project has no usable default state.",
+				"defaultStateNoExit": "New work items cannot leave the project's default state.",
+				"scheduledTargetArchived": "A transition schedules work into a state archived in this project."
 			}
 		},
 		"workItemTemplates": {
@@ -2302,7 +2313,9 @@
 				"started": "In progress",
 				"completed": "Completed",
 				"cancelled": "Cancelled"
-			}
+			},
+			"workflowRequired": "Changing this template would leave a reachable state with no available workflow exit.",
+			"scheduledTransition": "A pending scheduled transition or a workflow scheduling effect targets a state this change retires."
 		},
 		"projectInheritance": {
 			"title": "Project inheritance",
@@ -2330,7 +2343,9 @@
 			"loadError": "Could not load project inheritance settings.",
 			"forbidden": "You do not have permission to view or change these project settings.",
 			"stale": "Project or workspace settings changed elsewhere. Reload before saving.",
-			"generic": "Could not save project inheritance settings."
+			"generic": "Could not save project inheritance settings.",
+			"workflowRequired": "Switching to the workspace set would leave a reachable state with no available workflow exit.",
+			"scheduledTransition": "A pending scheduled transition or a workflow scheduling effect targets a state the workspace set removes."
 		},
 		"accessDenied": {
 			"title": "Your role cannot view this setting",

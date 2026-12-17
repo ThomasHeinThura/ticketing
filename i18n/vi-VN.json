@@ -1892,8 +1892,8 @@
 				"inUse": "This state is still referenced by work items in this project (including soft-deleted items). Move them out first.",
 				"isDefault": "Choose another default state before removing this one.",
 				"lastActive": "A {{term_project_one}} must keep at least one active state.",
-				"scheduledTransition": "This state is the target of a pending scheduled transition in this project.",
-				"workflowRequired": "Removing this state would leave the project’s default or an occupied state with no available workflow exit."
+				"scheduledTransition": "Một chuyển tiếp đã lên lịch đang chờ hoặc hiệu ứng lên lịch của quy trình làm việc xung đột với thay đổi dự án này.",
+				"workflowRequired": "Thay đổi này sẽ để lại một trạng thái có thể đến được mà không có lối thoát quy trình làm việc khả dụng."
 			},
 			"groups": {
 				"backlog": "Backlog",
@@ -2126,7 +2126,18 @@
 				"unknownProject": "Unknown {{term_project_one}}",
 				"unknownState": "an unavailable state",
 				"impact": "Potential impact — people: {{people}}; projects: {{projects}}; work items: {{workItems}}.",
-				"stuckTitle_one": "{{count}} {{term_work_item_one}} would be stranded"
+				"stuckTitle_one": "{{count}} {{term_work_item_one}} would be stranded",
+				"recheck": "Kiểm tra lại",
+				"publishStranded": "Xuất bản sẽ để lại hạng mục công việc ở trạng thái không có lối thoát. Cập nhật các chuyển tiếp hoặc trạng thái của dự án bị ảnh hưởng, rồi kiểm tra lại.",
+				"publishScheduledTransition": "Phiên bản này lên lịch chuyển tiếp đến trạng thái đã lưu trữ trong một dự án. Chọn đích khác hoặc khôi phục trạng thái đó, rồi kiểm tra lại.",
+				"publishConflict": "Một thay đổi khác đã xuất bản hoặc chỉnh sửa trạng thái cùng lúc. Kiểm tra lại bản xem trước, rồi thử lại.",
+				"publishTemplateDeleted": "Một trạng thái mà phiên bản này sử dụng đã bị xóa. Cập nhật các chuyển tiếp, rồi kiểm tra lại.",
+				"publishFailed": "Xuất bản không thành công. Kiểm tra lại bản xem trước, rồi thử lại.",
+				"reachableStatesNoExit": "Các trạng thái có thể đến được sẽ không có lối thoát quy trình làm việc khả dụng.",
+				"occupiedStatesUnavailable": "Các trạng thái đang được sử dụng không còn tương ứng với trạng thái hoạt động của dự án.",
+				"noUsableDefaultState": "Dự án không có trạng thái mặc định khả dụng.",
+				"defaultStateNoExit": "Hạng mục công việc mới không thể rời khỏi trạng thái mặc định của dự án.",
+				"scheduledTargetArchived": "Một chuyển tiếp lên lịch công việc vào trạng thái đã lưu trữ trong dự án này."
 			},
 			"versions": {
 				"actions": "Actions",
@@ -2302,7 +2313,9 @@
 			"deleteImpact": "This template is used by these current work items. Move them to another state before deleting it.",
 			"deleteTitle": "Delete state template?",
 			"deleting": "Deleting...",
-			"inUseByWorkflow": "This template is used by an active custom or approval workflow. Remove it from that workflow before deleting."
+			"inUseByWorkflow": "This template is used by an active custom or approval workflow. Remove it from that workflow before deleting.",
+			"workflowRequired": "Thay đổi mẫu này sẽ để lại một trạng thái có thể đến được mà không có lối thoát quy trình làm việc khả dụng.",
+			"scheduledTransition": "Một chuyển tiếp đã lên lịch đang chờ hoặc hiệu ứng lên lịch của quy trình làm việc nhắm đến trạng thái mà thay đổi này loại bỏ."
 		},
 		"projectInheritance": {
 			"title": "Project inheritance",
@@ -2330,7 +2343,9 @@
 			"loadError": "Could not load project inheritance settings.",
 			"forbidden": "You do not have permission to view or change these project settings.",
 			"stale": "Project or workspace settings changed elsewhere. Reload before saving.",
-			"generic": "Could not save project inheritance settings."
+			"generic": "Could not save project inheritance settings.",
+			"workflowRequired": "Chuyển sang tập trạng thái của workspace sẽ để lại một trạng thái có thể đến được mà không có lối thoát quy trình làm việc khả dụng.",
+			"scheduledTransition": "Một chuyển tiếp đã lên lịch đang chờ hoặc hiệu ứng lên lịch của quy trình làm việc nhắm đến trạng thái mà tập của workspace loại bỏ."
 		},
 		"accessDenied": {
 			"title": "Your role cannot view this setting",

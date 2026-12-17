@@ -154,7 +154,7 @@ function InvitationsPage() {
             </h1>
           </div>
         </Layout.Header>
-        <Layout.Content>
+        <Layout.Content className="overflow-y-auto">
           <div className="p-6 space-y-6">
             {isLoading || placeholderVisible ? (
               <LoadingStatus

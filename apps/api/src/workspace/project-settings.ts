@@ -1,4 +1,5 @@
-import { and, asc, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { asStateTemplateId } from "@taskdesk/domain";
+import { and, asc, count, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { appendAuditLog } from "../audit/audit-writer";
@@ -13,6 +14,16 @@ import {
   z,
 } from "../openapi";
 import { withWorkspaceDeletionAccessLifecycle } from "../pending-action/workspace-access-invalidation";
+import {
+  countPendingScheduledTransitionsForStates,
+  loadTemplateStateRowsForProjectsForUpdate,
+  loadWorkflowCompatibilityFacts,
+  restoreOrInsertTemplateStateInProject,
+} from "../project/state.repository";
+import {
+  assertNoDeltaViolations,
+  projectWorkflowDeltaViolations,
+} from "../project/state-compatibility";
 import { DEFAULT_STATE_TEMPLATES } from "../utils/default-state-templates";
 import { isUniqueViolation } from "../utils/is-unique-violation";
 import {
@@ -54,6 +65,19 @@ import {
 } from "./project-settings-schema";
 
 const workspaceParam = z.object({ workspaceId: z.string().min(1).max(128) });
+
+/**
+ * Whether the concrete row realised by a workspace-template re-enable is the
+ * project's default. This deliberately mirrors the row write exactly: an
+ * existing row keeps the `is_default` flag it already carries (even while
+ * archived); only a newly inserted row fills a missing active default.
+ */
+function reenabledStateBecomesDefault(
+  existing: { isDefault: boolean } | null,
+  hasActiveDefault: boolean,
+): boolean {
+  return existing ? existing.isDefault : !hasActiveDefault;
+}
 const stateTemplateParam = workspaceParam.extend({
   stateTemplateId: z.string().min(1).max(128),
 });
@@ -372,10 +396,14 @@ const updateStateTemplateRoute = createRoute({
     ),
     403: errorResponse("Missing workspace:manage_settings capability"),
     404: errorResponse("Workspace or state template not found"),
-    409: jsonResponse(
-      "Workspace settings changed, the last state cannot be disabled, or a state is still in use",
-      updateStateTemplateConflictSchema,
-    ),
+    409: {
+      description:
+        "Workspace settings changed, the last state cannot be disabled, a state is still in use, or the change is incompatible with live workflows",
+      content: {
+        "application/json": { schema: updateStateTemplateConflictSchema },
+        "text/plain": { schema: z.string() },
+      },
+    },
   },
 });
 
@@ -932,24 +960,105 @@ export const workspaceProjectSettingsApi = apiRouter()
               ),
             });
           }
+          // #1462: pending concrete timers against any retiring state refuse the
+          // toggle outright — the workspace-wide batch of the per-state guard.
+          const pendingScheduled =
+            await countPendingScheduledTransitionsForStates(tx, stateIds);
+          if (pendingScheduled > 0) {
+            throw new HTTPException(409, {
+              message: "workspace_state_scheduled_transition",
+            });
+          }
+          // One active-rows read per inheriting project — feeds both the
+          // compatibility delta below and the default reassignment after it.
+          const activeRowsByProject = new Map<
+            string,
+            Array<{
+              id: string;
+              templateId: string;
+              isDefault: boolean;
+              position: number;
+            }>
+          >();
           for (const projectId of inheritingProjectIds) {
-            const activeRows = await tx
-              .select({
-                id: schema.stateTable.id,
-                isDefault: schema.stateTable.isDefault,
-                position: schema.stateTable.position,
-              })
-              .from(schema.stateTable)
-              .where(
-                and(
-                  eq(schema.stateTable.projectId, projectId),
-                  isNull(schema.stateTable.archivedAt),
+            activeRowsByProject.set(
+              projectId,
+              await tx
+                .select({
+                  id: schema.stateTable.id,
+                  templateId: schema.stateTable.stateTemplateId,
+                  isDefault: schema.stateTable.isDefault,
+                  position: schema.stateTable.position,
+                })
+                .from(schema.stateTable)
+                .where(
+                  and(
+                    eq(schema.stateTable.projectId, projectId),
+                    isNull(schema.stateTable.archivedAt),
+                  ),
+                )
+                .orderBy(
+                  asc(schema.stateTable.position),
+                  asc(schema.stateTable.id),
                 ),
-              )
-              .orderBy(
-                asc(schema.stateTable.position),
-                asc(schema.stateTable.id),
-              );
+            );
+          }
+          // #1462 strict WF-9 before/after: inheriting projects lose the retiring
+          // concrete states (and possibly their default); override projects keep
+          // their concrete rows but lose the template's creation eligibility.
+          const toggledTemplateId = asStateTemplateId(stateTemplateId);
+          const facts = await loadWorkflowCompatibilityFacts(tx, {
+            workspaceId,
+          });
+          const retiringIdsByProject = new Map<string, Set<string>>();
+          for (const state of concreteStates) {
+            const ids =
+              retiringIdsByProject.get(state.projectId) ?? new Set<string>();
+            ids.add(state.id);
+            retiringIdsByProject.set(state.projectId, ids);
+          }
+          const enabledAfter = new Set(facts.enabledTemplateIds);
+          enabledAfter.delete(toggledTemplateId);
+          for (const projectFacts of facts.projects.values()) {
+            if (projectFacts.deletedAt !== null) continue;
+            const retiring = retiringIdsByProject.get(projectFacts.projectId);
+            let afterDefault = projectFacts.defaultTemplateId;
+            if (retiring?.size) {
+              const rows =
+                activeRowsByProject.get(projectFacts.projectId) ?? [];
+              const retiringRow = rows.find((row) => retiring.has(row.id));
+              if (retiringRow?.isDefault) {
+                const next = rows.find((row) => row.id !== retiringRow.id);
+                afterDefault = next ? asStateTemplateId(next.templateId) : null;
+              }
+            }
+            const deltas = projectWorkflowDeltaViolations(
+              facts,
+              projectFacts,
+              {
+                activeAdoptedTemplateIds: retiring?.size
+                  ? projectFacts.activeAdoptedTemplateIds.filter(
+                      (id) => id !== toggledTemplateId,
+                    )
+                  : projectFacts.activeAdoptedTemplateIds,
+                explicitArchivedConcreteTemplateIds: retiring?.size
+                  ? [
+                      ...projectFacts.explicitArchivedConcreteTemplateIds,
+                      toggledTemplateId,
+                    ]
+                  : projectFacts.explicitArchivedConcreteTemplateIds,
+                defaultTemplateId: afterDefault,
+                enabledTemplateIds: enabledAfter,
+              },
+              { skipSeededUnrestrictedDefault: true },
+            );
+            assertNoDeltaViolations(deltas, {
+              workflowRequired: "workspace_state_workflow_required",
+              scheduledTransition: "workspace_state_scheduled_transition",
+            });
+          }
+          for (const projectId of inheritingProjectIds) {
+            const activeRows = activeRowsByProject.get(projectId) ?? [];
             const retiring = activeRows.find((row) =>
               stateIds.includes(row.id),
             );
@@ -980,54 +1089,82 @@ export const workspaceProjectSettingsApi = apiRouter()
           }
         }
         if (enabling) {
-          for (const project of inheritingProjects) {
-            const [existing] = await tx
-              .select({
-                id: schema.stateTable.id,
-                position: schema.stateTable.position,
-              })
-              .from(schema.stateTable)
-              .where(
-                and(
-                  eq(schema.stateTable.projectId, project.id),
-                  eq(schema.stateTable.stateTemplateId, stateTemplateId),
-                ),
-              )
-              .for("update")
-              .limit(1);
-            if (existing) {
-              await tx
-                .update(schema.stateTable)
-                .set({ archivedAt: null })
-                .where(eq(schema.stateTable.id, existing.id));
-            } else {
-              const [last] = await tx
-                .select({ position: schema.stateTable.position })
-                .from(schema.stateTable)
-                .where(eq(schema.stateTable.projectId, project.id))
-                .orderBy(
-                  desc(schema.stateTable.position),
-                  desc(schema.stateTable.id),
-                )
-                .limit(1);
-              const [activeDefault] = await tx
-                .select({ id: schema.stateTable.id })
-                .from(schema.stateTable)
-                .where(
-                  and(
-                    eq(schema.stateTable.projectId, project.id),
-                    isNull(schema.stateTable.archivedAt),
-                    eq(schema.stateTable.isDefault, true),
-                  ),
-                )
-                .limit(1);
-              await tx.insert(schema.stateTable).values({
-                projectId: project.id,
-                stateTemplateId,
-                position: (last?.position ?? -1) + 1,
-                isDefault: !activeDefault,
-              });
+          // #1462: re-enabling restores a concrete state in every inheriting
+          // project — it may re-enable a published edge whose schedule_transition
+          // target stays archived, and projects without a default gain one.
+          const toggledTemplateId = asStateTemplateId(stateTemplateId);
+          const facts = await loadWorkflowCompatibilityFacts(tx, {
+            workspaceId,
+          });
+          const enabledAfter = new Set(facts.enabledTemplateIds);
+          enabledAfter.add(toggledTemplateId);
+          const inheritingIdSet = new Set(
+            inheritingProjects.map((project) => project.id),
+          );
+          const existingReenabledRows =
+            await loadTemplateStateRowsForProjectsForUpdate(
+              tx,
+              [...inheritingIdSet],
+              stateTemplateId,
+            );
+          const existingReenabledByProject = new Map<
+            string,
+            (typeof existingReenabledRows)[number]
+          >();
+          for (const row of existingReenabledRows) {
+            if (!existingReenabledByProject.has(row.projectId)) {
+              existingReenabledByProject.set(row.projectId, row);
             }
+          }
+          for (const projectFacts of facts.projects.values()) {
+            if (projectFacts.deletedAt !== null) continue;
+            const gainsState = inheritingIdSet.has(projectFacts.projectId);
+            const deltas = projectWorkflowDeltaViolations(
+              facts,
+              projectFacts,
+              {
+                activeAdoptedTemplateIds: gainsState
+                  ? [
+                      ...projectFacts.activeAdoptedTemplateIds,
+                      toggledTemplateId,
+                    ]
+                  : projectFacts.activeAdoptedTemplateIds,
+                explicitArchivedConcreteTemplateIds: gainsState
+                  ? projectFacts.explicitArchivedConcreteTemplateIds.filter(
+                      (id) => id !== toggledTemplateId,
+                    )
+                  : projectFacts.explicitArchivedConcreteTemplateIds,
+                defaultTemplateId:
+                  gainsState &&
+                  reenabledStateBecomesDefault(
+                    existingReenabledByProject.get(projectFacts.projectId) ??
+                      null,
+                    projectFacts.defaultTemplateId !== null,
+                  )
+                    ? toggledTemplateId
+                    : projectFacts.defaultTemplateId,
+                enabledTemplateIds: enabledAfter,
+              },
+              { skipSeededUnrestrictedDefault: true },
+            );
+            assertNoDeltaViolations(deltas, {
+              workflowRequired: "workspace_state_workflow_required",
+              scheduledTransition: "workspace_state_scheduled_transition",
+            });
+          }
+          for (const project of inheritingProjects) {
+            const existing = existingReenabledByProject.get(project.id);
+            const projectFacts = facts.projects.get(project.id);
+            const becomesDefault = reenabledStateBecomesDefault(
+              existing ?? null,
+              projectFacts?.defaultTemplateId != null,
+            );
+            await restoreOrInsertTemplateStateInProject(tx, {
+              projectId: project.id,
+              stateTemplateId,
+              existingStateId: existing?.id ?? null,
+              becomesDefault,
+            });
           }
         }
         const [updated] = await tx

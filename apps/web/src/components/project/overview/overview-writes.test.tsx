@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HttpError } from "@/lib/http-error";
+import { recordServerDate, resetServerClock } from "@/lib/server-clock";
 
 // S3 write paths on the Overview milestones panel and the Prerequisites, Team and Documents
 // tabs: the right fetcher body on success, the refusal shown on failure, no write controls
@@ -399,6 +400,31 @@ describe("PrerequisitesPage writes", () => {
     expect(
       screen.getByRole("img", { name: "prerequisites.statusOpen" }),
     ).toBeTruthy();
+  });
+
+  it("evaluates overdue status against the server clock instead of the browser clock", async () => {
+    mocks.listPrerequisites.mockResolvedValue([
+      { ...vpn, dueDate: "2026-12-15T00:00:00.000Z" },
+    ]);
+    try {
+      recordServerDate({
+        headers: new Headers({ date: "Wed, 21 Oct 2026 12:00:00 GMT" }),
+      });
+      renderWith(<PrerequisitesPage projectKey="HELP" />);
+      await screen.findByText("Customer VPN access");
+      expect(screen.getByText(/prerequisites\.due/)).toBeTruthy();
+      expect(screen.queryByText(/prerequisites\.overdue/)).toBeNull();
+
+      recordServerDate({
+        headers: new Headers({ date: "Wed, 16 Dec 2026 12:00:00 GMT" }),
+      });
+      await waitFor(() => {
+        expect(screen.getByText(/prerequisites\.overdue/)).toBeTruthy();
+      });
+      expect(screen.queryByText(/prerequisites\.due/)).toBeNull();
+    } finally {
+      resetServerClock();
+    }
   });
 });
 
