@@ -27,6 +27,7 @@ import {
   resolveProjectServiceCalendarId,
   resolveProjectSetting,
 } from "./effective-settings";
+import { requireActiveProject } from "./require-active-project";
 
 const projectParam = z.object({ projectId: z.string().min(1).max(128) });
 const inheritanceConflictSchema = z.object({
@@ -225,6 +226,17 @@ const updateInheritanceRoute = createRoute({
   middleware: [
     workspaceAccess.fromProject("projectId", { requireProjectReach: true }),
     requireWorkspaceCapability("project:manage_settings"),
+    async (c, next) => {
+      await next();
+      if (c.res.headers.has("idempotent-replayed"))
+        await requireActiveProject(
+          projectParam.parse(c.req.param()).projectId,
+          c.get("workspaceId"),
+          {
+            allowArchived: true,
+          },
+        );
+    },
   ] as const,
   request: {
     params: projectParam,
@@ -321,7 +333,7 @@ export const projectSettingsInheritanceApi = apiRouter()
               isNull(schema.projectTable.deletedAt),
             ),
           )
-          .for("share")
+          .for("share", { of: schema.workspaceTable })
           .limit(1);
         if (!workspace)
           throw new HTTPException(404, { message: "Project not found" });
@@ -495,7 +507,7 @@ export const projectSettingsInheritanceApi = apiRouter()
               isNull(schema.projectTable.deletedAt),
             ),
           )
-          .for("share")
+          .for("share", { of: schema.workspaceTable })
           .limit(1);
         if (!workspace)
           throw new HTTPException(404, { message: "Project not found" });

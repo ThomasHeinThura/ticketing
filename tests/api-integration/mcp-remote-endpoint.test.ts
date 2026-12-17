@@ -1,9 +1,10 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import { apiKeyExtensionTable } from "../../apps/api/src/database/schema";
 import { createApp } from "../../apps/api/src/index";
 import { revokeGrant } from "../../apps/api/src/mcp-oauth/revoke";
+import { revokeProjectCreatorGrantsForProject } from "../../apps/api/src/project/project-creator-grant";
 import { createCalendar } from "../../apps/api/src/service-calendar/repository";
 import { mockAuthenticatedSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
@@ -17,13 +18,17 @@ import {
   toolJson,
   WRITE_GRANT_CAPABILITIES,
 } from "./helpers/mcp-remote";
-import { createItem, setupWorld } from "./helpers/reach-world";
+import {
+  addCanonicalMember,
+  createItem,
+  setupWorld,
+} from "./helpers/reach-world";
 
 async function withWriteReplayFailure<T>(
   request: () => Promise<T>,
 ): Promise<T> {
   await db.execute(sql`
-      CREATE FUNCTION test_fail_write_replay() RETURNS trigger LANGUAGE plpgsql AS $$
+      CREATE OR REPLACE FUNCTION test_fail_write_replay() RETURNS trigger LANGUAGE plpgsql AS $$
       BEGIN
         IF NEW.key = 'test-write-storage-failure' AND NEW.state = 'done' THEN
           RAISE EXCEPTION 'test replay storage failure';
@@ -529,6 +534,57 @@ describe("remote MCP endpoint", () => {
     },
   );
 
+  it("refuses to replay creation after a workspace Lead loses access to the live project", async () => {
+    const world = await setupWorld();
+    const { user } = await addCanonicalMember(world.workspaceId, "lead");
+    // Workspaces can give a Lead project creation without granting reach to other projects.
+    await db
+      .update(schema.roleTable)
+      .set({
+        capabilities: sql`${schema.roleTable.capabilities} || '["project:create"]'::jsonb`,
+      })
+      .where(
+        and(
+          eq(schema.roleTable.workspaceId, world.workspaceId),
+          eq(schema.roleTable.scope, "workspace"),
+          eq(schema.roleTable.key, "lead"),
+        ),
+      );
+    const { app } = createApp();
+    const writer = await connect(app, await personOf(user.id), [
+      "project:create",
+    ]);
+    const args = {
+      workspaceId: world.workspaceId,
+      name: "Lead-created project",
+      slug: "LEADCREATED",
+      kind: "project",
+      icon: "Layout",
+      idempotencyKey: "lead-project-create",
+    };
+    const create = () =>
+      callTool(app, writer.access_token, "create_project", args);
+    const created = toolJson((await create()).result) as { id: string };
+    expect(created).toMatchObject({ slug: "LEADCREATED" });
+    expect(toolJson((await create()).result)).toEqual(created);
+
+    expect(
+      await db.transaction((tx) =>
+        revokeProjectCreatorGrantsForProject(tx, world.workspaceId, created.id),
+      ),
+    ).toBe(1);
+    const denied = await create();
+    expect(denied.result?.isError).toBe(true);
+    expect(JSON.stringify(denied.result?.content)).toContain(
+      "Project not found",
+    );
+    const [project] = await db
+      .select()
+      .from(schema.projectTable)
+      .where(eq(schema.projectTable.id, created.id));
+    expect(project?.deletedAt).toBeNull();
+  });
+
   it("creates a managed service once and enforces inheritance versions and capability", async () => {
     const world = await setupWorld();
     const { app } = createApp();
@@ -604,7 +660,7 @@ describe("remote MCP endpoint", () => {
     });
     const edit = {
       projectId,
-      idempotencyKey: "sla-override",
+      idempotencyKey: "test-write-storage-failure",
       expectedProjectVersion: settings.projectVersion,
       expectedWorkspaceVersion: settings.workspaceVersion,
       slaPolicy: { mode: "override", id: null },
@@ -614,11 +670,32 @@ describe("remote MCP endpoint", () => {
       JSON.stringify(await callTool(app, reader.access_token, name, edit)),
     ).toMatch(/not found|unknown tool/i);
     expect(await listToolNames(app, reader.access_token)).not.toContain(name);
+    const listing = await rpc(app, creator.access_token, {
+      id: 1,
+      method: "tools/list",
+      params: {},
+    });
+    const catalog = (await listing.json()) as {
+      result: { tools: Array<{ name: string; inputSchema: unknown }> };
+    };
+    expect(
+      catalog.result.tools.find((tool) => tool.name === name)?.inputSchema,
+    ).toMatchObject({
+      type: "object",
+      properties: {
+        expectedProjectVersion: { type: "integer", minimum: 1 },
+        expectedWorkspaceVersion: { type: "integer", minimum: 1 },
+      },
+      required: expect.arrayContaining([
+        "projectId",
+        "idempotencyKey",
+        "expectedProjectVersion",
+        "expectedWorkspaceVersion",
+      ]),
+      additionalProperties: false,
+    });
     const failed = await withWriteReplayFailure(() =>
-      callTool(app, creator.access_token, name, {
-        ...edit,
-        idempotencyKey: "test-write-storage-failure",
-      }),
+      callTool(app, creator.access_token, name, edit),
     );
     expect(failed.result?.isError).toBe(true);
     expect(toolJson((await get(reader.access_token)).result)).toEqual(settings);
@@ -632,6 +709,47 @@ describe("remote MCP endpoint", () => {
     expect(
       toolJson((await callTool(app, creator.access_token, name, edit)).result),
     ).toEqual(saved);
+    const noOp = {
+      ...edit,
+      idempotencyKey: "same-inheritance",
+      expectedProjectVersion: settings.projectVersion + 1,
+    };
+    const settingsAudit = () =>
+      db
+        .select()
+        .from(schema.auditLogTable)
+        .where(eq(schema.auditLogTable.projectId, projectId));
+    const auditBeforeNoOp = await settingsAudit();
+    expect(
+      toolJson((await callTool(app, creator.access_token, name, noOp)).result),
+    ).toEqual(saved);
+    expect(await settingsAudit()).toEqual(auditBeforeNoOp);
+
+    const competingEdit = {
+      ...noOp,
+      slaPolicy: { mode: "inherit" },
+    };
+    const attempts = await Promise.all(
+      ["first-inheritance-writer", "second-inheritance-writer"].map(
+        (idempotencyKey) =>
+          callTool(app, creator.access_token, name, {
+            ...competingEdit,
+            idempotencyKey,
+          }),
+      ),
+    );
+    expect(attempts.filter(({ result }) => !result?.isError)).toHaveLength(1);
+    const rejected = attempts.find(({ result }) => result?.isError);
+    expect(JSON.stringify(rejected?.result?.content)).toContain(
+      "project_settings_conflict",
+    );
+    expect(toolJson((await get(reader.access_token)).result)).toMatchObject({
+      projectVersion: settings.projectVersion + 2,
+      slaPolicy: { mode: "inherit" },
+    });
+    expect(
+      toolJson((await callTool(app, creator.access_token, name, noOp)).result),
+    ).toEqual(saved);
     const stale = await callTool(app, creator.access_token, name, {
       ...edit,
       idempotencyKey: "stale-inheritance",
@@ -641,7 +759,6 @@ describe("remote MCP endpoint", () => {
     expect(JSON.stringify(stale.result?.content)).toContain(
       "project_settings_conflict",
     );
-    expect(toolJson((await get(reader.access_token)).result)).toEqual(saved);
     const foreign = await setupWorld();
     const cross = await callTool(app, creator.access_token, "create_project", {
       ...args,
@@ -660,6 +777,16 @@ describe("remote MCP endpoint", () => {
       .update(schema.projectTable)
       .set({ deletedAt: new Date() })
       .where(eq(schema.projectTable.id, projectId));
+    const deletedInheritanceReplay = await callTool(
+      app,
+      creator.access_token,
+      name,
+      edit,
+    );
+    expect(deletedInheritanceReplay.result?.isError).toBe(true);
+    expect(JSON.stringify(deletedInheritanceReplay.result?.content)).toContain(
+      "Project not found",
+    );
     const deletedReplay = await callTool(
       app,
       creator.access_token,
