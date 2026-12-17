@@ -1077,6 +1077,73 @@ describe("remote MCP endpoint", () => {
     );
   });
 
+  it("retries a project edit when PostgreSQL aborts its commit with a deadlock", async () => {
+    const world = await setupWorld();
+    const { app } = createApp();
+    const writer = await connect(app, await personOf(world.admin.user.id), [
+      "project:update",
+    ]);
+    const projectId = world.project.id;
+    const key = "test-field-edit-deadlock";
+    await db.execute(sql`CREATE SEQUENCE test_field_edit_deadlock_attempt`);
+    try {
+      await db.execute(sql`
+        CREATE FUNCTION test_field_edit_deadlock() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+          IF NEW.key = 'test-field-edit-deadlock' AND NEW.state = 'done'
+             AND nextval('test_field_edit_deadlock_attempt') = 1 THEN
+            RAISE EXCEPTION 'test deadlock at transaction commit' USING ERRCODE = '40P01';
+          END IF;
+          RETURN NEW;
+        END;
+        $$`);
+      await db.execute(sql`
+        CREATE CONSTRAINT TRIGGER test_field_edit_deadlock
+        AFTER UPDATE ON idempotency_key DEFERRABLE INITIALLY DEFERRED
+        FOR EACH ROW EXECUTE FUNCTION test_field_edit_deadlock()`);
+      const write = () =>
+        callTool(app, writer.access_token, "update_project", {
+          projectId,
+          idempotencyKey: key,
+          changes: { slug: "DEADLOCKRETRY" },
+          expected: { slug: world.project.slug },
+        });
+      const first = toolJson((await write()).result);
+      expect(first).toEqual({ projectId, changedFields: ["slug"] });
+      expect(toolJson((await write()).result)).toEqual(first);
+      const attempts = await db.execute<{ last_value: string }>(
+        sql`SELECT last_value FROM test_field_edit_deadlock_attempt`,
+      );
+      expect(Number(attempts.rows[0]?.last_value)).toBe(2);
+      expect(
+        await db
+          .select()
+          .from(schema.projectSlugClaimTable)
+          .where(eq(schema.projectSlugClaimTable.slug, "DEADLOCKRETRY")),
+      ).toHaveLength(1);
+      expect(
+        await db
+          .select()
+          .from(schema.auditLogTable)
+          .where(
+            and(
+              eq(schema.auditLogTable.projectId, projectId),
+              eq(
+                schema.auditLogTable.action,
+                "project.general_settings_updated",
+              ),
+            ),
+          ),
+      ).toHaveLength(1);
+    } finally {
+      await db.execute(
+        sql`DROP TRIGGER IF EXISTS test_field_edit_deadlock ON idempotency_key`,
+      );
+      await db.execute(sql`DROP FUNCTION IF EXISTS test_field_edit_deadlock()`);
+      await db.execute(sql`DROP SEQUENCE test_field_edit_deadlock_attempt`);
+    }
+  });
+
   it("writes settings with a settings-only grant and rechecks it on replay", async () => {
     const world = await setupWorld();
     const { app } = createApp();
