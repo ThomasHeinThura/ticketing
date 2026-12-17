@@ -44288,7 +44288,7 @@
           "Work items"
         ],
         "summary": "Bulk work item operation",
-        "description": "Bulk delete returns durable approval with typed count and step-up above 50 affected targets. Nothing is deleted until browser approval. Other operations (`assign`, `set_priority`, `set_due_date`, `set_customer_visibility`, `add_label`, `remove_label`, `archive`, or `transition`) run over multiple work items, transactional PER ITEM (`WI-25`): a partial failure reports per-item reasons rather than rolling back the whole batch. `workspaceId` scopes the batch; every id is re-checked for reach and capability the same way a single-item call would (`WI-25`: 'not found' and 'out of reach' share one reason).",
+        "description": "Bulk delete returns durable approval with typed count and step-up above 50 affected targets. Nothing is deleted until browser approval. Other operations (`assign`, `set_priority`, `set_due_date`, `set_customer_visibility`, `add_label`, `remove_label`, `archive`, or `transition`) run over multiple work items, transactional PER ITEM (`WI-25`): a partial failure reports per-item reasons rather than rolling back the whole batch. `workspaceId` scopes the batch; every id is re-checked for reach and capability the same way a single-item call would (`WI-25`: 'not found' and 'out of reach' share one reason). An idempotent 200 replay never re-executes the batch: the stored receipt is returned only after the same entry authority passes and each item is projected through live reach and credential-aware work_item:read, with rows no longer readable redacted as 'Work item not found'.",
         "requestBody": {
           "required": true,
           "content": {
@@ -44466,7 +44466,7 @@
             }
           },
           "409": {
-            "description": "An equivalent deletion is already pending",
+            "description": "An equivalent deletion is already pending, or the cached idempotent bulk receipt is malformed or unattributable",
             "content": {
               "text/plain": {
                 "schema": {

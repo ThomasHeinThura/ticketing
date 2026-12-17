@@ -396,3 +396,26 @@ export async function listActiveProjectStatesForProject(
     .orderBy(stateTable.id);
   return options?.shareLock ? base.for("share") : base;
 }
+
+export async function listBulkReplayTargets(
+  executor: Executor,
+  workspaceId: string,
+  keys: string[],
+) {
+  return await executor
+    .select({
+      id: workItemTable.id,
+      key: workItemTable.key,
+      projectId: workItemTable.projectId,
+    })
+    .from(workItemTable)
+    .innerJoin(projectTable, eq(workItemTable.projectId, projectTable.id))
+    .where(
+      and(
+        eq(workItemTable.workspaceId, workspaceId),
+        inArray(workItemTable.key, keys),
+        isNull(workItemTable.deletedAt),
+        isNull(projectTable.deletedAt),
+      ),
+    );
+}
