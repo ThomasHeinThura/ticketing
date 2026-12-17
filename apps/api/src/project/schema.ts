@@ -471,6 +471,8 @@ export const updateProjectFieldsBody = z
     );
   }, "Send matching nonempty changes and expected objects");
 
+export type ProjectFieldEdit = z.infer<typeof updateProjectFieldsBody>;
+
 export const updateProjectOwnershipBody = z
   .object({
     parentId: nulSafeId.nullable().optional().openapi({

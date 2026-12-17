@@ -45,7 +45,6 @@ import { requireSessionOnly } from "../utils/require-session-only";
 import { requireWorkspaceCapability } from "../utils/require-workspace-capability";
 import { requireWorkspacePermission } from "../utils/require-workspace-permission";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
-import { resolveAssigneeEligibility } from "../work-item/assignee-eligibility";
 import { compositionWarnings } from "./composition";
 import addDocumentLinkCtrl from "./controllers/add-document-link";
 import addStakeholderCtrl from "./controllers/add-stakeholder";
@@ -203,58 +202,6 @@ function assertManagedServiceConfiguration(value: {
       message:
         "PR-9: managed services require a support level and service calendar",
     });
-  }
-}
-
-/**
- * PR-6 / AS-11 / PR-10 write validation for the general update. A person is validated only
- * when the request NEWLY sets them (so a manager who was later deactivated does not block an
- * unrelated save): they must be an active person on the project roster (`AS-5`'s rule, the
- * one `resolveAssigneeEligibility`). Dates are checked against the values the row will hold
- * after this write; the database CHECK `project_dates_ordered` is only the backstop.
- */
-async function assertProjectPeopleAndDates(
-  projectId: string,
-  current: {
-    managerId: string | null;
-    startDate: string | null;
-    endDate: string | null;
-    defaultAssigneeId: string | null;
-  },
-  body: {
-    managerId?: string | null;
-    startDate?: string | null;
-    endDate?: string | null;
-    defaultAssigneeId?: string | null;
-  },
-) {
-  const people: Array<[string | null | undefined, string | null, string]> = [
-    [
-      body.managerId,
-      current.managerId,
-      "manager_must_be_active_project_member",
-    ],
-    [
-      body.defaultAssigneeId,
-      current.defaultAssigneeId,
-      "default_assignee_must_be_active_project_member",
-    ],
-  ];
-  for (const [requested, stored, message] of people) {
-    if (requested == null || requested === stored) continue;
-    const eligibility = await resolveAssigneeEligibility(
-      db,
-      projectId,
-      requested,
-    );
-    if (!eligibility.eligible) throw new HTTPException(422, { message });
-  }
-
-  const start =
-    body.startDate === undefined ? current.startDate : body.startDate;
-  const end = body.endDate === undefined ? current.endDate : body.endDate;
-  if (start !== null && end !== null && end < start) {
-    throw new HTTPException(422, { message: "end_date_before_start_date" });
   }
 }
 
@@ -1492,10 +1439,6 @@ const project = apiRouter<
         supportLevel: projectTable.supportLevel,
         serviceCalendarId: projectTable.serviceCalendarId,
         serviceCalendarMode: projectTable.serviceCalendarMode,
-        managerId: projectTable.managerId,
-        startDate: projectTable.startDate,
-        endDate: projectTable.endDate,
-        defaultAssigneeId: projectTable.defaultAssigneeId,
       })
       .from(projectTable)
       .where(
@@ -1508,7 +1451,6 @@ const project = apiRouter<
       .limit(1);
     if (!current)
       throw new HTTPException(404, { message: "Project not found" });
-    await assertProjectPeopleAndDates(id, current, body);
     const [workspaceDefaults] = await db
       .select({
         defaultServiceCalendarId: workspaceTable.defaultServiceCalendarId,
@@ -1582,19 +1524,14 @@ const project = apiRouter<
   })
   .openapi(updateProjectFieldsRoute, async (c) => {
     const { id } = c.req.valid("param");
-    const { changes, expected } = c.req.valid("json");
-    await assertProjectSettingsFieldAccess(c, changes);
+    const input = c.req.valid("json");
+    await assertProjectSettingsFieldAccess(c, input.changes);
     try {
       const result = await updateProjectFields(
         id,
-        changes.name,
-        changes.icon,
-        changes.slug,
-        changes.description,
         c.get("workspaceId"),
-        changes,
+        input,
         requestAuditActor(c),
-        expected,
         idempotentWriteReservation(c),
       );
       return c.json(result, 200);
