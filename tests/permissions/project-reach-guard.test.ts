@@ -526,6 +526,7 @@ describe("project reach guard: the real router", () => {
     expect(projectRouteKeys.length).toBeGreaterThanOrEqual(38);
     for (const required of [
       "PUT /api/project/{id}",
+      "PATCH /api/project/{id}/fields",
       "PUT /api/project/{id}/archive",
       "POST /api/project/{id}/milestones",
       "POST /api/project/{id}/stakeholders",

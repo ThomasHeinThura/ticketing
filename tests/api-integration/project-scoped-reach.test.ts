@@ -132,6 +132,14 @@ const WRITES: Case[] = [
       }),
   },
   {
+    matrixKey: "PATCH /api/project/{id}/fields",
+    call: (app, _w, i) =>
+      json(app, "PATCH", `/api/project/${i.projectId}/fields`, {
+        changes: { description: "Updated description" },
+        expected: { description: null },
+      }),
+  },
+  {
     matrixKey: "PATCH /api/project/{id}/health",
     call: (app, _w, i) =>
       json(app, "PATCH", `/api/project/${i.projectId}/health`, {
