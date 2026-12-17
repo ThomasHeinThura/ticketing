@@ -13,11 +13,37 @@ export type InternalEnvelope = {
   payload: Record<string, unknown>;
 };
 
+export type EnvelopeWorkItemContext = {
+  key: string;
+  title: string;
+  priority?: string | null;
+  stateName?: string | null;
+  assigneeName?: string | null;
+};
+
+export type EnvelopeTransitionStatesContext = {
+  fromStateName: string | null;
+  toStateName: string | null;
+};
+
 export type EnvelopeContext = {
   /** Public base URL of the instance (`TASKDESK_AGENT_URL`); relative links are made absolute. */
   instance: string;
-  workItem?: { key: string; title: string } | null;
+  workItem?: EnvelopeWorkItemContext | null;
   project?: { key: string; name: string } | null;
+  actorName?: string | null;
+  transitionStates?: EnvelopeTransitionStatesContext | null;
+};
+
+export type WebhookEnvelopeContextInput = {
+  kind: string;
+  workspaceId: string;
+  projectId: string | null;
+  instance: string;
+  workItemKey: string | null;
+  actor: { type: string; id: string | null; name: string };
+  fromStateId: string | null;
+  toStateId: string | null;
 };
 
 export type WebhookBody = {
@@ -58,6 +84,43 @@ export function absoluteUrl(instance: string, url: unknown): string | null {
   return `${instance.replace(/\/+$/, "")}${url}`;
 }
 
+const PLACEHOLDER_ACTOR_NAMES = new Set([
+  "",
+  "TaskDesk actor",
+  "API key actor",
+]);
+
+function nonEmptyText(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+/** True when the envelope carries a generic producer fallback rather than a resolved display name. */
+export function isPlaceholderActorName(name: string): boolean {
+  return PLACEHOLDER_ACTOR_NAMES.has(name.trim());
+}
+
+/** Extracts the narrow lookup parameters needed to hydrate `EnvelopeContext` for a delivery. */
+export function extractWebhookContextInput(
+  envelope: InternalEnvelope,
+  scope: { workspaceId: string; projectId: string | null; instance: string },
+): WebhookEnvelopeContextInput {
+  const isTransition = envelope.kind === "work_item.transitioned";
+  return {
+    kind: envelope.kind,
+    workspaceId: scope.workspaceId,
+    projectId: scope.projectId,
+    instance: scope.instance,
+    workItemKey: nonEmptyText(envelope.payload.key),
+    actor: envelope.actor,
+    fromStateId: isTransition
+      ? nonEmptyText(envelope.payload.fromStateId)
+      : null,
+    toStateId: isTransition ? nonEmptyText(envelope.payload.toStateId) : null,
+  };
+}
+
 /** Payload fields that become `workItem` / the top-level `url`, not repeated in the detail bag. */
 const LIFTED = new Set(["key", "url", "workItemId", "title"]);
 
@@ -96,6 +159,9 @@ export function projectWebhookEnvelope(
       key: payload.key,
       title: context.workItem?.title ?? null,
       url,
+      priority: context.workItem?.priority ?? null,
+      stateName: context.workItem?.stateName ?? null,
+      assigneeName: context.workItem?.assigneeName ?? null,
     };
   }
   if (context.project) {
@@ -106,6 +172,20 @@ export function projectWebhookEnvelope(
   for (const [name, value] of Object.entries(payload)) {
     if (LIFTED.has(name)) continue;
     detail[name] = value;
+  }
+  if (envelope.kind === "work_item.transitioned") {
+    if (typeof detail.fromStateId === "string") {
+      detail.fromStateName =
+        nonEmptyText(detail.fromStateName) ??
+        nonEmptyText(context.transitionStates?.fromStateName) ??
+        null;
+    }
+    if (typeof detail.toStateId === "string") {
+      detail.toStateName =
+        nonEmptyText(detail.toStateName) ??
+        nonEmptyText(context.transitionStates?.toStateName) ??
+        null;
+    }
   }
   const detailKey =
     workItemFamily && family === "work_item"
@@ -123,10 +203,13 @@ export function projectWebhookEnvelope(
   }
   data.url = url ?? context.instance;
 
+  const actorName = isPlaceholderActorName(envelope.actor.name)
+    ? (nonEmptyText(context.actorName) ?? envelope.actor.name)
+    : envelope.actor.name;
   const actor =
     envelope.actor.type === "system"
       ? null
-      : { id: envelope.actor.id, name: envelope.actor.name };
+      : { id: envelope.actor.id, name: actorName };
 
   return {
     kind: "deliver",

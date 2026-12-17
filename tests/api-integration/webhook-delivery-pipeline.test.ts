@@ -17,6 +17,8 @@ import {
 import { enqueueOutboxEvent } from "../../apps/api/src/events/outbox";
 import { parseParentEnvelope } from "../../apps/api/src/events/outbox-consumer";
 import { encryptSecret } from "../../apps/api/src/notification-preferences/secrets";
+import { resolveIdentity } from "../../apps/api/src/permissions/resolve-identity";
+import { ensureInternalOrganisation } from "../../apps/api/src/utils/seed-internal-organisation";
 import {
   enqueueWebhookDeliveries,
   webhookParentConsumer,
@@ -29,11 +31,16 @@ import {
 import { enqueueRedelivery } from "../../apps/api/src/webhook/repository";
 import type { WebhookSendResult } from "../../apps/api/src/webhook/safe-http";
 import { signWebhookBody } from "../../apps/api/src/webhook/signature";
+import {
+  executeSystemTransition,
+  transitionWorkItem,
+} from "../../apps/api/src/work-item/controllers/transition-work-item";
 import { resetTestDatabase } from "./helpers/database";
 import {
   createProjectFixture,
   createWorkspaceMember,
   grantProjectRole,
+  grantWorkItemProjectAccess,
   requireRow,
 } from "./helpers/fixtures";
 
@@ -588,5 +595,508 @@ describe("webhook pipeline", () => {
     const deadRows = await deliveries(deadHook.id);
     expect(deadRows.filter((row) => row.state === "dead")).toHaveLength(1);
     expect(deadRows.filter((row) => row.state === "pending")).toHaveLength(1);
+  });
+});
+
+async function createStateForProject(
+  workspaceId: string,
+  projectId: string,
+  options: { name: string; group: string; isDefault?: boolean },
+) {
+  const template = requireRow(
+    await db
+      .insert(schema.stateTemplateTable)
+      .values({
+        workspaceId,
+        key: `st-${randomUUID()}`,
+        name: options.name,
+        group: options.group,
+      })
+      .returning(),
+    "stateTemplate",
+  );
+  const state = requireRow(
+    await db
+      .insert(schema.stateTable)
+      .values({
+        projectId,
+        stateTemplateId: template.id,
+        isDefault: options.isDefault ?? false,
+      })
+      .returning(),
+    "state",
+  );
+  return { template, state };
+}
+
+async function setupTransitionScenario() {
+  const { user, workspace } = await createWorkspaceMember({
+    userName: "Thomas Hein Thura",
+    role: "admin",
+  });
+  const person = await personFor(user.id);
+  const slug = `mscpw-${randomUUID().slice(0, 6)}`;
+  const { project } = await createProjectFixture({
+    workspaceId: workspace.id,
+    name: "MS - Canal Plus WSO2",
+    slug,
+  });
+  await grantWorkItemProjectAccess(user.id, project.id);
+
+  const backlog = await createStateForProject(workspace.id, project.id, {
+    name: "Backlog",
+    group: "backlog",
+    isDefault: true,
+  });
+  const inProgress = await createStateForProject(workspace.id, project.id, {
+    name: "In Progress",
+    group: "started",
+  });
+  const done = await createStateForProject(workspace.id, project.id, {
+    name: "Done",
+    group: "completed",
+  });
+
+  const workflow = requireRow(
+    await db
+      .insert(schema.workflowTable)
+      .values({
+        workspaceId: workspace.id,
+        key: `wf-${randomUUID()}`,
+        name: "Support workflow",
+      })
+      .returning(),
+    "workflow",
+  );
+  const version = requireRow(
+    await db
+      .insert(schema.workflowVersionTable)
+      .values({
+        workflowId: workflow.id,
+        number: 1,
+        publishedAt: new Date(),
+      })
+      .returning(),
+    "workflowVersion",
+  );
+  await db.insert(schema.workflowTransitionTable).values([
+    {
+      versionId: version.id,
+      fromStateTemplateId: backlog.template.id,
+      toStateTemplateId: inProgress.template.id,
+      roleId: null,
+      notePolicy: "optional",
+      noteVisibility: "internal",
+      guards: [],
+      effects: [],
+    },
+    {
+      versionId: version.id,
+      fromStateTemplateId: inProgress.template.id,
+      toStateTemplateId: done.template.id,
+      roleId: null,
+      guards: [],
+      effects: [],
+    },
+    {
+      versionId: version.id,
+      fromStateTemplateId: done.template.id,
+      toStateTemplateId: inProgress.template.id,
+      roleId: null,
+      isReopen: true,
+      guards: [],
+      effects: [],
+    },
+  ]);
+  await db
+    .update(schema.workflowTable)
+    .set({ activeVersionId: version.id })
+    .where(eq(schema.workflowTable.id, workflow.id));
+
+  const type = requireRow(
+    await db
+      .insert(schema.workItemTypeTable)
+      .values({
+        workspaceId: workspace.id,
+        key: `ticket-${randomUUID()}`,
+        name: "Ticket",
+        category: "service",
+        workflowId: workflow.id,
+      })
+      .returning(),
+    "workItemType",
+  );
+
+  const workItem = requireRow(
+    await db
+      .insert(schema.workItemTable)
+      .values({
+        workspaceId: workspace.id,
+        projectId: project.id,
+        typeId: type.id,
+        stateId: backlog.state.id,
+        number: 26,
+        key: `${slug}-26`,
+        title: "Jira license issue",
+        priority: "medium",
+        assigneeId: person.id,
+      })
+      .returning(),
+    "workItem",
+  );
+
+  const webhook = await makeWebhook(workspace.id, user.id, {
+    events: ["work_item.transitioned"],
+  });
+
+  return {
+    user,
+    person,
+    workspace,
+    project,
+    backlog,
+    inProgress,
+    done,
+    workItem,
+    webhook,
+  };
+}
+
+async function nextOutboxTransitionEnvelope(
+  workItemKey: string,
+  seenEventIds: Set<string>,
+) {
+  const rows = await db
+    .select()
+    .from(schema.outboxTable)
+    .where(eq(schema.outboxTable.kind, "work_item.transitioned"));
+  for (const row of rows) {
+    if (seenEventIds.has(row.eventId)) continue;
+    const envelope = parseParentEnvelope(row);
+    if (envelope.payload.key === workItemKey) {
+      seenEventIds.add(row.eventId);
+      return envelope;
+    }
+  }
+  throw new Error(
+    `No unseen work_item.transitioned outbox row for ${workItemKey}`,
+  );
+}
+
+describe("webhook payload enrichment", () => {
+  beforeEach(async () => {
+    await resetTestDatabase();
+  });
+
+  it("enriches work_item.transitioned deliveries for person, api_key, system, and archived states while keeping NO-19 note filtering", async () => {
+    const s = await setupTransitionScenario();
+    const seenEventIds = new Set<string>();
+    const identity = await resolveIdentity({
+      userId: s.user.id,
+      credential: "session",
+    });
+    if (!identity) throw new Error("expected staff identity");
+
+    // 1. Browser session transition with an internal note (must still be stripped).
+    await transitionWorkItem(
+      s.workItem.id,
+      identity,
+      s.person.id,
+      s.user.id,
+      "person",
+      {
+        toStateTemplateId: s.inProgress.template.id,
+        note: "internal handoff secret",
+      },
+    );
+    const personEnvelope = await nextOutboxTransitionEnvelope(
+      s.workItem.key,
+      seenEventIds,
+    );
+    await db.transaction((tx) => enqueueWebhookDeliveries(tx, personEnvelope));
+
+    const firstSend = sender();
+    expect((await processNextWebhookDelivery(firstSend.deps)).kind).toBe(
+      "delivered",
+    );
+    const personBody = JSON.parse((firstSend.sent[0] as Sent).rawBody);
+    expect(personBody).toMatchObject({
+      event: "work_item.transitioned",
+      actor: { id: s.user.id, name: "Thomas Hein Thura" },
+      data: {
+        project: { key: s.project.slug, name: "MS - Canal Plus WSO2" },
+        workItem: {
+          key: s.workItem.key,
+          title: "Jira license issue",
+          priority: "medium",
+          stateName: "In Progress",
+          assigneeName: "Thomas Hein Thura",
+        },
+        details: {
+          fromStateId: s.backlog.state.id,
+          fromStateName: "Backlog",
+          toStateId: s.inProgress.state.id,
+          toStateName: "In Progress",
+          noteVisibility: "internal",
+        },
+      },
+    });
+    expect(firstSend.sent[0]?.rawBody).not.toContain("internal handoff secret");
+
+    // 2. API-key-attributed transition resolves the owner's real display name.
+    await transitionWorkItem(
+      s.workItem.id,
+      identity,
+      s.person.id,
+      s.user.id,
+      "api_key",
+      { toStateTemplateId: s.done.template.id },
+    );
+    const apiKeyEnvelope = await nextOutboxTransitionEnvelope(
+      s.workItem.key,
+      seenEventIds,
+    );
+    await db.transaction((tx) => enqueueWebhookDeliveries(tx, apiKeyEnvelope));
+
+    const secondSend = sender();
+    expect((await processNextWebhookDelivery(secondSend.deps)).kind).toBe(
+      "delivered",
+    );
+    expect(JSON.parse((secondSend.sent[0] as Sent).rawBody)).toMatchObject({
+      actor: { id: s.user.id, name: "Thomas Hein Thura" },
+      data: {
+        workItem: { stateName: "Done" },
+        details: {
+          fromStateId: s.inProgress.state.id,
+          fromStateName: "In Progress",
+          toStateId: s.done.state.id,
+          toStateName: "Done",
+        },
+      },
+    });
+
+    // 3. System transition produces actor: null and still resolves archived state names.
+    const outcome = await executeSystemTransition({
+      kind: "reopen",
+      workItemId: s.workItem.id,
+    });
+    expect(outcome).toEqual({ kind: "applied" });
+    await db
+      .update(schema.stateTable)
+      .set({ archivedAt: new Date() })
+      .where(eq(schema.stateTable.id, s.done.state.id));
+    const systemEnvelope = await nextOutboxTransitionEnvelope(
+      s.workItem.key,
+      seenEventIds,
+    );
+    await db.transaction((tx) => enqueueWebhookDeliveries(tx, systemEnvelope));
+
+    const thirdSend = sender();
+    expect((await processNextWebhookDelivery(thirdSend.deps)).kind).toBe(
+      "delivered",
+    );
+    const systemBody = JSON.parse((thirdSend.sent[0] as Sent).rawBody);
+    expect(systemBody.actor).toBeNull();
+    expect(systemBody.data.details).toMatchObject({
+      fromStateId: s.done.state.id,
+      fromStateName: "Done",
+      toStateId: s.inProgress.state.id,
+      toStateName: "In Progress",
+    });
+  });
+
+  it("fails closed on cross-workspace or cross-project actors, assignees and state IDs", async () => {
+    const s = await setupTransitionScenario();
+    const foreign = await createWorkspaceMember({
+      userName: "Foreign Secret User",
+      role: "admin",
+    });
+    const foreignPerson = await personFor(foreign.user.id);
+    const { project: foreignProject } = await createProjectFixture({
+      workspaceId: foreign.workspace.id,
+    });
+    const foreignFrom = await createStateForProject(
+      foreign.workspace.id,
+      foreignProject.id,
+      { name: "Foreign Secret From", group: "backlog", isDefault: true },
+    );
+    const foreignTo = await createStateForProject(
+      foreign.workspace.id,
+      foreignProject.id,
+      { name: "Foreign Secret To", group: "started" },
+    );
+
+    // Point workItem.assigneeId at a person outside this workspace (#320 S3).
+    await db
+      .update(schema.workItemTable)
+      .set({ assigneeId: foreignPerson.id })
+      .where(eq(schema.workItemTable.id, s.workItem.id));
+
+    const eventId = `evt_${randomUUID()}`;
+    await db.transaction((tx) =>
+      enqueueOutboxEvent(tx, {
+        id: eventId,
+        kind: "work_item.transitioned",
+        occurredAt: new Date().toISOString(),
+        actor: { type: "person", id: foreign.user.id, name: "TaskDesk actor" },
+        scope: { workspaceId: s.workspace.id, projectId: s.project.id },
+        payload: {
+          workItemId: s.workItem.id,
+          key: s.workItem.key,
+          url: `/agent/work-items/${s.workItem.key}`,
+          fromStateId: foreignFrom.state.id,
+          toStateId: foreignTo.state.id,
+          note: "hidden internal note",
+          noteVisibility: "internal",
+        },
+        causationId: null,
+        depth: 0,
+        originAutomationId: null,
+      }),
+    );
+    const [outboxRow] = await db
+      .select()
+      .from(schema.outboxTable)
+      .where(eq(schema.outboxTable.eventId, eventId));
+    const envelope = parseParentEnvelope(
+      requireRow(outboxRow ? [outboxRow] : [], "foreign outbox row"),
+    );
+    await db.transaction((tx) => enqueueWebhookDeliveries(tx, envelope));
+
+    const { sent, deps } = sender();
+    expect((await processNextWebhookDelivery(deps)).kind).toBe("delivered");
+    const raw = (sent[0] as Sent).rawBody;
+    const body = JSON.parse(raw);
+
+    expect(body.actor).toEqual({
+      id: foreign.user.id,
+      name: "TaskDesk actor",
+    });
+    expect(body.data.workItem.assigneeName).toBeNull();
+    expect(body.data.details).toMatchObject({
+      fromStateId: foreignFrom.state.id,
+      fromStateName: null,
+      toStateId: foreignTo.state.id,
+      toStateName: null,
+    });
+    expect(raw).not.toContain("Foreign Secret");
+    expect(raw).not.toContain("hidden internal note");
+  });
+
+  it("resolves a customer actor only when the customer belongs to the project's organisation", async () => {
+    const s = await setupTransitionScenario();
+    await ensureInternalOrganisation();
+    const sameOrg = requireRow(
+      await db
+        .insert(schema.organisationTable)
+        .values({
+          key: `org-same-${randomUUID()}`,
+          name: "Same Customer Org",
+        })
+        .returning(),
+      "sameOrg",
+    );
+    const otherOrg = requireRow(
+      await db
+        .insert(schema.organisationTable)
+        .values({
+          key: `org-other-${randomUUID()}`,
+          name: "Other Customer Org",
+        })
+        .returning(),
+      "otherOrg",
+    );
+    await db
+      .update(schema.projectTable)
+      .set({ organisationId: sameOrg.id })
+      .where(eq(schema.projectTable.id, s.project.id));
+
+    const makeCustomer = async (
+      orgId: string,
+      displayName: string,
+      addStrayWorkspaceMembership = false,
+    ) => {
+      const userId = `cust-${randomUUID()}`;
+      await db.insert(schema.userTable).values({
+        id: userId,
+        email: `${userId}@example.com`,
+        emailVerified: true,
+        name: displayName,
+      });
+      const person = requireRow(
+        await db
+          .insert(schema.personTable)
+          .values({
+            userId,
+            organisationId: orgId,
+            side: "customer",
+            displayName,
+          })
+          .returning(),
+        "customer person",
+      );
+      if (addStrayWorkspaceMembership) {
+        await db.insert(schema.workspaceUserTable).values({
+          workspaceId: s.workspace.id,
+          userId,
+          role: "member",
+          joinedAt: new Date(),
+        });
+      }
+      return { userId, person };
+    };
+
+    const sameCustomer = await makeCustomer(sameOrg.id, "Alice Same Org");
+    const otherCustomer = await makeCustomer(
+      otherOrg.id,
+      "Mallory Other Org",
+      true,
+    );
+
+    const deliverForActor = async (actorId: string) => {
+      const eventId = `evt_${randomUUID()}`;
+      await db.transaction((tx) =>
+        enqueueOutboxEvent(tx, {
+          id: eventId,
+          kind: "work_item.transitioned",
+          occurredAt: new Date().toISOString(),
+          actor: { type: "person", id: actorId, name: "TaskDesk actor" },
+          scope: { workspaceId: s.workspace.id, projectId: s.project.id },
+          payload: {
+            workItemId: s.workItem.id,
+            key: s.workItem.key,
+            url: `/agent/work-items/${s.workItem.key}`,
+            fromStateId: s.backlog.state.id,
+            toStateId: s.inProgress.state.id,
+          },
+          causationId: null,
+          depth: 0,
+          originAutomationId: null,
+        }),
+      );
+      const [row] = await db
+        .select()
+        .from(schema.outboxTable)
+        .where(eq(schema.outboxTable.eventId, eventId));
+      const envelope = parseParentEnvelope(
+        requireRow(row ? [row] : [], "customer outbox row"),
+      );
+      await db.transaction((tx) => enqueueWebhookDeliveries(tx, envelope));
+      const { sent, deps } = sender();
+      expect((await processNextWebhookDelivery(deps)).kind).toBe("delivered");
+      return JSON.parse((sent[0] as Sent).rawBody);
+    };
+
+    const sameBody = await deliverForActor(sameCustomer.userId);
+    expect(sameBody.actor).toEqual({
+      id: sameCustomer.userId,
+      name: "Alice Same Org",
+    });
+
+    const otherBody = await deliverForActor(otherCustomer.userId);
+    expect(otherBody.actor).toEqual({
+      id: otherCustomer.userId,
+      name: "TaskDesk actor",
+    });
   });
 });
