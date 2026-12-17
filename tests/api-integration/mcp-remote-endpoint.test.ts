@@ -92,6 +92,37 @@ describe("remote MCP endpoint", () => {
     );
   });
 
+  it("checks project reads against the connected user's reach on every call", async () => {
+    const world = await setupWorld();
+    const { app } = createApp();
+    const admin = await connect(app, await personOf(world.admin.user.id), [
+      "project:read",
+    ]);
+    const outsider = await connect(
+      app,
+      await personOf(world.outsiderMember.user.id),
+      ["project:read"],
+    );
+    const names = await listToolNames(app, outsider.access_token);
+    for (const name of [
+      "get_project_overview",
+      "get_project_health",
+      "get_project_contract",
+      "list_milestones",
+    ]) {
+      expect(names).toContain(name);
+      const args = { projectId: world.project.id };
+      const allowed = await callTool(app, admin.access_token, name, args);
+      expect(allowed.result?.content.length, name).toBeGreaterThan(0);
+      expect(allowed.result?.isError, name).not.toBe(true);
+      const denied = await callTool(app, outsider.access_token, name, args);
+      expect(denied.result?.isError, name).toBe(true);
+      expect(JSON.stringify(denied.result?.content)).not.toContain(
+        world.project.id,
+      );
+    }
+  });
+
   it("tools the grant cannot use are hidden from tools/list and refused when called", async () => {
     const world = await setupWorld();
     const { app } = createApp();
