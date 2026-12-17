@@ -748,7 +748,7 @@ export function registerTools(
     "update_project_contract",
     {
       description:
-        "Create or update a project's contract fields. Runtime requires the project:manage_settings permission. Pass the complete current contract fields as expected (omit updatedAt), or null when creating the contract. If the server reports a conflict, reread the current contract and retry with updated expected state and a new idempotency key. If the request times out or its result is uncertain, retry with the same idempotency key.",
+        "Create or update a project's contract fields. Runtime requires the project:manage_settings permission. Pass the complete current contract fields as expected (omit updatedAt), or null when creating the contract. If the contract changed, reread it and use a new key for the revised edit. If the key is in flight or the result is uncertain, wait and retry the same request with the same key.",
       inputSchema: z.strictObject({
         projectId: projectReadId,
         idempotencyKey: idempotencyKeySchema,

@@ -433,63 +433,77 @@ describe("remote MCP endpoint", () => {
     expect(row).toMatchObject({ ...terms, ...winner.changes });
   });
 
-  it("rolls back milestone creation when saving the replay response fails", async () => {
-    const world = await setupWorld();
-    const { app } = createApp();
-    const writer = await connect(app, await personOf(world.admin.user.id), [
+  it.each([
+    [
+      "create_milestone",
       "project:update",
-    ]);
-    const args = {
-      projectId: world.project.id,
-      name: "Atomic milestone",
-      date: "2026-12-20T00:00:00.000Z",
-      customerVisible: false,
-      idempotencyKey: "test-milestone-storage-failure",
-    };
-    await db.execute(sql`
-      CREATE FUNCTION test_fail_milestone_replay() RETURNS trigger LANGUAGE plpgsql AS $$
+      schema.milestoneTable,
+      {
+        name: "Atomic milestone",
+        date: "2026-12-20T00:00:00.000Z",
+        customerVisible: false,
+      },
+      { name: "Atomic milestone" },
+    ],
+    [
+      "update_project_contract",
+      "project:manage_settings",
+      schema.projectContractTable,
+      {
+        changes: {
+          startDate: "2026-12-01",
+          endDate: "2027-02-01",
+          contractedMinutes: 900,
+          coverage: "12x5",
+          kickoffStatus: "pending",
+        },
+        expected: null,
+      },
+      { contract: { contractedMinutes: 900 } },
+    ],
+  ] as const)(
+    "rolls back %s when saving its replay fails",
+    async (tool, capability, table, fields, result) => {
+      const world = await setupWorld();
+      const { app } = createApp();
+      const writer = await connect(app, await personOf(world.admin.user.id), [
+        capability,
+      ]);
+      const args = {
+        projectId: world.project.id,
+        ...fields,
+        idempotencyKey: "test-write-storage-failure",
+      };
+      await db.execute(sql`
+      CREATE FUNCTION test_fail_write_replay() RETURNS trigger LANGUAGE plpgsql AS $$
       BEGIN
-        IF NEW.key = 'test-milestone-storage-failure' AND NEW.state = 'done' THEN
+        IF NEW.key = 'test-write-storage-failure' AND NEW.state = 'done' THEN
           RAISE EXCEPTION 'test replay storage failure';
         END IF;
         RETURN NEW;
       END;
       $$;
     `);
-    try {
-      await db.execute(sql`CREATE TRIGGER test_fail_milestone_replay
+      try {
+        await db.execute(sql`CREATE TRIGGER test_fail_write_replay
         BEFORE UPDATE ON idempotency_key
-        FOR EACH ROW EXECUTE FUNCTION test_fail_milestone_replay()`);
-      const failed = await callTool(
-        app,
-        writer.access_token,
-        "create_milestone",
-        args,
-      );
-      expect(failed.result?.isError).toBe(true);
-      expect(await db.select().from(schema.milestoneTable)).toHaveLength(0);
-    } finally {
-      await db.execute(
-        sql`DROP TRIGGER IF EXISTS test_fail_milestone_replay ON idempotency_key`,
-      );
-      await db.execute(sql`DROP FUNCTION test_fail_milestone_replay()`);
-    }
-    const retried = await callTool(
-      app,
-      writer.access_token,
-      "create_milestone",
-      args,
-    );
-    expect(toolJson(retried.result)).toMatchObject({ name: args.name });
-    const replay = await callTool(
-      app,
-      writer.access_token,
-      "create_milestone",
-      args,
-    );
-    expect(toolJson(replay.result)).toEqual(toolJson(retried.result));
-    expect(await db.select().from(schema.milestoneTable)).toHaveLength(1);
-  });
+        FOR EACH ROW EXECUTE FUNCTION test_fail_write_replay()`);
+        const failed = await callTool(app, writer.access_token, tool, args);
+        expect(failed.result?.isError).toBe(true);
+        expect(await db.select().from(table)).toHaveLength(0);
+      } finally {
+        await db.execute(
+          sql`DROP TRIGGER IF EXISTS test_fail_write_replay ON idempotency_key`,
+        );
+        await db.execute(sql`DROP FUNCTION test_fail_write_replay()`);
+      }
+      const retried = await callTool(app, writer.access_token, tool, args);
+      expect(toolJson(retried.result)).toMatchObject(result);
+      const replay = await callTool(app, writer.access_token, tool, args);
+      expect(toolJson(replay.result)).toEqual(toolJson(retried.result));
+      expect(await db.select().from(table)).toHaveLength(1);
+    },
+  );
 
   it("tools the grant cannot use are hidden from tools/list and refused when called", async () => {
     const world = await setupWorld();
