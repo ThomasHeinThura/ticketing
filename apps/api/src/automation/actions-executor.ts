@@ -16,8 +16,12 @@ import {
 } from "../database/schema";
 import { publishEvent } from "../events";
 import { runAsAutomation } from "../events/automation-context";
-import type { InternalEnvelope } from "../webhook/envelope";
-import { projectWebhookEnvelope } from "../webhook/envelope";
+import {
+  extractWebhookContextInput,
+  type InternalEnvelope,
+  projectWebhookEnvelope,
+} from "../webhook/envelope";
+import { loadWebhookEnvelopeContext } from "../webhook/envelope-context.repository";
 import { decideOwnerReach } from "../webhook/reach";
 import { recordWorkItemActivity } from "../work-item/activity";
 import {
@@ -464,11 +468,14 @@ async function callWebhook(
   if (ownerReach.kind !== "in_reach")
     return failure("webhook_owner_out_of_reach");
 
-  const projected = projectWebhookEnvelope(ctx.envelope, {
-    instance: ctx.instance,
-    workItem: item ? { key: item.key, title: item.title } : null,
-    project: null,
-  });
+  const context = await loadWebhookEnvelopeContext(
+    extractWebhookContextInput(ctx.envelope, {
+      workspaceId: ctx.automation.workspaceId,
+      projectId,
+      instance: ctx.instance,
+    }),
+  );
+  const projected = projectWebhookEnvelope(ctx.envelope, context);
   if (projected.kind !== "deliver") return failure("no_visible_changes");
   const body = {
     ...projected.body,

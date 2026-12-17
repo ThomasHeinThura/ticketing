@@ -5,10 +5,8 @@ import db from "../database";
 import type { Executor } from "../database/executor";
 import {
   outboxTable,
-  projectTable,
   webhookDeliveryTable,
   webhookTable,
-  workItemTable,
 } from "../database/schema";
 import { appendAuditSavepoint } from "../events/audit-savepoint";
 import { type DbTransaction, eventScope } from "../events/outbox";
@@ -24,7 +22,13 @@ import {
   WEBHOOK_LEASE_MS,
   webhookRetryDelayMs,
 } from "./constants";
-import { type InternalEnvelope, projectWebhookEnvelope } from "./envelope";
+import {
+  extractWebhookContextInput,
+  type InternalEnvelope,
+  isStoredWebhookBodyDeliverable,
+  projectWebhookEnvelope,
+} from "./envelope";
+import { loadWebhookEnvelopeContext } from "./envelope-context.repository";
 import { decideOwnerReach } from "./reach";
 import {
   type WebhookDeliveryRow,
@@ -206,40 +210,14 @@ async function buildBody(
   workspaceId: string,
   projectId: string | null,
 ) {
-  const key =
-    typeof envelope.payload.key === "string" ? envelope.payload.key : null;
-  const isItem =
-    envelope.kind.startsWith("work_item.") || envelope.kind.startsWith("sla.");
-  const [workItem] =
-    isItem && key
-      ? await db
-          .select({ key: workItemTable.key, title: workItemTable.title })
-          .from(workItemTable)
-          .where(
-            and(
-              eq(workItemTable.key, key),
-              eq(workItemTable.workspaceId, workspaceId),
-            ),
-          )
-          .limit(1)
-      : [];
-  const [project] = projectId
-    ? await db
-        .select({ key: projectTable.slug, name: projectTable.name })
-        .from(projectTable)
-        .where(
-          and(
-            eq(projectTable.id, projectId),
-            eq(projectTable.workspaceId, workspaceId),
-          ),
-        )
-        .limit(1)
-    : [];
-  return projectWebhookEnvelope(envelope, {
-    instance: instanceUrl(),
-    workItem: workItem ?? null,
-    project: project ?? null,
-  });
+  const context = await loadWebhookEnvelopeContext(
+    extractWebhookContextInput(envelope, {
+      workspaceId,
+      projectId,
+      instance: instanceUrl(),
+    }),
+  );
+  return projectWebhookEnvelope(envelope, context);
 }
 
 type SendDeps = {
@@ -467,6 +445,13 @@ async function processClaimedWebhookDelivery(
         return { kind: "cancelled", deliveryId: delivery.id, webhookId };
       }
       requestBody = projected.body;
+    }
+    if (
+      requestBody != null &&
+      !isStoredWebhookBodyDeliverable(delivery.eventKind, requestBody)
+    ) {
+      await finishWithoutSend(delivery, "cancelled", "no_visible_changes");
+      return { kind: "cancelled", deliveryId: delivery.id, webhookId };
     }
   }
   if (requestBody === null || requestBody === undefined) {
