@@ -878,7 +878,11 @@ const projectResourcePageRoute = createRoute({
         }),
         z.object({
           kind: z.literal("stakeholders"),
-          items: z.array(stakeholderSchema),
+          items: z.array(
+            stakeholderSchema
+              .omit({ role: true })
+              .extend({ stakeholderRole: z.string() }),
+          ),
           nextCursor: z.string().nullable(),
         }),
         z.object({
@@ -1714,17 +1718,22 @@ const project = apiRouter<
           },
           200,
         );
-      case "stakeholders":
+      case "stakeholders": {
+        const rows = await listStakeholdersCtrl(id, workspaceId, page);
+        const { items, nextCursor } = projectResourcePage(rows, limit);
+        // The role is an authored label, not a workspace or project permission role.
         return c.json(
           {
             kind,
-            ...projectResourcePage(
-              await listStakeholdersCtrl(id, workspaceId, page),
-              limit,
-            ),
+            items: items.map(({ role, ...row }) => ({
+              ...row,
+              stakeholderRole: role,
+            })),
+            nextCursor,
           },
           200,
         );
+      }
       case "document-links":
         return c.json(
           {

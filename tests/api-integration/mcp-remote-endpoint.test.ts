@@ -261,84 +261,91 @@ describe("remote MCP endpoint", () => {
         ownerSide: "us",
       },
     ]);
-    await db.insert(schema.stakeholderTable).values({
-      id: "stakeholder-a",
-      projectId,
-      personId: person.personId,
-      role: "Service lead",
-      escalationOrder: 1,
-      escalationWaitMinutes: 30,
-    });
-    await db.insert(schema.documentLinkTable).values({
-      id: "document-link-a",
-      projectId,
-      url: "https://example.test/service-design",
-      title: "Service design",
-      kind: "design",
-    });
+    await db.insert(schema.stakeholderTable).values(
+      ["a", "b"].map((suffix) => ({
+        id: `stakeholder-${suffix}`,
+        projectId,
+        personId: person.personId,
+        role: "Untrusted:Role",
+        escalationOrder: suffix === "a" ? 1 : 2,
+        escalationWaitMinutes: 30,
+      })),
+    );
+    await db.insert(schema.documentLinkTable).values(
+      ["a", "b"].map((suffix) => ({
+        id: `document-link-${suffix}`,
+        projectId,
+        url: `https://example.test/service-design-${suffix}`,
+        title: "Service design",
+        kind: "design" as const,
+      })),
+    );
     const examples = [
-      [
-        "list_project_prerequisites",
-        "prerequisites",
-        { id: "prerequisite-a", isBlocking: true },
-      ],
-      [
-        "list_project_stakeholders",
-        "stakeholders",
-        { id: "stakeholder-a", escalationWaitMinutes: 30 },
-      ],
-      [
-        "list_project_document_links",
-        "document-links",
-        { id: "document-link-a", kind: "design" },
-      ],
+      ["list_project_prerequisites", "prerequisites", "prerequisite"],
+      ["list_project_stakeholders", "stakeholders", "stakeholder"],
+      ["list_project_document_links", "document-links", "document-link"],
     ] as const;
 
-    for (const [tool, kind, first] of examples) {
+    for (const [tool, kind, id] of examples) {
       const page = await callTool(app, reader.access_token, tool, {
         projectId,
         limit: 1,
       });
-      expect(toolJson(page.result)).toMatchObject({ kind, items: [first] });
+      expect(toolJson(page.result)).toMatchObject({
+        kind,
+        items: [{ id: `${id}-a` }],
+        nextCursor: `${id}-a`,
+      });
+      if (kind === "stakeholders") {
+        const payload = JSON.parse(page.result?.content[0]?.text ?? "null");
+        expect(payload.items[0]).toMatchObject({
+          stakeholderRole: { untrusted_content: { data: "Untrusted:Role" } },
+          escalationWaitMinutes: 30,
+        });
+        expect(payload.items[0]).not.toHaveProperty("role");
+      }
+      const last = await callTool(app, reader.access_token, tool, {
+        projectId,
+        limit: 1,
+        cursor: `${id}-a`,
+      });
+      expect(toolJson(last.result)).toMatchObject({
+        items: [{ id: `${id}-b` }],
+        nextCursor: null,
+      });
+      for (const paging of [
+        { limit: 101 },
+        { cursor: "" },
+        { cursor: "\u0000" },
+      ]) {
+        const invalid = await callTool(app, reader.access_token, tool, {
+          projectId,
+          ...paging,
+        });
+        expect(invalid.result?.isError || invalid.error).toBeTruthy();
+      }
       const denied = await callTool(app, reader.access_token, tool, {
         projectId: foreign.project.id,
-        cursor: first.id,
+        cursor: `${id}-a`,
       });
       expect(denied.result?.isError).toBe(true);
       expect(JSON.stringify(denied.result?.content)).toContain(
         "Project not found",
       );
     }
-    const first = await callTool(
-      app,
-      reader.access_token,
-      "list_project_prerequisites",
-      { projectId, limit: 1 },
-    );
-    expect(toolJson(first.result)).toMatchObject({
-      nextCursor: "prerequisite-a",
-    });
-    const last = await callTool(
-      app,
-      reader.access_token,
-      "list_project_prerequisites",
-      {
-        projectId,
-        limit: 1,
-        cursor: "prerequisite-a",
-      },
-    );
-    expect(toolJson(last.result)).toMatchObject({
-      items: [{ id: "prerequisite-b" }],
-      nextCursor: null,
-    });
     await db
       .update(schema.oauthGrantTable)
       .set({ toolCatalogVersion: 1 })
       .where(eq(schema.oauthGrantTable.id, reader.grantId));
     const priorCatalog = await listToolNames(app, reader.access_token);
     expect(priorCatalog).toContain("get_project_overview");
-    for (const [tool] of examples) expect(priorCatalog).not.toContain(tool);
+    for (const [tool] of examples) {
+      expect(priorCatalog).not.toContain(tool);
+      const denied = await callTool(app, reader.access_token, tool, {
+        projectId,
+      });
+      expect(JSON.stringify(denied)).toMatch(/not found|unknown tool/i);
+    }
   });
 
   it("checks project reads against the connected user's reach on every call", async () => {

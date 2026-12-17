@@ -1091,6 +1091,7 @@ export const prerequisiteTable = pgTable(
   },
   (table) => [
     index("prerequisite_projectId_idx").on(table.projectId),
+    index("prerequisite_project_id_id_idx").on(table.projectId, table.id),
     check(
       "prerequisite_owner_side_allowed",
       sql.raw(
@@ -1138,6 +1139,7 @@ export const stakeholderTable = pgTable(
   },
   (table) => [
     index("stakeholder_projectId_idx").on(table.projectId),
+    index("stakeholder_project_id_id_idx").on(table.projectId, table.id),
     index("stakeholder_personId_idx").on(table.personId),
   ],
 );
@@ -1173,6 +1175,7 @@ export const documentLinkTable = pgTable(
   },
   (table) => [
     index("document_link_projectId_idx").on(table.projectId),
+    index("document_link_project_id_id_idx").on(table.projectId, table.id),
     check(
       "document_link_kind_check",
       sql`${table.kind} IN ('contract', 'sow', 'design', 'handover', 'other')`,

@@ -1821,6 +1821,13 @@
 			"when": 1797493406575,
 			"tag": "0259_mcp_project_resource_reads",
 			"breakpoints": true
+		},
+		{
+			"idx": 260,
+			"version": "7",
+			"when": 1797494569394,
+			"tag": "0260_project_resource_pagination_indexes",
+			"breakpoints": true
 		}
 	]
 }

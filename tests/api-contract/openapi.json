@@ -1293,59 +1293,6 @@
           "updatedAt"
         ]
       },
-      "Stakeholder": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "projectId": {
-            "type": "string"
-          },
-          "personId": {
-            "type": "string"
-          },
-          "role": {
-            "type": "string"
-          },
-          "escalationOrder": {
-            "type": "number"
-          },
-          "escalationWaitMinutes": {
-            "type": "number"
-          },
-          "displayName": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The person's name, on the list route only (a placeholder person may have none)."
-          },
-          "active": {
-            "type": "boolean",
-            "description": "False once stood down (PR-12) -- never deleted, kept for history."
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "required": [
-          "id",
-          "projectId",
-          "personId",
-          "role",
-          "escalationOrder",
-          "escalationWaitMinutes",
-          "active",
-          "createdAt",
-          "updatedAt"
-        ]
-      },
       "DocumentLink": {
         "type": "object",
         "properties": {
@@ -1397,6 +1344,59 @@
           "kind",
           "description",
           "customerVisible",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "Stakeholder": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "personId": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "escalationOrder": {
+            "type": "number"
+          },
+          "escalationWaitMinutes": {
+            "type": "number"
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The person's name, on the list route only (a placeholder person may have none)."
+          },
+          "active": {
+            "type": "boolean",
+            "description": "False once stood down (PR-12) -- never deleted, kept for history."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "projectId",
+          "personId",
+          "role",
+          "escalationOrder",
+          "escalationWaitMinutes",
+          "active",
           "createdAt",
           "updatedAt"
         ]
@@ -15817,7 +15817,57 @@
                         "items": {
                           "type": "array",
                           "items": {
-                            "$ref": "#/components/schemas/Stakeholder"
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "projectId": {
+                                "type": "string"
+                              },
+                              "personId": {
+                                "type": "string"
+                              },
+                              "escalationOrder": {
+                                "type": "number"
+                              },
+                              "escalationWaitMinutes": {
+                                "type": "number"
+                              },
+                              "displayName": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "The person's name, on the list route only (a placeholder person may have none)."
+                              },
+                              "active": {
+                                "type": "boolean",
+                                "description": "False once stood down (PR-12) -- never deleted, kept for history."
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "updatedAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "stakeholderRole": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "projectId",
+                              "personId",
+                              "escalationOrder",
+                              "escalationWaitMinutes",
+                              "active",
+                              "createdAt",
+                              "updatedAt",
+                              "stakeholderRole"
+                            ]
                           }
                         },
                         "nextCursor": {
