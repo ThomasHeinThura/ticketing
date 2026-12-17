@@ -1,8 +1,9 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import type { Context } from "hono";
 import db, { schema } from "../database";
 import { callerReach } from "../utils/caller-reach";
 import type { BulkWorkItemResult } from "./controllers/bulk-work-items";
+import { listBulkReplayTargets } from "./repository";
 
 export type BulkItemDecision =
   | "ok"
@@ -80,27 +81,7 @@ export async function revalidateBulkWorkItemResult(
   if (keys.length === 0) return result;
 
   // An authorized archive replay still reports the original success.
-  const rows = await db
-    .select({
-      id: schema.workItemTable.id,
-      key: schema.workItemTable.key,
-      projectId: schema.workItemTable.projectId,
-      workspaceId: schema.workItemTable.workspaceId,
-      organisationId: schema.projectTable.organisationId,
-    })
-    .from(schema.workItemTable)
-    .innerJoin(
-      schema.projectTable,
-      eq(schema.workItemTable.projectId, schema.projectTable.id),
-    )
-    .where(
-      and(
-        eq(schema.workItemTable.workspaceId, workspaceId),
-        inArray(schema.workItemTable.key, keys),
-        isNull(schema.workItemTable.deletedAt),
-        isNull(schema.projectTable.deletedAt),
-      ),
-    );
+  const rows = await listBulkReplayTargets(db, workspaceId, keys);
   const byKey = new Map(rows.map((row) => [row.key, row]));
   const reach = await callerReach(c, c.get("userId"));
   const failures = new Map<string, string>();
