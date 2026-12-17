@@ -20,6 +20,32 @@ import {
 } from "./helpers/mcp-remote";
 import { createItem, setupWorld } from "./helpers/reach-world";
 
+async function withWriteReplayFailure<T>(
+  request: () => Promise<T>,
+): Promise<T> {
+  await db.execute(sql`
+      CREATE FUNCTION test_fail_write_replay() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        IF NEW.key = 'test-write-storage-failure' AND NEW.state = 'done' THEN
+          RAISE EXCEPTION 'test replay storage failure';
+        END IF;
+        RETURN NEW;
+      END;
+      $$;
+    `);
+  try {
+    await db.execute(sql`CREATE TRIGGER test_fail_write_replay
+        BEFORE UPDATE ON idempotency_key
+        FOR EACH ROW EXECUTE FUNCTION test_fail_write_replay()`);
+    return await request();
+  } finally {
+    await db.execute(
+      sql`DROP TRIGGER IF EXISTS test_fail_write_replay ON idempotency_key`,
+    );
+    await db.execute(sql`DROP FUNCTION test_fail_write_replay()`);
+  }
+}
+
 beforeEach(async () => {
   await resetTestDatabase();
   await enableRemoteMcp();
@@ -491,29 +517,11 @@ describe("remote MCP endpoint", () => {
         idempotencyKey: "test-write-storage-failure",
       };
       const priorRows = await db.select().from(table);
-      await db.execute(sql`
-      CREATE FUNCTION test_fail_write_replay() RETURNS trigger LANGUAGE plpgsql AS $$
-      BEGIN
-        IF NEW.key = 'test-write-storage-failure' AND NEW.state = 'done' THEN
-          RAISE EXCEPTION 'test replay storage failure';
-        END IF;
-        RETURN NEW;
-      END;
-      $$;
-    `);
-      try {
-        await db.execute(sql`CREATE TRIGGER test_fail_write_replay
-        BEFORE UPDATE ON idempotency_key
-        FOR EACH ROW EXECUTE FUNCTION test_fail_write_replay()`);
-        const failed = await callTool(app, writer.access_token, tool, args);
-        expect(failed.result?.isError).toBe(true);
-        expect(await db.select().from(table)).toEqual(priorRows);
-      } finally {
-        await db.execute(
-          sql`DROP TRIGGER IF EXISTS test_fail_write_replay ON idempotency_key`,
-        );
-        await db.execute(sql`DROP FUNCTION test_fail_write_replay()`);
-      }
+      const failed = await withWriteReplayFailure(() =>
+        callTool(app, writer.access_token, tool, args),
+      );
+      expect(failed.result?.isError).toBe(true);
+      expect(await db.select().from(table)).toEqual(priorRows);
       const retried = await callTool(app, writer.access_token, tool, args);
       expect(toolJson(retried.result)).toMatchObject(result);
       const replay = await callTool(app, writer.access_token, tool, args);
@@ -606,6 +614,15 @@ describe("remote MCP endpoint", () => {
     expect(
       JSON.stringify(await callTool(app, reader.access_token, name, edit)),
     ).toMatch(/not found|unknown tool/i);
+    expect(await listToolNames(app, reader.access_token)).not.toContain(name);
+    const failed = await withWriteReplayFailure(() =>
+      callTool(app, creator.access_token, name, {
+        ...edit,
+        idempotencyKey: "test-write-storage-failure",
+      }),
+    );
+    expect(failed.result?.isError).toBe(true);
+    expect(toolJson((await get(reader.access_token)).result)).toEqual(settings);
     const saved = toolJson(
       (await callTool(app, creator.access_token, name, edit)).result,
     );
@@ -622,7 +639,38 @@ describe("remote MCP endpoint", () => {
       slaPolicy: { mode: "inherit" },
     });
     expect(stale.result?.isError).toBe(true);
+    expect(JSON.stringify(stale.result?.content)).toContain(
+      "project_settings_conflict",
+    );
     expect(toolJson((await get(reader.access_token)).result)).toEqual(saved);
+    const foreign = await setupWorld();
+    const cross = await callTool(app, creator.access_token, "create_project", {
+      ...args,
+      workspaceId: foreign.workspaceId,
+      slug: "FOREIGN",
+      idempotencyKey: "foreign-create",
+    });
+    expect(cross.result?.isError).toBe(true);
+    expect(
+      await db
+        .select()
+        .from(schema.projectTable)
+        .where(eq(schema.projectTable.slug, "FOREIGN")),
+    ).toHaveLength(0);
+    await db
+      .update(schema.projectTable)
+      .set({ deletedAt: new Date() })
+      .where(eq(schema.projectTable.id, projectId));
+    const deletedReplay = await callTool(
+      app,
+      creator.access_token,
+      "create_project",
+      args,
+    );
+    expect(deletedReplay.result?.isError).toBe(true);
+    expect(JSON.stringify(deletedReplay.result?.content)).toContain(
+      "Project not found",
+    );
   });
 
   it("applies project changes conditionally and rechecks settings permission before a replay", async () => {

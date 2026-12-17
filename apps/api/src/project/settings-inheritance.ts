@@ -5,6 +5,8 @@ import { appendAuditLog } from "../audit/audit-writer";
 import db, { schema } from "../database";
 import { notifyCurrentInstanceAdminsOfAuditFailure } from "../instance/observability/audit-failure-notifier";
 import { recordAuditWriteFailure } from "../instance/observability/runtime";
+import { idempotentWriteReservation } from "../middleware/idempotency";
+import { completeIdempotentWrite } from "../middleware/idempotency.repository";
 import {
   apiRouter,
   createRoute,
@@ -297,6 +299,7 @@ export const projectSettingsInheritanceApi = apiRouter()
     const { projectId } = c.req.valid("param");
     const body = c.req.valid("json");
     const actor = actorOf(c);
+    const reservation = idempotentWriteReservation(c);
     let auditFailed = false;
     try {
       const result = await db.transaction(async (tx) => {
@@ -415,40 +418,43 @@ export const projectSettingsInheritanceApi = apiRouter()
           ...(slaChanged ? ["slaPolicy"] : []),
           ...(calendarChanged ? ["serviceCalendar"] : []),
         ];
-        if (changedFields.length === 0) return readInheritance(tx, projectId);
-        await tx
-          .update(schema.projectTable)
-          .set({
-            ...(slaChanged && body.slaPolicy
-              ? {
-                  slaPolicyMode: body.slaPolicy.mode,
-                  slaPolicyId:
-                    body.slaPolicy.mode === "override"
-                      ? body.slaPolicy.id
-                      : null,
-                }
-              : {}),
-            ...(calendarChanged && body.serviceCalendar
-              ? {
-                  serviceCalendarMode: body.serviceCalendar.mode,
-                  serviceCalendarId:
-                    body.serviceCalendar.mode === "override"
-                      ? body.serviceCalendar.id
-                      : null,
-                }
-              : {}),
-            projectSettingsVersion: sql`${schema.projectTable.projectSettingsVersion} + 1`,
-          })
-          .where(eq(schema.projectTable.id, projectId));
-        auditFailed = await appendProjectSettingsAudit(tx, {
-          actor,
-          workspaceId: workspace.id,
-          projectId,
-          before: project.projectSettingsVersion,
-          after: project.projectSettingsVersion + 1,
-          changedFields,
-        });
-        return readInheritance(tx, projectId);
+        if (changedFields.length > 0) {
+          await tx
+            .update(schema.projectTable)
+            .set({
+              ...(slaChanged && body.slaPolicy
+                ? {
+                    slaPolicyMode: body.slaPolicy.mode,
+                    slaPolicyId:
+                      body.slaPolicy.mode === "override"
+                        ? body.slaPolicy.id
+                        : null,
+                  }
+                : {}),
+              ...(calendarChanged && body.serviceCalendar
+                ? {
+                    serviceCalendarMode: body.serviceCalendar.mode,
+                    serviceCalendarId:
+                      body.serviceCalendar.mode === "override"
+                        ? body.serviceCalendar.id
+                        : null,
+                  }
+                : {}),
+              projectSettingsVersion: sql`${schema.projectTable.projectSettingsVersion} + 1`,
+            })
+            .where(eq(schema.projectTable.id, projectId));
+          auditFailed = await appendProjectSettingsAudit(tx, {
+            actor,
+            workspaceId: workspace.id,
+            projectId,
+            before: project.projectSettingsVersion,
+            after: project.projectSettingsVersion + 1,
+            changedFields,
+          });
+        }
+        const saved = await readInheritance(tx, projectId);
+        await completeIdempotentWrite(tx, reservation, saved);
+        return saved;
       });
       if (auditFailed)
         await notifyCurrentInstanceAdminsOfAuditFailure("mutation");
