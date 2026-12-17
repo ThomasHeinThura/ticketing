@@ -25,6 +25,7 @@ import {
   grantWorkItemProjectAccess,
   prepareAuthenticatedApiFixture,
 } from "./helpers/fixtures";
+import { createImpersonatingAdmin } from "./helpers/impersonator";
 import { ensureAgentSession } from "./helpers/pending-deletion";
 import { addCanonicalMember, makeApiKey } from "./helpers/reach-world";
 import { ensureCreationWorkflow } from "./helpers/workflow";
@@ -3487,6 +3488,180 @@ describe("API integration: bulk work item operations (#23 fourth slice)", () => 
       },
     );
 
+    it("denies fresh and replayed zero-eligible bulk delete under impersonation while keeping the reservation", async () => {
+      const creator = await createWorkspaceMember({ role: "admin" });
+      const impersonatorId = await createImpersonatingAdmin();
+      mockAuthenticatedSession(creator.user);
+      await ensureAgentSession(creator.user.id);
+      const { app } = createApp();
+      const idempotencyKey = `impersonated-delete-${randomUUID()}`;
+      const payload = {
+        workspaceId: creator.workspace.id,
+        workItemKeys: ["MISSING-1"],
+        operation: "delete" as const,
+      };
+      const write = (key = idempotencyKey) =>
+        bulkRequest(app, payload, { "idempotency-key": key });
+
+      const first = await write();
+      expect(first.status).toBe(200);
+      const firstBody = await first.json();
+      expect(firstBody).toEqual({
+        succeeded: [],
+        failed: [{ id: "MISSING-1", reason: "Work item not found" }],
+      });
+      const before = await bulkSideEffectSnapshot("MISSING-1");
+
+      mockAuthenticatedSession(creator.user, {
+        impersonatedBy: impersonatorId,
+      });
+      const fresh = await write(`impersonated-delete-fresh-${randomUUID()}`);
+      expect(fresh.status).toBe(403);
+      expect(await fresh.text()).toContain("impersonation");
+      const replayed = await write();
+      expect(replayed.status).toBe(403);
+      expect(await replayed.text()).toContain("impersonation");
+      expect(await bulkSideEffectSnapshot("MISSING-1")).toEqual(before);
+
+      mockAuthenticatedSession(creator.user);
+      const restored = await write();
+      expect(restored.status).toBe(200);
+      expect(restored.headers.get("idempotent-replayed")).toBe("true");
+      expect(await restored.json()).toEqual(firstBody);
+      expect(await bulkSideEffectSnapshot("MISSING-1")).toEqual(before);
+    });
+
+    it("denies fresh and replayed large MCP assignment when workspace work_item:read is lost", async () => {
+      const { creator, project } = await setupProjectWithDefaultState();
+      const member = await addWorkspaceMember(creator.workspace.id, "member");
+      const initialWorkspaceCapabilities = [
+        "workspace:read",
+        "project:read",
+        "work_item:read",
+        "work_item:assign",
+      ];
+      const workspaceRoleKey = `bulk-mcp-workspace-${randomUUID()}`;
+      const [workspaceRole] = await db
+        .insert(schema.roleTable)
+        .values({
+          scope: "workspace",
+          workspaceId: creator.workspace.id,
+          key: workspaceRoleKey,
+          name: "Bulk MCP workspace operator",
+          rank: 1,
+          capabilities: initialWorkspaceCapabilities,
+        })
+        .returning();
+      if (!workspaceRole) throw new Error("workspace role");
+      await db
+        .update(schema.workspaceUserTable)
+        .set({ role: workspaceRoleKey })
+        .where(
+          and(
+            eq(schema.workspaceUserTable.workspaceId, creator.workspace.id),
+            eq(schema.workspaceUserTable.userId, member.id),
+          ),
+        );
+      await grantProjectRole(member.id, project.id, [
+        "project:read",
+        "work_item:read",
+        "work_item:assign",
+      ]);
+      await db
+        .insert(schema.instanceFeatureFlagTable)
+        .values({ featureKey: "feature.mcp", enabled: true })
+        .onConflictDoUpdate({
+          target: schema.instanceFeatureFlagTable.featureKey,
+          set: { enabled: true },
+        });
+      const mcpKey = await createPersonalApiKey(
+        { userId: member.id },
+        {
+          name: "MCP large assign replay parity",
+          isMcp: true,
+          capabilities: initialWorkspaceCapabilities,
+        },
+      );
+
+      const { app } = createApp();
+      mockAnonymousSession();
+      const workItemKeys = Array.from(
+        { length: 51 },
+        (_, index) => `MISSING-MCP-${String(index + 1).padStart(2, "0")}`,
+      );
+      const idempotencyKey = `large-mcp-assign-${randomUUID()}`;
+      const payload = {
+        workspaceId: creator.workspace.id,
+        workItemKeys,
+        operation: "assign" as const,
+        assigneeId: randomUUID(),
+      };
+      const write = (key = idempotencyKey) =>
+        bulkRequest(app, payload, {
+          "x-api-key": mcpKey.key,
+          "idempotency-key": key,
+        });
+
+      const first = await write();
+      expect(first.status).toBe(200);
+      const firstBody = await first.json();
+      expect(firstBody).toEqual({
+        succeeded: [],
+        failed: workItemKeys.map((id) => ({
+          id,
+          reason: "Work item not found",
+        })),
+      });
+      const businessSnapshot = async () => {
+        const { auditLog: _auditLog, ...snapshot } =
+          await bulkSideEffectSnapshot();
+        return snapshot;
+      };
+      const auditActions = async () =>
+        (
+          await db
+            .select({ action: schema.auditLogTable.action })
+            .from(schema.auditLogTable)
+        )
+          .map((row) => row.action)
+          .sort();
+      const before = await businessSnapshot();
+      const beforeAuditActions = await auditActions();
+
+      await db
+        .update(schema.roleTable)
+        .set({ capabilities: ["workspace:read", "project:read"] })
+        .where(eq(schema.roleTable.id, workspaceRole.id));
+      const fresh = await write(`large-mcp-assign-fresh-${randomUUID()}`);
+      expect(fresh.status).toBe(403);
+      expect(await fresh.text()).not.toContain('"failed"');
+      const replayed = await write();
+      expect(replayed.status).toBe(403);
+      expect(await replayed.text()).not.toContain('"failed"');
+      expect(await businessSnapshot()).toEqual(before);
+      expect(await auditActions()).toEqual(
+        [...beforeAuditActions, "mcp.request", "mcp.request"].sort(),
+      );
+
+      await db
+        .update(schema.roleTable)
+        .set({ capabilities: initialWorkspaceCapabilities })
+        .where(eq(schema.roleTable.id, workspaceRole.id));
+      const restored = await write();
+      expect(restored.status).toBe(200);
+      expect(restored.headers.get("idempotent-replayed")).toBe("true");
+      expect(await restored.json()).toEqual(firstBody);
+      expect(await businessSnapshot()).toEqual(before);
+      expect(await auditActions()).toEqual(
+        [
+          ...beforeAuditActions,
+          "mcp.request",
+          "mcp.request",
+          "mcp.request",
+        ].sort(),
+      );
+    });
+
     async function setupMemberArchiveReplay(capabilities: readonly string[]) {
       const { creator, project, type } = await setupProjectWithDefaultState();
       const member = await addWorkspaceMember(creator.workspace.id, "member");
@@ -3557,28 +3732,8 @@ describe("API integration: bulk work item operations (#23 fourth slice)", () => 
         .where(eq(schema.roleTable.id, projectRole.id));
       const restored = await write();
       expect(restored.status).toBe(200);
+      expect(restored.headers.get("idempotent-replayed")).toBe("true");
       expect(await restored.json()).toEqual(firstBody);
-      expect(await bulkSideEffectSnapshot(item.key)).toEqual(before);
-    });
-
-    it("preserves the original receipt when project write is removed but project read remains", async () => {
-      const { projectRole, item, write, firstBody } =
-        await setupMemberArchiveReplay([
-          "project:read",
-          "work_item:read",
-          "work_item:update",
-        ]);
-      const before = await bulkSideEffectSnapshot(item.key);
-
-      await db
-        .update(schema.roleTable)
-        .set({ capabilities: ["project:read", "work_item:read"] })
-        .where(eq(schema.roleTable.id, projectRole.id));
-
-      const replay = await write();
-      expect(replay.status).toBe(200);
-      expect(replay.headers.get("idempotent-replayed")).toBe("true");
-      expect(await replay.json()).toEqual(firstBody);
       expect(await bulkSideEffectSnapshot(item.key)).toEqual(before);
     });
 

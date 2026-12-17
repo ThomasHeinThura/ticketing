@@ -27,6 +27,7 @@ import {
 } from "../openapi";
 import {
   BULK_WORK_ITEM_ASSIGN_TARGET,
+  batchAssignRouteAccess,
   requestBulkWorkItemAssign,
 } from "../pending-action/bulk-work-item-assign-target";
 import { requestBulkWorkItemDeletion } from "../pending-action/bulk-work-item-deletion-target";
@@ -37,6 +38,7 @@ import {
   pendingMcpActionRequestSchema,
 } from "../pending-action/response";
 import {
+  assertPendingActionNotImpersonating,
   createPendingAction,
   requirePendingActionRequesterIdentity,
 } from "../pending-action/service";
@@ -410,6 +412,8 @@ type BulkWorkItemsOperation = z.infer<typeof bulkWorkItemsBody>["operation"];
 
 type BulkWorkItemRequestAuthority = {
   readonly capability: BulkWorkItemCapability;
+  readonly uniqueWorkItemKeys: readonly string[];
+  readonly pendingMcpAssign: boolean;
   readonly requesterPersonId?: string;
   readonly transitionIdentity?: ResolvedIdentity;
 };
@@ -438,6 +442,9 @@ async function assertBulkWorkItemsRequestAuthority(
   const { workspaceId, operation, workItemKeys } = input;
   const userId = c.get("userId");
   const apiKey = c.get("apiKey") as ApiKey | undefined;
+  const session = c.get("session") as {
+    impersonatedBy?: string | null;
+  } | null;
   await validateWorkspaceAccess(userId, workspaceId, apiKey?.id);
   if (await isCustomerPrincipal(userId, workspaceId))
     throw new HTTPException(403, { message: "Insufficient permissions" });
@@ -455,19 +462,39 @@ async function assertBulkWorkItemsRequestAuthority(
   }
 
   const uniqueWorkItemKeys = [...new Set(workItemKeys)];
-  const requesterPersonId =
-    operation === "delete" ||
-    (operation === "assign" &&
-      apiKey?.isMcp === true &&
-      uniqueWorkItemKeys.length > 50)
-      ? await requirePendingActionRequesterIdentity(userId, apiKey)
-      : undefined;
+  const pendingMcpAssign =
+    operation === "assign" &&
+    apiKey?.isMcp === true &&
+    uniqueWorkItemKeys.length > 50;
+
+  let requesterPersonId: string | undefined;
+  if (operation === "delete" || pendingMcpAssign) {
+    assertPendingActionNotImpersonating(session?.impersonatedBy);
+    requesterPersonId = await requirePendingActionRequesterIdentity(
+      userId,
+      apiKey,
+    );
+  }
+
+  if (pendingMcpAssign) {
+    const identity = await resolveRequestIdentity({
+      userId,
+      apiKey,
+      impersonatedBy: session?.impersonatedBy,
+    });
+    if (!identity) {
+      throw new HTTPException(403, { message: "Forbidden" });
+    }
+    const access = batchAssignRouteAccess(identity, workspaceId);
+    if (!access.allowed) {
+      throw new HTTPException(access.status === 404 ? 404 : 403, {
+        message: "Forbidden",
+      });
+    }
+  }
 
   let transitionIdentity: ResolvedIdentity | undefined;
   if (operation === "transition") {
-    const session = c.get("session") as {
-      impersonatedBy?: string | null;
-    } | null;
     const identity = await resolveRequestIdentity({
       userId,
       apiKey,
@@ -481,6 +508,8 @@ async function assertBulkWorkItemsRequestAuthority(
 
   return {
     capability,
+    uniqueWorkItemKeys,
+    pendingMcpAssign,
     ...(requesterPersonId === undefined ? {} : { requesterPersonId }),
     ...(transitionIdentity === undefined ? {} : { transitionIdentity }),
   };
@@ -2896,12 +2925,8 @@ const workItem = apiRouter<
     // MC-7: an MCP key assigning more than 50 work items does not write directly --
     // the request opens a pending action the key's owner approves in the agent UI.
     const apiKey = c.get("apiKey") as ApiKey | undefined;
-    const uniqueWorkItemKeys = [...new Set(workItemKeys)];
-    if (
-      operation === "assign" &&
-      apiKey?.isMcp === true &&
-      uniqueWorkItemKeys.length > 50
-    ) {
+    if (authority.pendingMcpAssign) {
+      const mcpApiKey = requiredBulkAuthorityValue(apiKey, "apiKey");
       const requesterPersonId = requiredBulkAuthorityValue(
         authority.requesterPersonId,
         "requesterPersonId",
@@ -2909,12 +2934,12 @@ const workItem = apiRouter<
       const result = await requestBulkWorkItemAssign({
         requesterPersonId,
         credentialType: "api_key",
-        credentialId: apiKey.id,
+        credentialId: mcpApiKey.id,
         origin: "api",
         action: "mcp_destructive",
         routeKey: "POST /api/work-items/bulk",
         targetType: BULK_WORK_ITEM_ASSIGN_TARGET,
-        targetIds: uniqueWorkItemKeys,
+        targetIds: authority.uniqueWorkItemKeys,
         workspaceId,
         bulkAssign: {
           assigneeId: assigneeId as string,
