@@ -64,7 +64,7 @@ export default function WorkspaceLayout({
           </div>
         </div>
       </Layout.Header>
-      <Layout.Content>{children}</Layout.Content>
+      <Layout.Content className="overflow-y-auto">{children}</Layout.Content>
     </Layout>
   );
 }

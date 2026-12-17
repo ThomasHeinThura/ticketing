@@ -28,4 +28,33 @@ describe("ScrollArea", () => {
     expect(content?.parentElement?.dataset.slot).toBe("scroll-area-viewport");
     expect(content?.style.minWidth).toBe("0px");
   });
+
+  it("leaves vertical wheel scrolling free to chain from an inline scroll area", () => {
+    const { container } = render(
+      <ScrollArea>
+        <div>Inline table</div>
+      </ScrollArea>,
+    );
+
+    const viewport = container.querySelector(
+      '[data-slot="scroll-area-viewport"]',
+    );
+    expect(viewport).toHaveClass("data-has-overflow-x:overscroll-x-contain");
+    expect(viewport).not.toHaveClass("overscroll-contain");
+    expect(viewport).not.toHaveClass("overscroll-y-contain");
+  });
+
+  it("contains vertical overscroll only when an overlay opts in", () => {
+    const { container } = render(
+      <ScrollArea containOverscrollY>
+        <div>Overlay panel</div>
+      </ScrollArea>,
+    );
+
+    const viewport = container.querySelector(
+      '[data-slot="scroll-area-viewport"]',
+    );
+    expect(viewport).toHaveClass("overscroll-y-contain");
+    expect(viewport).toHaveClass("data-has-overflow-x:overscroll-x-contain");
+  });
 });

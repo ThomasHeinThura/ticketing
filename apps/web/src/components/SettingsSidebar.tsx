@@ -154,7 +154,7 @@ export default function SettingsSidebar({
               {t("common:sidebar.mobileDescription")}
             </SheetDescription>
           </SheetHeader>
-          <div className="border-b border-sidebar-border p-2 pr-14">
+          <div className="shrink-0 border-b border-sidebar-border p-2 pr-14">
             <SettingsBackButton
               workspaceId={workspaceId}
               workspaceLoading={workspaceLoading}
@@ -164,7 +164,9 @@ export default function SettingsSidebar({
               iconClassName="size-4"
             />
           </div>
-          {children}
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
+            {children}
+          </div>
         </SheetPopup>
       </Sheet>
     </>

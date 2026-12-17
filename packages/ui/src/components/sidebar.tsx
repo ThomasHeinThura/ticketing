@@ -276,6 +276,7 @@ function SidebarContent({
     >
       <LazySidebarScrollArea
         className="**:data-[slot=scroll-area-scrollbar]:hidden"
+        containOverscrollY
         scrollFade
       >
         <div
