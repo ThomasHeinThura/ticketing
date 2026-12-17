@@ -233,6 +233,114 @@ describe("remote MCP endpoint", () => {
     expect(names).not.toContain("get_project_health");
   });
 
+  it("pages project resources within reach and preserves their stored field values", async () => {
+    const world = await setupWorld();
+    const foreign = await setupWorld();
+    const person = await personOf(world.admin.user.id);
+    const { app } = createApp();
+    const reader = await connect(app, person, ["project:read"]);
+    const projectId = world.project.id;
+    await db.insert(schema.prerequisiteTable).values([
+      {
+        id: "prerequisite-a",
+        projectId,
+        title: "Access approved",
+        ownerSide: "customer",
+        isBlocking: true,
+      },
+      {
+        id: "prerequisite-b",
+        projectId,
+        title: "Input confirmed",
+        ownerSide: "us",
+      },
+      {
+        id: "prerequisite-c",
+        projectId: foreign.project.id,
+        title: "Foreign",
+        ownerSide: "us",
+      },
+    ]);
+    await db.insert(schema.stakeholderTable).values({
+      id: "stakeholder-a",
+      projectId,
+      personId: person.personId,
+      role: "Service lead",
+      escalationOrder: 1,
+      escalationWaitMinutes: 30,
+    });
+    await db.insert(schema.documentLinkTable).values({
+      id: "document-link-a",
+      projectId,
+      url: "https://example.test/service-design",
+      title: "Service design",
+      kind: "design",
+    });
+    const examples = [
+      [
+        "list_project_prerequisites",
+        "prerequisites",
+        { id: "prerequisite-a", isBlocking: true },
+      ],
+      [
+        "list_project_stakeholders",
+        "stakeholders",
+        { id: "stakeholder-a", escalationWaitMinutes: 30 },
+      ],
+      [
+        "list_project_document_links",
+        "document-links",
+        { id: "document-link-a", kind: "design" },
+      ],
+    ] as const;
+
+    for (const [tool, kind, first] of examples) {
+      const page = await callTool(app, reader.access_token, tool, {
+        projectId,
+        limit: 1,
+      });
+      expect(toolJson(page.result)).toMatchObject({ kind, items: [first] });
+      const denied = await callTool(app, reader.access_token, tool, {
+        projectId: foreign.project.id,
+        cursor: first.id,
+      });
+      expect(denied.result?.isError).toBe(true);
+      expect(JSON.stringify(denied.result?.content)).toContain(
+        "Project not found",
+      );
+    }
+    const first = await callTool(
+      app,
+      reader.access_token,
+      "list_project_prerequisites",
+      { projectId, limit: 1 },
+    );
+    expect(toolJson(first.result)).toMatchObject({
+      nextCursor: "prerequisite-a",
+    });
+    const last = await callTool(
+      app,
+      reader.access_token,
+      "list_project_prerequisites",
+      {
+        projectId,
+        limit: 1,
+        cursor: "prerequisite-a",
+      },
+    );
+    expect(toolJson(last.result)).toMatchObject({
+      items: [{ id: "prerequisite-b" }],
+      nextCursor: null,
+    });
+    await db
+      .update(schema.oauthGrantTable)
+      .set({ toolCatalogVersion: 1 })
+      .where(eq(schema.oauthGrantTable.id, reader.grantId));
+    const priorCatalog = await listToolNames(app, reader.access_token);
+    expect(priorCatalog).toContain("get_project_overview");
+    for (const [tool] of examples) expect(priorCatalog).not.toContain(tool);
+  });
+
   it("checks project reads against the connected user's reach on every call", async () => {
     const world = await setupWorld();
     const { app } = createApp();

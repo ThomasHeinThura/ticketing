@@ -15719,6 +15719,189 @@
         }
       }
     },
+    "/project/{id}/resources/{kind}": {
+      "get": {
+        "operationId": "listProjectResourcePage",
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Page through a project's prerequisites, stakeholders, or document links",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "prerequisites",
+                "stakeholders",
+                "document-links"
+              ]
+            },
+            "required": true,
+            "name": "kind",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Project resource page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "prerequisites"
+                          ]
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Prerequisite"
+                          }
+                        },
+                        "nextCursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "items",
+                        "nextCursor"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "stakeholders"
+                          ]
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Stakeholder"
+                          }
+                        },
+                        "nextCursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "items",
+                        "nextCursor"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "document-links"
+                          ]
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/DocumentLink"
+                          }
+                        },
+                        "nextCursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "items",
+                        "nextCursor"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query or project ID",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials"
+          },
+          "403": {
+            "description": "Missing project:read capability",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Project not found or out of reach",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/project/{id}/prerequisites": {
       "get": {
         "operationId": "listPrerequisites",
@@ -97304,6 +97487,9 @@
                                     "get_project_health",
                                     "get_project_contract",
                                     "list_milestones",
+                                    "list_project_prerequisites",
+                                    "list_project_stakeholders",
+                                    "list_project_document_links",
                                     "update_project_summary",
                                     "update_project_health",
                                     "update_project_contract",
@@ -97407,6 +97593,9 @@
                                     "get_project_health",
                                     "get_project_contract",
                                     "list_milestones",
+                                    "list_project_prerequisites",
+                                    "list_project_stakeholders",
+                                    "list_project_document_links",
                                     "update_project_summary",
                                     "update_project_health",
                                     "update_project_contract",
@@ -102599,6 +102788,9 @@
                       "get_project_health",
                       "get_project_contract",
                       "list_milestones",
+                      "list_project_prerequisites",
+                      "list_project_stakeholders",
+                      "list_project_document_links",
                       "update_project_summary",
                       "update_project_health",
                       "update_project_contract",

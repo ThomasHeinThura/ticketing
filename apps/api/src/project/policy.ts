@@ -391,6 +391,12 @@ export const projectPolicies = {
     scopeSource: "row",
     reach: "required",
   },
+  "GET /api/project/{id}/resources/{kind}": {
+    capability: "project:read",
+    scope: "project",
+    scopeSource: "row",
+    reach: "required",
+  },
   "GET /api/project/{id}/prerequisites": {
     capability: "project:read",
     scope: "project",

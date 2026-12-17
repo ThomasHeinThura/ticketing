@@ -881,6 +881,72 @@ const deleteMilestoneRoute = createRoute({
   },
 });
 
+const projectResourceKinds = [
+  "prerequisites",
+  "stakeholders",
+  "document-links",
+] as const;
+
+function projectResourcePage<T extends { id: string }>(
+  rows: T[],
+  limit: number,
+) {
+  const items = rows.slice(0, limit);
+  return {
+    items,
+    nextCursor: rows.length > limit ? (items.at(-1)?.id ?? null) : null,
+  };
+}
+
+const projectResourcePageRoute = createRoute({
+  method: "get",
+  operationId: "listProjectResourcePage",
+  path: "/{id}/resources/{kind}",
+  tags: ["Projects"],
+  summary:
+    "Page through a project's prerequisites, stakeholders, or document links",
+  middleware: [
+    workspaceAccess.fromProject("id", { requireProjectReach: true }),
+  ] as const,
+  request: {
+    params: projectParam.extend({ kind: z.enum(projectResourceKinds) }),
+    query: z.object({
+      limit: z.coerce.number().int().min(1).max(100).default(25),
+      cursor: z
+        .string()
+        .min(1)
+        .max(128)
+        .refine((value) => !value.includes("\u0000"))
+        .optional(),
+    }),
+  },
+  responses: {
+    200: jsonResponse(
+      "Project resource page",
+      z.discriminatedUnion("kind", [
+        z.object({
+          kind: z.literal("prerequisites"),
+          items: z.array(prerequisiteSchema),
+          nextCursor: z.string().nullable(),
+        }),
+        z.object({
+          kind: z.literal("stakeholders"),
+          items: z.array(stakeholderSchema),
+          nextCursor: z.string().nullable(),
+        }),
+        z.object({
+          kind: z.literal("document-links"),
+          items: z.array(documentLinkSchema),
+          nextCursor: z.string().nullable(),
+        }),
+      ]),
+    ),
+    400: errorResponse("Invalid query or project ID"),
+    403: errorResponse("Missing project:read capability"),
+    404: errorResponse("Project not found or out of reach"),
+  },
+});
+
 const listPrerequisitesRoute = createRoute({
   method: "get",
   operationId: "listPrerequisites",
@@ -1693,6 +1759,47 @@ const project = apiRouter<
       projectId: id,
     });
     return c.json(pending, 202);
+  })
+  .openapi(projectResourcePageRoute, async (c) => {
+    const { id, kind } = c.req.valid("param");
+    const { limit, cursor } = c.req.valid("query");
+    const workspaceId = c.get("workspaceId");
+    const page = { cursor, limit: limit + 1 };
+    switch (kind) {
+      case "prerequisites":
+        return c.json(
+          {
+            kind,
+            ...projectResourcePage(
+              await listPrerequisitesCtrl(id, workspaceId, page),
+              limit,
+            ),
+          },
+          200,
+        );
+      case "stakeholders":
+        return c.json(
+          {
+            kind,
+            ...projectResourcePage(
+              await listStakeholdersCtrl(id, workspaceId, page),
+              limit,
+            ),
+          },
+          200,
+        );
+      case "document-links":
+        return c.json(
+          {
+            kind,
+            ...projectResourcePage(
+              await listDocumentLinksCtrl(id, workspaceId, page),
+              limit,
+            ),
+          },
+          200,
+        );
+    }
   })
   .openapi(listPrerequisitesRoute, async (c) => {
     const { id } = c.req.valid("param");

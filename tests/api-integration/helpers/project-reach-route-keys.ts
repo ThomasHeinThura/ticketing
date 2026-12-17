@@ -68,6 +68,7 @@ export const PROJECT_READ_ROUTE_KEYS = [
   "GET /api/project/{id}/contract",
   "GET /api/project/{id}/milestones",
   "GET /api/project/{id}/prerequisites",
+  "GET /api/project/{id}/resources/{kind}",
   "GET /api/project/{id}/stakeholders",
   "GET /api/project/{id}/document-links",
   "GET /api/projects/{projectId}/assignable",

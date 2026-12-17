@@ -62,6 +62,11 @@ const toolsByConsentVersion = [
     "create_milestone",
     "update_milestone",
   ],
+  [
+    "list_project_prerequisites",
+    "list_project_stakeholders",
+    "list_project_document_links",
+  ],
 ] as const satisfies readonly (readonly McpToolName[])[];
 
 export const CURRENT_MCP_TOOL_CATALOG_VERSION =

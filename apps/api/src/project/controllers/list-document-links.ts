@@ -1,16 +1,17 @@
-import { asc, eq } from "drizzle-orm";
 import db from "../../database";
-import { documentLinkTable } from "../../database/schema";
+import {
+  listProjectDocumentLinkRows,
+  type ProjectResourcePage,
+} from "../repository";
 import { requireActiveProject } from "../require-active-project";
 
-async function listDocumentLinks(projectId: string, workspaceId: string) {
+async function listDocumentLinks(
+  projectId: string,
+  workspaceId: string,
+  page?: ProjectResourcePage,
+) {
   await requireActiveProject(projectId, workspaceId, { allowArchived: true });
-
-  return db
-    .select()
-    .from(documentLinkTable)
-    .where(eq(documentLinkTable.projectId, projectId))
-    .orderBy(asc(documentLinkTable.createdAt));
+  return listProjectDocumentLinkRows(db, projectId, page);
 }
 
 export default listDocumentLinks;

@@ -108,6 +108,9 @@ describe("canonical tool set", () => {
       "get_project_health",
       "get_project_contract",
       "list_milestones",
+      "list_project_prerequisites",
+      "list_project_stakeholders",
+      "list_project_document_links",
       "update_project_summary",
       "update_project_health",
       "update_project_contract",
@@ -775,6 +778,9 @@ describe("canonical tool set", () => {
             "get_project_health",
             "get_project_contract",
             "list_milestones",
+            "list_project_prerequisites",
+            "list_project_stakeholders",
+            "list_project_document_links",
           ].includes(name)
             ? { projectId: args.projectId }
             : args,

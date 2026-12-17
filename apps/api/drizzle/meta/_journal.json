@@ -1814,6 +1814,13 @@
 			"when": 1797492806027,
 			"tag": "0258_mcp_oauth_tool_catalog",
 			"breakpoints": true
+		},
+		{
+			"idx": 259,
+			"version": "7",
+			"when": 1797493406575,
+			"tag": "0259_mcp_project_resource_reads",
+			"breakpoints": true
 		}
 	]
 }
