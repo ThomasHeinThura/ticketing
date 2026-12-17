@@ -1,5 +1,5 @@
 import { createId } from "@paralleldrive/cuid2";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { type Executor, executorOrDefault } from "../database/executor";
 import {
   userAvatarTable,
@@ -134,6 +134,21 @@ export async function deleteWorkflowsInWorkspaces(
         inArray(workflowTable.workspaceId, subjectWorkspaces),
       ),
     );
+}
+
+/** Lock doomed workspaces in ascending-id order before erasure takes identity-table locks. */
+export async function lockWorkspacesForErasure(
+  executor: Executor,
+  workspaceIds: readonly string[],
+) {
+  const ids = [...new Set(workspaceIds)].sort();
+  if (ids.length === 0) return [];
+  return await executor
+    .select({ id: workspaceTable.id })
+    .from(workspaceTable)
+    .where(inArray(workspaceTable.id, ids))
+    .orderBy(asc(workspaceTable.id))
+    .for("update");
 }
 
 export async function deleteWorkspacesByIds(

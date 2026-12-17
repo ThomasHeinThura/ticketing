@@ -108,6 +108,7 @@ const STRUCTURAL_KEYS: ReadonlySet<string> = new Set([
   "confirmation",
   "nextCursor",
   "cursor",
+  "capabilities",
 ]);
 
 /** Keys holding a server-relative path to a TaskDesk page (no user text). */

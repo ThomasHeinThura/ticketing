@@ -1,6 +1,7 @@
 import type { ProjectReachFacts } from "@taskdesk/permissions";
 import { workspaceRoleSeesAllProjects } from "@taskdesk/permissions";
 import { and, eq, isNull } from "drizzle-orm";
+import type { Context, MiddlewareHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { requestAuditActor } from "../audit/controllers/audit-read-common";
 import { listServableCustomerOrganisations } from "../customer-organisation/reach.repository";
@@ -15,6 +16,8 @@ import {
   isCurrentInstanceAdmin,
   notifyCurrentInstanceAdminsOfAuditFailure,
 } from "../instance/observability/audit-failure-notifier";
+import { idempotentWriteReservation } from "../middleware/idempotency";
+import { completeIdempotentWrite } from "../middleware/idempotency.repository";
 import {
   apiRouter,
   type BaseVariables,
@@ -27,6 +30,7 @@ import {
   registeredDeletionRequestSchema,
   requestRegisteredDeletion,
 } from "../pending-action/deletion-targets";
+import { callerReach } from "../utils/caller-reach";
 import {
   evaluateProjectRead,
   resolveCallerIdentity,
@@ -41,7 +45,6 @@ import { requireSessionOnly } from "../utils/require-session-only";
 import { requireWorkspaceCapability } from "../utils/require-workspace-capability";
 import { requireWorkspacePermission } from "../utils/require-workspace-permission";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
-import { resolveAssigneeEligibility } from "../work-item/assignee-eligibility";
 import { compositionWarnings } from "./composition";
 import addDocumentLinkCtrl from "./controllers/add-document-link";
 import addStakeholderCtrl from "./controllers/add-stakeholder";
@@ -73,11 +76,16 @@ import unarchiveProjectCtrl from "./controllers/unarchive-project";
 import updateDocumentLinkCtrl from "./controllers/update-document-link";
 import updateMilestoneCtrl from "./controllers/update-milestone";
 import updatePrerequisiteCtrl from "./controllers/update-prerequisite";
-import updateProjectCtrl from "./controllers/update-project";
+import updateProjectCtrl, {
+  updateProjectFields,
+} from "./controllers/update-project";
 import updateProjectOwnershipCtrl from "./controllers/update-project-ownership";
 import updateStakeholderCtrl from "./controllers/update-stakeholder";
 import { resolveProjectServiceCalendarId } from "./effective-settings";
-import { countProjectRosterRows } from "./hierarchy.repository";
+import {
+  countProjectRosterRows,
+  findLiveProject,
+} from "./hierarchy.repository";
 import { inheritedServiceCalendarId } from "./inherited-calendar";
 import {
   assertCanManageProspectiveParent,
@@ -93,6 +101,7 @@ import {
   projectMemberParam,
   projectMemberSchema,
   projectMembersResponseSchema,
+  projectRosterPageQuery,
   reparentPreviewQuery,
   reparentPreviewSchema,
   updateProjectMemberBody,
@@ -100,11 +109,14 @@ import {
 import {
   addProjectMember,
   listProjectMemberCandidates,
+  listProjectMemberCandidatesPage,
   listProjectMembers,
+  listProjectMembersPage,
   previewReparent,
   removeProjectMember,
   updateProjectMemberRole,
 } from "./members/service";
+import { findMilestone } from "./milestone.repository";
 import {
   DOCUMENT_LINK_DELETION_ROUTE,
   MILESTONE_DELETION_ROUTE,
@@ -116,6 +128,7 @@ import {
   findProjectHealth,
   findProjectWorkspace,
 } from "./repository";
+import { requireLiveProjectOnReplay } from "./require-active-project";
 import {
   customerOrganisationListSchema,
   documentLinkSchema,
@@ -149,6 +162,7 @@ import {
   updateMilestoneBody,
   updatePrerequisiteBody,
   updateProjectBody,
+  updateProjectFieldsBody,
   updateProjectHealthBody,
   updateProjectOwnershipBody,
   updateProjectStateBody,
@@ -194,58 +208,6 @@ function assertManagedServiceConfiguration(value: {
   }
 }
 
-/**
- * PR-6 / AS-11 / PR-10 write validation for the general update. A person is validated only
- * when the request NEWLY sets them (so a manager who was later deactivated does not block an
- * unrelated save): they must be an active person on the project roster (`AS-5`'s rule, the
- * one `resolveAssigneeEligibility`). Dates are checked against the values the row will hold
- * after this write; the database CHECK `project_dates_ordered` is only the backstop.
- */
-async function assertProjectPeopleAndDates(
-  projectId: string,
-  current: {
-    managerId: string | null;
-    startDate: string | null;
-    endDate: string | null;
-    defaultAssigneeId: string | null;
-  },
-  body: {
-    managerId?: string | null;
-    startDate?: string | null;
-    endDate?: string | null;
-    defaultAssigneeId?: string | null;
-  },
-) {
-  const people: Array<[string | null | undefined, string | null, string]> = [
-    [
-      body.managerId,
-      current.managerId,
-      "manager_must_be_active_project_member",
-    ],
-    [
-      body.defaultAssigneeId,
-      current.defaultAssigneeId,
-      "default_assignee_must_be_active_project_member",
-    ],
-  ];
-  for (const [requested, stored, message] of people) {
-    if (requested == null || requested === stored) continue;
-    const eligibility = await resolveAssigneeEligibility(
-      db,
-      projectId,
-      requested,
-    );
-    if (!eligibility.eligible) throw new HTTPException(422, { message });
-  }
-
-  const start =
-    body.startDate === undefined ? current.startDate : body.startDate;
-  const end = body.endDate === undefined ? current.endDate : body.endDate;
-  if (start !== null && end !== null && end < start) {
-    throw new HTTPException(422, { message: "end_date_before_start_date" });
-  }
-}
-
 const listProjectsRoute = createRoute({
   method: "get",
   operationId: "listProjects",
@@ -278,6 +240,18 @@ const createProjectRoute = createRoute({
   middleware: [
     workspaceAccess.fromBody(),
     requireWorkspaceCapability("project:create"),
+    async (c, next) => {
+      await next();
+      if (c.res.status !== 200 || !c.res.headers.has("idempotent-replayed"))
+        return;
+      const { id } = z
+        .object({ id: z.string() })
+        .parse(await c.res.clone().json());
+      const row = await findLiveProject(db, c.get("workspaceId"), id);
+      const reach = await callerReach(c, c.get("userId"));
+      if (!row || !(await reach.reaches({ ...row, projectId: row.id })))
+        throw new HTTPException(404, { message: "Project not found" });
+    },
   ] as const,
   request: {
     body: {
@@ -290,6 +264,9 @@ const createProjectRoute = createRoute({
     400: errorResponse("Invalid body, or workspace ID could not be determined"),
     403: errorResponse(
       "No workspace access, missing project:create permission, or instance_admin_required_for_new_customer_organisation",
+    ),
+    404: errorResponse(
+      "The previously created project is no longer accessible",
     ),
     422: errorResponse(
       "PR-9, same-workspace service calendar, or customer organisation validation failed",
@@ -430,6 +407,48 @@ const reorderProjectsRoute = createRoute({
   },
 });
 
+// Sensitive fields need the live settings capability on fresh writes and on keyed replays.
+async function assertProjectSettingsFieldAccess(
+  c: Context,
+  body: z.infer<typeof updateProjectBody>,
+) {
+  if (
+    body.defaultCommentVisibility !== undefined ||
+    body.kind !== undefined ||
+    body.supportLevel !== undefined ||
+    body.serviceCalendarId !== undefined ||
+    body.managerId !== undefined ||
+    body.startDate !== undefined ||
+    body.endDate !== undefined ||
+    body.defaultAssigneeId !== undefined
+  ) {
+    const userId = c.get("userId");
+    if (!c.get("workspaceId") || !userId) {
+      throw new HTTPException(403, { message: "Insufficient permissions" });
+    }
+    const identity = await resolveCallerIdentity(c, userId);
+    const projectReachFacts = c.get("projectReachFacts") as
+      | ProjectReachFacts
+      | undefined;
+    const decision = projectReachFacts
+      ? evaluateProjectRead(
+          identity,
+          "project:manage_settings",
+          "project",
+          projectReachFacts,
+        )
+      : null;
+    if (!decision?.capable) {
+      throw new HTTPException(403, {
+        message:
+          c.get("apiKey") && decision?.ownerCapable
+            ? "Insufficient API key scope"
+            : "Insufficient permissions",
+      });
+    }
+  }
+}
+
 const updateProjectRoute = createRoute({
   method: "put",
   operationId: "updateProject",
@@ -453,6 +472,16 @@ const updateProjectRoute = createRoute({
       deferApiKeyCapability: true,
     }),
     requireWorkspacePermission({ project: ["update"] }),
+    requireLiveProjectOnReplay(),
+    async (c, next) => {
+      await next();
+      if (c.res.status !== 200 || !c.res.headers.has("idempotent-replayed"))
+        return;
+      const input = updateProjectBody.safeParse(await c.req.json());
+      if (!input.success)
+        throw new HTTPException(400, { message: "Invalid body" });
+      await assertProjectSettingsFieldAccess(c, input.data);
+    },
   ] as const,
   request: {
     params: projectParam,
@@ -474,6 +503,52 @@ const updateProjectRoute = createRoute({
       "PR-9, same-workspace service calendar, manager or default assignee not an active roster member, end date before start date, or managed_service_has_no_end_date (a managed service takes no new end date)",
     ),
     409: errorResponse("That project slug is already taken"),
+  },
+});
+
+const updateProjectFieldsRoute = createRoute({
+  method: "patch",
+  operationId: "updateProjectFields",
+  path: "/{id}/fields",
+  tags: ["Projects"],
+  summary: "Edit project fields if they still match the expected values",
+  description:
+    "Send matching changes and expected objects. The server checks expected values under the project lock. Settings fields also need project:manage_settings.",
+  middleware: [
+    workspaceAccess.fromProject("id", { requireProjectReach: true }),
+    requireLiveProjectOnReplay(),
+    async (c, next) => {
+      await next();
+      if (c.res.status !== 200 || !c.res.headers.has("idempotent-replayed"))
+        return;
+      const input = updateProjectFieldsBody.safeParse(await c.req.json());
+      if (!input.success)
+        throw new HTTPException(400, { message: "Invalid body" });
+      await assertProjectSettingsFieldAccess(c, input.data.changes);
+    },
+  ] as const,
+  request: {
+    params: projectParam,
+    body: {
+      required: true,
+      content: { "application/json": { schema: updateProjectFieldsBody } },
+    },
+  },
+  responses: {
+    200: jsonResponse(
+      "Applied project fields",
+      z.object({
+        projectId: z.string(),
+        changedFields: z.array(z.string()),
+      }),
+    ),
+    400: errorResponse("Invalid body"),
+    403: errorResponse("Missing project authority or API key scope"),
+    404: errorResponse("Project not found"),
+    409: errorResponse(
+      "Project archived, slug taken or expected fields changed",
+    ),
+    422: errorResponse("Invalid project setting"),
   },
 });
 
@@ -505,11 +580,8 @@ const updateProjectHealthRoute = createRoute({
   tags: ["Projects"],
   summary: "Set project health",
   middleware: [
-    workspaceAccess.fromProject("id", {
-      requireProjectReach: true,
-      deferApiKeyCapability: true,
-    }),
-    requireWorkspacePermission({ project: ["update"] }),
+    workspaceAccess.fromProject("id", { requireProjectReach: true }),
+    requireLiveProjectOnReplay(),
   ] as const,
   request: {
     params: projectParam,
@@ -523,6 +595,7 @@ const updateProjectHealthRoute = createRoute({
     400: errorResponse("Invalid body"),
     403: errorResponse("Missing project:update permission"),
     404: errorResponse("Project not found"),
+    409: errorResponse("Project archived or project health has changed"),
   },
 });
 
@@ -634,7 +707,8 @@ const restoreProjectRoute = createRoute({
   },
 });
 
-// Project-scoped writes retain the workspace and API-key gates as well as project reach.
+// Milestone create/update use project reach and the registered policy;
+// deletion keeps the legacy gates.
 
 const listMilestonesRoute = createRoute({
   method: "get",
@@ -654,6 +728,15 @@ const listMilestonesRoute = createRoute({
   },
 });
 
+const requireMilestoneOnReplay: MiddlewareHandler = async (c, next) => {
+  await next();
+  if (c.res.status !== 200 || !c.res.headers.has("idempotent-replayed")) return;
+  const { id: projectId } = projectParam.parse(c.req.param());
+  const { id } = z.object({ id: z.string() }).parse(await c.res.clone().json());
+  if (!(await findMilestone(db, projectId, id)))
+    throw new HTTPException(404, { message: "Milestone not found" });
+};
+
 const createMilestoneRoute = createRoute({
   method: "post",
   operationId: "createMilestone",
@@ -661,11 +744,9 @@ const createMilestoneRoute = createRoute({
   tags: ["Projects"],
   summary: "Create a milestone",
   middleware: [
-    workspaceAccess.fromProject("id", {
-      requireProjectReach: true,
-      deferApiKeyCapability: true,
-    }),
-    requireWorkspacePermission({ project: ["update"] }),
+    workspaceAccess.fromProject("id", { requireProjectReach: true }),
+    requireLiveProjectOnReplay(),
+    requireMilestoneOnReplay,
   ] as const,
   request: {
     params: projectParam,
@@ -691,11 +772,9 @@ const updateMilestoneRoute = createRoute({
   description:
     "Partial update. `reached: true` marks it reached now; `reached: false` clears it.",
   middleware: [
-    workspaceAccess.fromProject("id", {
-      requireProjectReach: true,
-      deferApiKeyCapability: true,
-    }),
-    requireWorkspacePermission({ project: ["update"] }),
+    workspaceAccess.fromProject("id", { requireProjectReach: true }),
+    requireLiveProjectOnReplay(),
+    requireMilestoneOnReplay,
   ] as const,
   request: {
     params: milestoneParam,
@@ -709,6 +788,7 @@ const updateMilestoneRoute = createRoute({
     400: errorResponse("Invalid body"),
     403: errorResponse("Missing project:update permission"),
     404: errorResponse("Project or milestone not found"),
+    409: errorResponse("Project archived or milestone has changed"),
   },
 });
 
@@ -737,6 +817,76 @@ const deleteMilestoneRoute = createRoute({
     403: errorResponse("Missing project:update permission"),
     404: errorResponse("Project or milestone not found"),
     409: errorResponse("An equivalent deletion is already pending"),
+  },
+});
+
+const projectResourceKinds = [
+  "prerequisites",
+  "stakeholders",
+  "document-links",
+] as const;
+
+function projectResourcePage<T extends { id: string }>(
+  rows: T[],
+  limit: number,
+) {
+  const items = rows.slice(0, limit);
+  return {
+    items,
+    nextCursor: rows.length > limit ? (items.at(-1)?.id ?? null) : null,
+  };
+}
+
+const projectResourcePageRoute = createRoute({
+  method: "get",
+  operationId: "listProjectResourcePage",
+  path: "/{id}/resources/{kind}",
+  tags: ["Projects"],
+  summary:
+    "Page through a project's prerequisites, stakeholders, or document links",
+  middleware: [
+    workspaceAccess.fromProject("id", { requireProjectReach: true }),
+  ] as const,
+  request: {
+    params: projectParam.extend({ kind: z.enum(projectResourceKinds) }),
+    query: z.object({
+      limit: z.coerce.number().int().min(1).max(100).default(25),
+      cursor: z
+        .string()
+        .min(1)
+        .max(128)
+        .refine((value) => !value.includes("\u0000"))
+        .optional(),
+    }),
+  },
+  responses: {
+    200: jsonResponse(
+      "Project resource page",
+      z.discriminatedUnion("kind", [
+        z.object({
+          kind: z.literal("prerequisites"),
+          items: z.array(prerequisiteSchema),
+          nextCursor: z.string().nullable(),
+        }),
+        z.object({
+          kind: z.literal("stakeholders"),
+          items: z.array(
+            stakeholderSchema
+              .omit({ role: true })
+              .extend({ stakeholderRole: z.string() }),
+          ),
+          nextCursor: z.string().nullable(),
+        }),
+        z.object({
+          kind: z.literal("document-links"),
+          items: z.array(documentLinkSchema),
+          nextCursor: z.string().nullable(),
+        }),
+      ]),
+    ),
+    400: errorResponse("Invalid query or project ID"),
+    403: errorResponse("Missing project:read capability"),
+    404: errorResponse("Project not found or out of reach"),
   },
 });
 
@@ -1212,6 +1362,7 @@ const project = apiRouter<
           !c.get("apiKey") &&
           !(c.get("session") as { impersonatedBy?: string | null } | null)
             ?.impersonatedBy,
+        idempotentWriteReservation(c),
       );
       return c.json(newProject, 200);
     } catch (error) {
@@ -1250,13 +1401,18 @@ const project = apiRouter<
   })
   .openapi(updateProjectHealthRoute, async (c) => {
     const { id } = c.req.valid("param");
-    const { health } = c.req.valid("json");
+    const body = c.req.valid("json");
+    const health = body.changes ? body.changes.health : body.health;
+    if (health === undefined)
+      throw new HTTPException(400, { message: "Project health is required" });
     const workspaceId = c.get("workspaceId");
+    const reservation = idempotentWriteReservation(c);
     const result = await db.transaction(async (tx) => {
       const [before] = await tx
         .select({
           health: projectTable.health,
           organisationId: projectTable.organisationId,
+          archivedAt: projectTable.archivedAt,
         })
         .from(projectTable)
         .where(
@@ -1270,7 +1426,17 @@ const project = apiRouter<
         .limit(1);
       if (!before)
         throw new HTTPException(404, { message: "Project not found" });
-      if (before.health === health) return { health, auditFailed: false };
+      if (before.archivedAt != null)
+        throw new HTTPException(409, { message: "Project is archived" });
+      if (body.expected && body.expected.health !== before.health)
+        throw new HTTPException(409, {
+          message:
+            "Project health changed. Read current health before retrying.",
+        });
+      if (before.health === health) {
+        await completeIdempotentWrite(tx, reservation, { health });
+        return { health, auditFailed: false };
+      }
       const [updated] = await tx
         .update(projectTable)
         .set({ health })
@@ -1293,6 +1459,9 @@ const project = apiRouter<
         entityType: "project",
         entityId: id,
         after: { changedFields: ["health"] },
+      });
+      await completeIdempotentWrite(tx, reservation, {
+        health: updated.health,
       });
       return { health: updated.health, auditFailed };
     });
@@ -1326,49 +1495,13 @@ const project = apiRouter<
     // omits the field is not asked for the capability, so today's update behaviour stands.
     // #766: `kind`, `supportLevel` and `serviceCalendarId` drive SLA computation and are
     // "SLA and calendar assignment" in rbac.md, so they take the same strict check.
-    if (
-      body.defaultCommentVisibility !== undefined ||
-      body.kind !== undefined ||
-      body.supportLevel !== undefined ||
-      body.serviceCalendarId !== undefined ||
-      body.managerId !== undefined ||
-      body.startDate !== undefined ||
-      body.endDate !== undefined ||
-      body.defaultAssigneeId !== undefined
-    ) {
-      const userId = c.get("userId");
-      if (!workspaceId || !userId) {
-        throw new HTTPException(403, { message: "Insufficient permissions" });
-      }
-      const identity = await resolveCallerIdentity(c, userId);
-      const projectReachFacts = c.get("projectReachFacts");
-      const decision = projectReachFacts
-        ? evaluateProjectRead(
-            identity,
-            "project:manage_settings",
-            "project",
-            projectReachFacts,
-          )
-        : null;
-      if (!decision?.capable) {
-        throw new HTTPException(403, {
-          message:
-            c.get("apiKey") && decision?.ownerCapable
-              ? "Insufficient API key scope"
-              : "Insufficient permissions",
-        });
-      }
-    }
+    await assertProjectSettingsFieldAccess(c, body);
     const [current] = await db
       .select({
         kind: projectTable.kind,
         supportLevel: projectTable.supportLevel,
         serviceCalendarId: projectTable.serviceCalendarId,
         serviceCalendarMode: projectTable.serviceCalendarMode,
-        managerId: projectTable.managerId,
-        startDate: projectTable.startDate,
-        endDate: projectTable.endDate,
-        defaultAssigneeId: projectTable.defaultAssigneeId,
       })
       .from(projectTable)
       .where(
@@ -1381,7 +1514,6 @@ const project = apiRouter<
       .limit(1);
     if (!current)
       throw new HTTPException(404, { message: "Project not found" });
-    await assertProjectPeopleAndDates(id, current, body);
     const [workspaceDefaults] = await db
       .select({
         defaultServiceCalendarId: workspaceTable.defaultServiceCalendarId,
@@ -1453,6 +1585,27 @@ const project = apiRouter<
       throw error;
     }
   })
+  .openapi(updateProjectFieldsRoute, async (c) => {
+    const { id } = c.req.valid("param");
+    const input = c.req.valid("json");
+    await assertProjectSettingsFieldAccess(c, input.changes);
+    try {
+      const result = await updateProjectFields(
+        id,
+        c.get("workspaceId"),
+        input,
+        requestAuditActor(c),
+        idempotentWriteReservation(c),
+      );
+      return c.json(result, 200);
+    } catch (error) {
+      if (error instanceof ProjectSlugTakenError)
+        throw new HTTPException(409, {
+          message: "That project slug is already taken",
+        });
+      throw error;
+    }
+  })
   .openapi(deleteProjectRoute, async (c) => {
     const { id } = c.req.valid("param");
     const pending = await requestRegisteredDeletion(c, {
@@ -1505,6 +1658,7 @@ const project = apiRouter<
       workspaceId,
       body,
       documentLinkActorOf(c),
+      idempotentWriteReservation(c),
     );
     return c.json(created, 200);
   })
@@ -1516,8 +1670,16 @@ const project = apiRouter<
       id,
       milestoneId,
       workspaceId,
-      body,
+      body.changes && body.expected
+        ? { changes: body.changes, expected: body.expected }
+        : {
+            name: body.name,
+            date: body.date,
+            reached: body.reached,
+            customerVisible: body.customerVisible,
+          },
       documentLinkActorOf(c),
+      idempotentWriteReservation(c),
     );
     return c.json(updated, 200);
   })
@@ -1531,6 +1693,52 @@ const project = apiRouter<
       projectId: id,
     });
     return c.json(pending, 202);
+  })
+  .openapi(projectResourcePageRoute, async (c) => {
+    const { id, kind } = c.req.valid("param");
+    const { limit, cursor } = c.req.valid("query");
+    const workspaceId = c.get("workspaceId");
+    const page = { cursor, limit: limit + 1 };
+    switch (kind) {
+      case "prerequisites":
+        return c.json(
+          {
+            kind,
+            ...projectResourcePage(
+              await listPrerequisitesCtrl(id, workspaceId, page),
+              limit,
+            ),
+          },
+          200,
+        );
+      case "stakeholders": {
+        const rows = await listStakeholdersCtrl(id, workspaceId, page);
+        const { items, nextCursor } = projectResourcePage(rows, limit);
+        // The role is an authored label, not a workspace or project permission role.
+        return c.json(
+          {
+            kind,
+            items: items.map(({ role, ...row }) => ({
+              ...row,
+              stakeholderRole: role,
+            })),
+            nextCursor,
+          },
+          200,
+        );
+      }
+      case "document-links":
+        return c.json(
+          {
+            kind,
+            ...projectResourcePage(
+              await listDocumentLinksCtrl(id, workspaceId, page),
+              limit,
+            ),
+          },
+          200,
+        );
+    }
   })
   .openapi(listPrerequisitesRoute, async (c) => {
     const { id } = c.req.valid("param");
@@ -1892,6 +2100,52 @@ const listProjectMemberCandidatesRoute = createRoute({
   },
 });
 
+const listProjectMembersPageRoute = createRoute({
+  ...listProjectMembersRoute,
+  path: "/{projectId}/members/page",
+  operationId: "listProjectMembersPage",
+  summary: "Page through direct and inherited project members",
+  description: "Ordered by person ID. Requires project:read.",
+  request: {
+    ...listProjectMembersRoute.request,
+    query: projectRosterPageQuery,
+  },
+  responses: {
+    ...listProjectMembersRoute.responses,
+    200: jsonResponse(
+      "Project member page",
+      z.object({
+        items: z.array(projectMemberSchema),
+        nextCursor: z.string().nullable(),
+      }),
+    ),
+  },
+});
+
+const listProjectMemberCandidatesPageRoute = createRoute({
+  ...listProjectMemberCandidatesRoute,
+  path: "/{projectId}/members/candidates/page",
+  operationId: "listProjectMemberCandidatesPage",
+  summary: "Page through staff candidates for the project roster",
+  description:
+    "Ordered by person ID. Requires project:manage_members. Omits email addresses and the caller.",
+  request: {
+    ...listProjectMemberCandidatesRoute.request,
+    query: projectRosterPageQuery,
+  },
+  responses: {
+    ...listProjectMemberCandidatesRoute.responses,
+    200: jsonResponse(
+      "Project member candidate page",
+      z.object({
+        items: z.array(projectMemberCandidateSchema.omit({ email: true })),
+        nextCursor: z.string().nullable(),
+      }),
+    ),
+    400: errorResponse("Invalid paging query"),
+  },
+});
+
 const joinProjectRoute = createRoute({
   method: "post",
   operationId: "joinProject",
@@ -2132,6 +2386,26 @@ export const projectStates = apiRouter<
         projectId,
         workspaceId: c.get("workspaceId"),
       }),
+      200,
+    );
+  })
+  .openapi(listProjectMembersPageRoute, async (c) => {
+    const { projectId } = c.req.valid("param");
+    const { limit, cursor } = c.req.valid("query");
+    const scope = { projectId, workspaceId: c.get("workspaceId") };
+    return c.json(await listProjectMembersPage(scope, limit, cursor), 200);
+  })
+  .openapi(listProjectMemberCandidatesPageRoute, async (c) => {
+    const { projectId } = c.req.valid("param");
+    const { limit, cursor } = c.req.valid("query");
+    const scope = { projectId, workspaceId: c.get("workspaceId") };
+    return c.json(
+      await listProjectMemberCandidatesPage(
+        scope,
+        c.get("userId"),
+        limit,
+        cursor,
+      ),
       200,
     );
   })
