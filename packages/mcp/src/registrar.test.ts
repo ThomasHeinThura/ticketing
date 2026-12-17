@@ -87,6 +87,7 @@ describe("remote MCP registrar", () => {
     );
     expect(none.sort()).toEqual(
       [
+        "get_my_permissions",
         "get_pending_action",
         "list_approvals",
         "list_workspaces",

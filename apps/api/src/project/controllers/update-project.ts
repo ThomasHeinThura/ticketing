@@ -2,6 +2,7 @@ import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import type { AppendAuditLogInput } from "../../audit/audit-writer";
 import db from "../../database";
+import type { Transaction } from "../../database/executor";
 import {
   projectSlugClaimTable,
   projectTable,
@@ -9,9 +10,19 @@ import {
 } from "../../database/schema";
 import { appendAuditSavepoint } from "../../events/audit-savepoint";
 import { notifyCurrentInstanceAdminsOfAuditFailure } from "../../instance/observability/audit-failure-notifier";
+import type { IdempotentWriteReservation } from "../../middleware/idempotency";
+import { completeIdempotentWrite } from "../../middleware/idempotency.repository";
 import { isUniqueViolation } from "../../utils/is-unique-violation";
+import { retryDatabaseDeadlock } from "../../utils/retry-database-deadlock";
+import { resolveAssigneeEligibility } from "../../work-item/assignee-eligibility";
 import { resolveProjectServiceCalendarId } from "../effective-settings";
-import { PROJECT_KEY_MESSAGE, PROJECT_KEY_PATTERN } from "../schema";
+import { lockPersonsInOrder } from "../members/roster.repository";
+import {
+  PROJECT_KEY_MESSAGE,
+  PROJECT_KEY_PATTERN,
+  type ProjectFieldEdit,
+  type ProjectFieldPrecondition,
+} from "../schema";
 import { ProjectSlugTakenError } from "./create-project";
 
 const GENERAL_FIELDS = [
@@ -41,7 +52,7 @@ export function changedProjectGeneralFields(
   );
 }
 
-async function updateProject(
+type ProjectEditArguments = [
   id: string,
   name: string | undefined,
   icon: string | undefined,
@@ -69,6 +80,21 @@ async function updateProject(
     | "userAgent"
     | "traceId"
   >,
+];
+
+async function writeProject(
+  [
+    id,
+    name,
+    icon,
+    slug,
+    description,
+    workspaceId,
+    configuration,
+    actor,
+  ]: ProjectEditArguments,
+  expected?: ProjectFieldPrecondition,
+  reservation?: IdempotentWriteReservation,
 ) {
   // #23's mandatory Opus security review of PR #261, F1's delta-confirmation (D1,
   // 2026-09-22): the claim check and the claim write for the NEW slug now have to commit
@@ -76,7 +102,7 @@ async function updateProject(
   // permanently claimed by a project that never actually got it (or, worse, leave it
   // unclaimed after a rename that did succeed). Wrapped in a transaction for exactly that
   // reason -- `create-project.ts`'s own create path is the same shape.
-  const result = await db.transaction(async (tx) => {
+  async function write(tx: Transaction, attempt?: IdempotentWriteReservation) {
     const [workspace] = await tx
       .select({
         id: workspaceTable.id,
@@ -88,6 +114,14 @@ async function updateProject(
       .limit(1);
     if (!workspace)
       throw new HTTPException(404, { message: "Project not found" });
+    // Match workspace, person, and project lock order across membership writers.
+    await lockPersonsInOrder(
+      tx,
+      [configuration.managerId, configuration.defaultAssigneeId].filter(
+        (id): id is string => id != null,
+      ),
+      "key share",
+    );
     const [existingProject] = await tx
       .select()
       .from(projectTable)
@@ -113,6 +147,38 @@ async function updateProject(
     if (existingProject.archivedAt != null) {
       throw new HTTPException(409, { message: "Project is archived" });
     }
+    if (
+      expected &&
+      (Object.keys(expected) as (keyof ProjectFieldPrecondition)[]).some(
+        (field) => existingProject[field] !== expected[field],
+      )
+    ) {
+      throw new HTTPException(409, {
+        message:
+          "Project fields changed. Read the current project before retrying.",
+      });
+    }
+    const start =
+      configuration.startDate === undefined
+        ? existingProject.startDate
+        : configuration.startDate;
+    const end =
+      configuration.endDate === undefined
+        ? existingProject.endDate
+        : configuration.endDate;
+    if (start !== null && end !== null && end < start)
+      throw new HTTPException(422, { message: "end_date_before_start_date" });
+
+    for (const [field, message] of [
+      ["managerId", "manager_must_be_active_project_member"],
+      ["defaultAssigneeId", "default_assignee_must_be_active_project_member"],
+    ] as const) {
+      const requested = configuration[field];
+      if (requested == null || requested === existingProject[field]) continue;
+      const eligibility = await resolveAssigneeEligibility(tx, id, requested);
+      if (!eligibility.eligible) throw new HTTPException(422, { message });
+    }
+
     const effectiveServiceCalendarId = resolveProjectServiceCalendarId({
       mode: (configuration.serviceCalendarMode ??
         existingProject.serviceCalendarMode) as "inherit" | "override",
@@ -280,7 +346,14 @@ async function updateProject(
               after: { changedFields },
             })
           : false;
-      return { updatedProject, auditFailed };
+      const receipt = { projectId: id, changedFields };
+      await completeIdempotentWrite(tx, attempt, receipt);
+      return {
+        updatedProject,
+        receipt,
+        auditFailed,
+        replayStored: attempt?.completedInTransaction,
+      };
     } catch (error) {
       // Exact constraint name, not a substring match on `"slug"` (issue #269): the
       // rename above can only raise `project`'s own `project_slug_unique` --
@@ -295,10 +368,34 @@ async function updateProject(
       }
       throw error;
     }
-  });
+  }
+  const result = await retryDatabaseDeadlock(() =>
+    db.transaction((tx) => write(tx, reservation && { ...reservation })),
+  );
+  if (reservation && result.replayStored)
+    reservation.completedInTransaction = true;
   if (result.auditFailed)
     await notifyCurrentInstanceAdminsOfAuditFailure("mutation");
-  return result.updatedProject;
+  return result;
 }
 
-export default updateProject;
+export default async function updateProject(...args: ProjectEditArguments) {
+  return (await writeProject(args)).updatedProject;
+}
+
+export async function updateProjectFields(
+  id: string,
+  workspaceId: string,
+  { changes, expected }: ProjectFieldEdit,
+  actor: ProjectEditArguments[7],
+  reservation?: IdempotentWriteReservation,
+) {
+  const { name, icon, slug, description, ...settings } = changes;
+  return (
+    await writeProject(
+      [id, name, icon, slug, description, workspaceId, settings, actor],
+      expected,
+      reservation,
+    )
+  ).receipt;
+}

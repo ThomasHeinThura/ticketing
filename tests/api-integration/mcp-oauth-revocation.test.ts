@@ -15,19 +15,24 @@ import {
 import db, { schema } from "../../apps/api/src/database";
 import { transitionPersonLifecycleInTransaction } from "../../apps/api/src/identity/person-lifecycle";
 import { createApp } from "../../apps/api/src/index";
-import {
-  bindRequestToUser,
-  createAuthorizationRequest,
-} from "../../apps/api/src/mcp-oauth/authorize";
+import { bindRequestToUser } from "../../apps/api/src/mcp-oauth/authorize";
 import { issueAuthCode } from "../../apps/api/src/mcp-oauth/code";
-import { mcpResourceUrl } from "../../apps/api/src/mcp-oauth/config";
+import {
+  AUTH_CODE_TTL_MS,
+  mcpResourceUrl,
+} from "../../apps/api/src/mcp-oauth/config";
+import { capabilitiesHash } from "../../apps/api/src/mcp-oauth/consent-binding";
 import * as grantRepository from "../../apps/api/src/mcp-oauth/grant.repository";
+import { insertEnabledAuthorizationRequest } from "../../apps/api/src/mcp-oauth/request.repository";
 import { revokeAllGrantsForUserIn } from "../../apps/api/src/mcp-oauth/revoke-all";
+import { lockMcpOAuthSettings } from "../../apps/api/src/mcp-oauth/settings";
+import { updateMcpOAuthSettingsRow } from "../../apps/api/src/mcp-oauth/settings.repository";
 import { ensureStaffPersonForUser } from "../../apps/api/src/utils/seed-internal-organisation";
 import { withConfiguredAgentAuthority } from "./helpers/agent-authority";
 import { mockAuthenticatedSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
 import {
+  createAuthorizationRequest,
   createStaffUser,
   enableRemoteMcp,
   issueCodeFor,
@@ -38,6 +43,14 @@ import {
   runOAuthFlow,
 } from "./helpers/mcp-oauth";
 import { nextClientIp } from "./helpers/organization-http";
+import {
+  backendPid,
+  openPostgresClient,
+  type SettledPromiseResult,
+  settlePromise,
+  waitForBackendBlockedBy,
+  waitForBackendLockWait,
+} from "./helpers/postgres-lock-wait";
 import { enableSecurityConfirmation } from "./helpers/step-up";
 
 // MFA reset refuses to run without a configured notification service.
@@ -169,6 +182,68 @@ async function pendingCounts() {
   return { requests: requests.length, codes: codes.length };
 }
 
+async function boundApprovalFixture() {
+  const { client } = await registerClient();
+  const owner = await createStaffUser();
+  const request = await createAuthorizationRequest({
+    clientId: client.id,
+    redirectUri: REDIRECT_URI,
+    codeChallenge: pkcePair().challenge,
+    resource: mcpResourceUrl(),
+    state: null,
+  });
+  await bindRequestToUser(request.id, owner.user.id);
+  return { client, owner, requestId: request.id };
+}
+
+function writeStepUpSpender(personId: string, capabilities: string[]) {
+  const spend: NonNullable<
+    Parameters<typeof issueAuthCode>[0]["spendStepUp"]
+  > = async (tx, request) => {
+    const now = new Date();
+    return grantRepository.insertUsedStepUp(tx, {
+      personId,
+      clientId: request.clientId,
+      capabilitiesHash: capabilitiesHash(capabilities),
+      now,
+      expiresAt: new Date(now.getTime() + 600_000),
+    });
+  };
+  return vi.fn(spend);
+}
+
+function deleteOAuthClient(app: App, clientId: string) {
+  const r = withConfiguredAgentAuthority(
+    `/api/instance/mcp/oauth-clients/${clientId}`,
+    { method: "DELETE" },
+  );
+  return app.request(r.input, r.init);
+}
+
+async function holdUserRowForUpdate(userId: string) {
+  const client = await openPostgresClient();
+  await client.query("BEGIN");
+  await client.query('SELECT id FROM "user" WHERE id = $1 FOR UPDATE', [
+    userId,
+  ]);
+  return client;
+}
+
+async function waitUntilAfter(timestampMs: number) {
+  const waitMs = Math.max(0, timestampMs - Date.now()) + 50;
+  await new Promise((resolve) => setTimeout(resolve, waitMs));
+  expect(Date.now()).toBeGreaterThan(timestampMs);
+}
+
+async function databaseDeadlockCount() {
+  const result = await db.execute<{ deadlocks: string }>(sql`
+    SELECT deadlocks
+    FROM pg_stat_database
+    WHERE datname = current_database()
+  `);
+  return Number(result.rows[0]?.deadlocks ?? 0);
+}
+
 /** A connected user who also has an unredeemed code and an open consent request. */
 async function connectWithPending() {
   const connected = await connect();
@@ -270,6 +345,68 @@ describe("mcp oauth revocation: administrator routes", () => {
     expect((await grantState(flow.grantId)).grant.revokedAt).not.toBeNull();
     expect(await pendingCounts()).toEqual({ requests: 0, codes: 0 });
   });
+
+  it("an authorization insert serialized behind the kill switch returns null and authorize stays 404", async () => {
+    const { client } = await registerClient();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let locked!: () => void;
+    const lockHeld = new Promise<void>((resolve) => {
+      locked = resolve;
+    });
+    const disabling = db.transaction(async (tx) => {
+      await lockMcpOAuthSettings(tx, "update");
+      locked();
+      await gate;
+      await updateMcpOAuthSettingsRow(tx, { enabled: false });
+    });
+    await lockHeld;
+
+    const inserting = insertEnabledAuthorizationRequest({
+      clientId: client.id,
+      redirectUri: REDIRECT_URI,
+      codeChallenge: pkcePair().challenge,
+      resource: mcpResourceUrl(),
+      state: "race-state",
+    });
+    const insertionSettled = inserting.then(
+      () => "done",
+      () => "done",
+    );
+    let early: string | undefined;
+    try {
+      early = await Promise.race([
+        insertionSettled,
+        new Promise<string>((resolve) =>
+          setTimeout(() => resolve("waiting"), 300),
+        ),
+      ]);
+    } finally {
+      release();
+    }
+    await disabling;
+    expect(early).toBe("waiting");
+    await expect(inserting).resolves.toBeNull();
+    expect(
+      await db.select().from(schema.oauthAuthorizationRequestTable),
+    ).toHaveLength(0);
+
+    const params = new URLSearchParams({
+      response_type: "code",
+      client_id: client.id,
+      redirect_uri: REDIRECT_URI,
+      code_challenge: pkcePair().challenge,
+      code_challenge_method: "S256",
+      resource: mcpResourceUrl(),
+    });
+    const { app } = createApp();
+    const response = await app.request(`/api/oauth/authorize?${params}`, {
+      redirect: "manual",
+    });
+    expect(response.status).toBe(404);
+  });
 });
 
 describe("mcp oauth revocation: deactivation", () => {
@@ -366,6 +503,231 @@ function exchangeCode(
 }
 
 describe("mcp oauth revocation: pending authorizations and owner races", () => {
+  it("suspension winning the owner lock denies approval before consuming the request or step-up", async () => {
+    const { owner, requestId } = await boundApprovalFixture();
+    await asInstanceAdmin();
+    const consumeAuthorizationRequest = vi.spyOn(
+      grantRepository,
+      "consumeAuthorizationRequest",
+    );
+    const capabilities = ["work_item:create"];
+    const spendStepUp = writeStepUpSpender(owner.person.id, capabilities);
+    const userClient = await openPostgresClient();
+    const personClient = await openPostgresClient();
+    const observer = await openPostgresClient();
+    const userPid = await backendPid(userClient);
+    const personPid = await backendPid(personClient);
+    let approvalPromise:
+      | Promise<SettledPromiseResult<Awaited<ReturnType<typeof issueAuthCode>>>>
+      | undefined;
+    let suspensionPromise: Promise<SettledPromiseResult<Response>> | undefined;
+    try {
+      await userClient.query("BEGIN");
+      await userClient.query('SELECT id FROM "user" WHERE id = $1 FOR UPDATE', [
+        owner.user.id,
+      ]);
+      await personClient.query("BEGIN");
+      await personClient.query(
+        "SELECT id FROM person WHERE id = $1 FOR UPDATE",
+        [owner.person.id],
+      );
+      suspensionPromise = settlePromise(
+        adminRequest(`/api/instance/users/${owner.user.id}/suspend`, {
+          reason: "security investigation",
+        }),
+      );
+      const suspensionPid = await waitForBackendBlockedBy(observer, userPid);
+      await userClient.query("COMMIT");
+      await waitForBackendLockWait(observer, suspensionPid, personPid);
+
+      approvalPromise = settlePromise(
+        issueAuthCode({
+          requestId,
+          userId: owner.user.id,
+          capabilities,
+          stepUpId: null,
+          spendStepUp,
+        }),
+      );
+      await waitForBackendBlockedBy(observer, suspensionPid);
+
+      await personClient.query("COMMIT");
+      const suspensionResult = await suspensionPromise;
+      const approvalResult = await approvalPromise;
+      if (suspensionResult.status === "rejected") {
+        expect(String(suspensionResult.reason)).not.toMatch(
+          /40P01|deadlock detected/i,
+        );
+        throw suspensionResult.reason;
+      }
+      expect(suspensionResult.value.status).toBe(200);
+      expect(await suspensionResult.value.text()).not.toContain("40P01");
+      if (approvalResult.status !== "rejected")
+        throw new Error("approval unexpectedly succeeded after suspension");
+      expect(String(approvalResult.reason)).not.toMatch(
+        /40P01|deadlock detected/i,
+      );
+      expect(approvalResult.reason).toMatchObject({
+        error: "access_denied",
+        message: "only active staff may connect",
+      });
+      expect(consumeAuthorizationRequest).not.toHaveBeenCalled();
+      expect(await db.select().from(schema.oauthAuthCodeTable)).toHaveLength(0);
+      expect(await db.select().from(schema.oauthStepUpTable)).toHaveLength(0);
+      expect(spendStepUp).toHaveBeenCalledTimes(0);
+    } finally {
+      await userClient.query("ROLLBACK").catch(() => {});
+      await personClient.query("ROLLBACK").catch(() => {});
+      if (suspensionPromise) await suspensionPromise.catch(() => {});
+      if (approvalPromise) await approvalPromise.catch(() => {});
+      await userClient.end();
+      await personClient.end();
+      await observer.end();
+    }
+  }, 15_000);
+
+  it("approval holding the owner lock serializes suspension behind it without deadlock", async () => {
+    const { owner, requestId } = await boundApprovalFixture();
+    await asInstanceAdmin();
+    const capabilities = ["work_item:create"];
+    const spendStepUp = writeStepUpSpender(owner.person.id, capabilities);
+    const observer = await openPostgresClient();
+    const original = grantRepository.insertAuthCode;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let inserted!: () => void;
+    const insertedSignal = new Promise<void>((resolve) => {
+      inserted = resolve;
+    });
+    let resolveApprovalPid!: (pid: number) => void;
+    const approvalPidPromise = new Promise<number>((resolve) => {
+      resolveApprovalPid = resolve;
+    });
+    vi.spyOn(grantRepository, "insertAuthCode").mockImplementation(
+      async (...args) => {
+        await original(...args);
+        const pidResult = await args[0].execute<{ pid: number }>(
+          sql`SELECT pg_backend_pid() AS pid`,
+        );
+        const approvalPid = pidResult.rows[0]?.pid;
+        if (approvalPid === undefined)
+          throw new Error("Could not read approval backend PID");
+        resolveApprovalPid(approvalPid);
+        inserted();
+        await gate;
+      },
+    );
+    let approvalPromise:
+      | Promise<SettledPromiseResult<Awaited<ReturnType<typeof issueAuthCode>>>>
+      | undefined;
+    let suspensionPromise: Promise<SettledPromiseResult<Response>> | undefined;
+    try {
+      approvalPromise = settlePromise(
+        issueAuthCode({
+          requestId,
+          userId: owner.user.id,
+          capabilities,
+          stepUpId: null,
+          spendStepUp,
+        }),
+      );
+      await insertedSignal;
+      const approvalPid = await approvalPidPromise;
+      suspensionPromise = settlePromise(
+        adminRequest(`/api/instance/users/${owner.user.id}/suspend`, {
+          reason: "security investigation",
+        }),
+      );
+      await waitForBackendBlockedBy(observer, approvalPid);
+
+      release();
+      const approvalResult = await approvalPromise;
+      const suspensionResult = await suspensionPromise;
+      if (approvalResult.status === "rejected") {
+        expect(String(approvalResult.reason)).not.toMatch(
+          /40P01|deadlock detected/i,
+        );
+        throw approvalResult.reason;
+      }
+      if (suspensionResult.status === "rejected") {
+        expect(String(suspensionResult.reason)).not.toMatch(
+          /40P01|deadlock detected/i,
+        );
+        throw suspensionResult.reason;
+      }
+      expect(approvalResult.value.code).toMatch(/^tdc_/u);
+      expect(suspensionResult.value.status).toBe(200);
+      expect(await suspensionResult.value.text()).not.toContain("40P01");
+      expect(await db.select().from(schema.oauthAuthCodeTable)).toHaveLength(0);
+      expect(await db.select().from(schema.oauthStepUpTable)).toHaveLength(1);
+      expect(spendStepUp).toHaveBeenCalledTimes(1);
+    } finally {
+      release();
+      if (approvalPromise) await approvalPromise.catch(() => {});
+      if (suspensionPromise) await suspensionPromise.catch(() => {});
+      await observer.end();
+    }
+  }, 15_000);
+
+  it("retries authorization-code issuance when PostgreSQL aborts the first commit with a deadlock", async () => {
+    const { owner, requestId } = await boundApprovalFixture();
+    const capabilities = ["work_item:create"];
+    const spendStepUp = writeStepUpSpender(owner.person.id, capabilities);
+    await db.execute(
+      sql`CREATE SEQUENCE test_issue_auth_code_deadlock_attempt`,
+    );
+    try {
+      await db.execute(sql`
+        CREATE FUNCTION test_issue_auth_code_deadlock() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+          IF nextval('test_issue_auth_code_deadlock_attempt') = 1 THEN
+            RAISE EXCEPTION 'test deadlock at transaction commit' USING ERRCODE = '40P01';
+          END IF;
+          RETURN NEW;
+        END;
+        $$`);
+      await db.execute(sql`
+        CREATE CONSTRAINT TRIGGER test_issue_auth_code_deadlock
+        AFTER INSERT ON oauth_auth_code DEFERRABLE INITIALLY DEFERRED
+        FOR EACH ROW EXECUTE FUNCTION test_issue_auth_code_deadlock()`);
+      const { code } = await issueAuthCode({
+        requestId,
+        userId: owner.user.id,
+        capabilities,
+        stepUpId: null,
+        spendStepUp,
+      });
+      expect(code).toMatch(/^tdc_/u);
+      const attempts = await db.execute<{ last_value: string }>(
+        sql`SELECT last_value FROM test_issue_auth_code_deadlock_attempt`,
+      );
+      expect(Number(attempts.rows[0]?.last_value)).toBe(2);
+      expect(spendStepUp).toHaveBeenCalledTimes(2);
+      const [request] = await db
+        .select({
+          consumedAt: schema.oauthAuthorizationRequestTable.consumedAt,
+        })
+        .from(schema.oauthAuthorizationRequestTable)
+        .where(eq(schema.oauthAuthorizationRequestTable.id, requestId))
+        .limit(1);
+      expect(request?.consumedAt).not.toBeNull();
+      expect(await db.select().from(schema.oauthAuthCodeTable)).toHaveLength(1);
+      expect(await db.select().from(schema.oauthStepUpTable)).toHaveLength(1);
+    } finally {
+      await db.execute(
+        sql`DROP TRIGGER IF EXISTS test_issue_auth_code_deadlock ON oauth_auth_code`,
+      );
+      await db.execute(
+        sql`DROP FUNCTION IF EXISTS test_issue_auth_code_deadlock()`,
+      );
+      await db.execute(
+        sql`DROP SEQUENCE IF EXISTS test_issue_auth_code_deadlock_attempt`,
+      );
+    }
+  });
+
   it("a code minted before a person-level revoke cannot be exchanged after it", async () => {
     const { app, client, secret, owner } = await connect();
     const { verifier, challenge } = pkcePair();
@@ -534,6 +896,343 @@ describe("mcp oauth revocation: pending authorizations and owner races", () => {
     const grants = await db.select().from(schema.oauthGrantTable);
     expect(grants.every((g) => g.revokedAt !== null)).toBe(true);
   });
+});
+
+describe("mcp oauth revocation: client deletion races", () => {
+  it("client deletion winning the client lock fails approval without deadlock or spending step-up", async () => {
+    const { client, owner, requestId } = await boundApprovalFixture();
+    await asInstanceAdmin();
+    const capabilities = ["work_item:create"];
+    const spendStepUp = writeStepUpSpender(owner.person.id, capabilities);
+    const observer = await openPostgresClient();
+    const deadlocksBefore = await databaseDeadlockCount();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let locked!: () => void;
+    const deletionLockHeld = new Promise<void>((resolve) => {
+      locked = resolve;
+    });
+    let resolveDeletionPid!: (pid: number) => void;
+    const deletionPidPromise = new Promise<number>((resolve) => {
+      resolveDeletionPid = resolve;
+    });
+    const realList = grantRepository.listActiveGrantIdsForClient;
+    vi.spyOn(grantRepository, "listActiveGrantIdsForClient").mockImplementation(
+      async (...args) => {
+        const ids = await realList(...args);
+        const pidResult = await args[0].execute<{ pid: number }>(
+          sql`SELECT pg_backend_pid() AS pid`,
+        );
+        const deletionPid = pidResult.rows[0]?.pid;
+        if (deletionPid === undefined)
+          throw new Error("Could not read deletion backend PID");
+        resolveDeletionPid(deletionPid);
+        locked();
+        await gate;
+        return ids;
+      },
+    );
+    let approvalPromise:
+      | Promise<SettledPromiseResult<Awaited<ReturnType<typeof issueAuthCode>>>>
+      | undefined;
+    let deletionPromise: Promise<SettledPromiseResult<Response>> | undefined;
+    try {
+      const { app } = createApp();
+      deletionPromise = settlePromise(deleteOAuthClient(app, client.id));
+      await deletionLockHeld;
+      const deletionPid = await deletionPidPromise;
+      approvalPromise = settlePromise(
+        issueAuthCode({
+          requestId,
+          userId: owner.user.id,
+          capabilities,
+          stepUpId: null,
+          spendStepUp,
+        }),
+      );
+      await waitForBackendBlockedBy(observer, deletionPid);
+
+      release();
+      const [deletionResult, approvalResult] = await Promise.all([
+        deletionPromise,
+        approvalPromise,
+      ]);
+      if (deletionResult.status === "rejected") {
+        expect(String(deletionResult.reason)).not.toMatch(
+          /40P01|deadlock detected/i,
+        );
+        throw deletionResult.reason;
+      }
+      expect(deletionResult.value.status).toBe(204);
+      if (approvalResult.status !== "rejected")
+        throw new Error(
+          "approval unexpectedly succeeded after client deletion",
+        );
+      expect(String(approvalResult.reason)).not.toMatch(
+        /40P01|deadlock detected/i,
+      );
+      expect(approvalResult.reason).toMatchObject({
+        error: "invalid_request",
+      });
+      expect(spendStepUp).toHaveBeenCalledTimes(0);
+      expect(await db.select().from(schema.oauthClientTable)).toHaveLength(0);
+      expect(
+        await db.select().from(schema.oauthAuthorizationRequestTable),
+      ).toHaveLength(0);
+      expect(await db.select().from(schema.oauthAuthCodeTable)).toHaveLength(0);
+      expect(await db.select().from(schema.oauthStepUpTable)).toHaveLength(0);
+      expect(await databaseDeadlockCount()).toBe(deadlocksBefore);
+    } finally {
+      release();
+      if (deletionPromise) await deletionPromise.catch(() => {});
+      if (approvalPromise) await approvalPromise.catch(() => {});
+      await observer.end();
+    }
+  }, 15_000);
+
+  it("approval holding the client lock serializes deletion behind it without deadlock", async () => {
+    const { client, owner, requestId } = await boundApprovalFixture();
+    await asInstanceAdmin();
+    const capabilities = ["work_item:create"];
+    const spendStepUp = writeStepUpSpender(owner.person.id, capabilities);
+    const observer = await openPostgresClient();
+    const deadlocksBefore = await databaseDeadlockCount();
+    const original = grantRepository.insertAuthCode;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let inserted!: () => void;
+    const insertedSignal = new Promise<void>((resolve) => {
+      inserted = resolve;
+    });
+    let resolveApprovalPid!: (pid: number) => void;
+    const approvalPidPromise = new Promise<number>((resolve) => {
+      resolveApprovalPid = resolve;
+    });
+    vi.spyOn(grantRepository, "insertAuthCode").mockImplementation(
+      async (...args) => {
+        await original(...args);
+        const pidResult = await args[0].execute<{ pid: number }>(
+          sql`SELECT pg_backend_pid() AS pid`,
+        );
+        const approvalPid = pidResult.rows[0]?.pid;
+        if (approvalPid === undefined)
+          throw new Error("Could not read approval backend PID");
+        resolveApprovalPid(approvalPid);
+        inserted();
+        await gate;
+      },
+    );
+    let approvalPromise:
+      | Promise<SettledPromiseResult<Awaited<ReturnType<typeof issueAuthCode>>>>
+      | undefined;
+    let deletionPromise: Promise<SettledPromiseResult<Response>> | undefined;
+    try {
+      approvalPromise = settlePromise(
+        issueAuthCode({
+          requestId,
+          userId: owner.user.id,
+          capabilities,
+          stepUpId: null,
+          spendStepUp,
+        }),
+      );
+      await insertedSignal;
+      const approvalPid = await approvalPidPromise;
+      const { app } = createApp();
+      deletionPromise = settlePromise(deleteOAuthClient(app, client.id));
+      await waitForBackendBlockedBy(observer, approvalPid);
+
+      release();
+      const [approvalResult, deletionResult] = await Promise.all([
+        approvalPromise,
+        deletionPromise,
+      ]);
+      if (approvalResult.status === "rejected") {
+        expect(String(approvalResult.reason)).not.toMatch(
+          /40P01|deadlock detected/i,
+        );
+        throw approvalResult.reason;
+      }
+      if (deletionResult.status === "rejected") {
+        expect(String(deletionResult.reason)).not.toMatch(
+          /40P01|deadlock detected/i,
+        );
+        throw deletionResult.reason;
+      }
+      expect(approvalResult.value.code).toMatch(/^tdc_/u);
+      expect(deletionResult.value.status).toBe(204);
+      expect(spendStepUp).toHaveBeenCalledTimes(1);
+      expect(await db.select().from(schema.oauthClientTable)).toHaveLength(0);
+      expect(
+        await db.select().from(schema.oauthAuthorizationRequestTable),
+      ).toHaveLength(0);
+      expect(await db.select().from(schema.oauthAuthCodeTable)).toHaveLength(0);
+      expect(await db.select().from(schema.oauthGrantTable)).toHaveLength(0);
+      expect(await databaseDeadlockCount()).toBe(deadlocksBefore);
+    } finally {
+      release();
+      if (approvalPromise) await approvalPromise.catch(() => {});
+      if (deletionPromise) await deletionPromise.catch(() => {});
+      await observer.end();
+    }
+  }, 15_000);
+});
+
+describe("mcp oauth issuance clock", () => {
+  it("an approval delayed past request expiry evaluates freshness after the owner-lock wait", async () => {
+    const { owner, requestId } = await boundApprovalFixture();
+    const expiresAt = new Date(Date.now() + 200);
+    await db
+      .update(schema.oauthAuthorizationRequestTable)
+      .set({ expiresAt })
+      .where(eq(schema.oauthAuthorizationRequestTable.id, requestId));
+    const userClient = await holdUserRowForUpdate(owner.user.id);
+    const observer = await openPostgresClient();
+    let approvalPromise:
+      | Promise<SettledPromiseResult<Awaited<ReturnType<typeof issueAuthCode>>>>
+      | undefined;
+    try {
+      const userPid = await backendPid(userClient);
+      approvalPromise = settlePromise(
+        issueAuthCode({
+          requestId,
+          userId: owner.user.id,
+          capabilities: [...READ_ONLY_KEY_CAPABILITIES],
+          stepUpId: null,
+        }),
+      );
+      await waitForBackendBlockedBy(observer, userPid);
+      await waitUntilAfter(expiresAt.getTime());
+
+      await userClient.query("COMMIT");
+      const approvalResult = await approvalPromise;
+      if (approvalResult.status !== "rejected")
+        throw new Error("approval unexpectedly used a pre-lock timestamp");
+      expect(String(approvalResult.reason)).not.toMatch(
+        /40P01|deadlock detected/i,
+      );
+      expect(approvalResult.reason).toMatchObject({
+        error: "invalid_request",
+      });
+      const [request] = await db
+        .select({
+          consumedAt: schema.oauthAuthorizationRequestTable.consumedAt,
+        })
+        .from(schema.oauthAuthorizationRequestTable)
+        .where(eq(schema.oauthAuthorizationRequestTable.id, requestId))
+        .limit(1);
+      expect(request?.consumedAt).toBeNull();
+      expect(await db.select().from(schema.oauthAuthCodeTable)).toHaveLength(0);
+    } finally {
+      await userClient.query("ROLLBACK").catch(() => {});
+      if (approvalPromise) await approvalPromise.catch(() => {});
+      await userClient.end();
+      await observer.end();
+    }
+  }, 15_000);
+
+  it("a still-valid approval delayed by the owner lock receives its full code lifetime", async () => {
+    const { owner, requestId } = await boundApprovalFixture();
+    const userClient = await holdUserRowForUpdate(owner.user.id);
+    const observer = await openPostgresClient();
+    let approvalPromise:
+      | Promise<SettledPromiseResult<Awaited<ReturnType<typeof issueAuthCode>>>>
+      | undefined;
+    try {
+      const userPid = await backendPid(userClient);
+      approvalPromise = settlePromise(
+        issueAuthCode({
+          requestId,
+          userId: owner.user.id,
+          capabilities: [...READ_ONLY_KEY_CAPABILITIES],
+          stepUpId: null,
+        }),
+      );
+      await waitForBackendBlockedBy(observer, userPid);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+
+      await userClient.query("COMMIT");
+      const postLockTime = new Date();
+      const approvalResult = await approvalPromise;
+      if (approvalResult.status === "rejected") {
+        expect(String(approvalResult.reason)).not.toMatch(
+          /40P01|deadlock detected/i,
+        );
+        throw approvalResult.reason;
+      }
+      expect(approvalResult.value.code).toMatch(/^tdc_/u);
+      const [code] = await db.select().from(schema.oauthAuthCodeTable).limit(1);
+      expect(code).toBeDefined();
+      expect(code?.expiresAt.getTime()).toBeGreaterThanOrEqual(
+        postLockTime.getTime() + AUTH_CODE_TTL_MS - 100,
+      );
+    } finally {
+      await userClient.query("ROLLBACK").catch(() => {});
+      if (approvalPromise) await approvalPromise.catch(() => {});
+      await userClient.end();
+      await observer.end();
+    }
+  }, 15_000);
+
+  it("the explicit clock override stays deterministic across the owner-lock wait", async () => {
+    const { owner, requestId } = await boundApprovalFixture();
+    const fixedNow = new Date();
+    const requestExpiresAt = new Date(fixedNow.getTime() + 200);
+    await db
+      .update(schema.oauthAuthorizationRequestTable)
+      .set({ expiresAt: requestExpiresAt })
+      .where(eq(schema.oauthAuthorizationRequestTable.id, requestId));
+    const userClient = await holdUserRowForUpdate(owner.user.id);
+    const observer = await openPostgresClient();
+    let approvalPromise:
+      | Promise<SettledPromiseResult<Awaited<ReturnType<typeof issueAuthCode>>>>
+      | undefined;
+    try {
+      const userPid = await backendPid(userClient);
+      approvalPromise = settlePromise(
+        issueAuthCode({
+          requestId,
+          userId: owner.user.id,
+          capabilities: [...READ_ONLY_KEY_CAPABILITIES],
+          stepUpId: null,
+          now: fixedNow,
+        }),
+      );
+      await waitForBackendBlockedBy(observer, userPid);
+      await waitUntilAfter(requestExpiresAt.getTime());
+
+      await userClient.query("COMMIT");
+      const approvalResult = await approvalPromise;
+      if (approvalResult.status === "rejected") {
+        expect(String(approvalResult.reason)).not.toMatch(
+          /40P01|deadlock detected/i,
+        );
+        throw approvalResult.reason;
+      }
+      expect(approvalResult.value.code).toMatch(/^tdc_/u);
+      const [code] = await db.select().from(schema.oauthAuthCodeTable).limit(1);
+      expect(code?.expiresAt.getTime()).toBe(
+        fixedNow.getTime() + AUTH_CODE_TTL_MS,
+      );
+      const [request] = await db
+        .select({
+          consumedAt: schema.oauthAuthorizationRequestTable.consumedAt,
+        })
+        .from(schema.oauthAuthorizationRequestTable)
+        .where(eq(schema.oauthAuthorizationRequestTable.id, requestId))
+        .limit(1);
+      expect(request?.consumedAt?.getTime()).toBe(fixedNow.getTime());
+    } finally {
+      await userClient.query("ROLLBACK").catch(() => {});
+      if (approvalPromise) await approvalPromise.catch(() => {});
+      await userClient.end();
+      await observer.end();
+    }
+  }, 15_000);
 });
 
 describe("mcp oauth revocation: credential events", () => {

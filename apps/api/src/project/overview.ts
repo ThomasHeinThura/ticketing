@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, gte, isNull, lte, sql } from "drizzle-orm";
+import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { appendAuditLog } from "../audit/audit-writer";
 import db from "../database";
@@ -21,6 +22,11 @@ import {
 import { timeEntryTable } from "../database/schema-p5-time";
 import { projectsWithFeatureEnabled } from "../feature-flag/enforce";
 import {
+  type IdempotentWriteReservation,
+  idempotentWriteReservation,
+} from "../middleware/idempotency";
+import { completeIdempotentWrite } from "../middleware/idempotency.repository";
+import {
   apiRouter,
   type BaseVariables,
   createRoute,
@@ -29,9 +35,8 @@ import {
   nullableResponseTimestamp,
   z,
 } from "../openapi";
-import { holds } from "../time-tracking/http";
-import { requireWorkspaceCapability } from "../utils/require-workspace-capability";
-import { requireWorkspacePermission } from "../utils/require-workspace-permission";
+import { holdsAtProject } from "../time-tracking/http";
+import { resolveCallerIdentity } from "../utils/has-project-reach";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
 import { compositionWarnings } from "./composition";
 import {
@@ -50,6 +55,7 @@ import {
   PROJECT_STATUSES,
   utcToday,
 } from "./overview-logic";
+import { requireLiveProjectOnReplay } from "./require-active-project";
 import { projectParam } from "./schema";
 
 /**
@@ -81,9 +87,10 @@ function summaryText(max: number) {
     .optional();
 }
 
+const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/u;
 const isoDate = z
   .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/u, "must be a calendar date, YYYY-MM-DD")
+  .regex(ISO_DATE_PATTERN, "must be a calendar date, YYYY-MM-DD")
   // Round-trip, not just `Date.parse`: V8 rolls 2026-02-30 over to 2 March instead of
   // returning NaN, and Postgres then rejects the value as a 500.
   .refine((value) => {
@@ -245,16 +252,83 @@ export const projectOverviewSchema = z
   })
   .openapi("ProjectOverview");
 
-export const putProjectContractBody = z
-  .object({
-    startDate: isoDate,
-    endDate: isoDate,
-    contractedMinutes: z.number().int().min(1).max(MAX_CONTRACTED_MINUTES),
-    coverage: z.enum(CONTRACT_COVERAGES),
-    kickoffStatus: z.enum(KICKOFF_STATUSES),
-    kickoffDate: isoDate.nullable().optional(),
+const contractFields = z.object({
+  startDate: isoDate,
+  endDate: isoDate,
+  contractedMinutes: z.number().int().min(1).max(MAX_CONTRACTED_MINUTES),
+  coverage: z.enum(CONTRACT_COVERAGES),
+  kickoffStatus: z.enum(KICKOFF_STATUSES),
+  kickoffDate: isoDate.nullable().optional(),
+});
+
+// Keep the published flat schema stable while exporting valid JSON Schema regexes for conditional fields.
+const conditionalContractDate = isoDate.openapi({
+  pattern: ISO_DATE_PATTERN.source,
+});
+const conditionalContractFields = contractFields.extend({
+  startDate: conditionalContractDate,
+  endDate: conditionalContractDate,
+  kickoffDate: conditionalContractDate.nullable(),
+});
+
+export const putProjectContractBody = contractFields
+  .partial()
+  .extend({
+    changes: conditionalContractFields
+      .partial()
+      .strict()
+      .openapi({ minProperties: 1 })
+      .refine(
+        (fields) => Object.keys(fields).length > 0,
+        "Send at least one contract field",
+      )
+      .optional(),
+    expected: conditionalContractFields.strict().nullable().optional(),
   })
-  .openapi("PutProjectContractBody");
+  .refine(({ changes, expected, ...flat }) => {
+    if (changes || expected !== undefined) {
+      return (
+        !!changes && expected !== undefined && Object.keys(flat).length === 0
+      );
+    }
+    return contractFields.safeParse(flat).success;
+  }, "Send the complete contract or send changes and expected together")
+  .openapi("PutProjectContractBody", {
+    oneOf: [
+      {
+        properties: { changes: {}, expected: {} },
+        required: ["changes", "expected"],
+        not: {
+          anyOf: Object.keys(contractFields.shape).map((field) => ({
+            properties: { [field]: {} },
+            required: [field],
+          })),
+        },
+      },
+      {
+        properties: {
+          startDate: {},
+          endDate: {},
+          contractedMinutes: {},
+          coverage: {},
+          kickoffStatus: {},
+        },
+        required: [
+          "startDate",
+          "endDate",
+          "contractedMinutes",
+          "coverage",
+          "kickoffStatus",
+        ],
+        not: {
+          anyOf: [
+            { properties: { changes: {} }, required: ["changes"] },
+            { properties: { expected: {} }, required: ["expected"] },
+          ],
+        },
+      },
+    ],
+  });
 
 export const projectContractSchema = z
   .object({
@@ -637,6 +711,7 @@ async function updateSummary(
   workspaceId: string,
   input: z.infer<typeof updateProjectSummaryBody>,
   actor: Actor,
+  reservation?: IdempotentWriteReservation,
 ) {
   const body = input.changes ?? input;
   return db.transaction(async (tx) => {
@@ -687,7 +762,10 @@ async function updateSummary(
       next.status = body.status;
       changedFields.push("status");
     }
-    if (changedFields.length === 0) return current;
+    if (changedFields.length === 0) {
+      await completeIdempotentWrite(tx, reservation, summaryOf(current));
+      return current;
+    }
     if (changedFields.includes("statusNote")) next.statusNoteAt = new Date();
 
     const [updated] = await tx
@@ -709,6 +787,7 @@ async function updateSummary(
       before: { status: current.status },
       after: { status: updated.status, changedFields },
     });
+    await completeIdempotentWrite(tx, reservation, summaryOf(updated));
     return updated;
   });
 }
@@ -817,9 +896,8 @@ async function putContract(
   body: z.infer<typeof putProjectContractBody>,
   actor: Actor,
   includeEntries: boolean,
+  reservation?: IdempotentWriteReservation,
 ) {
-  if (body.endDate < body.startDate)
-    throw new HTTPException(422, { message: "end_date_before_start_date" });
   return db.transaction(async (tx) => {
     const [project] = await tx
       .select({ id: projectTable.id, archivedAt: projectTable.archivedAt })
@@ -843,14 +921,54 @@ async function putContract(
       .from(projectContractTable)
       .where(eq(projectContractTable.projectId, projectId))
       .limit(1);
+    const current = contractAuditShape(before);
+    if (body.expected !== undefined) {
+      const expected = body.expected;
+      const matches =
+        current && expected
+          ? (Object.keys(current) as (keyof typeof current)[]).every(
+              (key) => current[key] === expected[key],
+            )
+          : current === expected;
+      if (!matches)
+        throw new HTTPException(409, {
+          message:
+            "Contract changed. Read the current contract before retrying.",
+        });
+    }
+
+    const candidate = contractFields.safeParse(
+      body.changes ? { ...current, ...body.changes } : body,
+    );
+    if (!candidate.success)
+      throw new HTTPException(400, {
+        message: current
+          ? "Contract fields are invalid"
+          : "Contract creation requires all mandatory fields",
+      });
+    if (candidate.data.endDate < candidate.data.startDate)
+      throw new HTTPException(422, { message: "end_date_before_start_date" });
     const values = {
-      startDate: body.startDate,
-      endDate: body.endDate,
-      contractedMinutes: body.contractedMinutes,
-      coverage: body.coverage,
-      kickoffStatus: body.kickoffStatus,
-      kickoffDate: body.kickoffDate ?? null,
+      ...candidate.data,
+      kickoffDate: candidate.data.kickoffDate ?? null,
     };
+    if (
+      before !== undefined &&
+      before.startDate === values.startDate &&
+      before.endDate === values.endDate &&
+      before.coverage === values.coverage &&
+      before.contractedMinutes === values.contractedMinutes &&
+      before.kickoffStatus === values.kickoffStatus &&
+      before.kickoffDate === values.kickoffDate
+    ) {
+      const result = await readContract(
+        tx,
+        projectId,
+        includeEntries && !body.changes,
+      );
+      await completeIdempotentWrite(tx, reservation, result);
+      return result;
+    }
     const [after] = await tx
       .insert(projectContractTable)
       .values({ projectId, ...values })
@@ -871,7 +989,14 @@ async function putContract(
       before: contractAuditShape(before),
       after: { ...contractAuditShape(after), created: before === undefined },
     });
-    return readContract(tx, projectId, includeEntries);
+    // Conditional writes can be replayed. Fetch individual entries through the live read gate.
+    const result = await readContract(
+      tx,
+      projectId,
+      includeEntries && !body.changes,
+    );
+    await completeIdempotentWrite(tx, reservation, result);
+    return result;
   });
 }
 
@@ -909,11 +1034,8 @@ const updateProjectSummaryRoute = createRoute({
     "statusNoteAt is set by the server when the note changes. Needs project:update; audited " +
     "as project.summary_updated. For conditional edits send matching changes and expected objects instead of flat fields. The server compares expected values under a row lock.",
   middleware: [
-    workspaceAccess.fromProject("id", {
-      requireProjectReach: true,
-      deferApiKeyCapability: true,
-    }),
-    requireWorkspacePermission({ project: ["update"] }),
+    workspaceAccess.fromProject("id", { requireProjectReach: true }),
+    requireLiveProjectOnReplay(),
   ] as const,
   request: {
     params: projectParam,
@@ -962,10 +1084,32 @@ const putProjectContractRoute = createRoute({
   summary: "Create or replace a project's contract",
   description:
     "Upsert the project's one contract. Needs project:manage_settings; audited as " +
-    "project_contract.set.",
+    "project_contract.set. To edit conditionally, send changes and the full current contract fields in expected, " +
+    "or null for creation. Conditional responses omit individual time entries.",
   middleware: [
     workspaceAccess.fromProject("id", { requireProjectReach: true }),
-    requireWorkspaceCapability("project:manage_settings"),
+    requireLiveProjectOnReplay(),
+    async (c, next) => {
+      const { id } = projectParam.parse(c.req.param());
+      await next();
+      if (
+        c.res.status !== 200 ||
+        !c.res.headers.has("idempotent-replayed") ||
+        (await canReadProjectTimeEntries(c, id))
+      )
+        return;
+      const body = projectContractSchema.parse(await c.res.json());
+      const headers = new Headers(c.res.headers);
+      headers.delete("content-length");
+      c.res = new Response(
+        JSON.stringify({
+          ...body,
+          recentEntries: [],
+          recentEntriesVisible: false,
+        }),
+        { status: 200, headers },
+      );
+    },
   ] as const,
   request: {
     params: projectParam,
@@ -979,10 +1123,23 @@ const putProjectContractRoute = createRoute({
     400: errorResponse("Invalid body"),
     403: errorResponse("Missing project:manage_settings capability"),
     404: errorResponse("Project not found or out of reach"),
-    409: errorResponse("Project is archived"),
+    409: errorResponse("Project archived or contract has changed"),
     422: errorResponse("End date before start date"),
   },
 });
+
+async function canReadProjectTimeEntries(c: Context, projectId: string) {
+  const userId = c.get("userId") as string | undefined;
+  if (!userId) return false;
+  const identity = await resolveCallerIdentity(c, userId);
+  if (!identity) return false;
+  return holdsAtProject(
+    identity,
+    "time_entry:read_any",
+    c.get("workspaceId") as string,
+    projectId,
+  );
+}
 
 function actorOf(c: {
   get(key: "userId"): string;
@@ -1005,18 +1162,20 @@ export const projectOverviewApi = apiRouter<
   })
   .openapi(updateProjectSummaryRoute, async (c) => {
     const { id } = c.req.valid("param");
+    const input = c.req.valid("json");
     const updated = await updateSummary(
       id,
       c.get("workspaceId"),
-      c.req.valid("json"),
+      input,
       actorOf(c),
+      idempotentWriteReservation(c),
     );
     return c.json(summaryOf(updated), 200);
   })
   .openapi(getProjectContractRoute, async (c) => {
     const { id } = c.req.valid("param");
     await loadProject(id, c.get("workspaceId"));
-    const includeEntries = await holds(c, "time_entry:read_any");
+    const includeEntries = await canReadProjectTimeEntries(c, id);
     return c.json(await readContract(db, id, includeEntries), 200);
   })
   .openapi(putProjectContractRoute, async (c) => {
@@ -1027,7 +1186,8 @@ export const projectOverviewApi = apiRouter<
         c.get("workspaceId"),
         c.req.valid("json"),
         actorOf(c),
-        await holds(c, "time_entry:read_any"),
+        await canReadProjectTimeEntries(c, id),
+        idempotentWriteReservation(c),
       ),
       200,
     );

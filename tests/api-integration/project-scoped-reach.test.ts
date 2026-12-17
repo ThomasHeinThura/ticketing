@@ -132,6 +132,14 @@ const WRITES: Case[] = [
       }),
   },
   {
+    matrixKey: "PATCH /api/project/{id}/fields",
+    call: (app, _w, i) =>
+      json(app, "PATCH", `/api/project/${i.projectId}/fields`, {
+        changes: { description: "Updated description" },
+        expected: { description: null },
+      }),
+  },
+  {
     matrixKey: "PATCH /api/project/{id}/health",
     call: (app, _w, i) =>
       json(app, "PATCH", `/api/project/${i.projectId}/health`, {
@@ -580,6 +588,15 @@ const READS: Case[] = [
       json(a, "GET", `/api/project/${i.projectId}/milestones`),
   },
   {
+    matrixKey: "GET /api/project/{id}/resources/{kind}",
+    call: (app, _world, ids) =>
+      json(
+        app,
+        "GET",
+        `/api/project/${ids.projectId}/resources/prerequisites?limit=1`,
+      ),
+  },
+  {
     matrixKey: "GET /api/project/{id}/prerequisites",
     call: (a, _w, i) =>
       json(a, "GET", `/api/project/${i.projectId}/prerequisites`),
@@ -632,6 +649,20 @@ const READS: Case[] = [
     matrixKey: "GET /api/projects/{projectId}/members/candidates",
     call: (a, _w, i) =>
       json(a, "GET", `/api/projects/${i.projectId}/members/candidates`),
+  },
+  {
+    matrixKey: "GET /api/projects/{projectId}/members/candidates/page",
+    call: (a, _w, i) =>
+      json(
+        a,
+        "GET",
+        `/api/projects/${i.projectId}/members/candidates/page?limit=1`,
+      ),
+  },
+  {
+    matrixKey: "GET /api/projects/{projectId}/members/page",
+    call: (a, _w, i) =>
+      json(a, "GET", `/api/projects/${i.projectId}/members/page?limit=1`),
   },
   {
     matrixKey: "GET /api/projects/{projectId}/ownership/preview",
