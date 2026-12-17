@@ -2480,7 +2480,22 @@
 			"deleteConfirmDescription": "Questo rimuoverà permanentemente il {{term_project_one}} e tutti i suoi dati. Non puoi annullare questa azione.",
 			"deletedToast": "{{term_project_one}} eliminato",
 			"deleteProject": "Elimina {{term_project_one}}",
-			"backlog": "Backlog"
+			"backlog": "Backlog",
+			"options": "Opzioni dell'elenco di {{term_project_one}}",
+			"pinToTop": "Fissa in alto",
+			"unpin": "Rimuovi fissaggio",
+			"moveUp": "Sposta su",
+			"moveDown": "Sposta giù",
+			"pinned": "Fissato",
+			"filtersHideItems": "Alcuni {{term_project_other}} sono nascosti",
+			"clearFilters": "Cancella",
+			"movedToPosition": "{{name}} spostato alla posizione {{position}} di {{total}}",
+			"crossGroupMove": "I {{term_project_other}} fissati restano sempre sopra quelli non fissati.",
+			"dragProject": "Riordina {{name}}",
+			"saveConflict": "Questo elenco è cambiato in un'altra sessione. Viene mostrata la versione più recente.",
+			"saveTooLarge": "Questa disposizione è troppo grande per essere salvata.",
+			"saveFailed": "Impossibile salvare l'ordine. Riprova.",
+			"savePending": "Non ancora salvato. Verrà riprovato alla prossima sincronizzazione."
 		},
 		"search": {
 			"inputPlaceholder": "Cerca {{term_work_item_other}}, {{term_project_other}}, commenti...",
@@ -3422,7 +3437,17 @@
 			"unarchiveParentArchived": "Ripristina prima il {{term_project_one}} padre dall'archivio",
 			"completion": "{{name}} completion",
 			"joinNamed": "Partecipa a {{name}}",
-			"joinShort": "Partecipa"
+			"joinShort": "Partecipa",
+			"searchLabel": "Cerca",
+			"searchPlaceholder": "Cerca {{term_project_other}}",
+			"sortLabel": "Ordina",
+			"sortCustom": "Ordine personalizzato",
+			"sortNameAsc": "Nome (A–Z)",
+			"sortNameDesc": "Nome (Z–A)",
+			"sortUpdatedDesc": "Aggiornati di recente",
+			"sortCreatedDesc": "Più recenti prima",
+			"pinnedOnly": "Solo fissati",
+			"resetToDefault": "Ripristina impostazioni predefinite"
 		},
 		"search": {
 			"pageTitle": "Cerca",

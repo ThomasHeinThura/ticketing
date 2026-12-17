@@ -28,6 +28,11 @@ vi.mock("../../apps/api/src/user-preference/repository", () => ({
   lockOwnSettingsWrites: mocks.lock,
   deleteOwnSettingRow: vi.fn(),
   listLiveProjectReachFacts: mocks.projectReach,
+  getWorkspaceProjectListRow: vi.fn(),
+  listLiveWorkspaceProjectReachFacts: vi.fn(),
+  upsertWorkspaceProjectListRow: vi.fn(),
+  workspaceProjectListWriteAdmissionExists: vi.fn(),
+  workspaceStaffMembershipExists: vi.fn(),
 }));
 vi.mock("../../apps/api/src/project/hierarchy.repository", () => ({
   loadAncestorIdsByProject: vi.fn(async () => new Map()),

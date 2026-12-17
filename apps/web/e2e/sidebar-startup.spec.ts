@@ -125,6 +125,65 @@ for (const view of ["work?layout=list", "backlog"]) {
   });
 }
 
+test("primary content never waits on the project-list preference read or sortable bytes", async ({
+  page,
+}) => {
+  await installPerformanceApiFixture(page);
+  // Hang both the scoped preference read and the sortable enhancement chunk indefinitely.
+  // The personal ordering is an enhancement (#1476): the sidebar rows, the work list and the
+  // shell must paint without either of them.
+  let releasePreference: () => void = () => undefined;
+  const preferenceGate = new Promise<void>((resolve) => {
+    releasePreference = resolve;
+  });
+  let releaseSortable: () => void = () => undefined;
+  const sortableGate = new Promise<void>((resolve) => {
+    releaseSortable = resolve;
+  });
+  let preferenceRequested = false;
+  let sortableRequested = false;
+  await page.route(
+    "**/api/me/settings/workspaces/ws-g11/project-list",
+    async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      preferenceRequested = true;
+      await preferenceGate;
+      return route.fulfill({
+        json: { value: null, revision: "g11-empty-project-list-revision" },
+      });
+    },
+  );
+  await page.route(
+    /\/assets\/nav-projects-sortable-[^/]+\.js$/,
+    async (route) => {
+      sortableRequested = true;
+      await sortableGate;
+      await route.continue();
+    },
+  );
+  try {
+    await page.goto("/agent/projects/WLP/work?layout=list");
+    // Primary content paints with both the preference read and the sortable bytes hanging.
+    await expect(
+      page.getByText("Seeded work item 1", { exact: true }).first(),
+    ).toBeVisible({ timeout: 15000 });
+    // The sidebar project rows are plain buttons before the enhancement lands.
+    await expect(
+      page.getByRole("button", { name: "Performance fixture", exact: true }),
+    ).toBeVisible();
+    // Both are still requested — deferred, never dropped.
+    await expect.poll(() => preferenceRequested, { timeout: 15000 }).toBe(true);
+    await expect.poll(() => sortableRequested, { timeout: 15000 }).toBe(true);
+  } finally {
+    releasePreference();
+    releaseSortable();
+  }
+  // Once released, the enhancement completes: the personal drag handles arrive.
+  await expect(
+    page.getByRole("button", { name: /Reorder Performance fixture/i }),
+  ).toBeVisible({ timeout: 15000 });
+});
+
 test("sidebar defers project creation code until the user opens the existing dialog", async ({
   page,
 }) => {

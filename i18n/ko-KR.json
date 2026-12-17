@@ -2470,7 +2470,22 @@
 			"deleteConfirmDescription": "프로젝트와 모든 데이터가 영구적으로 제거됩니다. 이 작업은 취소할 수 없습니다.",
 			"deletedToast": "프로젝트가 삭제되었습니다",
 			"deleteProject": "{{term_project_other}} 삭제",
-			"backlog": "Backlog"
+			"backlog": "Backlog",
+			"options": "{{term_project_one}} 목록 옵션",
+			"pinToTop": "맨 위에 고정",
+			"unpin": "고정 해제",
+			"moveUp": "위로 이동",
+			"moveDown": "아래로 이동",
+			"pinned": "고정됨",
+			"filtersHideItems": "일부 {{term_project_other}}이(가) 숨겨져 있습니다",
+			"clearFilters": "지우기",
+			"movedToPosition": "{{name}}이(가) {{total}}개 중 {{position}}번째로 이동했습니다",
+			"crossGroupMove": "고정된 {{term_project_other}}은(는) 항상 고정되지 않은 항목 위에 표시됩니다.",
+			"dragProject": "{{name}} 순서 변경",
+			"saveConflict": "이 목록이 다른 세션에서 변경되었습니다. 최신 버전이 표시됩니다.",
+			"saveTooLarge": "이 배열은 너무 커서 저장할 수 없습니다.",
+			"saveFailed": "순서를 저장하지 못했습니다. 다시 시도하세요.",
+			"savePending": "아직 저장되지 않았습니다. 다음 동기화 때 다시 시도합니다."
 		},
 		"search": {
 			"inputPlaceholder": "{{term_work_item_other}}, {{term_project_other}}, 댓글 검색...",
@@ -3402,7 +3417,17 @@
 			"unarchiveParentArchived": "먼저 상위 {{term_project_one}}의 보관을 해제하세요",
 			"completion": "{{name}} completion",
 			"joinNamed": "{{name}} 참여",
-			"joinShort": "참여"
+			"joinShort": "참여",
+			"searchLabel": "검색",
+			"searchPlaceholder": "{{term_project_other}} 검색",
+			"sortLabel": "정렬",
+			"sortCustom": "사용자 지정 순서",
+			"sortNameAsc": "이름 (가–하)",
+			"sortNameDesc": "이름 (하–가)",
+			"sortUpdatedDesc": "최근 업데이트순",
+			"sortCreatedDesc": "최신순",
+			"pinnedOnly": "고정된 항목만",
+			"resetToDefault": "기본값으로 재설정"
 		},
 		"search": {
 			"pageTitle": "검색",

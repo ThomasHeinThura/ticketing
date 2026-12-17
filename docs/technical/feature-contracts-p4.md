@@ -1443,12 +1443,26 @@ here for `VW-2` (layout) and `VW-6` (density).
   an MCP key or an impersonation session with `403 session_required` before validation, per the
   2026-10-06 decision to keep self-only personal writes session-only until explicit API-key
   scopes exist. `GET` reads only the caller's own rows and is open to keys.
+
+  The scoped project-list companion, `GET` and `PATCH`
+  `/api/me/settings/workspaces/{workspaceId}/project-list`, is also keyed only on the
+  caller's `person_id`. `workspaceId` names the workspace scope, never a person. Both
+  operations are session-only because the resource carries a workspace identifier and a
+  larger personal ordering payload; API keys, MCP keys and impersonation receive
+  `403 session_required`.
 - `ST-13` **Shape.** Both routes carry a flat object keyed by settings key. `GET` returns
   `{ "settings": { "density": "compact", "layout.<projectId>": "list" } }` containing only keys
   that are set, whitelisted, still valid and reachable. `PATCH` takes a partial object of the same
   keys, for example `{ "density": "compact", "layout.<projectId>": "list" }`, validates every key
   before writing any, applies them in one transaction and returns the same body as `GET`. A key
   set to `null` clears that row. An empty object, or more than 20 keys, is `422`.
+
+  The scoped project-list companion does not use flat keys. `GET` returns `{ "value", "revision" }`
+  where `value` is the projected preference or `null` and `revision` is the base64url SHA-256 of
+  the canonical projected value; the empty state has a deterministic revision too. `PATCH` takes
+  `{ "value", "ifRevision" }`: a non-null value atomically replaces the stored one, `null` clears
+  the row, and a supplied `ifRevision` that differs from the current revision is `409`. Repeating
+  the already-stored write is `200` after re-checking admission, without a new audit entry.
 - `ST-14` **Closed whitelist, per-key value schema, row mapping.** Anything else is `422`. Each
   settings key is one `user_preference` row ([data model](data-model.md)):
 
@@ -1464,6 +1478,15 @@ here for `VW-2` (layout) and `VW-6` (density).
   domain yet, so they are **not** whitelisted and a write of either is `422`. They are added by
   specifying the domain here first. Writes are upserts on the table's unique indexes, so
   repeating a request is idempotent.
+
+  The scoped companion stores one row per person and workspace: `scope` `workspace`, `scope_id`
+  the workspace id, `key` `projectList`. Its value is a strict object with `sort` (`custom`,
+  `name_asc`, `name_desc`, `updated_desc`, `created_desc`), `kind` (`all`, `project`,
+  `managed_service`), `pinnedIds` and `order`, both arrays of project ids. Each array is
+  duplicate-free, the two are disjoint and they hold at most 512 ids combined. `order` is the
+  custom arrangement; both arrays keep their display order, so moving one project produces a new
+  revision. Anything outside this shape is `422`. The row never appears in the aggregate
+  `GET`/`PATCH /api/me/settings`, whose whitelist and behaviour are unchanged.
 - `ST-15` **Reach.** Setting a `layout.<projectId>` key requires the caller to reach that
   project. A `PATCH` that sets a layout for an unreachable, missing or soft-deleted project is
   `404` and writes nothing, so reach cannot be probed. `GET` omits layouts for projects the
@@ -1472,6 +1495,16 @@ here for `VW-2` (layout) and `VW-6` (density).
   cannot get stuck, and the result (`200` with the current settings) is the same whether or not
   the row or the project existed. No setting is ever written for a project the person cannot
   reach.
+
+  The scoped companion is stricter. Reading or setting requires a live workspace where the caller
+  is a current staff workspace member; instance administration alone does not qualify, and every
+  other case is `404`, so workspace existence and membership cannot be probed. Every id in a
+  written value must be a live, unarchived, undeleted project in that workspace the caller
+  reaches, or the write is `404` and nothing is stored. `GET` projects the stored value through
+  current reach: ids the caller lost are dropped from the response but stay inert in the row, and
+  a stored value that no longer parses reads as the empty state. Clearing needs no reach, as with
+  the flat keys; without a reachable workspace the empty state is the basis for revision
+  comparison.
 - `ST-16` **Size limits.** The request body is at most 4 KiB (`413`, same plain-text error shape
   as every other API error), a project id matching `[A-Za-z0-9_-]{1,128}` (any other id,
   including one with a NUL or other control character, is `422` on both set and clear), a
@@ -1479,6 +1512,11 @@ here for `VW-2` (layout) and `VW-6` (density).
   a person holds at most 500 stored settings rows (`422 settings_limit` when a request would
   create one more; replacing an existing row is always allowed). The bound is exact: one
   person's writes take a per-person transaction advisory lock around the count and the upsert.
+  The cap counts the scoped `projectList` rows together with the flat settings rows across both
+  writers, under the same lock.
+
+  The scoped companion has its own bounds: a 72 KiB request body (`413`), the same project id
+  syntax (`422`), and at most 512 pinned and ordered ids combined.
 - `ST-17` **Client cache.** The web client keeps a browser copy for first paint and as the
   offline fallback, and the server value wins once fetched. A local-only value the server does
   not have is written once, then marked migrated. The copy is attributed to the user who wrote
@@ -1488,6 +1526,13 @@ here for `VW-2` (layout) and `VW-6` (density).
   write may clear the mark, and a write the server rejects permanently (any `4xx` other than
   `401`, `408` and `429`) drops the unsent value and adopts the server state instead of retrying
   forever.
+
+  For the scoped companion the browser copy is attributed per user and per workspace. A `409`
+  adopts the server state without retrying or merging, because the revision is the merge point.
+  The `updated_desc` sort reads `lastProjectEditAt` on the project list response: the most recent
+  audit-recorded edit to project-list-visible metadata or summary content, falling back to the
+  project's `createdAt` ([projects and engagements](feature-contracts-p1.md#projects-and-engagements-api)).
+  Pinning and personal arrangement never count as edits.
 
 <a id="settings-hierarchy-edge-cases"></a>
 ### Edge cases

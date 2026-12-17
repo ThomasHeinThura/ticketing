@@ -2475,7 +2475,22 @@
 			"deleteConfirmDescription": "Thao tác này sẽ xóa vĩnh viễn {{term_project_other}} và toàn bộ dữ liệu của nó. Bạn không thể hoàn tác hành động này.",
 			"deletedToast": "Đã xóa {{term_project_other}}",
 			"deleteProject": "Xóa {{term_project_other}}",
-			"backlog": "Backlog"
+			"backlog": "Backlog",
+			"options": "Tùy chọn danh sách {{term_project_one}}",
+			"pinToTop": "Ghim lên đầu",
+			"unpin": "Bỏ ghim",
+			"moveUp": "Di chuyển lên",
+			"moveDown": "Di chuyển xuống",
+			"pinned": "Đã ghim",
+			"filtersHideItems": "Một số {{term_project_other}} đang bị ẩn",
+			"clearFilters": "Xóa",
+			"movedToPosition": "{{name}} đã được chuyển đến vị trí {{position}} trong {{total}}",
+			"crossGroupMove": "{{term_project_other}} được ghim luôn nằm trên những mục không được ghim.",
+			"dragProject": "Sắp xếp lại {{name}}",
+			"saveConflict": "Danh sách này đã thay đổi trong một phiên khác. Phiên bản mới nhất đang được hiển thị.",
+			"saveTooLarge": "Cách sắp xếp này quá lớn để lưu.",
+			"saveFailed": "Không thể lưu thứ tự. Hãy thử lại.",
+			"savePending": "Chưa lưu. Hệ thống sẽ thử lại ở lần đồng bộ tiếp theo."
 		},
 		"search": {
 			"inputPlaceholder": "Tìm công việc, {{term_project_other}}, bình luận...",
@@ -3412,7 +3427,17 @@
 			"unarchiveParentArchived": "Hãy bỏ lưu trữ {{term_project_one}} cha trước",
 			"completion": "{{name}} completion",
 			"joinNamed": "Tham gia {{name}}",
-			"joinShort": "Tham gia"
+			"joinShort": "Tham gia",
+			"searchLabel": "Tìm kiếm",
+			"searchPlaceholder": "Tìm kiếm {{term_project_other}}",
+			"sortLabel": "Sắp xếp",
+			"sortCustom": "Thứ tự tùy chỉnh",
+			"sortNameAsc": "Tên (A–Z)",
+			"sortNameDesc": "Tên (Z–A)",
+			"sortUpdatedDesc": "Cập nhật gần đây",
+			"sortCreatedDesc": "Mới nhất trước",
+			"pinnedOnly": "Chỉ mục đã ghim",
+			"resetToDefault": "Đặt lại về mặc định"
 		},
 		"search": {
 			"pageTitle": "Tìm kiếm",

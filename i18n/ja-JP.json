@@ -2470,7 +2470,22 @@
 			"deleteConfirmDescription": "これにより、{{term_project_other}}とそのすべてのデータが完全に削除されます。この操作は取り消せません。",
 			"deletedToast": "{{term_project_other}}を削除しました",
 			"deleteProject": "{{term_project_other}}を削除",
-			"backlog": "Backlog"
+			"backlog": "Backlog",
+			"options": "{{term_project_one}}リストのオプション",
+			"pinToTop": "先頭にピン留め",
+			"unpin": "ピン留めを解除",
+			"moveUp": "上に移動",
+			"moveDown": "下に移動",
+			"pinned": "ピン留め済み",
+			"filtersHideItems": "一部の{{term_project_other}}は非表示です",
+			"clearFilters": "クリア",
+			"movedToPosition": "{{name}}を{{total}}件中{{position}}番目に移動しました",
+			"crossGroupMove": "ピン留めされた{{term_project_other}}は常にピン留めされていないものより上に表示されます。",
+			"dragProject": "{{name}}を並べ替え",
+			"saveConflict": "このリストは別のセッションで変更されました。最新のバージョンを表示しています。",
+			"saveTooLarge": "この配置は大きすぎて保存できません。",
+			"saveFailed": "順序を保存できませんでした。もう一度お試しください。",
+			"savePending": "まだ保存されていません。次回の同期時に再試行します。"
 		},
 		"search": {
 			"inputPlaceholder": "{{term_work_item_other}}、{{term_project_other}}、コメントを検索...",
@@ -3402,7 +3417,17 @@
 			"unarchiveParentArchived": "先に親{{term_project_one}}のアーカイブを解除してください",
 			"completion": "{{name}} completion",
 			"joinNamed": "{{name}}に参加",
-			"joinShort": "参加"
+			"joinShort": "参加",
+			"searchLabel": "検索",
+			"searchPlaceholder": "{{term_project_other}}を検索",
+			"sortLabel": "並べ替え",
+			"sortCustom": "カスタム順",
+			"sortNameAsc": "名前（あ–ん）",
+			"sortNameDesc": "名前（ん–あ）",
+			"sortUpdatedDesc": "最近更新された順",
+			"sortCreatedDesc": "新しい順",
+			"pinnedOnly": "ピン留めのみ",
+			"resetToDefault": "デフォルトにリセット"
 		},
 		"search": {
 			"pageTitle": "検索",

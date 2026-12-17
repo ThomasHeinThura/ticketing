@@ -82,6 +82,7 @@ export const WORK_ROUTE_GATED_SURFACES = [
   "/components/notification/notification-menu.tsx",
   "/components/notification/notification-clear-dialog.tsx",
   "/components/shared/modals/create-workspace-modal.tsx",
+  "/components/nav-projects-options-popover.tsx",
 ] as const;
 
 /**
@@ -128,10 +129,6 @@ export const DEFERRED_NAMESPACE_ALLOWLIST: Readonly<
       "bulk.failed",
       "bulk.confirm",
     ],
-  },
-  // A post-action toast after a failed drag-reorder, with a `common` error string as its fallback.
-  "/components/nav-projects-sortable.tsx": {
-    workspace: ["projects.reorderError"],
   },
   // The two reads are the toasts after the user confirms inside the approval, which sits behind
   // its own namespace boundary in this module.

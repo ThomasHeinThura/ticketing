@@ -2475,7 +2475,22 @@
 			"deleteConfirmDescription": "Dit zal het {{term_project_one}} en alle data permanent verwijderen. Dit kan niet ongedaan worden gemaakt.",
 			"deletedToast": "{{term_project_one}} verwijderd",
 			"deleteProject": "{{term_project_one}} verwijderen",
-			"backlog": "Backlog"
+			"backlog": "Backlog",
+			"options": "{{term_project_one}}lijstopties",
+			"pinToTop": "Bovenaan vastpinnen",
+			"unpin": "Losmaken",
+			"moveUp": "Omhoog verplaatsen",
+			"moveDown": "Omlaag verplaatsen",
+			"pinned": "Vastgepind",
+			"filtersHideItems": "Sommige {{term_project_other}} zijn verborgen",
+			"clearFilters": "Wissen",
+			"movedToPosition": "{{name}} verplaatst naar positie {{position}} van {{total}}",
+			"crossGroupMove": "Vastgepinde {{term_project_other}} blijven altijd boven niet-vastgepinde staan.",
+			"dragProject": "{{name}} opnieuw ordenen",
+			"saveConflict": "Deze lijst is in een andere sessie gewijzigd. De nieuwste versie wordt weergegeven.",
+			"saveTooLarge": "Deze rangschikking is te groot om op te slaan.",
+			"saveFailed": "De volgorde kon niet worden opgeslagen. Probeer het opnieuw.",
+			"savePending": "Nog niet opgeslagen. Bij de volgende synchronisatie wordt het opnieuw geprobeerd."
 		},
 		"search": {
 			"inputPlaceholder": "Zoek {{term_work_item_other}}, {{term_project_other}}, reacties...",
@@ -3412,7 +3427,17 @@
 			"unarchiveParentArchived": "Haal eerst het bovenliggende {{term_project_one}} uit het archief",
 			"completion": "{{name}} completion",
 			"joinNamed": "Deelnemen aan {{name}}",
-			"joinShort": "Deelnemen"
+			"joinShort": "Deelnemen",
+			"searchLabel": "Zoeken",
+			"searchPlaceholder": "{{term_project_other}} zoeken",
+			"sortLabel": "Sorteren",
+			"sortCustom": "Aangepaste volgorde",
+			"sortNameAsc": "Naam (A–Z)",
+			"sortNameDesc": "Naam (Z–A)",
+			"sortUpdatedDesc": "Onlangs bijgewerkt",
+			"sortCreatedDesc": "Nieuwste eerst",
+			"pinnedOnly": "Alleen vastgepind",
+			"resetToDefault": "Standaardinstellingen herstellen"
 		},
 		"search": {
 			"pageTitle": "Zoeken",

@@ -40,4 +40,26 @@ export const userPreferencePolicies = {
         "updates only the authenticated caller's own settings rows, after confirming the caller reaches every project a layout key names; keys name a setting or a project, never a person",
     },
   },
+
+  "GET /api/me/settings/workspaces/{workspaceId}/project-list": {
+    authenticated: true,
+    self: true,
+    sessionOnly: true,
+    personParam: {
+      exempt: "no_person_parameter",
+      reason:
+        "returns only the authenticated caller's own project-list preference row; workspaceId names the workspace scope, never a person",
+    },
+  },
+
+  "PATCH /api/me/settings/workspaces/{workspaceId}/project-list": {
+    authenticated: true,
+    self: true,
+    sessionOnly: true,
+    personParam: {
+      exempt: "no_person_parameter",
+      reason:
+        "updates only the authenticated caller's own project-list preference row, after confirming current staff workspace membership and project reach; workspaceId names the workspace scope, never a person",
+    },
+  },
 } as const satisfies PolicyMap;

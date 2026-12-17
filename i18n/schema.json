@@ -10032,6 +10032,51 @@
 						},
 						"backlog": {
 							"type": "string"
+						},
+						"options": {
+							"type": "string"
+						},
+						"pinToTop": {
+							"type": "string"
+						},
+						"unpin": {
+							"type": "string"
+						},
+						"moveUp": {
+							"type": "string"
+						},
+						"moveDown": {
+							"type": "string"
+						},
+						"pinned": {
+							"type": "string"
+						},
+						"filtersHideItems": {
+							"type": "string"
+						},
+						"clearFilters": {
+							"type": "string"
+						},
+						"movedToPosition": {
+							"type": "string"
+						},
+						"crossGroupMove": {
+							"type": "string"
+						},
+						"dragProject": {
+							"type": "string"
+						},
+						"saveConflict": {
+							"type": "string"
+						},
+						"saveTooLarge": {
+							"type": "string"
+						},
+						"saveFailed": {
+							"type": "string"
+						},
+						"savePending": {
+							"type": "string"
 						}
 					},
 					"required": [
@@ -10044,7 +10089,22 @@
 						"deleteConfirmDescription",
 						"deletedToast",
 						"deleteProject",
-						"backlog"
+						"backlog",
+						"options",
+						"pinToTop",
+						"unpin",
+						"moveUp",
+						"moveDown",
+						"pinned",
+						"filtersHideItems",
+						"clearFilters",
+						"movedToPosition",
+						"crossGroupMove",
+						"dragProject",
+						"saveConflict",
+						"saveTooLarge",
+						"saveFailed",
+						"savePending"
 					]
 				},
 				"search": {
@@ -14015,6 +14075,36 @@
 						},
 						"joinNamed": {
 							"type": "string"
+						},
+						"searchLabel": {
+							"type": "string"
+						},
+						"searchPlaceholder": {
+							"type": "string"
+						},
+						"sortLabel": {
+							"type": "string"
+						},
+						"sortCustom": {
+							"type": "string"
+						},
+						"sortNameAsc": {
+							"type": "string"
+						},
+						"sortNameDesc": {
+							"type": "string"
+						},
+						"sortUpdatedDesc": {
+							"type": "string"
+						},
+						"sortCreatedDesc": {
+							"type": "string"
+						},
+						"pinnedOnly": {
+							"type": "string"
+						},
+						"resetToDefault": {
+							"type": "string"
 						}
 					},
 					"required": [
@@ -14066,7 +14156,17 @@
 						"unarchiveParentArchived",
 						"completion",
 						"joinShort",
-						"joinNamed"
+						"joinNamed",
+						"searchLabel",
+						"searchPlaceholder",
+						"sortLabel",
+						"sortCustom",
+						"sortNameAsc",
+						"sortNameDesc",
+						"sortUpdatedDesc",
+						"sortCreatedDesc",
+						"pinnedOnly",
+						"resetToDefault"
 					]
 				},
 				"search": {

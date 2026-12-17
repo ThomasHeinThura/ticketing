@@ -2480,7 +2480,22 @@
 			"deleteConfirmDescription": "Cela supprimera définitivement le {{term_project_one}} et toutes ses données. Vous ne pouvez pas annuler cette action.",
 			"deletedToast": "{{term_project_one}} supprimé",
 			"deleteProject": "Supprimer le {{term_project_one}}",
-			"backlog": "Backlog"
+			"backlog": "Backlog",
+			"options": "Options de la liste de {{term_project_one}}",
+			"pinToTop": "Épingler en haut",
+			"unpin": "Désépingler",
+			"moveUp": "Monter",
+			"moveDown": "Descendre",
+			"pinned": "Épinglé",
+			"filtersHideItems": "Certains {{term_project_other}} sont masqués",
+			"clearFilters": "Effacer",
+			"movedToPosition": "{{name}} déplacé à la position {{position}} sur {{total}}",
+			"crossGroupMove": "Les {{term_project_other}} épinglés restent toujours au-dessus des non épinglés.",
+			"dragProject": "Réorganiser {{name}}",
+			"saveConflict": "Cette liste a changé dans une autre session. La dernière version est affichée.",
+			"saveTooLarge": "Cet arrangement est trop volumineux pour être enregistré.",
+			"saveFailed": "L'ordre n'a pas pu être enregistré. Réessayez.",
+			"savePending": "Pas encore enregistré. Une nouvelle tentative aura lieu à la prochaine synchronisation."
 		},
 		"search": {
 			"inputPlaceholder": "Rechercher des {{term_work_item_other}}, {{term_project_other}}, commentaires...",
@@ -3422,7 +3437,17 @@
 			"unarchiveParentArchived": "Désarchivez d'abord le {{term_project_one}} parent",
 			"completion": "{{name}} completion",
 			"joinNamed": "Rejoindre {{name}}",
-			"joinShort": "Rejoindre"
+			"joinShort": "Rejoindre",
+			"searchLabel": "Rechercher",
+			"searchPlaceholder": "Rechercher des {{term_project_other}}",
+			"sortLabel": "Trier",
+			"sortCustom": "Ordre personnalisé",
+			"sortNameAsc": "Nom (A–Z)",
+			"sortNameDesc": "Nom (Z–A)",
+			"sortUpdatedDesc": "Récemment mis à jour",
+			"sortCreatedDesc": "Plus récents d'abord",
+			"pinnedOnly": "Épinglés uniquement",
+			"resetToDefault": "Réinitialiser par défaut"
 		},
 		"search": {
 			"pageTitle": "Rechercher",

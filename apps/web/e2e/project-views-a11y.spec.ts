@@ -152,7 +152,7 @@ for (const [name, path] of [
           page.locator('[data-slot="select-trigger"]:visible').first(),
         ).toBeVisible();
       } else {
-        // The sortable project list is only mounted for project editors.
+        // The deferred sortable project-list enhancement is mounted for eligible staff sessions.
         await expect(
           page.locator("li[data-taskdesk-sortable]", {
             hasText: "Performance fixture",

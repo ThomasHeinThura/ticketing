@@ -1,0 +1,626 @@
+import { expect, type Page, test } from "@playwright/test";
+import { seriousOrCriticalViolations } from "./helpers/axe";
+import { installPerformanceApiFixture } from "./helpers/g11-performance-fixture";
+import { redactSecretErrorContext } from "./helpers/redact-secret-error-context";
+
+test.afterEach(({ browserName: _browserName }, testInfo) => {
+  redactSecretErrorContext(testInfo);
+});
+
+/**
+ * Personal project sorting, pinning and arrangement (#1476), against the mocked API.
+ * The fixture serves two projects ("Performance fixture" WLP ahead of "Performance board"
+ * BRD) and keeps the scoped preference write state, so a reload reads back what was saved.
+ * Every write is a PATCH on `/api/me/settings/workspaces/ws-g11/project-list`; the legacy
+ * shared `/api/project/reorder` endpoint must never be called.
+ */
+
+const PREFERENCE_PATH = "/api/me/settings/workspaces/ws-g11/project-list";
+
+type PreferenceWrite = { value: unknown; ifRevision?: unknown };
+
+function capturePreferenceWrites(page: Page) {
+  const writes: PreferenceWrite[] = [];
+  page.on("request", (request) => {
+    if (
+      request.method() === "PATCH" &&
+      new URL(request.url()).pathname === PREFERENCE_PATH
+    ) {
+      writes.push(request.postDataJSON() as PreferenceWrite);
+    }
+  });
+  return writes;
+}
+
+function captureLegacyReorderCalls(page: Page) {
+  const calls: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/project/reorder")
+      calls.push(request.url());
+  });
+  return calls;
+}
+
+async function openSidebarOptions(page: Page) {
+  await page
+    .getByRole("button", { name: "Project list options", exact: true })
+    .click();
+  await expect(
+    page.getByRole("dialog", { name: "Project list options" }),
+  ).toBeVisible();
+}
+
+function sidebarProjectLinks(page: Page) {
+  return page
+    .locator('[data-sidebar="menu-button"]')
+    .filter({ hasText: /Performance (?:fixture|board)/ });
+}
+
+function sidebarNav(page: Page) {
+  return page.getByRole("navigation", { name: "Sidebar" });
+}
+
+function projectsTableRows(page: Page) {
+  return page
+    .getByTestId("g13-projects-content")
+    .locator("[data-project-item]");
+}
+
+function projectsTableRow(page: Page, name: string) {
+  return page
+    .getByTestId("g13-projects-content")
+    .locator("[data-project-item]")
+    .filter({ hasText: name });
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.setViewportSize({ width: 1360, height: 820 });
+});
+
+test("pinning from the sidebar row menu writes the personal preference, syncs the page and never calls the legacy reorder", async ({
+  page,
+}) => {
+  await installPerformanceApiFixture(page, { boardProject: true });
+  const writes = capturePreferenceWrites(page);
+  const legacyCalls = captureLegacyReorderCalls(page);
+  await page.goto("/agent");
+  const links = sidebarProjectLinks(page);
+  await expect(links).toHaveCount(2);
+  await expect(links.first()).toHaveText(/Performance fixture/);
+  await expect(projectsTableRows(page)).toHaveCount(2);
+  await expect(projectsTableRows(page).first()).toHaveText(
+    /Performance fixture/,
+  );
+
+  const boardRow = sidebarNav(page)
+    .locator('[data-sidebar="menu-item"]')
+    .filter({ hasText: "Performance board" });
+  await boardRow.hover();
+  await boardRow
+    .getByRole("button", { name: "More Performance board" })
+    .click();
+  await page.getByRole("menuitem", { name: "Pin to top" }).click();
+
+  await expect.poll(() => writes.length).toBe(1);
+  const value = writes[0].value as {
+    sort: string;
+    pinnedIds: string[];
+    order: string[];
+  };
+  expect(value.pinnedIds).toHaveLength(1);
+  // The pinned row jumps above the fixture project and shows the pin marker.
+  await expect(links.first()).toHaveText(/Performance board/);
+  await expect(boardRow.getByText("Pinned", { exact: true })).toBeAttached();
+  // Both surfaces share the same controller, so the table reorders in the same session
+  // without a reload or a projects-query write.
+  await expect(projectsTableRows(page).first()).toHaveText(/Performance board/);
+  expect(legacyCalls).toEqual([]);
+});
+
+test("keyboard drag reorders with an announcement, saves once and restores handle focus", async ({
+  page,
+}) => {
+  await installPerformanceApiFixture(page, { boardProject: true });
+  const writes = capturePreferenceWrites(page);
+  await page.goto("/agent");
+  // Wait for the deferred sortable enhancement: drag handles replace the plain rows.
+  const boardHandle = sidebarNav(page).getByRole("button", {
+    name: "Reorder Performance board",
+  });
+  await expect(boardHandle).toBeVisible({ timeout: 15000 });
+
+  await boardHandle.focus();
+  await page.keyboard.press("Space");
+  // dnd-kit measures the collision asynchronously: the drop key must land after the move
+  // frame, or the drop is a same-slot no-op (which correctly writes nothing).
+  await page.waitForTimeout(150);
+  await page.keyboard.press("ArrowUp");
+  await page.waitForTimeout(150);
+  await page.keyboard.press("Space");
+
+  await expect.poll(() => writes.length, { timeout: 10000 }).toBe(1);
+  const value = writes[0].value as { sort: string; order: string[] };
+  expect(value.sort).toBe("custom");
+  expect(value.order[0]).toBeTruthy();
+  // The move is announced in the portaled live region with the final position.
+  await expect(
+    page.getByText("Performance board moved to position 1 of 2"),
+  ).toBeAttached();
+  // Focus is back on the same project's drag handle after the drop.
+  await expect(boardHandle).toBeFocused();
+  const links = sidebarProjectLinks(page);
+  await expect(links.first()).toHaveText(/Performance board/);
+});
+
+test("escape cancels a keyboard drag without writing", async ({ page }) => {
+  await installPerformanceApiFixture(page, { boardProject: true });
+  const writes = capturePreferenceWrites(page);
+  await page.goto("/agent");
+  const boardHandle = sidebarNav(page).getByRole("button", {
+    name: "Reorder Performance board",
+  });
+  await expect(boardHandle).toBeVisible({ timeout: 15000 });
+  await boardHandle.focus();
+  await page.keyboard.press("Space");
+  await page.waitForTimeout(150);
+  // Proof the pickup really happened: without it a no-write pass would be vacuous.
+  await expect(page.getByText("Picked up Performance board.")).toBeAttached();
+  await page.keyboard.press("ArrowUp");
+  await page.waitForTimeout(150);
+  await page.keyboard.press("Escape");
+  await expect(
+    page.getByText("Moving Performance board was cancelled."),
+  ).toBeAttached({ timeout: 5000 });
+  await page.waitForTimeout(600);
+  expect(writes).toEqual([]);
+  const links = sidebarProjectLinks(page);
+  await expect(links.first()).toHaveText(/Performance fixture/);
+});
+
+test("a deep-link kind read never writes, and kind=all overrides the saved kind on the projects table", async ({
+  page,
+}) => {
+  await installPerformanceApiFixture(page, {
+    boardProject: true,
+    initialProjectListPreference: {
+      sort: "custom",
+      kind: "managed_service",
+      pinnedIds: [],
+      order: [],
+    },
+  });
+  const writes = capturePreferenceWrites(page);
+  // The saved non-"all" kind empties the active table because both fixture rows are
+  // delivery projects. Asserting the table keeps this test meaningful if the sidebar
+  // contains no matching links for an unrelated reason.
+  await page.goto("/agent");
+  await expect(page.getByTestId("projects-kind-empty")).toBeVisible({
+    timeout: 15000,
+  });
+  await expect(projectsTableRows(page)).toHaveCount(0);
+  await page.waitForTimeout(600);
+  expect(writes).toEqual([]);
+
+  // An explicit kind=all is honoured as a filter selection (both table rows visible)
+  // rather than collapsing into an absent param or writing the override back.
+  await page.goto("/agent?kind=all");
+  await expect(projectsTableRows(page)).toHaveCount(2, { timeout: 15000 });
+  await expect(projectsTableRows(page).first()).toHaveText(
+    /Performance fixture/,
+  );
+  expect(writes).toEqual([]);
+
+  await page.goto("/agent?kind=managed_service");
+  await expect(page.getByTestId("projects-kind-empty")).toBeVisible({
+    timeout: 15000,
+  });
+  expect(writes).toEqual([]);
+});
+
+test("the sidebar kind selection writes the preference without rewriting the deep link", async ({
+  page,
+}) => {
+  await installPerformanceApiFixture(page, { boardProject: true });
+  const writes = capturePreferenceWrites(page);
+  await page.goto("/agent?kind=managed_service");
+  await openSidebarOptions(page);
+  await page
+    .getByRole("dialog", { name: "Project list options" })
+    .getByLabel("Filter by kind", { exact: true })
+    .click();
+  await page
+    .getByRole("option", { name: "Delivery Projects", exact: true })
+    .click();
+  await expect.poll(() => writes.length, { timeout: 10000 }).toBe(1);
+  const value = writes[0].value as { kind: string };
+  expect(value.kind).toBe("project");
+  // Sidebar selections never rewrite a page deep link: the URL kind is untouched.
+  expect(new URL(page.url()).searchParams.get("kind")).toBe("managed_service");
+});
+
+test("sidebar options opened by keyboard focus search and Escape restores the trigger", async ({
+  page,
+}) => {
+  await installPerformanceApiFixture(page, { boardProject: true });
+  await page.goto("/agent");
+  await expect(sidebarProjectLinks(page).first()).toBeVisible({
+    timeout: 15000,
+  });
+  const trigger = sidebarNav(page).getByRole("button", {
+    name: "Project list options",
+    exact: true,
+  });
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Project list options" });
+  await expect(dialog.getByLabel("Search", { exact: true })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+});
+
+test("search is transient: it never reaches the URL or storage and hides non-matches", async ({
+  page,
+}) => {
+  await installPerformanceApiFixture(page, { boardProject: true });
+  await page.goto("/agent");
+  await openSidebarOptions(page);
+  const dialog = page.getByRole("dialog", { name: "Project list options" });
+  await dialog.getByLabel("Search", { exact: true }).fill("board");
+  await expect(sidebarProjectLinks(page)).toHaveCount(1);
+  await expect(sidebarProjectLinks(page).first()).toHaveText(
+    /Performance board/,
+  );
+  expect(new URL(page.url()).search).not.toContain("board");
+  const stored = await page.evaluate(() =>
+    Object.keys(localStorage).filter((key) =>
+      (localStorage.getItem(key) ?? "").includes("board"),
+    ),
+  );
+  expect(stored).toEqual([]);
+  // No axe violations in the options surface.
+  expect(await seriousOrCriticalViolations(page)).toEqual([]);
+});
+
+test("reset clears the server value in one write and restores the default arrangement", async ({
+  page,
+}) => {
+  await installPerformanceApiFixture(page, { boardProject: true });
+  const writes = capturePreferenceWrites(page);
+  await page.goto("/agent");
+  // Pin the board project first so there is something to reset.
+  const boardRow = sidebarNav(page)
+    .locator('[data-sidebar="menu-item"]')
+    .filter({ hasText: "Performance board" });
+  await boardRow.hover();
+  await boardRow
+    .getByRole("button", { name: "More Performance board" })
+    .click();
+  await page.getByRole("menuitem", { name: "Pin to top" }).click();
+  await expect.poll(() => writes.length).toBe(1);
+  await expect(sidebarProjectLinks(page).first()).toHaveText(
+    /Performance board/,
+  );
+
+  await openSidebarOptions(page);
+  await page
+    .getByRole("dialog", { name: "Project list options" })
+    .getByRole("button", { name: "Reset to default" })
+    .click();
+  await expect.poll(() => writes.length, { timeout: 10000 }).toBe(2);
+  expect(writes[1].value).toBeNull();
+  await expect(sidebarProjectLinks(page).first()).toHaveText(
+    /Performance fixture/,
+  );
+  await expect(boardRow.getByText("Pinned", { exact: true })).toHaveCount(0);
+});
+
+test("the saved arrangement survives a reload through the scoped read", async ({
+  page,
+}) => {
+  await installPerformanceApiFixture(page, { boardProject: true });
+  const writes = capturePreferenceWrites(page);
+  await page.goto("/agent");
+  const boardHandle = sidebarNav(page).getByRole("button", {
+    name: "Reorder Performance board",
+  });
+  await expect(boardHandle).toBeVisible({ timeout: 15000 });
+  await boardHandle.focus();
+  await page.keyboard.press("Space");
+  await page.waitForTimeout(150);
+  await page.keyboard.press("ArrowUp");
+  await page.waitForTimeout(150);
+  await page.keyboard.press("Space");
+  await expect.poll(() => writes.length, { timeout: 10000 }).toBe(1);
+
+  await page.reload();
+  await expect(sidebarProjectLinks(page).first()).toHaveText(
+    /Performance board/,
+    { timeout: 15000 },
+  );
+});
+
+test("projects page toolbar search, kind, sort, pinned-only, clear and reset keep arrangement data until reset", async ({
+  page,
+}) => {
+  await installPerformanceApiFixture(page, { boardProject: true });
+  const writes = capturePreferenceWrites(page);
+  await page.goto("/agent");
+  await expect(projectsTableRows(page)).toHaveCount(2, { timeout: 15000 });
+  await expect(projectsTableRows(page).first()).toHaveText(
+    /Performance fixture/,
+  );
+
+  const search = page.getByTestId("projects-search");
+  await search.fill("board");
+  await expect(projectsTableRows(page)).toHaveCount(1);
+  await expect(projectsTableRows(page).first()).toHaveText(/Performance board/);
+  await page.waitForTimeout(400);
+  expect(writes).toEqual([]);
+  await search.fill("");
+
+  await page
+    .getByRole("combobox", { name: "Filter by kind", exact: true })
+    .click();
+  await page
+    .getByRole("option", { name: "Delivery Projects", exact: true })
+    .click();
+  await expect
+    .poll(
+      () =>
+        writes.some(
+          (write) =>
+            (write.value as { kind?: string } | null)?.kind === "project",
+        ),
+      { timeout: 10000 },
+    )
+    .toBe(true);
+  expect(new URL(page.url()).searchParams.get("kind")).toBe("project");
+
+  await page.getByTestId("projects-sort-trigger").click();
+  await page.locator("#projects-page-sort").click();
+  await page.getByRole("option", { name: "Name (A–Z)", exact: true }).click();
+  await expect
+    .poll(
+      () =>
+        writes.some(
+          (write) =>
+            (write.value as { sort?: string } | null)?.sort === "name_asc",
+        ),
+      { timeout: 10000 },
+    )
+    .toBe(true);
+  await expect(projectsTableRows(page).first()).toHaveText(/Performance board/);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#projects-page-sort")).toHaveCount(0);
+
+  // Pin through the inline row menu: the trigger name is unique to this row.
+  const boardRow = projectsTableRow(page, "Performance board");
+  await boardRow.hover();
+  await boardRow
+    .getByRole("button", { name: "More Performance board", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Pin to top" }).click();
+  await expect
+    .poll(
+      () =>
+        writes.some((write) =>
+          (
+            (write.value as { pinnedIds?: string[] } | null)?.pinnedIds ?? []
+          ).includes("project-g11-board"),
+        ),
+      { timeout: 10000 },
+    )
+    .toBe(true);
+
+  await page.getByTestId("projects-sort-trigger").click();
+  await page.getByRole("switch", { name: "Pinned only" }).click();
+  await expect(projectsTableRows(page)).toHaveCount(1);
+  await expect(projectsTableRows(page).first()).toHaveText(/Performance board/);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#projects-page-sort")).toHaveCount(0);
+
+  // A zero-match search offers the non-destructive Clear action. It removes only the
+  // transient constraints and kind; the named sort and pin survive in the next write.
+  await search.fill("no matching project");
+  await expect(page.getByTestId("projects-kind-empty")).toBeVisible();
+  await page.getByRole("button", { name: "Clear", exact: true }).click();
+  await expect(projectsTableRows(page)).toHaveCount(2, { timeout: 15000 });
+  await expect
+    .poll(
+      () =>
+        writes.some((write) => {
+          const value = write.value as {
+            kind?: string;
+            sort?: string;
+            pinnedIds?: string[];
+          } | null;
+          return (
+            value?.kind === "all" &&
+            value.sort === "name_asc" &&
+            (value.pinnedIds ?? []).includes("project-g11-board")
+          );
+        }),
+      { timeout: 10000 },
+    )
+    .toBe(true);
+  await expect(boardRow.getByText("Pinned", { exact: true })).toBeAttached();
+  await expect(search).toBeFocused();
+
+  await page.getByTestId("projects-sort-trigger").click();
+  await page
+    .getByRole("button", { name: "Reset to default", exact: true })
+    .click();
+  await expect
+    .poll(() => writes.some((write) => write.value === null), {
+      timeout: 10000,
+    })
+    .toBe(true);
+  await expect(projectsTableRows(page).first()).toHaveText(
+    /Performance fixture/,
+  );
+  await expect(
+    projectsTableRow(page, "Performance board").getByText("Pinned", {
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  await expect
+    .poll(() => new URL(page.url()).searchParams.get("kind"))
+    .toBeNull();
+});
+
+test("unpinning the only pinned row in a pinned-only view restores focus to search", async ({
+  page,
+}) => {
+  await installPerformanceApiFixture(page, {
+    boardProject: true,
+    initialProjectListPreference: {
+      sort: "custom",
+      kind: "all",
+      pinnedIds: ["project-g11-board"],
+      order: [],
+    },
+  });
+  const writes = capturePreferenceWrites(page);
+  await page.goto("/agent");
+  await expect(projectsTableRows(page)).toHaveCount(2, { timeout: 15000 });
+
+  const search = page.getByTestId("projects-search");
+  await page.getByTestId("projects-sort-trigger").click();
+  await page.getByRole("switch", { name: "Pinned only" }).click();
+  await expect(projectsTableRows(page)).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#projects-page-sort")).toHaveCount(0);
+
+  const boardRow = projectsTableRow(page, "Performance board");
+  await boardRow.hover();
+  await boardRow
+    .getByRole("button", { name: "More Performance board", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Unpin" }).click();
+  await expect(page.getByTestId("projects-kind-empty")).toBeVisible();
+  await expect(search).toBeFocused();
+  await expect
+    .poll(
+      () =>
+        writes.some((write) => {
+          const value = write.value as { pinnedIds?: string[] } | null;
+          return value !== null && (value?.pinnedIds ?? []).length === 0;
+        }),
+      { timeout: 10000 },
+    )
+    .toBe(true);
+});
+
+test("the projects page inline row menu moves a row without navigating", async ({
+  page,
+}) => {
+  await installPerformanceApiFixture(page, { boardProject: true });
+  const writes = capturePreferenceWrites(page);
+  await page.goto("/agent");
+  await expect(projectsTableRows(page)).toHaveCount(2, { timeout: 15000 });
+
+  const boardRow = projectsTableRow(page, "Performance board");
+  await boardRow.hover();
+  await boardRow
+    .getByRole("button", { name: "More Performance board", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Move up" }).click();
+
+  await expect.poll(() => writes.length, { timeout: 10000 }).toBe(1);
+  const value = writes[0].value as { sort: string; order: string[] };
+  expect(value.sort).toBe("custom");
+  expect(value.order[0]).toBe("project-g11-board");
+  await expect(projectsTableRows(page).first()).toHaveText(/Performance board/);
+  expect(new URL(page.url()).pathname).toBe("/agent");
+});
+
+test("projects table keyboard drag reorders with an announcement and restores handle focus", async ({
+  page,
+}) => {
+  await installPerformanceApiFixture(page, { boardProject: true });
+  const writes = capturePreferenceWrites(page);
+  await page.goto("/agent");
+  const table = page.getByTestId("g13-projects-content");
+  const boardHandle = table.getByRole("button", {
+    name: "Reorder Performance board",
+  });
+  await expect(boardHandle).toBeVisible({ timeout: 15000 });
+
+  await boardHandle.focus();
+  await page.keyboard.press("Space");
+  await page.waitForTimeout(150);
+  await page.keyboard.press("ArrowUp");
+  await page.waitForTimeout(150);
+  await page.keyboard.press("Space");
+
+  await expect.poll(() => writes.length, { timeout: 10000 }).toBe(1);
+  expect((writes[0].value as { order: string[] }).order[0]).toBe(
+    "project-g11-board",
+  );
+  await expect(
+    page.getByText("Performance board moved to position 1 of 2"),
+  ).toBeAttached();
+  await expect(boardHandle).toBeFocused();
+  await expect(projectsTableRows(page).first()).toHaveText(/Performance board/);
+  // The same controller pushes the page-originated move back into the sidebar live.
+  await expect(sidebarProjectLinks(page).first()).toHaveText(
+    /Performance board/,
+  );
+});
+
+test("projects table column resizing stays isolated from arrangement writes", async ({
+  page,
+}) => {
+  await installPerformanceApiFixture(page, { boardProject: true });
+  const writes = capturePreferenceWrites(page);
+  await page.goto("/agent");
+  await expect(projectsTableRows(page)).toHaveCount(2, { timeout: 15000 });
+  const resizeHandle = page.getByTestId("projects-resize-title");
+  await expect(resizeHandle).toBeVisible();
+  const before = Number(await resizeHandle.getAttribute("aria-valuenow"));
+  await resizeHandle.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect
+    .poll(async () => Number(await resizeHandle.getAttribute("aria-valuenow")))
+    .toBeGreaterThan(before);
+
+  await page.waitForTimeout(600);
+  expect(writes).toEqual([]);
+  await expect(projectsTableRows(page).first()).toHaveText(
+    /Performance fixture/,
+  );
+});
+
+test("archived and deleted recovery views isolate rows from the saved active-list kind", async ({
+  page,
+}) => {
+  await installPerformanceApiFixture(page, {
+    boardProject: true,
+    recoveryProjects: true,
+    initialProjectListPreference: {
+      sort: "custom",
+      kind: "managed_service",
+      pinnedIds: [],
+      order: [],
+    },
+  });
+  const writes = capturePreferenceWrites(page);
+
+  await page.goto("/agent?view=archived");
+  const archivedTable = page.getByTestId("workspace-projects-archived");
+  await expect(archivedTable).toBeVisible({ timeout: 15000 });
+  await expect(archivedTable).toContainText("Performance archived");
+  await expect(archivedTable).not.toContainText("Performance fixture");
+  await expect(archivedTable).not.toContainText("Performance board");
+
+  await page.goto("/agent?view=deleted");
+  const deletedTable = page.getByTestId("workspace-projects-recovery");
+  await expect(deletedTable).toBeVisible({ timeout: 15000 });
+  await expect(deletedTable).toContainText("Performance deleted");
+  await expect(deletedTable).not.toContainText("Performance fixture");
+  await expect(deletedTable).not.toContainText("Performance board");
+
+  await page.waitForTimeout(600);
+  expect(writes).toEqual([]);
+});

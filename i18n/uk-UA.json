@@ -2485,7 +2485,22 @@
 			"deleteConfirmDescription": "Це назавжди видалить {{term_project_one}} та всі його дані. Цю дію неможливо скасувати.",
 			"deletedToast": "{{term_project_one}} видалено",
 			"deleteProject": "Видалити {{term_project_one}}",
-			"backlog": "Backlog"
+			"backlog": "Backlog",
+			"options": "Параметри списку: {{term_project_one}}",
+			"pinToTop": "Закріпити зверху",
+			"unpin": "Відкріпити",
+			"moveUp": "Перемістити вгору",
+			"moveDown": "Перемістити вниз",
+			"pinned": "Закріплено",
+			"filtersHideItems": "Деякі {{term_project_other}} приховано",
+			"clearFilters": "Очистити",
+			"movedToPosition": "{{name}} переміщено на позицію {{position}} з {{total}}",
+			"crossGroupMove": "Закріплені {{term_project_other}} завжди залишаються вище незакріплених.",
+			"dragProject": "Змінити порядок: {{name}}",
+			"saveConflict": "Цей список змінився в іншому сеансі. Показано останню версію.",
+			"saveTooLarge": "Це впорядкування завелике для збереження.",
+			"saveFailed": "Не вдалося зберегти порядок. Спробуйте ще раз.",
+			"savePending": "Ще не збережено. Повторна спроба відбудеться під час наступної синхронізації."
 		},
 		"search": {
 			"inputPlaceholder": "Пошук завдань, проєктів, коментарів...",
@@ -3432,7 +3447,17 @@
 			"unarchiveParentArchived": "Спочатку розархівуйте батьківський {{term_project_one}}",
 			"completion": "{{name}} completion",
 			"joinNamed": "Приєднатися до {{name}}",
-			"joinShort": "Приєднатися"
+			"joinShort": "Приєднатися",
+			"searchLabel": "Пошук",
+			"searchPlaceholder": "Пошук {{term_project_other}}",
+			"sortLabel": "Сортування",
+			"sortCustom": "Власний порядок",
+			"sortNameAsc": "Назва (А–Я)",
+			"sortNameDesc": "Назва (Я–А)",
+			"sortUpdatedDesc": "Нещодавно оновлені",
+			"sortCreatedDesc": "Спочатку нові",
+			"pinnedOnly": "Лише закріплені",
+			"resetToDefault": "Скинути до типових"
 		},
 		"search": {
 			"pageTitle": "Пошук",

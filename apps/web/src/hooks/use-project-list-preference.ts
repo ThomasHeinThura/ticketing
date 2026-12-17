@@ -1,0 +1,392 @@
+/**
+ * Shared per-person, per-workspace controller for the personal project list (#1476).
+ * Both the sidebar (`NavProjects`) and the projects page use this one hook: they share the
+ * scoped TanStack query, the optimistic entry state and the write pipeline, so a pin or move
+ * in one surface is visible in the other in the same frame.
+ *
+ * Render-path cost stays small: the entry seeds synchronously from the bounded user-attributed
+ * browser copy, the scoped read is deferred until after primary content, and the write
+ * pipeline (`project-list-preference-driver.ts`) is only imported on first intent or once the
+ * first read lands.
+ */
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { useTranslation } from "react-i18next";
+import {
+  createDefaultProjectListPreference,
+  normalizeProjectListPreference,
+  PROJECT_LIST_PREFERENCE_MAX_IDS,
+  type ProjectListPreferenceValue,
+} from "@/components/project-list/project-list-order";
+import {
+  adoptProjectListServerState,
+  applyProjectListIntent,
+  dropProjectListCache,
+  getProjectListEntry,
+  isProjectListPairActive,
+  noteProjectListPairMounted,
+  notifyProjectListEntry,
+  type ProjectListEntry,
+  type ProjectListPreferenceError,
+  persistProjectListEntryState,
+  projectListPreferenceQueryKey,
+  subscribeProjectListEntry,
+  trimProjectListEntryToProjects,
+} from "@/components/project-list/project-list-preference-store";
+import useAuth from "@/components/providers/auth-provider/hooks/use-auth";
+import { getWorkspaceProjectListPreference } from "@/fetchers/user-settings/project-list-preference";
+import { afterPrimaryContent } from "@/lib/after-primary-content";
+import { authClient } from "@/lib/auth-client";
+import { HttpError } from "@/lib/http-error";
+import { toast } from "@/lib/toast";
+
+type Driver =
+  typeof import("@/components/project-list/project-list-preference-driver");
+
+let driverPromise: Promise<Driver> | undefined;
+/** The write/reconcile pipeline is a lazy chunk; one cached promise for every surface. */
+export function loadProjectListPreferenceDriver(): Promise<Driver> {
+  if (!driverPromise) {
+    driverPromise = import(
+      "@/components/project-list/project-list-preference-driver"
+    ).catch((error: unknown) => {
+      // A stale hashed chunk after a deploy must not break the shell: the optimistic value
+      // stays visible and dirty, and the next load retries.
+      driverPromise = undefined;
+      throw error;
+    });
+  }
+  return driverPromise;
+}
+
+function sameIdList(left: readonly string[], right: readonly string[]) {
+  return (
+    left.length === right.length &&
+    left.every((id, index) => id === right[index])
+  );
+}
+
+function sameProjectListValue(
+  left: ProjectListPreferenceValue,
+  right: ProjectListPreferenceValue,
+) {
+  return (
+    left.sort === right.sort &&
+    left.kind === right.kind &&
+    sameIdList(left.pinnedIds, right.pinnedIds) &&
+    sameIdList(left.order, right.order)
+  );
+}
+
+const toastedErrors = new WeakMap<ProjectListEntry, number>();
+const toastedSyncNotices = new WeakMap<ProjectListEntry, number>();
+
+function useProjectListErrorToasts(
+  entry: ProjectListEntry | undefined,
+  active: boolean,
+) {
+  const { t } = useTranslation();
+  const error = active ? entry?.error : undefined;
+  const syncNotice = active ? entry?.syncNotice : undefined;
+  useEffect(() => {
+    if (!entry || !error) return;
+    if (toastedErrors.get(entry) === error.id) return;
+    toastedErrors.set(entry, error.id);
+    if (error.kind === "conflict") {
+      toast.warning(t("navigation:projectList.saveConflict"));
+    } else if (error.kind === "too_large") {
+      toast.error(t("navigation:projectList.saveTooLarge"));
+    } else {
+      toast.error(t("navigation:projectList.saveFailed"));
+    }
+  }, [entry, error, t]);
+  useEffect(() => {
+    if (!entry || !syncNotice) return;
+    if (toastedSyncNotices.get(entry) === syncNotice.id) return;
+    toastedSyncNotices.set(entry, syncNotice.id);
+    toast.info(t("navigation:projectList.savePending"));
+  }, [entry, syncNotice, t]);
+}
+
+export type ProjectListPreferenceController = {
+  /** The optimistic value both surfaces render. */
+  value: ProjectListPreferenceValue;
+  /** The last server-confirmed revision. */
+  revision: string | undefined;
+  /** True once confirmed server state is loaded (or there is nothing to load). */
+  settled: boolean;
+  /** A local intent has not been acknowledged yet. */
+  unsent: boolean;
+  error: ProjectListPreferenceError | undefined;
+  /**
+   * Saves a full replacement value optimistically. Returns false without applying anything
+   * when the value would exceed the reference bound — the caller surfaces the refusal and
+   * the current order stays in place.
+   */
+  save: (next: ProjectListPreferenceValue) => boolean;
+  /** Clears the resource (`{value: null}`): default custom order, all kinds, no pins. */
+  reset: () => boolean;
+  /** Trims disappeared live-project references without enqueueing a replacement write. */
+  trimToProjects: (projectIds: Iterable<string>) => void;
+};
+
+export function useProjectListPreference(
+  workspaceId: string | undefined,
+): ProjectListPreferenceController {
+  const { user } = useAuth();
+  const { data: session } = authClient.useSession();
+  const userId = user?.id;
+  const sessionId = session?.session?.id;
+  const queryClient = useQueryClient();
+  const active = Boolean(userId && workspaceId);
+  const pairUserId = active ? (userId as string) : undefined;
+  const pairWorkspaceId = active ? (workspaceId as string) : undefined;
+
+  // Mount vouching: a queued write may only fire while at least one surface still renders
+  // this exact person+workspace pair. Sign-out and workspace switches unmount every vouching
+  // surface, which quarantines (not sends) anything still in the queue.
+  useLayoutEffect(() => {
+    if (!pairUserId || !pairWorkspaceId) return;
+    return noteProjectListPairMounted(pairUserId, pairWorkspaceId);
+  }, [pairUserId, pairWorkspaceId]);
+
+  // The scoped read never competes with first paint: the browser copy already supplies the
+  // arrangement, so the GET waits for primary content and idle.
+  const [readReady, setReadReady] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    const abort = new AbortController();
+    void afterPrimaryContent({ signal: abort.signal }).then(
+      () => {
+        if (!cancelled) setReadReady(true);
+      },
+      () => {},
+    );
+    return () => {
+      cancelled = true;
+      abort.abort();
+    };
+  }, []);
+
+  const query = useQuery({
+    queryKey: projectListPreferenceQueryKey(pairUserId, pairWorkspaceId),
+    queryFn: () => getWorkspaceProjectListPreference(pairWorkspaceId as string),
+    enabled: Boolean(pairUserId && pairWorkspaceId && readReady),
+    // Focus and reconnect refetch the scoped read; its reconcile is also the retry path
+    // for an unsent intent (ST-17).
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+    retry: false,
+    staleTime: 30_000,
+    // The reconcile effect keys off the response object. Structural sharing would keep the
+    // previous reference for a deep-equal read — exactly the unchanged-base case in which a
+    // refetch must re-push an unsent intent (ST-17 retry).
+    structuralSharing: false,
+  });
+
+  const entry = active
+    ? getProjectListEntry(pairUserId as string, pairWorkspaceId as string)
+    : undefined;
+
+  const enqueueWrite = useCallback(() => {
+    if (!pairUserId || !pairWorkspaceId) return;
+    // The pending flag is synchronous: a read that lands while the lazy driver chunk is
+    // still loading must not treat this queued intent as absent or enqueue it twice.
+    const current = getProjectListEntry(pairUserId, pairWorkspaceId);
+    current.writePending = true;
+    const host = window.location.host;
+    const capturedSessionId = sessionId;
+    void loadProjectListPreferenceDriver().then(
+      (driver) =>
+        driver.enqueueProjectListWrite({
+          userId: pairUserId,
+          workspaceId: pairWorkspaceId,
+          queryClient,
+          sessionId: capturedSessionId,
+          host,
+          invalidateProjects: () =>
+            void queryClient.invalidateQueries({ queryKey: ["projects"] }),
+        }),
+      () => {
+        // A stale chunk or offline loader failure leaves the intent dirty; the next read
+        // may enqueue it again instead of treating the never-started write as pending.
+        current.writePending = false;
+        notifyProjectListEntry(current);
+      },
+    );
+  }, [pairUserId, pairWorkspaceId, queryClient, sessionId]);
+
+  // Reconcile a successful read exactly once per response object across both surfaces.
+  useEffect(() => {
+    const data = query.data;
+    if (!data || !pairUserId || !pairWorkspaceId) return;
+    const current = getProjectListEntry(pairUserId, pairWorkspaceId);
+    if (current.reconciledData === data) return;
+    current.reconciledData = data;
+    if (!isProjectListPairActive(pairUserId, pairWorkspaceId)) return;
+
+    if (current.unsentValue === undefined) {
+      adoptProjectListServerState(
+        pairUserId,
+        pairWorkspaceId,
+        current,
+        data.value,
+        data.revision,
+      );
+      return;
+    }
+
+    if (current.writeInFlight) {
+      // The write's own resolution adopts or retries; a mid-flight read must not overwrite
+      // the optimistic state.
+      notifyProjectListEntry(current);
+      return;
+    }
+
+    const serverValue = normalizeProjectListPreference(data.value);
+    if (
+      current.unsentBaseRevision === undefined &&
+      (data.value === null || current.unsentValue === null)
+    ) {
+      // A pre-first-read edit has no base revision yet. An empty server value is a safe
+      // base for a full snapshot, and a reset is unconditional, so this read supplies the
+      // missing base instead of wiping the fresh intent as a false conflict.
+      current.serverValue = serverValue;
+      current.revision = data.revision;
+      current.unsentBaseRevision = data.revision;
+      persistProjectListEntryState(pairUserId, pairWorkspaceId, current);
+    }
+
+    if (data.revision === current.unsentBaseRevision) {
+      // The server still shows exactly the base the unsent intent builds on: it never
+      // arrived (offline, lost response before commit). Push it again unless the write
+      // already queued by the intent is only waiting for its lazy driver or chain link.
+      if (!current.writePending) enqueueWrite();
+      return;
+    }
+
+    // The revision moved underneath the unsent intent. Either the write landed and its
+    // acknowledgement was lost — then the server already carries the person's choice — or
+    // another session changed the list. Either way the server state is adopted; a real
+    // difference is surfaced once.
+    const unsentDisplay =
+      current.unsentValue === null
+        ? createDefaultProjectListPreference()
+        : current.unsentValue;
+    const sameOutcome = sameProjectListValue(serverValue, unsentDisplay);
+    adoptProjectListServerState(
+      pairUserId,
+      pairWorkspaceId,
+      current,
+      data.value,
+      data.revision,
+    );
+    if (!sameOutcome) {
+      current.lastErrorId += 1;
+      current.error = { kind: "conflict", id: current.lastErrorId };
+      notifyProjectListEntry(current);
+    }
+  }, [query.data, pairUserId, pairWorkspaceId, enqueueWrite]);
+
+  // Observed scope denial discards the browser copy and the optimistic state.
+  useEffect(() => {
+    const error = query.error;
+    if (!error || !pairUserId || !pairWorkspaceId) return;
+    if (error instanceof HttpError && error.status === 404) {
+      dropProjectListCache(pairUserId, pairWorkspaceId);
+      const current = getProjectListEntry(pairUserId, pairWorkspaceId);
+      current.value = createDefaultProjectListPreference();
+      current.serverValue = createDefaultProjectListPreference();
+      current.unsentValue = undefined;
+      current.unsentBaseRevision = undefined;
+      current.writePending = false;
+      current.syncNotice = undefined;
+      current.revision = undefined;
+      notifyProjectListEntry(current);
+    }
+  }, [query.error, pairUserId, pairWorkspaceId]);
+
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      if (!pairUserId || !pairWorkspaceId) return () => {};
+      return subscribeProjectListEntry(
+        getProjectListEntry(pairUserId, pairWorkspaceId),
+        listener,
+      );
+    },
+    [pairUserId, pairWorkspaceId],
+  );
+  const getVersion = useCallback(() => {
+    if (!pairUserId || !pairWorkspaceId) return 0;
+    return getProjectListEntry(pairUserId, pairWorkspaceId).version;
+  }, [pairUserId, pairWorkspaceId]);
+  useSyncExternalStore(subscribe, getVersion, getVersion);
+
+  useProjectListErrorToasts(entry, active);
+
+  const save = useCallback(
+    (next: ProjectListPreferenceValue) => {
+      if (!pairUserId || !pairWorkspaceId) return false;
+      const applied = applyProjectListIntent(
+        pairUserId,
+        pairWorkspaceId,
+        next,
+        PROJECT_LIST_PREFERENCE_MAX_IDS,
+      );
+      if (!applied) return false;
+      enqueueWrite();
+      return true;
+    },
+    [pairUserId, pairWorkspaceId, enqueueWrite],
+  );
+
+  const reset = useCallback(() => {
+    if (!pairUserId || !pairWorkspaceId) return false;
+    const applied = applyProjectListIntent(
+      pairUserId,
+      pairWorkspaceId,
+      null,
+      PROJECT_LIST_PREFERENCE_MAX_IDS,
+    );
+    if (!applied) return false;
+    enqueueWrite();
+    return true;
+  }, [pairUserId, pairWorkspaceId, enqueueWrite]);
+
+  const trimToProjects = useCallback(
+    (projectIds: Iterable<string>) => {
+      if (!pairUserId || !pairWorkspaceId) return;
+      trimProjectListEntryToProjects(pairUserId, pairWorkspaceId, projectIds);
+    },
+    [pairUserId, pairWorkspaceId],
+  );
+
+  if (!entry) {
+    return {
+      value: createDefaultProjectListPreference(),
+      revision: undefined,
+      settled: true,
+      unsent: false,
+      error: undefined,
+      save,
+      reset,
+      trimToProjects,
+    };
+  }
+  return {
+    value: entry.value,
+    revision: entry.revision,
+    settled: entry.serverLoaded || !active,
+    unsent: entry.unsentValue !== undefined,
+    error: entry.error,
+    save,
+    reset,
+    trimToProjects,
+  };
+}

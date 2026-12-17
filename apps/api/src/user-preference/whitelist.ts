@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { z } from "../openapi";
 
 /**
@@ -18,6 +19,82 @@ import { z } from "../openapi";
  */
 export const DENSITY_SCHEMA = z.enum(["comfortable", "compact"]);
 export const LAYOUT_SCHEMA = z.enum(["board", "list", "table"]);
+
+/** Ids admitted to a scoped preference path or value; deliberately the same closed alphabet
+ * as the existing project settings keys so control characters never reach a query. */
+export const SAFE_SCOPE_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
+
+export const WORKSPACE_PROJECT_LIST_ROW_KEY = "projectList";
+export const WORKSPACE_PROJECT_LIST_BODY_MAX_BYTES = 72 * 1024;
+export const WORKSPACE_PROJECT_LIST_MAX_IDS = 512;
+export const PROJECT_LIST_SORT_OPTIONS = [
+  "custom",
+  "name_asc",
+  "name_desc",
+  "updated_desc",
+  "created_desc",
+] as const;
+export const PROJECT_LIST_KIND_OPTIONS = [
+  "all",
+  "project",
+  "managed_service",
+] as const;
+
+const PROJECT_LIST_ID_SCHEMA = z.string().regex(SAFE_SCOPE_ID_PATTERN);
+
+/** One workspace-scoped project-list preference value. `order` is the custom arrangement and
+ * `pinnedIds` are separate, so the two arrays must be disjoint as well as duplicate-free. */
+export const PROJECT_LIST_PREFERENCE_VALUE_SCHEMA = z
+  .strictObject({
+    sort: z.enum(PROJECT_LIST_SORT_OPTIONS),
+    kind: z.enum(PROJECT_LIST_KIND_OPTIONS),
+    pinnedIds: z.array(PROJECT_LIST_ID_SCHEMA),
+    order: z.array(PROJECT_LIST_ID_SCHEMA),
+  })
+  .superRefine((value, context) => {
+    if (new Set(value.pinnedIds).size !== value.pinnedIds.length) {
+      context.addIssue({
+        code: "custom",
+        path: ["pinnedIds"],
+        message: "pinnedIds must not repeat",
+      });
+    }
+    if (new Set(value.order).size !== value.order.length) {
+      context.addIssue({
+        code: "custom",
+        path: ["order"],
+        message: "order must not repeat",
+      });
+    }
+    if (value.pinnedIds.some((id) => value.order.includes(id))) {
+      context.addIssue({
+        code: "custom",
+        path: ["pinnedIds"],
+        message: "pinnedIds and order must be disjoint",
+      });
+    }
+    if (
+      value.pinnedIds.length + value.order.length >
+      WORKSPACE_PROJECT_LIST_MAX_IDS
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["order"],
+        message: `at most ${WORKSPACE_PROJECT_LIST_MAX_IDS} project ids are allowed`,
+      });
+    }
+  });
+
+export type ProjectListPreferenceValue = z.infer<
+  typeof PROJECT_LIST_PREFERENCE_VALUE_SCHEMA
+>;
+
+/** Semantic write envelope. The transport schema accepts a generic object so the router's `400`
+ * remains reserved for malformed JSON/non-objects while every semantic violation here is `422`. */
+export const WORKSPACE_PROJECT_LIST_WRITE_SCHEMA = z.strictObject({
+  value: PROJECT_LIST_PREFERENCE_VALUE_SCHEMA.nullable(),
+  ifRevision: z.string().optional(),
+});
 
 /** State ids are cuid2-shaped; the bound keeps one row far below the 4 KiB body limit. */
 const GROUP_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
@@ -206,6 +283,51 @@ export function projectSettingKey(
       return undefined;
   }
 }
+
+/** Canonical JSON for the closed preference value shape: object keys sorted, arrays emitted
+ * in their canonical order and no insignificant whitespace. */
+function canonicalJson(value: unknown): string {
+  if (value === null || typeof value !== "object") {
+    return JSON.stringify(value) ?? "null";
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map((entry) => canonicalJson(entry)).join(",")}]`;
+  }
+  const object = value as Record<string, unknown>;
+  const keys = Object.keys(object)
+    .filter((key) => object[key] !== undefined)
+    .sort();
+  return `{${keys
+    .map((key) => `${JSON.stringify(key)}:${canonicalJson(object[key])}`)
+    .join(",")}}`;
+}
+
+/** Canonical value shape after sanitization and reach projection. Object keys are canonicalised
+ * by `canonicalJson`; both arrays keep their meaningful display order, so moving one project is a
+ * new revision. */
+export function canonicalizeProjectListPreferenceValue(
+  value: ProjectListPreferenceValue,
+): ProjectListPreferenceValue {
+  return {
+    sort: value.sort,
+    kind: value.kind,
+    pinnedIds: [...value.pinnedIds],
+    order: [...value.order],
+  };
+}
+
+export function canonicalProjectListPreferenceRevision(
+  value: ProjectListPreferenceValue | null,
+): string {
+  const canonicalValue =
+    value === null ? null : canonicalizeProjectListPreferenceValue(value);
+  return createHash("sha256")
+    .update(canonicalJson({ value: canonicalValue }))
+    .digest("base64url");
+}
+
+export const PROJECT_LIST_NULL_REVISION =
+  canonicalProjectListPreferenceRevision(null);
 
 /** Size limits, settings-hierarchy.md `ST-16`. */
 export const SETTINGS_BODY_MAX_BYTES = 4096;

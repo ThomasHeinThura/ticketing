@@ -8,6 +8,7 @@ import {
   workItemTable,
 } from "../../database/schema";
 import { loadVisibleProjectSubtrees } from "../descendants.repository";
+import { getProjectListVisibleEditTimestamps } from "../list-recency.repository";
 
 type ProjectStatistics = {
   completionPercentage: number;
@@ -232,6 +233,7 @@ async function getProjects(
     ],
   });
 
+  const projectIds = projects.map((project) => project.id);
   const statisticsByProject = await getProjectStatistics(
     workspaceId,
     includeArchived,
@@ -239,13 +241,19 @@ async function getProjects(
   );
   const descendantStatisticsByProject = await getVisibleTreeStatistics(
     workspaceId,
-    projects.map((project) => project.id),
+    projectIds,
     workItemReadableProjectIds,
+  );
+  const lastProjectEditAtByProject = await getProjectListVisibleEditTimestamps(
+    workspaceId,
+    projectIds,
   );
 
   return projects.map((project) => ({
     ...project,
     statistics: statisticsByProject.get(project.id) ?? EMPTY_STATISTICS,
+    lastProjectEditAt:
+      lastProjectEditAtByProject.get(project.id) ?? project.createdAt,
     ...(descendantStatisticsByProject.has(project.id)
       ? {
           descendantStatistics: descendantStatisticsByProject.get(project.id),

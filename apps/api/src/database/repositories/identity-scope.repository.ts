@@ -445,9 +445,10 @@ export function currentProjectReachPredicate(
 }
 
 /**
- * Current staff reach to a workspace: instance admin, a valid workspace-scope membership row,
- * or a single legacy `workspace_member` row whose key resolveIdentity admits, with its
- * precedence (product decision, 4 November 2026: a custom role reaches exactly as its canonical row
+ * Current staff workspace membership without the instance-admin branch: a valid
+ * workspace-scope membership row, a service key admitted to the workspace, or a single legacy
+ * `workspace_member` row whose key resolveIdentity admits, with its precedence
+ * (product decision, 4 November 2026: a custom role reaches exactly as its canonical row
  * grants, the rule #1035 applied to lead and manager):
  *
  * - `owner` is compiled-in and needs no role row;
@@ -458,7 +459,7 @@ export function currentProjectReachPredicate(
  *   canonical row exists. A custom key has no legacy fallback, and `instance_admin` or
  *   `customer` is never a workspace role.
  */
-export function currentWorkspaceReachPredicate(
+export function currentWorkspaceStaffMembershipPredicate(
   identity: ResolvedIdentity,
   workspaceId: SQLWrapper,
   executor: Executor = db,
@@ -566,10 +567,22 @@ export function currentWorkspaceReachPredicate(
         )
       : sql`false`;
 
+  return or(scopedRoleMembership, canonicalLegacyRole);
+}
+
+/**
+ * Current staff reach to a workspace: instance admin or current staff workspace membership.
+ * Keeping this as the composition preserves every existing caller's semantics while scoped
+ * resources can require membership itself.
+ */
+export function currentWorkspaceReachPredicate(
+  identity: ResolvedIdentity,
+  workspaceId: SQLWrapper,
+  executor: Executor = db,
+) {
   return or(
     currentInstanceAdminPredicate(identity, executor),
-    scopedRoleMembership,
-    canonicalLegacyRole,
+    currentWorkspaceStaffMembershipPredicate(identity, workspaceId, executor),
   );
 }
 

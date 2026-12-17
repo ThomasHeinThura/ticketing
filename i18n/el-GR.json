@@ -2475,7 +2475,22 @@
 			"deleteConfirmDescription": "Αυτό θα αφαιρέσει οριστικά το {{term_project_one}} και όλα τα δεδομένα του. Δεν μπορείτε να αναιρέσετε αυτήν την ενέργεια.",
 			"deletedToast": "Το {{term_project_one}} διαγράφηκε",
 			"deleteProject": "Διαγραφή έργου",
-			"backlog": "Backlog"
+			"backlog": "Backlog",
+			"options": "Επιλογές λίστας {{term_project_one}}",
+			"pinToTop": "Καρφίτσωμα στην κορυφή",
+			"unpin": "Ξεκαρφίτσωμα",
+			"moveUp": "Μετακίνηση πάνω",
+			"moveDown": "Μετακίνηση κάτω",
+			"pinned": "Καρφιτσωμένο",
+			"filtersHideItems": "Ορισμένα {{term_project_other}} είναι κρυμμένα",
+			"clearFilters": "Εκκαθάριση",
+			"movedToPosition": "Το {{name}} μετακινήθηκε στη θέση {{position}} από {{total}}",
+			"crossGroupMove": "Τα καρφιτσωμένα {{term_project_other}} παραμένουν πάντα πάνω από τα μη καρφιτσωμένα.",
+			"dragProject": "Αναδιάταξη του {{name}}",
+			"saveConflict": "Αυτή η λίστα άλλαξε σε άλλη συνεδρία. Εμφανίζεται η πιο πρόσφατη έκδοση.",
+			"saveTooLarge": "Αυτή η διάταξη είναι πολύ μεγάλη για αποθήκευση.",
+			"saveFailed": "Δεν ήταν δυνατή η αποθήκευση της σειράς. Δοκιμάστε ξανά.",
+			"savePending": "Δεν έχει αποθηκευτεί ακόμη. Θα γίνει νέα προσπάθεια στον επόμενο συγχρονισμό."
 		},
 		"search": {
 			"inputPlaceholder": "Αναζήτηση εργασιών, έργων, σχολίων...",
@@ -3412,7 +3427,17 @@
 			"unarchiveParentArchived": "Αποαρχειοθετήστε πρώτα το γονικό {{term_project_one}}",
 			"completion": "{{name}} completion",
 			"joinNamed": "Συμμετοχή στο {{name}}",
-			"joinShort": "Συμμετοχή"
+			"joinShort": "Συμμετοχή",
+			"searchLabel": "Αναζήτηση",
+			"searchPlaceholder": "Αναζήτηση {{term_project_other}}",
+			"sortLabel": "Ταξινόμηση",
+			"sortCustom": "Προσαρμοσμένη σειρά",
+			"sortNameAsc": "Όνομα (Α–Ω)",
+			"sortNameDesc": "Όνομα (Ω–Α)",
+			"sortUpdatedDesc": "Πρόσφατα ενημερωμένα",
+			"sortCreatedDesc": "Νεότερα πρώτα",
+			"pinnedOnly": "Μόνο καρφιτσωμένα",
+			"resetToDefault": "Επαναφορά στην προεπιλογή"
 		},
 		"search": {
 			"pageTitle": "Αναζήτηση",

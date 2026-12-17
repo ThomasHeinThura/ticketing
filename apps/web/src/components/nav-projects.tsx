@@ -10,7 +10,10 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+  Popover,
+  PopoverTrigger,
   SidebarGroup,
+  SidebarGroupAction,
   SidebarGroupContent,
   SidebarGroupLabel,
   SidebarMenu,
@@ -19,20 +22,48 @@ import {
   useSidebar,
 } from "@taskdesk/ui";
 import {
+  ArrowDown,
+  ArrowUp,
   ChevronRight,
   Folder,
   Forward,
   MoreHorizontal,
+  Pin,
+  PinOff,
   Settings,
+  SlidersHorizontal,
   Trash2,
 } from "lucide-react";
-import { lazy, Suspense, useState } from "react";
+import {
+  lazy,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
 import { ActionTooltip } from "@/components/common/action-tooltip";
+import NamespaceBoundary from "@/components/common/namespace-boundary";
+import {
+  filterProjectsForDisplay,
+  intersectProjectListPreference,
+  moveProjectByOffsetInPreference,
+  moveProjectInPreference,
+  partitionProjectsForDisplay,
+  pinProjectInPreference,
+  unpinProjectInPreference,
+} from "@/components/project-list/project-list-order";
 import type getProjects from "@/fetchers/project/get-projects";
 import useDeleteProject from "@/hooks/mutations/project/use-delete-project";
 import useGetProjects from "@/hooks/queries/project/use-get-projects";
 import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
+import { useDeferredEnhancement } from "@/hooks/use-deferred-enhancement";
+import { useLiveAnnouncement } from "@/hooks/use-live-announcement";
 import { useOpenPendingAction } from "@/hooks/use-open-pending-action";
+import { useProjectListPreference } from "@/hooks/use-project-list-preference";
 import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
 import {
   getDefaultAgentTerm,
@@ -48,6 +79,12 @@ const CreateProjectModal = lazy(
 );
 
 const SortableProjectList = lazy(() => import("./nav-projects-sortable"));
+
+function loadNavProjectsOptions() {
+  return import("./nav-projects-options-popover");
+}
+const NavProjectsOptionsPopover = lazy(loadNavProjectsOptions);
+
 type ProjectRecord = NonNullable<
   Awaited<ReturnType<typeof getProjects>>
 >[number];
@@ -71,18 +108,16 @@ export function NavProjects() {
   const { t, i18n } = useAgentTranslation();
   const { isMobile } = useSidebar();
   const { data: workspace } = useActiveWorkspace();
+  const workspaceId = workspace?.id;
   const { data: projects } = useGetProjects({
-    workspaceId: workspace?.id || "",
+    workspaceId: workspaceId || "",
   });
+  const preference = useProjectListPreference(workspaceId);
   const openPendingAction = useOpenPendingAction();
   const { mutateAsync: deleteProject } = useDeleteProject();
-  const { canCreateProjects, canDeleteProjects, canUpdateProjects } =
-    useWorkspacePermission();
+  const { canCreateProjects, canDeleteProjects } = useWorkspacePermission();
   const canCreate = canCreateProjects();
   const canDeleteProject = canDeleteProjects();
-  // Matches the API, which gates /project/reorder on `project: ["update"]`
-  // alone — not the create+update+delete bundle.
-  const canReorder = canUpdateProjects();
   const navigate = useNavigate();
   const {
     workspaceId: currentWorkspaceId,
@@ -105,6 +140,235 @@ export function NavProjects() {
 
   const [isCreateProjectModalOpen, setIsCreateProjectModalOpen] =
     useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const openOptionsByKeyboard = useRef(false);
+  const optionsTriggerRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const focusRestoreFrameRef = useRef(0);
+  const [liveMessage, announce] = useLiveAnnouncement();
+  useEffect(() => () => cancelAnimationFrame(focusRestoreFrameRef.current), []);
+
+  // Search and pinned-only stay out of the URL and out of storage (VW-4): they are
+  // per-surface memory and reset whenever the workspace underneath them changes.
+  const [transientFilters, setTransientFilters] = useState<{
+    workspaceId: string | undefined;
+    search: string;
+    pinnedOnly: boolean;
+  }>({ workspaceId, search: "", pinnedOnly: false });
+  if (transientFilters.workspaceId !== workspaceId) {
+    setTransientFilters({ workspaceId, search: "", pinnedOnly: false });
+  }
+  const { search, pinnedOnly } = transientFilters;
+  const setSearch = (value: string) =>
+    setTransientFilters((current) => ({ ...current, search: value }));
+  const setPinnedOnly = (value: boolean) =>
+    setTransientFilters((current) => ({ ...current, pinnedOnly: value }));
+
+  const partition = useMemo(
+    () =>
+      partitionProjectsForDisplay(
+        projects ?? [],
+        preference.value,
+        i18n.language,
+      ),
+    [projects, preference.value, i18n.language],
+  );
+  const visibleProjects = useMemo(
+    () =>
+      filterProjectsForDisplay(partition.orderedProjects, {
+        query: search,
+        kind: preference.value.kind,
+        pinnedOnly,
+        pinnedIds: partition.pinnedIdSet,
+        locale: i18n.language,
+      }),
+    [partition, search, pinnedOnly, preference.value.kind, i18n.language],
+  );
+  const visibleIds = useMemo(
+    () => visibleProjects.map((project) => project.id),
+    [visibleProjects],
+  );
+  const liveProjectIds = useMemo(
+    () =>
+      projects === undefined
+        ? undefined
+        : new Set(projects.map((project) => project.id)),
+    [projects],
+  );
+
+  // A disappearing/revoked project must not make an unrelated personal write fail with a
+  // stale-reference 404. Intersect only once the live list is known; while it is loading,
+  // never guess an empty live set and destroy stored order.
+  const savePreference = useCallback(
+    (next: typeof preference.value) =>
+      preference.save(
+        liveProjectIds
+          ? intersectProjectListPreference(next, liveProjectIds)
+          : next,
+      ),
+    [preference, liveProjectIds],
+  );
+
+  const trimToProjects = preference.trimToProjects;
+  useEffect(() => {
+    if (projects === undefined) return;
+    trimToProjects(projects.map((project) => project.id));
+  }, [projects, trimToProjects]);
+
+  // One O(N) pass over the already grouped visible order replaces two full partition/sort
+  // computations per row. A row can move only to a visible neighbour in its own pin group.
+  const moveAvailability = useMemo(() => {
+    const availability = new Map<
+      string,
+      { canMoveUp: boolean; canMoveDown: boolean }
+    >();
+    visibleProjects.forEach((project, index) => {
+      const pinned = partition.pinnedIdSet.has(project.id);
+      const previous = visibleProjects[index - 1];
+      const next = visibleProjects[index + 1];
+      availability.set(project.id, {
+        canMoveUp: Boolean(
+          previous && partition.pinnedIdSet.has(previous.id) === pinned,
+        ),
+        canMoveDown: Boolean(
+          next && partition.pinnedIdSet.has(next.id) === pinned,
+        ),
+      });
+    });
+    return availability;
+  }, [visibleProjects, partition.pinnedIdSet]);
+
+  const moveProject = useCallback(
+    (activeId: string, overId: string) => {
+      const result = moveProjectInPreference({
+        projects: projects ?? [],
+        preference: preference.value,
+        visibleProjectIds: visibleIds,
+        activeId,
+        overId,
+        locale: i18n.language,
+      });
+      const saved = result.changed ? savePreference(result.value) : false;
+      return {
+        moved: result.changed && saved,
+        reason: saved ? result.reason : (result.reason ?? "too_large"),
+      };
+    },
+    [projects, preference.value, visibleIds, i18n.language, savePreference],
+  );
+
+  const moveProjectByOffset = useCallback(
+    (project: ProjectRecord, offset: -1 | 1) => {
+      const result = moveProjectByOffsetInPreference({
+        projects: projects ?? [],
+        preference: preference.value,
+        visibleProjectIds: visibleIds,
+        projectId: project.id,
+        offset,
+        locale: i18n.language,
+      });
+      if (!result.changed) return;
+      if (!savePreference(result.value)) return;
+      const groupIds = visibleIds.filter(
+        (id) => partition.pinnedIdSet.has(id) === (result.group === "pinned"),
+      );
+      const position = groupIds.indexOf(project.id) + offset + 1;
+      if (position > 0) {
+        announce(
+          t("navigation:projectList.movedToPosition", {
+            name: project.name,
+            position,
+            total: groupIds.length,
+          }),
+        );
+      }
+    },
+    [
+      projects,
+      preference.value,
+      visibleIds,
+      partition,
+      i18n.language,
+      announce,
+      t,
+      savePreference,
+    ],
+  );
+
+  const restoreFocusAfterProjectRemoval = useCallback(
+    (projectId: string) => {
+      const index = visibleIds.indexOf(projectId);
+      if (index === -1) return;
+      const survivors = visibleIds.filter((id) => id !== projectId);
+      const survivorId =
+        survivors[Math.min(index, Math.max(survivors.length - 1, 0))];
+      focusRestoreFrameRef.current = requestAnimationFrame(() => {
+        const item = survivorId
+          ? listRef.current?.querySelector<HTMLElement>(
+              `[data-project-item="${window.CSS.escape(survivorId)}"]`,
+            )
+          : undefined;
+        const focusable = item?.querySelector<HTMLElement>(
+          "a[href], button:not([disabled])",
+        );
+        (focusable ?? optionsTriggerRef.current)?.focus();
+      });
+    },
+    [visibleIds],
+  );
+
+  const togglePin = useCallback(
+    (project: ProjectRecord) => {
+      const unpinning = partition.pinnedIdSet.has(project.id);
+      const next = unpinning
+        ? unpinProjectInPreference(preference.value, project.id)
+        : pinProjectInPreference(preference.value, project.id);
+      if (savePreference(next) && unpinning && pinnedOnly)
+        restoreFocusAfterProjectRemoval(project.id);
+    },
+    [
+      partition,
+      preference.value,
+      savePreference,
+      pinnedOnly,
+      restoreFocusAfterProjectRemoval,
+    ],
+  );
+
+  const saveSort = useCallback(
+    (sort: typeof preference.value.sort) => {
+      if (sort === preference.value.sort) return;
+      savePreference({ ...preference.value, sort });
+    },
+    [preference.value, savePreference],
+  );
+  const saveKind = useCallback(
+    (kind: typeof preference.value.kind) => {
+      if (kind === preference.value.kind) return;
+      savePreference({ ...preference.value, kind });
+    },
+    [preference.value, savePreference],
+  );
+
+  const resetAll = useCallback(() => {
+    if (!preference.reset()) return;
+    setTransientFilters({ workspaceId, search: "", pinnedOnly: false });
+  }, [preference, workspaceId]);
+
+  const clearTransientFilters = useCallback(() => {
+    setTransientFilters({ workspaceId, search: "", pinnedOnly: false });
+    if (preference.value.kind !== "all")
+      savePreference({ ...preference.value, kind: "all" });
+    // The Clear control disappears with the banner; move focus to the surviving options
+    // trigger instead of dropping it on <body>.
+    focusRestoreFrameRef.current = requestAnimationFrame(() => {
+      optionsTriggerRef.current?.focus();
+    });
+  }, [preference.value, workspaceId, savePreference]);
+
+  // Rows upgrade to dnd-kit sortables after paint, once no focus or pointer is inside.
+  const enhance = useDeferredEnhancement(listRef);
+
   // The in-place approval dialog is the single confirmation (PA-3): no pre-confirm.
   const requestProjectDeletion = async (id: string) => {
     try {
@@ -141,125 +405,253 @@ export function NavProjects() {
     });
   };
 
-  const renderProjectContents = (project: ProjectRecord) => (
-    <>
-      <SidebarMenuButton
-        isActive={isCurrentProject(project)}
-        size="default"
-        className="min-h-9 gap-2.5 ps-2 pe-9 text-sm hover:bg-transparent hover:text-sidebar-accent-foreground active:bg-transparent"
-        onClick={() => handleProjectClick(project)}
-      >
-        <Folder aria-hidden="true" />
-        <span title={project.name}>{project.name}</span>
-      </SidebarMenuButton>
-
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              type="button"
-              onPointerDown={(event) => event.stopPropagation()}
-              className="absolute top-1/2 -translate-y-1/2 end-1 flex size-7 items-center justify-center rounded-lg p-0 text-sidebar-foreground outline-hidden ring-sidebar-ring transition-transform hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 peer-hover/menu-button:text-sidebar-accent-foreground after:-inset-2 after:absolute md:after:hidden group-data-[collapsible=icon]:hidden group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 data-popup-open:opacity-100 peer-data-[active=true]/menu-button:text-sidebar-accent-foreground md:opacity-0"
-            />
-          }
+  const renderProjectContents = (
+    project: ProjectRecord,
+    dragHandle?: ReactNode,
+  ) => {
+    const pinned = partition.pinnedIdSet.has(project.id);
+    const { canMoveUp = false, canMoveDown = false } =
+      moveAvailability.get(project.id) ?? {};
+    return (
+      <>
+        <SidebarMenuButton
+          isActive={isCurrentProject(project)}
+          size="default"
+          className="min-h-9 gap-2.5 ps-2 pe-16 text-sm hover:bg-transparent hover:text-sidebar-accent-foreground active:bg-transparent"
+          onClick={() => handleProjectClick(project)}
         >
-          <MoreHorizontal />
-          <span className="sr-only">
-            {t("navigation:sidebar.more")} {project.name}
+          <Folder aria-hidden="true" />
+          <span title={project.name} className="truncate">
+            {project.name}
           </span>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent
-          className="min-w-44 rounded-lg"
-          side={isMobile ? "bottom" : "right"}
-          align={isMobile ? "end" : "start"}
-        >
-          <DropdownMenuItem
-            className="min-h-9 items-center cursor-pointer text-sm"
-            onClick={() => handleProjectClick(project)}
-          >
-            <Folder className="text-muted-foreground" />
-            <span>{t("navigation:projectList.viewProject")}</span>
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            className="min-h-9 items-center cursor-pointer text-sm"
-            onClick={() => {
-              navigator.clipboard.writeText(
-                `${window.location.origin}${routes.projectOverview.build({ projectKey: project.slug })}`,
-              );
-              toast.success(t("navigation:projectList.linkCopied"));
-            }}
-          >
-            <Forward className="text-muted-foreground" />
-            <span>{t("navigation:projectList.shareProject")}</span>
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            className="min-h-9 items-center cursor-pointer text-sm"
-            onClick={() => {
-              navigate({
-                to: routes.projectSettingsGeneral.path,
-                params: { projectId: project.id },
-              });
-            }}
-          >
-            <Settings className="text-muted-foreground" />
-            <span>{t("navigation:projectList.projectSettings")}</span>
-          </DropdownMenuItem>
-          {canDeleteProject && (
+          {pinned ? (
             <>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                className="min-h-9 items-center text-destructive cursor-pointer text-sm"
-                onClick={() => void requestProjectDeletion(project.id)}
-              >
-                <Trash2 className="text-destructive" />
-                <span>{t("navigation:projectList.deleteProject")}</span>
-              </DropdownMenuItem>
+              <Pin
+                aria-hidden="true"
+                className="size-3 shrink-0 text-muted-foreground"
+              />
+              <span className="sr-only">
+                {t("navigation:projectList.pinned")}
+              </span>
             </>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </>
-  );
+          ) : null}
+        </SidebarMenuButton>
+
+        {dragHandle}
+
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                type="button"
+                onPointerDown={(event) => event.stopPropagation()}
+                className="absolute top-1/2 -translate-y-1/2 end-1 flex size-7 items-center justify-center rounded-lg p-0 text-sidebar-foreground outline-hidden ring-sidebar-ring transition-transform hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 peer-hover/menu-button:text-sidebar-accent-foreground after:-inset-2 after:absolute md:after:hidden group-data-[collapsible=icon]:hidden group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 data-popup-open:opacity-100 peer-data-[active=true]/menu-button:text-sidebar-accent-foreground md:opacity-0"
+              />
+            }
+          >
+            <MoreHorizontal />
+            <span className="sr-only">
+              {t("navigation:sidebar.more")} {project.name}
+            </span>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            className="min-w-44 rounded-lg"
+            side={isMobile ? "bottom" : "right"}
+            align={isMobile ? "end" : "start"}
+          >
+            <DropdownMenuItem
+              className="min-h-9 items-center cursor-pointer text-sm"
+              onClick={() => handleProjectClick(project)}
+            >
+              <Folder className="text-muted-foreground" />
+              <span>{t("navigation:projectList.viewProject")}</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              className="min-h-9 items-center cursor-pointer text-sm"
+              onClick={() => {
+                navigator.clipboard.writeText(
+                  `${window.location.origin}${routes.projectOverview.build({ projectKey: project.slug })}`,
+                );
+                toast.success(t("navigation:projectList.linkCopied"));
+              }}
+            >
+              <Forward className="text-muted-foreground" />
+              <span>{t("navigation:projectList.shareProject")}</span>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              className="min-h-9 items-center cursor-pointer text-sm"
+              onClick={() => togglePin(project)}
+            >
+              {pinned ? (
+                <PinOff className="text-muted-foreground" />
+              ) : (
+                <Pin className="text-muted-foreground" />
+              )}
+              <span>
+                {pinned
+                  ? t("navigation:projectList.unpin")
+                  : t("navigation:projectList.pinToTop")}
+              </span>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              className="min-h-9 items-center cursor-pointer text-sm"
+              disabled={!canMoveUp}
+              onClick={() => moveProjectByOffset(project, -1)}
+            >
+              <ArrowUp className="text-muted-foreground" />
+              <span>{t("navigation:projectList.moveUp")}</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              className="min-h-9 items-center cursor-pointer text-sm"
+              disabled={!canMoveDown}
+              onClick={() => moveProjectByOffset(project, 1)}
+            >
+              <ArrowDown className="text-muted-foreground" />
+              <span>{t("navigation:projectList.moveDown")}</span>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              className="min-h-9 items-center cursor-pointer text-sm"
+              onClick={() => {
+                navigate({
+                  to: routes.projectSettingsGeneral.path,
+                  params: { projectId: project.id },
+                });
+              }}
+            >
+              <Settings className="text-muted-foreground" />
+              <span>{t("navigation:projectList.projectSettings")}</span>
+            </DropdownMenuItem>
+            {canDeleteProject && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  className="min-h-9 items-center text-destructive cursor-pointer text-sm"
+                  onClick={() => void requestProjectDeletion(project.id)}
+                >
+                  <Trash2 className="text-destructive" />
+                  <span>{t("navigation:projectList.deleteProject")}</span>
+                </DropdownMenuItem>
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </>
+    );
+  };
 
   if (!workspace) return null;
+
+  const hiddenCount = partition.orderedProjects.length - visibleProjects.length;
+  const filtersActive =
+    Boolean(search.trim()) ||
+    pinnedOnly ||
+    preference.value.kind !== "all" ||
+    preference.value.sort !== "custom";
 
   return (
     <>
       <Collapsible defaultOpen className="group/collapsible">
         <SidebarGroup className="group-data-[collapsible=icon]:hidden gap-1 p-2 pt-1">
-          <ActionTooltip label={getDefaultAgentTerm(i18n, "project", 2)}>
-            <CollapsibleTrigger
-              className="data-panel-open:[&_svg]:rotate-90"
-              render={
-                <SidebarGroupLabel className="h-7 cursor-pointer justify-between px-0 text-sidebar-accent-foreground" />
-              }
+          <div className="relative flex items-center">
+            <ActionTooltip label={getDefaultAgentTerm(i18n, "project", 2)}>
+              <CollapsibleTrigger
+                className="flex-1 data-panel-open:[&_svg]:rotate-90"
+                render={
+                  <SidebarGroupLabel className="relative h-7 w-full cursor-pointer px-0 pe-11 text-sidebar-accent-foreground" />
+                }
+              >
+                <span className="min-w-0 flex-1 truncate">
+                  {t("navigation:sidebar.projects")}
+                </span>
+                <ChevronRight className="absolute end-0 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-sidebar-foreground transition-transform duration-base" />
+              </CollapsibleTrigger>
+            </ActionTooltip>
+            <Popover
+              open={optionsOpen}
+              onOpenChange={(open) => setOptionsOpen(open)}
             >
-              <span>{t("navigation:sidebar.projects")}</span>
-              <ChevronRight className="h-3.5 w-3.5 text-sidebar-foreground transition-transform duration-base" />
-            </CollapsibleTrigger>
-          </ActionTooltip>
+              <PopoverTrigger
+                render={
+                  <SidebarGroupAction
+                    ref={optionsTriggerRef}
+                    aria-label={t("navigation:projectList.options")}
+                    className="right-auto top-1/2 -translate-y-1/2 ltr:end-6 rtl:end-6"
+                    onKeyDown={(event) => {
+                      openOptionsByKeyboard.current =
+                        event.key === "Enter" || event.key === " ";
+                    }}
+                    onPointerDown={() => {
+                      openOptionsByKeyboard.current = false;
+                      void loadNavProjectsOptions();
+                    }}
+                    onFocus={() => void loadNavProjectsOptions()}
+                  />
+                }
+              >
+                <SlidersHorizontal aria-hidden="true" />
+                {filtersActive ? (
+                  <span
+                    data-testid="project-list-options-active"
+                    aria-hidden="true"
+                    className="absolute -end-0.5 -top-0.5 size-1.5 rounded-full bg-primary"
+                  />
+                ) : null}
+              </PopoverTrigger>
+              {optionsOpen ? (
+                <NamespaceBoundary
+                  preload={loadNavProjectsOptions}
+                  fallback={null}
+                >
+                  <Suspense fallback={null}>
+                    <NavProjectsOptionsPopover
+                      search={search}
+                      onSearchChange={setSearch}
+                      kind={preference.value.kind}
+                      onKindChange={saveKind}
+                      sort={preference.value.sort}
+                      onSortChange={saveSort}
+                      pinnedOnly={pinnedOnly}
+                      onPinnedOnlyChange={setPinnedOnly}
+                      onReset={resetAll}
+                      autoFocusSearch={openOptionsByKeyboard.current}
+                    />
+                  </Suspense>
+                </NamespaceBoundary>
+              ) : null}
+            </Popover>
+          </div>
           <CollapsiblePanel>
             <SidebarGroupContent>
-              <SidebarMenu className="gap-0.5">
-                {canReorder ? (
+              <SidebarMenu className="gap-0.5" ref={listRef}>
+                {enhance ? (
                   <Suspense
-                    fallback={projects?.map((project) => (
-                      <SidebarMenuItem key={project.id}>
+                    fallback={visibleProjects.map((project) => (
+                      <SidebarMenuItem
+                        key={project.id}
+                        data-project-item={project.id}
+                      >
                         {renderProjectContents(project)}
                       </SidebarMenuItem>
                     ))}
                   >
                     <SortableProjectList
-                      projects={projects ?? []}
-                      workspaceId={workspace.id}
+                      projects={visibleProjects}
+                      pinnedIds={partition.pinnedIdSet}
                       renderProjectContents={renderProjectContents}
+                      onMoveProject={moveProject}
+                      containerRef={listRef}
                     />
                   </Suspense>
                 ) : (
-                  projects?.map((project) => (
-                    <SidebarMenuItem key={project.id}>
+                  visibleProjects.map((project) => (
+                    <SidebarMenuItem
+                      key={project.id}
+                      data-project-item={project.id}
+                    >
                       {renderProjectContents(project)}
                     </SidebarMenuItem>
                   ))
@@ -277,6 +669,22 @@ export function NavProjects() {
                   </SidebarMenuItem>
                 )}
               </SidebarMenu>
+              {hiddenCount > 0 ? (
+                <div className="mt-1 flex items-center justify-between gap-2 px-1">
+                  <span className="text-xs text-muted-foreground">
+                    {t("navigation:projectList.filtersHideItems")}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    className="text-muted-foreground"
+                    onClick={clearTransientFilters}
+                  >
+                    {t("navigation:projectList.clearFilters")}
+                  </Button>
+                </div>
+              ) : null}
             </SidebarGroupContent>
           </CollapsiblePanel>
         </SidebarGroup>
@@ -290,6 +698,13 @@ export function NavProjects() {
           />
         </Suspense>
       ) : null}
+
+      {createPortal(
+        <div role="status" aria-live="polite" className="sr-only">
+          {liveMessage}
+        </div>,
+        document.body,
+      )}
     </>
   );
 }

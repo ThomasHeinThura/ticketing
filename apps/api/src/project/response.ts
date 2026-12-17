@@ -129,6 +129,10 @@ export const projectListItemSchema = projectSchema
       description:
         "The caller reaches this project only through owner, admin or manager workspace-wide visibility.",
     }),
+    lastProjectEditAt: responseTimestamp.optional().openapi({
+      description:
+        "Timestamp of the most recent recorded visible metadata or summary edit for this project, falling back to createdAt.",
+    }),
     /** PR-5: exact work-item statistics for the caller-visible project subtree. */
     descendantStatistics: projectStatisticsSchema.optional(),
     // Legacy, always empty. Fetch the board via GET /task/tasks/{id}.

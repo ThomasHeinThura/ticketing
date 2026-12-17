@@ -650,7 +650,22 @@
 			"deleteConfirmDescription": "Spowoduje to trwałe usunięcie projektu i wszystkich jego danych. Nie można tego cofnąć.",
 			"deletedToast": "{{term_project_one}} usunięty",
 			"deleteProject": "Usuń {{term_project_one}}",
-			"backlog": "Backlog"
+			"backlog": "Backlog",
+			"options": "Opcje listy: {{term_project_one}}",
+			"pinToTop": "Przypnij na górze",
+			"unpin": "Odepnij",
+			"moveUp": "Przesuń w górę",
+			"moveDown": "Przesuń w dół",
+			"pinned": "Przypięte",
+			"filtersHideItems": "Niektóre {{term_project_other}} są ukryte",
+			"clearFilters": "Wyczyść",
+			"movedToPosition": "Przeniesiono {{name}} na pozycję {{position}} z {{total}}",
+			"crossGroupMove": "Przypięte {{term_project_other}} zawsze pozostają nad nieprzypiętymi.",
+			"dragProject": "Zmień kolejność: {{name}}",
+			"saveConflict": "Ta lista zmieniła się w innej sesji. Wyświetlana jest najnowsza wersja.",
+			"saveTooLarge": "To uporządkowanie jest zbyt duże, aby je zapisać.",
+			"saveFailed": "Nie można zapisać kolejności. Spróbuj ponownie.",
+			"savePending": "Jeszcze nie zapisano. Próba zostanie powtórzona przy następnej synchronizacji."
 		},
 		"search": {
 			"inputPlaceholder": "Szukaj {{term_work_item_other}}, projektów i komentarzy...",
@@ -894,7 +909,17 @@
 			"unarchiveParentArchived": "Najpierw przywróć nadrzędny {{term_project_one}} z archiwum",
 			"completion": "{{name}} completion",
 			"joinNamed": "Dołącz do {{name}}",
-			"joinShort": "Dołącz"
+			"joinShort": "Dołącz",
+			"searchLabel": "Szukaj",
+			"searchPlaceholder": "Szukaj {{term_project_other}}",
+			"sortLabel": "Sortuj",
+			"sortCustom": "Kolejność niestandardowa",
+			"sortNameAsc": "Nazwa (A–Z)",
+			"sortNameDesc": "Nazwa (Z–A)",
+			"sortUpdatedDesc": "Ostatnio zaktualizowane",
+			"sortCreatedDesc": "Najnowsze najpierw",
+			"pinnedOnly": "Tylko przypięte",
+			"resetToDefault": "Przywróć domyślne"
 		},
 		"search": {
 			"pageTitle": "Szukaj",
