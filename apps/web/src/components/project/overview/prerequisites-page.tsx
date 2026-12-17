@@ -86,7 +86,6 @@ export function PrerequisitesPage({ projectKey }: { projectKey: string }) {
   const openPendingAction = useOpenPendingAction();
   const now = useServerToday();
   const [adding, setAdding] = useState(false);
-  const now = useServerToday();
   const query = useQuery({
     queryKey: projectOverviewKeys.prerequisites(projectId),
     queryFn: () => listPrerequisites(projectId),
