@@ -236,14 +236,13 @@ export async function lockPersonById(executor: Executor, personId: string) {
 }
 
 /**
- * Lock person rows in ascending `id` order before project and grant rows so concurrent
- * roster mutations writing `granted_by_person_id` cannot
+ * Lock one or more person rows `FOR UPDATE` in ascending `id` order (first in the repo-wide
+ * lock order) so concurrent peer roster mutations writing `granted_by_person_id` cannot
  * deadlock on person `FOR KEY SHARE` foreign-key checks.
  */
 export async function lockPersonsInOrder(
   executor: Executor,
   personIds: readonly string[],
-  lock: "update" | "key share" = "update",
 ) {
   const uniqueIds = [
     ...new Set(personIds.filter((id) => id.length > 0)),
@@ -260,51 +259,7 @@ export async function lockPersonsInOrder(
     .from(personTable)
     .where(inArray(personTable.id, uniqueIds))
     .orderBy(asc(personTable.id))
-    .for(lock);
-}
-
-/** Use the same workspace, person, then project order as project settings writes. */
-export async function lockProjectCustomerAccessTarget(
-  executor: Executor,
-  input: {
-    workspaceId: string;
-    projectId: string;
-    personId: string;
-    actorPersonId: string;
-  },
-) {
-  const [workspace] = await executor
-    .select({ id: schema.workspaceTable.id })
-    .from(schema.workspaceTable)
-    .where(eq(schema.workspaceTable.id, input.workspaceId))
-    .for("share");
-  if (!workspace) return undefined;
-  const people = await lockPersonsInOrder(executor, [
-    input.personId,
-    input.actorPersonId,
-  ]);
-  if (!people.some((person) => person.id === input.personId)) return undefined;
-  const [row] = await executor
-    .select({ organisationId: schema.projectTable.organisationId })
-    .from(schema.projectTable)
-    .innerJoin(
-      schema.personTable,
-      eq(schema.personTable.organisationId, schema.projectTable.organisationId),
-    )
-    .where(
-      and(
-        eq(schema.projectTable.id, input.projectId),
-        eq(schema.projectTable.workspaceId, input.workspaceId),
-        eq(schema.personTable.id, input.personId),
-        eq(schema.personTable.side, "customer"),
-        eq(schema.personTable.active, true),
-        eq(schema.personTable.isPlaceholder, false),
-        isNull(schema.projectTable.deletedAt),
-        isNull(schema.projectTable.archivedAt),
-      ),
-    )
-    .for("update", { of: schema.projectTable });
-  return row;
+    .for("update");
 }
 
 /** Whether the person's login is a member of the workspace (people are added from there). */

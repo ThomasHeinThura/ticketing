@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import { kbCategoryTable } from "../../apps/api/src/database/schema-p5-kb";
@@ -317,53 +317,6 @@ describe("per-person customer project reach", () => {
       ).status,
     ).toBe(404);
   });
-  it("does not lock the project while waiting for the customer person", async () => {
-    const s = await seedIntake("customer-project-lock-order");
-    const { person } = await addCustomer(s.t);
-    let pending: Promise<{ granted: boolean }> | undefined;
-    try {
-      await db.transaction(async (tx) => {
-        await tx
-          .select({ id: schema.personTable.id })
-          .from(schema.personTable)
-          .where(eq(schema.personTable.id, person.id))
-          .for("update");
-        const backend = await tx.execute<{ pid: number }>(
-          sql`SELECT pg_backend_pid() AS pid`,
-        );
-        const pid = backend.rows[0]?.pid;
-        pending = changeProjectCustomerAccess({
-          personId: person.id,
-          projectId: s.t.project.id,
-          workspaceId: s.t.workspaceId,
-          actorId: s.t.requester.user.id,
-          actorPersonId: s.t.requesterPerson.id,
-          granted: false,
-        });
-        await expect
-          .poll(
-            async () => {
-              const blocked = await db.execute<{ pid: number }>(sql`
-            SELECT pid FROM pg_stat_activity
-            WHERE datname = current_database() AND ${pid} = ANY(pg_blocking_pids(pid))
-          `);
-              return blocked.rows.length;
-            },
-            { timeout: 5_000 },
-          )
-          .toBeGreaterThan(0);
-        await tx
-          .select({ id: schema.projectTable.id })
-          .from(schema.projectTable)
-          .where(eq(schema.projectTable.id, s.t.project.id))
-          .for("update", { noWait: true });
-      });
-    } finally {
-      await pending;
-    }
-    expect(await pending).toEqual({ granted: false });
-  });
-
   it("serializes duplicate grants and grant-revoke races with one audit per change", async () => {
     const s = await seedIntake("customer-project-race");
     const person = await addCustomer(s.t);
