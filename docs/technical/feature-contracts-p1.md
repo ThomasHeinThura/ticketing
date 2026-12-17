@@ -869,7 +869,8 @@ attachments as entries are a follow-up (the `attachment` single-parent rule must
   last writer wins, and clients that submit full base-field bodies can still overwrite
   intervening base-field changes.
 - `PR-15` Archiving (`project.archived_at`) hides a project from navigation and makes its
-  work read-only. Data is retained.
+  work read-only; project settings writes, including state-set adoption, then refuse with
+  409. Data is retained.
 - `PR-16` Deletion is soft for 30 days (`project.deleted_at`), then purges work items,
   comments, attachments and time entries. `archived_at` and `deleted_at` are independent
   columns: archiving does not start the 30-day purge timer, and a project need not be

@@ -1,4 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
+import {
+  isFileBackedImportSampleTool,
+  sampleToolArguments,
+} from "../../../../tests/mcp/sample-tool-args.js";
 import { TaskDeskApiError } from "../taskdesk/client.js";
 import { registerTools } from "./register.js";
 
@@ -109,6 +113,8 @@ describe("canonical tool set", () => {
       "get_project_contract",
       "list_milestones",
       "list_project_prerequisites",
+      "list_project_members",
+      "list_project_member_candidates",
       "list_project_stakeholders",
       "list_project_document_links",
       "update_project_summary",
@@ -650,116 +656,18 @@ describe("canonical tool set", () => {
     };
     for (const name of tools.keys()) {
       // Covered by import-bundle.test.ts (strict inputs, file access).
-      if (
-        name === "validate_import_bundle" ||
-        name.startsWith("import_bundle_")
-      )
-        continue;
-      if (name === "update_project_contract") {
-        await call(name, {
-          projectId: "p",
-          idempotencyKey: FIXTURE_ID,
-          changes: { contractedMinutes: 60 },
-          expected: null,
-        });
-        continue;
-      }
-      if (name === "create_project") {
-        await call(name, {
-          workspaceId: "w-1",
-          idempotencyKey: FIXTURE_ID,
-          name: "Delivery",
-          icon: "Layout",
-          slug: "DELV",
-          kind: "project",
-        });
-        continue;
-      }
-      if (name === "get_project_settings_inheritance") {
-        await call(name, { projectId: "p" });
-        continue;
-      }
-      if (name === "update_project_settings_inheritance") {
-        await call(name, {
-          projectId: "p",
-          idempotencyKey: FIXTURE_ID,
-          expectedProjectVersion: 1,
-          expectedWorkspaceVersion: 1,
-          slaPolicy: { mode: "inherit" },
-        });
-        continue;
-      }
-      if (name === "update_project" || name === "update_project_settings") {
-        const changes =
-          name === "update_project"
-            ? { name: "New project" }
-            : { supportLevel: "L2" };
-        const expected =
-          name === "update_project"
-            ? { name: "Project" }
-            : { supportLevel: null };
-        await call(name, {
-          projectId: "p",
-          idempotencyKey: FIXTURE_ID,
-          changes,
-          expected,
-        });
-        continue;
-      }
-      if (name === "get_my_permissions") {
-        await call(name, { workspaceId: "w-1" });
-        continue;
-      }
-      const milestone = {
-        name: "Handover",
-        date: "2026-12-20T00:00:00.000Z",
-        customerVisible: false,
-      };
-      const common = { projectId: "p", idempotencyKey: FIXTURE_ID };
-      if (name === "update_project_health") {
-        await call(name, {
-          ...common,
-          changes: { health: "green" },
-          expected: { health: null },
-        });
-        continue;
-      }
-      if (name === "create_milestone") {
-        await call(name, { ...common, ...milestone });
-        continue;
-      }
-      if (name === "update_milestone") {
-        await call(name, {
-          ...common,
-          milestoneId: "milestone",
-          changes: { reached: true },
-          expected: { ...milestone, reachedAt: null },
-        });
-        continue;
-      }
-      if (name === "update_project_summary") {
-        await call(name, {
-          projectId: "p",
-          idempotencyKey: FIXTURE_ID,
-          changes: { objective: "revised" },
-          expected: { objective: null },
-        });
-        continue;
-      }
-      if (name === "bulk_create_work_items") {
-        await call(name, {
-          action: "preview",
+      if (isFileBackedImportSampleTool(name)) continue;
+      await call(
+        name,
+        sampleToolArguments(name, {
           idempotencyKey: FIXTURE_ID,
           workspaceId: "w",
           projectId: "p",
-          sourceRef: "source",
-          records: importRecords,
-        });
-      } else if (name === "create_import_link") {
-        await call(name, {
-          idempotencyKey: FIXTURE_ID,
-          runId: "run-1",
-          links: [
+          generic: args,
+          importRunId: "run-1",
+          importSourceRef: "source",
+          importRecords,
+          importLinks: [
             {
               sourceType: "source",
               sourceId: "id-1",
@@ -767,25 +675,8 @@ describe("canonical tool set", () => {
               targetId: "item-1",
             },
           ],
-        });
-      } else if (name === "get_import_link") {
-        await call(name, { runId: "run-1" });
-      } else {
-        await call(
-          name,
-          [
-            "get_project_overview",
-            "get_project_health",
-            "get_project_contract",
-            "list_milestones",
-            "list_project_prerequisites",
-            "list_project_stakeholders",
-            "list_project_document_links",
-          ].includes(name)
-            ? { projectId: args.projectId }
-            : args,
-        );
-      }
+        }),
+      );
     }
     for (const { path } of calls)
       expect(path).not.toMatch(

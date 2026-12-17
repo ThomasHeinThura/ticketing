@@ -3310,6 +3310,9 @@ export const membershipTable = pgTable(
       table.scopeId,
     ),
     index("membership_scope_scopeId_idx").on(table.scope, table.scopeId),
+    index("membership_roster_page_idx")
+      .on(table.scopeId, table.personId)
+      .where(sql`${table.scope} = 'project'`),
     // #181 S3: a membership's scope must equal its role's scope. Kept beside the plain
     // `role_id` FK above (same RESTRICT/CASCADE rules).
     foreignKey({

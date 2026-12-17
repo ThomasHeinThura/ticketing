@@ -1828,6 +1828,13 @@
 			"when": 1797494569394,
 			"tag": "0260_project_resource_pagination_indexes",
 			"breakpoints": true
+		},
+		{
+			"idx": 261,
+			"version": "7",
+			"when": 1797495187323,
+			"tag": "0261_mcp_project_roster_reads",
+			"breakpoints": true
 		}
 	]
 }

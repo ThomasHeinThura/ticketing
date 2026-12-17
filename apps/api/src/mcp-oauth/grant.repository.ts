@@ -1,4 +1,14 @@
-import { and, desc, eq, gt, isNotNull, isNull, lt, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  isNotNull,
+  isNull,
+  lt,
+  sql,
+} from "drizzle-orm";
 import type { Executor } from "../database/executor";
 import {
   apikeyTable,
@@ -20,13 +30,30 @@ export type GrantRevokeReason = NonNullable<GrantRow["revokedReason"]>;
 
 /* ------------------------------ authorization codes ------------------------------ */
 
+export async function findAuthorizationRequestClientId(
+  executor: Executor,
+  input: { requestId: string; userId: string },
+): Promise<string | null> {
+  const [row] = await executor
+    .select({ clientId: oauthAuthorizationRequestTable.clientId })
+    .from(oauthAuthorizationRequestTable)
+    .where(
+      and(
+        eq(oauthAuthorizationRequestTable.id, input.requestId),
+        eq(oauthAuthorizationRequestTable.boundUserId, input.userId),
+      ),
+    )
+    .limit(1);
+  return row?.clientId ?? null;
+}
+
 /**
- * Marks the request used, only for the user it is bound to and only while it is fresh and
- * unused. Null means the request cannot be turned into a code.
+ * Marks the request used, only for the user and client it is bound to and only while it is
+ * fresh and unused. Null means the request cannot be turned into a code.
  */
 export async function consumeAuthorizationRequest(
   executor: Executor,
-  input: { requestId: string; userId: string; now: Date },
+  input: { requestId: string; userId: string; clientId: string; now: Date },
 ) {
   const T = oauthAuthorizationRequestTable;
   const [row] = await executor
@@ -36,6 +63,7 @@ export async function consumeAuthorizationRequest(
       and(
         eq(T.id, input.requestId),
         eq(T.boundUserId, input.userId),
+        eq(T.clientId, input.clientId),
         isNull(T.consumedAt),
         gt(T.expiresAt, input.now),
       ),
@@ -78,6 +106,7 @@ export async function lockOwnerShared(
     .select({ id: personTable.id })
     .from(personTable)
     .where(eq(personTable.userId, userId))
+    .orderBy(asc(personTable.id))
     .for("share");
 }
 

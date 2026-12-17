@@ -79,6 +79,9 @@ vi.mock("../../../apps/api/src/project/effective-settings", () => ({
     workspaceDefaultId: string | null;
   }) => overrideId ?? workspaceDefaultId,
 }));
+vi.mock("../../../apps/api/src/project/members/roster.repository", () => ({
+  lockPersonsInOrder: async () => [],
+}));
 
 import updateProjectWithActor from "../../../apps/api/src/project/controllers/update-project";
 

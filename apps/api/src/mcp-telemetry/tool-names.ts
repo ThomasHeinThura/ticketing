@@ -9,6 +9,8 @@ export const MCP_TOOL_NAMES = [
   "get_project_health",
   "get_project_contract",
   "list_milestones",
+  "list_project_members",
+  "list_project_member_candidates",
   "list_project_prerequisites",
   "list_project_stakeholders",
   "list_project_document_links",

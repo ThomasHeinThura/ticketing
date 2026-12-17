@@ -5,12 +5,12 @@ import db, { schema } from "../../apps/api/src/database";
 import { createApp } from "../../apps/api/src/index";
 import {
   bindRequestToUser,
-  createAuthorizationRequest,
   loadRequest,
 } from "../../apps/api/src/mcp-oauth/authorize";
 import { issueAuthCode } from "../../apps/api/src/mcp-oauth/code";
 import { resetTestDatabase } from "./helpers/database";
 import {
+  createAuthorizationRequest,
   createStaffUser,
   enableRemoteMcp,
   pkcePair,
