@@ -44,6 +44,7 @@ import {
   revokeDirectGrant,
   setAdminDirectGrantRole,
   setDirectGrantRole,
+  userIsActiveUnsuspended,
 } from "./roster.repository";
 
 const CANNOT_GRANT_TO_SELF =
@@ -295,9 +296,9 @@ export async function listProjectMembersPage(
 
 export async function listProjectMemberCandidatesPage(
   scope: Scope,
+  userId: string,
   limit: number,
   cursor?: string,
-  excludePersonId?: string,
 ) {
   await requireProject(db, scope);
   const rows = await listRosterCandidates(
@@ -307,12 +308,10 @@ export async function listProjectMemberCandidatesPage(
     {
       limit: limit + 1,
       cursor,
-      excludePersonId,
+      excludeUserId: userId,
     },
   );
-  const items = rows
-    .slice(0, limit)
-    .map(({ email: _email, ...candidate }) => candidate);
+  const items = rows.slice(0, limit);
   return {
     items,
     nextCursor: rows.length > limit ? (items.at(-1)?.personId ?? null) : null,
@@ -423,6 +422,7 @@ async function requireEligiblePerson(
   if (
     person.side !== "staff" ||
     !person.active ||
+    !(await userIsActiveUnsuspended(tx, person.userId)) ||
     !(await isWorkspaceMemberPerson(tx, scope.workspaceId, person.userId))
   ) {
     throw new HTTPException(422, {

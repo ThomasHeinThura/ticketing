@@ -2,6 +2,7 @@ import { and, eq, gt, isNull, or, sql } from "drizzle-orm";
 import db from "../database";
 import { oauthAuthorizationRequestTable } from "../database/schema";
 import { AUTH_REQUEST_TTL_MS } from "./config";
+import { lockMcpOAuthSettings } from "./settings";
 import { CURRENT_MCP_TOOL_CATALOG_VERSION } from "./tool-catalog";
 
 export type AuthorizationRequest =
@@ -9,29 +10,43 @@ export type AuthorizationRequest =
 
 const T = oauthAuthorizationRequestTable;
 
-export async function insertAuthorizationRequest(input: {
+type InsertAuthorizationRequestInput = {
   clientId: string;
   redirectUri: string;
   codeChallenge: string;
   resource: string;
   state: string | null;
   now?: Date;
-}): Promise<{ id: string }> {
+};
+
+/**
+ * Inserts under the settings row's shared lock: the kill switch either commits first, so
+ * this returns null, or waits for this insert and deletes the pending request before consent.
+ * `feature.mcp` remains the enabled guard's endpoint gate; it is not the settings lock's
+ * serialization point.
+ */
+export async function insertEnabledAuthorizationRequest(
+  input: InsertAuthorizationRequestInput,
+): Promise<{ id: string } | null> {
   const now = input.now ?? new Date();
-  const [row] = await db
-    .insert(T)
-    .values({
-      clientId: input.clientId,
-      redirectUri: input.redirectUri,
-      codeChallenge: input.codeChallenge,
-      resource: input.resource,
-      toolCatalogVersion: CURRENT_MCP_TOOL_CATALOG_VERSION,
-      state: input.state,
-      expiresAt: new Date(now.getTime() + AUTH_REQUEST_TTL_MS),
-    })
-    .returning({ id: T.id });
-  if (!row) throw new Error("authorization request insert returned no row");
-  return row;
+  return db.transaction(async (tx) => {
+    const settings = await lockMcpOAuthSettings(tx, "share");
+    if (!settings.enabled) return null;
+    const [row] = await tx
+      .insert(T)
+      .values({
+        clientId: input.clientId,
+        redirectUri: input.redirectUri,
+        codeChallenge: input.codeChallenge,
+        resource: input.resource,
+        toolCatalogVersion: CURRENT_MCP_TOOL_CATALOG_VERSION,
+        state: input.state,
+        expiresAt: new Date(now.getTime() + AUTH_REQUEST_TTL_MS),
+      })
+      .returning({ id: T.id });
+    if (!row) throw new Error("authorization request insert returned no row");
+    return row;
+  });
 }
 
 /** Null when unknown, expired or already used. */

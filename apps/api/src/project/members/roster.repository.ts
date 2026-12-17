@@ -236,13 +236,14 @@ export async function lockPersonById(executor: Executor, personId: string) {
 }
 
 /**
- * Lock one or more person rows `FOR UPDATE` in ascending `id` order (first in the repo-wide
- * lock order) so concurrent peer roster mutations writing `granted_by_person_id` cannot
- * deadlock on person `FOR KEY SHARE` foreign-key checks.
+ * Lock one or more person rows in ascending `id` order (first in the repo-wide lock order)
+ * so concurrent peer mutations writing `granted_by_person_id` cannot deadlock on person
+ * foreign-key checks.
  */
 export async function lockPersonsInOrder(
   executor: Executor,
   personIds: readonly string[],
+  lock: "update" | "share" | "key share" = "update",
 ) {
   const uniqueIds = [
     ...new Set(personIds.filter((id) => id.length > 0)),
@@ -259,7 +260,54 @@ export async function lockPersonsInOrder(
     .from(personTable)
     .where(inArray(personTable.id, uniqueIds))
     .orderBy(asc(personTable.id))
-    .for("update");
+    .for(lock);
+}
+
+/** Use the same workspace, person, then project order as project settings writes. */
+export async function lockProjectCustomerAccessTarget(
+  executor: Executor,
+  input: {
+    workspaceId: string;
+    projectId: string;
+    personId: string;
+    actorPersonId: string;
+  },
+) {
+  const [workspace] = await executor
+    .select({ id: schema.workspaceTable.id })
+    .from(schema.workspaceTable)
+    .where(eq(schema.workspaceTable.id, input.workspaceId))
+    .for("share");
+  if (!workspace) return undefined;
+  // `FOR SHARE` keeps the workspace -> person -> project order while allowing the
+  // `FOR KEY SHARE` lock portal writes take through person foreign keys.
+  const people = await lockPersonsInOrder(
+    executor,
+    [input.personId, input.actorPersonId],
+    "share",
+  );
+  if (!people.some((person) => person.id === input.personId)) return undefined;
+  const [row] = await executor
+    .select({ organisationId: schema.projectTable.organisationId })
+    .from(schema.projectTable)
+    .innerJoin(
+      schema.personTable,
+      eq(schema.personTable.organisationId, schema.projectTable.organisationId),
+    )
+    .where(
+      and(
+        eq(schema.projectTable.id, input.projectId),
+        eq(schema.projectTable.workspaceId, input.workspaceId),
+        eq(schema.personTable.id, input.personId),
+        eq(schema.personTable.side, "customer"),
+        eq(schema.personTable.active, true),
+        eq(schema.personTable.isPlaceholder, false),
+        isNull(schema.projectTable.deletedAt),
+        isNull(schema.projectTable.archivedAt),
+      ),
+    )
+    .for("update", { of: schema.projectTable });
+  return row;
 }
 
 /** Whether the person's login is a member of the workspace (people are added from there). */
@@ -376,6 +424,27 @@ export async function revokeDirectGrant(
     .where(eq(membershipGrantTable.id, grantId));
 }
 
+function activeUserCondition() {
+  return sql<boolean>`(
+    ${schema.userTable.banned} is not true
+    or (${schema.userTable.banExpires} is not null and ${schema.userTable.banExpires} <= now())
+  )`;
+}
+
+/** Whether the login exists and is not under a live ban (expired suspensions do not count). */
+export async function userIsActiveUnsuspended(
+  executor: Executor,
+  userId: string | null,
+): Promise<boolean> {
+  if (userId === null) return false;
+  const [row] = await executor
+    .select({ id: schema.userTable.id })
+    .from(schema.userTable)
+    .where(and(eq(schema.userTable.id, userId), activeUserCondition()))
+    .limit(1);
+  return row !== undefined;
+}
+
 export type RosterCandidate = {
   personId: string;
   displayName: string | null;
@@ -383,25 +452,41 @@ export type RosterCandidate = {
   workspaceRole: string;
 };
 
+type RosterCandidatePage = {
+  limit: number;
+  cursor?: string;
+  excludeUserId: string;
+};
+
 /** Active staff people of the workspace (by workspace membership) with no direct roster row. */
+export function listRosterCandidates(
+  executor: Executor,
+  workspaceId: string,
+  projectId: string,
+): Promise<RosterCandidate[]>;
+export function listRosterCandidates(
+  executor: Executor,
+  workspaceId: string,
+  projectId: string,
+  page: RosterCandidatePage,
+): Promise<Omit<RosterCandidate, "email">[]>;
 export async function listRosterCandidates(
   executor: Executor,
   workspaceId: string,
   projectId: string,
-  page?: { limit: number; cursor?: string; excludePersonId?: string },
-): Promise<RosterCandidate[]> {
+  page?: RosterCandidatePage,
+) {
   const selection = {
     personId: personTable.id,
     displayName: sql<
       string | null
     >`coalesce(${personTable.displayName}, ${schema.userTable.name})`,
-    email: schema.userTable.email,
     workspaceRole: schema.workspaceUserTable.role,
   };
   const query = (
     page
       ? executor.selectDistinctOn([personTable.id], selection)
-      : executor.select(selection)
+      : executor.select({ ...selection, email: schema.userTable.email })
   )
     .from(schema.workspaceUserTable)
     .innerJoin(
@@ -417,9 +502,10 @@ export async function listRosterCandidates(
         eq(schema.workspaceUserTable.workspaceId, workspaceId),
         eq(personTable.side, "staff"),
         eq(personTable.active, true),
+        activeUserCondition(),
         page?.cursor ? gt(personTable.id, page.cursor) : undefined,
-        page?.excludePersonId
-          ? ne(personTable.id, page.excludePersonId)
+        page
+          ? ne(schema.workspaceUserTable.userId, page.excludeUserId)
           : undefined,
         sql`not exists (
           select 1 from ${membershipTable} m

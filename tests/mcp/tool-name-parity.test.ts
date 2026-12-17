@@ -11,6 +11,14 @@ import {
 import { MCP_TOOL_NAMES } from "../../apps/api/src/mcp-telemetry/tool-names.js";
 import { registerTools } from "../../packages/mcp/src/tools/register.js";
 
+function namesIntroducedAt(version: number) {
+  return MCP_TOOL_NAMES.filter(
+    (name) =>
+      allowsToolCatalogVersion(version, name) &&
+      !allowsToolCatalogVersion(version - 1, name),
+  ).sort();
+}
+
 describe("MCP tool names", () => {
   it("requires a consent version for every registered tool and refuses unknown names", () => {
     expect(
@@ -69,9 +77,48 @@ describe("MCP tool names", () => {
       "delete_comment",
       "delete_relation",
     ];
-    expect(
-      MCP_TOOL_NAMES.filter((name) => allowsToolCatalogVersion(0, name)).sort(),
-    ).toEqual(legacy.sort());
+    expect(namesIntroducedAt(0)).toEqual(legacy.sort());
+  });
+
+  it("pins the exact disjoint tool sets added by catalog versions 1, 2 and 3", () => {
+    const v1 = [
+      "get_my_permissions",
+      "get_project_overview",
+      "get_project_health",
+      "get_project_contract",
+      "list_milestones",
+      "update_project_summary",
+      "update_project_health",
+      "update_project_contract",
+      "update_project",
+      "update_project_settings",
+      "create_project",
+      "get_project_settings_inheritance",
+      "update_project_settings_inheritance",
+      "create_milestone",
+      "update_milestone",
+    ];
+    const v2 = [
+      "list_project_prerequisites",
+      "list_project_stakeholders",
+      "list_project_document_links",
+    ];
+    const v3 = ["list_project_members", "list_project_member_candidates"];
+
+    const exact = [
+      namesIntroducedAt(0),
+      namesIntroducedAt(1),
+      namesIntroducedAt(2),
+      namesIntroducedAt(3),
+    ];
+    expect(exact[1]).toEqual(v1.sort());
+    expect(exact[2]).toEqual(v2.sort());
+    expect(exact[3]).toEqual(v3.sort());
+    for (const [index, names] of exact.entries()) {
+      for (const later of exact.slice(index + 1)) {
+        expect(names.filter((name) => later.includes(name))).toEqual([]);
+      }
+    }
   });
 
   it("keeps the API telemetry allowlist in parity with every registered name and alias", () => {

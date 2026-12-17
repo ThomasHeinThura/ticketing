@@ -1,0 +1,126 @@
+type SampleRecord = Record<string, unknown>;
+
+export type SampleToolArgumentInput = {
+  idempotencyKey: string;
+  workspaceId: string;
+  projectId: string;
+  generic: SampleRecord;
+  importRunId: string;
+  importSourceRef: string;
+  importRecords: readonly SampleRecord[];
+  importLinks: readonly SampleRecord[];
+};
+
+const PROJECT_READ_SAMPLE_TOOLS = new Set([
+  "get_project_overview",
+  "get_project_health",
+  "get_project_contract",
+  "list_milestones",
+  "list_project_prerequisites",
+  "list_project_members",
+  "list_project_member_candidates",
+  "list_project_stakeholders",
+  "list_project_document_links",
+]);
+
+export function isFileBackedImportSampleTool(name: string) {
+  return name === "validate_import_bundle" || name.startsWith("import_bundle_");
+}
+
+export function sampleToolArguments(
+  name: string,
+  input: SampleToolArgumentInput,
+): SampleRecord {
+  const projectWrite = {
+    projectId: input.projectId,
+    idempotencyKey: input.idempotencyKey,
+  };
+  const milestone = {
+    name: "Handover",
+    date: "2026-12-20T00:00:00.000Z",
+    customerVisible: false,
+  };
+
+  switch (name) {
+    case "update_project_contract":
+      return {
+        ...projectWrite,
+        changes: { contractedMinutes: 60 },
+        expected: null,
+      };
+    case "create_project":
+      return {
+        workspaceId: input.workspaceId,
+        idempotencyKey: input.idempotencyKey,
+        name: "Delivery",
+        icon: "Layout",
+        slug: "DELV",
+        kind: "project",
+      };
+    case "get_project_settings_inheritance":
+      return { projectId: input.projectId };
+    case "update_project_settings_inheritance":
+      return {
+        ...projectWrite,
+        expectedProjectVersion: 1,
+        expectedWorkspaceVersion: 1,
+        slaPolicy: { mode: "inherit" },
+      };
+    case "update_project":
+      return {
+        ...projectWrite,
+        changes: { name: "New project" },
+        expected: { name: "Project" },
+      };
+    case "update_project_settings":
+      return {
+        ...projectWrite,
+        changes: { supportLevel: "L2" },
+        expected: { supportLevel: null },
+      };
+    case "get_my_permissions":
+      return { workspaceId: input.workspaceId };
+    case "update_project_health":
+      return {
+        ...projectWrite,
+        changes: { health: "green" },
+        expected: { health: null },
+      };
+    case "create_milestone":
+      return { ...projectWrite, ...milestone };
+    case "update_milestone":
+      return {
+        ...projectWrite,
+        milestoneId: "milestone",
+        changes: { reached: true },
+        expected: { ...milestone, reachedAt: null },
+      };
+    case "update_project_summary":
+      return {
+        ...projectWrite,
+        changes: { objective: "revised" },
+        expected: { objective: null },
+      };
+    case "bulk_create_work_items":
+      return {
+        action: "preview",
+        idempotencyKey: input.idempotencyKey,
+        workspaceId: input.workspaceId,
+        projectId: input.projectId,
+        sourceRef: input.importSourceRef,
+        records: input.importRecords,
+      };
+    case "create_import_link":
+      return {
+        idempotencyKey: input.idempotencyKey,
+        runId: input.importRunId,
+        links: input.importLinks,
+      };
+    case "get_import_link":
+      return { runId: input.importRunId };
+    default:
+      return PROJECT_READ_SAMPLE_TOOLS.has(name)
+        ? { projectId: input.projectId }
+        : input.generic;
+  }
+}

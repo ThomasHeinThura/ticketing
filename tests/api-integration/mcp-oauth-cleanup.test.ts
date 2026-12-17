@@ -2,12 +2,12 @@ import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import { createApp } from "../../apps/api/src/index";
-import { createAuthorizationRequest } from "../../apps/api/src/mcp-oauth/authorize";
 import { purgeExpiredOAuthState } from "../../apps/api/src/mcp-oauth/cleanup.repository";
 import { mcpResourceUrl } from "../../apps/api/src/mcp-oauth/config";
 import { hashToken } from "../../apps/api/src/mcp-oauth/tokens";
 import { resetTestDatabase } from "./helpers/database";
 import {
+  createAuthorizationRequest,
   createStaffUser,
   enableRemoteMcp,
   registerClient,
