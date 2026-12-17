@@ -18,7 +18,7 @@ import {
   prepareAuthenticatedApiFixture,
 } from "./helpers/fixtures";
 import { ensureAgentSession } from "./helpers/pending-deletion";
-import { makeApiKey } from "./helpers/reach-world";
+import { addCanonicalMember, makeApiKey } from "./helpers/reach-world";
 import { ensureCreationWorkflow } from "./helpers/workflow";
 
 async function makeWorkItemType(workspaceId: string) {
@@ -1196,16 +1196,23 @@ describe("API integration: bulk work item operations (#23 fourth slice)", () => 
     ).json()) as { id: string; key: string };
 
     const hintSpy = vi.spyOn(realtime, "broadcastNativeWorkItemHint");
-    const response = await bulkRequest(app, {
-      workspaceId: creator.workspace.id,
-      workItemKeys: [first.key, second.key],
-      operation: "archive",
-    });
+    const archive = () =>
+      bulkRequest(
+        app,
+        {
+          workspaceId: creator.workspace.id,
+          workItemKeys: [first.key, second.key],
+          operation: "archive",
+        },
+        { "idempotency-key": "replay-archive" },
+      );
+    const response = await archive();
+    const archived = { succeeded: [first.key, second.key], failed: [] };
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({
-      succeeded: [first.key, second.key],
-      failed: [],
-    });
+    expect(await response.json()).toEqual(archived);
+    const replay = await archive();
+    expect(replay.headers.get("idempotent-replayed")).toBe("true");
+    expect(await replay.json()).toEqual(archived);
 
     const outbox = await db
       .select()
@@ -2994,6 +3001,122 @@ describe("API integration: bulk work item operations (#23 fourth slice)", () => 
     );
     expect(polledBody.targetIds).toEqual([]);
   });
+
+  it.each(["assign", "delete"] as const)(
+    "rechecks access before replaying a zero-eligible bulk %s",
+    async (operation) => {
+      const { creator, project, type } = await setupProjectWithDefaultState();
+      const workspaceId = creator.workspace.id;
+      const { project: excluded } = await createProjectFixture({ workspaceId });
+      const excludedState = await makeDefaultState(workspaceId, excluded.id);
+      const { user } = await addCanonicalMember(workspaceId, "lead");
+      await grantProjectRole(
+        user.id,
+        project.id,
+        BUILT_IN_ROLES.lead.capabilities,
+      );
+      await grantProjectRole(
+        user.id,
+        excluded.id,
+        BUILT_IN_ROLES.viewer.capabilities,
+      );
+      const assignee = await addPersonOnRoster(project.id);
+      const [member] = await db
+        .select()
+        .from(schema.personTable)
+        .where(eq(schema.personTable.userId, user.id));
+      if (!member) throw new Error("Missing staff person");
+      const [item] = await db
+        .insert(schema.workItemTable)
+        .values({
+          workspaceId,
+          projectId: excluded.id,
+          typeId: type.id,
+          stateId: excludedState.id,
+          key: `EXCLUDED-${randomUUID().slice(0, 8)}`,
+          number: 1,
+          title: "Outside the caller's role",
+          requesterId: member.id,
+        })
+        .returning();
+      if (!item) throw new Error("Missing work item");
+      await db
+        .insert(schema.instanceFeatureFlagTable)
+        .values({ featureKey: "feature.mcp", enabled: true })
+        .onConflictDoUpdate({
+          target: schema.instanceFeatureFlagTable.featureKey,
+          set: { enabled: true },
+        });
+      const key = await createPersonalApiKey(
+        { userId: user.id },
+        {
+          name: "Bulk replay scope",
+          isMcp: true,
+          capabilities: [
+            "workspace:read",
+            "project:read",
+            "work_item:read",
+            "work_item:assign",
+            "work_item:delete",
+          ],
+        },
+      );
+      const { app } = createApp();
+      mockAnonymousSession();
+      const write = () =>
+        bulkRequest(
+          app,
+          {
+            workspaceId,
+            operation,
+            workItemKeys:
+              operation === "assign"
+                ? [
+                    item.key,
+                    ...Array.from(
+                      { length: 50 },
+                      (_, index) => `MISSING-${index}`,
+                    ),
+                  ]
+                : [item.key],
+            ...(operation === "assign" ? { assigneeId: assignee.id } : {}),
+          },
+          { "x-api-key": key.key, "idempotency-key": "zero-eligible-replay" },
+        );
+
+      const first = await write();
+      expect(first.status).toBe(200);
+      const firstBody = await first.json();
+      expect(firstBody).toMatchObject({
+        succeeded: [],
+        failed: expect.arrayContaining([
+          { id: item.key, reason: "Insufficient permissions" },
+        ]),
+      });
+      const unchanged = await write();
+      expect(unchanged.headers.get("idempotent-replayed")).toBe("true");
+      expect(await unchanged.json()).toEqual(firstBody);
+
+      await db
+        .delete(schema.membershipTable)
+        .where(
+          and(
+            eq(schema.membershipTable.personId, member.id),
+            eq(schema.membershipTable.scope, "project"),
+            eq(schema.membershipTable.scopeId, excluded.id),
+          ),
+        );
+      const replay = await write();
+      expect(replay.status).toBe(200);
+      expect(replay.headers.get("idempotent-replayed")).toBe("true");
+      expect(await replay.json()).toMatchObject({
+        succeeded: [],
+        failed: expect.arrayContaining([
+          { id: item.key, reason: "Work item not found" },
+        ]),
+      });
+    },
+  );
 
   it("MC-7: redacts summary and refuses approval after workspace_user removal even if workspace and project-lead grants remain", async () => {
     const { creator, project, type } = await setupProjectWithDefaultState();

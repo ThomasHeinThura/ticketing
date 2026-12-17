@@ -70,7 +70,11 @@ import { workspaceAccess } from "../utils/workspace-access-middleware";
 import { resolveMembershipRole } from "../utils/workspace-member-roles";
 import type { ActivityActorType } from "./activity";
 import { assertProjectStillLive } from "./assert-work-item-live";
-import { workItemBulkAuthoriser } from "./bulk-reach";
+import {
+  type BulkWorkItemCapability,
+  revalidateBulkWorkItemResult,
+  workItemBulkAuthoriser,
+} from "./bulk-reach";
 import { commentSchema } from "./comment-response";
 import {
   commentIdParam,
@@ -384,6 +388,44 @@ async function assertCanBulkAssign(
     userId,
     c.get("apiKey") as ApiKey | undefined,
   );
+}
+
+const bulkCapabilities = {
+  assign: "work_item:assign",
+  delete: "work_item:delete",
+  set_priority: "work_item:set_priority",
+  archive: "work_item:update",
+  add_label: "work_item:update",
+  remove_label: "work_item:update",
+  set_due_date: "work_item:update",
+  set_customer_visibility: "work_item:update",
+  transition: "work_item:transition",
+} satisfies Record<
+  z.infer<typeof bulkWorkItemsBody>["operation"],
+  BulkWorkItemCapability
+>;
+
+async function requireBulkWorkItemAccess(
+  c: Context,
+  workspaceId: string,
+  operation: keyof typeof bulkCapabilities,
+) {
+  const userId = c.get("userId");
+  await validateWorkspaceAccess(userId, workspaceId, c.get("apiKey")?.id);
+  if (await isCustomerPrincipal(userId, workspaceId))
+    throw new HTTPException(403, { message: "Insufficient permissions" });
+  const capability = bulkCapabilities[operation];
+  if (operation === "assign") {
+    await assertCanBulkAssign(c, workspaceId, userId);
+  } else {
+    await assertCallerHasCapability(
+      workspaceId,
+      userId,
+      capability,
+      capabilityCredential(c.get("apiKey")),
+    );
+  }
+  return capability;
 }
 
 const createWorkItemRoute = createRoute({
@@ -1482,7 +1524,35 @@ const bulkWorkItemsRoute = createRoute({
     "per-item reasons rather than rolling back the whole batch. `workspaceId` scopes the " +
     "batch; every id is re-checked for reach and capability the same way a single-item call " +
     "would (`WI-25`: 'not found' and 'out of reach' share one reason).",
-  middleware: [] as const,
+  middleware: [
+    async (c, next) => {
+      await next();
+      const replay = c.res;
+      if (replay.status !== 200 || !replay.headers.has("idempotent-replayed"))
+        return;
+      const request = bulkWorkItemsBody.safeParse(await c.req.json());
+      if (!request.success)
+        throw new HTTPException(400, { message: "Invalid body" });
+      const { workspaceId, operation } = request.data;
+      const capability = await requireBulkWorkItemAccess(
+        c,
+        workspaceId,
+        operation,
+      );
+      const saved = bulkWorkItemsResponseSchema.parse(
+        await replay.clone().json(),
+      );
+      const live = await revalidateBulkWorkItemResult(
+        c,
+        workspaceId,
+        capability,
+        saved,
+      );
+      const headers = new Headers(replay.headers);
+      headers.delete("content-length");
+      c.res = new Response(JSON.stringify(live), { status: 200, headers });
+    },
+  ] as const,
   request: {
     body: {
       required: true,
@@ -2745,47 +2815,11 @@ const workItem = apiRouter<
     } = c.req.valid("json");
     const userId = c.get("userId");
 
-    // No path/param-scoped middleware resolved a workspace for this flat,
-    // non-project-scoped route (`policy.ts`'s own comment: `scopeSource: "request"`) --
-    // membership is checked directly here, the same `validateWorkspaceAccess` call
-    // `require-work-item-reach.ts` and every `workspaceAccess.*` helper use underneath.
-    await validateWorkspaceAccess(userId, workspaceId, c.get("apiKey")?.id);
-
-    if (await isCustomerPrincipal(userId, workspaceId)) {
-      throw new HTTPException(403, { message: "Insufficient permissions" });
-    }
-
-    const operationCapability =
-      operation === "delete"
-        ? "work_item:delete"
-        : operation === "assign"
-          ? "work_item:assign"
-          : operation === "set_priority"
-            ? "work_item:set_priority"
-            : [
-                  "archive",
-                  "add_label",
-                  "remove_label",
-                  "set_due_date",
-                  "set_customer_visibility",
-                ].includes(operation)
-              ? "work_item:update"
-              : "work_item:transition";
-
-    // Per-OPERATION capability, decided from the parsed body -- see `policy.ts`'s own
-    // comment on this route for why a single declarative policy entry cannot express
-    // this (the same reason `PATCH /api/work-items/{key}`'s `work_item:set_priority`
-    // check lives here instead of a second policy entry).
-    if (operation === "assign") {
-      await assertCanBulkAssign(c, workspaceId, userId);
-    } else {
-      await assertCallerHasCapability(
-        workspaceId,
-        userId,
-        operationCapability,
-        capabilityCredential(c.get("apiKey")),
-      );
-    }
+    const operationCapability = await requireBulkWorkItemAccess(
+      c,
+      workspaceId,
+      operation,
+    );
 
     const { actorId, actorType } = resolveActor(
       c.get("userId"),
