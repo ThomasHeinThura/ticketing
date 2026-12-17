@@ -2,6 +2,8 @@ import { HTTPException } from "hono/http-exception";
 import { appendAuditLog } from "../../audit/audit-writer";
 import db from "../../database";
 import { milestoneTable } from "../../database/schema";
+import type { IdempotentWriteReservation } from "../../middleware/idempotency";
+import { completeIdempotentWrite } from "../../middleware/idempotency.repository";
 import {
   lockMilestoneForUpdate,
   milestoneScope,
@@ -33,6 +35,7 @@ async function updateMilestone(
   workspaceId: string,
   input: UpdateMilestoneInput,
   actor: DocumentLinkActor,
+  reservation?: IdempotentWriteReservation,
 ) {
   return db.transaction(async (tx) => {
     await requireActiveProject(projectId, workspaceId, { tx, lock: "share" });
@@ -82,6 +85,7 @@ async function updateMilestone(
         before: { customerVisible: before.customerVisible },
         after: { customerVisible: updated.customerVisible },
       });
+    await completeIdempotentWrite(tx, reservation, updated);
     return updated;
   });
 }

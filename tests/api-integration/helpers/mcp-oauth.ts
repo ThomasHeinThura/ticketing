@@ -9,15 +9,13 @@ import db, { schema } from "../../../apps/api/src/database";
 import { oauthStepUpTable } from "../../../apps/api/src/database/schema";
 import { invalidateFeatureFlagCache } from "../../../apps/api/src/feature-flag/enforce";
 import type { createApp } from "../../../apps/api/src/index";
-import {
-  bindRequestToUser,
-  createAuthorizationRequest,
-} from "../../../apps/api/src/mcp-oauth/authorize";
+import { bindRequestToUser } from "../../../apps/api/src/mcp-oauth/authorize";
 import type { OauthClient } from "../../../apps/api/src/mcp-oauth/client.repository";
 import { createClient } from "../../../apps/api/src/mcp-oauth/client-auth";
 import { issueAuthCode } from "../../../apps/api/src/mcp-oauth/code";
 import { mcpResourceUrl } from "../../../apps/api/src/mcp-oauth/config";
 import { capabilitiesHash as hashCapabilities } from "../../../apps/api/src/mcp-oauth/consent-binding";
+import { insertEnabledAuthorizationRequest } from "../../../apps/api/src/mcp-oauth/request.repository";
 import { prepareAuthenticatedApiFixture } from "./fixtures";
 
 type App = ReturnType<typeof createApp>["app"];
@@ -137,6 +135,15 @@ export async function insertUsedStepUp(
     .returning();
   if (!row) throw new Error("step-up fixture missing");
   return row.id;
+}
+
+/** Enabled authorization-request fixture setup shared by remote-MCP integration tests. */
+export async function createAuthorizationRequest(
+  input: Parameters<typeof insertEnabledAuthorizationRequest>[0],
+): Promise<{ id: string }> {
+  const row = await insertEnabledAuthorizationRequest(input);
+  if (!row) throw new Error("remote MCP OAuth is disabled");
+  return row;
 }
 
 /** An authorization code for `user`, issued the way the consent screen will (no HTTP). */

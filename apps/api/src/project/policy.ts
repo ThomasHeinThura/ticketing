@@ -20,10 +20,14 @@ import type { PolicyMap } from "@taskdesk/permissions";
  * `workspace/policy.ts` was written to avoid. `GET /api/project/{id}`, already classified
  * before this batch, sets that precedent.
  *
- * Project writes retain their legacy workspace-role and literal API-key statement gates,
- * in addition to project reach and the pre-existing project capability checks. Archive,
- * unarchive and restore also require project:archive; update sensitive fields additionally
- * require project:manage_settings. Reorder applies its workspace update gate and filters by reach.
+ * Some older project writes retain their legacy workspace-role and literal API-key statement
+ * gates in addition to project reach. The conditional field, summary, health, milestone
+ * create/update, contract and settings-inheritance writes instead enforce project-scoped reach
+ * plus their registered policy capability under the retained RBAC model: Owner/Admin/Manager
+ * workspace authority stays additive with project grants, while direct or inherited project
+ * roles override workspace roles for Lead/Member/Viewer/custom roles. Archive, unarchive and
+ * restore also require project:archive; sensitive fields additionally require
+ * project:manage_settings. Reorder applies its workspace update gate and filters by reach.
  *
  * **Scope: the container that genuinely has an id at request time, per rbac.md's own
  * `work_item:create` example (`scope: 'project'` for a work item created inside a project, not
@@ -121,7 +125,22 @@ export const projectPolicies = {
     scopeSource: "row",
     reach: "required",
   },
+  "GET /api/projects/{projectId}/members/page": {
+    capability: "project:read",
+    scope: "project",
+    scopeSource: "row",
+    reach: "required",
+  },
   "GET /api/projects/{projectId}/members/candidates": {
+    capability: "project:manage_members",
+    scope: "project",
+    scopeSource: "row",
+    reach: "required",
+    elevated: false,
+    elevationExemptionReason:
+      "read-only list of workspace people eligible to be added; writes nothing and grants nothing",
+  },
+  "GET /api/projects/{projectId}/members/candidates/page": {
     capability: "project:manage_members",
     scope: "project",
     scopeSource: "row",
@@ -197,6 +216,8 @@ export const projectPolicies = {
     scopeSource: "row",
     reach: "required",
   },
+  // Settings-inheritance writes use project-scoped reach and these registered capabilities,
+  // not the legacy workspace-only gate.
   "GET /api/projects/{projectId}/settings/inheritance": {
     capability: "project:read",
     scope: "project",
@@ -276,13 +297,13 @@ export const projectPolicies = {
   },
 
   // Update a project's own fields (field intent: only the supplied fields apply; name, icon,
-  // slug and description are optional like the rest).
-  // `workspaceAccess.fromProject()` reads the project row for its workspaceId, and
-  // the reach middleware and legacy workspace `project:update` gate both apply.
-  // CA-2: the body may also carry `defaultCommentVisibility`. That field alone has an extra
-  // handler-level STRICT `project:manage_settings` check (+ API-key scope) after body
-  // validation -- route middleware runs before validators, so it cannot be declared here.
-  // The declared capability stays the baseline every caller of this route needs.
+  // slug and description are optional like the rest). `workspaceAccess.fromProject()` reads the
+  // project row for its workspaceId, and the reach middleware and legacy workspace
+  // `project:update` gate both apply. CA-2: sensitive fields have an extra handler-level STRICT
+  // `project:manage_settings` check (+ API-key scope) after body validation -- route middleware
+  // runs before validators, so it cannot be declared here. The keyed `PATCH /fields` variant
+  // uses project-scoped reach plus this registered policy as its baseline, without the legacy
+  // workspace-only gate, and keeps the same sensitive-field check in the handler.
   "PUT /api/project/{id}": {
     capability: "project:update",
     scope: "project",
@@ -365,8 +386,9 @@ export const projectPolicies = {
     reach: "required",
   },
 
-  // Project-scoped writes retain reach, project authority and the legacy workspace gate.
-  // Milestone, prerequisite, stakeholder and document-link writes include API-key scope.
+  // Milestone create/update use reach plus the registered project authority without the
+  // legacy workspace-only gate. Milestone deletion and the prerequisite, stakeholder and
+  // document-link writes retain that legacy gate and include API-key scope.
   "GET /api/project/{id}/milestones": {
     capability: "project:read",
     scope: "project",
@@ -387,6 +409,12 @@ export const projectPolicies = {
   },
   "DELETE /api/project/{id}/milestones/{milestoneId}": {
     capability: "project:update",
+    scope: "project",
+    scopeSource: "row",
+    reach: "required",
+  },
+  "GET /api/project/{id}/resources/{kind}": {
+    capability: "project:read",
     scope: "project",
     scopeSource: "row",
     reach: "required",
@@ -465,6 +493,8 @@ export const projectPolicies = {
   },
 
   // Project Overview (0213; decisions D1/D2, product decision, 31 Oct 2026). Reads need project:read.
+  // Summary, health, milestone create/update, contract and settings-inheritance writes enforce
+  // the capability declared here through project-scoped reach, with no legacy workspace-only gate.
   // The summary and lifecycle status share project:update with health and milestones; the
   // contract is engagement configuration, so writing it needs project:manage_settings.
   "GET /api/project/{id}/overview": {

@@ -1,7 +1,7 @@
 import type { ProjectReachFacts } from "@taskdesk/permissions";
 import { workspaceRoleSeesAllProjects } from "@taskdesk/permissions";
 import { and, eq, isNull } from "drizzle-orm";
-import type { Context } from "hono";
+import type { Context, MiddlewareHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { requestAuditActor } from "../audit/controllers/audit-read-common";
 import { listServableCustomerOrganisations } from "../customer-organisation/reach.repository";
@@ -17,6 +17,7 @@ import {
   notifyCurrentInstanceAdminsOfAuditFailure,
 } from "../instance/observability/audit-failure-notifier";
 import { idempotentWriteReservation } from "../middleware/idempotency";
+import { completeIdempotentWrite } from "../middleware/idempotency.repository";
 import {
   apiRouter,
   type BaseVariables,
@@ -100,6 +101,7 @@ import {
   projectMemberParam,
   projectMemberSchema,
   projectMembersResponseSchema,
+  projectRosterPageQuery,
   reparentPreviewQuery,
   reparentPreviewSchema,
   updateProjectMemberBody,
@@ -107,11 +109,14 @@ import {
 import {
   addProjectMember,
   listProjectMemberCandidates,
+  listProjectMemberCandidatesPage,
   listProjectMembers,
+  listProjectMembersPage,
   previewReparent,
   removeProjectMember,
   updateProjectMemberRole,
 } from "./members/service";
+import { findMilestone } from "./milestone.repository";
 import {
   DOCUMENT_LINK_DELETION_ROUTE,
   MILESTONE_DELETION_ROUTE,
@@ -123,7 +128,7 @@ import {
   findProjectHealth,
   findProjectWorkspace,
 } from "./repository";
-import { requireActiveProject } from "./require-active-project";
+import { requireLiveProjectOnReplay } from "./require-active-project";
 import {
   customerOrganisationListSchema,
   documentLinkSchema,
@@ -467,6 +472,7 @@ const updateProjectRoute = createRoute({
       deferApiKeyCapability: true,
     }),
     requireWorkspacePermission({ project: ["update"] }),
+    requireLiveProjectOnReplay(),
     async (c, next) => {
       await next();
       if (c.res.status !== 200 || !c.res.headers.has("idempotent-replayed"))
@@ -475,13 +481,6 @@ const updateProjectRoute = createRoute({
       if (!input.success)
         throw new HTTPException(400, { message: "Invalid body" });
       await assertProjectSettingsFieldAccess(c, input.data);
-      await requireActiveProject(
-        projectParam.parse(c.req.param()).id,
-        c.get("workspaceId"),
-        {
-          allowArchived: true,
-        },
-      );
     },
   ] as const,
   request: {
@@ -517,6 +516,7 @@ const updateProjectFieldsRoute = createRoute({
     "Send matching changes and expected objects. The server checks expected values under the project lock. Settings fields also need project:manage_settings.",
   middleware: [
     workspaceAccess.fromProject("id", { requireProjectReach: true }),
+    requireLiveProjectOnReplay(),
     async (c, next) => {
       await next();
       if (c.res.status !== 200 || !c.res.headers.has("idempotent-replayed"))
@@ -525,13 +525,6 @@ const updateProjectFieldsRoute = createRoute({
       if (!input.success)
         throw new HTTPException(400, { message: "Invalid body" });
       await assertProjectSettingsFieldAccess(c, input.data.changes);
-      await requireActiveProject(
-        projectParam.parse(c.req.param()).id,
-        c.get("workspaceId"),
-        {
-          allowArchived: true,
-        },
-      );
     },
   ] as const,
   request: {
@@ -587,11 +580,8 @@ const updateProjectHealthRoute = createRoute({
   tags: ["Projects"],
   summary: "Set project health",
   middleware: [
-    workspaceAccess.fromProject("id", {
-      requireProjectReach: true,
-      deferApiKeyCapability: true,
-    }),
-    requireWorkspacePermission({ project: ["update"] }),
+    workspaceAccess.fromProject("id", { requireProjectReach: true }),
+    requireLiveProjectOnReplay(),
   ] as const,
   request: {
     params: projectParam,
@@ -605,7 +595,7 @@ const updateProjectHealthRoute = createRoute({
     400: errorResponse("Invalid body"),
     403: errorResponse("Missing project:update permission"),
     404: errorResponse("Project not found"),
-    409: errorResponse("Project health has changed"),
+    409: errorResponse("Project archived or project health has changed"),
   },
 });
 
@@ -717,7 +707,8 @@ const restoreProjectRoute = createRoute({
   },
 });
 
-// Project-scoped writes retain the workspace and API-key gates as well as project reach.
+// Milestone create/update use project reach and the registered policy;
+// deletion keeps the legacy gates.
 
 const listMilestonesRoute = createRoute({
   method: "get",
@@ -737,6 +728,15 @@ const listMilestonesRoute = createRoute({
   },
 });
 
+const requireMilestoneOnReplay: MiddlewareHandler = async (c, next) => {
+  await next();
+  if (c.res.status !== 200 || !c.res.headers.has("idempotent-replayed")) return;
+  const { id: projectId } = projectParam.parse(c.req.param());
+  const { id } = z.object({ id: z.string() }).parse(await c.res.clone().json());
+  if (!(await findMilestone(db, projectId, id)))
+    throw new HTTPException(404, { message: "Milestone not found" });
+};
+
 const createMilestoneRoute = createRoute({
   method: "post",
   operationId: "createMilestone",
@@ -744,11 +744,9 @@ const createMilestoneRoute = createRoute({
   tags: ["Projects"],
   summary: "Create a milestone",
   middleware: [
-    workspaceAccess.fromProject("id", {
-      requireProjectReach: true,
-      deferApiKeyCapability: true,
-    }),
-    requireWorkspacePermission({ project: ["update"] }),
+    workspaceAccess.fromProject("id", { requireProjectReach: true }),
+    requireLiveProjectOnReplay(),
+    requireMilestoneOnReplay,
   ] as const,
   request: {
     params: projectParam,
@@ -774,11 +772,9 @@ const updateMilestoneRoute = createRoute({
   description:
     "Partial update. `reached: true` marks it reached now; `reached: false` clears it.",
   middleware: [
-    workspaceAccess.fromProject("id", {
-      requireProjectReach: true,
-      deferApiKeyCapability: true,
-    }),
-    requireWorkspacePermission({ project: ["update"] }),
+    workspaceAccess.fromProject("id", { requireProjectReach: true }),
+    requireLiveProjectOnReplay(),
+    requireMilestoneOnReplay,
   ] as const,
   request: {
     params: milestoneParam,
@@ -821,6 +817,76 @@ const deleteMilestoneRoute = createRoute({
     403: errorResponse("Missing project:update permission"),
     404: errorResponse("Project or milestone not found"),
     409: errorResponse("An equivalent deletion is already pending"),
+  },
+});
+
+const projectResourceKinds = [
+  "prerequisites",
+  "stakeholders",
+  "document-links",
+] as const;
+
+function projectResourcePage<T extends { id: string }>(
+  rows: T[],
+  limit: number,
+) {
+  const items = rows.slice(0, limit);
+  return {
+    items,
+    nextCursor: rows.length > limit ? (items.at(-1)?.id ?? null) : null,
+  };
+}
+
+const projectResourcePageRoute = createRoute({
+  method: "get",
+  operationId: "listProjectResourcePage",
+  path: "/{id}/resources/{kind}",
+  tags: ["Projects"],
+  summary:
+    "Page through a project's prerequisites, stakeholders, or document links",
+  middleware: [
+    workspaceAccess.fromProject("id", { requireProjectReach: true }),
+  ] as const,
+  request: {
+    params: projectParam.extend({ kind: z.enum(projectResourceKinds) }),
+    query: z.object({
+      limit: z.coerce.number().int().min(1).max(100).default(25),
+      cursor: z
+        .string()
+        .min(1)
+        .max(128)
+        .refine((value) => !value.includes("\u0000"))
+        .optional(),
+    }),
+  },
+  responses: {
+    200: jsonResponse(
+      "Project resource page",
+      z.discriminatedUnion("kind", [
+        z.object({
+          kind: z.literal("prerequisites"),
+          items: z.array(prerequisiteSchema),
+          nextCursor: z.string().nullable(),
+        }),
+        z.object({
+          kind: z.literal("stakeholders"),
+          items: z.array(
+            stakeholderSchema
+              .omit({ role: true })
+              .extend({ stakeholderRole: z.string() }),
+          ),
+          nextCursor: z.string().nullable(),
+        }),
+        z.object({
+          kind: z.literal("document-links"),
+          items: z.array(documentLinkSchema),
+          nextCursor: z.string().nullable(),
+        }),
+      ]),
+    ),
+    400: errorResponse("Invalid query or project ID"),
+    403: errorResponse("Missing project:read capability"),
+    404: errorResponse("Project not found or out of reach"),
   },
 });
 
@@ -1340,11 +1406,13 @@ const project = apiRouter<
     if (health === undefined)
       throw new HTTPException(400, { message: "Project health is required" });
     const workspaceId = c.get("workspaceId");
+    const reservation = idempotentWriteReservation(c);
     const result = await db.transaction(async (tx) => {
       const [before] = await tx
         .select({
           health: projectTable.health,
           organisationId: projectTable.organisationId,
+          archivedAt: projectTable.archivedAt,
         })
         .from(projectTable)
         .where(
@@ -1358,12 +1426,17 @@ const project = apiRouter<
         .limit(1);
       if (!before)
         throw new HTTPException(404, { message: "Project not found" });
+      if (before.archivedAt != null)
+        throw new HTTPException(409, { message: "Project is archived" });
       if (body.expected && body.expected.health !== before.health)
         throw new HTTPException(409, {
           message:
             "Project health changed. Read current health before retrying.",
         });
-      if (before.health === health) return { health, auditFailed: false };
+      if (before.health === health) {
+        await completeIdempotentWrite(tx, reservation, { health });
+        return { health, auditFailed: false };
+      }
       const [updated] = await tx
         .update(projectTable)
         .set({ health })
@@ -1386,6 +1459,9 @@ const project = apiRouter<
         entityType: "project",
         entityId: id,
         after: { changedFields: ["health"] },
+      });
+      await completeIdempotentWrite(tx, reservation, {
+        health: updated.health,
       });
       return { health: updated.health, auditFailed };
     });
@@ -1603,6 +1679,7 @@ const project = apiRouter<
             customerVisible: body.customerVisible,
           },
       documentLinkActorOf(c),
+      idempotentWriteReservation(c),
     );
     return c.json(updated, 200);
   })
@@ -1616,6 +1693,52 @@ const project = apiRouter<
       projectId: id,
     });
     return c.json(pending, 202);
+  })
+  .openapi(projectResourcePageRoute, async (c) => {
+    const { id, kind } = c.req.valid("param");
+    const { limit, cursor } = c.req.valid("query");
+    const workspaceId = c.get("workspaceId");
+    const page = { cursor, limit: limit + 1 };
+    switch (kind) {
+      case "prerequisites":
+        return c.json(
+          {
+            kind,
+            ...projectResourcePage(
+              await listPrerequisitesCtrl(id, workspaceId, page),
+              limit,
+            ),
+          },
+          200,
+        );
+      case "stakeholders": {
+        const rows = await listStakeholdersCtrl(id, workspaceId, page);
+        const { items, nextCursor } = projectResourcePage(rows, limit);
+        // The role is an authored label, not a workspace or project permission role.
+        return c.json(
+          {
+            kind,
+            items: items.map(({ role, ...row }) => ({
+              ...row,
+              stakeholderRole: role,
+            })),
+            nextCursor,
+          },
+          200,
+        );
+      }
+      case "document-links":
+        return c.json(
+          {
+            kind,
+            ...projectResourcePage(
+              await listDocumentLinksCtrl(id, workspaceId, page),
+              limit,
+            ),
+          },
+          200,
+        );
+    }
   })
   .openapi(listPrerequisitesRoute, async (c) => {
     const { id } = c.req.valid("param");
@@ -1977,6 +2100,52 @@ const listProjectMemberCandidatesRoute = createRoute({
   },
 });
 
+const listProjectMembersPageRoute = createRoute({
+  ...listProjectMembersRoute,
+  path: "/{projectId}/members/page",
+  operationId: "listProjectMembersPage",
+  summary: "Page through direct and inherited project members",
+  description: "Ordered by person ID. Requires project:read.",
+  request: {
+    ...listProjectMembersRoute.request,
+    query: projectRosterPageQuery,
+  },
+  responses: {
+    ...listProjectMembersRoute.responses,
+    200: jsonResponse(
+      "Project member page",
+      z.object({
+        items: z.array(projectMemberSchema),
+        nextCursor: z.string().nullable(),
+      }),
+    ),
+  },
+});
+
+const listProjectMemberCandidatesPageRoute = createRoute({
+  ...listProjectMemberCandidatesRoute,
+  path: "/{projectId}/members/candidates/page",
+  operationId: "listProjectMemberCandidatesPage",
+  summary: "Page through staff candidates for the project roster",
+  description:
+    "Ordered by person ID. Requires project:manage_members. Omits email addresses and the caller.",
+  request: {
+    ...listProjectMemberCandidatesRoute.request,
+    query: projectRosterPageQuery,
+  },
+  responses: {
+    ...listProjectMemberCandidatesRoute.responses,
+    200: jsonResponse(
+      "Project member candidate page",
+      z.object({
+        items: z.array(projectMemberCandidateSchema.omit({ email: true })),
+        nextCursor: z.string().nullable(),
+      }),
+    ),
+    400: errorResponse("Invalid paging query"),
+  },
+});
+
 const joinProjectRoute = createRoute({
   method: "post",
   operationId: "joinProject",
@@ -2217,6 +2386,26 @@ export const projectStates = apiRouter<
         projectId,
         workspaceId: c.get("workspaceId"),
       }),
+      200,
+    );
+  })
+  .openapi(listProjectMembersPageRoute, async (c) => {
+    const { projectId } = c.req.valid("param");
+    const { limit, cursor } = c.req.valid("query");
+    const scope = { projectId, workspaceId: c.get("workspaceId") };
+    return c.json(await listProjectMembersPage(scope, limit, cursor), 200);
+  })
+  .openapi(listProjectMemberCandidatesPageRoute, async (c) => {
+    const { projectId } = c.req.valid("param");
+    const { limit, cursor } = c.req.valid("query");
+    const scope = { projectId, workspaceId: c.get("workspaceId") };
+    return c.json(
+      await listProjectMemberCandidatesPage(
+        scope,
+        c.get("userId"),
+        limit,
+        cursor,
+      ),
       200,
     );
   })
