@@ -1184,6 +1184,11 @@ describe("MC-8 readable errors", () => {
       /rate limited/,
     );
     expect((await failing(409, "x")).content[0]?.text).toMatch(/conflicts/);
+    expect(
+      (await failing(409, "idempotency_key_in_flight")).content[0]?.text,
+    ).toMatch(
+      /Wait, then resend the same request with the same idempotency key/,
+    );
   });
 
   it("wraps the server's own words as untrusted text", async () => {
