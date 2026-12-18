@@ -74,7 +74,7 @@ function ordinaryObject(value: unknown): Record<string, unknown> | undefined {
  * per-item checks. Per-item `work_item:assign` is verified per target below, exactly as
  * `workItemBulkAuthoriser` decides it for the direct path.
  */
-function batchAssignRouteAccess(
+export function batchAssignRouteAccess(
   identity: ResolvedIdentity,
   workspaceId: string,
 ): RequiredAccessDecision {

@@ -1,6 +1,11 @@
 import type { Context, MiddlewareHandler, Next } from "hono";
 import { mcpOAuthAvailable } from "./settings";
 
+/** The exact missing-route answer for unavailable remote MCP OAuth. */
+export function mcpOAuthDisabledResponse(c: Context) {
+  return c.json({ message: "Not Found" }, 404);
+}
+
 /**
  * Every remote MCP OAuth route answers 404 unless `feature.mcp` and the remote setting are on,
  * and always on the portal host (fingerprinting: an off instance looks like it has no such
@@ -12,6 +17,6 @@ export const mcpOAuthEnabledGuard: MiddlewareHandler = async (
   next: Next,
 ) => {
   if (c.get("appOrigin") !== "agent" || !(await mcpOAuthAvailable()))
-    return c.json({ message: "Not Found" }, 404);
+    return mcpOAuthDisabledResponse(c);
   await next();
 };

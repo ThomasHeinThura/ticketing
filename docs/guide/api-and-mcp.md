@@ -48,6 +48,22 @@ Two areas follow the same pattern as deletion. Approvals are requested with `POS
 
 `@taskdesk/mcp` is a stdio MCP server that you run on your own machine and sign in to with an API key. TaskDesk can also serve MCP remotely over HTTPS with OAuth sign-in, see [Remote MCP](#remote-mcp). Turn on `feature.mcp` in God Mode, Features first for either way, because it is off by default.
 
+Use `get_my_permissions` with `workspaceId` and, for project work, `projectId`. It returns the capability names your current staff role and MCP grant share for that target. A tool may be listed because you hold a permission elsewhere. Feature settings, record ownership, field restrictions and required confirmations can still prevent a particular operation.
+
+For a project review, use `list_projects` to find a project ID. Pass only `projectId` to `get_project_overview`, `get_project_health`, `get_project_contract` or `list_milestones`. Each tool requires `project:read` and access to that project. A tool visible in one workspace may still be denied in another. These four tools read data only. Task completion alone does not establish delivery or contract status.
+
+For a summary edit, read the current project first. Call `update_project_summary` with `projectId`, a unique `idempotencyKey`, and matching `changes` and `expected` objects. For example, use `{"changes":{"objective":"Document the handover"},"expected":{"objective":null}}` only if the current objective is empty. The tool requires `project:update`. It accepts objective, inScope, outOfScope, successCriteria, statusNote and status. Use null to clear a text field. After a timeout, retry the same request with the same key. On a conflict, read the project again and review the difference before submitting a new edit with a new key.
+
+Use `update_project_health` with the existing value in `expected.health` and the replacement in `changes.health`. For milestones, `create_milestone` requires you to choose whether customers can see the milestone. To edit a milestone, use `list_milestones` and copy the current name, date, reachedAt and customerVisible into `expected`. Send only the desired edits in `changes`. These three tools require `project:update` and an idempotency key.
+
+Use `update_project_contract` to change selected contract fields with `project:manage_settings`. For `expected`, copy the current contract fields from `get_project_contract` and omit `updatedAt`. Use null when creating a contract. The update returns the saved terms and aggregate hour bank. Read the contract separately for individual time entries if your credential permits them.
+
+Use `create_project` with `project:create`. A managed service needs a support level and an effective service calendar. Use `get_project_settings_inheritance` to inspect the project and workspace versions and `update_project_settings_inheritance` to change SLA or calendar inheritance with `project:manage_settings`.
+
+Use `update_project` for a project name, description, icon or key. Use `update_project_settings` for engagement kind, support level, manager, dates, default assignee or default comment visibility. Read the project first. Send only the fields you intend to edit in `changes` and the corresponding current values in `expected`. These edits return the project ID and the field names that changed. Read the project again to see the saved values. Changing reach through project ownership uses its separate access controls.
+
+Use `list_project_members` to read the direct and inherited roster. With `project:manage_members`, use `list_project_member_candidates` to find eligible staff. Pass the returned `nextCursor` until it is null.
+
 1. In the agent app, open Account, Developer and create a key with the "Use with an AI agent" option. Grant only the capabilities the assistant needs. Ticket text comes from customers, so a key that can change work can be steered by a hostile ticket.
 2. Register the server in your MCP client:
 

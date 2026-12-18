@@ -877,7 +877,8 @@ attachments as entries are a follow-up (the `attachment` single-parent rule must
   last writer wins, and clients that submit full base-field bodies can still overwrite
   intervening base-field changes.
 - `PR-15` Archiving (`project.archived_at`) hides a project from navigation and makes its
-  work read-only. Data is retained.
+  work read-only; project settings writes, including state-set adoption, then refuse with
+  409. Data is retained.
 - `PR-16` Deletion is soft for 30 days (`project.deleted_at`), then purges work items,
   comments, attachments and time entries. `archived_at` and `deleted_at` are independent
   columns: archiving does not start the 30-day purge timer, and a project need not be
@@ -957,7 +958,7 @@ PATCH  /api/projects/{projectId}/health                       project:update
 GET    /api/project/{id}/overview                             project:read            — derived counts, current/overdue milestones, facts, effective SLA targets (0213)
 PATCH  /api/project/{id}/summary                              project:update          — summary fields and lifecycle status; audited project.summary_updated
 GET    /api/project/{id}/contract                             project:read            — contract, derived state, aggregate hour bank (D3); the last five billable entries (date, minutes, item only) only with time_entry:read_any, else [] and recentEntriesVisible=false
-PUT    /api/project/{id}/contract                             project:manage_settings — upsert; audited project_contract.set; returns the GET shape under the same time_entry:read_any rule
+PUT    /api/project/{id}/contract                             project:manage_settings — upsert; audited project_contract.set. Flat writes keep the GET projection. Conditional writes compare expected fields under the project lock and omit individual time entries
 ```
 
 `GET /api/project` rows carry the additive `lastProjectEditAt` (#1476): the timestamp of the

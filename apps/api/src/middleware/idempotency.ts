@@ -115,7 +115,7 @@ export const IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
 export const IDEMPOTENCY_RESPONSE_TTL_MS = 24 * 60 * 60 * 1000;
 export const IDEMPOTENCY_IN_FLIGHT_LEASE_MS = 60 * 1000;
 const KEY_PATTERN = /^[\x21-\x7E]{1,255}$/;
-const MAX_STORED_BODY_BYTES = 256 * 1024;
+export const MAX_STORED_BODY_BYTES = 256 * 1024;
 
 export type IdempotencyActor = {
   actorType: "api_key" | "user";
@@ -253,6 +253,19 @@ export function idempotencyRequestHash(input: {
 }
 
 const REPLAY_CONTEXT_KEY = "idempotentReplay";
+const WRITE_RESERVATION_KEY = "idempotentWriteReservation";
+
+export type IdempotentWriteReservation = IdempotencyScope & {
+  token: string;
+  ttlMs: number;
+  completedInTransaction: boolean;
+};
+
+export function idempotentWriteReservation(
+  c: Context,
+): IdempotentWriteReservation | undefined {
+  return c.get(WRITE_RESERVATION_KEY) as IdempotentWriteReservation | undefined;
+}
 
 /** Returns (once) the replay parked by a `deferReplay` middleware; the route's terminal step serves it instead of the handler. */
 export function takeIdempotentReplay(c: Context): Response | undefined {
@@ -333,6 +346,13 @@ export function idempotencyKeyMiddleware(
     if (reservation.kind === "mismatch")
       throw new HTTPException(422, { message: "idempotency_key_reused" });
 
+    const writeReservation: IdempotentWriteReservation = {
+      ...scope,
+      token: reservation.token,
+      ttlMs,
+      completedInTransaction: false,
+    };
+    c.set(WRITE_RESERVATION_KEY, writeReservation);
     const release = () =>
       options.store.release({ ...scope, token: reservation.token });
     try {
@@ -357,6 +377,7 @@ export function idempotencyKeyMiddleware(
       await release();
       return;
     }
+    if (writeReservation.completedInTransaction) return;
     const text = await response.clone().text();
     if (Buffer.byteLength(text, "utf8") > MAX_STORED_BODY_BYTES) {
       await release();

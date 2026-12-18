@@ -2,10 +2,15 @@ import { createHash, randomUUID } from "node:crypto";
 import { BUILT_IN_ROLES, defaultRolePayloads } from "@taskdesk/permissions";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
+import {
+  createPersonalApiKey,
+  createServiceApiKey,
+} from "../../apps/api/src/api-key/service";
 import { CAPABILITY_CHECKS } from "../../apps/api/src/capabilities/capability-checks";
 import db, { schema } from "../../apps/api/src/database";
 import { createApp } from "../../apps/api/src/index";
-import { mockAuthenticatedSession } from "./helpers/auth";
+import { mockAnonymousSession, mockAuthenticatedSession } from "./helpers/auth";
+import { createCustomerPrincipal } from "./helpers/customer-principal";
 import { resetTestDatabase } from "./helpers/database";
 import {
   createProjectFixture,
@@ -13,6 +18,7 @@ import {
   createWorkspaceMember,
   grantProjectRole,
 } from "./helpers/fixtures";
+import { enableRemoteMcp } from "./helpers/mcp-oauth";
 import { upsertWorkspaceRoleRows } from "./helpers/workspace-role-rows";
 
 // Pinned literally against the existing client permission keys and the two
@@ -1030,5 +1036,138 @@ describe("project-scoped assignTasks capability", () => {
     expect(
       ((await response.json()) as { assignTasks: boolean }).assignTasks,
     ).toBe(false);
+  });
+});
+
+describe("GET /api/capabilities/effective", () => {
+  it("answers 400, not 500, for a NUL-bearing projectId", async () => {
+    await enableRemoteMcp();
+    const member = await createWorkspaceMember({ role: "member" });
+    const { project } = await createProjectFixture({
+      workspaceId: member.workspace.id,
+    });
+    await grantProjectRole(member.user.id, project.id, ["project:read"]);
+    const key = await createPersonalApiKey(
+      { userId: member.user.id },
+      {
+        name: "MCP effective capabilities",
+        capabilities: ["project:read"],
+        isMcp: true,
+      },
+    );
+    const { app } = createApp();
+    const headers = { Authorization: `Bearer ${key.key}` };
+    const control = await app.request(
+      `/api/capabilities/effective?workspaceId=${member.workspace.id}&projectId=${project.id}`,
+      { headers },
+    );
+    expect(control.status, await control.clone().text()).toBe(200);
+    for (const projectId of ["%00", "%00x"]) {
+      const response = await app.request(
+        `/api/capabilities/effective?workspaceId=${member.workspace.id}&projectId=${projectId}`,
+        { headers },
+      );
+      expect(response.status, projectId).toBe(400);
+    }
+  });
+
+  it("excludes other credentials, filters instance-tier capabilities, and refuses a deleted project", async () => {
+    await enableRemoteMcp();
+    const member = await createWorkspaceMember({ role: "member" });
+    const { project } = await createProjectFixture({
+      workspaceId: member.workspace.id,
+    });
+    await grantProjectRole(member.user.id, project.id, ["project:read"]);
+    mockAuthenticatedSession(member.user);
+    const { app } = createApp();
+    const path = `/api/capabilities/effective?workspaceId=${member.workspace.id}&projectId=${project.id}`;
+
+    const session = await app.request(path);
+    expect(session.status).toBe(403);
+    const customer = await createCustomerPrincipal();
+    await db.insert(schema.workspaceUserTable).values({
+      workspaceId: member.workspace.id,
+      userId: customer.user.id,
+      role: "viewer",
+      joinedAt: new Date(),
+    });
+    mockAuthenticatedSession(customer.user);
+    const customerSession = await app.request(path);
+    expect(customerSession.status).toBe(403);
+
+    mockAnonymousSession();
+    const serviceKeyOwner = await createWorkspaceMember({ role: "owner" });
+    await db.insert(schema.workspaceUserTable).values({
+      workspaceId: member.workspace.id,
+      userId: serviceKeyOwner.user.id,
+      role: "owner",
+      joinedAt: new Date(),
+    });
+    const serviceKey = await createServiceApiKey(
+      { userId: serviceKeyOwner.user.id },
+      member.workspace.id,
+      {
+        name: "Workspace service effective capabilities",
+        capabilities: ["workspace:read", "project:read"],
+      },
+    );
+    const service = await app.request(path, {
+      headers: { "x-api-key": serviceKey.key },
+    });
+    expect(service.status).toBe(403);
+
+    const plainKey = await createPersonalApiKey(
+      { userId: member.user.id },
+      {
+        name: "Plain effective capabilities key",
+        capabilities: ["project:read"],
+      },
+    );
+    const plain = await app.request(path, {
+      headers: { Authorization: `Bearer ${plainKey.key}` },
+    });
+    expect(plain.status).toBe(403);
+
+    const key = await createPersonalApiKey(
+      { userId: member.user.id },
+      {
+        name: "MCP effective capabilities boundary",
+        capabilities: ["project:read"],
+        isMcp: true,
+      },
+    );
+    const headers = { Authorization: `Bearer ${key.key}` };
+    const control = await app.request(path, { headers });
+    expect(control.status, await control.clone().text()).toBe(200);
+    expect(await control.json()).toEqual({ capabilities: ["project:read"] });
+
+    await db
+      .update(schema.userTable)
+      .set({ role: "admin" })
+      .where(eq(schema.userTable.id, member.user.id));
+    const instanceKey = await createPersonalApiKey(
+      { userId: member.user.id },
+      {
+        name: "MCP effective capabilities instance filter",
+        capabilities: ["instance:admin", "project:read"],
+        isMcp: true,
+      },
+    );
+    const instanceFiltered = await app.request(path, {
+      headers: { Authorization: `Bearer ${instanceKey.key}` },
+    });
+    expect(instanceFiltered.status, await instanceFiltered.clone().text()).toBe(
+      200,
+    );
+    expect(await instanceFiltered.json()).toEqual({
+      capabilities: ["project:read"],
+    });
+
+    await db
+      .update(schema.projectTable)
+      .set({ deletedAt: new Date() })
+      .where(eq(schema.projectTable.id, project.id));
+    const deleted = await app.request(path, { headers });
+    expect(deleted.status).toBe(404);
   });
 });

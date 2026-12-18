@@ -64,6 +64,75 @@ async function roleSatisfies(
   return false;
 }
 
+/**
+ * Does this user's single unambiguous workspace membership satisfy these legacy statements?
+ *
+ * ALL rows for the pair are consulted; refuse to answer if there is more than one, and --
+ * issue #82 -- refuse to answer if the one value is not exactly one role.
+ *
+ * The row-count half used to be `.limit(1)` with no `ORDER BY`, so the
+ * evaluator could select either row of a duplicated membership and therefore
+ * grant or deny NONDETERMINISTICALLY -- measured at owner-row-first 200
+ * versus viewer-row-first 403, stable over twelve runs. Three independent
+ * reviewers of this pull request and of #77 converged on it. #88 tracks the
+ * `UNIQUE (workspace_id, user_id)` constraint that makes it unreachable.
+ *
+ * The VALUE half is issue #82: `"owner,admin"` is one row, so the count check
+ * passes it through, and the exact-match lookups below then deny it by
+ * accident rather than by decision -- `"owner,admin" in builtInRoles` is
+ * false and no `workspace_role` row is named that either. Accident is not
+ * good enough for a P0 authorization surface: it is invisible to an operator,
+ * it says nothing about intent, and it would silently become a GRANT the day
+ * someone created a custom role literally named `"owner,admin"` -- which
+ * better-auth's `create-role` allows, since it normalises a new role name
+ * with nothing but `.toLowerCase()` (`crud-access-control.mjs:9`). So the
+ * malformed value is now refused explicitly, by name, before any lookup runs.
+ *
+ * Both halves are the same rule and share one resolution
+ * (`resolveMembershipRole`) with `require-workspace-role-authority.ts`, so
+ * the two evaluators cannot reduce the same rows differently.
+ *
+ * Issue #66. `owner` is deliberately the ONE role never seeded a
+ * `workspace_role` row (retrofit plan R5): its authority stays
+ * compiled-in so an admin can never edit the workspace creator's own
+ * authority away. For every other role name -- the three seeded
+ * defaults (viewer/member/admin) and any custom role -- a missing row
+ * means DENY, not "fall back to the compiled definition". The previous
+ * behavior here fell back to `builtInRoleStatements` whenever no row
+ * matched, which meant deleting (or simply never seeding) a role's row
+ * silently RESTORED that role's full compiled-in privileges -- undoing
+ * any narrowing an admin had made, and reachable with nothing more than
+ * a missing/removed database row. See
+ * `apps/api/src/utils/require-workspace-role-authority.ts` for the twin
+ * implementation of this exact rule, written first for the two S4
+ * mutation routes while this shared file's fallback was still someone
+ * else's to fix.
+ *
+ * This is safe to fail closed on because default-role seeding is now
+ * guaranteed at every creation path this codebase controls: the native
+ * `POST /api/workspace` seeds inside its own transaction
+ * (`workspace/controllers/create-workspace.ts`), and the still-mounted
+ * `organization()` plugin's `afterCreateOrganization` hook (`auth.ts`)
+ * no longer swallows a seed failure -- it now rolls the workspace back
+ * and reports the failure to the caller instead of returning success
+ * for a workspace with no role rows behind it.
+ */
+export async function userSatisfiesWorkspacePermission(
+  workspaceId: string,
+  userId: string,
+  permissions: PermissionMap,
+): Promise<boolean> {
+  const membership = await resolveMembershipRole(db, workspaceId, userId);
+  if (!membership.ok) return false;
+  const role = membership.role;
+
+  if (role === "owner") {
+    const statements = builtInRoleStatements("owner");
+    return Boolean(statements && satisfies(statements, permissions));
+  }
+  return roleSatisfies(workspaceId, role, permissions);
+}
+
 export async function hasWorkspacePermission(
   c: Context,
   permissions: PermissionMap,
@@ -82,63 +151,7 @@ export async function hasWorkspacePermission(
   const userId = c.get("userId");
   if (!userId) return false;
 
-  // ALL rows for the pair; refuse to answer if there is more than one, and --
-  // issue #82 -- refuse to answer if the one value is not exactly one role.
-  //
-  // The row-count half used to be `.limit(1)` with no `ORDER BY`, so the
-  // evaluator could select either row of a duplicated membership and therefore
-  // grant or deny NONDETERMINISTICALLY -- measured at owner-row-first 200
-  // versus viewer-row-first 403, stable over twelve runs. Three independent
-  // reviewers of this pull request and of #77 converged on it. #88 tracks the
-  // `UNIQUE (workspace_id, user_id)` constraint that makes it unreachable.
-  //
-  // The VALUE half is issue #82: `"owner,admin"` is one row, so the count check
-  // passes it through, and the exact-match lookups below then deny it by
-  // accident rather than by decision -- `"owner,admin" in builtInRoles` is
-  // false and no `workspace_role` row is named that either. Accident is not
-  // good enough for a P0 authorization surface: it is invisible to an operator,
-  // it says nothing about intent, and it would silently become a GRANT the day
-  // someone created a custom role literally named `"owner,admin"` -- which
-  // better-auth's `create-role` allows, since it normalises a new role name
-  // with nothing but `.toLowerCase()` (`crud-access-control.mjs:9`). So the
-  // malformed value is now refused explicitly, by name, before any lookup runs.
-  //
-  // Both halves are the same rule and share one resolution
-  // (`resolveMembershipRole`) with `require-workspace-role-authority.ts`, so
-  // the two evaluators cannot reduce the same rows differently.
-  const membership = await resolveMembershipRole(db, workspaceId, userId);
-  if (!membership.ok) return false;
-  const role = membership.role;
-
-  // Issue #66. `owner` is deliberately the ONE role never seeded a
-  // `workspace_role` row (retrofit plan R5): its authority stays
-  // compiled-in so an admin can never edit the workspace creator's own
-  // authority away. For every other role name -- the three seeded
-  // defaults (viewer/member/admin) and any custom role -- a missing row
-  // means DENY, not "fall back to the compiled definition". The previous
-  // behavior here fell back to `builtInRoleStatements` whenever no row
-  // matched, which meant deleting (or simply never seeding) a role's row
-  // silently RESTORED that role's full compiled-in privileges -- undoing
-  // any narrowing an admin had made, and reachable with nothing more than
-  // a missing/removed database row. See
-  // `apps/api/src/utils/require-workspace-role-authority.ts` for the twin
-  // implementation of this exact rule, written first for the two S4
-  // mutation routes while this shared file's fallback was still someone
-  // else's to fix.
-  //
-  // This is safe to fail closed on because default-role seeding is now
-  // guaranteed at every creation path this codebase controls: the native
-  // `POST /api/workspace` seeds inside its own transaction
-  // (`workspace/controllers/create-workspace.ts`), and the still-mounted
-  // `organization()` plugin's `afterCreateOrganization` hook (`auth.ts`)
-  // no longer swallows a seed failure -- it now rolls the workspace back
-  // and reports the failure to the caller instead of returning success
-  // for a workspace with no role rows behind it.
-  if (role === "owner") {
-    const statements = builtInRoleStatements("owner");
-    return Boolean(statements && satisfies(statements, permissions));
-  }
-  return roleSatisfies(workspaceId, role, permissions);
+  return userSatisfiesWorkspacePermission(workspaceId, userId, permissions);
 }
 
 /**

@@ -10,20 +10,34 @@ export function milestoneScope(projectId: string, milestoneId: string) {
   );
 }
 
-/**
- * Whether the customer portal shows the milestone now, read under a row lock so two toggles never
- * interleave their audit rows; `null` when the project has no such milestone.
- */
-export async function lockMilestoneVisibility(
-  tx: Executor,
+export async function findMilestone(
+  executor: Executor,
+  projectId: string,
+  id: string,
+) {
+  const [milestone] = await executor
+    .select({ id: milestoneTable.id })
+    .from(milestoneTable)
+    .where(milestoneScope(projectId, id))
+    .limit(1);
+  return milestone;
+}
+
+export async function lockMilestoneForUpdate(
+  executor: Executor,
   projectId: string,
   milestoneId: string,
-): Promise<boolean | null> {
-  const [current] = await tx
-    .select({ customerVisible: milestoneTable.customerVisible })
+) {
+  const [before] = await executor
+    .select({
+      name: milestoneTable.name,
+      date: milestoneTable.date,
+      reachedAt: milestoneTable.reachedAt,
+      customerVisible: milestoneTable.customerVisible,
+    })
     .from(milestoneTable)
     .where(milestoneScope(projectId, milestoneId))
     .for("update")
     .limit(1);
-  return current?.customerVisible ?? null;
+  return before;
 }

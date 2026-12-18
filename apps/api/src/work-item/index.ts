@@ -1,4 +1,4 @@
-import { reaches } from "@taskdesk/permissions";
+import { type ResolvedIdentity, reaches } from "@taskdesk/permissions";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { Context, Next } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -27,6 +27,7 @@ import {
 } from "../openapi";
 import {
   BULK_WORK_ITEM_ASSIGN_TARGET,
+  batchAssignRouteAccess,
   requestBulkWorkItemAssign,
 } from "../pending-action/bulk-work-item-assign-target";
 import { requestBulkWorkItemDeletion } from "../pending-action/bulk-work-item-deletion-target";
@@ -37,6 +38,7 @@ import {
   pendingMcpActionRequestSchema,
 } from "../pending-action/response";
 import {
+  assertPendingActionNotImpersonating,
   createPendingAction,
   requirePendingActionRequesterIdentity,
 } from "../pending-action/service";
@@ -70,7 +72,12 @@ import { workspaceAccess } from "../utils/workspace-access-middleware";
 import { resolveMembershipRole } from "../utils/workspace-member-roles";
 import type { ActivityActorType } from "./activity";
 import { assertProjectStillLive } from "./assert-work-item-live";
-import { workItemBulkAuthoriser } from "./bulk-reach";
+import {
+  type BulkWorkItemCapability,
+  revalidateBulkWorkItemResult,
+  workItemBulkAuthoriser,
+} from "./bulk-reach";
+import { readValidatedBulkReplayResult } from "./bulk-replay";
 import { commentSchema } from "./comment-response";
 import {
   commentIdParam,
@@ -384,6 +391,128 @@ async function assertCanBulkAssign(
     userId,
     c.get("apiKey") as ApiKey | undefined,
   );
+}
+
+const bulkCapabilities = {
+  assign: "work_item:assign",
+  delete: "work_item:delete",
+  set_priority: "work_item:set_priority",
+  archive: "work_item:update",
+  add_label: "work_item:update",
+  remove_label: "work_item:update",
+  set_due_date: "work_item:update",
+  set_customer_visibility: "work_item:update",
+  transition: "work_item:transition",
+} satisfies Record<
+  z.infer<typeof bulkWorkItemsBody>["operation"],
+  BulkWorkItemCapability
+>;
+
+type BulkWorkItemsOperation = z.infer<typeof bulkWorkItemsBody>["operation"];
+
+type BulkWorkItemRequestAuthority = {
+  readonly capability: BulkWorkItemCapability;
+  readonly uniqueWorkItemKeys: readonly string[];
+  readonly pendingMcpAssign: boolean;
+  readonly requesterPersonId?: string;
+  readonly transitionIdentity?: ResolvedIdentity;
+};
+
+function requiredBulkAuthorityValue<T>(value: T | undefined, name: string): T {
+  if (value === undefined) {
+    throw new Error(`bulk authority invariant missing ${name}`);
+  }
+  return value;
+}
+
+/**
+ * The complete batch-entry authority, shared by first execution and 200 replay.
+ * The conditional pending-action requester and transition identity checks live
+ * here too: a replay must fail exactly where the same request would fail now,
+ * never project a receipt through a weaker boundary.
+ */
+async function assertBulkWorkItemsRequestAuthority(
+  c: Context,
+  input: {
+    readonly workspaceId: string;
+    readonly operation: BulkWorkItemsOperation;
+    readonly workItemKeys: readonly string[];
+  },
+): Promise<BulkWorkItemRequestAuthority> {
+  const { workspaceId, operation, workItemKeys } = input;
+  const userId = c.get("userId");
+  const apiKey = c.get("apiKey") as ApiKey | undefined;
+  const session = c.get("session") as {
+    impersonatedBy?: string | null;
+  } | null;
+  await validateWorkspaceAccess(userId, workspaceId, apiKey?.id);
+  if (await isCustomerPrincipal(userId, workspaceId))
+    throw new HTTPException(403, { message: "Insufficient permissions" });
+
+  const capability = bulkCapabilities[operation];
+  if (operation === "assign") {
+    await assertCanBulkAssign(c, workspaceId, userId);
+  } else {
+    await assertCallerHasCapability(
+      workspaceId,
+      userId,
+      capability,
+      capabilityCredential(apiKey),
+    );
+  }
+
+  const uniqueWorkItemKeys = [...new Set(workItemKeys)];
+  const pendingMcpAssign =
+    operation === "assign" &&
+    apiKey?.isMcp === true &&
+    uniqueWorkItemKeys.length > 50;
+
+  let requesterPersonId: string | undefined;
+  if (operation === "delete" || pendingMcpAssign) {
+    assertPendingActionNotImpersonating(session?.impersonatedBy);
+    requesterPersonId = await requirePendingActionRequesterIdentity(
+      userId,
+      apiKey,
+    );
+  }
+
+  if (pendingMcpAssign) {
+    const identity = await resolveRequestIdentity({
+      userId,
+      apiKey,
+      impersonatedBy: session?.impersonatedBy,
+    });
+    if (!identity) {
+      throw new HTTPException(403, { message: "Forbidden" });
+    }
+    const access = batchAssignRouteAccess(identity, workspaceId);
+    if (!access.allowed) {
+      throw new HTTPException(access.status === 404 ? 404 : 403, {
+        message: "Forbidden",
+      });
+    }
+  }
+
+  let transitionIdentity: ResolvedIdentity | undefined;
+  if (operation === "transition") {
+    const identity = await resolveRequestIdentity({
+      userId,
+      apiKey,
+      impersonatedBy: session?.impersonatedBy,
+    });
+    if (!identity) {
+      throw new HTTPException(403, { message: "Insufficient permissions" });
+    }
+    transitionIdentity = identity;
+  }
+
+  return {
+    capability,
+    uniqueWorkItemKeys,
+    pendingMcpAssign,
+    ...(requesterPersonId === undefined ? {} : { requesterPersonId }),
+    ...(transitionIdentity === undefined ? {} : { transitionIdentity }),
+  };
 }
 
 const createWorkItemRoute = createRoute({
@@ -1481,8 +1610,42 @@ const bulkWorkItemsRoute = createRoute({
     "over multiple work items, transactional PER ITEM (`WI-25`): a partial failure reports " +
     "per-item reasons rather than rolling back the whole batch. `workspaceId` scopes the " +
     "batch; every id is re-checked for reach and capability the same way a single-item call " +
-    "would (`WI-25`: 'not found' and 'out of reach' share one reason).",
-  middleware: [] as const,
+    "would (`WI-25`: 'not found' and 'out of reach' share one reason). An idempotent 200 " +
+    "replay never re-executes the batch: the stored receipt is returned only after the same " +
+    "entry authority passes and each item is projected through live reach and credential-aware " +
+    "work_item:read, with rows no longer readable redacted as 'Work item not found'.",
+  middleware: [
+    async (c, next) => {
+      await next();
+      const replay = c.res;
+      if (replay.status !== 200 || !replay.headers.has("idempotent-replayed"))
+        return;
+      const request = bulkWorkItemsBody.safeParse(await c.req.json());
+      if (!request.success)
+        throw new HTTPException(400, { message: "Invalid body" });
+      const { workspaceId, operation, workItemKeys } = request.data;
+      await assertBulkWorkItemsRequestAuthority(c, {
+        workspaceId,
+        operation,
+        workItemKeys,
+      });
+      const saved = await readValidatedBulkReplayResult(replay, workItemKeys);
+      if (!saved) {
+        throw new HTTPException(409, {
+          message: "bulk_replay_result_unavailable",
+        });
+      }
+      const live = await revalidateBulkWorkItemResult(
+        c,
+        workspaceId,
+        saved,
+        workItemKeys,
+      );
+      const headers = new Headers(replay.headers);
+      headers.delete("content-length");
+      c.res = new Response(JSON.stringify(live), { status: 200, headers });
+    },
+  ] as const,
   request: {
     body: {
       required: true,
@@ -1499,7 +1662,9 @@ const bulkWorkItemsRoute = createRoute({
       pendingBulkWorkItemRequestSchema,
     ),
     400: errorResponse("Invalid body"),
-    409: errorResponse("An equivalent deletion is already pending"),
+    409: errorResponse(
+      "An equivalent deletion is already pending, or the cached idempotent bulk receipt is malformed or unattributable",
+    ),
     403: errorResponse(
       "No workspace access, or missing the operation's own capability " +
         "(work_item:delete, work_item:assign, work_item:set_priority, work_item:update, or work_item:transition)",
@@ -2745,47 +2910,12 @@ const workItem = apiRouter<
     } = c.req.valid("json");
     const userId = c.get("userId");
 
-    // No path/param-scoped middleware resolved a workspace for this flat,
-    // non-project-scoped route (`policy.ts`'s own comment: `scopeSource: "request"`) --
-    // membership is checked directly here, the same `validateWorkspaceAccess` call
-    // `require-work-item-reach.ts` and every `workspaceAccess.*` helper use underneath.
-    await validateWorkspaceAccess(userId, workspaceId, c.get("apiKey")?.id);
-
-    if (await isCustomerPrincipal(userId, workspaceId)) {
-      throw new HTTPException(403, { message: "Insufficient permissions" });
-    }
-
-    const operationCapability =
-      operation === "delete"
-        ? "work_item:delete"
-        : operation === "assign"
-          ? "work_item:assign"
-          : operation === "set_priority"
-            ? "work_item:set_priority"
-            : [
-                  "archive",
-                  "add_label",
-                  "remove_label",
-                  "set_due_date",
-                  "set_customer_visibility",
-                ].includes(operation)
-              ? "work_item:update"
-              : "work_item:transition";
-
-    // Per-OPERATION capability, decided from the parsed body -- see `policy.ts`'s own
-    // comment on this route for why a single declarative policy entry cannot express
-    // this (the same reason `PATCH /api/work-items/{key}`'s `work_item:set_priority`
-    // check lives here instead of a second policy entry).
-    if (operation === "assign") {
-      await assertCanBulkAssign(c, workspaceId, userId);
-    } else {
-      await assertCallerHasCapability(
-        workspaceId,
-        userId,
-        operationCapability,
-        capabilityCredential(c.get("apiKey")),
-      );
-    }
+    const authority = await assertBulkWorkItemsRequestAuthority(c, {
+      workspaceId,
+      operation,
+      workItemKeys,
+    });
+    const operationCapability = authority.capability;
 
     const { actorId, actorType } = resolveActor(
       c.get("userId"),
@@ -2795,25 +2925,21 @@ const workItem = apiRouter<
     // MC-7: an MCP key assigning more than 50 work items does not write directly --
     // the request opens a pending action the key's owner approves in the agent UI.
     const apiKey = c.get("apiKey") as ApiKey | undefined;
-    const uniqueWorkItemKeys = [...new Set(workItemKeys)];
-    if (
-      operation === "assign" &&
-      apiKey?.isMcp === true &&
-      uniqueWorkItemKeys.length > 50
-    ) {
-      const requesterPersonId = await requirePendingActionRequesterIdentity(
-        userId,
-        apiKey,
+    if (authority.pendingMcpAssign) {
+      const mcpApiKey = requiredBulkAuthorityValue(apiKey, "apiKey");
+      const requesterPersonId = requiredBulkAuthorityValue(
+        authority.requesterPersonId,
+        "requesterPersonId",
       );
       const result = await requestBulkWorkItemAssign({
         requesterPersonId,
         credentialType: "api_key",
-        credentialId: apiKey.id,
+        credentialId: mcpApiKey.id,
         origin: "api",
         action: "mcp_destructive",
         routeKey: "POST /api/work-items/bulk",
         targetType: BULK_WORK_ITEM_ASSIGN_TARGET,
-        targetIds: uniqueWorkItemKeys,
+        targetIds: authority.uniqueWorkItemKeys,
         workspaceId,
         bulkAssign: {
           assigneeId: assigneeId as string,
@@ -2832,9 +2958,9 @@ const workItem = apiRouter<
 
     if (operation === "delete") {
       const apiKey = c.get("apiKey");
-      const requesterPersonId = await requirePendingActionRequesterIdentity(
-        userId,
-        apiKey,
+      const requesterPersonId = requiredBulkAuthorityValue(
+        authority.requesterPersonId,
+        "requesterPersonId",
       );
       const result = await requestBulkWorkItemDeletion({
         requesterPersonId,
@@ -2881,21 +3007,13 @@ const workItem = apiRouter<
     } else if (operation === "archive") {
       bulkOp = { operation: "archive" };
     } else {
-      const session = c.get("session") as {
-        impersonatedBy?: string | null;
-      } | null;
-      const identity = await resolveRequestIdentity({
-        userId,
-        apiKey: c.get("apiKey"),
-        impersonatedBy: session?.impersonatedBy,
-      });
-      if (!identity) {
-        throw new HTTPException(403, { message: "Insufficient permissions" });
-      }
       bulkOp = {
         operation: "transition",
         toStateTemplateId: toStateTemplateId as string,
-        identity,
+        identity: requiredBulkAuthorityValue(
+          authority.transitionIdentity,
+          "transitionIdentity",
+        ),
         // P2R1-16: the same request facts the single-item transition route records.
         request: {
           auditOrigin: auditOriginForApiKey(c.get("apiKey")),
