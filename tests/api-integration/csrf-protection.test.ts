@@ -64,9 +64,21 @@ describe("agent session CSRF boundary", () => {
     const issue = (headers: Record<string, string>) =>
       app.request("/api/me/csrf-token", { headers: { cookie, ...headers } });
 
-    const [first, ...siblings] = await Promise.all(
+    const actualNow = Date.now;
+    const issueAtSkew = async (offset: number) => {
+      vi.spyOn(Date, "now").mockImplementation(() => actualNow() + offset);
+      try {
+        return await issue({ origin: AGENT_ORIGIN });
+      } finally {
+        vi.restoreAllMocks();
+      }
+    };
+    vi.spyOn(Date, "now").mockImplementation(() => actualNow() - 16_000);
+    const coldResponses = await Promise.all(
       Array.from({ length: 6 }, () => issue({ origin: AGENT_ORIGIN })),
     );
+    vi.restoreAllMocks();
+    const [first, ...siblings] = coldResponses;
     if (!first) throw new Error("Missing first CSRF response");
     expect(first.status).toBe(200);
     const body = (await first.json()) as { token: string; expiresAt: string };
@@ -83,20 +95,45 @@ describe("agent session CSRF boundary", () => {
         sibling.headers.getSetCookie().map((value) => value.split(";", 1)[0]),
       ).toContain(`tdk_csrf_dev=${body.token}`);
     }
-    const actualNow = Date.now;
-    const issueAtSkew = async (offset: number) => {
-      vi.spyOn(Date, "now").mockImplementation(() => actualNow() + offset);
-      try {
-        return await issue({ origin: AGENT_ORIGIN });
-      } finally {
-        vi.restoreAllMocks();
-      }
-    };
-    const behind = await issueAtSkew(-16_000);
     const ahead = await issueAtSkew(16_000);
-    expect(behind.status).toBe(200);
     expect(ahead.status).toBe(200);
-    expect(await ahead.json()).toEqual(body);
+    const aheadBody = (await ahead.json()) as {
+      token: string;
+      expiresAt: string;
+    };
+    expect(aheadBody.token).toBe(body.token);
+    expect(aheadBody.expiresAt).toBe(body.expiresAt);
+    const cookieName = "tdk_csrf_dev";
+    for (const response of [first, ahead]) {
+      const cookie = response.headers
+        .getSetCookie()
+        .find((value) => value.startsWith(`${cookieName}=`));
+      expect(cookie?.split(";", 1)[0]).toBe(`${cookieName}=${body.token}`);
+    }
+    const claims = JSON.parse(
+      Buffer.from(body.token.split(".")[0] ?? "", "base64url").toString("utf8"),
+    ) as Record<string, unknown>;
+    expect(Object.keys(claims).sort()).toEqual([
+      "expiresAt",
+      "issuedAt",
+      "nonce",
+      "origin",
+      "sessionId",
+      "version",
+    ]);
+    expect(claims.version).toBe(1);
+    expect(claims.origin).toBe(AGENT_ORIGIN);
+    expect(typeof claims.sessionId).toBe("string");
+    expect(typeof claims.nonce).toBe("string");
+    expect(typeof claims.issuedAt).toBe("number");
+    expect(typeof claims.expiresAt).toBe("number");
+    expect(new Date(claims.expiresAt as number).toISOString()).toBe(
+      body.expiresAt,
+    );
+    expect((claims.expiresAt as number) - (claims.issuedAt as number)).toBe(
+      10 * 60_000,
+    );
+
     expect(setCookie).toMatch(/HttpOnly/u);
     expect(setCookie).toMatch(/SameSite=Strict/u);
     expect(setCookie).toMatch(/Path=\//u);
