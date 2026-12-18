@@ -63,6 +63,12 @@ _Figure 1: God Mode — (1) God Mode navigation sidebar, (2) active instance set
 
 Destructive actions, such as deleting a project or deactivating a user, open a pending action. The requester approves it in a browser session under Account, Pending actions. Nothing is removed before that approval.
 
+### Webhook payload context
+
+When TaskDesk builds a new envelope for an applicable event, outbound webhook and automation `call_webhook` payloads can carry display context for integrations: `data.workItem` can include `priority`, `stateName` and `assigneeName`, and transitions can add `fromStateName` and `toStateName` in `data.details`. Names are resolved only inside tenant scope, and email-shaped actor or assignee names are withheld in that new projection. Retries and manual redelivery do not rewrite a stored delivery body; they send the stored payload.
+
+Internal comments stay inside the instance. Stored `work_item.commented` bodies are delivered or redelivered only when `data.details.visibility` is exactly `public`.
+
 ### Custom instance logo
 
 Under **God Mode → General**, Instance Administrators can upload a custom logo (`PNG`, `JPEG`, or `WebP`, up to 512 KB) to replace the default `TaskDesk` mark across sign-in pages (both agent and customer portal), onboarding, and shell headers. Click **Reset to default** at any time to restore the built-in logo.
