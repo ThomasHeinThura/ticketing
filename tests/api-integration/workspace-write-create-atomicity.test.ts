@@ -38,6 +38,7 @@
  */
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { getConfiguredAgentOrigin } from "../../apps/api/src/auth";
 import db, { schema } from "../../apps/api/src/database";
 import { createApp } from "../../apps/api/src/index";
 import { resetTestDatabase } from "./helpers/database";
@@ -96,6 +97,21 @@ async function snapshotAllTableCounts(): Promise<Record<string, number>> {
   return counts;
 }
 
+async function warmCsrfSeed(
+  app: ReturnType<typeof createApp>["app"],
+  cookie: string,
+) {
+  const response = await app.request("/api/me/csrf-token", {
+    headers: { cookie, origin: getConfiguredAgentOrigin() },
+  });
+  expect(response.status, await response.clone().text()).toBe(200);
+  const [seed] = await db
+    .select({ identifier: schema.verificationTable.identifier })
+    .from(schema.verificationTable);
+  expect(seed?.identifier).toMatch(/^taskdesk:csrf-issue:/u);
+  expect(await db.select().from(schema.verificationTable)).toHaveLength(1);
+}
+
 const armedTables = new Set<string>();
 async function arm(table: string) {
   armedTables.add(table);
@@ -117,6 +133,7 @@ describe("S4 native create is atomic with its default-role seed (A2-P6, A2-P7, A
   it("A2-P6 rolls the ENTIRE creation back when default-role seeding fails — no workspace, member, team, team_member or session state survives", async () => {
     const { app } = createApp();
     const owner = await signUpUser(app);
+    await warmCsrfSeed(app, owner.cookie);
 
     const [sessionBefore] = await db
       .select()
@@ -171,6 +188,7 @@ describe("S4 native create is atomic with its default-role seed (A2-P6, A2-P7, A
   it("A2-P7 rolls back just as completely when the default TEAM insert fails, not only the role seed", async () => {
     const { app } = createApp();
     const owner = await signUpUser(app);
+    await warmCsrfSeed(app, owner.cookie);
     const before = await snapshotAllTableCounts();
 
     await arm("team");

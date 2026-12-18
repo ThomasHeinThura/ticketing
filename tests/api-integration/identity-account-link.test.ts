@@ -66,6 +66,14 @@ const origin = getConfiguredAgentOrigin();
 
 let app: ReturnType<typeof createApp>["app"];
 
+async function expectOnlyCsrfIssueSeed() {
+  const verifications = await db
+    .select({ identifier: schema.verificationTable.identifier })
+    .from(schema.verificationTable);
+  expect(verifications).toHaveLength(1);
+  expect(verifications[0]?.identifier).toMatch(/^taskdesk:csrf-issue:/u);
+}
+
 async function seed() {
   await ensureInternalOrganisation();
   const [user] = await db
@@ -381,10 +389,7 @@ describe("IP-18 explicit Entra account linking", () => {
       `/api/me/identity-links/intents/${intentId}/confirm`,
     );
     expect(replay.status).toBe(404);
-    const [replayed] = await db
-      .select({ id: schema.verificationTable.id })
-      .from(schema.verificationTable);
-    expect(replayed).toBeUndefined();
+    await expectOnlyCsrfIssueSeed();
   });
 
   it("rejects confirmation after the exact source session identity is disabled", async () => {
@@ -604,10 +609,7 @@ describe("IP-18 explicit Entra account linking", () => {
     expect(callback.headers.get("set-cookie")).not.toContain(
       "__Host-tdk_agent_session=",
     );
-    const [candidate] = await db
-      .select({ id: schema.verificationTable.id })
-      .from(schema.verificationTable);
-    expect(candidate).toBeUndefined();
+    await expectOnlyCsrfIssueSeed();
     const [targetIdentity] = await db
       .select({ id: schema.externalIdentityTable.id })
       .from(schema.externalIdentityTable)
@@ -636,10 +638,7 @@ describe("IP-18 explicit Entra account linking", () => {
     expect(callback.headers.get("set-cookie")).not.toContain(
       "__Host-tdk_agent_session=",
     );
-    const [candidate] = await db
-      .select({ id: schema.verificationTable.id })
-      .from(schema.verificationTable);
-    expect(candidate).toBeUndefined();
+    await expectOnlyCsrfIssueSeed();
     const sessions = await db
       .select({ id: schema.sessionTable.id })
       .from(schema.sessionTable);
@@ -663,10 +662,7 @@ describe("IP-18 explicit Entra account linking", () => {
     expect(callback.headers.get("location")).not.toContain(
       "identityLinkIntent=",
     );
-    const [candidate] = await db
-      .select({ id: schema.verificationTable.id })
-      .from(schema.verificationTable);
-    expect(candidate).toBeUndefined();
+    await expectOnlyCsrfIssueSeed();
   });
 
   it("does not mount agent identity-link routes on the customer host", async () => {
@@ -946,10 +942,7 @@ describe("IP-18 explicit Entra account linking", () => {
         expect(callback.headers.get("location")).not.toContain(
           "identityLinkIntent=",
         );
-        const [candidate] = await db
-          .select({ id: schema.verificationTable.id })
-          .from(schema.verificationTable);
-        expect(candidate).toBeUndefined();
+        await expectOnlyCsrfIssueSeed();
         const [targetIdentity] = await db
           .select({ id: schema.externalIdentityTable.id })
           .from(schema.externalIdentityTable)
