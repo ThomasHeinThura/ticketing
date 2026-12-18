@@ -429,6 +429,14 @@ specified in [settings-hierarchy.md](feature-contracts-p4.md#settings-hierarchy-
   A `columns` URL parameter still wins over the stored choice. Custom-field columns wait for P4.
 - `VW-21`: Thomas approved `columnWidths.<projectId>` on 25 October 2026: a map of registered column IDs to integer widths of 64–800 px, at most 100 entries. It uses project-scoped `user_preference` rows and the existing settings API.
 
+Personal project-list sorting, kind filtering, pinning and custom arrangement (#1476) are
+per-user preferences too, but they are scoped to a workspace rather than one project and too
+large for the flat 4 KiB settings keys. They live in one `user_preference` row per person and
+workspace (`scope` `workspace`, key `projectList`) behind the session-only companion routes
+`GET`/`PATCH /api/me/settings/workspaces/{workspaceId}/project-list`, specified with the other
+settings rules in [settings-hierarchy.md](feature-contracts-p4.md#settings-hierarchy-profile-settings-routes)
+(`ST-12`–`ST-17`). The aggregate settings routes never serve or accept that row.
+
 **Board**
 
 - `VW-8` Columns map to states. Column order is the state order configured for the project.
@@ -952,6 +960,18 @@ PATCH  /api/project/{id}/summary                              project:update    
 GET    /api/project/{id}/contract                             project:read            — contract, derived state, aggregate hour bank (D3); the last five billable entries (date, minutes, item only) only with time_entry:read_any, else [] and recentEntriesVisible=false
 PUT    /api/project/{id}/contract                             project:manage_settings — upsert; audited project_contract.set. Flat writes keep the GET projection. Conditional writes compare expected fields under the project lock and omit individual time entries
 ```
+
+`GET /api/project` rows carry the additive `lastProjectEditAt` (#1476): the timestamp of the
+most recent audit-recorded edit to project-list-visible metadata or summary content — the
+closed set of general-settings and summary fields (`name`, `icon`, `slug`, `description`,
+`kind`, `supportLevel`, `serviceCalendarId`, `defaultCommentVisibility`, `managerId`,
+`startDate`, `endDate`, `defaultAssigneeId`, `status`, `objective`, `inScope`, `outOfScope`,
+`successCriteria`, `statusNote`) — falling back to the project's `createdAt` when no such edit
+is recorded. Work-item activity, staffing, reordering and anyone's personal project-list
+arrangement never count. It is list-only (detail responses are unchanged), derived from
+`audit_log` in one latest-first lookup per listed project, so it is as current as the audit
+trail and needs no new write path. It exists to back the personal `updated_desc` project-list sort
+([settings-hierarchy.md](feature-contracts-p4.md#settings-hierarchy-profile-settings-routes)).
 
 <a id="projects-and-engagements-edge-cases"></a>
 ### Edge cases

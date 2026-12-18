@@ -528,10 +528,22 @@ export function isProjectKind(value: unknown): value is ProjectKind {
  * S5: `kind` narrows the projects list to one engagement kind. `view` picks the projects
  * view: the default active list or a non-default one (`archived`, `deleted`). Legacy links
  * carried `?recovery=deleted`; that spelling still parses to the deleted view and is never
- * written again, so old links keep working.
+ * written again, so old links keep working. An explicit `kind=all` (#1476) is a valid deep
+ * link and overrides the saved personal kind without ever writing it; an absent or invalid
+ * kind falls back to the saved preference.
  */
 export type AgentHomeView = "archived" | "deleted";
-export type AgentHomeSearch = { view?: AgentHomeView; kind?: ProjectKind };
+export type AgentHomeKindFilter = ProjectKind | "all";
+export type AgentHomeSearch = {
+  view?: AgentHomeView;
+  kind?: AgentHomeKindFilter;
+};
+
+export function isAgentHomeKindFilter(
+  value: unknown,
+): value is AgentHomeKindFilter {
+  return value === "all" || isProjectKind(value);
+}
 
 export function parseAgentHomeSearch(raw: unknown): AgentHomeSearch {
   const value = (raw ?? {}) as Record<string, unknown>;
@@ -543,7 +555,7 @@ export function parseAgentHomeSearch(raw: unknown): AgentHomeSearch {
         : undefined;
   return {
     ...(view ? { view } : {}),
-    ...(isProjectKind(value.kind) ? { kind: value.kind } : {}),
+    ...(isAgentHomeKindFilter(value.kind) ? { kind: value.kind } : {}),
   };
 }
 

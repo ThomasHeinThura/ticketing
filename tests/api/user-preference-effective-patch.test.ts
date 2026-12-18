@@ -7,7 +7,8 @@ import {
 } from "../../tests/permissions/matrix-fixture";
 
 const mocks = vi.hoisted(() => ({
-  addresses: vi.fn(),
+  countRows: vi.fn(),
+  targetRows: vi.fn(),
   rows: vi.fn(),
   upsert: vi.fn(),
   audit: vi.fn(),
@@ -22,12 +23,19 @@ vi.mock("../../apps/api/src/database", () => ({
   },
 }));
 vi.mock("../../apps/api/src/user-preference/repository", () => ({
-  listOwnSettingAddresses: mocks.addresses,
+  countOwnSettingRows: mocks.countRows,
   listOwnSettingRows: mocks.rows,
+  listOwnSettingRowsForTargets: mocks.targetRows,
   upsertOwnSettingRow: mocks.upsert,
   lockOwnSettingsWrites: mocks.lock,
   deleteOwnSettingRow: vi.fn(),
+  deleteWorkspaceProjectListRow: vi.fn(),
   listLiveProjectReachFacts: mocks.projectReach,
+  getWorkspaceProjectListRow: vi.fn(),
+  listLiveWorkspaceProjectReachFacts: vi.fn(),
+  upsertWorkspaceProjectListRow: vi.fn(),
+  verifyWorkspaceProjectListWrite: vi.fn(),
+  workspaceStaffMembershipExists: vi.fn(),
 }));
 vi.mock("../../apps/api/src/project/hierarchy.repository", () => ({
   loadAncestorIdsByProject: vi.fn(async () => new Map()),
@@ -48,9 +56,10 @@ import { patchOwnSettings } from "../../apps/api/src/user-preference/service";
 describe("effective persisted preference changes", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.addresses.mockResolvedValue([
+    mocks.targetRows.mockResolvedValue([
       { scope: "global", scopeId: null, key: "density", value: "compact" },
     ]);
+    mocks.countRows.mockResolvedValue(1);
     mocks.rows.mockResolvedValue([
       { scope: "global", scopeId: null, key: "density", value: "compact" },
     ]);
@@ -91,7 +100,7 @@ describe("effective persisted preference changes", () => {
   });
 
   it("refuses an unchanged project value if reach was lost before the locked read", async () => {
-    mocks.addresses.mockResolvedValue([
+    mocks.targetRows.mockResolvedValue([
       {
         scope: "project",
         scopeId: PROJECT_ID,

@@ -901,6 +901,21 @@ export const AUDITED_ROUTES: AuditedRoute[] = [
       "hooks/use-project-view-preference.ts",
     ],
   },
+  {
+    route: "PATCH /me/settings/workspaces/{workspaceId}/project-list",
+    op: "patchWorkspaceProjectListSettings",
+    api: "user-preference/index.ts",
+    actions: ["user_preference.updated"],
+    producers: ["user-preference/service.ts"],
+    fetchers: [
+      `${F}user-settings/project-list-preference.ts#patchWorkspaceProjectListPreference`,
+    ],
+    mutations: [`${C}project-list/project-list-preference-driver.ts`],
+    // The lazy driver serializes raw writes rather than useMutation; it withdraws the self
+    // preferences History target itself after every acknowledged write.
+    noTarget:
+      "Lazy project-list driver invalidates preferences History after acknowledged writes.",
+  },
   // Webhooks
   {
     route: "POST /webhooks",

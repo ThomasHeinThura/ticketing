@@ -1,6 +1,12 @@
 import { randomUUID } from "node:crypto";
+import { canonicalRowHash, type JsonValue, ZERO_HASH } from "@taskdesk/domain";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
+import {
+  insertAuditRow,
+  lockAuditChain,
+  readAuditChainHeadHash,
+} from "../../apps/api/src/audit/repository";
 import db, { schema } from "../../apps/api/src/database";
 import { createApp } from "../../apps/api/src/index";
 import { mockAuthenticatedSession } from "./helpers/auth";
@@ -20,6 +26,7 @@ type ProjectListEntry = typeof schema.projectTable.$inferSelect & {
     dueDate: string | null;
   };
   tasks?: unknown;
+  lastProjectEditAt?: string;
 };
 
 async function seedWorkItems(
@@ -361,4 +368,308 @@ it("keeps hidden, deleted and foreign projects out of canonical statistics and o
   expect(JSON.stringify(withArchived)).not.toContain(
     "FOREIGN_PROJECT_SENTINEL",
   );
+});
+
+async function appendAuditFixture(input: {
+  workspaceId: string;
+  projectId: string;
+  action: string;
+  entityType?: string;
+  entityId?: string;
+  after?: JsonValue | null;
+  createdAt: Date;
+  actorId?: string | null;
+}) {
+  return db.transaction(async (tx) => {
+    await lockAuditChain(tx);
+    const prevHash = (await readAuditChainHeadHash(tx)) ?? ZERO_HASH;
+    const createdAtText = input.createdAt.toISOString().replace("Z", "000Z");
+    const entityType = input.entityType ?? "project";
+    const entityId = input.entityId ?? input.projectId;
+    const after = input.after ?? null;
+    const rowHash = canonicalRowHash(
+      {
+        actorId: input.actorId ?? null,
+        actorType: "person",
+        apiKeyId: null,
+        impersonatorId: null,
+        actorIp: null,
+        userAgent: null,
+        traceId: null,
+        workspaceId: input.workspaceId,
+        action: input.action,
+        entityType,
+        entityId,
+        before: null,
+        after,
+        createdAt: createdAtText,
+      },
+      prevHash,
+    );
+    await insertAuditRow(tx, {
+      id: randomUUID(),
+      actorId: input.actorId ?? null,
+      actorType: "person",
+      apiKeyId: null,
+      impersonatorId: null,
+      actorIp: null,
+      userAgent: null,
+      traceId: null,
+      workspaceId: input.workspaceId,
+      projectId: input.projectId,
+      organisationId: null,
+      action: input.action,
+      entityType,
+      entityId,
+      beforeJson: null,
+      afterJson: after === null ? null : JSON.stringify(after),
+      createdAtText,
+      prevHash,
+      rowHash,
+    });
+  });
+}
+
+async function listProjectPayload(
+  app: ReturnType<typeof createApp>["app"],
+  workspaceId: string,
+) {
+  const response = await app.request(`/api/project?workspaceId=${workspaceId}`);
+  expect(response.status, await response.clone().text()).toBe(200);
+  return (await response.json()) as ProjectListEntry[];
+}
+
+describe("API integration: project list lastProjectEditAt", () => {
+  beforeEach(async () => {
+    await resetTestDatabase();
+  });
+
+  it("falls back to createdAt and ignores task, staffing, reorder, preference and non-visible audit activity", async () => {
+    const member = await createWorkspaceMember({ role: "admin" });
+    const workspaceId = member.workspace.id;
+    const { project } = await createProjectFixture({
+      workspaceId,
+      name: "Recency fallback",
+    });
+    const { project: second } = await createProjectFixture({
+      workspaceId,
+      name: "Recency fallback second",
+    });
+
+    const rows: Array<{
+      action: string;
+      entityType?: string;
+      entityId?: string;
+      after: JsonValue | null;
+      createdAt: Date;
+    }> = [
+      {
+        action: "work_item.updated",
+        entityType: "work_item",
+        entityId: `work-item-${randomUUID()}`,
+        after: { changedFields: ["title"] },
+        createdAt: new Date("2026-02-01T00:00:00.000Z"),
+      },
+      {
+        action: "project.membership_updated",
+        after: { changedFields: ["name"] },
+        createdAt: new Date("2026-02-02T00:00:00.000Z"),
+      },
+      {
+        action: "project.reordered",
+        after: { changedFields: ["position"] },
+        createdAt: new Date("2026-02-03T00:00:00.000Z"),
+      },
+      {
+        action: "user_preference.updated",
+        entityType: "user_preference",
+        entityId: member.user.id,
+        after: { changedFields: ["projectList"] },
+        createdAt: new Date("2026-02-04T00:00:00.000Z"),
+      },
+      {
+        action: "project.general_settings_updated",
+        after: { changedFields: ["position"] },
+        createdAt: new Date("2026-02-05T00:00:00.000Z"),
+      },
+      {
+        action: "project.summary_updated",
+        after: {},
+        createdAt: new Date("2026-02-06T00:00:00.000Z"),
+      },
+      {
+        action: "project.general_settings_updated",
+        after: null,
+        createdAt: new Date("2026-02-07T00:00:00.000Z"),
+      },
+    ];
+    for (const row of rows) {
+      await appendAuditFixture({
+        workspaceId,
+        projectId: project.id,
+        actorId: member.user.id,
+        ...row,
+      });
+    }
+
+    mockAuthenticatedSession(member.user);
+    const { app } = createApp();
+    const reorder = await app.request(
+      `/api/project/reorder?workspaceId=${workspaceId}`,
+      {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          projects: [
+            { id: second.id, position: 0 },
+            { id: project.id, position: 1 },
+          ],
+        }),
+      },
+    );
+    expect(reorder.status, await reorder.clone().text()).toBe(200);
+
+    const payload = await listProjectPayload(app, workspaceId);
+    const entry = payload.find((row) => row.id === project.id);
+    expect(entry).toBeDefined();
+    expect(entry?.lastProjectEditAt).toBe(String(entry?.createdAt));
+  });
+
+  it("uses the newest qualifying visible general-settings or summary edit for each project", async () => {
+    const member = await createWorkspaceMember({ role: "admin" });
+    const workspaceId = member.workspace.id;
+    const { project: general } = await createProjectFixture({
+      workspaceId,
+      name: "General recency",
+      slug: "general-recency",
+    });
+    const { project: summary } = await createProjectFixture({
+      workspaceId,
+      name: "Summary recency",
+      slug: "summary-recency",
+    });
+    const { project: fallback } = await createProjectFixture({
+      workspaceId,
+      name: "Fallback recency",
+      slug: "fallback-recency",
+    });
+    const foreignOwner = await createWorkspaceMember({ role: "admin" });
+
+    const generalEditAt = new Date("2026-03-02T03:04:05.000Z");
+    const summaryEditAt = new Date("2026-03-04T05:06:07.000Z");
+    await appendAuditFixture({
+      workspaceId,
+      projectId: general.id,
+      actorId: member.user.id,
+      action: "project.general_settings_updated",
+      after: { changedFields: ["name", "description", "kind", "status"] },
+      createdAt: generalEditAt,
+    });
+    await appendAuditFixture({
+      workspaceId,
+      projectId: general.id,
+      actorId: member.user.id,
+      action: "project.general_settings_updated",
+      after: { changedFields: ["position"] },
+      createdAt: new Date("2026-03-06T00:00:00.000Z"),
+    });
+    await appendAuditFixture({
+      workspaceId: foreignOwner.workspace.id,
+      projectId: general.id,
+      actorId: member.user.id,
+      action: "project.general_settings_updated",
+      after: { changedFields: ["name"] },
+      createdAt: new Date("2026-03-07T00:00:00.000Z"),
+    });
+    await appendAuditFixture({
+      workspaceId,
+      projectId: summary.id,
+      actorId: member.user.id,
+      action: "project.summary_updated",
+      after: { changedFields: ["statusNote"] },
+      createdAt: summaryEditAt,
+    });
+
+    mockAuthenticatedSession(member.user);
+    const { app } = createApp();
+    const payload = await listProjectPayload(app, workspaceId);
+    const byId = new Map(payload.map((row) => [row.id, row]));
+
+    expect(new Date(byId.get(general.id)?.lastProjectEditAt ?? "")).toEqual(
+      generalEditAt,
+    );
+    expect(new Date(byId.get(summary.id)?.lastProjectEditAt ?? "")).toEqual(
+      summaryEditAt,
+    );
+    expect(byId.get(fallback.id)?.lastProjectEditAt).toBe(
+      String(byId.get(fallback.id)?.createdAt),
+    );
+  });
+
+  it("accepts every project-list-visible metadata field as a qualifying edit", async () => {
+    const member = await createWorkspaceMember({ role: "admin" });
+    const workspaceId = member.workspace.id;
+    const { project } = await createProjectFixture({
+      workspaceId,
+      name: "Visible field recency",
+    });
+    mockAuthenticatedSession(member.user);
+    const { app } = createApp();
+    const visibleFields = [
+      "name",
+      "icon",
+      "slug",
+      "description",
+      "kind",
+      "supportLevel",
+      "serviceCalendarId",
+      "defaultCommentVisibility",
+      "managerId",
+      "startDate",
+      "endDate",
+      "defaultAssigneeId",
+      "status",
+      "objective",
+      "inScope",
+      "outOfScope",
+      "successCriteria",
+      "statusNote",
+    ] as const;
+
+    for (const [index, field] of visibleFields.entries()) {
+      const editedAt = new Date(Date.UTC(2026, 4, 1, 0, 0, 0) + index * 1_000);
+      await appendAuditFixture({
+        workspaceId,
+        projectId: project.id,
+        actorId: member.user.id,
+        action: "project.general_settings_updated",
+        after: { changedFields: [field] },
+        createdAt: editedAt,
+      });
+      const payload = await listProjectPayload(app, workspaceId);
+      const entry = payload.find((row) => row.id === project.id);
+      expect(new Date(entry?.lastProjectEditAt ?? ""), field).toEqual(editedAt);
+    }
+  });
+
+  it("does not include lastProjectEditAt in the single-project response", async () => {
+    const member = await createWorkspaceMember({ role: "admin" });
+    const workspaceId = member.workspace.id;
+    const { project } = await createProjectFixture({ workspaceId });
+    await appendAuditFixture({
+      workspaceId,
+      projectId: project.id,
+      actorId: member.user.id,
+      action: "project.general_settings_updated",
+      after: { changedFields: ["name"] },
+      createdAt: new Date("2026-04-01T00:00:00.000Z"),
+    });
+
+    mockAuthenticatedSession(member.user);
+    const { app } = createApp();
+    const response = await app.request(`/api/project/${project.id}`);
+    expect(response.status, await response.clone().text()).toBe(200);
+    const body = (await response.json()) as Record<string, unknown>;
+    expect(body).not.toHaveProperty("lastProjectEditAt");
+  });
 });

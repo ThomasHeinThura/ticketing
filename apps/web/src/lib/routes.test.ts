@@ -211,6 +211,17 @@ describe("routes.agentHome", () => {
     );
     expect(parseAgentHomeSearch({ kind: "catalogue" })).toEqual({});
   });
+
+  it("accepts an explicit kind=all deep link and drops invalid kinds", () => {
+    expect(routes.agentHome.build({ kind: "all" })).toBe("/agent?kind=all");
+    expect(parseAgentHomeSearch({ kind: "all" })).toEqual({ kind: "all" });
+    expect(parseAgentHomeSearchFromQueryString("?kind=all")).toEqual({
+      kind: "all",
+    });
+    expect(parseAgentHomeSearch({ kind: "bogus" })).toEqual({});
+    expect(parseAgentHomeSearch({ kind: "" })).toEqual({});
+    expect(parseAgentHomeSearch({})).toEqual({});
+  });
 });
 
 describe("projectViewRoutes.projectBoard, projectCalendar and projectBacklog", () => {

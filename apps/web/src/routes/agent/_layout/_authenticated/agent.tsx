@@ -175,7 +175,9 @@ function AgentHome() {
             to: "/agent",
             search: {
               ...(nextView === "active" ? {} : { view: nextView }),
-              ...(kind ? { kind } : {}),
+              // Recovery views are administration surfaces: ordinary navigation into them
+              // must not carry a personal/deep-link kind that can hide rows needing recovery.
+              ...(nextView === "active" && kind ? { kind } : {}),
             },
           })
         }

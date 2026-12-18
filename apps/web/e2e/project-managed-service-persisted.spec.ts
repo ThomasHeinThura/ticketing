@@ -383,13 +383,7 @@ test("S5 creates managed services from the catalogue and filters them by kind on
 
         await page.goto(at("/agent?kind=managed_service"));
         await expect(acmeRow.getByTestId("project-kind-badge")).toBeVisible();
-        await expect(
-          page.getByTestId(
-            viewport.name === "desktop"
-              ? "project-kind-filter"
-              : "project-kind-filter-mobile",
-          ),
-        ).toBeVisible();
+        await expect(page.getByTestId("project-kind-filter")).toBeVisible();
         // The header actions stay inside the page width at every viewport.
         await expect(
           page.getByRole("button", { name: /^Create / }),

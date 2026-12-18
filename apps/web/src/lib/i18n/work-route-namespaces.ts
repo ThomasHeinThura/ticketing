@@ -82,6 +82,8 @@ export const WORK_ROUTE_GATED_SURFACES = [
   "/components/notification/notification-menu.tsx",
   "/components/notification/notification-clear-dialog.tsx",
   "/components/shared/modals/create-workspace-modal.tsx",
+  "/components/nav-projects-options-popover.tsx",
+  "/components/nav-projects-item-menu.tsx",
 ] as const;
 
 /**
@@ -129,10 +131,6 @@ export const DEFERRED_NAMESPACE_ALLOWLIST: Readonly<
       "bulk.confirm",
     ],
   },
-  // A post-action toast after a failed drag-reorder, with a `common` error string as its fallback.
-  "/components/nav-projects-sortable.tsx": {
-    workspace: ["projects.reorderError"],
-  },
   // The two reads are the toasts after the user confirms inside the approval, which sits behind
   // its own namespace boundary in this module.
   "/components/pending-action/pending-action-approval-dialog.tsx": {
@@ -152,5 +150,27 @@ export const DEFERRED_NAMESPACE_ALLOWLIST: Readonly<
   // The key is the fallback message of a failed holiday import, which the user triggers.
   "/fetchers/service-calendar.ts": {
     serviceCalendars: ["clientErrors.importHolidays"],
+  },
+  // Drag handles upgrade after primary paint + an idle frame via useDeferredEnhancement.
+  "/components/nav-projects-sortable.tsx": {
+    workspace: ["projects.dragProject"],
+  },
+  // Sortable DnD announcements and refusals run only inside an active drag after enhancement mounts.
+  "/components/project-list/use-project-list-sortable-dnd.ts": {
+    workspace: [
+      "projects.crossGroupMove",
+      "projects.movedToPosition",
+      "projects.saveTooLargeDrag",
+    ],
+  },
+  // Write-status toasts wait for `whenAllNamespacesLoaded()` before resolving these keys,
+  // including cold-reload reconciliation that surfaces an existing unsent intent.
+  "/hooks/use-project-list-preference.ts": {
+    workspace: [
+      "projects.saveConflict",
+      "projects.saveTooLarge",
+      "projects.saveFailed",
+      "projects.savePending",
+    ],
   },
 };

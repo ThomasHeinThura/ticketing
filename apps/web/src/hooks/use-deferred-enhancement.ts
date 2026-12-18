@@ -1,0 +1,103 @@
+import { type RefObject, useEffect, useState } from "react";
+import { afterPrimaryContent } from "@/lib/after-primary-content";
+
+/**
+ * Gates a lazy enhancement (the sortable upgrade) behind primary paint AND a quiet list.
+ * Rows are plain links/menus before the upgrade and dnd-kit items after it, so swapping
+ * them mid-focus or mid-pointer would drop keyboard focus or hijack a click. The upgrade
+ * waits until no focus is inside the container and no pointer is down on it — in practice
+ * a few hundred milliseconds after paint, before anyone reaches the list.
+ */
+export function useDeferredEnhancement(
+  containerRef: RefObject<HTMLElement | null>,
+  enabled = true,
+  /** Loads the enhancement first, so the quiet check happens at the real DOM swap point. */
+  prepare?: () => Promise<unknown>,
+): boolean {
+  const [allow, setAllow] = useState(false);
+
+  useEffect(() => {
+    if (!enabled) return undefined;
+    let cancelled = false;
+    let retrying = false;
+    let pointerBusy = false;
+    let frame: number | undefined;
+    let fallbackFrame: ReturnType<typeof setTimeout> | undefined;
+    const abort = new AbortController();
+
+    const attempt = () => {
+      if (cancelled) return;
+      const element = containerRef.current;
+      const focused = document.activeElement;
+      const busy =
+        pointerBusy || Boolean(element && focused && element.contains(focused));
+      if (busy) {
+        if (!retrying) {
+          retrying = true;
+          const retry = () => {
+            retrying = false;
+            // Let the focus or pointer target actually move before re-checking.
+            window.setTimeout(attempt, 0);
+          };
+          element?.addEventListener(
+            "focusout",
+            () => window.setTimeout(retry, 0),
+            { once: true },
+          );
+          window.addEventListener("pointerup", retry, { once: true });
+          window.addEventListener("pointercancel", retry, { once: true });
+        }
+        return;
+      }
+      setAllow(true);
+    };
+
+    const onPointerDown = (event: PointerEvent) => {
+      // The container can mount after this effect (the projects table starts as a
+      // skeleton), so listen at the document and decide against the current ref.
+      if (containerRef.current?.contains(event.target as Node))
+        pointerBusy = true;
+    };
+    const onPointerUp = () => {
+      pointerBusy = false;
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("pointerup", onPointerUp, true);
+    window.addEventListener("pointercancel", onPointerUp, true);
+    void afterPrimaryContent({ signal: abort.signal }).then(
+      () => {
+        if (cancelled) return;
+        const nextFrame = new Promise<void>((resolve) => {
+          if (typeof requestAnimationFrame === "function") {
+            frame = requestAnimationFrame(() => resolve());
+          } else {
+            fallbackFrame = setTimeout(resolve, 0);
+          }
+        });
+        void nextFrame.then(() => {
+          if (cancelled) return;
+          if (!prepare) {
+            attempt();
+            return;
+          }
+          // A lazy chunk can resolve long after primary paint. Do not test focus/pointer at
+          // paint time and swap later; test only once the replacement is ready to commit.
+          void prepare().then(attempt, () => {});
+        });
+      },
+      () => {},
+    );
+
+    return () => {
+      cancelled = true;
+      abort.abort();
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      if (fallbackFrame !== undefined) clearTimeout(fallbackFrame);
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("pointerup", onPointerUp, true);
+      window.removeEventListener("pointercancel", onPointerUp, true);
+    };
+  }, [enabled, containerRef, prepare]);
+
+  return allow;
+}

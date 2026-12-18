@@ -13,6 +13,8 @@
 @source not "./components/keyboard-shortcuts-help.tsx";
 @source not "./components/nav-main.tsx";
 @source not "./components/nav-projects-sortable.tsx";
+@source not "./components/nav-projects-options-popover.tsx";
+@source not "./components/nav-projects-item-menu.tsx";
 @source not "./components/nav-projects.tsx";
 @source not "./components/search.tsx";
 @source not "./components/workspace-switcher.tsx";

@@ -115,8 +115,10 @@ export const PROJECT = {
   name: "Performance fixture",
   description: null,
   icon: null,
+  kind: "project",
   defaultCommentVisibility: "internal",
   createdAt: "2026-09-30T00:00:00.000Z",
+  lastProjectEditAt: "2026-09-30T00:00:00.000Z",
   archivedAt: null,
   deletedAt: null,
   purgeAfter: null,
@@ -270,6 +272,26 @@ const BOARD_PROJECT = {
   },
 };
 
+/** Opt-in recovery rows: delivery projects prove a personal managed-service kind filter
+ * cannot hide archived/deleted projects from their recovery views. */
+const ARCHIVED_PROJECT = {
+  ...PROJECT,
+  id: "project-g11-archived",
+  slug: "ARC",
+  name: "Performance archived",
+  position: 3,
+  archivedAt: "2026-10-01T00:00:00.000Z",
+};
+const DELETED_PROJECT = {
+  ...PROJECT,
+  id: "project-g11-deleted",
+  slug: "DEL",
+  name: "Performance deleted",
+  position: 4,
+  deletedAt: "2026-10-02T00:00:00.000Z",
+  purgeAfter: "2026-11-01T00:00:00.000Z",
+};
+
 export function boardItemId(number: number) {
   return `board-item-${number}`;
 }
@@ -333,6 +355,8 @@ export async function installPerformanceApiFixture(
     workflowCapabilities = false,
     triageCapability = false,
     boardProject = false,
+    recoveryProjects = false,
+    initialProjectListPreference = null,
     instanceAdmin = false,
   }: {
     authenticated?: boolean;
@@ -351,6 +375,10 @@ export async function installPerformanceApiFixture(
     triageCapability?: boolean;
     /** Serve the 200-item `BRD` board project (see `BOARD_PROJECT_KEY`). */
     boardProject?: boolean;
+    /** Serve one archived and one deleted delivery project for recovery-view assertions. */
+    recoveryProjects?: boolean;
+    /** Seed the scoped personal project-list preference before the first read. */
+    initialProjectListPreference?: unknown;
     /**
      * Sign in as an instance administrator (`role: "admin"`), the only person offered "create
      * workspace" (D-A, 12 Nov 2026), and serve an empty staff directory for the owner picker.
@@ -363,6 +391,10 @@ export async function installPerformanceApiFixture(
     ? { ...SESSION, user: { ...SESSION.user, role: "admin" } }
     : SESSION;
   let isAuthenticated = authenticated;
+  // Per-install write state for the personal project-list preference (#1476): a fresh
+  // deployment has no row, so the scoped read projects null until the first accepted write.
+  let projectListPreferenceValue: unknown = initialProjectListPreference;
+  let projectListPreferenceRevision = "g11-empty-project-list-revision";
   let createdItem: ReturnType<typeof makeWorkItem> | undefined;
   // Mutable canonical rows: the WLP-1 detail and the BRD board persist their writes, so a
   // refetch (or reload) shows what was written, as the API would.
@@ -534,8 +566,23 @@ export async function installPerformanceApiFixture(
           createdAt: "2026-09-30T00:00:00.000Z",
         },
       ]);
-    if (path === "/api/project" && request.method() === "GET")
-      return json(boardProject ? [PROJECT, BOARD_PROJECT] : [PROJECT]);
+    if (path === "/api/project" && request.method() === "GET") {
+      const includeArchived =
+        url.searchParams.get("includeArchived") === "true";
+      const includeDeleted = url.searchParams.get("includeDeleted") === "true";
+      const rows = [
+        PROJECT,
+        ...(boardProject ? [BOARD_PROJECT] : []),
+        ...(recoveryProjects ? [ARCHIVED_PROJECT, DELETED_PROJECT] : []),
+      ];
+      return json(
+        rows.filter(
+          (project) =>
+            (includeArchived || project.archivedAt === null) &&
+            (includeDeleted || project.deletedAt === null),
+        ),
+      );
+    }
     if (path === `/api/project/${PROJECT_ID}` && request.method() === "GET")
       return json(PROJECT);
     if (
@@ -937,6 +984,24 @@ export async function installPerformanceApiFixture(
     )
       return json([]);
 
+    if (
+      path === `/api/me/settings/workspaces/${WORKSPACE_ID}/project-list` &&
+      request.method() === "PATCH"
+    ) {
+      // The write side mirrors the API contract: the stored value is replaced wholesale
+      // (null clears the row) and every accepted write mints a fresh revision, so a
+      // reload in the same test reads back exactly what the client last saved.
+      const write = request.postDataJSON() as { value?: unknown };
+      projectListPreferenceValue = write.value ?? null;
+      projectListPreferenceRevision = `g11-project-list-revision-${Math.random()
+        .toString(36)
+        .slice(2)}`;
+      return json({
+        value: projectListPreferenceValue,
+        revision: projectListPreferenceRevision,
+      });
+    }
+
     // Shell reads every authenticated agent screen makes since P0–P6. An unanswered read
     // fails (and retries) instead of rendering the empty state a fresh deployment shows.
     if (request.method() === "GET") {
@@ -951,6 +1016,13 @@ export async function installPerformanceApiFixture(
           etag: '"g11-terminology"',
         });
       if (path === "/api/me/settings") return json({ settings: {} });
+      // The personal project-list preference (ST-12..ST-17, #1476): no row yet on a fresh
+      // deployment, so the scoped read projects null with the empty-state revision.
+      if (path === `/api/me/settings/workspaces/${WORKSPACE_ID}/project-list`)
+        return json({
+          value: projectListPreferenceValue,
+          revision: projectListPreferenceRevision,
+        });
       if (
         path === "/api/features/resolved" ||
         path === `/api/workspaces/${WORKSPACE_ID}/features/resolved`

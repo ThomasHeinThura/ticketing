@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+  act,
   cleanup,
   fireEvent,
   render as rtlRender,
@@ -27,6 +28,21 @@ const mocks = vi.hoisted(() => ({
   refetch: vi.fn(),
   canArchive: true as boolean | ((projectId?: string) => boolean),
   permissionCalls: [] as Array<[string | undefined, string | undefined]>,
+  save: vi.fn(() => true),
+  reset: vi.fn(() => true),
+  resetGeneration: 0,
+  unsent: false,
+  enhance: false,
+  sortableActiveDragChange: undefined as
+    | ((projectId: string | undefined, name?: string) => void)
+    | undefined,
+  preferenceArgs: [] as Array<string | undefined>,
+  preferenceValue: {
+    sort: "custom",
+    kind: "all",
+    pinnedIds: [],
+    order: [],
+  } as import("@/components/project-list/project-list-order").ProjectListPreferenceValue,
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -54,6 +70,7 @@ vi.mock("react-i18next", () => ({
       if (key === "workspace:projects.actions") return "Actions";
       return translate(key, options);
     },
+    i18n: { language: "en-US" },
   }),
   initReactI18next: { type: "3rdParty", init: () => {} },
 }));
@@ -63,8 +80,8 @@ vi.mock("@/components/common/workspace-layout", () => ({
     headerActions,
   }: React.PropsWithChildren<{ headerActions?: React.ReactNode }>) => (
     <main>
-      {headerActions}
-      {children}
+      <div data-testid="mock-header-actions">{headerActions}</div>
+      <div data-testid="mock-page-content">{children}</div>
     </main>
   ),
 }));
@@ -86,9 +103,6 @@ vi.mock("@/hooks/queries/project/use-get-projects", () => ({
       refetch: mocks.refetch,
     };
   },
-}));
-vi.mock("@/hooks/mutations/project/use-reorder-projects", () => ({
-  default: () => vi.fn(),
 }));
 vi.mock("@/hooks/mutations/project/use-restore-project", () => ({
   default: () => ({ mutate: mocks.mutate, isPending: false }),
@@ -115,6 +129,45 @@ vi.mock("@/hooks/use-keyboard-shortcuts", () => ({
   useRegisterShortcuts: () => {},
   getModifierKeyText: () => "⌘",
 }));
+vi.mock("@/hooks/use-project-list-preference", () => ({
+  useProjectListPreference: (workspaceId: string | undefined) => {
+    mocks.preferenceArgs.push(workspaceId);
+    return {
+      value: mocks.preferenceValue,
+      revision: "1",
+      settled: true,
+      unsent: mocks.unsent,
+      resetGeneration: mocks.resetGeneration,
+      error: undefined,
+      save: mocks.save,
+      reset: mocks.reset,
+      trimToProjects: vi.fn(),
+    };
+  },
+}));
+vi.mock("@/hooks/use-deferred-enhancement", () => ({
+  useDeferredEnhancement: () => mocks.enhance,
+}));
+vi.mock("@/components/project-list/projects-page-sortable", () => ({
+  default: ({
+    projects,
+    onActiveDragChange,
+  }: {
+    projects: Array<{ id: string; name: string }>;
+    onActiveDragChange?: (projectId: string | undefined, name?: string) => void;
+  }) => {
+    mocks.sortableActiveDragChange = onActiveDragChange;
+    return (
+      <tbody data-testid="mock-projects-sortable">
+        {projects.map((project) => (
+          <tr key={project.id} data-project-item={project.id}>
+            <td>{project.name}</td>
+          </tr>
+        ))}
+      </tbody>
+    );
+  },
+}));
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 beforeEach(() => {
@@ -132,6 +185,19 @@ afterEach(() => {
   mocks.canArchive = true;
   mocks.permissionCalls = [];
   mocks.getProjectsArgs = undefined;
+  mocks.preferenceArgs = [];
+  mocks.save = vi.fn(() => true);
+  mocks.reset = vi.fn(() => true);
+  mocks.resetGeneration = 0;
+  mocks.unsent = false;
+  mocks.enhance = false;
+  mocks.sortableActiveDragChange = undefined;
+  mocks.preferenceValue = {
+    sort: "custom",
+    kind: "all",
+    pinnedIds: [],
+    order: [],
+  };
   useUserPreferencesStore.setState({
     projectColumns: undefined,
     recoveryColumns: undefined,
@@ -520,6 +586,115 @@ describe("ProjectsPage archived view", () => {
     expect(screen.queryByText("Shelved project")).toBeNull();
   });
 
+  it("exposes clear-kind recovery controls on archived deep links without a preference write", () => {
+    mocks.projects = [archivedProject];
+    const onKindFilterChange = vi.fn();
+    render(
+      <ProjectsPage
+        workspaceId="workspace-1"
+        view="archived"
+        kindFilter="managed_service"
+        onKindFilterChange={onKindFilterChange}
+      />,
+    );
+
+    const filter = screen.getByTestId("recovery-kind-filter");
+    expect(filter).toBeInTheDocument();
+    expect(screen.getByTestId("mock-page-content")).toContainElement(filter);
+    expect(screen.getByTestId("mock-header-actions")).not.toContainElement(
+      filter,
+    );
+    const clear = screen.getByRole("button", {
+      name: translate("workspace:projects.showAllKinds"),
+    });
+    clear.focus();
+    fireEvent.click(clear);
+    expect(onKindFilterChange).toHaveBeenCalledWith(undefined);
+    expect(
+      screen.getByRole("button", {
+        name: translate("workspace:projects.showActive"),
+      }),
+    ).toHaveFocus();
+    expect(mocks.save).not.toHaveBeenCalled();
+    expect(mocks.reset).not.toHaveBeenCalled();
+  });
+
+  it("never applies the personal active-list kind to archived rows or mounts preference sync", () => {
+    mocks.preferenceValue = {
+      sort: "custom",
+      kind: "managed_service",
+      pinnedIds: [],
+      order: [],
+    };
+    mocks.projects = [
+      archivedProject,
+      {
+        ...archivedProject,
+        id: "project-archived-ms",
+        slug: "MS",
+        name: "Managed archived",
+        kind: "managed_service",
+      },
+    ];
+    render(<ProjectsPage workspaceId="workspace-1" view="archived" />);
+    expect(screen.getByText("Shelved project")).toBeInTheDocument();
+    expect(screen.getByText("Managed archived")).toBeInTheDocument();
+    expect(new Set(mocks.preferenceArgs)).toEqual(new Set([undefined]));
+  });
+
+  it("never applies the personal active-list kind to deleted rows either", () => {
+    mocks.preferenceValue = {
+      sort: "custom",
+      kind: "managed_service",
+      pinnedIds: [],
+      order: [],
+    };
+    mocks.projects = [
+      deletedProject,
+      {
+        ...deletedProject,
+        id: "project-deleted-ms",
+        slug: "DMS",
+        name: "Deleted managed service",
+        kind: "managed_service",
+      },
+    ];
+    render(<ProjectsPage workspaceId="workspace-1" view="deleted" />);
+    expect(screen.getByText("Old project")).toBeInTheDocument();
+    expect(screen.getByText("Deleted managed service")).toBeInTheDocument();
+    expect(new Set(mocks.preferenceArgs)).toEqual(new Set([undefined]));
+  });
+
+  it("exposes clear-kind recovery controls on deleted deep links without a preference write", () => {
+    mocks.projects = [deletedProject];
+    const onKindFilterChange = vi.fn();
+    render(
+      <ProjectsPage
+        workspaceId="workspace-1"
+        view="deleted"
+        kindFilter="managed_service"
+        onKindFilterChange={onKindFilterChange}
+      />,
+    );
+
+    const filter = screen.getByTestId("recovery-kind-filter");
+    expect(filter).toBeInTheDocument();
+    expect(screen.getByTestId("mock-page-content")).toContainElement(filter);
+    const clear = screen.getByRole("button", {
+      name: translate("workspace:projects.showAllKinds"),
+    });
+    clear.focus();
+    fireEvent.click(clear);
+    expect(onKindFilterChange).toHaveBeenCalledWith(undefined);
+    expect(
+      screen.getByRole("button", {
+        name: translate("workspace:projects.showActive"),
+      }),
+    ).toHaveFocus();
+    expect(mocks.save).not.toHaveBeenCalled();
+    expect(mocks.reset).not.toHaveBeenCalled();
+  });
+
   it("checks archiveProjects per project row instead of workspace-wide", () => {
     mocks.projects = [
       archivedProject,
@@ -614,28 +789,43 @@ describe("ProjectsPage engagement kind (S5)", () => {
     expect(badges[1].closest("tr")).toHaveTextContent("Acme support");
   });
 
-  it("puts Recently deleted beside the kind filter on phones, out of the header (U-14)", () => {
+  it("keeps the view buttons in one toolbar row at every size, with search full-width on phones (U-14)", () => {
     mocks.projects = [delivery, managed];
     const onViewChange = vi.fn();
     render(
       <ProjectsPage workspaceId="workspace-1" onViewChange={onViewChange} />,
     );
-    const [headerEntry, phoneEntry] = screen.getAllByRole("button", {
+    // Exactly one Recently deleted entry: the toolbar does not duplicate controls per
+    // breakpoint, it wraps. The search input takes the full first row on phones.
+    const entries = screen.getAllByRole("button", {
       name: translate("workspace:projects.showDeleted"),
     });
-    expect(headerEntry).toHaveClass("hidden", "sm:inline-flex");
-    expect(phoneEntry).toHaveClass("shrink-0", "sm:hidden");
-    const row = phoneEntry.parentElement;
-    expect(row).toHaveClass("lg:hidden");
+    expect(entries).toHaveLength(1);
+    const search = screen.getByTestId("projects-search");
+    // The width classes land on the input's control wrapper; the native input fills it.
+    const searchControl = search.closest('[data-slot="input-control"]');
+    expect(searchControl).toHaveClass("w-full", "sm:w-56");
+    const toolbar = searchControl?.parentElement;
+    expect(toolbar).toHaveClass("flex-wrap");
     expect(
-      row?.querySelector('[data-testid="project-kind-filter-mobile"]'),
+      toolbar?.querySelector('[data-testid="project-kind-filter"]'),
     ).not.toBeNull();
-    fireEvent.click(phoneEntry);
+    expect(
+      toolbar?.querySelector('[data-testid="projects-sort-trigger"]'),
+    ).not.toBeNull();
+    fireEvent.click(entries[0]);
     expect(onViewChange).toHaveBeenCalledWith("deleted");
   });
 
   it("shows only the filtered kind and hands filter changes to the URL owner", async () => {
     mocks.projects = [delivery, managed];
+    // The saved kind differs from the selection, so the explicit selection must write it.
+    mocks.preferenceValue = {
+      sort: "custom",
+      kind: "project",
+      pinnedIds: [],
+      order: [],
+    };
     const onKindFilterChange = vi.fn();
     render(
       <ProjectsPage
@@ -656,13 +846,34 @@ describe("ProjectsPage engagement kind (S5)", () => {
     fireEvent.pointerUp(option);
     fireEvent.mouseUp(option);
     fireEvent.click(option);
-    await waitFor(() =>
-      expect(onKindFilterChange).toHaveBeenCalledWith(undefined),
+    // A page type selection is an explicit save AND updates the route to that selection,
+    // so even "all" is written explicitly (VW-2).
+    await waitFor(() => expect(onKindFilterChange).toHaveBeenCalledWith("all"));
+    expect(mocks.save).toHaveBeenCalledWith(
+      {
+        sort: "custom",
+        kind: "all",
+        pinnedIds: [],
+        order: [],
+      },
+      new Set(["project-delivery", "project-managed"]),
     );
   });
 
-  it("explains an empty filtered list and offers every kind again", () => {
-    mocks.projects = [delivery];
+  it("explains an empty filtered list and clears only the filters", () => {
+    const otherDelivery = {
+      ...delivery,
+      id: "project-other-delivery",
+      slug: "OTH",
+      name: "Other delivery",
+    };
+    mocks.projects = [delivery, otherDelivery];
+    mocks.preferenceValue = {
+      sort: "name_asc",
+      kind: "project",
+      pinnedIds: ["project-delivery"],
+      order: ["project-other-delivery"],
+    };
     const onKindFilterChange = vi.fn();
     render(
       <ProjectsPage
@@ -676,10 +887,21 @@ describe("ProjectsPage engagement kind (S5)", () => {
     );
     fireEvent.click(
       screen.getByRole("button", {
-        name: translate("workspace:projects.showAllKinds"),
+        name: translate("navigation:projectList.clearFilters"),
       }),
     );
-    expect(onKindFilterChange).toHaveBeenCalledWith(undefined);
+    // The arrangement survives; only the kind filter is written back to "all".
+    expect(mocks.reset).not.toHaveBeenCalled();
+    expect(mocks.save).toHaveBeenCalledWith(
+      {
+        sort: "name_asc",
+        kind: "all",
+        pinnedIds: ["project-delivery"],
+        order: ["project-other-delivery"],
+      },
+      new Set(["project-delivery", "project-other-delivery"]),
+    );
+    expect(onKindFilterChange).toHaveBeenCalledWith("all");
   });
 
   it("filters in memory when no URL owner is given (legacy dashboard route)", async () => {
@@ -816,5 +1038,345 @@ describe("ProjectsPage column resize isolation (Sol #1455)", () => {
     expect(recoveryName.parentElement?.querySelector("svg")).toHaveClass(
       "shrink-0",
     );
+  });
+});
+
+describe("ProjectsPage personal ordering (#1476)", () => {
+  const alpha = {
+    ...deletedProject,
+    id: "project-alpha",
+    slug: "ALPHA",
+    name: "Alpha project",
+    deletedAt: null,
+    purgeAfter: null,
+  };
+  const beta = {
+    ...deletedProject,
+    id: "project-beta",
+    slug: "BETA",
+    name: "Beta project",
+    deletedAt: null,
+    purgeAfter: null,
+    position: 1,
+    createdAt: "2026-09-02T00:00:00.000Z",
+  };
+
+  async function openRowMenu(name: string) {
+    const row = screen.getByRole("link", { name }).closest("tr");
+    expect(row).not.toBeNull();
+    const trigger = Array.from(
+      (row as HTMLElement).querySelectorAll("button"),
+    ).find(
+      (button) =>
+        button.getAttribute("aria-label") ===
+        `${translate("navigation:sidebar.more")} ${name}`,
+    );
+    expect(trigger).toBeDefined();
+    fireEvent.click(trigger as HTMLElement);
+    await waitFor(() =>
+      expect(screen.getByRole("menu", { hidden: true }) ?? true).toBeTruthy(),
+    );
+  }
+
+  it("never writes the preference when a kind deep link is only read", () => {
+    mocks.projects = [alpha, beta];
+    render(
+      <ProjectsPage
+        workspaceId="workspace-1"
+        kindFilter="project"
+        onKindFilterChange={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Alpha project")).toBeInTheDocument();
+    expect(mocks.save).not.toHaveBeenCalled();
+    expect(mocks.reset).not.toHaveBeenCalled();
+  });
+
+  it("clears page search and the URL kind override when the shared reset generation advances", async () => {
+    mocks.projects = [alpha, beta];
+    const onKindFilterChange = vi.fn();
+    const queryClient = new QueryClient();
+    const view = rtlRender(
+      <QueryClientProvider client={queryClient}>
+        <ProjectsPage
+          workspaceId="workspace-1"
+          kindFilter="all"
+          onKindFilterChange={onKindFilterChange}
+        />
+      </QueryClientProvider>,
+    );
+    const search = screen.getByTestId("projects-search");
+    fireEvent.change(search, { target: { value: "beta" } });
+    expect(screen.queryByText("Alpha project")).toBeNull();
+    expect(screen.getByText("Beta project")).toBeInTheDocument();
+
+    mocks.resetGeneration = 1;
+    view.rerender(
+      <QueryClientProvider client={queryClient}>
+        <ProjectsPage
+          workspaceId="workspace-1"
+          kindFilter="all"
+          onKindFilterChange={onKindFilterChange}
+        />
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() =>
+      expect(onKindFilterChange).toHaveBeenCalledWith(undefined),
+    );
+    await waitFor(() => expect(search).toHaveValue(""));
+    expect(screen.getByText("Alpha project")).toBeInTheDocument();
+  });
+
+  it("does not treat returning to a recovery deep link as another active-list reset", async () => {
+    mocks.projects = [alpha, beta];
+    const onKindFilterChange = vi.fn();
+    const queryClient = new QueryClient();
+    const page = (view?: "archived", kind?: "managed_service") => (
+      <QueryClientProvider client={queryClient}>
+        <ProjectsPage
+          workspaceId="workspace-1"
+          view={view}
+          kindFilter={kind}
+          onKindFilterChange={onKindFilterChange}
+        />
+      </QueryClientProvider>
+    );
+    const view = rtlRender(page("archived", "managed_service"));
+
+    view.rerender(page(undefined, "managed_service"));
+    mocks.resetGeneration = 1;
+    view.rerender(page(undefined, "managed_service"));
+    await waitFor(() =>
+      expect(onKindFilterChange).toHaveBeenCalledWith(undefined),
+    );
+    expect(onKindFilterChange).toHaveBeenCalledTimes(1);
+
+    view.rerender(page());
+    mocks.resetGeneration = 0;
+    view.rerender(page("archived", "managed_service"));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(onKindFilterChange).toHaveBeenCalledTimes(1);
+  });
+
+  it("restores focus to search when the only dragged row makes the sortable table vanish", async () => {
+    mocks.projects = [alpha];
+    mocks.enhance = true;
+    render(<ProjectsPage workspaceId="workspace-1" />);
+    await screen.findByTestId("mock-projects-sortable");
+
+    act(() => {
+      mocks.sortableActiveDragChange?.(alpha.id, alpha.name);
+    });
+    const search = screen.getByTestId("projects-search");
+    fireEvent.change(search, { target: { value: "no visible project" } });
+
+    await screen.findByTestId("projects-kind-empty");
+    await waitFor(() =>
+      expect(screen.getByTestId("projects-search")).toHaveFocus(),
+    );
+    expect(document.body.textContent).toContain(
+      translate("common:a11y.dnd.cancelled", { item: alpha.name }),
+    );
+  });
+
+  it("keeps the cancellation announcement and fallback focus when the workspace becomes empty mid-drag", async () => {
+    mocks.projects = [alpha];
+    mocks.enhance = true;
+    const queryClient = new QueryClient();
+    const page = () => (
+      <QueryClientProvider client={queryClient}>
+        <ProjectsPage workspaceId="workspace-1" />
+      </QueryClientProvider>
+    );
+    const view = rtlRender(page());
+    await screen.findByTestId("mock-projects-sortable");
+
+    act(() => {
+      mocks.sortableActiveDragChange?.(alpha.id, alpha.name);
+    });
+    mocks.projects = [];
+    view.rerender(page());
+
+    await screen.findByText(translate("workspace:projects.emptyTitle"));
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    expect(document.body.textContent).toContain(
+      translate("common:a11y.dnd.cancelled", { item: alpha.name }),
+    );
+  });
+
+  it("shows the compact unsent indicator while a preference write is pending", () => {
+    mocks.projects = [alpha, beta];
+    mocks.unsent = true;
+    render(<ProjectsPage workspaceId="workspace-1" />);
+    expect(
+      screen.getByTestId("projects-project-list-unsent"),
+    ).toHaveTextContent(translate("navigation:projectList.savePendingShort"));
+  });
+
+  it("shows the compact unsent indicator on a genuine empty active workspace", () => {
+    mocks.unsent = true;
+    render(<ProjectsPage workspaceId="workspace-1" />);
+    expect(
+      screen.getByTestId("projects-project-list-unsent"),
+    ).toHaveTextContent(translate("navigation:projectList.savePendingShort"));
+  });
+
+  it("pins and unpins a project from the row menu as a personal write", async () => {
+    mocks.projects = [alpha, beta];
+    render(<ProjectsPage workspaceId="workspace-1" />);
+    await openRowMenu("Beta project");
+    const pinItem = await screen.findByRole("menuitem", {
+      name: translate("workspace:projects.pinToTop"),
+    });
+    fireEvent.click(pinItem);
+    expect(mocks.save).toHaveBeenCalledWith(
+      {
+        sort: "custom",
+        kind: "all",
+        pinnedIds: ["project-beta"],
+        order: [],
+      },
+      new Set(["project-alpha", "project-beta"]),
+    );
+  });
+
+  it("moves a project down from the row menu and disables boundary moves", async () => {
+    mocks.projects = [alpha, beta];
+    render(<ProjectsPage workspaceId="workspace-1" />);
+    await openRowMenu("Alpha project");
+    const moveUp = await screen.findByRole("menuitem", {
+      name: translate("workspace:projects.moveUp"),
+    });
+    // First visible row of the unpinned group cannot move up.
+    expect(moveUp).toHaveAttribute("aria-disabled", "true");
+    const moveDown = screen.getByRole("menuitem", {
+      name: translate("workspace:projects.moveDown"),
+    });
+    fireEvent.click(moveDown);
+    expect(mocks.save).toHaveBeenCalledWith(
+      {
+        sort: "custom",
+        kind: "all",
+        pinnedIds: [],
+        order: ["project-beta", "project-alpha"],
+      },
+      new Set(["project-alpha", "project-beta"]),
+    );
+  });
+
+  it("intersects stale project references out of an outgoing pin write", async () => {
+    mocks.projects = [alpha, beta];
+    mocks.preferenceValue = {
+      sort: "custom",
+      kind: "all",
+      pinnedIds: ["project-missing-pin"],
+      order: ["project-missing", "project-beta"],
+    };
+    render(<ProjectsPage workspaceId="workspace-1" />);
+    await openRowMenu("Alpha project");
+    fireEvent.click(
+      await screen.findByRole("menuitem", {
+        name: translate("workspace:projects.pinToTop"),
+      }),
+    );
+    expect(mocks.save).toHaveBeenCalledWith(
+      {
+        sort: "custom",
+        kind: "all",
+        pinnedIds: ["project-alpha"],
+        order: ["project-beta"],
+      },
+      new Set(["project-alpha", "project-beta"]),
+    );
+  });
+
+  it("orders pinned projects first with a muted pin indicator", () => {
+    mocks.projects = [alpha, beta];
+    mocks.preferenceValue = {
+      sort: "custom",
+      kind: "all",
+      pinnedIds: ["project-beta"],
+      order: [],
+    };
+    render(<ProjectsPage workspaceId="workspace-1" />);
+    const rows = screen
+      .getAllByRole("row")
+      .filter((row) => row.querySelector("a"));
+    expect(rows[0]).toHaveTextContent("Beta project");
+    expect(rows[1]).toHaveTextContent("Alpha project");
+    expect(rows[0]).toHaveTextContent(
+      translate("navigation:projectList.pinned"),
+    );
+  });
+
+  it("narrows the list by search text on name or key", async () => {
+    mocks.projects = [alpha, beta];
+    render(<ProjectsPage workspaceId="workspace-1" />);
+    fireEvent.change(screen.getByTestId("projects-search"), {
+      target: { value: "beta" },
+    });
+    await waitFor(() =>
+      expect(screen.queryByText("Alpha project")).not.toBeInTheDocument(),
+    );
+    expect(screen.getByText("Beta project")).toBeInTheDocument();
+    fireEvent.change(screen.getByTestId("projects-search"), {
+      target: { value: "ALPHA" },
+    });
+    await waitFor(() =>
+      expect(screen.getByText("Alpha project")).toBeInTheDocument(),
+    );
+    expect(screen.queryByText("Beta project")).not.toBeInTheDocument();
+  });
+
+  it("shows the filtered empty state when search matches nothing and Clear preserves the arrangement", async () => {
+    mocks.projects = [alpha];
+    render(<ProjectsPage workspaceId="workspace-1" />);
+    fireEvent.change(screen.getByTestId("projects-search"), {
+      target: { value: "no-such-project" },
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId("projects-kind-empty")).toBeInTheDocument(),
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: translate("navigation:projectList.clearFilters"),
+      }),
+    );
+    expect(mocks.reset).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(screen.getByText("Alpha project")).toBeInTheDocument(),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("projects-search")).toHaveFocus(),
+    );
+  });
+
+  it("shows ErrorDisplay with retry when active projects fail to load", () => {
+    mocks.projectsError = true;
+    render(<ProjectsPage workspaceId="workspace-1" />);
+    const retry = screen.getByRole("button", { name: /try again/i });
+    fireEvent.click(retry);
+    expect(mocks.refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps personal row menus available without any project mutation permission (Viewer)", async () => {
+    // The permission mock in this file still answers truthfully for create/archive; the
+    // page never consults project:update for personal ordering any more, so these controls
+    // are present for every member — and nothing calls the legacy /api/project/reorder,
+    // whose mutation module no longer exists in the web app at all.
+    mocks.projects = [alpha, beta];
+    render(<ProjectsPage workspaceId="workspace-1" />);
+    await openRowMenu("Alpha project");
+    expect(
+      await screen.findByRole("menuitem", {
+        name: translate("workspace:projects.pinToTop"),
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("menuitem", {
+        name: translate("workspace:projects.moveDown"),
+      }),
+    ).toBeInTheDocument();
   });
 });

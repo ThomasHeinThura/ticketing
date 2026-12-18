@@ -390,6 +390,11 @@
                 "type": "boolean",
                 "description": "The caller reaches this project only through owner, admin or manager workspace-wide visibility."
               },
+              "lastProjectEditAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Timestamp of the most recent recorded visible metadata or summary edit for this project, falling back to createdAt."
+              },
               "descendantStatistics": {
                 "$ref": "#/components/schemas/ProjectStatistics"
               },
@@ -3997,6 +4002,70 @@
         },
         "required": [
           "settings"
+        ]
+      },
+      "WorkspaceProjectListSettings": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "sort": {
+                "type": "string",
+                "enum": [
+                  "custom",
+                  "name_asc",
+                  "name_desc",
+                  "updated_desc",
+                  "created_desc"
+                ]
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "all",
+                  "project",
+                  "managed_service"
+                ]
+              },
+              "pinnedIds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                }
+              },
+              "order": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                }
+              }
+            },
+            "required": [
+              "sort",
+              "kind",
+              "pinnedIds",
+              "order"
+            ],
+            "additionalProperties": false,
+            "description": "The caller's projected project-list preference in this workspace. Null means the default custom workspace order, all project kinds and no pins."
+          },
+          "revision": {
+            "type": "string",
+            "minLength": 43,
+            "maxLength": 43,
+            "pattern": "^[A-Za-z0-9_-]{43}$",
+            "description": "Base64url SHA-256 revision of the canonical projected value, including the empty state."
+          }
+        },
+        "required": [
+          "value",
+          "revision"
         ]
       },
       "SearchResponse": {
@@ -32594,6 +32663,237 @@
           },
           "422": {
             "description": "Key or value not allowed",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/settings/workspaces/{workspaceId}/project-list": {
+      "get": {
+        "operationId": "getWorkspaceProjectListSettings",
+        "tags": [
+          "User settings"
+        ],
+        "summary": "Get the caller's project-list preference in one workspace",
+        "description": "Returns the caller's projected project-list preference for a workspace where they are a current staff member. Browser session only; API keys, MCP keys and impersonation are refused.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The caller's projected project-list preference and revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProjectListSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials"
+          },
+          "403": {
+            "description": "A browser session is required",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace not found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid workspace id syntax",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "patchWorkspaceProjectListSettings",
+        "tags": [
+          "User settings"
+        ],
+        "summary": "Set or clear the caller's project-list preference in one workspace",
+        "description": "Atomically replaces the caller's project-list preference for a workspace where they are a current staff member. `{value: null}` clears only the caller's own row, including after workspace access is lost; without a reachable workspace the empty state (`PROJECT_LIST_NULL_REVISION`) is the basis for revision comparison. A supplied stale revision is 409. Browser session only; API keys, MCP keys and impersonation are refused.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "sort": {
+                        "type": "string",
+                        "enum": [
+                          "custom",
+                          "name_asc",
+                          "name_desc",
+                          "updated_desc",
+                          "created_desc"
+                        ]
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "all",
+                          "project",
+                          "managed_service"
+                        ]
+                      },
+                      "pinnedIds": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                        },
+                        "maxItems": 512,
+                        "uniqueItems": true
+                      },
+                      "order": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                        },
+                        "maxItems": 512,
+                        "uniqueItems": true
+                      }
+                    },
+                    "required": [
+                      "sort",
+                      "kind",
+                      "pinnedIds",
+                      "order"
+                    ],
+                    "additionalProperties": false,
+                    "description": "The replacement project-list preference, or null to clear. `pinnedIds` and `order` are disjoint and hold at most 512 ids combined."
+                  },
+                  "ifRevision": {
+                    "type": "string",
+                    "description": "Optional revision the write is based on. A stale supplied revision is a 409; omitting it makes a clear unconditional."
+                  }
+                },
+                "required": [
+                  "value"
+                ],
+                "additionalProperties": false,
+                "description": "Scoped project-list preference write. Runtime validation keeps malformed JSON/non-object bodies as 400 and semantic preference violations as 422."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The caller's projected project-list preference and revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProjectListSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid JSON body",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials"
+          },
+          "403": {
+            "description": "A browser session is required",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace or project not found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Settings revision conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload too large",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid preference or workspace id syntax",
             "content": {
               "text/plain": {
                 "schema": {
