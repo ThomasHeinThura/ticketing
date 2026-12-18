@@ -96,7 +96,7 @@ function csrfTokenApi(audience: "agent" | "customer") {
         throw new HTTPException(401, { message: "Unauthorized" });
     }
     setShadowLegacyAuthorization(c, "allowed");
-    const result = issueCsrfToken(c, session.id, origin);
+    const result = await issueCsrfToken(c, session.id, origin);
     c.header("Cache-Control", "no-store");
     c.header("Pragma", "no-cache");
     return c.json({ token: result.token, expiresAt: result.expiresAt }, 200);
