@@ -15,6 +15,177 @@ import { ensureCreationWorkflow } from "./helpers/workflow";
 describe("POST /api/work-items/search", () => {
   beforeEach(async () => resetTestDatabase());
 
+  it("keeps @me assignee and watcher lenses on open state groups", async () => {
+    const member = await createWorkspaceMember({ role: "member" });
+    const { project } = await createProjectFixture({
+      workspaceId: member.workspace.id,
+    });
+    await grantProjectRole(member.user.id, project.id, [
+      "project:read",
+      "work_item:read",
+      "work_item:create",
+    ]);
+    const now = new Date();
+    const [type] = await db
+      .insert(schema.workItemTypeTable)
+      .values({
+        workspaceId: member.workspace.id,
+        key: `type-${randomUUID()}`,
+        name: "Task",
+        category: "delivery",
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning();
+    if (!type) throw new Error("Open-state search type creation failed");
+    const insertState = async (
+      group: "backlog" | "unstarted" | "started" | "completed" | "cancelled",
+      name: string,
+      position: number,
+      isDefault = false,
+    ) => {
+      const [template] = await db
+        .insert(schema.stateTemplateTable)
+        .values({
+          workspaceId: member.workspace.id,
+          key: `state-${randomUUID()}`,
+          name,
+          group,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning();
+      if (!template) throw new Error("Open-state search template missing");
+      const [state] = await db
+        .insert(schema.stateTable)
+        .values({
+          projectId: project.id,
+          stateTemplateId: template.id,
+          position,
+          isDefault,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning();
+      if (!state) throw new Error("Open-state search state missing");
+      return state;
+    };
+    const backlog = await insertState("backlog", "Backlog", 0, true);
+    const unstarted = await insertState("unstarted", "Ready", 1);
+    const started = await insertState("started", "In progress", 2);
+    const completed = await insertState("completed", "Approved", 3);
+    const cancelled = await insertState("cancelled", "Cancelled", 4);
+    await ensureCreationWorkflow({
+      workspaceId: member.workspace.id,
+      projectId: project.id,
+      typeId: type.id,
+    });
+    mockAuthenticatedSession(member.user);
+    const { app } = createApp();
+    const stateByGroup = { backlog, unstarted, started, completed, cancelled };
+    const fixtures = [
+      ["assignedBacklog", "backlog", true, false],
+      ["assignedUnstarted", "unstarted", true, false],
+      ["assignedStarted", "started", true, false],
+      ["closedApproved", "completed", true, true],
+      ["closedCancelled", "cancelled", true, true],
+      ["watchedBacklog", "backlog", false, true],
+      ["watchedUnstarted", "unstarted", false, true],
+      ["watchedStarted", "started", false, true],
+      ["untrackedOpen", "started", false, false],
+    ] as const;
+    type FixtureKey = (typeof fixtures)[number][0];
+    const ids = new Map<FixtureKey, string>();
+    for (const [key] of fixtures) {
+      const createdResponse = await app.request(
+        `/api/projects/${project.id}/work-items`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            typeId: type.id,
+            title: `${key} item`,
+          }),
+        },
+      );
+      expect(createdResponse.status, await createdResponse.clone().text()).toBe(
+        200,
+      );
+      const created = (await createdResponse.json()) as { id: string };
+      ids.set(key, created.id);
+    }
+    const [memberPerson] = await db
+      .select({ id: schema.personTable.id })
+      .from(schema.personTable)
+      .where(eq(schema.personTable.userId, member.user.id))
+      .limit(1);
+    if (!memberPerson) throw new Error("Open-state search person missing");
+    for (const [key, group, assigned, watched] of fixtures) {
+      const id = ids.get(key);
+      if (!id) throw new Error(`Missing created item ${key}`);
+      await db
+        .update(schema.workItemTable)
+        .set({
+          stateId: stateByGroup[group].id,
+          assigneeId: assigned ? memberPerson.id : null,
+        })
+        .where(eq(schema.workItemTable.id, id));
+      if (watched) {
+        await db.insert(schema.watcherTable).values({
+          workItemId: id,
+          personId: memberPerson.id,
+          source: "explicit",
+        });
+      }
+    }
+    const search = async (filter: unknown) => {
+      const response = await app.request("/api/work-items/search", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          workspaceId: member.workspace.id,
+          query: { entity: "work_item", filter },
+        }),
+      });
+      expect(response.status, await response.clone().text()).toBe(200);
+      return (await response.json()) as {
+        data: { id: string }[];
+        meta: { total: number };
+      };
+    };
+    const expectedIds = (keys: readonly FixtureKey[]) =>
+      keys
+        .map((key) => {
+          const id = ids.get(key);
+          if (!id) throw new Error(`Missing created item ${key}`);
+          return id;
+        })
+        .sort();
+    const openGroups = ["backlog", "unstarted", "started"];
+    const assignedBody = await search({
+      op: "and",
+      clauses: [
+        { field: "assignee", op: "eq", value: "@me" },
+        { field: "state.group", op: "in", value: openGroups },
+      ],
+    });
+    expect(assignedBody.meta.total).toBe(3);
+    expect(assignedBody.data.map((row) => row.id).sort()).toEqual(
+      expectedIds(["assignedBacklog", "assignedUnstarted", "assignedStarted"]),
+    );
+    const watchedBody = await search({
+      op: "and",
+      clauses: [
+        { field: "watcher", op: "contains", value: "@me" },
+        { field: "state.group", op: "in", value: openGroups },
+      ],
+    });
+    expect(watchedBody.meta.total).toBe(3);
+    expect(watchedBody.data.map((row) => row.id).sort()).toEqual(
+      expectedIds(["watchedBacklog", "watchedUnstarted", "watchedStarted"]),
+    );
+  });
+
   it("uses the explicit workspace scope and applies the bounded filter before counting", async () => {
     const member = await createWorkspaceMember({ role: "member" });
     const foreign = await createWorkspaceMember({ role: "member" });

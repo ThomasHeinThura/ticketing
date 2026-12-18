@@ -64,6 +64,7 @@ import {
 } from "./open-children-warning";
 import {
   currentWorkItemVersion,
+  refreshMyWorkQueries,
   workItemDetailKey,
   workItemMutationScope,
   writeWorkItemResponse,
@@ -322,6 +323,7 @@ export default function WorkItemInlineFields({
       setConfirmation(undefined);
       await Promise.all([
         client.invalidateQueries({ queryKey: ["work-items", item.projectId] }),
+        refreshMyWorkQueries(client, item.workspaceId),
         client.invalidateQueries({ queryKey: workItemDetailKey(item.key) }),
         client.invalidateQueries({
           queryKey: ["work-items", "transitions", item.key],
@@ -344,6 +346,7 @@ export default function WorkItemInlineFields({
         void client.invalidateQueries({
           queryKey: ["work-items", item.projectId],
         });
+        void refreshMyWorkQueries(client, item.workspaceId);
         return;
       }
       const message =
@@ -381,6 +384,7 @@ export default function WorkItemInlineFields({
       void client.invalidateQueries({
         queryKey: ["work-items", item.projectId],
       });
+      void refreshMyWorkQueries(client, item.workspaceId);
     },
     onSettled: () => {
       dispatching.current = false;
@@ -393,14 +397,22 @@ export default function WorkItemInlineFields({
       void client.invalidateQueries({
         queryKey: ["work-items", item.projectId],
       });
+      void refreshMyWorkQueries(client, item.workspaceId);
     }
     if (isWorkItemAccessLost(people.error)) {
       setAssigneeOpen(false);
       void client.invalidateQueries({
         queryKey: ["work-items", item.projectId],
       });
+      void refreshMyWorkQueries(client, item.workspaceId);
     }
-  }, [client, item.projectId, people.error, transitions.error]);
+  }, [
+    client,
+    item.projectId,
+    item.workspaceId,
+    people.error,
+    transitions.error,
+  ]);
 
   useEffect(() => {
     if (confirmation?.holder !== item.assigneeId) setConfirmation(undefined);

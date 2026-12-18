@@ -880,6 +880,30 @@ describe("WorkItemList: canonical and filtered pagination", () => {
     expect(screen.getByTestId("work-item-list-load-more")).toBeDisabled();
   });
 
+  it("disables Load more during a background refresh without changing its label", () => {
+    const onLoadMore = vi.fn();
+    renderWithQueryClient(
+      <WorkItemList
+        {...baseProps}
+        isFiltered
+        hasMore
+        isLoadingMore={false}
+        isLoadMoreDisabled
+        onLoadMore={onLoadMore}
+        workItems={[workItem]}
+        isLoading={false}
+        isError={false}
+      />,
+    );
+
+    const button = screen.getByTestId("work-item-list-load-more");
+    expect(button).toBeDisabled();
+    expect(button).toHaveTextContent("workItems:list.loadMore");
+    expect(button).not.toHaveTextContent("workItems:list.loadingMore");
+    fireEvent.click(button);
+    expect(onLoadMore).not.toHaveBeenCalled();
+  });
+
   it("retains rows and refetches after an unusable cursor instead of silently claiming completion", () => {
     const onRetry = vi.fn();
     renderWithQueryClient(
