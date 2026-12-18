@@ -95,6 +95,12 @@ export async function purgeExpiredSessions(): Promise<number> {
       AND ${NOT_UNDER_OPEN_LEGAL_HOLD_FOR_SESSION};
   `);
 
+  await db.execute(sql`
+    DELETE FROM "verification"
+    WHERE "identifier" LIKE 'taskdesk:csrf-issue:%'
+      AND "expires_at" <= clock_timestamp() AT TIME ZONE 'UTC';
+  `);
+
   return result.rowCount ?? 0;
 }
 

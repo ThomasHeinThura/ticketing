@@ -1,5 +1,5 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { and, eq, gt, isNull } from "drizzle-orm";
+import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import type { Context, Next } from "hono";
 import { setCookie } from "hono/cookie";
 import { HTTPException } from "hono/http-exception";
@@ -166,15 +166,46 @@ function parseToken(
   }
 }
 
-export function issueCsrfToken(
+// Cold tabs can arrive before any Set-Cookie response reaches the browser.
+// Share only issuance time and randomness, never a session id or signed token.
+const ISSUE_WINDOW_MS = 30_000;
+const CSRF_ISSUE_LOCK_NAMESPACE = 0x43535246;
+
+async function issuanceSeed(identifier: string, now: number): Promise<string> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(
+      ${CSRF_ISSUE_LOCK_NAMESPACE}, hashtext(${identifier})
+    )`);
+    const existing = await tx
+      .select({ value: schema.verificationTable.value })
+      .from(schema.verificationTable)
+      .where(
+        and(
+          eq(schema.verificationTable.identifier, identifier),
+          gt(schema.verificationTable.expiresAt, new Date(now)),
+        ),
+      )
+      .limit(1);
+    if (existing[0] && now - Number(existing[0].value.split(".")[0]) >= -30_000)
+      return existing[0].value;
+    await tx
+      .delete(schema.verificationTable)
+      .where(eq(schema.verificationTable.identifier, identifier));
+    const seed = `${now}.${randomBytes(16).toString("base64url")}`;
+    await tx.insert(schema.verificationTable).values({
+      identifier,
+      value: seed,
+      expiresAt: new Date(now + ISSUE_WINDOW_MS),
+    });
+    return seed;
+  });
+}
+
+export async function issueCsrfToken(
   context: Context,
   sessionId: string,
   origin: string,
-): {
-  token: string;
-  expiresAt: string;
-  reused: boolean;
-} {
+) {
   const name = csrfCookieName(origin);
   const existingCookies = cookieValues(context.req.header("cookie"), name);
   const existing =
@@ -188,14 +219,20 @@ export function issueCsrfToken(
     };
   }
 
-  const issuedAt = Date.now();
+  const identifier = `taskdesk:csrf-issue:${signCsrfPayload(JSON.stringify([sessionId, origin]))}`;
+  const seed = await issuanceSeed(identifier, Date.now());
+  const issuedAt = Number(seed.split(".")[0]);
+  const age = Date.now() - issuedAt;
+  const nonce = /^\d{13}\.([A-Za-z0-9_-]{22})$/u.exec(seed)?.[1];
+  if (!nonce || age > ISSUE_WINDOW_MS + 30_000)
+    throw new HTTPException(503, { message: "CSRF issuer unavailable" });
   const claims: CsrfClaims = {
     version: 1,
     sessionId,
     origin,
     issuedAt,
     expiresAt: issuedAt + TOKEN_LIFETIME_MS,
-    nonce: randomBytes(16).toString("base64url"),
+    nonce,
   };
   const payloadText = Buffer.from(JSON.stringify(claims), "utf8").toString(
     "base64url",
@@ -203,7 +240,7 @@ export function issueCsrfToken(
   const token = `${payloadText}.${signCsrfPayload(payloadText)}`;
   setCookie(context, name, token, {
     httpOnly: true,
-    maxAge: TOKEN_LIFETIME_MS / 1000,
+    maxAge: Math.floor((TOKEN_LIFETIME_MS - Math.max(0, age)) / 1000),
     path: "/",
     sameSite: "Strict",
     secure: new URL(origin).protocol === "https:",

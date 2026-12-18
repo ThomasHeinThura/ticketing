@@ -1,4 +1,5 @@
 import { createRequire } from "node:module";
+import { like } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import { createApp } from "../../apps/api/src/index";
@@ -58,12 +59,15 @@ async function createAgentSession(id: string) {
 }
 
 describe("agent session CSRF boundary", () => {
-  it("issues and reuses a same-session token, rejecting foreign issuer origins before setting cookies", async () => {
+  it("issues one token to concurrent first reads and reuses it, rejecting foreign issuer origins before setting cookies", async () => {
     const { app, cookie } = await createAgentSession("csrf-issuer-user");
     const issue = (headers: Record<string, string>) =>
       app.request("/api/me/csrf-token", { headers: { cookie, ...headers } });
 
-    const first = await issue({ origin: AGENT_ORIGIN });
+    const [first, ...siblings] = await Promise.all(
+      Array.from({ length: 6 }, () => issue({ origin: AGENT_ORIGIN })),
+    );
+    if (!first) throw new Error("Missing first CSRF response");
     expect(first.status).toBe(200);
     const body = (await first.json()) as { token: string; expiresAt: string };
     expect(body.expiresAt).toMatch(/^\d{4}-\d\d-\d\dT/u);
@@ -71,6 +75,14 @@ describe("agent session CSRF boundary", () => {
       .getSetCookie()
       .find((value) => value.startsWith("tdk_csrf_dev="));
     expect(setCookie).toBeDefined();
+    expect(setCookie?.split(";", 1)[0]).toBe(`tdk_csrf_dev=${body.token}`);
+    for (const sibling of siblings) {
+      expect(sibling.status).toBe(200);
+      expect(await sibling.json()).toEqual(body);
+      expect(
+        sibling.headers.getSetCookie().map((value) => value.split(";", 1)[0]),
+      ).toContain(`tdk_csrf_dev=${body.token}`);
+    }
     expect(setCookie).toMatch(/HttpOnly/u);
     expect(setCookie).toMatch(/SameSite=Strict/u);
     expect(setCookie).toMatch(/Path=\//u);
@@ -83,6 +95,16 @@ describe("agent session CSRF boundary", () => {
     expect(reused.status).toBe(200);
     expect(await reused.json()).toEqual(body);
     expect(reused.headers.getSetCookie()).toHaveLength(0);
+
+    await db
+      .update(schema.verificationTable)
+      .set({ expiresAt: new Date(0) })
+      .where(
+        like(schema.verificationTable.identifier, "taskdesk:csrf-issue:%"),
+      );
+    const renewed = await issue({ origin: AGENT_ORIGIN });
+    expect(renewed.status).toBe(200);
+    expect(await renewed.json()).not.toEqual(body);
 
     const refererFallback = await issue({
       referer: `${AGENT_ORIGIN}/dashboard`,
