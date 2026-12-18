@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
-import { like } from "drizzle-orm";
-import { beforeEach, describe, expect, it } from "vitest";
+import { like, sql } from "drizzle-orm";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import { createApp } from "../../apps/api/src/index";
 import { ensureStaffPersonForUser } from "../../apps/api/src/utils/seed-internal-organisation";
@@ -83,6 +83,20 @@ describe("agent session CSRF boundary", () => {
         sibling.headers.getSetCookie().map((value) => value.split(";", 1)[0]),
       ).toContain(`tdk_csrf_dev=${body.token}`);
     }
+    const actualNow = Date.now;
+    const issueAtSkew = async (offset: number) => {
+      vi.spyOn(Date, "now").mockImplementation(() => actualNow() + offset);
+      try {
+        return await issue({ origin: AGENT_ORIGIN });
+      } finally {
+        vi.restoreAllMocks();
+      }
+    };
+    const behind = await issueAtSkew(-16_000);
+    const ahead = await issueAtSkew(16_000);
+    expect(behind.status).toBe(200);
+    expect(ahead.status).toBe(200);
+    expect(await ahead.json()).toEqual(body);
     expect(setCookie).toMatch(/HttpOnly/u);
     expect(setCookie).toMatch(/SameSite=Strict/u);
     expect(setCookie).toMatch(/Path=\//u);
@@ -98,13 +112,35 @@ describe("agent session CSRF boundary", () => {
 
     await db
       .update(schema.verificationTable)
-      .set({ expiresAt: new Date(0) })
+      .set({
+        value: sql`${Date.now() - 31_000} || '.' || right(value, 22)`,
+      })
       .where(
         like(schema.verificationTable.identifier, "taskdesk:csrf-issue:%"),
       );
     const renewed = await issue({ origin: AGENT_ORIGIN });
     expect(renewed.status).toBe(200);
-    expect(await renewed.json()).not.toEqual(body);
+    const renewedBody = await renewed.json();
+    expect(renewedBody).not.toEqual(body);
+    await db
+      .update(schema.verificationTable)
+      .set({ expiresAt: new Date(0) })
+      .where(
+        like(schema.verificationTable.identifier, "taskdesk:csrf-issue:%"),
+      );
+    const physicallyExpired = await issue({ origin: AGENT_ORIGIN });
+    expect(physicallyExpired.status).toBe(200);
+    expect(await physicallyExpired.json()).not.toEqual(renewedBody);
+
+    const blocked = await db.transaction(async (tx) => {
+      await tx.execute(sql`LOCK TABLE "verification" IN ACCESS EXCLUSIVE MODE`);
+      return issue({ origin: AGENT_ORIGIN });
+    });
+    expect(blocked.status).toBe(503);
+    expect(blocked.headers.getSetCookie()).toHaveLength(0);
+    await db.execute(sql`SELECT 1`);
+    const recovered = await issue({ origin: AGENT_ORIGIN });
+    expect(recovered.status).toBe(200);
 
     const refererFallback = await issue({
       referer: `${AGENT_ORIGIN}/dashboard`,

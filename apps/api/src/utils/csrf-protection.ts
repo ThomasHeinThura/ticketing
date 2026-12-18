@@ -1,5 +1,4 @@
-import { randomBytes, timingSafeEqual } from "node:crypto";
-import { and, eq, gt, isNull, sql } from "drizzle-orm";
+import { timingSafeEqual } from "node:crypto";
 import type { Context, Next } from "hono";
 import { setCookie } from "hono/cookie";
 import { HTTPException } from "hono/http-exception";
@@ -9,11 +8,13 @@ import {
   portalForHost,
   signCsrfPayload,
 } from "../auth";
+import {
+  getOrCreateCsrfIssuanceSeed,
+  hasActiveCsrfSession,
+} from "../auth/csrf-issuance.repository";
 
-import db, { schema } from "../database";
 import { resolveIdentity } from "../permissions/resolve-identity";
 import { resolveOptionalCookieSession } from "./authenticate-api-request";
-import { dbNowUtc } from "./db-time";
 
 const TOKEN_LIFETIME_MS = 10 * 60 * 1000;
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
@@ -168,39 +169,6 @@ function parseToken(
 
 // Cold tabs can arrive before any Set-Cookie response reaches the browser.
 // Share only issuance time and randomness, never a session id or signed token.
-const ISSUE_WINDOW_MS = 30_000;
-const CSRF_ISSUE_LOCK_NAMESPACE = 0x43535246;
-
-async function issuanceSeed(identifier: string, now: number): Promise<string> {
-  return db.transaction(async (tx) => {
-    await tx.execute(sql`SELECT pg_advisory_xact_lock(
-      ${CSRF_ISSUE_LOCK_NAMESPACE}, hashtext(${identifier})
-    )`);
-    const existing = await tx
-      .select({ value: schema.verificationTable.value })
-      .from(schema.verificationTable)
-      .where(
-        and(
-          eq(schema.verificationTable.identifier, identifier),
-          gt(schema.verificationTable.expiresAt, new Date(now)),
-        ),
-      )
-      .limit(1);
-    if (existing[0] && now - Number(existing[0].value.split(".")[0]) >= -30_000)
-      return existing[0].value;
-    await tx
-      .delete(schema.verificationTable)
-      .where(eq(schema.verificationTable.identifier, identifier));
-    const seed = `${now}.${randomBytes(16).toString("base64url")}`;
-    await tx.insert(schema.verificationTable).values({
-      identifier,
-      value: seed,
-      expiresAt: new Date(now + ISSUE_WINDOW_MS),
-    });
-    return seed;
-  });
-}
-
 export async function issueCsrfToken(
   context: Context,
   sessionId: string,
@@ -220,11 +188,10 @@ export async function issueCsrfToken(
   }
 
   const identifier = `taskdesk:csrf-issue:${signCsrfPayload(JSON.stringify([sessionId, origin]))}`;
-  const seed = await issuanceSeed(identifier, Date.now());
-  const issuedAt = Number(seed.split(".")[0]);
-  const age = Date.now() - issuedAt;
+  const { seed, issuedAt, now } = await getOrCreateCsrfIssuanceSeed(identifier);
+  const age = now - issuedAt;
   const nonce = /^\d{13}\.([A-Za-z0-9_-]{22})$/u.exec(seed)?.[1];
-  if (!nonce || age > ISSUE_WINDOW_MS + 30_000)
+  if (!nonce)
     throw new HTTPException(503, { message: "CSRF issuer unavailable" });
   const claims: CsrfClaims = {
     version: 1,
@@ -240,7 +207,7 @@ export async function issueCsrfToken(
   const token = `${payloadText}.${signCsrfPayload(payloadText)}`;
   setCookie(context, name, token, {
     httpOnly: true,
-    maxAge: Math.floor((TOKEN_LIFETIME_MS - Math.max(0, age)) / 1000),
+    maxAge: Math.max(0, Math.floor((TOKEN_LIFETIME_MS - age) / 1000)),
     path: "/",
     sameSite: "Strict",
     secure: new URL(origin).protocol === "https:",
@@ -335,19 +302,7 @@ export function requirePublicCookieSessionCsrf(audience: "agent" | "customer") {
       session.impersonatedBy
     )
       throw new HTTPException(401, { message: "Unauthorized" });
-    const [active] = await db
-      .select({ id: schema.sessionTable.id })
-      .from(schema.sessionTable)
-      .where(
-        and(
-          eq(schema.sessionTable.id, session.id),
-          eq(schema.sessionTable.userId, userId),
-          eq(schema.sessionTable.portal, audience),
-          gt(schema.sessionTable.expiresAt, dbNowUtc()),
-          isNull(schema.sessionTable.impersonatedBy),
-        ),
-      )
-      .limit(1);
+    const active = await hasActiveCsrfSession(session.id, userId, audience);
     const identity = active
       ? await resolveIdentity({ userId, credential: "session" })
       : null;
