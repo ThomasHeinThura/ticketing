@@ -2495,12 +2495,14 @@
 			"filtersHideItems": "Beberapa {{term_project_other}} disembunyikan",
 			"clearFilters": "Hapus",
 			"movedToPosition": "{{name}} dipindahkan ke posisi {{position}} dari {{total}}",
-			"crossGroupMove": "{{term_project_other}} yang disematkan selalu berada di atas yang tidak disematkan.",
+			"crossGroupMove": "{{item}} tidak dapat dipindahkan ke {{target}}. {{term_project_other}} yang disematkan selalu berada di atas yang tidak disematkan.",
 			"dragProject": "Susun ulang {{name}}",
 			"saveConflict": "Daftar ini berubah di sesi lain. Versi terbaru ditampilkan.",
 			"saveTooLarge": "Susunan ini terlalu besar untuk disimpan.",
 			"saveFailed": "Urutan tidak dapat disimpan. Coba lagi.",
-			"savePending": "Belum tersimpan. Akan dicoba lagi pada sinkronisasi berikutnya."
+			"savePending": "Belum tersimpan. Akan dicoba lagi pada sinkronisasi berikutnya.",
+			"saveTooLargeDrag": "{{name}} tidak dipindahkan karena susunan ini terlalu besar untuk disimpan.",
+			"savePendingShort": "Belum tersimpan"
 		},
 		"search": {
 			"inputPlaceholder": "Cari {{term_work_item_other}}, {{term_project_other}}, komentar...",

@@ -31235,7 +31235,7 @@
           "User settings"
         ],
         "summary": "Set or clear the caller's project-list preference in one workspace",
-        "description": "Atomically replaces the caller's project-list preference for a workspace where they are a current staff member. `{value: null}` clears the caller's own row without requiring workspace reach. Browser session only; API keys, MCP keys and impersonation are refused.",
+        "description": "Atomically replaces the caller's project-list preference for a workspace where they are a current staff member. `{value: null}` clears only the caller's own row, including after workspace access is lost; without a reachable workspace the empty state (`PROJECT_LIST_NULL_REVISION`) is the basis for revision comparison. A supplied stale revision is 409. Browser session only; API keys, MCP keys and impersonation are refused.",
         "parameters": [
           {
             "schema": {
@@ -31253,11 +31253,68 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "value": {},
-                  "ifRevision": {}
+                  "value": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "sort": {
+                        "type": "string",
+                        "enum": [
+                          "custom",
+                          "name_asc",
+                          "name_desc",
+                          "updated_desc",
+                          "created_desc"
+                        ]
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "all",
+                          "project",
+                          "managed_service"
+                        ]
+                      },
+                      "pinnedIds": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                        },
+                        "maxItems": 512,
+                        "uniqueItems": true
+                      },
+                      "order": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                        },
+                        "maxItems": 512,
+                        "uniqueItems": true
+                      }
+                    },
+                    "required": [
+                      "sort",
+                      "kind",
+                      "pinnedIds",
+                      "order"
+                    ],
+                    "additionalProperties": false,
+                    "description": "The replacement project-list preference, or null to clear. `pinnedIds` and `order` are disjoint and hold at most 512 ids combined."
+                  },
+                  "ifRevision": {
+                    "type": "string",
+                    "description": "Optional revision the write is based on. A stale supplied revision is a 409; omitting it makes a clear unconditional."
+                  }
                 },
-                "additionalProperties": {},
-                "description": "Scoped project-list preference write. `value` is either null (clear) or an object with `sort`, `kind`, `pinnedIds` and `order`; `ifRevision` optionally names the revision the write is based on."
+                "required": [
+                  "value"
+                ],
+                "additionalProperties": false,
+                "description": "Scoped project-list preference write. Runtime validation keeps malformed JSON/non-object bodies as 400 and semantic preference violations as 422."
               }
             }
           }

@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+  act,
   cleanup,
   fireEvent,
   render as rtlRender,
@@ -29,6 +30,12 @@ const mocks = vi.hoisted(() => ({
   permissionCalls: [] as Array<[string | undefined, string | undefined]>,
   save: vi.fn(() => true),
   reset: vi.fn(() => true),
+  resetGeneration: 0,
+  unsent: false,
+  enhance: false,
+  sortableActiveDragChange: undefined as
+    | ((projectId: string | undefined, name?: string) => void)
+    | undefined,
   preferenceArgs: [] as Array<string | undefined>,
   preferenceValue: {
     sort: "custom",
@@ -73,8 +80,8 @@ vi.mock("@/components/common/workspace-layout", () => ({
     headerActions,
   }: React.PropsWithChildren<{ headerActions?: React.ReactNode }>) => (
     <main>
-      {headerActions}
-      {children}
+      <div data-testid="mock-header-actions">{headerActions}</div>
+      <div data-testid="mock-page-content">{children}</div>
     </main>
   ),
 }));
@@ -129,7 +136,8 @@ vi.mock("@/hooks/use-project-list-preference", () => ({
       value: mocks.preferenceValue,
       revision: "1",
       settled: true,
-      unsent: false,
+      unsent: mocks.unsent,
+      resetGeneration: mocks.resetGeneration,
       error: undefined,
       save: mocks.save,
       reset: mocks.reset,
@@ -138,7 +146,27 @@ vi.mock("@/hooks/use-project-list-preference", () => ({
   },
 }));
 vi.mock("@/hooks/use-deferred-enhancement", () => ({
-  useDeferredEnhancement: () => false,
+  useDeferredEnhancement: () => mocks.enhance,
+}));
+vi.mock("@/components/project-list/projects-page-sortable", () => ({
+  default: ({
+    projects,
+    onActiveDragChange,
+  }: {
+    projects: Array<{ id: string; name: string }>;
+    onActiveDragChange?: (projectId: string | undefined, name?: string) => void;
+  }) => {
+    mocks.sortableActiveDragChange = onActiveDragChange;
+    return (
+      <tbody data-testid="mock-projects-sortable">
+        {projects.map((project) => (
+          <tr key={project.id} data-project-item={project.id}>
+            <td>{project.name}</td>
+          </tr>
+        ))}
+      </tbody>
+    );
+  },
 }));
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -160,6 +188,10 @@ afterEach(() => {
   mocks.preferenceArgs = [];
   mocks.save = vi.fn(() => true);
   mocks.reset = vi.fn(() => true);
+  mocks.resetGeneration = 0;
+  mocks.unsent = false;
+  mocks.enhance = false;
+  mocks.sortableActiveDragChange = undefined;
   mocks.preferenceValue = {
     sort: "custom",
     kind: "all",
@@ -554,6 +586,39 @@ describe("ProjectsPage archived view", () => {
     expect(screen.queryByText("Shelved project")).toBeNull();
   });
 
+  it("exposes clear-kind recovery controls on archived deep links without a preference write", () => {
+    mocks.projects = [archivedProject];
+    const onKindFilterChange = vi.fn();
+    render(
+      <ProjectsPage
+        workspaceId="workspace-1"
+        view="archived"
+        kindFilter="managed_service"
+        onKindFilterChange={onKindFilterChange}
+      />,
+    );
+
+    const filter = screen.getByTestId("recovery-kind-filter");
+    expect(filter).toBeInTheDocument();
+    expect(screen.getByTestId("mock-page-content")).toContainElement(filter);
+    expect(screen.getByTestId("mock-header-actions")).not.toContainElement(
+      filter,
+    );
+    const clear = screen.getByRole("button", {
+      name: translate("workspace:projects.showAllKinds"),
+    });
+    clear.focus();
+    fireEvent.click(clear);
+    expect(onKindFilterChange).toHaveBeenCalledWith(undefined);
+    expect(
+      screen.getByRole("button", {
+        name: translate("workspace:projects.showActive"),
+      }),
+    ).toHaveFocus();
+    expect(mocks.save).not.toHaveBeenCalled();
+    expect(mocks.reset).not.toHaveBeenCalled();
+  });
+
   it("never applies the personal active-list kind to archived rows or mounts preference sync", () => {
     mocks.preferenceValue = {
       sort: "custom",
@@ -598,6 +663,36 @@ describe("ProjectsPage archived view", () => {
     expect(screen.getByText("Old project")).toBeInTheDocument();
     expect(screen.getByText("Deleted managed service")).toBeInTheDocument();
     expect(new Set(mocks.preferenceArgs)).toEqual(new Set([undefined]));
+  });
+
+  it("exposes clear-kind recovery controls on deleted deep links without a preference write", () => {
+    mocks.projects = [deletedProject];
+    const onKindFilterChange = vi.fn();
+    render(
+      <ProjectsPage
+        workspaceId="workspace-1"
+        view="deleted"
+        kindFilter="managed_service"
+        onKindFilterChange={onKindFilterChange}
+      />,
+    );
+
+    const filter = screen.getByTestId("recovery-kind-filter");
+    expect(filter).toBeInTheDocument();
+    expect(screen.getByTestId("mock-page-content")).toContainElement(filter);
+    const clear = screen.getByRole("button", {
+      name: translate("workspace:projects.showAllKinds"),
+    });
+    clear.focus();
+    fireEvent.click(clear);
+    expect(onKindFilterChange).toHaveBeenCalledWith(undefined);
+    expect(
+      screen.getByRole("button", {
+        name: translate("workspace:projects.showActive"),
+      }),
+    ).toHaveFocus();
+    expect(mocks.save).not.toHaveBeenCalled();
+    expect(mocks.reset).not.toHaveBeenCalled();
   });
 
   it("checks archiveProjects per project row instead of workspace-wide", () => {
@@ -754,12 +849,15 @@ describe("ProjectsPage engagement kind (S5)", () => {
     // A page type selection is an explicit save AND updates the route to that selection,
     // so even "all" is written explicitly (VW-2).
     await waitFor(() => expect(onKindFilterChange).toHaveBeenCalledWith("all"));
-    expect(mocks.save).toHaveBeenCalledWith({
-      sort: "custom",
-      kind: "all",
-      pinnedIds: [],
-      order: [],
-    });
+    expect(mocks.save).toHaveBeenCalledWith(
+      {
+        sort: "custom",
+        kind: "all",
+        pinnedIds: [],
+        order: [],
+      },
+      new Set(["project-delivery", "project-managed"]),
+    );
   });
 
   it("explains an empty filtered list and clears only the filters", () => {
@@ -794,12 +892,15 @@ describe("ProjectsPage engagement kind (S5)", () => {
     );
     // The arrangement survives; only the kind filter is written back to "all".
     expect(mocks.reset).not.toHaveBeenCalled();
-    expect(mocks.save).toHaveBeenCalledWith({
-      sort: "name_asc",
-      kind: "all",
-      pinnedIds: ["project-delivery"],
-      order: ["project-other-delivery"],
-    });
+    expect(mocks.save).toHaveBeenCalledWith(
+      {
+        sort: "name_asc",
+        kind: "all",
+        pinnedIds: ["project-delivery"],
+        order: ["project-other-delivery"],
+      },
+      new Set(["project-delivery", "project-other-delivery"]),
+    );
     expect(onKindFilterChange).toHaveBeenCalledWith("all");
   });
 
@@ -991,6 +1092,136 @@ describe("ProjectsPage personal ordering (#1476)", () => {
     expect(mocks.reset).not.toHaveBeenCalled();
   });
 
+  it("clears page search and the URL kind override when the shared reset generation advances", async () => {
+    mocks.projects = [alpha, beta];
+    const onKindFilterChange = vi.fn();
+    const queryClient = new QueryClient();
+    const view = rtlRender(
+      <QueryClientProvider client={queryClient}>
+        <ProjectsPage
+          workspaceId="workspace-1"
+          kindFilter="all"
+          onKindFilterChange={onKindFilterChange}
+        />
+      </QueryClientProvider>,
+    );
+    const search = screen.getByTestId("projects-search");
+    fireEvent.change(search, { target: { value: "beta" } });
+    expect(screen.queryByText("Alpha project")).toBeNull();
+    expect(screen.getByText("Beta project")).toBeInTheDocument();
+
+    mocks.resetGeneration = 1;
+    view.rerender(
+      <QueryClientProvider client={queryClient}>
+        <ProjectsPage
+          workspaceId="workspace-1"
+          kindFilter="all"
+          onKindFilterChange={onKindFilterChange}
+        />
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() =>
+      expect(onKindFilterChange).toHaveBeenCalledWith(undefined),
+    );
+    await waitFor(() => expect(search).toHaveValue(""));
+    expect(screen.getByText("Alpha project")).toBeInTheDocument();
+  });
+
+  it("does not treat returning to a recovery deep link as another active-list reset", async () => {
+    mocks.projects = [alpha, beta];
+    const onKindFilterChange = vi.fn();
+    const queryClient = new QueryClient();
+    const page = (view?: "archived", kind?: "managed_service") => (
+      <QueryClientProvider client={queryClient}>
+        <ProjectsPage
+          workspaceId="workspace-1"
+          view={view}
+          kindFilter={kind}
+          onKindFilterChange={onKindFilterChange}
+        />
+      </QueryClientProvider>
+    );
+    const view = rtlRender(page("archived", "managed_service"));
+
+    view.rerender(page(undefined, "managed_service"));
+    mocks.resetGeneration = 1;
+    view.rerender(page(undefined, "managed_service"));
+    await waitFor(() =>
+      expect(onKindFilterChange).toHaveBeenCalledWith(undefined),
+    );
+    expect(onKindFilterChange).toHaveBeenCalledTimes(1);
+
+    view.rerender(page());
+    mocks.resetGeneration = 0;
+    view.rerender(page("archived", "managed_service"));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(onKindFilterChange).toHaveBeenCalledTimes(1);
+  });
+
+  it("restores focus to search when the only dragged row makes the sortable table vanish", async () => {
+    mocks.projects = [alpha];
+    mocks.enhance = true;
+    render(<ProjectsPage workspaceId="workspace-1" />);
+    await screen.findByTestId("mock-projects-sortable");
+
+    act(() => {
+      mocks.sortableActiveDragChange?.(alpha.id, alpha.name);
+    });
+    const search = screen.getByTestId("projects-search");
+    fireEvent.change(search, { target: { value: "no visible project" } });
+
+    await screen.findByTestId("projects-kind-empty");
+    await waitFor(() =>
+      expect(screen.getByTestId("projects-search")).toHaveFocus(),
+    );
+    expect(document.body.textContent).toContain(
+      translate("common:a11y.dnd.cancelled", { item: alpha.name }),
+    );
+  });
+
+  it("keeps the cancellation announcement and fallback focus when the workspace becomes empty mid-drag", async () => {
+    mocks.projects = [alpha];
+    mocks.enhance = true;
+    const queryClient = new QueryClient();
+    const page = () => (
+      <QueryClientProvider client={queryClient}>
+        <ProjectsPage workspaceId="workspace-1" />
+      </QueryClientProvider>
+    );
+    const view = rtlRender(page());
+    await screen.findByTestId("mock-projects-sortable");
+
+    act(() => {
+      mocks.sortableActiveDragChange?.(alpha.id, alpha.name);
+    });
+    mocks.projects = [];
+    view.rerender(page());
+
+    await screen.findByText(translate("workspace:projects.emptyTitle"));
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    expect(document.body.textContent).toContain(
+      translate("common:a11y.dnd.cancelled", { item: alpha.name }),
+    );
+  });
+
+  it("shows the compact unsent indicator while a preference write is pending", () => {
+    mocks.projects = [alpha, beta];
+    mocks.unsent = true;
+    render(<ProjectsPage workspaceId="workspace-1" />);
+    expect(
+      screen.getByTestId("projects-project-list-unsent"),
+    ).toHaveTextContent(translate("navigation:projectList.savePendingShort"));
+  });
+
+  it("shows the compact unsent indicator on a genuine empty active workspace", () => {
+    mocks.unsent = true;
+    render(<ProjectsPage workspaceId="workspace-1" />);
+    expect(
+      screen.getByTestId("projects-project-list-unsent"),
+    ).toHaveTextContent(translate("navigation:projectList.savePendingShort"));
+  });
+
   it("pins and unpins a project from the row menu as a personal write", async () => {
     mocks.projects = [alpha, beta];
     render(<ProjectsPage workspaceId="workspace-1" />);
@@ -999,12 +1230,15 @@ describe("ProjectsPage personal ordering (#1476)", () => {
       name: translate("navigation:projectList.pinToTop"),
     });
     fireEvent.click(pinItem);
-    expect(mocks.save).toHaveBeenCalledWith({
-      sort: "custom",
-      kind: "all",
-      pinnedIds: ["project-beta"],
-      order: [],
-    });
+    expect(mocks.save).toHaveBeenCalledWith(
+      {
+        sort: "custom",
+        kind: "all",
+        pinnedIds: ["project-beta"],
+        order: [],
+      },
+      new Set(["project-alpha", "project-beta"]),
+    );
   });
 
   it("moves a project down from the row menu and disables boundary moves", async () => {
@@ -1020,12 +1254,15 @@ describe("ProjectsPage personal ordering (#1476)", () => {
       name: translate("navigation:projectList.moveDown"),
     });
     fireEvent.click(moveDown);
-    expect(mocks.save).toHaveBeenCalledWith({
-      sort: "custom",
-      kind: "all",
-      pinnedIds: [],
-      order: ["project-beta", "project-alpha"],
-    });
+    expect(mocks.save).toHaveBeenCalledWith(
+      {
+        sort: "custom",
+        kind: "all",
+        pinnedIds: [],
+        order: ["project-beta", "project-alpha"],
+      },
+      new Set(["project-alpha", "project-beta"]),
+    );
   });
 
   it("intersects stale project references out of an outgoing pin write", async () => {
@@ -1043,12 +1280,15 @@ describe("ProjectsPage personal ordering (#1476)", () => {
         name: translate("navigation:projectList.pinToTop"),
       }),
     );
-    expect(mocks.save).toHaveBeenCalledWith({
-      sort: "custom",
-      kind: "all",
-      pinnedIds: ["project-alpha"],
-      order: ["project-beta"],
-    });
+    expect(mocks.save).toHaveBeenCalledWith(
+      {
+        sort: "custom",
+        kind: "all",
+        pinnedIds: ["project-alpha"],
+        order: ["project-beta"],
+      },
+      new Set(["project-alpha", "project-beta"]),
+    );
   });
 
   it("orders pinned projects first with a muted pin indicator", () => {

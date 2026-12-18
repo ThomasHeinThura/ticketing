@@ -18,7 +18,6 @@ import {
   sql,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { isBuiltInWorkspaceRoleKey } from "../../permissions/resolve-identity";
 import { isServicePrincipalId } from "../../permissions/service-principal";
 import { WORKSPACE_PROJECT_SEE_ALL_ROLES } from "../../permissions/workspace-project-reach";
 import db from "..";
@@ -108,26 +107,26 @@ function wellFormedRoleRow(roleRank: SQLWrapper, capabilities: SQLWrapper) {
   );
 }
 
-/**
- * Does a `workspace_member.role` key grant a workspace role in `workspaceId`? The precedence of
- * resolveIdentity's legacy membership branch, read from the current rows. The canonical row is
- * keyed exactly as resolveIdentity's loader keys it (scope, workspace, key), so a malformed
- * canonical row still blocks the legacy fallback.
- */
-export function legacyWorkspaceKeyAdmitted(
-  roleKey: string,
+const NON_WORKSPACE_BUILT_IN_KEYS = Object.values(BUILT_IN_ROLES)
+  .filter((role) => role.scope !== "workspace")
+  .map((role) => role.key);
+const BUILT_IN_WORKSPACE_NON_OWNER_KEYS = Object.values(BUILT_IN_ROLES)
+  .filter((role) => role.scope === "workspace" && role.key !== "owner")
+  .map((role) => role.key);
+
+/** Shared resolveIdentity precedence for one legacy role key, whether that key is already
+ * known in the request identity or is being read live from `workspace_member.role`. */
+function workspaceRoleKeyAdmission(
+  roleKey: string | SQLWrapper,
   workspaceId: SQLWrapper,
   executor: Executor,
 ) {
-  if (roleKey === "owner") return sql`true`;
-  const isBuiltInKey = Object.hasOwn(BUILT_IN_ROLES, roleKey);
-  // `instance_admin` and `customer` are built-ins of another scope, never a workspace role.
-  if (isBuiltInKey && !isBuiltInWorkspaceRoleKey(roleKey)) return sql`false`;
-
+  const roleKeyExpression: SQLWrapper =
+    typeof roleKey === "string" ? sql`${roleKey}` : roleKey;
   const canonicalRow = and(
     eq(roleTable.scope, "workspace"),
     eq(roleTable.workspaceId, workspaceId),
-    eq(roleTable.key, roleKey),
+    eq(roleTable.key, roleKeyExpression),
   );
   const canonicalRowExists = exists(
     executor.select({ one: sql`1` }).from(roleTable).where(canonicalRow),
@@ -141,34 +140,57 @@ export function legacyWorkspaceKeyAdmitted(
         and(
           canonicalRow,
           wellFormedRoleRow(roleTable.rank, roleTable.capabilities),
-          isBuiltInKey ? eq(roleTable.isSystem, true) : undefined,
+          or(
+            not(inArray(roleKeyExpression, BUILT_IN_WORKSPACE_NON_OWNER_KEYS)),
+            eq(roleTable.isSystem, true),
+          ),
         ),
       ),
   );
-  // Only viewer, member and admin have a legacy row; a custom key never falls back to one.
-  const legacySystemRowAdmits = isBuiltInKey
-    ? exists(
-        executor
-          .select({ one: sql`1` })
-          .from(workspaceRoleTable)
-          .where(
-            and(
-              eq(workspaceRoleTable.workspaceId, workspaceId),
-              eq(workspaceRoleTable.role, roleKey),
-              eq(workspaceRoleTable.isSystem, true),
-            ),
-          ),
-      )
-    : sql`false`;
+  // Only a built-in workspace key can fall back to a genuine legacy row; a custom key cannot.
+  const legacySystemRowAdmits = exists(
+    executor
+      .select({ one: sql`1` })
+      .from(workspaceRoleTable)
+      .where(
+        and(
+          eq(workspaceRoleTable.workspaceId, workspaceId),
+          eq(workspaceRoleTable.role, roleKeyExpression),
+          eq(workspaceRoleTable.isSystem, true),
+          inArray(roleKeyExpression, BUILT_IN_WORKSPACE_NON_OWNER_KEYS),
+        ),
+      ),
+  );
 
-  return sql`CASE WHEN ${canonicalRowExists} THEN ${canonicalRowAdmits} ELSE ${legacySystemRowAdmits} END`;
+  return sql`CASE
+    WHEN ${roleKeyExpression} = 'owner' THEN true
+    WHEN ${inArray(roleKeyExpression, NON_WORKSPACE_BUILT_IN_KEYS)} THEN false
+    WHEN ${canonicalRowExists} THEN ${canonicalRowAdmits}
+    ELSE ${legacySystemRowAdmits}
+  END`;
 }
 
-export function currentInstanceAdminPredicate(
+/**
+ * Does a `workspace_member.role` key grant a workspace role in `workspaceId`? The precedence of
+ * resolveIdentity's legacy membership branch, read from the current rows. The canonical row is
+ * keyed exactly as resolveIdentity's loader keys it (scope, workspace, key), so a malformed
+ * canonical row still blocks the legacy fallback.
+ */
+export function legacyWorkspaceKeyAdmitted(
+  roleKey: string,
+  workspaceId: SQLWrapper,
+  executor: Executor,
+) {
+  return workspaceRoleKeyAdmission(roleKey, workspaceId, executor);
+}
+
+/** Live staff login/person pair for statement-time revalidation. Service principals have no
+ * staff user/person principal and are handled by their own API-key branch. */
+export function currentStaffPrincipalPredicate(
   identity: ResolvedIdentity,
   executor: Executor,
 ) {
-  if (identity.side !== "staff" || identity.reach.kind !== "all") {
+  if (identity.side !== "staff" || isServicePrincipalId(identity.userId)) {
     return sql`false`;
   }
   return exists(
@@ -180,22 +202,44 @@ export function currentInstanceAdminPredicate(
         and(
           eq(userTable.id, identity.userId),
           eq(personTable.id, identity.personId),
-          eq(userTable.role, "admin"),
-          sql`coalesce(${userTable.banned}, false) = false`,
           eq(personTable.side, "staff"),
           eq(personTable.active, true),
+          sql`coalesce(${userTable.banned}, false) = false`,
         ),
       ),
   );
 }
 
-/** Project visibility facts from the current canonical role tables, scoped to this caller. */
-export function currentProjectReachPredicate(
+export function currentInstanceAdminPredicate(
+  identity: ResolvedIdentity,
+  executor: Executor,
+) {
+  if (identity.side !== "staff" || identity.reach.kind !== "all") {
+    return sql`false`;
+  }
+  return and(
+    currentStaffPrincipalPredicate(identity, executor),
+    exists(
+      executor
+        .select({ one: sql`1` })
+        .from(userTable)
+        .where(
+          and(eq(userTable.id, identity.userId), eq(userTable.role, "admin")),
+        ),
+    ),
+  );
+}
+
+/** Project visibility facts from the current canonical role tables, scoped to this caller.
+ * `persisted` selects the live statement-time variants of the instance-admin and owner-team
+ * branches; the request predicate keeps its identity-bound behavior. */
+function projectReachPredicate(
   identity: ResolvedIdentity,
   projectId: SQLWrapper,
   projectWorkspaceId: SQLWrapper,
   projectOrganisationId: SQLWrapper,
-  executor: Executor = db,
+  executor: Executor,
+  options: { readonly persisted: boolean },
 ) {
   if (identity.side === "customer") {
     if (identity.reach.kind !== "organisation") return sql`false`;
@@ -360,7 +404,8 @@ export function currentProjectReachPredicate(
   );
   const ownerScopedRole = alias(roleTable, "reach_owner_scoped_role");
   const ownerTeamReach =
-    Array.isArray(identity.teamIds) && identity.teamIds.length > 0
+    options.persisted ||
+    (Array.isArray(identity.teamIds) && identity.teamIds.length > 0)
       ? exists(
           executor
             .select({ one: sql`1` })
@@ -377,7 +422,9 @@ export function currentProjectReachPredicate(
                 eq(ownerProject.id, projectId),
                 eq(ownerProject.workspaceId, projectWorkspaceId),
                 eq(ownerTeam.workspaceId, projectWorkspaceId),
-                inArray(ownerTeam.id, [...identity.teamIds]),
+                options.persisted
+                  ? undefined
+                  : inArray(ownerTeam.id, [...identity.teamIds]),
                 eq(ownerUser.id, identity.userId),
                 sql`coalesce(${ownerUser.banned}, false) = false`,
                 eq(ownerPerson.id, identity.personId),
@@ -434,13 +481,69 @@ export function currentProjectReachPredicate(
         )
       : sql`false`;
 
+  const instanceAdminReach = options.persisted
+    ? exists(
+        executor
+          .select({ one: sql`1` })
+          .from(userTable)
+          .where(
+            and(eq(userTable.id, identity.userId), eq(userTable.role, "admin")),
+          ),
+      )
+    : currentInstanceAdminPredicate(identity, executor);
+
   return or(
-    currentInstanceAdminPredicate(identity, executor),
+    instanceAdminReach,
     directProjectMembership,
     ancestorProjectMembership,
     workspaceSeesAll,
     workspaceRoleSeesAll,
     ownerTeamReach,
+  );
+}
+
+/** Project visibility facts for request authorization. This wrapper deliberately preserves
+ * the identity-bound instance-admin and owner-team behavior used by existing callers. */
+export function currentProjectReachPredicate(
+  identity: ResolvedIdentity,
+  projectId: SQLWrapper,
+  projectWorkspaceId: SQLWrapper,
+  projectOrganisationId: SQLWrapper,
+  executor: Executor = db,
+) {
+  return projectReachPredicate(
+    identity,
+    projectId,
+    projectWorkspaceId,
+    projectOrganisationId,
+    executor,
+    { persisted: false },
+  );
+}
+
+/** Statement-snapshot staff project reach for a persisted-value comparison. Unlike request
+ * authorization, this reads live instance administration and owner-team membership and refuses
+ * a suspended or deactivated staff principal. */
+export function persistedProjectReachPredicate(
+  identity: ResolvedIdentity,
+  projectId: SQLWrapper,
+  projectWorkspaceId: SQLWrapper,
+  projectOrganisationId: SQLWrapper,
+  executor: Executor = db,
+) {
+  if (identity.side !== "staff" || isServicePrincipalId(identity.userId)) {
+    return sql`false`;
+  }
+  return and(
+    currentStaffPrincipalPredicate(identity, executor),
+    projectReachPredicate(
+      identity,
+      projectId,
+      projectWorkspaceId,
+      projectOrganisationId,
+      executor,
+      { persisted: true },
+    ),
   );
 }
 
@@ -571,6 +674,121 @@ export function currentWorkspaceStaffMembershipPredicate(
 }
 
 /**
+ * Persisted staff workspace membership for a statement snapshot. This is the same admission
+ * rule as `currentWorkspaceStaffMembershipPredicate`, except the legacy half reads the live
+ * `workspace_member.role` value instead of only the role keys present when the request
+ * identity was resolved. Use it only where a later statement must re-evaluate membership;
+ * request authorization callers keep the identity-bound predicate above.
+ */
+export function persistedWorkspaceStaffMembershipPredicate(
+  identity: ResolvedIdentity,
+  workspaceId: SQLWrapper,
+  executor: Executor = db,
+) {
+  if (identity.side !== "staff") return sql`false`;
+  if (isServicePrincipalId(identity.userId)) {
+    const apiKeyId = identity.userId.slice("service-key:".length);
+    const permittedWorkspaceIds = identity.memberships
+      .filter((membership) => membership.scope === "workspace")
+      .map((membership) => membership.scopeId);
+    if (!apiKeyId || permittedWorkspaceIds.length === 0) return sql`false`;
+    return (
+      and(
+        inArray(workspaceId, permittedWorkspaceIds),
+        exists(
+          executor
+            .select({ one: sql`1` })
+            .from(apikeyTable)
+            .innerJoin(
+              apiKeyExtensionTable,
+              eq(apiKeyExtensionTable.apikeyId, apikeyTable.id),
+            )
+            .where(
+              and(
+                eq(apikeyTable.id, apiKeyId),
+                eq(apikeyTable.enabled, true),
+                or(
+                  isNull(apikeyTable.expiresAt),
+                  sql`${apikeyTable.expiresAt} > now()`,
+                ),
+                eq(apiKeyExtensionTable.workspaceId, workspaceId),
+                isNull(apiKeyExtensionTable.personId),
+                isNull(apiKeyExtensionTable.disabledAt),
+              ),
+            ),
+        ),
+      ) ?? sql`false`
+    );
+  }
+  const scopedRoleMembership = exists(
+    executor
+      .select({ one: sql`1` })
+      .from(membershipTable)
+      .innerJoin(roleTable, eq(roleTable.id, membershipTable.roleId))
+      .where(
+        and(
+          eq(membershipTable.personId, identity.personId),
+          eq(membershipTable.scope, "workspace"),
+          eq(membershipTable.scopeId, workspaceId),
+          canonicalScopedRoleMembership(
+            membershipTable.scope,
+            roleTable.id,
+            roleTable.scope,
+            roleTable.workspaceId,
+            roleTable.key,
+            roleTable.rank,
+            roleTable.capabilities,
+            roleTable.isSystem,
+            workspaceId,
+          ),
+        ),
+      ),
+  );
+
+  const duplicateWorkspaceMember = alias(
+    workspaceUserTable,
+    "duplicate_workspace_member",
+  );
+  const persistedLegacyRole = exists(
+    executor
+      .select({ one: sql`1` })
+      .from(workspaceUserTable)
+      .where(
+        and(
+          eq(workspaceUserTable.workspaceId, workspaceId),
+          eq(workspaceUserTable.userId, identity.userId),
+          not(
+            exists(
+              executor
+                .select({ one: sql`1` })
+                .from(duplicateWorkspaceMember)
+                .where(
+                  and(
+                    eq(duplicateWorkspaceMember.workspaceId, workspaceId),
+                    eq(duplicateWorkspaceMember.userId, identity.userId),
+                    ne(duplicateWorkspaceMember.id, workspaceUserTable.id),
+                  ),
+                ),
+            ),
+          ),
+          sql`length(${workspaceUserTable.role}) > 0 AND ${workspaceUserTable.role} !~ '(^\\s|\\s$|,)'`,
+          not(inArray(workspaceUserTable.role, NON_WORKSPACE_BUILT_IN_KEYS)),
+          workspaceRoleKeyAdmission(
+            workspaceUserTable.role,
+            workspaceId,
+            executor,
+          ),
+        ),
+      ),
+  );
+
+  return and(
+    currentStaffPrincipalPredicate(identity, executor),
+    or(scopedRoleMembership, persistedLegacyRole),
+  );
+}
+
+/**
  * Current staff reach to a workspace: instance admin or current staff workspace membership.
  * Keeping this as the composition preserves every existing caller's semantics while scoped
  * resources can require membership itself.
@@ -620,21 +838,7 @@ export function currentWorkspaceWorkItemReadPredicate(
     WORK_ITEM_READ_SOURCES.map((capability) => sql`${capability}`),
     sql`, `,
   )}]::text[]`;
-  const currentStaff = exists(
-    executor
-      .select({ one: sql`1` })
-      .from(userTable)
-      .innerJoin(personTable, eq(personTable.userId, userTable.id))
-      .where(
-        and(
-          eq(userTable.id, identity.userId),
-          eq(personTable.id, identity.personId),
-          eq(personTable.side, "staff"),
-          eq(personTable.active, true),
-          sql`coalesce(${userTable.banned}, false) = false`,
-        ),
-      ),
-  );
+  const currentStaff = currentStaffPrincipalPredicate(identity, executor);
   const scopedRead = exists(
     executor
       .select({ one: sql`1` })
@@ -784,21 +988,7 @@ function currentWorkspaceSettingsCapability(
       ),
     );
   }
-  const currentStaff = exists(
-    executor
-      .select({ one: sql`1` })
-      .from(userTable)
-      .innerJoin(personTable, eq(personTable.userId, userTable.id))
-      .where(
-        and(
-          eq(userTable.id, identity.userId),
-          eq(personTable.id, identity.personId),
-          eq(personTable.side, "staff"),
-          eq(personTable.active, true),
-          sql`coalesce(${userTable.banned}, false) = false`,
-        ),
-      ),
-  );
+  const currentStaff = currentStaffPrincipalPredicate(identity, executor);
   const scoped = exists(
     executor
       .select({ one: sql`1` })
@@ -1047,21 +1237,7 @@ export function currentProjectReadPredicate(
     executor,
     [...WORKSPACE_PROJECT_SEE_ALL_ROLES],
   );
-  const currentStaff = exists(
-    executor
-      .select({ one: sql`1` })
-      .from(userTable)
-      .innerJoin(personTable, eq(personTable.userId, userTable.id))
-      .where(
-        and(
-          eq(userTable.id, identity.userId),
-          eq(personTable.id, identity.personId),
-          eq(personTable.side, "staff"),
-          eq(personTable.active, true),
-          sql`coalesce(${userTable.banned}, false) = false`,
-        ),
-      ),
-  );
+  const currentStaff = currentStaffPrincipalPredicate(identity, executor);
   return and(
     currentStaff,
     or(

@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
   save: vi.fn(() => true),
   reset: vi.fn(() => true),
+  resetGeneration: 0,
+  unsent: false,
   preferenceValue: {
     sort: "custom",
     kind: "all",
@@ -48,6 +50,8 @@ afterEach(() => {
   mocks.enhance = false;
   mocks.save = vi.fn(() => true);
   mocks.reset = vi.fn(() => true);
+  mocks.resetGeneration = 0;
+  mocks.unsent = false;
   mocks.preferenceValue = {
     sort: "custom",
     kind: "all",
@@ -157,7 +161,8 @@ vi.mock("@/hooks/use-project-list-preference", () => ({
     value: mocks.preferenceValue,
     revision: "1",
     settled: true,
-    unsent: false,
+    unsent: mocks.unsent,
+    resetGeneration: mocks.resetGeneration,
     error: undefined,
     save: mocks.save,
     reset: mocks.reset,
@@ -429,12 +434,15 @@ describe("NavProjects personal ordering (#1476)", () => {
     render(<NavProjects />);
     const pinButtons = screen.getAllByRole("button", { name: pinToTop });
     fireEvent.click(pinButtons[1]);
-    expect(mocks.save).toHaveBeenCalledWith({
-      sort: "custom",
-      kind: "all",
-      pinnedIds: ["project-2"],
-      order: ["project-1"],
-    });
+    expect(mocks.save).toHaveBeenCalledWith(
+      {
+        sort: "custom",
+        kind: "all",
+        pinnedIds: ["project-2"],
+        order: ["project-1"],
+      },
+      new Set(["project-1", "project-2"]),
+    );
   });
 
   it("unpins a pinned project back into the unpinned group", () => {
@@ -446,12 +454,15 @@ describe("NavProjects personal ordering (#1476)", () => {
     };
     render(<NavProjects />);
     fireEvent.click(screen.getByRole("button", { name: unpinLabel }));
-    expect(mocks.save).toHaveBeenCalledWith({
-      sort: "custom",
-      kind: "all",
-      pinnedIds: [],
-      order: [],
-    });
+    expect(mocks.save).toHaveBeenCalledWith(
+      {
+        sort: "custom",
+        kind: "all",
+        pinnedIds: [],
+        order: [],
+      },
+      new Set(["project-1", "project-2"]),
+    );
   });
 
   it("disables move up/down at the visible group boundaries", () => {
@@ -469,12 +480,15 @@ describe("NavProjects personal ordering (#1476)", () => {
     render(<NavProjects />);
     const downs = screen.getAllByRole("button", { name: moveDownLabel });
     fireEvent.click(downs[0]);
-    expect(mocks.save).toHaveBeenCalledWith({
-      sort: "custom",
-      kind: "all",
-      pinnedIds: [],
-      order: ["project-2", "project-1"],
-    });
+    expect(mocks.save).toHaveBeenCalledWith(
+      {
+        sort: "custom",
+        kind: "all",
+        pinnedIds: [],
+        order: ["project-2", "project-1"],
+      },
+      new Set(["project-1", "project-2"]),
+    );
   });
 
   it("snapshots the effective order and switches to custom when moving under a named sort", () => {
@@ -494,12 +508,15 @@ describe("NavProjects personal ordering (#1476)", () => {
     ).find((button) => button.textContent?.includes(moveDownLabel));
     expect(moveDown).toBeDefined();
     fireEvent.click(moveDown as HTMLElement);
-    expect(mocks.save).toHaveBeenCalledWith({
-      sort: "custom",
-      kind: "all",
-      pinnedIds: [],
-      order: ["project-1", "project-2"],
-    });
+    expect(mocks.save).toHaveBeenCalledWith(
+      {
+        sort: "custom",
+        kind: "all",
+        pinnedIds: [],
+        order: ["project-1", "project-2"],
+      },
+      new Set(["project-1", "project-2"]),
+    );
   });
 
   it("intersects stale project references out of an outgoing pin write", () => {
@@ -521,12 +538,15 @@ describe("NavProjects personal ordering (#1476)", () => {
     );
     expect(pin).toBeDefined();
     fireEvent.click(pin as HTMLElement);
-    expect(mocks.save).toHaveBeenCalledWith({
-      sort: "custom",
-      kind: "all",
-      pinnedIds: ["project-1"],
-      order: ["project-2"],
-    });
+    expect(mocks.save).toHaveBeenCalledWith(
+      {
+        sort: "custom",
+        kind: "all",
+        pinnedIds: ["project-1"],
+        order: ["project-2"],
+      },
+      new Set(["project-1", "project-2"]),
+    );
   });
 
   it("renders pinned projects above unpinned ones with a muted pin indicator", () => {
@@ -588,5 +608,33 @@ describe("NavProjects personal ordering (#1476)", () => {
     expect(
       screen.getByText(translate("navigation:projectList.filtersHideItems")),
     ).toBeInTheDocument();
+  });
+
+  it("clears transient search when the shared reset generation advances", async () => {
+    const view = render(<NavProjects />);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: translate("navigation:projectList.options"),
+      }),
+    );
+    const search = await screen.findByLabelText(
+      translate("workspace:projects.searchLabel"),
+    );
+    fireEvent.change(search, { target: { value: "Operations" } });
+    expect(screen.queryByText("Visible Project")).not.toBeInTheDocument();
+
+    mocks.resetGeneration = 1;
+    view.rerender(<NavProjects />);
+
+    await screen.findByText("Visible Project");
+    expect((search as HTMLInputElement).value).toBe("");
+  });
+
+  it("shows the compact unsent indicator while a preference write is pending", () => {
+    mocks.unsent = true;
+    render(<NavProjects />);
+    expect(screen.getByTestId("sidebar-project-list-unsent")).toHaveTextContent(
+      translate("navigation:projectList.savePendingShort"),
+    );
   });
 });

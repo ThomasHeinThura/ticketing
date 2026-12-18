@@ -7,34 +7,41 @@ import {
 } from "../../tests/permissions/matrix-fixture";
 
 const mocks = vi.hoisted(() => ({
-  admission: vi.fn(),
-  addresses: vi.fn(),
   audit: vi.fn(),
+  countRows: vi.fn(),
   deleteRow: vi.fn(),
+  deleteWorkspaceRow: vi.fn(),
   getRow: vi.fn(),
   lock: vi.fn(),
   notify: vi.fn(),
+  persistedFacts: vi.fn(),
+  targetRows: vi.fn(),
+  transaction: vi.fn(),
   upsert: vi.fn(),
+  verifyWrite: vi.fn(),
   workspaceFacts: vi.fn(),
   workspaceMembership: vi.fn(),
 }));
 
 vi.mock("../../apps/api/src/database", () => ({
   default: {
-    transaction: async (run: (tx: object) => Promise<unknown>) => run({}),
+    transaction: mocks.transaction,
   },
 }));
 vi.mock("../../apps/api/src/user-preference/repository", () => ({
+  countOwnSettingRows: mocks.countRows,
   deleteOwnSettingRow: mocks.deleteRow,
+  deleteWorkspaceProjectListRow: mocks.deleteWorkspaceRow,
   getWorkspaceProjectListRow: mocks.getRow,
   listLiveProjectReachFacts: vi.fn(),
   listLiveWorkspaceProjectReachFacts: mocks.workspaceFacts,
-  listOwnSettingAddresses: mocks.addresses,
   listOwnSettingRows: vi.fn(),
+  listOwnSettingRowsForTargets: mocks.targetRows,
   lockOwnSettingsWrites: mocks.lock,
+  readPersistedWorkspaceProjectListFacts: mocks.persistedFacts,
   upsertOwnSettingRow: vi.fn(),
   upsertWorkspaceProjectListRow: mocks.upsert,
-  workspaceProjectListWriteAdmissionExists: mocks.admission,
+  verifyWorkspaceProjectListWrite: mocks.verifyWrite,
   workspaceStaffMembershipExists: mocks.workspaceMembership,
 }));
 vi.mock("../../apps/api/src/project/hierarchy.repository", () => ({
@@ -68,6 +75,13 @@ const value: ProjectListPreferenceValue = {
   order: ["project_1", "project_2"],
 };
 
+const scalarOnlyValue: ProjectListPreferenceValue = {
+  sort: "name_asc",
+  kind: "all",
+  pinnedIds: [],
+  order: [],
+};
+
 function workspaceIdentity(): ResolvedIdentity {
   return {
     ...identityFor("owner"),
@@ -91,11 +105,39 @@ describe("workspace project-list preference service", () => {
       async (_identity: unknown, _workspaceId: string, ids: string[]) =>
         factsFor(ids),
     );
+    mocks.transaction.mockImplementation(
+      async (run: (tx: object) => Promise<unknown>) => run({}),
+    );
     mocks.getRow.mockResolvedValue(undefined);
-    mocks.addresses.mockResolvedValue([]);
-    mocks.upsert.mockResolvedValue({ personId: "person-matrix" });
-    mocks.admission.mockResolvedValue(true);
+    mocks.persistedFacts.mockImplementation(
+      async (
+        _executor: unknown,
+        _identity: unknown,
+        _workspaceId: string,
+        ids: string[],
+      ) => ({ workspaceOk: true, reachableIds: new Set(ids) }),
+    );
+    mocks.targetRows.mockResolvedValue([]);
+    mocks.countRows.mockResolvedValue(0);
+    mocks.upsert.mockResolvedValue({
+      workspaceOk: true,
+      submittedOk: true,
+      projectionOk: true,
+      capOk: true,
+      written: true,
+    });
+    mocks.verifyWrite.mockResolvedValue({
+      workspaceOk: true,
+      submittedOk: true,
+      projectionOk: true,
+    });
     mocks.deleteRow.mockResolvedValue(false);
+    mocks.deleteWorkspaceRow.mockResolvedValue({
+      workspaceOk: true,
+      submittedOk: true,
+      projectionOk: true,
+      deleted: false,
+    });
     mocks.audit.mockResolvedValue(false);
   });
 
@@ -104,6 +146,10 @@ describe("workspace project-list preference service", () => {
       getWorkspaceProjectListSettings(workspaceIdentity(), WORKSPACE_ID),
     ).resolves.toEqual({ value: null, revision: PROJECT_LIST_NULL_REVISION });
     expect(mocks.workspaceMembership).toHaveBeenCalledOnce();
+    expect(mocks.transaction).toHaveBeenCalledWith(expect.any(Function), {
+      isolationLevel: "repeatable read",
+      accessMode: "read only",
+    });
   });
 
   it("projects stale stored ids out of a read while preserving survivor order", async () => {
@@ -215,7 +261,7 @@ describe("workspace project-list preference service", () => {
     );
   });
 
-  it("rejects a stale revision with 409 before writing", async () => {
+  it("rejects a stale revision with 409 before writing when admission still holds", async () => {
     mocks.getRow.mockResolvedValue({ value });
     await expect(
       patchWorkspaceProjectListSettings(
@@ -225,9 +271,44 @@ describe("workspace project-list preference service", () => {
         {} as never,
       ),
     ).rejects.toMatchObject({ status: 409 });
+    expect(mocks.verifyWrite).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({
+        workspaceId: WORKSPACE_ID,
+        projectIds: ["pin_1", "project_1", "project_2"],
+        verifyProjection: false,
+      }),
+    );
     expect(mocks.upsert).not.toHaveBeenCalled();
     expect(mocks.audit).not.toHaveBeenCalled();
   });
+
+  it.each([
+    { workspaceOk: false, submittedOk: true, label: "workspace admission" },
+    { workspaceOk: true, submittedOk: false, label: "submitted project reach" },
+  ])(
+    "returns 404 instead of 409 when $label is absent in the conflict verification",
+    async ({ workspaceOk, submittedOk }) => {
+      mocks.getRow.mockResolvedValue({ value });
+      mocks.verifyWrite.mockResolvedValue({
+        workspaceOk,
+        submittedOk,
+        projectionOk: true,
+      });
+
+      await expect(
+        patchWorkspaceProjectListSettings(
+          workspaceIdentity(),
+          WORKSPACE_ID,
+          { value: { ...value, sort: "name_asc" }, ifRevision: "stale" },
+          {} as never,
+        ),
+      ).rejects.toMatchObject({ status: 404 });
+      expect(mocks.upsert).not.toHaveBeenCalled();
+      expect(mocks.audit).not.toHaveBeenCalled();
+    },
+  );
 
   it("re-verifies an exact no-op but writes nothing and audits nothing", async () => {
     mocks.getRow.mockResolvedValue({ value });
@@ -239,25 +320,27 @@ describe("workspace project-list preference service", () => {
     );
 
     expect(result.revision).toBe(canonicalProjectListPreferenceRevision(value));
-    expect(mocks.admission).toHaveBeenCalledWith(
+    expect(mocks.verifyWrite).toHaveBeenCalledWith(
       expect.anything(),
       expect.anything(),
-      WORKSPACE_ID,
-      ["pin_1", "project_1", "project_2"],
+      expect.objectContaining({
+        workspaceId: WORKSPACE_ID,
+        projectIds: ["pin_1", "project_1", "project_2"],
+        verifyProjection: false,
+      }),
     );
     expect(mocks.upsert).not.toHaveBeenCalled();
     expect(mocks.audit).not.toHaveBeenCalled();
   });
 
-  it("refuses a new row exactly at the 500-row settings cap", async () => {
-    mocks.addresses.mockResolvedValue(
-      Array.from({ length: 500 }, (_, index) => ({
-        scope: "project",
-        scopeId: `project_${index}`,
-        key: "layout",
-        value: "board",
-      })),
-    );
+  it("maps a statement-level 500-row cap refusal to 422", async () => {
+    mocks.upsert.mockResolvedValue({
+      workspaceOk: true,
+      submittedOk: true,
+      projectionOk: true,
+      capOk: false,
+      written: false,
+    });
     await expect(
       patchWorkspaceProjectListSettings(
         workspaceIdentity(),
@@ -266,11 +349,61 @@ describe("workspace project-list preference service", () => {
         {} as never,
       ),
     ).rejects.toMatchObject({ status: 422 });
-    expect(mocks.upsert).not.toHaveBeenCalled();
+    expect(mocks.upsert).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({ maxRowsPerPerson: 500 }),
+    );
+    expect(mocks.audit).not.toHaveBeenCalled();
   });
 
-  it("turns a zero-row statement-level upsert into a generic 404", async () => {
-    mocks.upsert.mockResolvedValue(undefined);
+  it.each([
+    {
+      label: "404",
+      status: 404,
+      verification: {
+        workspaceOk: false,
+        submittedOk: true,
+        projectionOk: true,
+      },
+    },
+    {
+      label: "409",
+      status: 409,
+      verification: {
+        workspaceOk: true,
+        submittedOk: true,
+        projectionOk: false,
+      },
+    },
+  ])(
+    "checks $label before the 500-row cap refusal",
+    async ({ status, verification }) => {
+      mocks.upsert.mockResolvedValue({
+        ...verification,
+        capOk: false,
+        written: false,
+      });
+      await expect(
+        patchWorkspaceProjectListSettings(
+          workspaceIdentity(),
+          WORKSPACE_ID,
+          { value, ifRevision: PROJECT_LIST_NULL_REVISION },
+          {} as never,
+        ),
+      ).rejects.toMatchObject({ status });
+      expect(mocks.audit).not.toHaveBeenCalled();
+    },
+  );
+
+  it("maps a statement-level submitted-admission failure to a generic 404", async () => {
+    mocks.upsert.mockResolvedValue({
+      workspaceOk: true,
+      submittedOk: false,
+      projectionOk: true,
+      capOk: true,
+      written: false,
+    });
     await expect(
       patchWorkspaceProjectListSettings(
         workspaceIdentity(),
@@ -282,7 +415,78 @@ describe("workspace project-list preference service", () => {
     expect(mocks.audit).not.toHaveBeenCalled();
   });
 
-  it("clears without requiring workspace reach and audits only an actual delete", async () => {
+  it("maps a statement-level projection change to 409", async () => {
+    mocks.upsert.mockResolvedValue({
+      workspaceOk: true,
+      submittedOk: true,
+      projectionOk: false,
+      capOk: true,
+      written: false,
+    });
+    await expect(
+      patchWorkspaceProjectListSettings(
+        workspaceIdentity(),
+        WORKSPACE_ID,
+        { value, ifRevision: PROJECT_LIST_NULL_REVISION },
+        {} as never,
+      ),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(mocks.audit).not.toHaveBeenCalled();
+  });
+
+  it("maps projection failure on an exact revisioned no-op to 409", async () => {
+    mocks.getRow.mockResolvedValue({ value });
+    mocks.verifyWrite.mockResolvedValue({
+      workspaceOk: true,
+      submittedOk: true,
+      projectionOk: false,
+    });
+    await expect(
+      patchWorkspaceProjectListSettings(
+        workspaceIdentity(),
+        WORKSPACE_ID,
+        {
+          value,
+          ifRevision: canonicalProjectListPreferenceRevision(value),
+        },
+        {} as never,
+      ),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(mocks.upsert).not.toHaveBeenCalled();
+    expect(mocks.audit).not.toHaveBeenCalled();
+  });
+
+  it("clears without requiring project reach and audits only an actual delete", async () => {
+    mocks.getRow.mockResolvedValue({ value });
+    mocks.deleteRow.mockResolvedValue(true);
+
+    await expect(
+      patchWorkspaceProjectListSettings(
+        workspaceIdentity(),
+        WORKSPACE_ID,
+        { value: null },
+        {} as never,
+      ),
+    ).resolves.toEqual({ value: null, revision: PROJECT_LIST_NULL_REVISION });
+    expect(mocks.deleteRow).toHaveBeenCalledWith(
+      expect.anything(),
+      "person-matrix",
+      {
+        scope: "workspace",
+        scopeId: WORKSPACE_ID,
+        rowKey: "projectList",
+      },
+    );
+    expect(mocks.deleteWorkspaceRow).not.toHaveBeenCalled();
+    expect(mocks.workspaceMembership).not.toHaveBeenCalled();
+    expect(mocks.getRow).not.toHaveBeenCalled();
+    expect(mocks.workspaceFacts).not.toHaveBeenCalled();
+    expect(mocks.persistedFacts).not.toHaveBeenCalled();
+    expect(mocks.audit).toHaveBeenCalledOnce();
+    expect(mocks.upsert).not.toHaveBeenCalled();
+  });
+
+  it("clears owner-scoped without workspace admission or a stored-row read when unrevisioned", async () => {
     mocks.workspaceMembership.mockResolvedValue(false);
     mocks.getRow.mockResolvedValue({ value });
     mocks.deleteRow.mockResolvedValue(true);
@@ -295,9 +499,270 @@ describe("workspace project-list preference service", () => {
         {} as never,
       ),
     ).resolves.toEqual({ value: null, revision: PROJECT_LIST_NULL_REVISION });
-    expect(mocks.deleteRow).toHaveBeenCalledOnce();
+    expect(mocks.deleteRow).toHaveBeenCalledWith(
+      expect.anything(),
+      "person-matrix",
+      {
+        scope: "workspace",
+        scopeId: WORKSPACE_ID,
+        rowKey: "projectList",
+      },
+    );
+    expect(mocks.deleteWorkspaceRow).not.toHaveBeenCalled();
+    expect(mocks.workspaceMembership).not.toHaveBeenCalled();
+    expect(mocks.getRow).not.toHaveBeenCalled();
+    expect(mocks.persistedFacts).not.toHaveBeenCalled();
     expect(mocks.audit).toHaveBeenCalledOnce();
-    expect(mocks.upsert).not.toHaveBeenCalled();
+  });
+
+  it("does not audit an unrevisioned clear when no row is deleted", async () => {
+    await expect(
+      patchWorkspaceProjectListSettings(
+        workspaceIdentity(),
+        WORKSPACE_ID,
+        { value: null },
+        {} as never,
+      ),
+    ).resolves.toEqual({ value: null, revision: PROJECT_LIST_NULL_REVISION });
+    expect(mocks.deleteRow).toHaveBeenCalledOnce();
+    expect(mocks.deleteWorkspaceRow).not.toHaveBeenCalled();
+    expect(mocks.workspaceMembership).not.toHaveBeenCalled();
+    expect(mocks.persistedFacts).not.toHaveBeenCalled();
+    expect(mocks.audit).not.toHaveBeenCalled();
+  });
+
+  it("maps projection failure on a revisioned clear to 409", async () => {
+    mocks.getRow.mockResolvedValue({ value });
+    mocks.deleteWorkspaceRow.mockResolvedValue({
+      workspaceOk: true,
+      submittedOk: true,
+      projectionOk: false,
+      deleted: false,
+    });
+
+    await expect(
+      patchWorkspaceProjectListSettings(
+        workspaceIdentity(),
+        WORKSPACE_ID,
+        {
+          value: null,
+          ifRevision: canonicalProjectListPreferenceRevision(value),
+        },
+        {} as never,
+      ),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(mocks.deleteWorkspaceRow).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({
+        projection: {
+          visibleStoredIds: ["pin_1", "project_1", "project_2"],
+          hiddenStoredIds: [],
+        },
+        revisionOkWithWorkspace: true,
+        revisionOkWithoutWorkspace: false,
+      }),
+    );
+    expect(mocks.audit).not.toHaveBeenCalled();
+  });
+
+  it("uses the admitted revision predicate for a scalar-only revisioned clear", async () => {
+    mocks.getRow.mockResolvedValue({ value: scalarOnlyValue });
+    mocks.deleteWorkspaceRow.mockResolvedValue({
+      workspaceOk: true,
+      submittedOk: true,
+      projectionOk: true,
+      deleted: true,
+    });
+
+    await expect(
+      patchWorkspaceProjectListSettings(
+        workspaceIdentity(),
+        WORKSPACE_ID,
+        {
+          value: null,
+          ifRevision: canonicalProjectListPreferenceRevision(scalarOnlyValue),
+        },
+        {} as never,
+      ),
+    ).resolves.toEqual({ value: null, revision: PROJECT_LIST_NULL_REVISION });
+    expect(mocks.deleteWorkspaceRow).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({
+        projection: { visibleStoredIds: [], hiddenStoredIds: [] },
+        revisionOkWithWorkspace: true,
+        revisionOkWithoutWorkspace: false,
+      }),
+    );
+  });
+
+  it.each([
+    {
+      label: "no stored row",
+      storedRow: undefined,
+      revisionOkWithWorkspace: true,
+    },
+    {
+      label: "an invalid stored row",
+      storedRow: { value: { sort: "position" } },
+      revisionOkWithWorkspace: true,
+    },
+    {
+      label: "a valid scalar-only stored row",
+      storedRow: { value: scalarOnlyValue },
+      revisionOkWithWorkspace: false,
+    },
+  ])(
+    "selects the readmission revision predicate from the empty projection with $label",
+    async ({ storedRow, revisionOkWithWorkspace }) => {
+      mocks.persistedFacts.mockResolvedValue({
+        workspaceOk: false,
+        reachableIds: new Set<string>(),
+      });
+      mocks.getRow.mockResolvedValue(storedRow);
+      mocks.deleteWorkspaceRow.mockResolvedValue({
+        workspaceOk: true,
+        submittedOk: true,
+        projectionOk: true,
+        deleted: true,
+      });
+
+      await expect(
+        patchWorkspaceProjectListSettings(
+          workspaceIdentity(),
+          WORKSPACE_ID,
+          { value: null, ifRevision: PROJECT_LIST_NULL_REVISION },
+          {} as never,
+        ),
+      ).resolves.toEqual({
+        value: null,
+        revision: PROJECT_LIST_NULL_REVISION,
+      });
+      expect(mocks.deleteWorkspaceRow).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        expect.objectContaining({
+          revisionOkWithWorkspace,
+          revisionOkWithoutWorkspace: true,
+        }),
+      );
+    },
+  );
+
+  it("uses the empty revision basis for a revisioned clear after workspace admission is lost", async () => {
+    mocks.persistedFacts.mockResolvedValue({
+      workspaceOk: false,
+      reachableIds: new Set<string>(),
+    });
+    mocks.getRow.mockResolvedValue({ value });
+    mocks.deleteWorkspaceRow.mockResolvedValue({
+      workspaceOk: false,
+      submittedOk: true,
+      projectionOk: true,
+      deleted: true,
+    });
+
+    await expect(
+      patchWorkspaceProjectListSettings(
+        workspaceIdentity(),
+        WORKSPACE_ID,
+        { value: null, ifRevision: PROJECT_LIST_NULL_REVISION },
+        {} as never,
+      ),
+    ).resolves.toEqual({ value: null, revision: PROJECT_LIST_NULL_REVISION });
+    expect(mocks.workspaceFacts).not.toHaveBeenCalled();
+    expect(mocks.deleteWorkspaceRow).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({
+        projection: {
+          visibleStoredIds: [],
+          hiddenStoredIds: ["pin_1", "project_1", "project_2"],
+        },
+        revisionOkWithWorkspace: false,
+        revisionOkWithoutWorkspace: true,
+      }),
+    );
+    expect(mocks.audit).toHaveBeenCalledOnce();
+  });
+
+  it("conflicts a non-empty revision after workspace admission is lost without deleting", async () => {
+    mocks.persistedFacts.mockResolvedValue({
+      workspaceOk: false,
+      reachableIds: new Set<string>(),
+    });
+    mocks.getRow.mockResolvedValue({ value });
+
+    await expect(
+      patchWorkspaceProjectListSettings(
+        workspaceIdentity(),
+        WORKSPACE_ID,
+        {
+          value: null,
+          ifRevision: canonicalProjectListPreferenceRevision(value),
+        },
+        {} as never,
+      ),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(mocks.deleteWorkspaceRow).not.toHaveBeenCalled();
+    expect(mocks.audit).not.toHaveBeenCalled();
+  });
+
+  it("keeps a null-revision clear as 409 when live workspace admission still holds", async () => {
+    mocks.getRow.mockResolvedValue({ value });
+
+    await expect(
+      patchWorkspaceProjectListSettings(
+        workspaceIdentity(),
+        WORKSPACE_ID,
+        { value: null, ifRevision: PROJECT_LIST_NULL_REVISION },
+        {} as never,
+      ),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(mocks.verifyWrite).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({ verifyProjection: false }),
+      { usePersistedWorkspaceMembership: true },
+    );
+    expect(mocks.deleteWorkspaceRow).not.toHaveBeenCalled();
+  });
+
+  it("rechecks a null-revision clear against the empty basis when admission is gone", async () => {
+    mocks.getRow.mockResolvedValue({ value });
+    mocks.verifyWrite.mockResolvedValue({
+      workspaceOk: false,
+      submittedOk: true,
+      projectionOk: true,
+    });
+    mocks.deleteWorkspaceRow.mockResolvedValue({
+      workspaceOk: false,
+      submittedOk: true,
+      projectionOk: true,
+      deleted: true,
+    });
+
+    await expect(
+      patchWorkspaceProjectListSettings(
+        workspaceIdentity(),
+        WORKSPACE_ID,
+        { value: null, ifRevision: PROJECT_LIST_NULL_REVISION },
+        {} as never,
+      ),
+    ).resolves.toEqual({ value: null, revision: PROJECT_LIST_NULL_REVISION });
+    expect(mocks.deleteWorkspaceRow).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({
+        projection: {
+          visibleStoredIds: [],
+          hiddenStoredIds: ["pin_1", "project_1", "project_2"],
+        },
+        revisionOkWithWorkspace: false,
+        revisionOkWithoutWorkspace: true,
+      }),
+    );
   });
 
   it("does not audit an idempotent clear of an absent row", async () => {
@@ -309,7 +774,14 @@ describe("workspace project-list preference service", () => {
         {} as never,
       ),
     ).resolves.toEqual({ value: null, revision: PROJECT_LIST_NULL_REVISION });
-    expect(mocks.deleteRow).toHaveBeenCalledOnce();
+    expect(mocks.deleteWorkspaceRow).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({
+        revisionOkWithWorkspace: true,
+        revisionOkWithoutWorkspace: true,
+      }),
+    );
     expect(mocks.audit).not.toHaveBeenCalled();
   });
 });

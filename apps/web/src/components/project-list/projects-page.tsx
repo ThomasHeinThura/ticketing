@@ -68,9 +68,11 @@ import {
   moveProjectInPreference,
   partitionProjectsForDisplay,
   pinProjectInPreference,
+  projectListMoveAvailability,
   resolveEffectiveProjectListKind,
   unpinProjectInPreference,
 } from "@/components/project-list/project-list-order";
+import { loadedModuleThenable } from "@/components/work-item/loaded-module-thenable";
 import ResizeHandle from "@/components/work-item/work-item-column-resize-handle";
 import icons from "@/constants/project-icons";
 import { shortcuts } from "@/constants/shortcuts";
@@ -93,8 +95,29 @@ const CreateProjectModal = lazy(
   () => import("@/components/shared/modals/create-project-modal"),
 );
 
-function loadProjectsPageSortable() {
-  return import("@/components/project-list/projects-page-sortable");
+type ProjectsPageSortableModule =
+  typeof import("@/components/project-list/projects-page-sortable");
+let projectsPageSortablePromise:
+  | Promise<ProjectsPageSortableModule>
+  | undefined;
+let projectsPageSortableModule: ProjectsPageSortableModule | undefined;
+function loadProjectsPageSortable(): Promise<ProjectsPageSortableModule> {
+  if (projectsPageSortableModule)
+    return loadedModuleThenable(projectsPageSortableModule);
+  if (projectsPageSortablePromise) return projectsPageSortablePromise;
+  projectsPageSortablePromise = import(
+    "@/components/project-list/projects-page-sortable"
+  ).then(
+    (module) => {
+      projectsPageSortableModule = module;
+      return module;
+    },
+    (error) => {
+      projectsPageSortablePromise = undefined;
+      throw error;
+    },
+  );
+  return projectsPageSortablePromise;
 }
 const ProjectsPageSortableTable = lazy(loadProjectsPageSortable);
 
@@ -297,6 +320,8 @@ export default function ProjectsPage({
   const [isCreateProjectOpen, setIsCreateProjectOpen] = useState(false);
   const navigate = useNavigate();
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const backToProjectsRef = useRef<HTMLButtonElement>(null);
+  const emptyFallbackFocusRef = useRef<HTMLDivElement>(null);
   const focusRestoreFrameRef = useRef(0);
   useEffect(() => () => cancelAnimationFrame(focusRestoreFrameRef.current), []);
   const {
@@ -349,6 +374,34 @@ export default function ProjectsPage({
   const setPinnedOnly = (value: boolean) =>
     setTransientFilters((current) => ({ ...current, pinnedOnly: value }));
 
+  // A reset in either mounted surface clears transient page filters and the active
+  // `?kind=` override only when the active list itself observed the generation advance.
+  // Crossing into or out of a recovery view is just eligibility for that observer.
+  const resetSeenRef = useRef({
+    workspaceId,
+    activeView,
+    generation: preference.resetGeneration,
+  });
+  useEffect(() => {
+    const seen = resetSeenRef.current;
+    if (!activeView || !seen.activeView || seen.workspaceId !== workspaceId) {
+      resetSeenRef.current = {
+        workspaceId,
+        activeView,
+        generation: preference.resetGeneration,
+      };
+      return;
+    }
+    if (preference.resetGeneration <= seen.generation) {
+      seen.generation = preference.resetGeneration;
+      return;
+    }
+    seen.generation = preference.resetGeneration;
+    setTransientFilters({ workspaceId, search: "", pinnedOnly: false });
+    if (onKindFilterChange) onKindFilterChange(undefined);
+    else setLocalKindFilter(undefined);
+  }, [activeView, preference.resetGeneration, workspaceId, onKindFilterChange]);
+
   // On the active list the URL kind wins while present and valid; absent or invalid, the
   // saved kind applies (VW-2). Recovery views use only an explicit URL override and
   // otherwise show every kind, so a personal active-list filter can never hide a row that
@@ -394,6 +447,15 @@ export default function ProjectsPage({
     () => (visibleProjects ?? []).map((project) => project.id),
     [visibleProjects],
   );
+  const activeDragRef = useRef<{ id: string; name?: string } | undefined>(
+    undefined,
+  );
+  const handleActiveDragChange = useCallback(
+    (projectId: string | undefined, name?: string) => {
+      activeDragRef.current = projectId ? { id: projectId, name } : undefined;
+    },
+    [],
+  );
   const liveProjectIds = useMemo(
     () =>
       !activeView || listedProjects === undefined
@@ -410,6 +472,7 @@ export default function ProjectsPage({
         liveProjectIds
           ? intersectProjectListPreference(next, liveProjectIds)
           : next,
+        liveProjectIds,
       ),
     [preference, liveProjectIds],
   );
@@ -422,27 +485,13 @@ export default function ProjectsPage({
 
   // One O(N) pass over the already grouped visible order replaces two full partition/sort
   // computations per row. A row can move only to a visible neighbour in its own pin group.
-  const moveAvailability = useMemo(() => {
-    const availability = new Map<
-      string,
-      { canMoveUp: boolean; canMoveDown: boolean }
-    >();
-    if (!activeView || !partition || !visibleProjects) return availability;
-    visibleProjects.forEach((project, index) => {
-      const pinned = partition.pinnedIdSet.has(project.id);
-      const previous = visibleProjects[index - 1];
-      const next = visibleProjects[index + 1];
-      availability.set(project.id, {
-        canMoveUp: Boolean(
-          previous && partition.pinnedIdSet.has(previous.id) === pinned,
-        ),
-        canMoveDown: Boolean(
-          next && partition.pinnedIdSet.has(next.id) === pinned,
-        ),
-      });
-    });
-    return availability;
-  }, [activeView, partition, visibleProjects]);
+  const moveAvailability = useMemo(
+    () =>
+      activeView && partition
+        ? projectListMoveAvailability(visibleIds, partition.pinnedIdSet)
+        : new Map<string, { canMoveUp: boolean; canMoveDown: boolean }>(),
+    [activeView, partition, visibleIds],
+  );
 
   const placeholderVisible = useDelayedPending(isLoading, {
     releaseNow:
@@ -476,6 +525,21 @@ export default function ProjectsPage({
     },
     [preference.value, onKindFilterChange, savePreference],
   );
+  // Recovery kind inspection is URL/local state only. It must never become a personal
+  // preference write; only the active list's selector saves through `selectKind`.
+  const selectRecoveryKind = useCallback(
+    (kind: AgentHomeKindFilter) => {
+      if (onKindFilterChange) onKindFilterChange(kind);
+      else setLocalKindFilter(kind);
+    },
+    [onKindFilterChange],
+  );
+  const clearRecoveryKind = useCallback(() => {
+    backToProjectsRef.current?.focus();
+    if (onKindFilterChange) onKindFilterChange(undefined);
+    else setLocalKindFilter(undefined);
+  }, [onKindFilterChange]);
+
   const saveSort = useCallback(
     (sort: typeof preference.value.sort) => {
       if (sort !== preference.value.sort)
@@ -513,6 +577,41 @@ export default function ProjectsPage({
   ]);
 
   const [liveMessage, announce] = useLiveAnnouncement();
+  const dragLiveRegion = createPortal(
+    <div role="status" aria-live="polite" className="sr-only">
+      {liveMessage}
+    </div>,
+    document.body,
+  );
+  const unsentBadge = preference.unsent ? (
+    <Badge
+      variant="outline"
+      className="text-xs"
+      data-testid="projects-project-list-unsent"
+    >
+      {t("navigation:projectList.savePendingShort")}
+    </Badge>
+  ) : null;
+
+  // When the last visible row disappears, the entire table (and therefore the sortable
+  // lifecycle) unmounts before that lifecycle can recover the drag. The parent owns the
+  // terminal fallback: announce once and land focus on search or the empty state's anchor.
+  useEffect(() => {
+    if (!activeView) {
+      activeDragRef.current = undefined;
+      return;
+    }
+    const activeDrag = activeDragRef.current;
+    if (!activeDrag || visibleIds.includes(activeDrag.id)) return;
+    if ((visibleProjects?.length ?? 0) !== 0) return;
+    activeDragRef.current = undefined;
+    if (activeDrag.name)
+      announce(t("common:a11y.dnd.cancelled", { item: activeDrag.name }));
+    focusRestoreFrameRef.current = requestAnimationFrame(() => {
+      focusRestoreFrameRef.current = 0;
+      (searchInputRef.current ?? emptyFallbackFocusRef.current)?.focus();
+    });
+  }, [activeView, announce, t, visibleIds, visibleProjects?.length]);
 
   const moveProject = useCallback(
     (activeId: string, overId: string) => {
@@ -527,7 +626,7 @@ export default function ProjectsPage({
       const saved = result.changed ? savePreference(result.value) : false;
       return {
         moved: result.changed && saved,
-        reason: saved ? result.reason : (result.reason ?? "too_large"),
+        saveRefused: result.changed && !saved,
       };
     },
     [projects, preference.value, visibleIds, i18n.language, savePreference],
@@ -616,7 +715,11 @@ export default function ProjectsPage({
   );
 
   // Rows upgrade to dnd-kit sortables after paint, once no focus or pointer is inside.
-  const enhance = useDeferredEnhancement(tableContainerRef, activeView);
+  const enhance = useDeferredEnhancement(
+    tableContainerRef,
+    activeView,
+    loadProjectsPageSortable,
+  );
 
   const handleRestoreProject = (projectId: string) => {
     restoreProject.mutate(
@@ -666,7 +769,11 @@ export default function ProjectsPage({
     });
   };
 
-  const renderKindSelect = (testId: string, triggerClassName?: string) => (
+  const renderKindSelect = (
+    testId: string,
+    triggerClassName?: string,
+    onSelect: (kind: AgentHomeKindFilter) => void = selectKind,
+  ) => (
     <Select
       items={kindItems}
       value={effectiveKind}
@@ -676,7 +783,7 @@ export default function ProjectsPage({
           value === "project" ||
           value === "managed_service"
         )
-          selectKind(value);
+          onSelect(value);
       }}
     >
       <SelectTrigger
@@ -729,73 +836,102 @@ export default function ProjectsPage({
     </>
   );
 
+  const recoveryHeaderActions = (
+    <Button
+      ref={backToProjectsRef}
+      variant="outline"
+      size="xs"
+      onClick={() => onViewChange?.("active")}
+    >
+      {t("workspace:projects.showActive")}
+    </Button>
+  );
+  const recoveryFilterControls = kindOverride ? (
+    <div className="flex flex-wrap items-center gap-2 px-4 py-2">
+      {renderKindSelect("recovery-kind-filter", undefined, selectRecoveryKind)}
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={clearRecoveryKind}
+      >
+        {t("workspace:projects.showAllKinds")}
+      </Button>
+    </div>
+  ) : null;
+
   if (!isError && (isLoading || (placeholderVisible && listedProjects))) {
     return (
-      <WorkspaceLayout
-        title={t("workspace:projects.pageTitle")}
-        headerActions={
-          canCreate ? (
-            <Button
-              variant="outline"
-              size="xs"
-              onClick={handleCreateProject}
-              className="gap-1"
-            >
-              <Plus className="w-3 h-3" />
-              {t("workspace:projects.createProject")}
-            </Button>
-          ) : null
-        }
-      >
-        <LoadingStatus
-          visible={placeholderVisible}
-          label={t("common:empty.loading")}
+      <>
+        <WorkspaceLayout
+          title={t("workspace:projects.pageTitle")}
+          headerActions={
+            canCreate ? (
+              <Button
+                variant="outline"
+                size="xs"
+                onClick={handleCreateProject}
+                className="gap-1"
+              >
+                <Plus className="w-3 h-3" />
+                {t("workspace:projects.createProject")}
+              </Button>
+            ) : null
+          }
         >
-          <Table data-testid="workspace-projects-loading">
-            <TableHeader>
-              <TableRow>
-                <TableHead className="text-foreground font-medium">
-                  {t("workspace:projects.title")}
-                </TableHead>
-                <TableHead className="text-foreground font-medium">
-                  {t("workspace:projects.progress")}
-                </TableHead>
-                <TableHead className="text-foreground font-medium">
-                  {t("workspace:projects.targetDate")}
-                </TableHead>
-                <TableHead className="text-foreground font-medium">
-                  {t("workspace:projects.status")}
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody
-              style={{ visibility: placeholderVisible ? "visible" : "hidden" }}
-            >
-              {[1, 2, 3].map((i) => (
-                <TableRow key={i}>
-                  <TableCell className="py-3">
-                    <div className="flex items-center gap-3">
-                      <Skeleton className="h-5 w-5" />
-                      <Skeleton className="h-4 w-24" />
-                    </div>
-                  </TableCell>
-                  <TableCell className="py-3">
-                    <Skeleton className="h-2 w-20" />
-                  </TableCell>
-                  <TableCell className="py-3">
-                    <Skeleton className="h-4 w-20" />
-                  </TableCell>
-                  <TableCell className="py-3">
-                    <Skeleton className="h-5 w-16" />
-                  </TableCell>
+          <LoadingStatus
+            visible={placeholderVisible}
+            label={t("common:empty.loading")}
+          >
+            <Table data-testid="workspace-projects-loading">
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="text-foreground font-medium">
+                    {t("workspace:projects.title")}
+                  </TableHead>
+                  <TableHead className="text-foreground font-medium">
+                    {t("workspace:projects.progress")}
+                  </TableHead>
+                  <TableHead className="text-foreground font-medium">
+                    {t("workspace:projects.targetDate")}
+                  </TableHead>
+                  <TableHead className="text-foreground font-medium">
+                    {t("workspace:projects.status")}
+                  </TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </LoadingStatus>
-        <PageTitle title={t("workspace:projects.pageTitle")} />
-        <h1 className="sr-only">{t("workspace:projects.pageTitle")}</h1>
-      </WorkspaceLayout>
+              </TableHeader>
+              <TableBody
+                style={{
+                  visibility: placeholderVisible ? "visible" : "hidden",
+                }}
+              >
+                {[1, 2, 3].map((i) => (
+                  <TableRow key={i}>
+                    <TableCell className="py-3">
+                      <div className="flex items-center gap-3">
+                        <Skeleton className="h-5 w-5" />
+                        <Skeleton className="h-4 w-24" />
+                      </div>
+                    </TableCell>
+                    <TableCell className="py-3">
+                      <Skeleton className="h-2 w-20" />
+                    </TableCell>
+                    <TableCell className="py-3">
+                      <Skeleton className="h-4 w-20" />
+                    </TableCell>
+                    <TableCell className="py-3">
+                      <Skeleton className="h-5 w-16" />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </LoadingStatus>
+          <PageTitle title={t("workspace:projects.pageTitle")} />
+          <h1 className="sr-only">{t("workspace:projects.pageTitle")}</h1>
+        </WorkspaceLayout>
+        {dragLiveRegion}
+      </>
     );
   }
 
@@ -803,16 +939,9 @@ export default function ProjectsPage({
     return (
       <WorkspaceLayout
         title={t("workspace:projects.pageTitle")}
-        headerActions={
-          <Button
-            variant="outline"
-            size="xs"
-            onClick={() => onViewChange?.("active")}
-          >
-            {t("workspace:projects.showActive")}
-          </Button>
-        }
+        headerActions={recoveryHeaderActions}
       >
+        {recoveryFilterControls}
         {!visibleProjects || visibleProjects.length === 0 ? (
           <Empty className="min-h-[60vh]">
             <EmptyHeader>
@@ -886,16 +1015,9 @@ export default function ProjectsPage({
     return (
       <WorkspaceLayout
         title={t("workspace:projects.pageTitle")}
-        headerActions={
-          <Button
-            variant="outline"
-            size="xs"
-            onClick={() => onViewChange?.("active")}
-          >
-            {t("workspace:projects.showActive")}
-          </Button>
-        }
+        headerActions={recoveryHeaderActions}
       >
+        {recoveryFilterControls}
         {isError ? (
           <div className="mx-auto max-w-2xl py-8">
             <ErrorDisplay error={error} onRetry={() => void refetch()} />
@@ -1017,7 +1139,9 @@ export default function ProjectsPage({
               <EmptyMedia variant="icon">
                 <LayoutGrid />
               </EmptyMedia>
-              <EmptyTitle>{t("workspace:projects.emptyTitle")}</EmptyTitle>
+              <EmptyTitle ref={emptyFallbackFocusRef} tabIndex={-1}>
+                {t("workspace:projects.emptyTitle")}
+              </EmptyTitle>
               <EmptyDescription>
                 {canCreate
                   ? t("workspace:projects.emptyDescription")
@@ -1025,6 +1149,7 @@ export default function ProjectsPage({
               </EmptyDescription>
             </EmptyHeader>
             <EmptyContent>
+              {unsentBadge}
               {canCreate && (
                 <Button onClick={handleCreateProject}>
                   <Plus />
@@ -1061,6 +1186,7 @@ export default function ProjectsPage({
             />
           </Suspense>
         ) : null}
+        {dragLiveRegion}
       </>
     );
   }
@@ -1314,6 +1440,7 @@ export default function ProjectsPage({
               />
             </PopoverContent>
           </Popover>
+          {unsentBadge}
           <div className="ms-auto flex flex-wrap items-center gap-2">
             {renderViewButtons("sm")}
           </div>
@@ -1371,6 +1498,7 @@ export default function ProjectsPage({
                     onMoveProject={moveProject}
                     onRowClick={(project) => handleProjectClick(project.slug)}
                     containerRef={tableContainerRef}
+                    onActiveDragChange={handleActiveDragChange}
                   />
                 </Suspense>
               ) : (
@@ -1420,12 +1548,7 @@ export default function ProjectsPage({
         </Suspense>
       ) : null}
 
-      {createPortal(
-        <div role="status" aria-live="polite" className="sr-only">
-          {liveMessage}
-        </div>,
-        document.body,
-      )}
+      {dragLiveRegion}
     </>
   );
 }

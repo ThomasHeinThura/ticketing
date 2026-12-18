@@ -2500,12 +2500,14 @@
 			"filtersHideItems": "Sommige {{term_project_other}} zijn verborgen",
 			"clearFilters": "Wissen",
 			"movedToPosition": "{{name}} verplaatst naar positie {{position}} van {{total}}",
-			"crossGroupMove": "Vastgepinde {{term_project_other}} blijven altijd boven niet-vastgepinde staan.",
+			"crossGroupMove": "{{item}} kan niet op {{target}} worden geplaatst. Vastgepinde {{term_project_other}} blijven altijd boven niet-vastgepinde staan.",
 			"dragProject": "{{name}} opnieuw ordenen",
 			"saveConflict": "Deze lijst is in een andere sessie gewijzigd. De nieuwste versie wordt weergegeven.",
 			"saveTooLarge": "Deze rangschikking is te groot om op te slaan.",
 			"saveFailed": "De volgorde kon niet worden opgeslagen. Probeer het opnieuw.",
-			"savePending": "Nog niet opgeslagen. Bij de volgende synchronisatie wordt het opnieuw geprobeerd."
+			"savePending": "Nog niet opgeslagen. Bij de volgende synchronisatie wordt het opnieuw geprobeerd.",
+			"saveTooLargeDrag": "{{name}} is niet verplaatst omdat deze rangschikking te groot is om op te slaan.",
+			"savePendingShort": "Nog niet opgeslagen"
 		},
 		"search": {
 			"inputPlaceholder": "Zoek {{term_work_item_other}}, {{term_project_other}}, reacties...",

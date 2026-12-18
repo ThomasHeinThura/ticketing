@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMatch, useNavigate, useParams } from "@tanstack/react-router";
 import {
+  Badge,
   Button,
   Collapsible,
   CollapsiblePanel,
@@ -54,8 +55,10 @@ import {
   moveProjectInPreference,
   partitionProjectsForDisplay,
   pinProjectInPreference,
+  projectListMoveAvailability,
   unpinProjectInPreference,
 } from "@/components/project-list/project-list-order";
+import { loadedModuleThenable } from "@/components/work-item/loaded-module-thenable";
 import type getProjects from "@/fetchers/project/get-projects";
 import useDeleteProject from "@/hooks/mutations/project/use-delete-project";
 import useGetProjects from "@/hooks/queries/project/use-get-projects";
@@ -78,7 +81,26 @@ const CreateProjectModal = lazy(
   () => import("./shared/modals/create-project-modal"),
 );
 
-const SortableProjectList = lazy(() => import("./nav-projects-sortable"));
+type NavProjectsSortableModule = typeof import("./nav-projects-sortable");
+let navProjectsSortablePromise: Promise<NavProjectsSortableModule> | undefined;
+let navProjectsSortableModule: NavProjectsSortableModule | undefined;
+function loadNavProjectsSortable(): Promise<NavProjectsSortableModule> {
+  if (navProjectsSortableModule)
+    return loadedModuleThenable(navProjectsSortableModule);
+  if (navProjectsSortablePromise) return navProjectsSortablePromise;
+  navProjectsSortablePromise = import("./nav-projects-sortable").then(
+    (module) => {
+      navProjectsSortableModule = module;
+      return module;
+    },
+    (error) => {
+      navProjectsSortablePromise = undefined;
+      throw error;
+    },
+  );
+  return navProjectsSortablePromise;
+}
+const SortableProjectList = lazy(loadNavProjectsSortable);
 
 function loadNavProjectsOptions() {
   return import("./nav-projects-options-popover");
@@ -164,6 +186,26 @@ export function NavProjects() {
   const setPinnedOnly = (value: boolean) =>
     setTransientFilters((current) => ({ ...current, pinnedOnly: value }));
 
+  // Reset is shared with the projects page through the preference entry. Track the
+  // generation per workspace so an account/workspace switch itself is not mistaken for one.
+  const resetSeenRef = useRef({
+    workspaceId,
+    generation: preference.resetGeneration,
+  });
+  useEffect(() => {
+    const seen = resetSeenRef.current;
+    if (seen.workspaceId !== workspaceId) {
+      resetSeenRef.current = {
+        workspaceId,
+        generation: preference.resetGeneration,
+      };
+      return;
+    }
+    if (seen.generation === preference.resetGeneration) return;
+    seen.generation = preference.resetGeneration;
+    setTransientFilters({ workspaceId, search: "", pinnedOnly: false });
+  }, [preference.resetGeneration, workspaceId]);
+
   const partition = useMemo(
     () =>
       partitionProjectsForDisplay(
@@ -205,6 +247,7 @@ export function NavProjects() {
         liveProjectIds
           ? intersectProjectListPreference(next, liveProjectIds)
           : next,
+        liveProjectIds,
       ),
     [preference, liveProjectIds],
   );
@@ -217,26 +260,10 @@ export function NavProjects() {
 
   // One O(N) pass over the already grouped visible order replaces two full partition/sort
   // computations per row. A row can move only to a visible neighbour in its own pin group.
-  const moveAvailability = useMemo(() => {
-    const availability = new Map<
-      string,
-      { canMoveUp: boolean; canMoveDown: boolean }
-    >();
-    visibleProjects.forEach((project, index) => {
-      const pinned = partition.pinnedIdSet.has(project.id);
-      const previous = visibleProjects[index - 1];
-      const next = visibleProjects[index + 1];
-      availability.set(project.id, {
-        canMoveUp: Boolean(
-          previous && partition.pinnedIdSet.has(previous.id) === pinned,
-        ),
-        canMoveDown: Boolean(
-          next && partition.pinnedIdSet.has(next.id) === pinned,
-        ),
-      });
-    });
-    return availability;
-  }, [visibleProjects, partition.pinnedIdSet]);
+  const moveAvailability = useMemo(
+    () => projectListMoveAvailability(visibleIds, partition.pinnedIdSet),
+    [visibleIds, partition.pinnedIdSet],
+  );
 
   const moveProject = useCallback(
     (activeId: string, overId: string) => {
@@ -251,7 +278,7 @@ export function NavProjects() {
       const saved = result.changed ? savePreference(result.value) : false;
       return {
         moved: result.changed && saved,
-        reason: saved ? result.reason : (result.reason ?? "too_large"),
+        saveRefused: result.changed && !saved,
       };
     },
     [projects, preference.value, visibleIds, i18n.language, savePreference],
@@ -367,7 +394,11 @@ export function NavProjects() {
   }, [preference.value, workspaceId, savePreference]);
 
   // Rows upgrade to dnd-kit sortables after paint, once no focus or pointer is inside.
-  const enhance = useDeferredEnhancement(listRef);
+  const enhance = useDeferredEnhancement(
+    listRef,
+    true,
+    loadNavProjectsSortable,
+  );
 
   // The in-place approval dialog is the single confirmation (PA-3): no pre-confirm.
   const requestProjectDeletion = async (id: string) => {
@@ -669,6 +700,17 @@ export function NavProjects() {
                   </SidebarMenuItem>
                 )}
               </SidebarMenu>
+              {preference.unsent ? (
+                <div className="px-1 pt-1">
+                  <Badge
+                    variant="outline"
+                    className="text-xs"
+                    data-testid="sidebar-project-list-unsent"
+                  >
+                    {t("navigation:projectList.savePendingShort")}
+                  </Badge>
+                </div>
+              ) : null}
               {hiddenCount > 0 ? (
                 <div className="mt-1 flex items-center justify-between gap-2 px-1">
                   <span className="text-xs text-muted-foreground">

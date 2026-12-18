@@ -315,6 +315,77 @@ test("reset clears the server value in one write and restores the default arrang
   await expect(boardRow.getByText("Pinned", { exact: true })).toHaveCount(0);
 });
 
+test("sidebar reset clears the page search and URL kind override", async ({
+  page,
+}) => {
+  await installPerformanceApiFixture(page, { boardProject: true });
+  const writes = capturePreferenceWrites(page);
+  await page.goto("/agent?kind=all");
+  const search = page.getByTestId("projects-search");
+  await expect(projectsTableRows(page)).toHaveCount(2, { timeout: 15000 });
+  await search.fill("board");
+  await expect(projectsTableRows(page)).toHaveCount(1);
+  await expect(projectsTableRows(page).first()).toHaveText(/Performance board/);
+  expect(new URL(page.url()).searchParams.get("kind")).toBe("all");
+
+  await openSidebarOptions(page);
+  await page
+    .getByRole("dialog", { name: "Project list options" })
+    .getByRole("button", { name: "Reset to default" })
+    .click();
+
+  await expect.poll(() => writes.length, { timeout: 10000 }).toBe(1);
+  expect(writes[0].value).toBeNull();
+  await expect(search).toHaveValue("");
+  await expect
+    .poll(() => new URL(page.url()).searchParams.get("kind"), {
+      timeout: 10000,
+    })
+    .toBeNull();
+  await expect(projectsTableRows(page)).toHaveCount(2, { timeout: 15000 });
+});
+
+test("an active-list reset does not wipe the recovery deep-link kind when navigating back", async ({
+  page,
+}) => {
+  await installPerformanceApiFixture(page, { recoveryProjects: true });
+  const writes = capturePreferenceWrites(page);
+  await page.goto("/agent?view=archived&kind=managed_service");
+  await expect(page.getByTestId("recovery-kind-filter")).toBeVisible({
+    timeout: 15000,
+  });
+
+  await page
+    .getByRole("button", { name: "Back to Projects", exact: true })
+    .click();
+  await expect
+    .poll(() => new URL(page.url()).searchParams.get("view"))
+    .toBeNull();
+  await page.getByTestId("projects-sort-trigger").click();
+  await page
+    .getByRole("button", { name: "Reset to default", exact: true })
+    .click();
+  await expect
+    .poll(() => writes.some((write) => write.value === null), {
+      timeout: 10000,
+    })
+    .toBe(true);
+
+  let returnedToArchived = false;
+  for (let attempt = 0; attempt < 5 && !returnedToArchived; attempt += 1) {
+    await page.goBack();
+    returnedToArchived =
+      new URL(page.url()).searchParams.get("view") === "archived";
+  }
+  expect(returnedToArchived).toBe(true);
+  await expect(page.getByTestId("recovery-kind-filter")).toBeVisible({
+    timeout: 15000,
+  });
+  await page.waitForTimeout(300);
+  expect(new URL(page.url()).searchParams.get("kind")).toBe("managed_service");
+  await expect(page.getByTestId("workspace-projects-archived")).toHaveCount(0);
+});
+
 test("the saved arrangement survives a reload through the scoped read", async ({
   page,
 }) => {
@@ -592,6 +663,116 @@ test("projects table column resizing stays isolated from arrangement writes", as
   );
 });
 
+test("offline pending state stays visible on both surfaces after a reload", async ({
+  page,
+}) => {
+  await installPerformanceApiFixture(page, { boardProject: true });
+  // The catch-all fixture keeps serving GETs; only preference PATCHes fail as offline.
+  await page.route(`**${PREFERENCE_PATH}`, async (route) => {
+    if (route.request().method() === "PATCH") return route.abort();
+    return route.fallback();
+  });
+  const writes = capturePreferenceWrites(page);
+  await page.goto("/agent");
+
+  const boardRow = sidebarNav(page)
+    .locator('[data-sidebar="menu-item"]')
+    .filter({ hasText: "Performance board" });
+  await boardRow.hover();
+  await boardRow
+    .getByRole("button", { name: "More Performance board" })
+    .click();
+  await page.getByRole("menuitem", { name: "Pin to top" }).click();
+  await expect.poll(() => writes.length, { timeout: 10000 }).toBe(1);
+  await expect(page.getByTestId("sidebar-project-list-unsent")).toBeVisible();
+  await expect(page.getByTestId("projects-project-list-unsent")).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByTestId("sidebar-project-list-unsent")).toBeVisible({
+    timeout: 15000,
+  });
+  await expect(page.getByTestId("projects-project-list-unsent")).toBeVisible();
+  await expect(sidebarProjectLinks(page).first()).toHaveText(
+    /Performance board/,
+  );
+});
+
+test("recovery kind controls fit the phone header and keyboard clear restores focus", async ({
+  page,
+}) => {
+  await installPerformanceApiFixture(page, { recoveryProjects: true });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/agent?view=archived&kind=managed_service");
+  const back = page.getByRole("button", {
+    name: "Back to Projects",
+    exact: true,
+  });
+  await expect(back).toBeVisible({ timeout: 15000 });
+  await expect(page.getByTestId("recovery-kind-filter")).toBeVisible();
+
+  const header = page.locator("header").first();
+  await expect
+    .poll(async () =>
+      header.evaluate((element) => element.scrollWidth - element.clientWidth),
+    )
+    .toBeLessThanOrEqual(0);
+
+  await page
+    .getByRole("button", { name: "Show all kinds", exact: true })
+    .focus();
+  await page.keyboard.press("Enter");
+  await expect
+    .poll(() => new URL(page.url()).searchParams.get("kind"))
+    .toBeNull();
+  await expect(back).toBeFocused();
+});
+
+test("empty active list keeps an aborted reset pending on both surfaces after reload", async ({
+  page,
+}) => {
+  await installPerformanceApiFixture(page);
+  await page.route("**/api/project**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (
+      request.method() === "GET" &&
+      url.pathname.replace(/\/+$/, "") === "/api/project" &&
+      url.searchParams.get("includeArchived") !== "true" &&
+      url.searchParams.get("includeDeleted") !== "true"
+    ) {
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: "[]",
+      });
+    }
+    return route.fallback();
+  });
+  await page.route(`**${PREFERENCE_PATH}`, async (route) => {
+    if (route.request().method() === "PATCH") return route.abort();
+    return route.fallback();
+  });
+  const writes = capturePreferenceWrites(page);
+  await page.goto("/agent");
+  await expect(page.getByText("No Projects yet", { exact: true })).toBeVisible({
+    timeout: 15000,
+  });
+
+  await openSidebarOptions(page);
+  await page
+    .getByRole("dialog", { name: "Project list options" })
+    .getByRole("button", { name: "Reset to default" })
+    .click();
+  await expect.poll(() => writes.length, { timeout: 10000 }).toBe(1);
+  expect(writes[0].value).toBeNull();
+
+  await page.reload();
+  await expect(page.getByTestId("sidebar-project-list-unsent")).toBeVisible({
+    timeout: 15000,
+  });
+  await expect(page.getByTestId("projects-project-list-unsent")).toBeVisible();
+});
+
 test("archived and deleted recovery views isolate rows from the saved active-list kind", async ({
   page,
 }) => {
@@ -620,6 +801,62 @@ test("archived and deleted recovery views isolate rows from the saved active-lis
   await expect(deletedTable).toContainText("Performance deleted");
   await expect(deletedTable).not.toContainText("Performance fixture");
   await expect(deletedTable).not.toContainText("Performance board");
+
+  // Ordinary view navigation does not carry an active/deep-link kind into recovery.
+  await page.goto("/agent?kind=managed_service");
+  await page
+    .getByRole("button", { name: "Archived", exact: true })
+    .first()
+    .click();
+  await expect
+    .poll(() => new URL(page.url()).searchParams.get("view"))
+    .toBe("archived");
+  expect(new URL(page.url()).searchParams.get("kind")).toBeNull();
+  await page
+    .getByRole("button", { name: "Back to Projects", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Recently deleted", exact: true })
+    .first()
+    .click();
+  await expect
+    .poll(() => new URL(page.url()).searchParams.get("view"))
+    .toBe("deleted");
+  expect(new URL(page.url()).searchParams.get("kind")).toBeNull();
+
+  // An explicit archived deep link remains inspectable: the recovery-only selector does
+  // not write a preference, and Show all kinds reveals rows hidden by the deep link.
+  await page.goto("/agent?view=archived&kind=managed_service");
+  const recoveryKind = page.getByTestId("recovery-kind-filter");
+  await expect(recoveryKind).toBeVisible({ timeout: 15000 });
+  await expect(page.getByTestId("workspace-projects-archived")).toHaveCount(0);
+  await recoveryKind.click();
+  await page
+    .getByRole("option", { name: "Delivery Projects", exact: true })
+    .click();
+  expect(new URL(page.url()).searchParams.get("kind")).toBe("project");
+  await expect(archivedTable).toContainText("Performance archived");
+  await page
+    .getByRole("button", { name: "Show all kinds", exact: true })
+    .click();
+  await expect
+    .poll(() => new URL(page.url()).searchParams.get("kind"))
+    .toBeNull();
+  await expect(archivedTable).toContainText("Performance archived");
+
+  // Recently deleted exposes the same clear action on an explicit kind deep link.
+  await page.goto("/agent?view=deleted&kind=managed_service");
+  await expect(page.getByTestId("recovery-kind-filter")).toBeVisible({
+    timeout: 15000,
+  });
+  await expect(page.getByTestId("workspace-projects-recovery")).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Show all kinds", exact: true })
+    .click();
+  await expect
+    .poll(() => new URL(page.url()).searchParams.get("kind"))
+    .toBeNull();
+  await expect(deletedTable).toContainText("Performance deleted");
 
   await page.waitForTimeout(600);
   expect(writes).toEqual([]);

@@ -2505,12 +2505,14 @@
 			"filtersHideItems": "Alcuni {{term_project_other}} sono nascosti",
 			"clearFilters": "Cancella",
 			"movedToPosition": "{{name}} spostato alla posizione {{position}} di {{total}}",
-			"crossGroupMove": "I {{term_project_other}} fissati restano sempre sopra quelli non fissati.",
+			"crossGroupMove": "{{item}} non può essere spostato su {{target}}. I {{term_project_other}} fissati restano sempre sopra quelli non fissati.",
 			"dragProject": "Riordina {{name}}",
 			"saveConflict": "Questo elenco è cambiato in un'altra sessione. Viene mostrata la versione più recente.",
 			"saveTooLarge": "Questa disposizione è troppo grande per essere salvata.",
 			"saveFailed": "Impossibile salvare l'ordine. Riprova.",
-			"savePending": "Non ancora salvato. Verrà riprovato alla prossima sincronizzazione."
+			"savePending": "Non ancora salvato. Verrà riprovato alla prossima sincronizzazione.",
+			"saveTooLargeDrag": "{{name}} non è stato spostato perché questa disposizione è troppo grande per essere salvata.",
+			"savePendingShort": "Non ancora salvato"
 		},
 		"search": {
 			"inputPlaceholder": "Cerca {{term_work_item_other}}, {{term_project_other}}, commenti...",

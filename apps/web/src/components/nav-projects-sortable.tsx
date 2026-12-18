@@ -121,6 +121,8 @@ export default function SortableProjectList({
   const { t } = useTranslation();
   const {
     sensors,
+    announcements,
+    screenReaderInstructions,
     visibleIds,
     draggingProject,
     liveMessage,
@@ -141,9 +143,8 @@ export default function SortableProjectList({
       // the sidebar <ul>, so portal them out of the list.
       accessibility={{
         container: document.body,
-        screenReaderInstructions: {
-          draggable: t("common:a11y.dnd.instructions"),
-        },
+        announcements,
+        screenReaderInstructions,
       }}
       sensors={sensors}
       collisionDetection={closestCenter}

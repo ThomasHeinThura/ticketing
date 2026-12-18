@@ -20,7 +20,6 @@ import {
 } from "@/components/project-list/project-list-order";
 import {
   getPreferenceMarkerStorage,
-  hasPreferenceMarker,
   setPreferenceMarker,
 } from "@/lib/user-preference-sync";
 
@@ -28,6 +27,7 @@ export const PROJECT_LIST_PREFERENCE_STORAGE_KEY = "project-list";
 const CACHE_KEY_PREFIX = "taskdesk:project-list-cache:";
 /** The wire allows 72 KiB; the browser copy follows the same bound and never grows unbounded. */
 const CACHE_MAX_BYTES = 72 * 1024;
+const tabId = crypto.randomUUID();
 
 export type ProjectListPreferenceErrorKind =
   /** The server state moved underneath the local edit; the server version is now shown. */
@@ -74,11 +74,18 @@ export type ProjectListEntry = {
   /** Write serialization: one chain per entry, one in-flight send at a time. */
   chain: Promise<unknown>;
   writeGeneration: number;
+  mismatchSyncRequested: boolean;
+  scopeEpoch: number;
+  ackEpoch: number;
   writeInFlight: boolean;
   /** Set synchronously from intent until the queued write actually starts. */
   writePending: boolean;
   /** A transient write failure left an unsent intent queued for the next sync. */
   syncNotice: ProjectListPreferenceSyncNotice | undefined;
+  /** Incremented by every explicit reset so each mounted surface clears transient filters. */
+  resetGeneration: number;
+  /** The current registered live-project projection; undefined while that list is unknown. */
+  liveProjectIds: ReadonlySet<string> | undefined;
   /** The last GET data object reconciled, so both surfaces do not reconcile twice. */
   reconciledData: unknown;
   lastErrorId: number;
@@ -130,9 +137,11 @@ function cacheKey(userId: string, workspaceId: string) {
 }
 
 type CacheRecord = {
+  v?: unknown;
   value: unknown;
   revision?: unknown;
   unsent?: unknown;
+  ownerTabId?: unknown;
 };
 
 function readCache(
@@ -142,6 +151,7 @@ function readCache(
   value: ProjectListPreferenceValue;
   revision: string | undefined;
   unsent: "value" | "clear" | undefined;
+  ownerTabId: string | undefined;
 } | null {
   const storage = getPreferenceMarkerStorage();
   if (!storage) return null;
@@ -155,11 +165,15 @@ function readCache(
     return {
       value,
       revision:
-        typeof record.revision === "string" ? record.revision : undefined,
+        record.v === 2 && typeof record.revision === "string"
+          ? record.revision
+          : undefined,
       unsent:
         record.unsent === "value" || record.unsent === "clear"
           ? record.unsent
           : undefined,
+      ownerTabId:
+        typeof record.ownerTabId === "string" ? record.ownerTabId : undefined,
     };
   } catch {
     return null;
@@ -179,9 +193,11 @@ export function writeProjectListCache(
   if (!storage) return;
   try {
     const serialized = JSON.stringify({
+      v: 2,
       value: record.value,
       revision: record.revision,
       unsent: record.unsent,
+      ...(record.unsent ? { ownerTabId: tabId } : {}),
     });
     // A copy too large for the bound is dropped rather than truncated: a partial order
     // would silently rearrange projects on the next load (A2: never silent truncation).
@@ -212,22 +228,36 @@ export function dropProjectListCache(userId: string, workspaceId: string) {
   );
 }
 
+/** Observed scope denial clears every confirmed and optimistic trace for the pair. */
+export function noteProjectListScopeDenied(
+  userId: string,
+  workspaceId: string,
+  entry: ProjectListEntry,
+) {
+  dropProjectListCache(userId, workspaceId);
+  const fallback = createDefaultProjectListPreference();
+  entry.value = fallback;
+  entry.serverValue = fallback;
+  entry.unsentValue = undefined;
+  entry.unsentBaseRevision = undefined;
+  entry.writePending = false;
+  entry.syncNotice = undefined;
+  entry.revision = undefined;
+  entry.serverLoaded = false;
+  entry.reconciledData = undefined;
+  entry.mismatchSyncRequested = false;
+  entry.scopeEpoch += 1;
+  entry.writeGeneration += 1;
+  notifyProjectListEntry(entry);
+}
+
 function createEntry(userId: string, workspaceId: string): ProjectListEntry {
   const fallback = createDefaultProjectListPreference();
   const cached = readCache(userId, workspaceId);
-  const dirty =
-    cached !== null &&
-    hasPreferenceMarker(
-      getPreferenceMarkerStorage(),
-      "dirty",
-      userId,
-      PROJECT_LIST_PREFERENCE_STORAGE_KEY,
-      workspaceId,
-    );
   const unsentValue: ProjectListEntry["unsentValue"] =
-    dirty && cached?.unsent === "value"
+    cached?.unsent === "value"
       ? cached.value
-      : dirty && cached?.unsent === "clear"
+      : cached?.unsent === "clear"
         ? null
         : undefined;
   const displayValue =
@@ -248,9 +278,14 @@ function createEntry(userId: string, workspaceId: string): ProjectListEntry {
     listeners: new Set(),
     chain: Promise.resolve(),
     writeGeneration: 0,
+    mismatchSyncRequested: false,
+    scopeEpoch: 0,
+    ackEpoch: 0,
     writeInFlight: false,
     writePending: false,
     syncNotice: undefined,
+    resetGeneration: 0,
+    liveProjectIds: undefined,
     reconciledData: undefined,
     lastErrorId: 0,
     lastSyncNoticeId: 0,
@@ -298,11 +333,35 @@ export function noteProjectListWriteRetrying(entry: ProjectListEntry) {
   entry.syncNotice = { kind: "retrying", id: entry.lastSyncNoticeId };
 }
 
+export function projectedProjectListPreference(
+  entry: ProjectListEntry,
+  value: unknown,
+): ProjectListPreferenceValue {
+  const normalized = normalizeProjectListPreference(value);
+  return entry.liveProjectIds
+    ? intersectProjectListPreference(normalized, entry.liveProjectIds)
+    : normalized;
+}
+
+export function hasProjectListLiveMismatch(entry: ProjectListEntry): boolean {
+  if (!entry.serverLoaded || !entry.liveProjectIds) return false;
+  const liveIds = entry.liveProjectIds;
+  return (
+    entry.serverValue.pinnedIds.some((id) => !liveIds.has(id)) ||
+    entry.serverValue.order.some((id) => !liveIds.has(id))
+  );
+}
+
 export function persistProjectListEntryState(
   userId: string,
   workspaceId: string,
   entry: ProjectListEntry,
+  preserveForeignDraft = false,
 ) {
+  if (preserveForeignDraft) {
+    const existing = readCache(userId, workspaceId);
+    if (existing?.unsent !== undefined && existing.ownerTabId !== tabId) return;
+  }
   const dirty = entry.unsentValue !== undefined;
   setPreferenceMarker(
     getPreferenceMarkerStorage(),
@@ -312,9 +371,21 @@ export function persistProjectListEntryState(
     dirty,
     workspaceId,
   );
+  const fullSource =
+    entry.unsentValue === undefined ? entry.serverValue : entry.unsentValue;
+  const projectedValue = projectedProjectListPreference(
+    entry,
+    fullSource ?? createDefaultProjectListPreference(),
+  );
+  const clipped =
+    fullSource !== null &&
+    !sameProjectListPreferenceValue(
+      projectedValue,
+      normalizeProjectListPreference(fullSource),
+    );
   writeProjectListCache(userId, workspaceId, {
-    value: entry.value,
-    revision: entry.revision,
+    value: projectedValue,
+    revision: clipped ? undefined : entry.revision,
     unsent:
       entry.unsentValue === undefined
         ? undefined
@@ -322,6 +393,59 @@ export function persistProjectListEntryState(
           ? "clear"
           : "value",
   });
+}
+
+function mergeVisibleIdsIntoBase(
+  baseIds: readonly string[],
+  nextIds: readonly string[],
+  liveIds: ReadonlySet<string>,
+  excluded: ReadonlySet<string>,
+  prependNew = false,
+) {
+  const emitted = new Set(excluded);
+  const baseSeen = new Set<string>();
+  const baseSet = new Set(baseIds);
+  const nextQueue = nextIds.filter((id) => !excluded.has(id));
+  const nextSet = new Set(nextQueue);
+  const result: string[] = [];
+  let cursor = 0;
+  if (prependNew) {
+    while (cursor < nextQueue.length && !baseSet.has(nextQueue[cursor])) {
+      const nextId = nextQueue[cursor];
+      if (!emitted.has(nextId)) {
+        emitted.add(nextId);
+        result.push(nextId);
+      }
+      cursor += 1;
+    }
+  }
+  for (const id of baseIds) {
+    if (baseSeen.has(id)) continue;
+    baseSeen.add(id);
+    if (excluded.has(id)) continue;
+    if (!liveIds.has(id)) {
+      if (!emitted.has(id)) {
+        emitted.add(id);
+        result.push(id);
+      }
+      continue;
+    }
+    if (!nextSet.has(id)) continue;
+    while (cursor < nextQueue.length && emitted.has(nextQueue[cursor]))
+      cursor += 1;
+    if (cursor >= nextQueue.length) continue;
+    const nextId = nextQueue[cursor];
+    emitted.add(nextId);
+    result.push(nextId);
+    cursor += 1;
+  }
+  for (; cursor < nextQueue.length; cursor += 1) {
+    const nextId = nextQueue[cursor];
+    if (emitted.has(nextId)) continue;
+    emitted.add(nextId);
+    result.push(nextId);
+  }
+  return result;
 }
 
 /**
@@ -335,20 +459,56 @@ export function applyProjectListIntent(
   workspaceId: string,
   next: ProjectListPreferenceValue | null,
   maxReferences: number,
+  liveProjectIds?: Iterable<string>,
 ): boolean {
   const entry = getProjectListEntry(userId, workspaceId);
+  let intent: ProjectListPreferenceValue | null = null;
   if (next !== null) {
-    const references = projectListPreferenceReferenceCount(next);
-    if (references > maxReferences) {
+    const normalized = normalizeProjectListPreference(next);
+    const liveIds = liveProjectIds
+      ? new Set(liveProjectIds)
+      : entry.liveProjectIds;
+    if (liveProjectIds) entry.liveProjectIds = liveIds;
+    let pinnedIds = [...normalized.pinnedIds];
+    let order = [...normalized.order];
+    if (liveIds) {
+      const base =
+        entry.unsentValue === undefined
+          ? entry.serverValue
+          : (entry.unsentValue ?? createDefaultProjectListPreference());
+      pinnedIds = mergeVisibleIdsIntoBase(
+        base.pinnedIds,
+        normalized.pinnedIds,
+        liveIds,
+        new Set(),
+        true,
+      );
+      order = mergeVisibleIdsIntoBase(
+        base.order,
+        normalized.order,
+        liveIds,
+        new Set(pinnedIds),
+      );
+    }
+    intent = normalizeProjectListPreference({
+      ...normalized,
+      pinnedIds,
+      order,
+    });
+    if (projectListPreferenceReferenceCount(intent) > maxReferences) {
       setProjectListEntryError(entry, "too_large");
       return false;
     }
   }
   if (entry.unsentValue === undefined)
     entry.unsentBaseRevision = entry.revision;
-  entry.unsentValue =
-    next === null ? null : normalizeProjectListPreference(next);
-  entry.value = entry.unsentValue ?? createDefaultProjectListPreference();
+  entry.unsentValue = intent;
+  entry.mismatchSyncRequested = false;
+  if (next === null) entry.resetGeneration += 1;
+  entry.value = projectedProjectListPreference(
+    entry,
+    entry.unsentValue ?? createDefaultProjectListPreference(),
+  );
   entry.error = undefined;
   entry.syncNotice = undefined;
   entry.writePending = true;
@@ -364,20 +524,26 @@ export function adoptProjectListServerState(
   entry: ProjectListEntry,
   value: unknown,
   revision: string,
+  preserveForeignDraft = false,
 ) {
-  const normalized =
-    value === null
-      ? createDefaultProjectListPreference()
-      : normalizeProjectListPreference(value);
+  const normalized = normalizeProjectListPreference(
+    value === null ? createDefaultProjectListPreference() : value,
+  );
   entry.serverValue = normalized;
   entry.revision = revision;
   entry.serverLoaded = true;
-  entry.value = normalized;
+  entry.mismatchSyncRequested = false;
+  entry.value = projectedProjectListPreference(entry, normalized);
   entry.unsentValue = undefined;
   entry.unsentBaseRevision = undefined;
   entry.writePending = false;
   entry.syncNotice = undefined;
-  persistProjectListEntryState(userId, workspaceId, entry);
+  persistProjectListEntryState(
+    userId,
+    workspaceId,
+    entry,
+    preserveForeignDraft,
+  );
   notifyProjectListEntry(entry);
 }
 
@@ -389,10 +555,9 @@ export function noteProjectListWriteAcknowledged(
   value: unknown,
   revision: string,
 ) {
-  entry.serverValue =
-    value === null
-      ? createDefaultProjectListPreference()
-      : normalizeProjectListPreference(value);
+  entry.serverValue = normalizeProjectListPreference(
+    value === null ? createDefaultProjectListPreference() : value,
+  );
   entry.revision = revision;
   entry.serverLoaded = true;
   entry.unsentBaseRevision = revision;
@@ -426,22 +591,21 @@ export function trimProjectListEntryToProjects(
 ) {
   const entry = getProjectListEntry(userId, workspaceId);
   const liveIds = new Set(projectIds);
-  const value = intersectProjectListPreference(entry.value, liveIds);
-  const unsentValue =
-    entry.unsentValue === null || entry.unsentValue === undefined
-      ? entry.unsentValue
-      : intersectProjectListPreference(entry.unsentValue, liveIds);
-  const valueChanged = !sameProjectListPreferenceValue(value, entry.value);
-  const unsentChanged =
-    entry.unsentValue !== null &&
-    entry.unsentValue !== undefined &&
-    unsentValue !== null &&
-    unsentValue !== undefined &&
-    !sameProjectListPreferenceValue(unsentValue, entry.unsentValue);
-  if (!valueChanged && !unsentChanged) return;
+  entry.liveProjectIds = liveIds;
+  if (!hasProjectListLiveMismatch(entry)) entry.mismatchSyncRequested = false;
+  const source =
+    entry.unsentValue === undefined
+      ? entry.serverValue
+      : (entry.unsentValue ?? createDefaultProjectListPreference());
+  const value = intersectProjectListPreference(source, liveIds);
+  if (sameProjectListPreferenceValue(value, entry.value)) return;
   entry.value = value;
-  if (unsentChanged) entry.unsentValue = unsentValue;
-  persistProjectListEntryState(userId, workspaceId, entry);
+  persistProjectListEntryState(
+    userId,
+    workspaceId,
+    entry,
+    entry.unsentValue === undefined,
+  );
   notifyProjectListEntry(entry);
 }
 
@@ -455,7 +619,7 @@ export function dropProjectListUnsent(
   entry.unsentBaseRevision = undefined;
   entry.writePending = false;
   entry.syncNotice = undefined;
-  entry.value = entry.serverValue;
+  entry.value = projectedProjectListPreference(entry, entry.serverValue);
   persistProjectListEntryState(userId, workspaceId, entry);
   notifyProjectListEntry(entry);
 }

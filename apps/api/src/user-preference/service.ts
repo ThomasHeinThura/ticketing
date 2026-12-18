@@ -13,16 +13,21 @@ import {
   loadOwnerTeamIdsByProject,
 } from "../project/hierarchy.repository";
 import {
+  countOwnSettingRows,
   deleteOwnSettingRow,
+  deleteWorkspaceProjectListRow,
   getWorkspaceProjectListRow,
   listLiveProjectReachFacts,
   listLiveWorkspaceProjectReachFacts,
-  listOwnSettingAddresses,
   listOwnSettingRows,
+  listOwnSettingRowsForTargets,
   lockOwnSettingsWrites,
+  readPersistedWorkspaceProjectListFacts,
   upsertOwnSettingRow,
   upsertWorkspaceProjectListRow,
-  workspaceProjectListWriteAdmissionExists,
+  verifyWorkspaceProjectListWrite,
+  type WorkspaceProjectListProjectionFacts,
+  type WorkspaceProjectListWriteVerification,
   workspaceStaffMembershipExists,
 } from "./repository";
 import {
@@ -110,8 +115,9 @@ function projectListPreferenceIds(value: ProjectListPreferenceValue) {
   return [...value.pinnedIds, ...value.order];
 }
 
-/** Live active reachable project ids in one workspace, refined through the same hierarchy and
- * owner-team facts used by the project settings routes. */
+/** Live active reachable project ids in one workspace. The SQL reach predicate already carries
+ * the same organization, ancestor, workspace-role and owner-team rules used by `GET /api/project`,
+ * so repeating those loads in JavaScript would only add reads without changing the result. */
 async function reachableWorkspaceProjectIds(
   identity: Identity,
   workspaceId: string,
@@ -125,22 +131,7 @@ async function reachableWorkspaceProjectIds(
     projectIds,
     executor,
   );
-  const ancestorsByProject = await loadAncestorIdsByProject(executor, [
-    workspaceId,
-  ]);
-  const ownerTeams = await loadOwnerTeamIdsByProject(executor, [workspaceId]);
-  return new Set(
-    projects.flatMap((project) => {
-      const reached = reaches(identity, {
-        projectId: project.id,
-        workspaceId: project.workspaceId,
-        organisationId: project.organisationId,
-        ancestorProjectIds: ancestorsByProject.get(project.id) ?? [],
-        ownerTeamId: ownerTeams.get(project.id) ?? null,
-      });
-      return reached ? [project.id] : [];
-    }),
-  );
+  return new Set(projects.map((project) => project.id));
 }
 
 /** Defensive stored-row projection. Stale or temporarily unreachable ids stay stored but are
@@ -165,6 +156,41 @@ function projectWorkspaceProjectListValue(
     value,
     revision: canonicalProjectListPreferenceRevision(value),
   };
+}
+
+const EMPTY_PROJECT_LIST_PROJECTION_FACTS: WorkspaceProjectListProjectionFacts =
+  {
+    visibleStoredIds: [],
+    hiddenStoredIds: [],
+  };
+
+/** Classify the ids stored in the row the client's revision was based on. `hidden` means not
+ * live, active and reachable in this workspace for any reason; restoration of one of those ids
+ * changes the projected view just as revocation of a visible id does. */
+function workspaceProjectListProjectionFacts(
+  storedValue: unknown,
+  reachableProjectIds: ReadonlySet<string>,
+): WorkspaceProjectListProjectionFacts {
+  const parsed = PROJECT_LIST_PREFERENCE_VALUE_SCHEMA.safeParse(storedValue);
+  if (!parsed.success) return EMPTY_PROJECT_LIST_PROJECTION_FACTS;
+  const visibleStoredIds: string[] = [];
+  const hiddenStoredIds: string[] = [];
+  for (const id of projectListPreferenceIds(parsed.data)) {
+    if (reachableProjectIds.has(id)) visibleStoredIds.push(id);
+    else hiddenStoredIds.push(id);
+  }
+  return { visibleStoredIds, hiddenStoredIds };
+}
+
+function throwIfWriteVerificationFailed(
+  verification: WorkspaceProjectListWriteVerification,
+) {
+  if (!verification.workspaceOk || !verification.submittedOk) {
+    throw unavailableProjectListNamespace();
+  }
+  if (!verification.projectionOk) {
+    throw new HTTPException(409, { message: "settings revision conflict" });
+  }
 }
 
 async function readWorkspaceProjectListProjection(
@@ -199,6 +225,21 @@ function projectListAudit(identity: Identity, audit: AuditRequestContext) {
   };
 }
 
+export const projectListWriteTestHooks: {
+  beforeReachCheck?: (context: {
+    identity: ResolvedIdentity;
+    workspaceId: string;
+  }) => void | Promise<void>;
+  beforeSetUpsert?: (context: {
+    identity: ResolvedIdentity;
+    workspaceId: string;
+  }) => void | Promise<void>;
+  beforeClearDelete?: (context: {
+    identity: ResolvedIdentity;
+    workspaceId: string;
+  }) => void | Promise<void>;
+} = {};
+
 async function clearWorkspaceProjectList(
   executor: Executor,
   identity: Identity,
@@ -206,35 +247,109 @@ async function clearWorkspaceProjectList(
   ifRevision: string | undefined,
   audit: AuditRequestContext,
 ) {
-  const row = await getWorkspaceProjectListRow(
-    executor,
-    identity.personId,
-    workspaceId,
-  );
-  let currentRevision = PROJECT_LIST_NULL_REVISION;
-  if (
-    row &&
-    (await workspaceStaffMembershipExists(executor, identity, workspaceId))
-  ) {
-    currentRevision = (
-      await readWorkspaceProjectListProjection(
-        executor,
-        identity,
-        workspaceId,
-        row.value,
-      )
-    ).revision;
-  }
-  if (ifRevision !== undefined && ifRevision !== currentRevision) {
-    throw new HTTPException(409, { message: "settings revision conflict" });
+  // Clearing is owner-scoped (ST-15). An unrevisioned clear deliberately reads neither
+  // workspace admission nor project reach: present and absent rows answer identically, and a
+  // stale row cannot remain stuck after the caller leaves the workspace.
+  let projectionFacts = EMPTY_PROJECT_LIST_PROJECTION_FACTS;
+  let revisionOkWithWorkspace = true;
+  let revisionOkWithoutWorkspace = true;
+  if (ifRevision !== undefined) {
+    revisionOkWithWorkspace = false;
+    revisionOkWithoutWorkspace = ifRevision === PROJECT_LIST_NULL_REVISION;
+    const row = await getWorkspaceProjectListRow(
+      executor,
+      identity.personId,
+      workspaceId,
+    );
+    const parsedStored = row
+      ? PROJECT_LIST_PREFERENCE_VALUE_SCHEMA.safeParse(row.value)
+      : undefined;
+    const storedIds = parsedStored?.success
+      ? projectListPreferenceIds(parsedStored.data)
+      : [];
+    const persistedFacts = await readPersistedWorkspaceProjectListFacts(
+      executor,
+      identity,
+      workspaceId,
+      storedIds,
+    );
+    const admitted = persistedFacts.workspaceOk;
+    const reachable = persistedFacts.reachableIds;
+    const currentRevision =
+      admitted && row
+        ? projectWorkspaceProjectListValue(row.value, reachable).revision
+        : PROJECT_LIST_NULL_REVISION;
+    if (ifRevision !== currentRevision) {
+      // Membership can have dropped after the first admission read but before the reach read;
+      // independent project reach would then make the precheck projection non-empty even though
+      // ST-15's live basis is already the empty state. Re-read admission in one statement only
+      // for the empty revision, which is the single case that may continue as a clear.
+      const clearAsEmptyBasis =
+        ifRevision === PROJECT_LIST_NULL_REVISION &&
+        !(
+          await verifyWorkspaceProjectListWrite(
+            executor,
+            identity,
+            {
+              workspaceId,
+              projectIds: [],
+              projection: EMPTY_PROJECT_LIST_PROJECTION_FACTS,
+              verifyProjection: false,
+            },
+            { usePersistedWorkspaceMembership: true },
+          )
+        ).workspaceOk;
+      if (!clearAsEmptyBasis) {
+        throw new HTTPException(409, { message: "settings revision conflict" });
+      }
+      revisionOkWithWorkspace = !row || !parsedStored?.success;
+      projectionFacts = parsedStored?.success
+        ? { visibleStoredIds: [], hiddenStoredIds: storedIds }
+        : EMPTY_PROJECT_LIST_PROJECTION_FACTS;
+    } else {
+      revisionOkWithWorkspace = admitted || !row || !parsedStored?.success;
+      if (parsedStored?.success) {
+        projectionFacts = workspaceProjectListProjectionFacts(
+          row?.value,
+          reachable,
+        );
+      }
+    }
   }
 
-  const deleted = await deleteOwnSettingRow(executor, identity.personId, {
-    scope: "workspace",
-    scopeId: workspaceId,
-    rowKey: WORKSPACE_PROJECT_LIST_ROW_KEY,
+  const beforeClearDelete = projectListWriteTestHooks.beforeClearDelete;
+  if (beforeClearDelete) {
+    await beforeClearDelete({ identity, workspaceId });
+  }
+
+  if (ifRevision === undefined) {
+    const deleted = await deleteOwnSettingRow(executor, identity.personId, {
+      scope: "workspace",
+      scopeId: workspaceId,
+      rowKey: WORKSPACE_PROJECT_LIST_ROW_KEY,
+    });
+    const auditFailed = deleted
+      ? await appendAuditSavepoint(executor, projectListAudit(identity, audit))
+      : false;
+    return {
+      response: { value: null, revision: PROJECT_LIST_NULL_REVISION },
+      auditFailed,
+    };
+  }
+
+  const verification = await deleteWorkspaceProjectListRow(executor, identity, {
+    personId: identity.personId,
+    workspaceId,
+    projection: projectionFacts,
+    revisionOkWithWorkspace,
+    revisionOkWithoutWorkspace,
   });
-  const auditFailed = deleted
+  // Unlike a set, clear has no workspace-admission failure: `projectionOk` is the revision
+  // condition, already conditioned on the empty basis when the statement has no workspace.
+  if (!verification.projectionOk) {
+    throw new HTTPException(409, { message: "settings revision conflict" });
+  }
+  const auditFailed = verification.deleted
     ? await appendAuditSavepoint(executor, projectListAudit(identity, audit))
     : false;
   return {
@@ -256,6 +371,10 @@ async function setWorkspaceProjectList(
   ) {
     throw unavailableProjectListNamespace();
   }
+  const beforeReachCheck = projectListWriteTestHooks.beforeReachCheck;
+  if (beforeReachCheck) {
+    await beforeReachCheck({ identity, workspaceId });
+  }
 
   const row = await getWorkspaceProjectListRow(
     executor,
@@ -265,15 +384,11 @@ async function setWorkspaceProjectList(
   const parsedStored = row
     ? PROJECT_LIST_PREFERENCE_VALUE_SCHEMA.safeParse(row.value)
     : undefined;
+  const storedIds = parsedStored?.success
+    ? projectListPreferenceIds(parsedStored.data)
+    : [];
   const submittedIds = projectListPreferenceIds(value);
-  const idsToLoad = [
-    ...new Set([
-      ...submittedIds,
-      ...(parsedStored?.success
-        ? projectListPreferenceIds(parsedStored.data)
-        : []),
-    ]),
-  ];
+  const idsToLoad = [...new Set([...submittedIds, ...storedIds])];
   const reachable = await reachableWorkspaceProjectIds(
     identity,
     workspaceId,
@@ -284,48 +399,90 @@ async function setWorkspaceProjectList(
     throw unavailableProjectListNamespace();
   }
 
+  const persistedFacts =
+    ifRevision !== undefined && row
+      ? await readPersistedWorkspaceProjectListFacts(
+          executor,
+          identity,
+          workspaceId,
+          storedIds,
+        )
+      : undefined;
   const current = row
-    ? projectWorkspaceProjectListValue(row.value, reachable)
+    ? projectWorkspaceProjectListValue(
+        row.value,
+        persistedFacts?.reachableIds ?? reachable,
+      )
     : { value: null, revision: PROJECT_LIST_NULL_REVISION };
   if (ifRevision !== undefined && ifRevision !== current.revision) {
+    // The precheck above is deliberately split across statements so the write itself can use
+    // row-set projection facts. Before answering a conflict, re-read admission and submitted
+    // reach in one statement: a lost workspace or unreachable target is indistinguishable 404
+    // and takes precedence over the stale revision.
+    const verification = await verifyWorkspaceProjectListWrite(
+      executor,
+      identity,
+      {
+        workspaceId,
+        projectIds: submittedIds,
+        projection: EMPTY_PROJECT_LIST_PROJECTION_FACTS,
+        verifyProjection: false,
+      },
+    );
+    if (!verification.workspaceOk || !verification.submittedOk) {
+      throw unavailableProjectListNamespace();
+    }
     throw new HTTPException(409, { message: "settings revision conflict" });
   }
+  const projectionFacts =
+    ifRevision === undefined
+      ? EMPTY_PROJECT_LIST_PROJECTION_FACTS
+      : workspaceProjectListProjectionFacts(
+          row?.value,
+          persistedFacts?.reachableIds ?? new Set<string>(),
+        );
 
   const response = {
     value,
     revision: canonicalProjectListPreferenceRevision(value),
   };
   if (row && isDeepStrictEqual(row.value, value)) {
-    if (
-      !(await workspaceProjectListWriteAdmissionExists(
-        executor,
-        identity,
+    const verification = await verifyWorkspaceProjectListWrite(
+      executor,
+      identity,
+      {
         workspaceId,
-        submittedIds,
-      ))
-    ) {
-      throw unavailableProjectListNamespace();
-    }
+        projectIds: submittedIds,
+        projection: projectionFacts,
+        verifyProjection: ifRevision !== undefined,
+      },
+    );
+    throwIfWriteVerificationFailed(verification);
     return { response, auditFailed: false };
   }
 
-  if (!row) {
-    const existing = await listOwnSettingAddresses(executor, identity.personId);
-    if (existing.length + 1 > SETTINGS_MAX_ROWS_PER_PERSON) {
-      throw new HTTPException(422, {
-        message: "settings_limit: too many stored settings",
-      });
-    }
+  const beforeSetUpsert = projectListWriteTestHooks.beforeSetUpsert;
+  if (beforeSetUpsert) {
+    await beforeSetUpsert({ identity, workspaceId });
   }
 
-  const written = await upsertWorkspaceProjectListRow(executor, identity, {
+  const verification = await upsertWorkspaceProjectListRow(executor, identity, {
     personId: identity.personId,
     workspaceId,
     value,
     projectIds: submittedIds,
+    projection: projectionFacts,
+    verifyProjection: ifRevision !== undefined,
+    maxRowsPerPerson: SETTINGS_MAX_ROWS_PER_PERSON,
     updatedAt: new Date(),
   });
-  if (!written) throw unavailableProjectListNamespace();
+  throwIfWriteVerificationFailed(verification);
+  if (!verification.capOk) {
+    throw new HTTPException(422, {
+      message: "settings_limit: too many stored settings",
+    });
+  }
+  if (!verification.written) throw unavailableProjectListNamespace();
   const auditFailed = await appendAuditSavepoint(
     executor,
     projectListAudit(identity, audit),
@@ -468,22 +625,30 @@ export async function getWorkspaceProjectListSettings(
   workspaceId: string,
 ) {
   requireWorkspaceIdSyntax(workspaceId);
-  if (!(await workspaceStaffMembershipExists(db, identity, workspaceId))) {
-    throw unavailableProjectListNamespace();
-  }
-  const row = await getWorkspaceProjectListRow(
-    db,
-    identity.personId,
-    workspaceId,
-  );
-  if (!row) {
-    return { value: null, revision: PROJECT_LIST_NULL_REVISION };
-  }
-  return readWorkspaceProjectListProjection(
-    db,
-    identity,
-    workspaceId,
-    row.value,
+  // Workspace admission, the stored row and reach projection must describe one database
+  // snapshot. A read-only repeatable-read transaction keeps a concurrent revoke/restore pair
+  // from being split across those queries.
+  return db.transaction(
+    async (tx) => {
+      if (!(await workspaceStaffMembershipExists(tx, identity, workspaceId))) {
+        throw unavailableProjectListNamespace();
+      }
+      const row = await getWorkspaceProjectListRow(
+        tx,
+        identity.personId,
+        workspaceId,
+      );
+      if (!row) {
+        return { value: null, revision: PROJECT_LIST_NULL_REVISION };
+      }
+      return readWorkspaceProjectListProjection(
+        tx,
+        identity,
+        workspaceId,
+        row.value,
+      );
+    },
+    { isolationLevel: "repeatable read", accessMode: "read only" },
   );
 }
 
@@ -610,15 +775,25 @@ export async function patchOwnSettings(
         changedClears.push(target);
     }
 
-    // Row cap (ST-16). Replacing an existing row is always allowed.
-    const existing = await listOwnSettingAddresses(tx, identity.personId);
+    // Row cap (ST-16). Replacing an existing row is always allowed. Only the exact flat rows
+    // this aggregate request touches are read back with values; workspace project-list payloads
+    // still count toward the cap through the SQL count below, but are never loaded here.
+    const targetRows = await listOwnSettingRowsForTargets(
+      tx,
+      identity.personId,
+      validatedSets.map(({ target }) => ({
+        scope: target.scope,
+        scopeId: target.scopeId,
+        rowKey: target.rowKey,
+      })),
+    );
     const address = (r: {
       scope: string;
       scopeId: string | null;
       key: string;
     }) => `${r.scope}:${r.scopeId ?? ""}:${r.key}`;
-    const have = new Set(existing.map(address));
-    const stored = new Map(existing.map((row) => [address(row), row.value]));
+    const have = new Set(targetRows.map(address));
+    const stored = new Map(targetRows.map((row) => [address(row), row.value]));
     const changedSets = validatedSets.filter(
       ({ target, value }) =>
         !isDeepStrictEqual(
@@ -660,10 +835,13 @@ export async function patchOwnSettings(
           }),
         ),
     ).length;
-    if (existing.length + newRows > SETTINGS_MAX_ROWS_PER_PERSON) {
-      throw new HTTPException(422, {
-        message: "settings_limit: too many stored settings",
-      });
+    if (newRows > 0) {
+      const existingCount = await countOwnSettingRows(tx, identity.personId);
+      if (existingCount + newRows > SETTINGS_MAX_ROWS_PER_PERSON) {
+        throw new HTTPException(422, {
+          message: "settings_limit: too many stored settings",
+        });
+      }
     }
 
     const now = new Date();

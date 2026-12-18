@@ -2500,12 +2500,14 @@
 			"filtersHideItems": "Một số {{term_project_other}} đang bị ẩn",
 			"clearFilters": "Xóa",
 			"movedToPosition": "{{name}} đã được chuyển đến vị trí {{position}} trong {{total}}",
-			"crossGroupMove": "{{term_project_other}} được ghim luôn nằm trên những mục không được ghim.",
+			"crossGroupMove": "Không thể di chuyển {{item}} lên {{target}}. {{term_project_other}} được ghim luôn nằm trên những mục không được ghim.",
 			"dragProject": "Sắp xếp lại {{name}}",
 			"saveConflict": "Danh sách này đã thay đổi trong một phiên khác. Phiên bản mới nhất đang được hiển thị.",
 			"saveTooLarge": "Cách sắp xếp này quá lớn để lưu.",
 			"saveFailed": "Không thể lưu thứ tự. Hãy thử lại.",
-			"savePending": "Chưa lưu. Hệ thống sẽ thử lại ở lần đồng bộ tiếp theo."
+			"savePending": "Chưa lưu. Hệ thống sẽ thử lại ở lần đồng bộ tiếp theo.",
+			"saveTooLargeDrag": "Không thể di chuyển {{name}} vì cách sắp xếp này quá lớn để lưu.",
+			"savePendingShort": "Chưa lưu"
 		},
 		"search": {
 			"inputPlaceholder": "Tìm công việc, {{term_project_other}}, bình luận...",

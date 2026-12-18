@@ -52,27 +52,6 @@ export const PROJECT_LIST_PREFERENCE_VALUE_SCHEMA = z
     order: z.array(PROJECT_LIST_ID_SCHEMA),
   })
   .superRefine((value, context) => {
-    if (new Set(value.pinnedIds).size !== value.pinnedIds.length) {
-      context.addIssue({
-        code: "custom",
-        path: ["pinnedIds"],
-        message: "pinnedIds must not repeat",
-      });
-    }
-    if (new Set(value.order).size !== value.order.length) {
-      context.addIssue({
-        code: "custom",
-        path: ["order"],
-        message: "order must not repeat",
-      });
-    }
-    if (value.pinnedIds.some((id) => value.order.includes(id))) {
-      context.addIssue({
-        code: "custom",
-        path: ["pinnedIds"],
-        message: "pinnedIds and order must be disjoint",
-      });
-    }
     if (
       value.pinnedIds.length + value.order.length >
       WORKSPACE_PROJECT_LIST_MAX_IDS
@@ -81,6 +60,30 @@ export const PROJECT_LIST_PREFERENCE_VALUE_SCHEMA = z
         code: "custom",
         path: ["order"],
         message: `at most ${WORKSPACE_PROJECT_LIST_MAX_IDS} project ids are allowed`,
+      });
+      return;
+    }
+    const pinnedSet = new Set(value.pinnedIds);
+    const orderSet = new Set(value.order);
+    if (pinnedSet.size !== value.pinnedIds.length) {
+      context.addIssue({
+        code: "custom",
+        path: ["pinnedIds"],
+        message: "pinnedIds must not repeat",
+      });
+    }
+    if (orderSet.size !== value.order.length) {
+      context.addIssue({
+        code: "custom",
+        path: ["order"],
+        message: "order must not repeat",
+      });
+    }
+    if (value.order.some((id) => pinnedSet.has(id))) {
+      context.addIssue({
+        code: "custom",
+        path: ["pinnedIds"],
+        message: "pinnedIds and order must be disjoint",
       });
     }
   });

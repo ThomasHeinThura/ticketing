@@ -281,7 +281,6 @@ function moveItem<T>(items: readonly T[], from: number, to: number): T[] {
 export type ProjectListGroupMove = {
   changed: boolean;
   order: string[];
-  reason: "moved" | "same_slot" | "invalid";
 };
 
 /**
@@ -299,12 +298,11 @@ export function moveProjectInGroup({
   activeId: string;
   overId: string;
 }): ProjectListGroupMove {
-  const unchanged = (reason: ProjectListGroupMove["reason"]) => ({
+  const unchanged = () => ({
     changed: false,
     order: [...groupOrder],
-    reason,
   });
-  if (activeId === overId) return unchanged("same_slot");
+  if (activeId === overId) return unchanged();
   const groupIds = new Set(groupOrder);
   const visibleIds = new Set(visibleOrder);
   if (
@@ -313,20 +311,19 @@ export function moveProjectInGroup({
     !visibleIds.has(activeId) ||
     !visibleIds.has(overId)
   )
-    return unchanged("invalid");
-  for (const id of visibleOrder)
-    if (!groupIds.has(id)) return unchanged("invalid");
+    return unchanged();
+  for (const id of visibleOrder) if (!groupIds.has(id)) return unchanged();
 
   const groupVisibleOrder = groupOrder.filter((id) => visibleIds.has(id));
   if (
     groupVisibleOrder.length !== visibleOrder.length ||
     groupVisibleOrder.some((id, index) => visibleOrder[index] !== id)
   )
-    return unchanged("invalid");
+    return unchanged();
 
   const from = visibleOrder.indexOf(activeId);
   const to = visibleOrder.indexOf(overId);
-  if (from === -1 || to === -1 || from === to) return unchanged("same_slot");
+  if (from === -1 || to === -1 || from === to) return unchanged();
   const movedVisible = moveItem(visibleOrder, from, to);
   const result = [...groupOrder];
   let visibleIndex = 0;
@@ -336,8 +333,8 @@ export function moveProjectInGroup({
     visibleIndex += 1;
   }
   return result.every((id, index) => id === groupOrder[index])
-    ? unchanged("same_slot")
-    : { changed: true, order: result, reason: "moved" };
+    ? unchanged()
+    : { changed: true, order: result };
 }
 
 export type ProjectListMoveResult = {
@@ -345,12 +342,10 @@ export type ProjectListMoveResult = {
   value: ProjectListPreferenceValue;
   order: string[];
   group?: "pinned" | "unpinned";
-  reason: "moved" | "same_slot" | "invalid" | "cross_group" | "boundary";
 };
 
 function moveResult(
   preference: ProjectListPreferenceValue,
-  reason: ProjectListMoveResult["reason"],
   group?: "pinned" | "unpinned",
 ): ProjectListMoveResult {
   return {
@@ -358,7 +353,6 @@ function moveResult(
     value: preference,
     order: [],
     ...(group ? { group } : {}),
-    reason,
   };
 }
 
@@ -391,13 +385,9 @@ export function moveProjectInPreference<
   const overPinned = partition.pinnedIdSet.has(overId);
   const activeExists = projects.some((project) => project.id === activeId);
   const overExists = projects.some((project) => project.id === overId);
-  if (!activeExists || !overExists) return moveResult(preference, "invalid");
+  if (!activeExists || !overExists) return moveResult(preference);
   if (activePinned !== overPinned)
-    return moveResult(
-      preference,
-      "cross_group",
-      activePinned ? "pinned" : "unpinned",
-    );
+    return moveResult(preference, activePinned ? "pinned" : "unpinned");
 
   const group = activePinned ? "pinned" : "unpinned";
   const groupOrder = activePinned ? partition.pinnedIds : partition.unpinnedIds;
@@ -411,11 +401,7 @@ export function moveProjectInPreference<
   });
   if (!move.changed)
     return {
-      ...moveResult(
-        preference,
-        move.reason === "moved" ? "invalid" : move.reason,
-        group,
-      ),
+      ...moveResult(preference, group),
       order: move.order,
     };
 
@@ -427,7 +413,6 @@ export function moveProjectInPreference<
     value,
     order: move.order,
     group,
-    reason: "moved",
   };
 }
 
@@ -463,20 +448,25 @@ export function visibleGroupOrderForProject<
   return { group: pinned ? "pinned" : "unpinned", visibleOrder, index };
 }
 
-export function canMoveProjectByOffset<
-  TProject extends ProjectListOrderProject,
->(input: {
-  projects: readonly TProject[];
-  preference: unknown;
-  visibleProjectIds: readonly string[];
-  projectId: string;
-  offset: -1 | 1;
-  locale?: string;
-}): boolean {
-  const position = visibleGroupOrderForProject(input);
-  if (!position) return false;
-  const target = position.index + input.offset;
-  return target >= 0 && target < position.visibleOrder.length;
+/** One linear pass giving every visible row whether it has a same-group visible neighbour. */
+export function projectListMoveAvailability(
+  visibleProjectIds: readonly string[],
+  pinnedIds: ReadonlySet<string>,
+): ReadonlyMap<string, { canMoveUp: boolean; canMoveDown: boolean }> {
+  const availability = new Map<
+    string,
+    { canMoveUp: boolean; canMoveDown: boolean }
+  >();
+  visibleProjectIds.forEach((id, index) => {
+    const pinned = pinnedIds.has(id);
+    const previous = visibleProjectIds[index - 1];
+    const next = visibleProjectIds[index + 1];
+    availability.set(id, {
+      canMoveUp: Boolean(previous && pinnedIds.has(previous) === pinned),
+      canMoveDown: Boolean(next && pinnedIds.has(next) === pinned),
+    });
+  });
+  return availability;
 }
 
 /** Menu/keyboard move by one visible position inside the item's own pin group. */
@@ -492,10 +482,10 @@ export function moveProjectByOffsetInPreference<
 }): ProjectListMoveResult {
   const preference = normalizeProjectListPreference(input.preference);
   const position = visibleGroupOrderForProject(input);
-  if (!position) return moveResult(preference, "invalid");
+  if (!position) return moveResult(preference);
   const targetIndex = position.index + input.offset;
   if (targetIndex < 0 || targetIndex >= position.visibleOrder.length)
-    return moveResult(preference, "boundary", position.group);
+    return moveResult(preference, position.group);
   return moveProjectInPreference({
     projects: input.projects,
     preference,

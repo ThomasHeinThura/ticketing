@@ -24,10 +24,11 @@ import { isTerminalWriteRejection } from "@/lib/user-preference-sync";
 import { withdrawHistoryTargets } from "@/query-client/settings-history-key";
 import {
   adoptProjectListServerState,
-  dropProjectListCache,
   dropProjectListUnsent,
   getProjectListEntry,
+  hasProjectListLiveMismatch,
   isProjectListPairActive,
+  noteProjectListScopeDenied,
   noteProjectListWriteAcknowledged,
   noteProjectListWriteRetrying,
   notifyProjectListEntry,
@@ -48,13 +49,27 @@ function withdrawSelfPreferencesHistory(queryClient: QueryClient) {
   ]);
 }
 
+function isWriteContextCurrent(
+  userId: string,
+  workspaceId: string,
+  host: string,
+) {
+  return (
+    window.location.host === host &&
+    isProjectListPairActive(userId, workspaceId)
+  );
+}
+
 async function refetchAndAdopt(input: {
   userId: string;
   workspaceId: string;
   queryClient: QueryClient;
   generation: number;
+  host: string;
+  scopeEpoch: number;
 }) {
-  const { userId, workspaceId, queryClient, generation } = input;
+  const { userId, workspaceId, queryClient, generation, host, scopeEpoch } =
+    input;
   const entry = getProjectListEntry(userId, workspaceId);
   try {
     const fresh = await queryClient.fetchQuery({
@@ -62,9 +77,10 @@ async function refetchAndAdopt(input: {
       queryFn: () => getWorkspaceProjectListPreference(workspaceId),
       staleTime: 0,
     });
-    // The person may have edited again, or the pair may have been unmounted, mid-refetch.
+    // The person may have edited again, or the pair/host may have changed mid-refetch.
     if (generation !== entry.writeGeneration) return;
-    if (!isProjectListPairActive(userId, workspaceId)) return;
+    if (scopeEpoch !== entry.scopeEpoch) return;
+    if (!isWriteContextCurrent(userId, workspaceId, host)) return;
     adoptProjectListServerState(
       userId,
       workspaceId,
@@ -75,8 +91,14 @@ async function refetchAndAdopt(input: {
   } catch (error) {
     // A scoped 404 is observed scope denial: the user-attributed browser copy must not
     // survive it. Other failures keep the confirmed state; the next load retries.
-    if (error instanceof HttpError && error.status === 404)
-      dropProjectListCache(userId, workspaceId);
+    if (
+      error instanceof HttpError &&
+      error.status === 404 &&
+      generation === entry.writeGeneration &&
+      scopeEpoch === entry.scopeEpoch &&
+      isWriteContextCurrent(userId, workspaceId, host)
+    )
+      noteProjectListScopeDenied(userId, workspaceId, entry);
   }
 }
 
@@ -93,6 +115,8 @@ export function enqueueProjectListWrite(input: {
   const { userId, workspaceId, queryClient, sessionId, host } = input;
   const entry = getProjectListEntry(userId, workspaceId);
   const generation = ++entry.writeGeneration;
+  const scopeEpoch = entry.scopeEpoch;
+  const queryKey = projectListPreferenceQueryKey(userId, workspaceId);
 
   const send = async () => {
     // This chain link started. Clear only the current intent's pending flag: a superseded
@@ -105,23 +129,43 @@ export function enqueueProjectListWrite(input: {
     // A superseded link collapses: the newest queued intent is a full snapshot composed on
     // top of every earlier one, so skipping straight to it preserves the final state.
     if (generation !== entry.writeGeneration) return "superseded" as const;
+    if (scopeEpoch !== entry.scopeEpoch) return "superseded" as const;
     const unsent = entry.unsentValue;
     if (unsent === undefined) return "superseded" as const;
     entry.writeInFlight = true;
     try {
-      if (!sessionId || window.location.host !== host)
+      if (!sessionId || !isWriteContextCurrent(userId, workspaceId, host))
         throw new QuarantinedWrite();
+      // Every non-null replacement needs a confirmed server revision. Explicit resets
+      // stay immediate and unconditional; other writes wait for a scoped GET base.
+      const unconfirmedWrite = () =>
+        entry.unsentValue !== null &&
+        entry.unsentValue !== undefined &&
+        (!entry.serverLoaded ||
+          !entry.revision ||
+          hasProjectListLiveMismatch(entry));
+      if (unconfirmedWrite()) return "held" as const;
+      if (scopeEpoch !== entry.scopeEpoch) return "superseded" as const;
       try {
         await profileSessionGuard(userId, sessionId)();
       } catch {
         throw new QuarantinedWrite();
       }
+      // The asynchronous session check is a suspension point: workspace, host and write
+      // generation are all re-validated before the network write becomes possible.
+      if (!isWriteContextCurrent(userId, workspaceId, host))
+        throw new QuarantinedWrite();
+      if (generation !== entry.writeGeneration) return "superseded" as const;
+      if (scopeEpoch !== entry.scopeEpoch) return "superseded" as const;
+      const sendValue = entry.unsentValue;
+      if (sendValue === undefined) return "superseded" as const;
+      if (unconfirmedWrite()) return "held" as const;
       const outcome = await patchWorkspaceProjectListPreference(
         workspaceId,
-        unsent === null
+        sendValue === null
           ? { value: null }
           : {
-              value: unsent,
+              value: sendValue,
               ...(entry.revision ? { ifRevision: entry.revision } : {}),
             },
       );
@@ -129,9 +173,12 @@ export function enqueueProjectListWrite(input: {
       // queued link can start. Otherwise that link could still send the pre-write revision
       // and turn its own ordering into a false 409 conflict.
       if (
-        isProjectListPairActive(userId, workspaceId) &&
+        scopeEpoch === entry.scopeEpoch &&
+        isWriteContextCurrent(userId, workspaceId, host) &&
         generation !== entry.writeGeneration
-      )
+      ) {
+        entry.ackEpoch += 1;
+        void queryClient.cancelQueries({ queryKey });
         noteProjectListWriteAcknowledged(
           userId,
           workspaceId,
@@ -139,6 +186,7 @@ export function enqueueProjectListWrite(input: {
           outcome.value,
           outcome.revision,
         );
+      }
       return outcome;
     } finally {
       entry.writeInFlight = false;
@@ -150,41 +198,67 @@ export function enqueueProjectListWrite(input: {
 
   result.then(
     (outcome) => {
+      if (scopeEpoch !== entry.scopeEpoch) return;
+      if (outcome === "held") {
+        if (!entry.serverLoaded || !entry.revision) {
+          void queryClient.invalidateQueries({ queryKey });
+        } else if (
+          hasProjectListLiveMismatch(entry) &&
+          !entry.mismatchSyncRequested
+        ) {
+          entry.mismatchSyncRequested = true;
+          input.invalidateProjects?.();
+          void queryClient.invalidateQueries({ queryKey });
+        }
+        return;
+      }
       if (outcome === "superseded" || outcome === undefined) return;
       // A response that settles after the surface/account context changed must not mutate
       // the old pair's entry, refresh its cache, or invalidate queries in the new context.
-      if (!isProjectListPairActive(userId, workspaceId)) return;
+      if (!isWriteContextCurrent(userId, workspaceId, host)) return;
+      // Every committed write withdraws its History target while this exact context is
+      // current, even when a newer local write is already queued behind it.
+      withdrawSelfPreferencesHistory(queryClient);
       // A superseded acknowledgement was already folded into the confirmed base inside the
       // write chain before the next link started. Nothing further is visible here.
       if (generation !== entry.writeGeneration) return;
+      entry.ackEpoch += 1;
       adoptProjectListServerState(
         userId,
         workspaceId,
         entry,
         outcome.value,
         outcome.revision,
+        false,
       );
-      void queryClient.invalidateQueries({
-        queryKey: projectListPreferenceQueryKey(userId, workspaceId),
-      });
-      withdrawSelfPreferencesHistory(queryClient);
+      entry.reconciledData = outcome;
+      void queryClient.cancelQueries({ queryKey });
+      queryClient.setQueryData(queryKey, outcome);
     },
     (error: unknown) => {
-      if (!isProjectListPairActive(userId, workspaceId)) return;
+      if (scopeEpoch !== entry.scopeEpoch) return;
+      if (!isWriteContextCurrent(userId, workspaceId, host)) return;
+      if (generation !== entry.writeGeneration) return;
       if (error instanceof QuarantinedWrite) {
         persistProjectListEntryState(userId, workspaceId, entry);
         noteProjectListWriteRetrying(entry);
         notifyProjectListEntry(entry);
         return;
       }
-      if (generation !== entry.writeGeneration) return;
       const status = statusOf(error);
 
       if (status === 409) {
         // Stale base revision: drop the pending value, adopt the server's.
         dropProjectListUnsent(userId, workspaceId, entry);
         setProjectListEntryError(entry, "conflict");
-        void refetchAndAdopt({ userId, workspaceId, queryClient, generation });
+        void refetchAndAdopt({
+          userId,
+          workspaceId,
+          queryClient,
+          generation,
+          host,
+          scopeEpoch,
+        });
         return;
       }
       if (status === 404) {
@@ -193,7 +267,14 @@ export function enqueueProjectListWrite(input: {
         dropProjectListUnsent(userId, workspaceId, entry);
         setProjectListEntryError(entry, "stale");
         input.invalidateProjects?.();
-        void refetchAndAdopt({ userId, workspaceId, queryClient, generation });
+        void refetchAndAdopt({
+          userId,
+          workspaceId,
+          queryClient,
+          generation,
+          host,
+          scopeEpoch,
+        });
         return;
       }
       if (status === 413 || status === 422 || isTerminalWriteRejection(error)) {
@@ -208,6 +289,8 @@ export function enqueueProjectListWrite(input: {
             workspaceId,
             queryClient,
             generation,
+            host,
+            scopeEpoch,
           });
         return;
       }

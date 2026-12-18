@@ -11,6 +11,8 @@ import { afterPrimaryContent } from "@/lib/after-primary-content";
 export function useDeferredEnhancement(
   containerRef: RefObject<HTMLElement | null>,
   enabled = true,
+  /** Loads the enhancement first, so the quiet check happens at the real DOM swap point. */
+  prepare?: () => Promise<unknown>,
 ): boolean {
   const [allow, setAllow] = useState(false);
 
@@ -60,7 +62,18 @@ export function useDeferredEnhancement(
     document.addEventListener("pointerdown", onPointerDown, true);
     window.addEventListener("pointerup", onPointerUp, true);
     window.addEventListener("pointercancel", onPointerUp, true);
-    void afterPrimaryContent({ signal: abort.signal }).then(attempt, () => {});
+    void afterPrimaryContent({ signal: abort.signal }).then(
+      () => {
+        if (!prepare) {
+          attempt();
+          return;
+        }
+        // A lazy chunk can resolve long after primary paint. Do not test focus/pointer at
+        // paint time and swap later; test only once the replacement is ready to commit.
+        void prepare().then(attempt, () => {});
+      },
+      () => {},
+    );
 
     return () => {
       cancelled = true;
@@ -69,7 +82,7 @@ export function useDeferredEnhancement(
       window.removeEventListener("pointerup", onPointerUp, true);
       window.removeEventListener("pointercancel", onPointerUp, true);
     };
-  }, [enabled, containerRef]);
+  }, [enabled, containerRef, prepare]);
 
   return allow;
 }

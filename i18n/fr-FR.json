@@ -2505,12 +2505,14 @@
 			"filtersHideItems": "Certains {{term_project_other}} sont masqués",
 			"clearFilters": "Effacer",
 			"movedToPosition": "{{name}} déplacé à la position {{position}} sur {{total}}",
-			"crossGroupMove": "Les {{term_project_other}} épinglés restent toujours au-dessus des non épinglés.",
+			"crossGroupMove": "{{item}} ne peut pas être déplacé sur {{target}}. Les {{term_project_other}} épinglés restent toujours au-dessus des non épinglés.",
 			"dragProject": "Réorganiser {{name}}",
 			"saveConflict": "Cette liste a changé dans une autre session. La dernière version est affichée.",
 			"saveTooLarge": "Cet arrangement est trop volumineux pour être enregistré.",
 			"saveFailed": "L'ordre n'a pas pu être enregistré. Réessayez.",
-			"savePending": "Pas encore enregistré. Une nouvelle tentative aura lieu à la prochaine synchronisation."
+			"savePending": "Pas encore enregistré. Une nouvelle tentative aura lieu à la prochaine synchronisation.",
+			"saveTooLargeDrag": "{{name}} n'a pas été déplacé, car cet arrangement est trop volumineux pour être enregistré.",
+			"savePendingShort": "Pas encore enregistré"
 		},
 		"search": {
 			"inputPlaceholder": "Rechercher des {{term_work_item_other}}, {{term_project_other}}, commentaires...",

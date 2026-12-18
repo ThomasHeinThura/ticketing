@@ -2500,12 +2500,14 @@
 			"filtersHideItems": "Einige {{term_project_other}} sind ausgeblendet",
 			"clearFilters": "Zurücksetzen",
 			"movedToPosition": "{{name}} wurde an Position {{position}} von {{total}} verschoben",
-			"crossGroupMove": "Angeheftete {{term_project_other}} bleiben immer über nicht angehefteten.",
+			"crossGroupMove": "{{item}} kann nicht auf {{target}} verschoben werden. Angeheftete {{term_project_other}} bleiben immer über nicht angehefteten.",
 			"dragProject": "{{name}} neu anordnen",
 			"saveConflict": "Diese Liste wurde in einer anderen Sitzung geändert. Die neueste Version wird angezeigt.",
 			"saveTooLarge": "Diese Anordnung ist zu groß zum Speichern.",
 			"saveFailed": "Die Reihenfolge konnte nicht gespeichert werden. Versuchen Sie es erneut.",
-			"savePending": "Noch nicht gespeichert. Beim nächsten Abgleich erfolgt ein neuer Versuch."
+			"savePending": "Noch nicht gespeichert. Beim nächsten Abgleich erfolgt ein neuer Versuch.",
+			"saveTooLargeDrag": "{{name}} konnte nicht verschoben werden, weil diese Anordnung zu groß zum Speichern ist.",
+			"savePendingShort": "Noch nicht gespeichert"
 		},
 		"search": {
 			"inputPlaceholder": "{{term_work_item_other}}, {{term_project_other}}, Kommentare suchen...",

@@ -10072,10 +10072,16 @@
 						"saveTooLarge": {
 							"type": "string"
 						},
+						"saveTooLargeDrag": {
+							"type": "string"
+						},
 						"saveFailed": {
 							"type": "string"
 						},
 						"savePending": {
+							"type": "string"
+						},
+						"savePendingShort": {
 							"type": "string"
 						}
 					},
@@ -10103,8 +10109,10 @@
 						"dragProject",
 						"saveConflict",
 						"saveTooLarge",
+						"saveTooLargeDrag",
 						"saveFailed",
-						"savePending"
+						"savePending",
+						"savePendingShort"
 					]
 				},
 				"search": {

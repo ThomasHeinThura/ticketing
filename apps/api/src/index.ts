@@ -284,6 +284,10 @@ import timeTracking from "./time-tracking";
 import user from "./user";
 import getAvatar from "./user/controllers/get-avatar";
 import userPreference from "./user-preference";
+import {
+  isPersonalSettingsPath,
+  privateNoStoreCacheControl,
+} from "./user-preference/cache-control";
 import { buildAuthRequest } from "./utils/auth-request";
 import {
   authenticateApiRequest,
@@ -1221,7 +1225,10 @@ export function createApp(
       return result.rows[0]?.mode ?? "enforce";
     },
   });
-  const hostRoutingGuard = async (c: Context<AppVariables>, next: Next) => {
+  const routeThroughHostGuard = async (
+    c: Context<AppVariables>,
+    next: Next,
+  ) => {
     const selected = selectOriginFromContext(c, origins);
     const isHealthPath =
       c.req.path === "/api/health" ||
@@ -1335,6 +1342,10 @@ export function createApp(
     }
     return securityHeaders(c, next);
   };
+  const hostRoutingGuard = async (c: Context<AppVariables>, next: Next) =>
+    isPersonalSettingsPath(c.req.path)
+      ? privateNoStoreCacheControl(c, () => routeThroughHostGuard(c, next))
+      : routeThroughHostGuard(c, next);
   declareCatchAllMiddleware(hostRoutingGuard);
   app.use("*", hostRoutingGuard);
   const corsOriginSource = [

@@ -1,15 +1,25 @@
 import { createHash, randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { Client } from "pg";
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import { customFieldTable } from "../../apps/api/src/database/migration-schema";
 import { apiKeyExtensionTable } from "../../apps/api/src/database/schema";
 import { createApp } from "../../apps/api/src/index";
+import { resolveRequestIdentity } from "../../apps/api/src/permissions/resolve-request-identity";
+import { addMember as addTeamMember } from "../../apps/api/src/team/repository";
+import {
+  deleteWorkspaceProjectListRow,
+  listLiveWorkspaceProjectReachFacts,
+  upsertWorkspaceProjectListRow,
+  workspaceStaffMembershipExists,
+} from "../../apps/api/src/user-preference/repository";
+import { projectListWriteTestHooks } from "../../apps/api/src/user-preference/service";
 import {
   canonicalProjectListPreferenceRevision,
   PROJECT_LIST_NULL_REVISION,
   type ProjectListPreferenceValue,
+  SETTINGS_MAX_ROWS_PER_PERSON,
 } from "../../apps/api/src/user-preference/whitelist";
 import { mockAnonymousSession, mockAuthenticatedSession } from "./helpers/auth";
 import { createCustomerPrincipal } from "./helpers/customer-principal";
@@ -756,6 +766,22 @@ async function addLiveWorkspaceMember(workspaceId: string, role: string) {
   return member;
 }
 
+async function addLiveWorkspaceMemberWithoutOtherWorkspaceGrants(
+  workspaceId: string,
+  role: string,
+) {
+  const member = await addLiveWorkspaceMember(workspaceId, role);
+  await db
+    .delete(schema.workspaceUserTable)
+    .where(
+      and(
+        eq(schema.workspaceUserTable.workspaceId, member.workspace.id),
+        eq(schema.workspaceUserTable.userId, member.user.id),
+      ),
+    );
+  return member;
+}
+
 async function deleteProjectMembership(userId: string, projectId: string) {
   await db
     .delete(schema.membershipTable)
@@ -766,6 +792,35 @@ async function deleteProjectMembership(userId: string, projectId: string) {
         eq(schema.membershipTable.scopeId, projectId),
       ),
     );
+}
+
+async function addCanonicalWorkspaceMembership(
+  userId: string,
+  workspaceId: string,
+  roleKey = "member",
+) {
+  const [role] = await db
+    .select({ id: schema.roleTable.id })
+    .from(schema.roleTable)
+    .where(
+      and(
+        eq(schema.roleTable.scope, "workspace"),
+        eq(schema.roleTable.workspaceId, workspaceId),
+        eq(schema.roleTable.key, roleKey),
+      ),
+    )
+    .limit(1);
+  if (!role) throw new Error("workspace role fixture missing");
+  return db
+    .insert(schema.membershipTable)
+    .values({
+      personId: await personIdOf(userId),
+      scope: "workspace",
+      scopeId: workspaceId,
+      roleId: role.id,
+      seesAll: false,
+    })
+    .returning({ id: schema.membershipTable.id });
 }
 
 async function insertApiKey(
@@ -860,6 +915,7 @@ describe("workspace-scoped project list preferences", () => {
         ),
       ]) {
         expect(response.status).toBe(403);
+        expect(response.headers.get("cache-control")).toBe("private, no-store");
         expect(await response.text()).toContain("session_required");
       }
     }
@@ -878,6 +934,7 @@ describe("workspace-scoped project list preferences", () => {
       await patchProjectList(app, owner.workspace.id, { value: null }),
     ]) {
       expect(response.status).toBe(403);
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
       expect(await response.text()).toContain("impersonation");
     }
 
@@ -902,6 +959,17 @@ describe("workspace-scoped project list preferences", () => {
     ).toBeUndefined();
   });
 
+  it("marks a portal-host denial for the personal settings path", async () => {
+    const { app } = createApp();
+
+    const response = await app.request(projectListPath(randomUUID()), {
+      headers: { host: "portal.localhost:5174" },
+    });
+
+    expect(response.status).toBe(404);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+  });
+
   it("answers 404 at workspace and staff boundaries without creating a row", async () => {
     const owner = await createWorkspaceMember({ role: "owner" });
     const { project } = await createProjectFixture({
@@ -915,9 +983,13 @@ describe("workspace-scoped project list preferences", () => {
       workspaceId: string,
     ) => {
       mockAuthenticatedSession(user);
-      expect((await getProjectList(app, workspaceId)).status).toBe(404);
-      expect((await patchProjectList(app, workspaceId, { value })).status).toBe(
-        404,
+      const deniedGet = await getProjectList(app, workspaceId);
+      expect(deniedGet.status).toBe(404);
+      expect(deniedGet.headers.get("cache-control")).toBe("private, no-store");
+      const deniedWrite = await patchProjectList(app, workspaceId, { value });
+      expect(deniedWrite.status).toBe(404);
+      expect(deniedWrite.headers.get("cache-control")).toBe(
+        "private, no-store",
       );
     };
 
@@ -1373,6 +1445,7 @@ describe("workspace-scoped project list preferences", () => {
       ifRevision: PROJECT_LIST_NULL_REVISION,
     });
     expect(stale.status).toBe(409);
+    expect(stale.headers.get("cache-control")).toBe("private, no-store");
     expect(
       (await projectListRowFor(owner.user.id, owner.workspace.id))?.value,
     ).toEqual(value);
@@ -1618,47 +1691,57 @@ describe("workspace-scoped project list preferences", () => {
     expect(await preferenceAuditCount(member.user.id)).toBe(1);
   });
 
-  it("clears null idempotently after workspace membership or project reach is lost", async () => {
+  it("clears only the caller's row without workspace admission and frees its cap slot", async () => {
     const owner = await createWorkspaceMember({ role: "owner" });
     const workspaceId = owner.workspace.id;
-    const membershipLoss = await addLiveWorkspaceMember(workspaceId, "member");
-    const reachLoss = await addLiveWorkspaceMember(workspaceId, "member");
-    const { project: membershipProject } = await createProjectFixture({
+    const member = await addLiveWorkspaceMember(workspaceId, "member");
+    const other = await addLiveWorkspaceMember(workspaceId, "member");
+    const { project: memberProject } = await createProjectFixture({
       workspaceId,
-      name: "Clear membership project",
+      name: "Clear member project",
     });
-    const { project: reachProject } = await createProjectFixture({
+    const { project: otherProject } = await createProjectFixture({
       workspaceId,
-      name: "Clear reach project",
+      name: "Clear other project",
     });
-    await grantProjectRole(membershipLoss.user.id, membershipProject.id, [
-      "project:read",
-    ]);
-    await grantProjectRole(reachLoss.user.id, reachProject.id, [
-      "project:read",
-    ]);
+    await grantProjectRole(member.user.id, memberProject.id, ["project:read"]);
+    await grantProjectRole(other.user.id, otherProject.id, ["project:read"]);
+    const memberValue = projectListValue({ order: [memberProject.id] });
+    const otherValue = projectListValue({ order: [otherProject.id] });
     const { app } = createApp();
 
-    for (const [member, project] of [
-      [membershipLoss, membershipProject],
-      [reachLoss, reachProject],
-    ] as const) {
-      mockAuthenticatedSession(member.user);
-      const write = await patchProjectList(app, workspaceId, {
-        value: projectListValue({ order: [project.id] }),
-      });
-      expect(write.status, await write.clone().text()).toBe(200);
-    }
+    mockAuthenticatedSession(member.user);
+    const memberWrite = await patchProjectList(app, workspaceId, {
+      value: memberValue,
+    });
+    expect(memberWrite.status, await memberWrite.clone().text()).toBe(200);
+    mockAuthenticatedSession(other.user);
+    const otherWrite = await patchProjectList(app, workspaceId, {
+      value: otherValue,
+    });
+    expect(otherWrite.status, await otherWrite.clone().text()).toBe(200);
+
+    const personId = await personIdOf(member.user.id);
+    await db.insert(schema.userPreferenceTable).values(
+      Array.from({ length: 499 }, (_, index) => ({
+        personId,
+        scope: "project",
+        scopeId: `clear-cap-project-${index}`,
+        key: "layout",
+        value: "board",
+      })),
+    );
+    expect(await rowsFor(member.user.id)).toHaveLength(500);
 
     await db
       .delete(schema.workspaceUserTable)
       .where(
         and(
           eq(schema.workspaceUserTable.workspaceId, workspaceId),
-          eq(schema.workspaceUserTable.userId, membershipLoss.user.id),
+          eq(schema.workspaceUserTable.userId, member.user.id),
         ),
       );
-    mockAuthenticatedSession(membershipLoss.user);
+    mockAuthenticatedSession(member.user);
     expect((await getProjectList(app, workspaceId)).status).toBe(404);
     expect(
       (
@@ -1667,54 +1750,206 @@ describe("workspace-scoped project list preferences", () => {
         })
       ).status,
     ).toBe(404);
-    const firstMembershipClear = await patchProjectList(app, workspaceId, {
+
+    const firstClear = await patchProjectList(app, workspaceId, {
       value: null,
     });
-    expect(
-      firstMembershipClear.status,
-      await firstMembershipClear.clone().text(),
-    ).toBe(200);
-    expect(await firstMembershipClear.json()).toEqual({
+    expect(firstClear.status, await firstClear.clone().text()).toBe(200);
+    expect(await firstClear.json()).toEqual({
       value: null,
       revision: PROJECT_LIST_NULL_REVISION,
     });
-    expect(await preferenceAuditCount(membershipLoss.user.id)).toBe(2);
-    const secondMembershipClear = await patchProjectList(app, workspaceId, {
+    expect(firstClear.headers.get("cache-control")).toBe("private, no-store");
+    expect(await rowsFor(member.user.id)).toHaveLength(499);
+    expect(await preferenceAuditCount(member.user.id)).toBe(2);
+
+    const secondClear = await patchProjectList(app, workspaceId, {
       value: null,
     });
-    expect(secondMembershipClear.status).toBe(200);
-    expect(await preferenceAuditCount(membershipLoss.user.id)).toBe(2);
+    expect(secondClear.status).toBe(200);
+    expect(await secondClear.json()).toEqual({
+      value: null,
+      revision: PROJECT_LIST_NULL_REVISION,
+    });
+    expect(await rowsFor(member.user.id)).toHaveLength(499);
+    expect(await preferenceAuditCount(member.user.id)).toBe(2);
     expect(
-      await projectListRowFor(membershipLoss.user.id, workspaceId),
-    ).toBeUndefined();
+      (await projectListRowFor(other.user.id, workspaceId))?.value,
+    ).toEqual(otherValue);
 
-    await deleteProjectMembership(reachLoss.user.id, reachProject.id);
-    mockAuthenticatedSession(reachLoss.user);
+    await db.insert(schema.workspaceUserTable).values({
+      workspaceId,
+      userId: member.user.id,
+      role: "member",
+      joinedAt: new Date(),
+    });
+    const reread = await getProjectList(app, workspaceId);
+    expect(reread.status).toBe(200);
+    expect(await reread.json()).toEqual({
+      value: null,
+      revision: PROJECT_LIST_NULL_REVISION,
+    });
+    expect((await patch(app, { density: "compact" })).status).toBe(200);
+    expect(await rowsFor(member.user.id)).toHaveLength(500);
+  });
+
+  it("uses the empty revision basis for revisioned clears after workspace admission is lost", async () => {
+    const owner = await createWorkspaceMember({ role: "owner" });
+    const workspaceId = owner.workspace.id;
+    const nullMember = await addLiveWorkspaceMember(workspaceId, "member");
+    const staleMember = await addLiveWorkspaceMember(workspaceId, "member");
+    const { project: firstProject } = await createProjectFixture({
+      workspaceId,
+      name: "Revisioned clear first project",
+    });
+    const { project: secondProject } = await createProjectFixture({
+      workspaceId,
+      name: "Revisioned clear second project",
+    });
+    await grantProjectRole(nullMember.user.id, firstProject.id, [
+      "project:read",
+    ]);
+    await grantProjectRole(staleMember.user.id, secondProject.id, [
+      "project:read",
+    ]);
+    const nullValue = projectListValue({ order: [firstProject.id] });
+    const staleValue = projectListValue({ order: [secondProject.id] });
+    const { app } = createApp();
+
+    mockAuthenticatedSession(nullMember.user);
+    const nullWrite = await patchProjectList(app, workspaceId, {
+      value: nullValue,
+    });
+    expect(nullWrite.status, await nullWrite.clone().text()).toBe(200);
+    mockAuthenticatedSession(staleMember.user);
+    const staleWrite = await patchProjectList(app, workspaceId, {
+      value: staleValue,
+    });
+    expect(staleWrite.status, await staleWrite.clone().text()).toBe(200);
+    const staleRevision = ((await staleWrite.json()) as { revision: string })
+      .revision;
+
+    for (const member of [nullMember, staleMember]) {
+      await db
+        .delete(schema.workspaceUserTable)
+        .where(
+          and(
+            eq(schema.workspaceUserTable.workspaceId, workspaceId),
+            eq(schema.workspaceUserTable.userId, member.user.id),
+          ),
+        );
+    }
+
+    mockAuthenticatedSession(staleMember.user);
+    const conflict = await patchProjectList(app, workspaceId, {
+      value: null,
+      ifRevision: staleRevision,
+    });
+    expect(conflict.status).toBe(409);
+    expect(
+      (await projectListRowFor(staleMember.user.id, workspaceId))?.value,
+    ).toEqual(staleValue);
+    expect(await preferenceAuditCount(staleMember.user.id)).toBe(1);
+
+    mockAuthenticatedSession(nullMember.user);
+    const nullRevisionClear = await patchProjectList(app, workspaceId, {
+      value: null,
+      ifRevision: PROJECT_LIST_NULL_REVISION,
+    });
+    expect(
+      nullRevisionClear.status,
+      await nullRevisionClear.clone().text(),
+    ).toBe(200);
+    expect(await nullRevisionClear.json()).toEqual({
+      value: null,
+      revision: PROJECT_LIST_NULL_REVISION,
+    });
+    expect(
+      await projectListRowFor(nullMember.user.id, workspaceId),
+    ).toBeUndefined();
+    expect(await preferenceAuditCount(nullMember.user.id)).toBe(2);
+
+    const repeatedClear = await patchProjectList(app, workspaceId, {
+      value: null,
+      ifRevision: PROJECT_LIST_NULL_REVISION,
+    });
+    expect(repeatedClear.status).toBe(200);
+    expect(await repeatedClear.json()).toEqual({
+      value: null,
+      revision: PROJECT_LIST_NULL_REVISION,
+    });
+    expect(await preferenceAuditCount(nullMember.user.id)).toBe(2);
+
+    const missingWorkspaceId = randomUUID();
+    const missingWorkspaceClear = await patchProjectList(
+      app,
+      missingWorkspaceId,
+      { value: null, ifRevision: PROJECT_LIST_NULL_REVISION },
+    );
+    expect(missingWorkspaceClear.status).toBe(200);
+    expect(await missingWorkspaceClear.json()).toEqual({
+      value: null,
+      revision: PROJECT_LIST_NULL_REVISION,
+    });
+    const missingWorkspaceConflict = await patchProjectList(
+      app,
+      missingWorkspaceId,
+      { value: null, ifRevision: staleRevision },
+    );
+    expect(missingWorkspaceConflict.status).toBe(409);
+
+    mockAuthenticatedSession(staleMember.user);
+    const staleMemberClear = await patchProjectList(app, workspaceId, {
+      value: null,
+      ifRevision: PROJECT_LIST_NULL_REVISION,
+    });
+    expect(staleMemberClear.status).toBe(200);
+    expect(
+      await projectListRowFor(staleMember.user.id, workspaceId),
+    ).toBeUndefined();
+  });
+
+  it("clears without project reach while workspace membership remains", async () => {
+    const owner = await createWorkspaceMember({ role: "owner" });
+    const workspaceId = owner.workspace.id;
+    const member = await addLiveWorkspaceMember(workspaceId, "member");
+    const { project } = await createProjectFixture({
+      workspaceId,
+      name: "Clear reach project",
+    });
+    await grantProjectRole(member.user.id, project.id, ["project:read"]);
+    const { app } = createApp();
+
+    mockAuthenticatedSession(member.user);
+    const write = await patchProjectList(app, workspaceId, {
+      value: projectListValue({ order: [project.id] }),
+    });
+    expect(write.status, await write.clone().text()).toBe(200);
+
+    await deleteProjectMembership(member.user.id, project.id);
     expect(
       (
         await patchProjectList(app, workspaceId, {
-          value: projectListValue({ order: [reachProject.id] }),
+          value: projectListValue({ order: [project.id] }),
         })
       ).status,
     ).toBe(404);
-    const firstReachClear = await patchProjectList(app, workspaceId, {
+    const firstClear = await patchProjectList(app, workspaceId, {
       value: null,
     });
-    expect(firstReachClear.status, await firstReachClear.clone().text()).toBe(
-      200,
-    );
-    expect(await firstReachClear.json()).toEqual({
+    expect(firstClear.status, await firstClear.clone().text()).toBe(200);
+    expect(await firstClear.json()).toEqual({
       value: null,
       revision: PROJECT_LIST_NULL_REVISION,
     });
-    expect(await preferenceAuditCount(reachLoss.user.id)).toBe(2);
-    const secondReachClear = await patchProjectList(app, workspaceId, {
+    expect(await preferenceAuditCount(member.user.id)).toBe(2);
+    const secondClear = await patchProjectList(app, workspaceId, {
       value: null,
     });
-    expect(secondReachClear.status).toBe(200);
-    expect(await preferenceAuditCount(reachLoss.user.id)).toBe(2);
+    expect(secondClear.status).toBe(200);
+    expect(await preferenceAuditCount(member.user.id)).toBe(2);
     expect(
-      await projectListRowFor(reachLoss.user.id, workspaceId),
+      await projectListRowFor(member.user.id, workspaceId),
     ).toBeUndefined();
   });
 
@@ -1759,6 +1994,7 @@ describe("workspace-scoped project list preferences", () => {
       ifRevision: PROJECT_LIST_NULL_REVISION,
     });
     expect(stale.status).toBe(409);
+    expect(stale.headers.get("cache-control")).toBe("private, no-store");
     expect(
       (await projectListRowFor(member.user.id, workspaceId))?.value,
     ).toEqual(initialValue);
@@ -1793,6 +2029,9 @@ describe("workspace-scoped project list preferences", () => {
       value: updatedValue,
     });
     expect(unreachableNoop.status).toBe(404);
+    expect(unreachableNoop.headers.get("cache-control")).toBe(
+      "private, no-store",
+    );
     expect(
       (await projectListRowFor(member.user.id, workspaceId))?.value,
     ).toEqual(updatedValue);
@@ -1809,6 +2048,95 @@ describe("workspace-scoped project list preferences", () => {
     }
   });
 
+  it("returns 404 rather than 409 when workspace admission is lost during a revision-conflict precheck", async () => {
+    const owner = await createWorkspaceMember({ role: "owner" });
+    const workspaceId = owner.workspace.id;
+    const member = await addLiveWorkspaceMember(workspaceId, "member");
+    const { project: active } = await createProjectFixture({
+      workspaceId,
+      name: "Conflict active project",
+    });
+    const { project: hidden } = await createProjectFixture({
+      workspaceId,
+      name: "Conflict restored project",
+    });
+    await grantProjectRole(member.user.id, active.id, ["project:read"]);
+    await grantProjectRole(member.user.id, hidden.id, ["project:read"]);
+    mockAuthenticatedSession(member.user);
+    const { app } = createApp();
+
+    const storedValue = projectListValue({
+      order: [active.id, hidden.id],
+    });
+    const write = await patchProjectList(app, workspaceId, {
+      value: storedValue,
+    });
+    expect(write.status, await write.clone().text()).toBe(200);
+    await db
+      .update(schema.projectTable)
+      .set({ archivedAt: new Date() })
+      .where(eq(schema.projectTable.id, hidden.id));
+    const read = await getProjectList(app, workspaceId);
+    expect(read.status).toBe(200);
+    const archivedProjection = (await read.json()) as {
+      value: ProjectListPreferenceValue;
+      revision: string;
+    };
+    expect(archivedProjection.value).toEqual(
+      projectListValue({ order: [active.id] }),
+    );
+
+    let reachCheckpointCalls = 0;
+    const previousBeforeReachCheck = projectListWriteTestHooks.beforeReachCheck;
+    projectListWriteTestHooks.beforeReachCheck = async ({
+      identity,
+      workspaceId: writeWorkspaceId,
+    }) => {
+      reachCheckpointCalls += 1;
+      if (
+        writeWorkspaceId !== workspaceId ||
+        identity.userId !== member.user.id
+      ) {
+        return;
+      }
+      const interference = await db.execute<{
+        removed: number;
+        restored: number;
+      }>(sql`
+        WITH removed AS (
+          DELETE FROM workspace_member
+          WHERE workspace_id = ${workspaceId}
+            AND user_id = ${member.user.id}
+          RETURNING id
+        ), restored AS (
+          UPDATE project
+          SET archived_at = NULL
+          WHERE id = ${hidden.id}
+          RETURNING id
+        )
+        SELECT
+          (SELECT count(*)::int FROM removed) AS removed,
+          (SELECT count(*)::int FROM restored) AS restored
+      `);
+      expect(interference.rows).toEqual([{ removed: 1, restored: 1 }]);
+    };
+    try {
+      const response = await patchProjectList(app, workspaceId, {
+        value: archivedProjection.value,
+        ifRevision: archivedProjection.revision,
+      });
+      expect(response.status, await response.clone().text()).toBe(404);
+      expect(reachCheckpointCalls).toBe(1);
+    } finally {
+      projectListWriteTestHooks.beforeReachCheck = previousBeforeReachCheck;
+    }
+
+    expect(
+      (await projectListRowFor(member.user.id, workspaceId))?.value,
+    ).toEqual(storedValue);
+    expect(await preferenceAuditCount(member.user.id)).toBe(1);
+  });
+
   it("enforces the 72 KiB body limit and the strict id/envelope validation with 413 or 422", async () => {
     const owner = await createWorkspaceMember({ role: "owner" });
     mockAuthenticatedSession(owner.user);
@@ -1821,6 +2149,7 @@ describe("workspace-scoped project list preferences", () => {
       JSON.stringify({ value: null, padding: "x".repeat(72 * 1024) }),
     );
     expect(oversized.status).toBe(413);
+    expect(oversized.headers.get("cache-control")).toBe("private, no-store");
     expect(oversized.headers.get("content-type")).toContain("text/plain");
     expect(await oversized.text()).toBe("Payload too large");
 
@@ -1844,6 +2173,7 @@ describe("workspace-scoped project list preferences", () => {
     for (const value of invalidValues) {
       const response = await patchProjectList(app, workspaceId, { value });
       expect(response.status).toBe(422);
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
     }
     for (const body of [
       { value: validEmpty, unexpected: true },
@@ -2039,6 +2369,1020 @@ describe("workspace-scoped project list preferences", () => {
     }
   });
 
+  it("keeps the scoped read in one snapshot across an overlapping membership revoke and project restore", async () => {
+    const owner = await createWorkspaceMember({ role: "owner" });
+    const workspaceId = owner.workspace.id;
+    const member = await addLiveWorkspaceMember(workspaceId, "member");
+    const { project: visibleProject } = await createProjectFixture({
+      workspaceId,
+      name: "Snapshot visible",
+    });
+    const { project: archivedProject } = await createProjectFixture({
+      workspaceId,
+      name: "Snapshot archived",
+    });
+    await grantProjectRole(member.user.id, visibleProject.id, ["project:read"]);
+    await grantProjectRole(member.user.id, archivedProject.id, [
+      "project:read",
+    ]);
+    mockAuthenticatedSession(member.user);
+    const { app } = createApp();
+    const write = await patchProjectList(app, workspaceId, {
+      value: projectListValue({
+        pinnedIds: [archivedProject.id],
+        order: [visibleProject.id],
+      }),
+    });
+    expect(write.status, await write.clone().text()).toBe(200);
+    await db
+      .update(schema.projectTable)
+      .set({ archivedAt: new Date() })
+      .where(eq(schema.projectTable.id, archivedProject.id));
+
+    const identity = await resolveRequestIdentity({ userId: member.user.id });
+    if (!identity) throw new Error("member identity did not resolve");
+
+    // The read transaction takes its snapshot at the first statement. The concurrent
+    // revoke + restore commit on independent connections after admission was read but
+    // before the reach projection: a repeatable-read snapshot must keep both queries
+    // consistent with the pre-interference state.
+    const observed = await db.transaction(
+      async (tx) => {
+        const admitted = await workspaceStaffMembershipExists(
+          tx,
+          identity,
+          workspaceId,
+        );
+        await db
+          .delete(schema.workspaceUserTable)
+          .where(
+            and(
+              eq(schema.workspaceUserTable.workspaceId, workspaceId),
+              eq(schema.workspaceUserTable.userId, member.user.id),
+            ),
+          );
+        await db
+          .update(schema.projectTable)
+          .set({ archivedAt: null })
+          .where(eq(schema.projectTable.id, archivedProject.id));
+        const facts = await listLiveWorkspaceProjectReachFacts(
+          identity,
+          workspaceId,
+          [archivedProject.id, visibleProject.id],
+          tx,
+        );
+        return { admitted, reachableIds: facts.map((fact) => fact.id).sort() };
+      },
+      { isolationLevel: "repeatable read", accessMode: "read only" },
+    );
+
+    expect(observed.admitted).toBe(true);
+    // The restore is invisible in this snapshot: the archived pin stays projected out
+    // instead of reappearing against a membership that no longer exists.
+    expect(observed.reachableIds).toEqual([visibleProject.id]);
+
+    // Control: in a fresh read-committed snapshot the restore did happen, and the
+    // independent direct grant still reaches the project without workspace membership.
+    const afterFacts = await listLiveWorkspaceProjectReachFacts(
+      identity,
+      workspaceId,
+      [archivedProject.id, visibleProject.id],
+    );
+    expect(afterFacts.map((fact) => fact.id).sort()).toEqual(
+      [archivedProject.id, visibleProject.id].sort(),
+    );
+  });
+
+  it("re-proves projection stability in the final write statement when a hidden project is restored mid-write", async () => {
+    const owner = await createWorkspaceMember({ role: "owner" });
+    const workspaceId = owner.workspace.id;
+    const member = await addLiveWorkspaceMember(workspaceId, "member");
+    const { project: active } = await createProjectFixture({
+      workspaceId,
+      name: "Midwrite active",
+    });
+    const { project: hidden } = await createProjectFixture({
+      workspaceId,
+      name: "Midwrite hidden",
+    });
+    await grantProjectRole(member.user.id, active.id, ["project:read"]);
+    await grantProjectRole(member.user.id, hidden.id, ["project:read"]);
+    const personId = await personIdOf(member.user.id);
+    const storedValue = projectListValue({
+      pinnedIds: [active.id],
+      order: [hidden.id],
+    });
+    await db.insert(schema.userPreferenceTable).values({
+      personId,
+      scope: "workspace",
+      scopeId: workspaceId,
+      key: "projectList",
+      value: storedValue,
+    });
+    await db
+      .update(schema.projectTable)
+      .set({ archivedAt: new Date() })
+      .where(eq(schema.projectTable.id, hidden.id));
+
+    const identity = await resolveRequestIdentity({ userId: member.user.id });
+    if (!identity) throw new Error("member identity did not resolve");
+
+    // Mirrors the service order exactly: pre-check reads, then the final write
+    // statement. The restore commits between them on an independent connection, so the
+    // write statement's own snapshot must see it and refuse the write as a conflict.
+    const verification = await db.transaction(async (tx) => {
+      const preReach = await listLiveWorkspaceProjectReachFacts(
+        identity,
+        workspaceId,
+        [active.id, hidden.id],
+        tx,
+      );
+      expect(preReach.map((fact) => fact.id)).toEqual([active.id]);
+      await db
+        .update(schema.projectTable)
+        .set({ archivedAt: null })
+        .where(eq(schema.projectTable.id, hidden.id));
+      return upsertWorkspaceProjectListRow(tx, identity, {
+        personId,
+        workspaceId,
+        value: projectListValue({ pinnedIds: [active.id] }),
+        projectIds: [active.id],
+        projection: {
+          visibleStoredIds: [active.id],
+          hiddenStoredIds: [hidden.id],
+        },
+        verifyProjection: true,
+        maxRowsPerPerson: SETTINGS_MAX_ROWS_PER_PERSON,
+        updatedAt: new Date(),
+      });
+    });
+
+    expect(verification).toEqual({
+      workspaceOk: true,
+      submittedOk: true,
+      projectionOk: false,
+      capOk: true,
+      written: false,
+    });
+    // Nothing was written: the stored row still carries the now-visible ordering
+    // reference a conflicting write would have discarded.
+    expect(
+      (await projectListRowFor(member.user.id, workspaceId))?.value,
+    ).toEqual(storedValue);
+  });
+
+  it("re-proves submitted reach in the final write statement when a project is archived mid-write", async () => {
+    const owner = await createWorkspaceMember({ role: "owner" });
+    const workspaceId = owner.workspace.id;
+    const member = await addLiveWorkspaceMember(workspaceId, "member");
+    const { project: active } = await createProjectFixture({
+      workspaceId,
+      name: "Midwrite submitted",
+    });
+    await grantProjectRole(member.user.id, active.id, ["project:read"]);
+    const personId = await personIdOf(member.user.id);
+    const identity = await resolveRequestIdentity({ userId: member.user.id });
+    if (!identity) throw new Error("member identity did not resolve");
+
+    const verification = await db.transaction(async (tx) => {
+      const preReach = await listLiveWorkspaceProjectReachFacts(
+        identity,
+        workspaceId,
+        [active.id],
+        tx,
+      );
+      expect(preReach).toHaveLength(1);
+      await db
+        .update(schema.projectTable)
+        .set({ archivedAt: new Date() })
+        .where(eq(schema.projectTable.id, active.id));
+      return upsertWorkspaceProjectListRow(tx, identity, {
+        personId,
+        workspaceId,
+        value: projectListValue({ order: [active.id] }),
+        projectIds: [active.id],
+        projection: { visibleStoredIds: [], hiddenStoredIds: [] },
+        verifyProjection: true,
+        maxRowsPerPerson: SETTINGS_MAX_ROWS_PER_PERSON,
+        updatedAt: new Date(),
+      });
+    });
+
+    expect(verification).toEqual({
+      workspaceOk: true,
+      submittedOk: false,
+      projectionOk: true,
+      capOk: true,
+      written: false,
+    });
+    expect(
+      await projectListRowFor(member.user.id, workspaceId),
+    ).toBeUndefined();
+  });
+
+  it("re-proves projection stability in the final delete statement when a hidden project is restored mid-clear", async () => {
+    const owner = await createWorkspaceMember({ role: "owner" });
+    const workspaceId = owner.workspace.id;
+    const member = await addLiveWorkspaceMember(workspaceId, "member");
+    const { project: active } = await createProjectFixture({
+      workspaceId,
+      name: "Midclear active",
+    });
+    const { project: hidden } = await createProjectFixture({
+      workspaceId,
+      name: "Midclear hidden",
+    });
+    await grantProjectRole(member.user.id, active.id, ["project:read"]);
+    await grantProjectRole(member.user.id, hidden.id, ["project:read"]);
+    const personId = await personIdOf(member.user.id);
+    const storedValue = projectListValue({
+      pinnedIds: [active.id],
+      order: [hidden.id],
+    });
+    await db.insert(schema.userPreferenceTable).values({
+      personId,
+      scope: "workspace",
+      scopeId: workspaceId,
+      key: "projectList",
+      value: storedValue,
+    });
+    await db
+      .update(schema.projectTable)
+      .set({ archivedAt: new Date() })
+      .where(eq(schema.projectTable.id, hidden.id));
+
+    const identity = await resolveRequestIdentity({ userId: member.user.id });
+    if (!identity) throw new Error("member identity did not resolve");
+
+    const result = await db.transaction(async (tx) => {
+      const preReach = await listLiveWorkspaceProjectReachFacts(
+        identity,
+        workspaceId,
+        [active.id, hidden.id],
+        tx,
+      );
+      expect(preReach.map((fact) => fact.id)).toEqual([active.id]);
+      await db
+        .update(schema.projectTable)
+        .set({ archivedAt: null })
+        .where(eq(schema.projectTable.id, hidden.id));
+      return deleteWorkspaceProjectListRow(tx, identity, {
+        personId,
+        workspaceId,
+        projection: {
+          visibleStoredIds: [active.id],
+          hiddenStoredIds: [hidden.id],
+        },
+        revisionOkWithoutWorkspace: false,
+      });
+    });
+
+    expect(result).toEqual({
+      workspaceOk: true,
+      submittedOk: true,
+      projectionOk: false,
+      deleted: false,
+    });
+    expect(
+      (await projectListRowFor(member.user.id, workspaceId))?.value,
+    ).toEqual(storedValue);
+  });
+
+  it.each(["scalar-only", "all-hidden"] as const)(
+    "keeps a zero-visible-ID revisioned clear in conflict when membership is lost mid-clear (%s)",
+    async (shape) => {
+      const owner = await createWorkspaceMember({ role: "owner" });
+      const workspaceId = owner.workspace.id;
+      const member = await addLiveWorkspaceMember(workspaceId, "member");
+      const hiddenProject =
+        shape === "all-hidden"
+          ? (
+              await createProjectFixture({
+                workspaceId,
+                name: "Zero-visible loss hidden project",
+              })
+            ).project
+          : undefined;
+      if (hiddenProject) {
+        await grantProjectRole(member.user.id, hiddenProject.id, [
+          "project:read",
+        ]);
+      }
+      const storedValue = projectListValue({
+        sort: "name_asc",
+        pinnedIds: hiddenProject ? [hiddenProject.id] : [],
+      });
+      mockAuthenticatedSession(member.user);
+      const { app } = createApp();
+      const write = await patchProjectList(app, workspaceId, {
+        value: storedValue,
+      });
+      expect(write.status, await write.clone().text()).toBe(200);
+      if (hiddenProject) {
+        await db
+          .update(schema.projectTable)
+          .set({ archivedAt: new Date() })
+          .where(eq(schema.projectTable.id, hiddenProject.id));
+      }
+      const projection = await readProjectList(app, workspaceId);
+      expect(projection.value).toEqual(projectListValue({ sort: "name_asc" }));
+      expect(projection.revision).not.toBe(PROJECT_LIST_NULL_REVISION);
+      expect(await preferenceAuditCount(member.user.id)).toBe(1);
+
+      const identity = await resolveRequestIdentity({
+        userId: member.user.id,
+      });
+      if (!identity) throw new Error("member identity did not resolve");
+      const personId = await personIdOf(member.user.id);
+      const result = await db.transaction(async (tx) => {
+        expect(
+          await workspaceStaffMembershipExists(tx, identity, workspaceId),
+        ).toBe(true);
+        await db
+          .delete(schema.workspaceUserTable)
+          .where(
+            and(
+              eq(schema.workspaceUserTable.workspaceId, workspaceId),
+              eq(schema.workspaceUserTable.userId, member.user.id),
+            ),
+          );
+        return deleteWorkspaceProjectListRow(tx, identity, {
+          personId,
+          workspaceId,
+          projection: {
+            visibleStoredIds: [],
+            hiddenStoredIds: hiddenProject ? [hiddenProject.id] : [],
+          },
+          revisionOkWithWorkspace: true,
+          revisionOkWithoutWorkspace: false,
+        });
+      });
+
+      expect(result).toEqual({
+        workspaceOk: false,
+        submittedOk: true,
+        projectionOk: false,
+        deleted: false,
+      });
+      expect(
+        (await projectListRowFor(member.user.id, workspaceId))?.value,
+      ).toEqual(storedValue);
+      expect(await preferenceAuditCount(member.user.id)).toBe(1);
+    },
+  );
+
+  it.each(["scalar-only", "all-hidden"] as const)(
+    "keeps a zero-visible-ID null-revision clear in conflict when membership is restored mid-clear (%s)",
+    async (shape) => {
+      const owner = await createWorkspaceMember({ role: "owner" });
+      const workspaceId = owner.workspace.id;
+      const member = await addLiveWorkspaceMember(workspaceId, "member");
+      const hiddenProject =
+        shape === "all-hidden"
+          ? (
+              await createProjectFixture({
+                workspaceId,
+                name: "Zero-visible readmission hidden project",
+              })
+            ).project
+          : undefined;
+      if (hiddenProject) {
+        await grantProjectRole(member.user.id, hiddenProject.id, [
+          "project:read",
+        ]);
+      }
+      const storedValue = projectListValue({
+        sort: "name_asc",
+        pinnedIds: hiddenProject ? [hiddenProject.id] : [],
+      });
+      mockAuthenticatedSession(member.user);
+      const { app } = createApp();
+      const write = await patchProjectList(app, workspaceId, {
+        value: storedValue,
+      });
+      expect(write.status, await write.clone().text()).toBe(200);
+      if (hiddenProject) {
+        await db
+          .update(schema.projectTable)
+          .set({ archivedAt: new Date() })
+          .where(eq(schema.projectTable.id, hiddenProject.id));
+      }
+      expect(await preferenceAuditCount(member.user.id)).toBe(1);
+      await db
+        .delete(schema.workspaceUserTable)
+        .where(
+          and(
+            eq(schema.workspaceUserTable.workspaceId, workspaceId),
+            eq(schema.workspaceUserTable.userId, member.user.id),
+          ),
+        );
+
+      const identity = await resolveRequestIdentity({
+        userId: member.user.id,
+      });
+      if (!identity) throw new Error("member identity did not resolve");
+      const personId = await personIdOf(member.user.id);
+      const result = await db.transaction(async (tx) => {
+        expect(
+          await workspaceStaffMembershipExists(tx, identity, workspaceId),
+        ).toBe(false);
+        await addCanonicalWorkspaceMembership(member.user.id, workspaceId);
+        return deleteWorkspaceProjectListRow(tx, identity, {
+          personId,
+          workspaceId,
+          projection: {
+            visibleStoredIds: [],
+            hiddenStoredIds: hiddenProject ? [hiddenProject.id] : [],
+          },
+          revisionOkWithWorkspace: false,
+          revisionOkWithoutWorkspace: true,
+        });
+      });
+
+      expect(result).toEqual({
+        workspaceOk: true,
+        submittedOk: true,
+        projectionOk: false,
+        deleted: false,
+      });
+      expect(
+        (await projectListRowFor(member.user.id, workspaceId))?.value,
+      ).toEqual(storedValue);
+      expect(await preferenceAuditCount(member.user.id)).toBe(1);
+    },
+  );
+
+  it.each(["scalar-only", "all-hidden"] as const)(
+    "returns 409 for a zero-visible-ID revisioned HTTP clear when membership is lost mid-clear (%s)",
+    async (shape) => {
+      const owner = await createWorkspaceMember({ role: "owner" });
+      const workspaceId = owner.workspace.id;
+      const member = await addLiveWorkspaceMember(workspaceId, "member");
+      const hiddenProject =
+        shape === "all-hidden"
+          ? (
+              await createProjectFixture({
+                workspaceId,
+                name: "HTTP zero-visible loss hidden project",
+              })
+            ).project
+          : undefined;
+      if (hiddenProject) {
+        await grantProjectRole(member.user.id, hiddenProject.id, [
+          "project:read",
+        ]);
+      }
+      const storedValue = projectListValue({
+        sort: "name_asc",
+        pinnedIds: hiddenProject ? [hiddenProject.id] : [],
+      });
+      mockAuthenticatedSession(member.user);
+      const { app } = createApp();
+      const write = await patchProjectList(app, workspaceId, {
+        value: storedValue,
+      });
+      expect(write.status, await write.clone().text()).toBe(200);
+      if (hiddenProject) {
+        await db
+          .update(schema.projectTable)
+          .set({ archivedAt: new Date() })
+          .where(eq(schema.projectTable.id, hiddenProject.id));
+      }
+      const projection = await readProjectList(app, workspaceId);
+      expect(projection.value).toEqual(projectListValue({ sort: "name_asc" }));
+      expect(projection.revision).not.toBe(PROJECT_LIST_NULL_REVISION);
+      expect(await preferenceAuditCount(member.user.id)).toBe(1);
+
+      let clearCheckpointCalls = 0;
+      const previousBeforeClearDelete =
+        projectListWriteTestHooks.beforeClearDelete;
+      projectListWriteTestHooks.beforeClearDelete = async ({
+        identity,
+        workspaceId: clearWorkspaceId,
+      }) => {
+        clearCheckpointCalls += 1;
+        if (
+          clearWorkspaceId !== workspaceId ||
+          identity.userId !== member.user.id
+        ) {
+          return;
+        }
+        const removed = await db
+          .delete(schema.workspaceUserTable)
+          .where(
+            and(
+              eq(schema.workspaceUserTable.workspaceId, workspaceId),
+              eq(schema.workspaceUserTable.userId, member.user.id),
+            ),
+          )
+          .returning({ id: schema.workspaceUserTable.id });
+        expect(removed).toHaveLength(1);
+      };
+      try {
+        const clear = await patchProjectList(app, workspaceId, {
+          value: null,
+          ifRevision: projection.revision,
+        });
+        expect(clear.status, await clear.clone().text()).toBe(409);
+        expect(clearCheckpointCalls).toBe(1);
+      } finally {
+        projectListWriteTestHooks.beforeClearDelete = previousBeforeClearDelete;
+      }
+
+      expect(
+        (await projectListRowFor(member.user.id, workspaceId))?.value,
+      ).toEqual(storedValue);
+      expect(await preferenceAuditCount(member.user.id)).toBe(1);
+    },
+  );
+
+  it.each(["scalar-only", "all-hidden"] as const)(
+    "returns 409 for a zero-visible-ID null-revision HTTP clear when membership is restored mid-clear (%s)",
+    async (shape) => {
+      const owner = await createWorkspaceMember({ role: "owner" });
+      const workspaceId = owner.workspace.id;
+      const member = await addLiveWorkspaceMember(workspaceId, "member");
+      const hiddenProject =
+        shape === "all-hidden"
+          ? (
+              await createProjectFixture({
+                workspaceId,
+                name: "HTTP zero-visible readmission hidden project",
+              })
+            ).project
+          : undefined;
+      if (hiddenProject) {
+        await grantProjectRole(member.user.id, hiddenProject.id, [
+          "project:read",
+        ]);
+      }
+      const storedValue = projectListValue({
+        sort: "name_asc",
+        pinnedIds: hiddenProject ? [hiddenProject.id] : [],
+      });
+      mockAuthenticatedSession(member.user);
+      const { app } = createApp();
+      const write = await patchProjectList(app, workspaceId, {
+        value: storedValue,
+      });
+      expect(write.status, await write.clone().text()).toBe(200);
+      if (hiddenProject) {
+        await db
+          .update(schema.projectTable)
+          .set({ archivedAt: new Date() })
+          .where(eq(schema.projectTable.id, hiddenProject.id));
+      }
+      expect(await preferenceAuditCount(member.user.id)).toBe(1);
+      await db
+        .delete(schema.workspaceUserTable)
+        .where(
+          and(
+            eq(schema.workspaceUserTable.workspaceId, workspaceId),
+            eq(schema.workspaceUserTable.userId, member.user.id),
+          ),
+        );
+
+      let clearCheckpointCalls = 0;
+      const previousBeforeClearDelete =
+        projectListWriteTestHooks.beforeClearDelete;
+      projectListWriteTestHooks.beforeClearDelete = async ({
+        identity,
+        workspaceId: clearWorkspaceId,
+      }) => {
+        clearCheckpointCalls += 1;
+        if (
+          clearWorkspaceId !== workspaceId ||
+          identity.userId !== member.user.id
+        ) {
+          return;
+        }
+        expect(
+          await addCanonicalWorkspaceMembership(member.user.id, workspaceId),
+        ).toHaveLength(1);
+      };
+      try {
+        const clear = await patchProjectList(app, workspaceId, {
+          value: null,
+          ifRevision: PROJECT_LIST_NULL_REVISION,
+        });
+        expect(clear.status, await clear.clone().text()).toBe(409);
+        expect(clearCheckpointCalls).toBe(1);
+      } finally {
+        projectListWriteTestHooks.beforeClearDelete = previousBeforeClearDelete;
+      }
+
+      expect(
+        (await projectListRowFor(member.user.id, workspaceId))?.value,
+      ).toEqual(storedValue);
+      expect(await preferenceAuditCount(member.user.id)).toBe(1);
+    },
+  );
+
+  it("returns 409 for a scalar null-revision HTTP clear when a legacy-only viewer readmission lands mid-clear", async () => {
+    const owner = await createWorkspaceMember({ role: "owner" });
+    const workspaceId = owner.workspace.id;
+    const member = await addLiveWorkspaceMemberWithoutOtherWorkspaceGrants(
+      workspaceId,
+      "member",
+    );
+    const storedValue = projectListValue({ sort: "name_asc" });
+    mockAuthenticatedSession(member.user);
+    const { app } = createApp();
+    const write = await patchProjectList(app, workspaceId, {
+      value: storedValue,
+    });
+    expect(write.status, await write.clone().text()).toBe(200);
+    expect(await preferenceAuditCount(member.user.id)).toBe(1);
+
+    await db
+      .delete(schema.workspaceUserTable)
+      .where(
+        and(
+          eq(schema.workspaceUserTable.workspaceId, workspaceId),
+          eq(schema.workspaceUserTable.userId, member.user.id),
+        ),
+      );
+    const initialIdentity = await resolveRequestIdentity({
+      userId: member.user.id,
+    });
+    if (!initialIdentity) throw new Error("member identity did not resolve");
+    expect(
+      initialIdentity.authority.filter((grant) => grant.scope === "workspace"),
+    ).toEqual([]);
+    const personId = await personIdOf(member.user.id);
+    const canonicalMemberships = async () =>
+      db
+        .select({ id: schema.membershipTable.id })
+        .from(schema.membershipTable)
+        .where(
+          and(
+            eq(schema.membershipTable.personId, personId),
+            eq(schema.membershipTable.scope, "workspace"),
+            eq(schema.membershipTable.scopeId, workspaceId),
+          ),
+        );
+    expect(await canonicalMemberships()).toHaveLength(0);
+
+    let clearCheckpointCalls = 0;
+    const previousBeforeClearDelete =
+      projectListWriteTestHooks.beforeClearDelete;
+    projectListWriteTestHooks.beforeClearDelete = async ({
+      identity,
+      workspaceId: clearWorkspaceId,
+    }) => {
+      clearCheckpointCalls += 1;
+      if (
+        clearWorkspaceId !== workspaceId ||
+        identity.userId !== member.user.id
+      ) {
+        return;
+      }
+      expect(
+        identity.authority.filter((grant) => grant.scope === "workspace"),
+      ).toEqual([]);
+      await db.insert(schema.workspaceUserTable).values({
+        workspaceId,
+        userId: member.user.id,
+        role: "viewer",
+        joinedAt: new Date(),
+      });
+    };
+    try {
+      const clear = await patchProjectList(app, workspaceId, {
+        value: null,
+        ifRevision: PROJECT_LIST_NULL_REVISION,
+      });
+      expect(clear.status, await clear.clone().text()).toBe(409);
+      expect(clearCheckpointCalls).toBe(1);
+    } finally {
+      projectListWriteTestHooks.beforeClearDelete = previousBeforeClearDelete;
+    }
+
+    expect(
+      (await projectListRowFor(member.user.id, workspaceId))?.value,
+    ).toEqual(storedValue);
+    expect(await preferenceAuditCount(member.user.id)).toBe(1);
+    expect(await canonicalMemberships()).toHaveLength(0);
+  });
+
+  it("reads the live legacy viewer role in a direct revisioned clear and denies malformed or duplicate rows", async () => {
+    const owner = await createWorkspaceMember({ role: "owner" });
+    const workspaceId = owner.workspace.id;
+    const member = await addLiveWorkspaceMemberWithoutOtherWorkspaceGrants(
+      workspaceId,
+      "member",
+    );
+    const personId = await personIdOf(member.user.id);
+    const storedValue = projectListValue({ sort: "name_asc" });
+    await db.insert(schema.userPreferenceTable).values({
+      personId,
+      scope: "workspace",
+      scopeId: workspaceId,
+      key: "projectList",
+      value: storedValue,
+    });
+    await db
+      .delete(schema.workspaceUserTable)
+      .where(
+        and(
+          eq(schema.workspaceUserTable.workspaceId, workspaceId),
+          eq(schema.workspaceUserTable.userId, member.user.id),
+        ),
+      );
+    const identity = await resolveRequestIdentity({ userId: member.user.id });
+    if (!identity) throw new Error("member identity did not resolve");
+    expect(
+      identity.authority.filter((grant) => grant.scope === "workspace"),
+    ).toEqual([]);
+
+    const rollbackProbe = new Error("rollback malformed membership probe");
+    await expect(
+      db.transaction(async (tx) => {
+        await tx.execute(
+          sql`ALTER TABLE "workspace_member" DROP CONSTRAINT "workspace_member_role_single_value"`,
+        );
+        await tx.insert(schema.workspaceUserTable).values({
+          workspaceId,
+          userId: member.user.id,
+          role: "viewer",
+          joinedAt: new Date(),
+        });
+
+        const deleteWithLiveAdmission = () =>
+          deleteWorkspaceProjectListRow(tx, identity, {
+            personId,
+            workspaceId,
+            projection: { visibleStoredIds: [], hiddenStoredIds: [] },
+            revisionOkWithWorkspace: false,
+            revisionOkWithoutWorkspace: true,
+          });
+        expect(await deleteWithLiveAdmission()).toEqual({
+          workspaceOk: true,
+          submittedOk: true,
+          projectionOk: false,
+          deleted: false,
+        });
+
+        for (const malformedRole of ["viewer,member", " viewer", ""]) {
+          await tx
+            .update(schema.workspaceUserTable)
+            .set({ role: malformedRole })
+            .where(
+              and(
+                eq(schema.workspaceUserTable.workspaceId, workspaceId),
+                eq(schema.workspaceUserTable.userId, member.user.id),
+              ),
+            );
+          expect((await deleteWithLiveAdmission()).workspaceOk).toBe(false);
+        }
+
+        await tx
+          .update(schema.workspaceUserTable)
+          .set({ role: "viewer" })
+          .where(
+            and(
+              eq(schema.workspaceUserTable.workspaceId, workspaceId),
+              eq(schema.workspaceUserTable.userId, member.user.id),
+            ),
+          );
+        await tx.insert(schema.workspaceUserTable).values({
+          workspaceId,
+          userId: member.user.id,
+          role: "viewer",
+          joinedAt: new Date(),
+        });
+        expect((await deleteWithLiveAdmission()).workspaceOk).toBe(false);
+        throw rollbackProbe;
+      }),
+    ).rejects.toBe(rollbackProbe);
+
+    expect(
+      (await projectListRowFor(member.user.id, workspaceId))?.value,
+    ).toEqual(storedValue);
+  });
+
+  it("keeps workspace admission true in a direct revisioned clear when the live legacy role changes from member to viewer", async () => {
+    const owner = await createWorkspaceMember({ role: "owner" });
+    const workspaceId = owner.workspace.id;
+    const member = await addLiveWorkspaceMember(workspaceId, "member");
+    const personId = await personIdOf(member.user.id);
+    const storedValue = projectListValue({ sort: "name_asc" });
+    await db.insert(schema.userPreferenceTable).values({
+      personId,
+      scope: "workspace",
+      scopeId: workspaceId,
+      key: "projectList",
+      value: storedValue,
+    });
+    const identity = await resolveRequestIdentity({ userId: member.user.id });
+    if (!identity) throw new Error("member identity did not resolve");
+    expect(
+      identity.authority.some(
+        (grant) => grant.scope === "workspace" && grant.roleKey === "viewer",
+      ),
+    ).toBe(false);
+
+    const result = await db.transaction(async (tx) => {
+      await tx
+        .update(schema.workspaceUserTable)
+        .set({ role: "viewer" })
+        .where(
+          and(
+            eq(schema.workspaceUserTable.workspaceId, workspaceId),
+            eq(schema.workspaceUserTable.userId, member.user.id),
+          ),
+        );
+      return deleteWorkspaceProjectListRow(tx, identity, {
+        personId,
+        workspaceId,
+        projection: { visibleStoredIds: [], hiddenStoredIds: [] },
+        revisionOkWithWorkspace: false,
+        revisionOkWithoutWorkspace: true,
+      });
+    });
+
+    expect(result).toEqual({
+      workspaceOk: true,
+      submittedOk: true,
+      projectionOk: false,
+      deleted: false,
+    });
+    expect(
+      (await projectListRowFor(member.user.id, workspaceId))?.value,
+    ).toEqual(storedValue);
+  });
+
+  it("deletes an unrevisioned clear even when membership is revoked mid-clear", async () => {
+    const owner = await createWorkspaceMember({ role: "owner" });
+    const workspaceId = owner.workspace.id;
+    const member = await addLiveWorkspaceMember(workspaceId, "member");
+    const personId = await personIdOf(member.user.id);
+    await db.insert(schema.userPreferenceTable).values({
+      personId,
+      scope: "workspace",
+      scopeId: workspaceId,
+      key: "projectList",
+      value: projectListValue(),
+    });
+    mockAuthenticatedSession(member.user);
+    const { app } = createApp();
+
+    let clearCheckpointCalls = 0;
+    const previousBeforeClearDelete =
+      projectListWriteTestHooks.beforeClearDelete;
+    projectListWriteTestHooks.beforeClearDelete = async ({
+      identity,
+      workspaceId: clearWorkspaceId,
+    }) => {
+      clearCheckpointCalls += 1;
+      if (
+        clearWorkspaceId !== workspaceId ||
+        identity.userId !== member.user.id
+      ) {
+        return;
+      }
+      const removed = await db
+        .delete(schema.workspaceUserTable)
+        .where(
+          and(
+            eq(schema.workspaceUserTable.workspaceId, workspaceId),
+            eq(schema.workspaceUserTable.userId, member.user.id),
+          ),
+        )
+        .returning({ id: schema.workspaceUserTable.id });
+      expect(removed).toHaveLength(1);
+    };
+    try {
+      const clear = await patchProjectList(app, workspaceId, { value: null });
+      expect(clear.status, await clear.clone().text()).toBe(200);
+      expect(await clear.json()).toEqual({
+        value: null,
+        revision: PROJECT_LIST_NULL_REVISION,
+      });
+      expect(clearCheckpointCalls).toBe(1);
+    } finally {
+      projectListWriteTestHooks.beforeClearDelete = previousBeforeClearDelete;
+    }
+
+    expect(
+      await projectListRowFor(member.user.id, workspaceId),
+    ).toBeUndefined();
+  });
+
+  it.each([
+    {
+      label: "empty",
+      revisionOkWithoutWorkspace: true,
+      projectionOk: true,
+      deleted: true,
+    },
+    {
+      label: "non-empty",
+      revisionOkWithoutWorkspace: false,
+      projectionOk: false,
+      deleted: false,
+    },
+  ])(
+    "uses the empty revision basis when membership is lost before a revisioned clear statement ($label revision)",
+    async ({ revisionOkWithoutWorkspace, projectionOk, deleted }) => {
+      const owner = await createWorkspaceMember({ role: "owner" });
+      const workspaceId = owner.workspace.id;
+      const member = await addLiveWorkspaceMember(workspaceId, "member");
+      const { project } = await createProjectFixture({
+        workspaceId,
+        name: "Independent clear race project",
+      });
+      await grantProjectRole(member.user.id, project.id, ["project:read"]);
+      const personId = await personIdOf(member.user.id);
+      const storedValue = projectListValue({ order: [project.id] });
+      await db.insert(schema.userPreferenceTable).values({
+        personId,
+        scope: "workspace",
+        scopeId: workspaceId,
+        key: "projectList",
+        value: storedValue,
+      });
+      const identity = await resolveRequestIdentity({
+        userId: member.user.id,
+      });
+      if (!identity) throw new Error("member identity did not resolve");
+
+      const result = await db.transaction(async (tx) => {
+        expect(
+          await workspaceStaffMembershipExists(tx, identity, workspaceId),
+        ).toBe(true);
+        await db
+          .delete(schema.workspaceUserTable)
+          .where(
+            and(
+              eq(schema.workspaceUserTable.workspaceId, workspaceId),
+              eq(schema.workspaceUserTable.userId, member.user.id),
+            ),
+          );
+        return deleteWorkspaceProjectListRow(tx, identity, {
+          personId,
+          workspaceId,
+          projection: {
+            visibleStoredIds: [project.id],
+            hiddenStoredIds: [],
+          },
+          revisionOkWithoutWorkspace,
+        });
+      });
+
+      expect(result).toEqual({
+        workspaceOk: false,
+        submittedOk: true,
+        projectionOk,
+        deleted,
+      });
+      if (deleted) {
+        expect(
+          await projectListRowFor(member.user.id, workspaceId),
+        ).toBeUndefined();
+      } else {
+        expect(
+          (await projectListRowFor(member.user.id, workspaceId))?.value,
+        ).toEqual(storedValue);
+      }
+    },
+  );
+
+  it("deletes an unrevisioned clear after project reach is fully lost", async () => {
+    const owner = await createWorkspaceMember({ role: "owner" });
+    const workspaceId = owner.workspace.id;
+    const member = await addLiveWorkspaceMember(workspaceId, "member");
+    const { project: lost } = await createProjectFixture({
+      workspaceId,
+      name: "Clear lost project",
+    });
+    await grantProjectRole(member.user.id, lost.id, ["project:read"]);
+    const personId = await personIdOf(member.user.id);
+    await db.insert(schema.userPreferenceTable).values({
+      personId,
+      scope: "workspace",
+      scopeId: workspaceId,
+      key: "projectList",
+      value: projectListValue({ order: [lost.id] }),
+    });
+    await db
+      .update(schema.projectTable)
+      .set({ archivedAt: new Date() })
+      .where(eq(schema.projectTable.id, lost.id));
+    mockAuthenticatedSession(member.user);
+    const { app } = createApp();
+
+    const clear = await patchProjectList(app, workspaceId, { value: null });
+    expect(clear.status, await clear.clone().text()).toBe(200);
+    expect(await clear.json()).toEqual({
+      value: null,
+      revision: PROJECT_LIST_NULL_REVISION,
+    });
+    expect(
+      await projectListRowFor(member.user.id, workspaceId),
+    ).toBeUndefined();
+  });
+
   it("lets an existing row be updated and cleared while the person is at the 500-row cap", async () => {
     const owner = await createWorkspaceMember({ role: "owner" });
     const workspaceId = owner.workspace.id;
@@ -2169,5 +3513,661 @@ describe("workspace-scoped project list preferences", () => {
       await responses?.catch(() => undefined);
       await Promise.all([blocker.end(), observer.end()]);
     }
+  });
+
+  it("returns 409 for a revisioned clear when owner-team reach is restored before the delete", async () => {
+    const owner = await createWorkspaceMember({ role: "owner" });
+    const workspaceId = owner.workspace.id;
+    const member = await addLiveWorkspaceMember(workspaceId, "member");
+    const administrator = await addLiveWorkspaceMember(workspaceId, "admin");
+    const memberPersonId = await personIdOf(member.user.id);
+    const { project } = await createProjectFixture({
+      workspaceId,
+      name: "Clear owner-team restoration project",
+    });
+    const teamId = `team-${randomUUID()}`;
+    const now = new Date();
+    await db.insert(schema.teamTable).values({
+      id: teamId,
+      name: "Clear owner-team restoration team",
+      workspaceId,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db
+      .update(schema.projectTable)
+      .set({ ownerTeamId: teamId })
+      .where(eq(schema.projectTable.id, project.id));
+    await db.insert(schema.teamMemberTable).values({
+      id: `team-member-${randomUUID()}`,
+      teamId,
+      userId: member.user.id,
+      createdAt: now,
+    });
+    mockAuthenticatedSession(member.user);
+    const { app } = createApp();
+
+    const storedValue = projectListValue({ pinnedIds: [project.id] });
+    const write = await patchProjectList(app, workspaceId, {
+      value: storedValue,
+    });
+    expect(write.status, await write.clone().text()).toBe(200);
+    const auditCountBeforeClear = await preferenceAuditCount(member.user.id);
+    expect(auditCountBeforeClear).toBe(1);
+    await db
+      .delete(schema.teamMemberTable)
+      .where(
+        and(
+          eq(schema.teamMemberTable.teamId, teamId),
+          eq(schema.teamMemberTable.userId, member.user.id),
+        ),
+      );
+    const projection = await readProjectList(app, workspaceId);
+    expect(projection.value).toEqual(projectListValue());
+    expect(projection.revision).not.toBe(PROJECT_LIST_NULL_REVISION);
+
+    let clearCheckpointCalls = 0;
+    const previousBeforeClearDelete =
+      projectListWriteTestHooks.beforeClearDelete;
+    projectListWriteTestHooks.beforeClearDelete = async ({
+      identity,
+      workspaceId: clearWorkspaceId,
+    }) => {
+      clearCheckpointCalls += 1;
+      if (
+        clearWorkspaceId !== workspaceId ||
+        identity.userId !== member.user.id
+      ) {
+        return;
+      }
+      expect(
+        await addTeamMember(
+          teamId,
+          workspaceId,
+          { personId: memberPersonId },
+          { userId: administrator.user.id, actorType: "person" },
+        ),
+      ).toBe(true);
+    };
+    try {
+      const clear = await patchProjectList(app, workspaceId, {
+        value: null,
+        ifRevision: projection.revision,
+      });
+      expect(clear.status, await clear.clone().text()).toBe(409);
+      expect(clearCheckpointCalls).toBe(1);
+    } finally {
+      projectListWriteTestHooks.beforeClearDelete = previousBeforeClearDelete;
+    }
+
+    expect(
+      (await projectListRowFor(member.user.id, workspaceId))?.value,
+    ).toEqual(storedValue);
+    expect(await preferenceAuditCount(member.user.id)).toBe(
+      auditCountBeforeClear,
+    );
+  });
+
+  it("keeps revisioned sets request-bound while persisted projection gains conflict", async () => {
+    type Gain = "owner-team" | "instance-admin";
+
+    const createOwnedProject = async (
+      workspaceId: string,
+      userId: string,
+      initiallyMember: boolean,
+    ) => {
+      const { project } = await createProjectFixture({
+        workspaceId,
+        name: `Set ${initiallyMember ? "stored" : "submitted"} reach project`,
+      });
+      const teamId = `team-${randomUUID()}`;
+      const now = new Date();
+      await db.insert(schema.teamTable).values({
+        id: teamId,
+        name: "Set reach owning team",
+        workspaceId,
+        createdAt: now,
+        updatedAt: now,
+      });
+      await db
+        .update(schema.projectTable)
+        .set({ ownerTeamId: teamId })
+        .where(eq(schema.projectTable.id, project.id));
+      if (initiallyMember) {
+        await db.insert(schema.teamMemberTable).values({
+          id: `team-member-${randomUUID()}`,
+          teamId,
+          userId,
+          createdAt: now,
+        });
+      }
+      return { project, teamId };
+    };
+
+    const grantMidWriteReach = async (
+      gain: Gain,
+      input: {
+        teamId: string;
+        workspaceId: string;
+        userId: string;
+        personId: string;
+        actorUserId: string;
+      },
+    ) => {
+      if (gain === "owner-team") {
+        expect(
+          await addTeamMember(
+            input.teamId,
+            input.workspaceId,
+            { personId: input.personId },
+            { userId: input.actorUserId, actorType: "person" },
+          ),
+        ).toBe(true);
+        return;
+      }
+      const promoted = await db
+        .update(schema.userTable)
+        .set({ role: "admin" })
+        .where(eq(schema.userTable.id, input.userId))
+        .returning({ id: schema.userTable.id });
+      expect(promoted).toHaveLength(1);
+    };
+
+    const persistedProjectionGainConflicts = async (gain: Gain) => {
+      const owner = await createWorkspaceMember({ role: "owner" });
+      const workspaceId = owner.workspace.id;
+      const member = await addLiveWorkspaceMember(workspaceId, "member");
+      const memberPersonId = await personIdOf(member.user.id);
+      const { project, teamId } = await createOwnedProject(
+        workspaceId,
+        member.user.id,
+        true,
+      );
+      mockAuthenticatedSession(member.user);
+      const { app } = createApp();
+
+      const storedValue = projectListValue({ pinnedIds: [project.id] });
+      const write = await patchProjectList(app, workspaceId, {
+        value: storedValue,
+      });
+      expect(write.status, await write.clone().text()).toBe(200);
+      const auditCountBeforeWrite = await preferenceAuditCount(member.user.id);
+      expect(auditCountBeforeWrite).toBe(1);
+      await db
+        .delete(schema.teamMemberTable)
+        .where(
+          and(
+            eq(schema.teamMemberTable.teamId, teamId),
+            eq(schema.teamMemberTable.userId, member.user.id),
+          ),
+        );
+      const projection = await readProjectList(app, workspaceId);
+      expect(projection.value).toEqual(projectListValue());
+
+      let upsertCheckpointCalls = 0;
+      const previousBeforeSetUpsert = projectListWriteTestHooks.beforeSetUpsert;
+      projectListWriteTestHooks.beforeSetUpsert = async ({
+        identity,
+        workspaceId: writeWorkspaceId,
+      }) => {
+        upsertCheckpointCalls += 1;
+        if (
+          writeWorkspaceId !== workspaceId ||
+          identity.userId !== member.user.id
+        ) {
+          return;
+        }
+        await grantMidWriteReach(gain, {
+          teamId,
+          workspaceId,
+          userId: member.user.id,
+          personId: memberPersonId,
+          actorUserId: owner.user.id,
+        });
+      };
+      try {
+        const response = await patchProjectList(app, workspaceId, {
+          value: projection.value,
+          ifRevision: projection.revision,
+        });
+        expect(response.status, await response.clone().text()).toBe(409);
+        expect(upsertCheckpointCalls).toBe(1);
+      } finally {
+        projectListWriteTestHooks.beforeSetUpsert = previousBeforeSetUpsert;
+      }
+
+      expect(
+        (await projectListRowFor(member.user.id, workspaceId))?.value,
+      ).toEqual(storedValue);
+      expect(await preferenceAuditCount(member.user.id)).toBe(
+        auditCountBeforeWrite,
+      );
+    };
+
+    const requestBoundGainIsRefused = async (gain: Gain) => {
+      const owner = await createWorkspaceMember({ role: "owner" });
+      const workspaceId = owner.workspace.id;
+      const member = await addLiveWorkspaceMember(workspaceId, "member");
+      const memberPersonId = await personIdOf(member.user.id);
+      const { project, teamId } = await createOwnedProject(
+        workspaceId,
+        member.user.id,
+        false,
+      );
+      await grantProjectRole(member.user.id, project.id, ["project:read"]);
+      mockAuthenticatedSession(member.user);
+      const { app } = createApp();
+
+      let upsertCheckpointCalls = 0;
+      const previousBeforeSetUpsert = projectListWriteTestHooks.beforeSetUpsert;
+      projectListWriteTestHooks.beforeSetUpsert = async ({
+        identity,
+        workspaceId: writeWorkspaceId,
+      }) => {
+        upsertCheckpointCalls += 1;
+        if (
+          writeWorkspaceId !== workspaceId ||
+          identity.userId !== member.user.id
+        ) {
+          return;
+        }
+        await deleteProjectMembership(member.user.id, project.id);
+        await grantMidWriteReach(gain, {
+          teamId,
+          workspaceId,
+          userId: member.user.id,
+          personId: memberPersonId,
+          actorUserId: owner.user.id,
+        });
+      };
+      try {
+        const response = await patchProjectList(app, workspaceId, {
+          value: projectListValue({ order: [project.id] }),
+          ifRevision: PROJECT_LIST_NULL_REVISION,
+        });
+        expect(response.status, await response.clone().text()).toBe(404);
+        expect(upsertCheckpointCalls).toBe(1);
+      } finally {
+        projectListWriteTestHooks.beforeSetUpsert = previousBeforeSetUpsert;
+      }
+
+      expect(
+        await projectListRowFor(member.user.id, workspaceId),
+      ).toBeUndefined();
+      expect(await preferenceAuditCount(member.user.id)).toBe(0);
+    };
+
+    for (const gain of ["owner-team", "instance-admin"] as const) {
+      await persistedProjectionGainConflicts(gain);
+      await requestBoundGainIsRefused(gain);
+    }
+  });
+
+  it("refuses a non-null patch when staff suspension lands before the write statement", async () => {
+    const suspendedWriteRefused = async (
+      suspension: "banned" | "inactive-person",
+    ) => {
+      const owner = await createWorkspaceMember({ role: "owner" });
+      const workspaceId = owner.workspace.id;
+      const member = await addLiveWorkspaceMember(workspaceId, "member");
+      const { project } = await createProjectFixture({
+        workspaceId,
+        name: "Suspended direct-grant project",
+      });
+      await grantProjectRole(member.user.id, project.id, ["project:read"]);
+      mockAuthenticatedSession(member.user);
+      const { app } = createApp();
+
+      let upsertCheckpointCalls = 0;
+      const previousBeforeSetUpsert = projectListWriteTestHooks.beforeSetUpsert;
+      projectListWriteTestHooks.beforeSetUpsert = async ({
+        identity,
+        workspaceId: writeWorkspaceId,
+      }) => {
+        upsertCheckpointCalls += 1;
+        if (
+          writeWorkspaceId !== workspaceId ||
+          identity.userId !== member.user.id
+        ) {
+          return;
+        }
+        if (suspension === "banned") {
+          const suspended = await db
+            .update(schema.userTable)
+            .set({ banned: true })
+            .where(eq(schema.userTable.id, member.user.id))
+            .returning({ id: schema.userTable.id });
+          expect(suspended).toHaveLength(1);
+        } else {
+          const deactivated = await db
+            .update(schema.personTable)
+            .set({ active: false })
+            .where(eq(schema.personTable.userId, member.user.id))
+            .returning({ id: schema.personTable.id });
+          expect(deactivated).toHaveLength(1);
+        }
+      };
+      try {
+        const response = await patchProjectList(app, workspaceId, {
+          value: projectListValue({ order: [project.id] }),
+        });
+        expect(response.status, await response.clone().text()).toBe(404);
+        expect(upsertCheckpointCalls).toBe(1);
+      } finally {
+        projectListWriteTestHooks.beforeSetUpsert = previousBeforeSetUpsert;
+      }
+
+      expect(
+        await projectListRowFor(member.user.id, workspaceId),
+      ).toBeUndefined();
+      expect(await preferenceAuditCount(member.user.id)).toBe(0);
+    };
+
+    await suspendedWriteRefused("banned");
+    await suspendedWriteRefused("inactive-person");
+  });
+
+  it("handles a legacy member-to-viewer role change with persisted clear admission and request-bound set denial", async () => {
+    const expectNoCanonicalWorkspaceMembership = async (
+      userId: string,
+      workspaceId: string,
+    ) => {
+      const rows = await db
+        .select({ id: schema.membershipTable.id })
+        .from(schema.membershipTable)
+        .where(
+          and(
+            eq(schema.membershipTable.personId, await personIdOf(userId)),
+            eq(schema.membershipTable.scope, "workspace"),
+            eq(schema.membershipTable.scopeId, workspaceId),
+          ),
+        );
+      expect(rows).toHaveLength(0);
+    };
+
+    const owner = await createWorkspaceMember({ role: "owner" });
+    const workspaceId = owner.workspace.id;
+
+    const clearingMember = await addLiveWorkspaceMember(workspaceId, "member");
+    await expectNoCanonicalWorkspaceMembership(
+      clearingMember.user.id,
+      workspaceId,
+    );
+    mockAuthenticatedSession(clearingMember.user);
+    const clearingApp = createApp().app;
+    const storedValue = projectListValue({ sort: "name_asc" });
+    const write = await patchProjectList(clearingApp, workspaceId, {
+      value: storedValue,
+    });
+    expect(write.status, await write.clone().text()).toBe(200);
+    const projection = await readProjectList(clearingApp, workspaceId);
+    expect(projection.value).toEqual(storedValue);
+
+    let clearCheckpointCalls = 0;
+    const previousBeforeClearDelete =
+      projectListWriteTestHooks.beforeClearDelete;
+    projectListWriteTestHooks.beforeClearDelete = async ({
+      identity,
+      workspaceId: clearWorkspaceId,
+    }) => {
+      clearCheckpointCalls += 1;
+      if (
+        clearWorkspaceId !== workspaceId ||
+        identity.userId !== clearingMember.user.id
+      ) {
+        return;
+      }
+      const changed = await db
+        .update(schema.workspaceUserTable)
+        .set({ role: "viewer" })
+        .where(
+          and(
+            eq(schema.workspaceUserTable.workspaceId, workspaceId),
+            eq(schema.workspaceUserTable.userId, clearingMember.user.id),
+          ),
+        )
+        .returning({ id: schema.workspaceUserTable.id });
+      expect(changed).toHaveLength(1);
+    };
+    try {
+      const clear = await patchProjectList(clearingApp, workspaceId, {
+        value: null,
+        ifRevision: projection.revision,
+      });
+      expect(clear.status, await clear.clone().text()).toBe(200);
+      expect(await clear.json()).toEqual({
+        value: null,
+        revision: PROJECT_LIST_NULL_REVISION,
+      });
+      expect(clearCheckpointCalls).toBe(1);
+    } finally {
+      projectListWriteTestHooks.beforeClearDelete = previousBeforeClearDelete;
+    }
+    expect(
+      await projectListRowFor(clearingMember.user.id, workspaceId),
+    ).toBeUndefined();
+    expect(await preferenceAuditCount(clearingMember.user.id)).toBe(2);
+
+    const writingMember = await addLiveWorkspaceMember(workspaceId, "member");
+    await expectNoCanonicalWorkspaceMembership(
+      writingMember.user.id,
+      workspaceId,
+    );
+    const { project } = await createProjectFixture({
+      workspaceId,
+      name: "Legacy role-change write project",
+    });
+    await grantProjectRole(writingMember.user.id, project.id, ["project:read"]);
+    mockAuthenticatedSession(writingMember.user);
+    const writingApp = createApp().app;
+
+    let upsertCheckpointCalls = 0;
+    const previousBeforeSetUpsert = projectListWriteTestHooks.beforeSetUpsert;
+    projectListWriteTestHooks.beforeSetUpsert = async ({
+      identity,
+      workspaceId: writeWorkspaceId,
+    }) => {
+      upsertCheckpointCalls += 1;
+      if (
+        writeWorkspaceId !== workspaceId ||
+        identity.userId !== writingMember.user.id
+      ) {
+        return;
+      }
+      const changed = await db
+        .update(schema.workspaceUserTable)
+        .set({ role: "viewer" })
+        .where(
+          and(
+            eq(schema.workspaceUserTable.workspaceId, workspaceId),
+            eq(schema.workspaceUserTable.userId, writingMember.user.id),
+          ),
+        )
+        .returning({ id: schema.workspaceUserTable.id });
+      expect(changed).toHaveLength(1);
+    };
+    try {
+      const response = await patchProjectList(writingApp, workspaceId, {
+        value: projectListValue({ order: [project.id] }),
+      });
+      expect(response.status, await response.clone().text()).toBe(404);
+      expect(upsertCheckpointCalls).toBe(1);
+    } finally {
+      projectListWriteTestHooks.beforeSetUpsert = previousBeforeSetUpsert;
+    }
+    expect(
+      await projectListRowFor(writingMember.user.id, workspaceId),
+    ).toBeUndefined();
+    expect(await preferenceAuditCount(writingMember.user.id)).toBe(0);
+  });
+
+  it("returns 404 before the 500-row cap refusal when write access is lost", async () => {
+    const owner = await createWorkspaceMember({ role: "owner" });
+    const workspaceId = owner.workspace.id;
+    const { project } = await createProjectFixture({
+      workspaceId,
+      name: "Cap precedence project",
+    });
+
+    const seedPersonAtCap = async (userId: string, prefix: string) => {
+      const personId = await personIdOf(userId);
+      await db.insert(schema.userPreferenceTable).values(
+        Array.from({ length: SETTINGS_MAX_ROWS_PER_PERSON }, (_, index) => ({
+          personId,
+          scope: "project",
+          scopeId: `${prefix}-${index}`,
+          key: "layout",
+          value: "board",
+        })),
+      );
+      expect(await rowsFor(userId)).toHaveLength(SETTINGS_MAX_ROWS_PER_PERSON);
+    };
+
+    const losingMember = await addLiveWorkspaceMember(workspaceId, "member");
+    await grantProjectRole(losingMember.user.id, project.id, ["project:read"]);
+    await seedPersonAtCap(losingMember.user.id, "cap-loss");
+    mockAuthenticatedSession(losingMember.user);
+    const losingApp = createApp().app;
+
+    let upsertCheckpointCalls = 0;
+    const previousBeforeSetUpsert = projectListWriteTestHooks.beforeSetUpsert;
+    projectListWriteTestHooks.beforeSetUpsert = async ({
+      identity,
+      workspaceId: writeWorkspaceId,
+    }) => {
+      upsertCheckpointCalls += 1;
+      if (
+        writeWorkspaceId !== workspaceId ||
+        identity.userId !== losingMember.user.id
+      ) {
+        return;
+      }
+      const removed = await db
+        .delete(schema.workspaceUserTable)
+        .where(
+          and(
+            eq(schema.workspaceUserTable.workspaceId, workspaceId),
+            eq(schema.workspaceUserTable.userId, losingMember.user.id),
+          ),
+        )
+        .returning({ id: schema.workspaceUserTable.id });
+      expect(removed).toHaveLength(1);
+    };
+    try {
+      const response = await patchProjectList(losingApp, workspaceId, {
+        value: projectListValue({ order: [project.id] }),
+      });
+      expect(response.status, await response.clone().text()).toBe(404);
+      expect(upsertCheckpointCalls).toBe(1);
+    } finally {
+      projectListWriteTestHooks.beforeSetUpsert = previousBeforeSetUpsert;
+    }
+    expect(
+      await projectListRowFor(losingMember.user.id, workspaceId),
+    ).toBeUndefined();
+    expect(await rowsFor(losingMember.user.id)).toHaveLength(
+      SETTINGS_MAX_ROWS_PER_PERSON,
+    );
+    expect(await preferenceAuditCount(losingMember.user.id)).toBe(0);
+
+    const admittedMember = await addLiveWorkspaceMember(workspaceId, "member");
+    await grantProjectRole(admittedMember.user.id, project.id, [
+      "project:read",
+    ]);
+    await seedPersonAtCap(admittedMember.user.id, "cap-admitted");
+    mockAuthenticatedSession(admittedMember.user);
+    const admittedApp = createApp().app;
+
+    const capped = await patchProjectList(admittedApp, workspaceId, {
+      value: projectListValue({ order: [project.id] }),
+    });
+    expect(capped.status, await capped.clone().text()).toBe(422);
+    expect(await capped.text()).toContain("settings_limit");
+    expect(
+      await projectListRowFor(admittedMember.user.id, workspaceId),
+    ).toBeUndefined();
+    expect(await rowsFor(admittedMember.user.id)).toHaveLength(
+      SETTINGS_MAX_ROWS_PER_PERSON,
+    );
+    expect(await preferenceAuditCount(admittedMember.user.id)).toBe(0);
+  });
+
+  it("excludes saved-view pins from the shared 500-row cap in both writers", async () => {
+    const seedCapBoundaryRows = async (
+      userId: string,
+      workspaceId: string,
+      prefix: string,
+    ) => {
+      const personId = await personIdOf(userId);
+      await db.insert(schema.userPreferenceTable).values([
+        ...Array.from({ length: 499 }, (_, index) => ({
+          personId,
+          scope: "project",
+          scopeId: `${prefix}-${index}`,
+          key: "layout",
+          value: "board",
+        })),
+        {
+          personId,
+          scope: "workspace",
+          scopeId: workspaceId,
+          key: "pinned_view_ids",
+          value: [`${prefix}-saved-view`],
+        },
+      ]);
+      expect(await rowsFor(userId)).toHaveLength(SETTINGS_MAX_ROWS_PER_PERSON);
+    };
+
+    const scopedOwner = await createWorkspaceMember({ role: "owner" });
+    const scopedWorkspaceId = scopedOwner.workspace.id;
+    const { project: scopedProject } = await createProjectFixture({
+      workspaceId: scopedWorkspaceId,
+      name: "Scoped cap boundary project",
+    });
+    await grantProjectRole(scopedOwner.user.id, scopedProject.id, [
+      "project:read",
+    ]);
+    await seedCapBoundaryRows(
+      scopedOwner.user.id,
+      scopedWorkspaceId,
+      "scoped-cap",
+    );
+    mockAuthenticatedSession(scopedOwner.user);
+    const scopedApp = createApp().app;
+    const scopedValue = projectListValue({ order: [scopedProject.id] });
+    const scopedWrite = await patchProjectList(scopedApp, scopedWorkspaceId, {
+      value: scopedValue,
+    });
+    expect(scopedWrite.status, await scopedWrite.clone().text()).toBe(200);
+    expect(
+      (await projectListRowFor(scopedOwner.user.id, scopedWorkspaceId))?.value,
+    ).toEqual(scopedValue);
+
+    const aggregateOwner = await createWorkspaceMember({ role: "owner" });
+    const aggregateWorkspaceId = aggregateOwner.workspace.id;
+    const { project: aggregateProject } = await createProjectFixture({
+      workspaceId: aggregateWorkspaceId,
+      name: "Aggregate cap boundary project",
+    });
+    await grantProjectRole(aggregateOwner.user.id, aggregateProject.id, [
+      "work_item:read",
+    ]);
+    await seedCapBoundaryRows(
+      aggregateOwner.user.id,
+      aggregateWorkspaceId,
+      "aggregate-cap",
+    );
+    mockAuthenticatedSession(aggregateOwner.user);
+    const aggregateApp = createApp().app;
+
+    const aggregateWrite = await patch(aggregateApp, { density: "compact" });
+    expect(aggregateWrite.status, await aggregateWrite.clone().text()).toBe(
+      200,
+    );
+    const capped = await patch(aggregateApp, {
+      [`layout.${aggregateProject.id}`]: "list",
+    });
+    expect(capped.status, await capped.clone().text()).toBe(422);
+    expect(await capped.text()).toContain("settings_limit");
   });
 });

@@ -2500,12 +2500,14 @@
 			"filtersHideItems": "Некои {{term_project_other}} се скриени",
 			"clearFilters": "Исчисти",
 			"movedToPosition": "{{name}} е преместено на позиција {{position}} од {{total}}",
-			"crossGroupMove": "Закачените {{term_project_other}} секогаш остануваат над незакачените.",
+			"crossGroupMove": "{{item}} не може да се премести врз {{target}}. Закачените {{term_project_other}} секогаш остануваат над незакачените.",
 			"dragProject": "Преподреди го {{name}}",
 			"saveConflict": "Оваа листа се промени во друга сесија. Се прикажува најновата верзија.",
 			"saveTooLarge": "Овој распоред е премногу голем за да се зачува.",
 			"saveFailed": "Редоследот не можеше да се зачува. Обидете се повторно.",
-			"savePending": "Сè уште не е зачувано. Ќе се обиде повторно при следната синхронизација."
+			"savePending": "Сè уште не е зачувано. Ќе се обиде повторно при следната синхронизација.",
+			"saveTooLargeDrag": "{{name}} не е преместен бидејќи овој распоред е премногу голем за да се зачува.",
+			"savePendingShort": "Не е зачувано"
 		},
 		"search": {
 			"inputPlaceholder": "Пребарај {{term_work_item_other}}, {{term_project_other}}, коментари...",

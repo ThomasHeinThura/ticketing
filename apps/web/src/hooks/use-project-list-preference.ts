@@ -27,14 +27,16 @@ import {
 import {
   adoptProjectListServerState,
   applyProjectListIntent,
-  dropProjectListCache,
   getProjectListEntry,
+  hasProjectListLiveMismatch,
   isProjectListPairActive,
   noteProjectListPairMounted,
+  noteProjectListScopeDenied,
   notifyProjectListEntry,
   type ProjectListEntry,
   type ProjectListPreferenceError,
   persistProjectListEntryState,
+  projectedProjectListPreference,
   projectListPreferenceQueryKey,
   subscribeProjectListEntry,
   trimProjectListEntryToProjects,
@@ -86,6 +88,7 @@ function sameProjectListValue(
 
 const toastedErrors = new WeakMap<ProjectListEntry, number>();
 const toastedSyncNotices = new WeakMap<ProjectListEntry, number>();
+const responseAckEpochs = new WeakMap<object, number>();
 
 function useProjectListErrorToasts(
   entry: ProjectListEntry | undefined,
@@ -123,13 +126,18 @@ export type ProjectListPreferenceController = {
   settled: boolean;
   /** A local intent has not been acknowledged yet. */
   unsent: boolean;
+  /** Incremented by an explicit reset in either mounted surface. */
+  resetGeneration: number;
   error: ProjectListPreferenceError | undefined;
   /**
    * Saves a full replacement value optimistically. Returns false without applying anything
    * when the value would exceed the reference bound — the caller surfaces the refusal and
    * the current order stays in place.
    */
-  save: (next: ProjectListPreferenceValue) => boolean;
+  save: (
+    next: ProjectListPreferenceValue,
+    liveProjectIds?: Iterable<string>,
+  ) => boolean;
   /** Clears the resource (`{value: null}`): default custom order, all kinds, no pins. */
   reset: () => boolean;
   /** Trims disappeared live-project references without enqueueing a replacement write. */
@@ -176,7 +184,18 @@ export function useProjectListPreference(
 
   const query = useQuery({
     queryKey: projectListPreferenceQueryKey(pairUserId, pairWorkspaceId),
-    queryFn: () => getWorkspaceProjectListPreference(pairWorkspaceId as string),
+    queryFn: async () => {
+      const startEpoch = getProjectListEntry(
+        pairUserId as string,
+        pairWorkspaceId as string,
+      ).ackEpoch;
+      const response = await getWorkspaceProjectListPreference(
+        pairWorkspaceId as string,
+      );
+      const tracked = { ...response };
+      responseAckEpochs.set(tracked, startEpoch);
+      return tracked;
+    },
     enabled: Boolean(pairUserId && pairWorkspaceId && readReady),
     // Focus and reconnect refetch the scoped read; its reconcile is also the retry path
     // for an unsent intent (ST-17).
@@ -227,6 +246,9 @@ export function useProjectListPreference(
     const data = query.data;
     if (!data || !pairUserId || !pairWorkspaceId) return;
     const current = getProjectListEntry(pairUserId, pairWorkspaceId);
+    const responseAckEpoch = responseAckEpochs.get(data);
+    if (responseAckEpoch !== undefined && responseAckEpoch < current.ackEpoch)
+      return;
     if (current.reconciledData === data) return;
     current.reconciledData = data;
     if (!isProjectListPairActive(pairUserId, pairWorkspaceId)) return;
@@ -238,6 +260,7 @@ export function useProjectListPreference(
         current,
         data.value,
         data.revision,
+        true,
       );
       return;
     }
@@ -250,6 +273,9 @@ export function useProjectListPreference(
     }
 
     const serverValue = normalizeProjectListPreference(data.value);
+    current.serverValue = serverValue;
+    current.revision = data.revision;
+    current.serverLoaded = true;
     if (
       current.unsentBaseRevision === undefined &&
       (data.value === null || current.unsentValue === null)
@@ -257,8 +283,6 @@ export function useProjectListPreference(
       // A pre-first-read edit has no base revision yet. An empty server value is a safe
       // base for a full snapshot, and a reset is unconditional, so this read supplies the
       // missing base instead of wiping the fresh intent as a false conflict.
-      current.serverValue = serverValue;
-      current.revision = data.revision;
       current.unsentBaseRevision = data.revision;
       persistProjectListEntryState(pairUserId, pairWorkspaceId, current);
     }
@@ -267,7 +291,8 @@ export function useProjectListPreference(
       // The server still shows exactly the base the unsent intent builds on: it never
       // arrived (offline, lost response before commit). Push it again unless the write
       // already queued by the intent is only waiting for its lazy driver or chain link.
-      if (!current.writePending) enqueueWrite();
+      if (!current.writePending && !hasProjectListLiveMismatch(current))
+        enqueueWrite();
       return;
     }
 
@@ -275,11 +300,16 @@ export function useProjectListPreference(
     // acknowledgement was lost — then the server already carries the person's choice — or
     // another session changed the list. Either way the server state is adopted; a real
     // difference is surfaced once.
-    const unsentDisplay =
+    const unsentDisplay = projectedProjectListPreference(
+      current,
       current.unsentValue === null
         ? createDefaultProjectListPreference()
-        : current.unsentValue;
-    const sameOutcome = sameProjectListValue(serverValue, unsentDisplay);
+        : current.unsentValue,
+    );
+    const sameOutcome = sameProjectListValue(
+      projectedProjectListPreference(current, serverValue),
+      unsentDisplay,
+    );
     adoptProjectListServerState(
       pairUserId,
       pairWorkspaceId,
@@ -299,16 +329,11 @@ export function useProjectListPreference(
     const error = query.error;
     if (!error || !pairUserId || !pairWorkspaceId) return;
     if (error instanceof HttpError && error.status === 404) {
-      dropProjectListCache(pairUserId, pairWorkspaceId);
-      const current = getProjectListEntry(pairUserId, pairWorkspaceId);
-      current.value = createDefaultProjectListPreference();
-      current.serverValue = createDefaultProjectListPreference();
-      current.unsentValue = undefined;
-      current.unsentBaseRevision = undefined;
-      current.writePending = false;
-      current.syncNotice = undefined;
-      current.revision = undefined;
-      notifyProjectListEntry(current);
+      noteProjectListScopeDenied(
+        pairUserId,
+        pairWorkspaceId,
+        getProjectListEntry(pairUserId, pairWorkspaceId),
+      );
     }
   }, [query.error, pairUserId, pairWorkspaceId]);
 
@@ -331,13 +356,14 @@ export function useProjectListPreference(
   useProjectListErrorToasts(entry, active);
 
   const save = useCallback(
-    (next: ProjectListPreferenceValue) => {
+    (next: ProjectListPreferenceValue, liveProjectIds?: Iterable<string>) => {
       if (!pairUserId || !pairWorkspaceId) return false;
       const applied = applyProjectListIntent(
         pairUserId,
         pairWorkspaceId,
         next,
         PROJECT_LIST_PREFERENCE_MAX_IDS,
+        liveProjectIds,
       );
       if (!applied) return false;
       enqueueWrite();
@@ -363,8 +389,19 @@ export function useProjectListPreference(
     (projectIds: Iterable<string>) => {
       if (!pairUserId || !pairWorkspaceId) return;
       trimProjectListEntryToProjects(pairUserId, pairWorkspaceId, projectIds);
+      const updated = getProjectListEntry(pairUserId, pairWorkspaceId);
+      if (
+        updated.unsentValue !== undefined &&
+        !updated.writePending &&
+        !updated.writeInFlight &&
+        (updated.unsentValue === null ||
+          (updated.serverLoaded &&
+            updated.revision &&
+            !hasProjectListLiveMismatch(updated)))
+      )
+        enqueueWrite();
     },
-    [pairUserId, pairWorkspaceId],
+    [pairUserId, pairWorkspaceId, enqueueWrite],
   );
 
   if (!entry) {
@@ -373,6 +410,7 @@ export function useProjectListPreference(
       revision: undefined,
       settled: true,
       unsent: false,
+      resetGeneration: 0,
       error: undefined,
       save,
       reset,
@@ -384,6 +422,7 @@ export function useProjectListPreference(
     revision: entry.revision,
     settled: entry.serverLoaded || !active,
     unsent: entry.unsentValue !== undefined,
+    resetGeneration: entry.resetGeneration,
     error: entry.error,
     save,
     reset,

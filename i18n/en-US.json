@@ -2500,12 +2500,14 @@
 			"filtersHideItems": "Some {{term_project_other}} are hidden",
 			"clearFilters": "Clear",
 			"movedToPosition": "{{name}} moved to position {{position}} of {{total}}",
-			"crossGroupMove": "Pinned {{term_project_other}} always stay above unpinned ones.",
+			"crossGroupMove": "{{item}} can't be moved onto {{target}}. Pinned {{term_project_other}} always stay above unpinned ones.",
 			"dragProject": "Reorder {{name}}",
 			"saveConflict": "This list changed in another session. The latest version is shown.",
 			"saveTooLarge": "This arrangement is too large to save.",
 			"saveFailed": "The order couldn't be saved. Try again.",
-			"savePending": "Not saved yet. We'll retry on the next sync."
+			"savePending": "Not saved yet. We'll retry on the next sync.",
+			"saveTooLargeDrag": "{{name}} couldn't be moved because this arrangement is too large to save.",
+			"savePendingShort": "Not saved yet"
 		},
 		"search": {
 			"inputPlaceholder": "Search {{term_work_item_other}}, views, {{term_project_other}}, people...",

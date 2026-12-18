@@ -2495,12 +2495,14 @@
 			"filtersHideItems": "일부 {{term_project_other}}이(가) 숨겨져 있습니다",
 			"clearFilters": "지우기",
 			"movedToPosition": "{{name}}이(가) {{total}}개 중 {{position}}번째로 이동했습니다",
-			"crossGroupMove": "고정된 {{term_project_other}}은(는) 항상 고정되지 않은 항목 위에 표시됩니다.",
+			"crossGroupMove": "{{item}}을(를) {{target}} 위로 이동할 수 없습니다. 고정된 {{term_project_other}}은(는) 항상 고정되지 않은 항목 위에 표시됩니다.",
 			"dragProject": "{{name}} 순서 변경",
 			"saveConflict": "이 목록이 다른 세션에서 변경되었습니다. 최신 버전이 표시됩니다.",
 			"saveTooLarge": "이 배열은 너무 커서 저장할 수 없습니다.",
 			"saveFailed": "순서를 저장하지 못했습니다. 다시 시도하세요.",
-			"savePending": "아직 저장되지 않았습니다. 다음 동기화 때 다시 시도합니다."
+			"savePending": "아직 저장되지 않았습니다. 다음 동기화 때 다시 시도합니다.",
+			"saveTooLargeDrag": "배열이 너무 커서 저장할 수 없어 {{name}}을(를) 이동하지 못했습니다.",
+			"savePendingShort": "저장되지 않음"
 		},
 		"search": {
 			"inputPlaceholder": "{{term_work_item_other}}, {{term_project_other}}, 댓글 검색...",

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  canMoveProjectByOffset,
   createDefaultProjectListPreference,
   filterProjectsForDisplay,
   intersectProjectListPreference,
@@ -9,6 +8,7 @@ import {
   moveProjectInPreference,
   partitionProjectsForDisplay,
   pinProjectInPreference,
+  projectListMoveAvailability,
   projectListPreferenceReferenceCount,
   resolveEffectiveProjectListKind,
   unpinProjectInPreference,
@@ -255,7 +255,6 @@ describe("moveProjectInGroup", () => {
     ).toEqual({
       changed: true,
       order: ["A", "D", "C", "B", "E"],
-      reason: "moved",
     });
   });
 
@@ -347,7 +346,6 @@ describe("moveProjectInPreference", () => {
       locale: "en-US",
     });
     expect(cross.changed).toBe(false);
-    expect(cross.reason).toBe("cross_group");
     expect(cross.value).toEqual(pinned);
   });
 
@@ -362,26 +360,19 @@ describe("moveProjectInPreference", () => {
     });
     expect(result.changed).toBe(true);
     expect(result.value.order).toEqual(["A", "D", "C", "B", "E"]);
-    expect(
-      canMoveProjectByOffset({
-        projects: rows,
-        preference,
-        visibleProjectIds: ["B", "D"],
-        projectId: "B",
-        offset: -1,
-        locale: "en-US",
-      }),
-    ).toBe(false);
-    expect(
-      moveProjectByOffsetInPreference({
-        projects: rows,
-        preference,
-        visibleProjectIds: ["B", "D"],
-        projectId: "B",
-        offset: -1,
-        locale: "en-US",
-      }).reason,
-    ).toBe("boundary");
+    expect(projectListMoveAvailability(["B", "D"], new Set()).get("B")).toEqual(
+      { canMoveUp: false, canMoveDown: true },
+    );
+    const boundary = moveProjectByOffsetInPreference({
+      projects: rows,
+      preference,
+      visibleProjectIds: ["B", "D"],
+      projectId: "B",
+      offset: -1,
+      locale: "en-US",
+    });
+    expect(boundary.changed).toBe(false);
+    expect(boundary.group).toBe("unpinned");
   });
 
   it("supports 150-project tail moves", () => {

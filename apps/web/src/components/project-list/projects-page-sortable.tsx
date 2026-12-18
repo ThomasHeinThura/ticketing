@@ -125,6 +125,7 @@ export default function ProjectsPageSortableTable({
   onMoveProject,
   onRowClick,
   containerRef,
+  onActiveDragChange,
 }: {
   /** The visible projects in display order (already search/kind/pin filtered). */
   projects: ProjectRecord[];
@@ -138,10 +139,14 @@ export default function ProjectsPageSortableTable({
   onRowClick: (project: ProjectRecord) => void;
   /** The owning table scroll container; focus recovery never searches outside it. */
   containerRef: { readonly current: HTMLElement | null };
+  /** Lets the page recover when the whole sortable table unmounts mid-drag. */
+  onActiveDragChange?: (projectId: string | undefined, name?: string) => void;
 }) {
   const { t } = useTranslation();
   const {
     sensors,
+    announcements,
+    screenReaderInstructions,
     visibleIds,
     draggingProject,
     liveMessage,
@@ -153,15 +158,15 @@ export default function ProjectsPageSortableTable({
     pinnedIds,
     onMoveProject,
     containerRef,
+    onActiveDragChange,
   });
 
   return (
     <DndContext
       accessibility={{
         container: document.body,
-        screenReaderInstructions: {
-          draggable: t("common:a11y.dnd.instructions"),
-        },
+        announcements,
+        screenReaderInstructions,
       }}
       sensors={sensors}
       collisionDetection={closestCenter}

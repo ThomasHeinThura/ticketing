@@ -2,12 +2,16 @@ import { SidebarMenu } from "@taskdesk/ui";
 import { act, fireEvent, render } from "@testing-library/react";
 import { useRef } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { translate } from "@/test/en-translation";
 import SortableProjectList from "./nav-projects-sortable";
 
-vi.mock("react-i18next", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("react-i18next")>()),
-  useTranslation: () => ({ t: (key: string) => key }),
-}));
+vi.mock("react-i18next", async (importOriginal) => {
+  const { translate: translateEnglish } = await import("@/test/en-translation");
+  return {
+    ...(await importOriginal<typeof import("react-i18next")>()),
+    useTranslation: () => ({ t: translateEnglish }),
+  };
+});
 
 const projects = [
   { id: "project-1", name: "Alpha" },
@@ -26,6 +30,56 @@ function Harness(
 }
 
 // Rendered trees are unmounted by the shared afterEach(cleanup) in src/test/setup.ts.
+
+function mockProjectRowRects() {
+  const rect = (top: number) =>
+    ({
+      x: 0,
+      y: top,
+      top,
+      bottom: top + 32,
+      left: 0,
+      right: 200,
+      width: 200,
+      height: 32,
+      toJSON: () => ({}),
+    }) as DOMRect;
+  return vi
+    .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+    .mockImplementation(function (this: HTMLElement) {
+      const row = this.closest("[data-project-item]");
+      if (row?.getAttribute("data-project-item") === "project-2")
+        return rect(40);
+      return rect(0);
+    });
+}
+
+async function settle(ms: number) {
+  await act(async () => {
+    await new Promise((resolve) => window.setTimeout(resolve, ms));
+  });
+}
+
+async function keyboardDropAlphaOntoBeta(container: HTMLElement) {
+  const firstHandle = container.querySelector<HTMLElement>(
+    '[data-project-drag-handle="project-1"]',
+  );
+  if (!firstHandle) throw new Error("Expected the Alpha drag handle.");
+  firstHandle.focus();
+  await settle(50);
+  fireEvent.keyDown(firstHandle, { code: "Space" });
+  await settle(50);
+  expect(document.body.classList.contains("taskdesk-dragging")).toBe(true);
+
+  fireEvent.keyDown(document.activeElement ?? firstHandle, {
+    code: "ArrowDown",
+  });
+  await settle(20);
+  fireEvent.keyDown(document.activeElement ?? firstHandle, {
+    code: "Space",
+  });
+  await settle(50);
+}
 
 describe("SortableProjectList accessibility", () => {
   it("keeps the sidebar menu list limited to list items", () => {
@@ -140,26 +194,74 @@ describe("SortableProjectList accessibility", () => {
     expect(document.activeElement).toBe(survivor);
   });
 
-  it("does not call the move handler for a cross-group drop", () => {
-    const onMoveProject = vi.fn(() => ({ moved: false }));
-    const { container } = render(
-      <Harness
-        projects={projects}
-        pinnedIds={new Set(["project-1"])}
-        onMoveProject={onMoveProject}
-        renderProjectContents={(project, dragHandle) => (
-          <>
-            <span>{project.name}</span>
-            {dragHandle}
-          </>
-        )}
-      />,
-    );
-    const firstHandle = container.querySelector<HTMLElement>(
-      '[data-project-drag-handle="project-1"]',
-    );
-    expect(firstHandle).not.toBeNull();
-    // The shared lifecycle owns the guard; this test keeps the prop contract explicit.
-    expect(onMoveProject).not.toHaveBeenCalled();
+  it("cancels a real cross-group keyboard drop and announces project names", async () => {
+    const rectSpy = mockProjectRowRects();
+    try {
+      const onMoveProject = vi.fn(() => ({ moved: false }));
+      const { container } = render(
+        <Harness
+          projects={projects}
+          pinnedIds={new Set(["project-1"])}
+          onMoveProject={onMoveProject}
+          renderProjectContents={(project, dragHandle) => (
+            <>
+              <span>{project.name}</span>
+              {dragHandle}
+            </>
+          )}
+        />,
+      );
+      await keyboardDropAlphaOntoBeta(container);
+
+      expect(onMoveProject).not.toHaveBeenCalled();
+      expect(document.body.textContent).toContain(
+        translate("navigation:projectList.crossGroupMove", {
+          item: "Alpha",
+          target: "Beta",
+        }),
+      );
+      expect(document.body.textContent).not.toContain(
+        "Picked up draggable item project-1",
+      );
+    } finally {
+      rectSpy.mockRestore();
+    }
+  });
+
+  it("announces a refused oversized move instead of a successful drop", async () => {
+    const rectSpy = mockProjectRowRects();
+    try {
+      const onMoveProject = vi.fn(() => ({
+        moved: false,
+        saveRefused: true,
+      }));
+      const { container } = render(
+        <Harness
+          projects={projects}
+          pinnedIds={new Set()}
+          onMoveProject={onMoveProject}
+          renderProjectContents={(project, dragHandle) => (
+            <>
+              <span>{project.name}</span>
+              {dragHandle}
+            </>
+          )}
+        />,
+      );
+      await keyboardDropAlphaOntoBeta(container);
+
+      expect(onMoveProject).toHaveBeenCalledWith("project-1", "project-2");
+      expect(document.body.textContent).toContain(
+        translate("navigation:projectList.saveTooLargeDrag", {
+          name: "Alpha",
+        }),
+      );
+      expect(document.body.textContent).not.toContain("Alpha was dropped.");
+      expect(document.body.textContent).not.toContain(
+        "Moving Alpha was cancelled.",
+      );
+    } finally {
+      rectSpy.mockRestore();
+    }
   });
 });

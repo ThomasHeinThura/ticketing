@@ -960,7 +960,7 @@ GET    /api/project/{id}/contract                             project:read      
 PUT    /api/project/{id}/contract                             project:manage_settings — upsert; audited project_contract.set; returns the GET shape under the same time_entry:read_any rule
 ```
 
-`GET /api/projects` rows carry the additive `lastProjectEditAt` (#1476): the timestamp of the
+`GET /api/project` rows carry the additive `lastProjectEditAt` (#1476): the timestamp of the
 most recent audit-recorded edit to project-list-visible metadata or summary content — the
 closed set of general-settings and summary fields (`name`, `icon`, `slug`, `description`,
 `kind`, `supportLevel`, `serviceCalendarId`, `defaultCommentVisibility`, `managerId`,
@@ -968,8 +968,8 @@ closed set of general-settings and summary fields (`name`, `icon`, `slug`, `desc
 `successCriteria`, `statusNote`) — falling back to the project's `createdAt` when no such edit
 is recorded. Work-item activity, staffing, reordering and anyone's personal project-list
 arrangement never count. It is list-only (detail responses are unchanged), derived from
-`audit_log` in one grouped query, so it is as current as the audit trail and needs no new
-write path. It exists to back the personal `updated_desc` project-list sort
+`audit_log` in one latest-first lookup per listed project, so it is as current as the audit
+trail and needs no new write path. It exists to back the personal `updated_desc` project-list sort
 ([settings-hierarchy.md](feature-contracts-p4.md#settings-hierarchy-profile-settings-routes)).
 
 <a id="projects-and-engagements-edge-cases"></a>

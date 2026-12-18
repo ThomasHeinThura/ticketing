@@ -2495,12 +2495,14 @@
 			"filtersHideItems": "一部の{{term_project_other}}は非表示です",
 			"clearFilters": "クリア",
 			"movedToPosition": "{{name}}を{{total}}件中{{position}}番目に移動しました",
-			"crossGroupMove": "ピン留めされた{{term_project_other}}は常にピン留めされていないものより上に表示されます。",
+			"crossGroupMove": "{{item}}は{{target}}に移動できません。ピン留めされた{{term_project_other}}は常にピン留めされていないものより上に表示されます。",
 			"dragProject": "{{name}}を並べ替え",
 			"saveConflict": "このリストは別のセッションで変更されました。最新のバージョンを表示しています。",
 			"saveTooLarge": "この配置は大きすぎて保存できません。",
 			"saveFailed": "順序を保存できませんでした。もう一度お試しください。",
-			"savePending": "まだ保存されていません。次回の同期時に再試行します。"
+			"savePending": "まだ保存されていません。次回の同期時に再試行します。",
+			"saveTooLargeDrag": "この配置は大きすぎて保存できないため、{{name}}は移動されませんでした。",
+			"savePendingShort": "未保存"
 		},
 		"search": {
 			"inputPlaceholder": "{{term_work_item_other}}、{{term_project_other}}、コメントを検索...",

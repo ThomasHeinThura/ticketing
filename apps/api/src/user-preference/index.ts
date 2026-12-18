@@ -13,6 +13,7 @@ import {
 import { resolveRequestIdentity } from "../permissions/resolve-request-identity";
 import { setShadowLegacyAuthorization } from "../permissions/shadow-context";
 import { requireSessionOnly } from "../utils/require-session-only";
+import { privateNoStoreCacheControl } from "./cache-control";
 import { settingsSchema, workspaceProjectListSettingsSchema } from "./response";
 import {
   patchSettingsBody,
@@ -51,6 +52,7 @@ const getSettingsRoute = createRoute({
   summary: "Get the caller's profile settings",
   description:
     "Returns the caller's own stored settings (whitelisted keys only). A layout for a project the caller can no longer reach is omitted.",
+  middleware: [privateNoStoreCacheControl] as const,
   responses: {
     200: jsonResponse("The caller's settings", settingsSchema),
   },
@@ -65,6 +67,7 @@ const patchSettingsRoute = createRoute({
   description:
     "Apply a partial object of whitelisted keys (`density`, `layout.<projectId>`); `null` clears a key. All keys are validated before any is written. Browser session only; API keys are refused.",
   middleware: [
+    privateNoStoreCacheControl,
     requireSessionOnly(),
     bodyLimit({
       maxSize: SETTINGS_BODY_MAX_BYTES,
@@ -97,7 +100,7 @@ const getWorkspaceProjectListRoute = createRoute({
   summary: "Get the caller's project-list preference in one workspace",
   description:
     "Returns the caller's projected project-list preference for a workspace where they are a current staff member. Browser session only; API keys, MCP keys and impersonation are refused.",
-  middleware: [requireSessionOnly()] as const,
+  middleware: [privateNoStoreCacheControl, requireSessionOnly()] as const,
   request: { params: workspaceProjectListParams },
   responses: {
     200: jsonResponse(
@@ -117,8 +120,9 @@ const patchWorkspaceProjectListRoute = createRoute({
   tags: ["User settings"],
   summary: "Set or clear the caller's project-list preference in one workspace",
   description:
-    "Atomically replaces the caller's project-list preference for a workspace where they are a current staff member. `{value: null}` clears the caller's own row without requiring workspace reach. Browser session only; API keys, MCP keys and impersonation are refused.",
+    "Atomically replaces the caller's project-list preference for a workspace where they are a current staff member. `{value: null}` clears only the caller's own row, including after workspace access is lost; without a reachable workspace the empty state (`PROJECT_LIST_NULL_REVISION`) is the basis for revision comparison. A supplied stale revision is 409. Browser session only; API keys, MCP keys and impersonation are refused.",
   middleware: [
+    privateNoStoreCacheControl,
     requireSessionOnly(),
     bodyLimit({
       maxSize: WORKSPACE_PROJECT_LIST_BODY_MAX_BYTES,
@@ -176,7 +180,6 @@ const userPreference = apiRouter()
     // Only the caller's own projected row was read; mark after the read succeeds so a failure
     // leaves the shadow comparison unknown.
     setShadowLegacyAuthorization(c, "allowed");
-    c.header("Cache-Control", "private, no-store");
     return c.json(result, 200);
   })
   .openapi(patchWorkspaceProjectListRoute, async (c) => {
@@ -186,7 +189,6 @@ const userPreference = apiRouter()
       c.req.valid("json"),
       auditRequestContext(c),
     );
-    c.header("Cache-Control", "private, no-store");
     return c.json(result, 200);
   });
 
