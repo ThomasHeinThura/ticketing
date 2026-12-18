@@ -1,10 +1,25 @@
-import { and, eq, isNull, max, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  getTableColumns,
+  gt,
+  isNull,
+  max,
+  or,
+  sql,
+} from "drizzle-orm";
 import type { Executor } from "../database/executor";
 import {
   columnTable,
+  documentLinkTable,
   organisationTable,
+  personTable,
+  prerequisiteTable,
   projectSlugClaimTable,
   projectTable,
+  stakeholderTable,
+  userTable,
   workspaceTable,
 } from "../database/schema";
 import { dbClockUtc } from "../utils/db-time";
@@ -144,4 +159,101 @@ export async function insertProjectColumn(
   values: typeof columnTable.$inferInsert,
 ) {
   await executor.insert(columnTable).values(values);
+}
+
+export async function findProjectHealth(
+  executor: Executor,
+  workspaceId: string,
+  id: string,
+) {
+  const [row] = await executor
+    .select({ health: projectTable.health })
+    .from(projectTable)
+    .where(
+      and(
+        eq(projectTable.id, id),
+        eq(projectTable.workspaceId, workspaceId),
+        isNull(projectTable.deletedAt),
+      ),
+    )
+    .limit(1);
+  return row;
+}
+
+export async function findProjectWorkspace(
+  executor: Executor,
+  projectId: string,
+) {
+  const [project] = await executor
+    .select({ workspaceId: projectTable.workspaceId })
+    .from(projectTable)
+    .where(eq(projectTable.id, projectId))
+    .limit(1);
+  return project;
+}
+
+export type ProjectResourcePage = { limit: number; cursor?: string };
+
+export async function listProjectPrerequisiteRows(
+  executor: Executor,
+  projectId: string,
+  page?: ProjectResourcePage,
+) {
+  const query = executor
+    .select()
+    .from(prerequisiteTable)
+    .where(
+      and(
+        eq(prerequisiteTable.projectId, projectId),
+        page?.cursor ? gt(prerequisiteTable.id, page.cursor) : undefined,
+      ),
+    )
+    .orderBy(asc(page ? prerequisiteTable.id : prerequisiteTable.createdAt));
+  return await (page ? query.limit(page.limit) : query);
+}
+
+export async function listProjectStakeholderRows(
+  executor: Executor,
+  projectId: string,
+  page?: ProjectResourcePage,
+) {
+  // A placeholder stakeholder may have a person name without a linked user account.
+  const query = executor
+    .select({
+      ...getTableColumns(stakeholderTable),
+      displayName: sql<
+        string | null
+      >`coalesce(nullif(btrim(${personTable.displayName}), ''), nullif(btrim(${userTable.name}), ''))`,
+    })
+    .from(stakeholderTable)
+    .innerJoin(personTable, eq(personTable.id, stakeholderTable.personId))
+    .leftJoin(userTable, eq(userTable.id, personTable.userId))
+    .where(
+      and(
+        eq(stakeholderTable.projectId, projectId),
+        page?.cursor ? gt(stakeholderTable.id, page.cursor) : undefined,
+      ),
+    )
+    .orderBy(
+      asc(page ? stakeholderTable.id : stakeholderTable.escalationOrder),
+    );
+  return await (page ? query.limit(page.limit) : query);
+}
+
+export async function listProjectDocumentLinkRows(
+  executor: Executor,
+  projectId: string,
+  page?: ProjectResourcePage,
+) {
+  const query = executor
+    .select()
+    .from(documentLinkTable)
+    .where(
+      and(
+        eq(documentLinkTable.projectId, projectId),
+        page?.cursor ? gt(documentLinkTable.id, page.cursor) : undefined,
+      ),
+    )
+    .orderBy(asc(page ? documentLinkTable.id : documentLinkTable.createdAt));
+  return await (page ? query.limit(page.limit) : query);
 }

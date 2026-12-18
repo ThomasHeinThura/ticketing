@@ -22,6 +22,7 @@ export type VerifiedAccessToken =
   | {
       ok: true;
       grantId: string;
+      toolCatalogVersion: number;
       clientId: string;
       keyId: string;
       personId: string;
@@ -64,6 +65,7 @@ export async function verifyAccessToken(
   return {
     ok: true,
     grantId: row.grant.id,
+    toolCatalogVersion: row.grant.toolCatalogVersion,
     clientId: row.grant.clientId,
     keyId: row.grant.apiKeyId,
     personId: row.grant.personId,

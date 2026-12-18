@@ -2,6 +2,9 @@ import { and, eq, isNull } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import { appendAuditLog } from "../../audit/audit-writer";
 import db, { schema } from "../../database";
+import type { Transaction } from "../../database/executor";
+import { retryDatabaseDeadlock } from "../../utils/retry-database-deadlock";
+import { lockProjectCustomerAccessTarget } from "./roster.repository";
 
 export async function listProjectCustomers(projectId: string) {
   return db
@@ -44,31 +47,14 @@ export async function changeProjectCustomerAccess(input: {
   actorPersonId: string;
   granted: boolean;
 }) {
-  return db.transaction(async (tx) => {
-    const [row] = await tx
-      .select({ organisationId: schema.projectTable.organisationId })
-      .from(schema.projectTable)
-      .innerJoin(
-        schema.personTable,
-        eq(
-          schema.personTable.organisationId,
-          schema.projectTable.organisationId,
-        ),
-      )
-      .where(
-        and(
-          eq(schema.projectTable.id, input.projectId),
-          eq(schema.projectTable.workspaceId, input.workspaceId),
-          eq(schema.personTable.id, input.personId),
-          eq(schema.personTable.side, "customer"),
-          eq(schema.personTable.active, true),
-          eq(schema.personTable.isPlaceholder, false),
-          isNull(schema.projectTable.deletedAt),
-          isNull(schema.projectTable.archivedAt),
-        ),
-      )
-      .for("update", { of: [schema.projectTable, schema.personTable] });
-    if (!row || !row.organisationId)
+  async function change(tx: Transaction) {
+    const row = await lockProjectCustomerAccessTarget(tx, {
+      workspaceId: input.workspaceId,
+      projectId: input.projectId,
+      personId: input.personId,
+      actorPersonId: input.actorPersonId,
+    });
+    if (!row?.organisationId)
       throw new HTTPException(404, {
         message: "Project or customer not found",
       });
@@ -112,5 +98,6 @@ export async function changeProjectCustomerAccess(input: {
         },
       });
     return { granted: input.granted };
-  });
+  }
+  return retryDatabaseDeadlock(() => db.transaction(change));
 }

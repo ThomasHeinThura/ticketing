@@ -1293,59 +1293,6 @@
           "updatedAt"
         ]
       },
-      "Stakeholder": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "projectId": {
-            "type": "string"
-          },
-          "personId": {
-            "type": "string"
-          },
-          "role": {
-            "type": "string"
-          },
-          "escalationOrder": {
-            "type": "number"
-          },
-          "escalationWaitMinutes": {
-            "type": "number"
-          },
-          "displayName": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The person's name, on the list route only (a placeholder person may have none)."
-          },
-          "active": {
-            "type": "boolean",
-            "description": "False once stood down (PR-12) -- never deleted, kept for history."
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "required": [
-          "id",
-          "projectId",
-          "personId",
-          "role",
-          "escalationOrder",
-          "escalationWaitMinutes",
-          "active",
-          "createdAt",
-          "updatedAt"
-        ]
-      },
       "DocumentLink": {
         "type": "object",
         "properties": {
@@ -1397,6 +1344,59 @@
           "kind",
           "description",
           "customerVisible",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "Stakeholder": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "personId": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "escalationOrder": {
+            "type": "number"
+          },
+          "escalationWaitMinutes": {
+            "type": "number"
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The person's name, on the list route only (a placeholder person may have none)."
+          },
+          "active": {
+            "type": "boolean",
+            "description": "False once stood down (PR-12) -- never deleted, kept for history."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "projectId",
+          "personId",
+          "role",
+          "escalationOrder",
+          "escalationWaitMinutes",
+          "active",
           "createdAt",
           "updatedAt"
         ]
@@ -1805,6 +1805,106 @@
               "on_hold",
               "closed"
             ]
+          },
+          "changes": {
+            "type": "object",
+            "properties": {
+              "objective": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 4000
+              },
+              "inScope": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 4000
+              },
+              "outOfScope": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 4000
+              },
+              "successCriteria": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 4000
+              },
+              "statusNote": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 2000
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "planning",
+                  "active",
+                  "on_hold",
+                  "closed"
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          "expected": {
+            "type": "object",
+            "properties": {
+              "objective": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 4000
+              },
+              "inScope": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 4000
+              },
+              "outOfScope": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 4000
+              },
+              "successCriteria": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 4000
+              },
+              "statusNote": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 2000
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "planning",
+                  "active",
+                  "on_hold",
+                  "closed"
+                ]
+              }
+            },
+            "additionalProperties": false
           }
         }
       },
@@ -1996,14 +2096,203 @@
               "null"
             ],
             "pattern": "^\\d{4}-\\d{2}-\\d{2}$/u"
+          },
+          "changes": {
+            "type": "object",
+            "properties": {
+              "startDate": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "endDate": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "contractedMinutes": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 60000000
+              },
+              "coverage": {
+                "type": "string",
+                "enum": [
+                  "9x5",
+                  "12x5",
+                  "24x7"
+                ]
+              },
+              "kickoffStatus": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "scheduled",
+                  "completed"
+                ]
+              },
+              "kickoffDate": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            },
+            "additionalProperties": false,
+            "minProperties": 1
+          },
+          "expected": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "startDate": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "endDate": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "contractedMinutes": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 60000000
+              },
+              "coverage": {
+                "type": "string",
+                "enum": [
+                  "9x5",
+                  "12x5",
+                  "24x7"
+                ]
+              },
+              "kickoffStatus": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "scheduled",
+                  "completed"
+                ]
+              },
+              "kickoffDate": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            },
+            "required": [
+              "startDate",
+              "endDate",
+              "contractedMinutes",
+              "coverage",
+              "kickoffStatus",
+              "kickoffDate"
+            ],
+            "additionalProperties": false
           }
         },
-        "required": [
-          "startDate",
-          "endDate",
-          "contractedMinutes",
-          "coverage",
-          "kickoffStatus"
+        "oneOf": [
+          {
+            "properties": {
+              "changes": {},
+              "expected": {}
+            },
+            "required": [
+              "changes",
+              "expected"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "properties": {
+                    "startDate": {}
+                  },
+                  "required": [
+                    "startDate"
+                  ]
+                },
+                {
+                  "properties": {
+                    "endDate": {}
+                  },
+                  "required": [
+                    "endDate"
+                  ]
+                },
+                {
+                  "properties": {
+                    "contractedMinutes": {}
+                  },
+                  "required": [
+                    "contractedMinutes"
+                  ]
+                },
+                {
+                  "properties": {
+                    "coverage": {}
+                  },
+                  "required": [
+                    "coverage"
+                  ]
+                },
+                {
+                  "properties": {
+                    "kickoffStatus": {}
+                  },
+                  "required": [
+                    "kickoffStatus"
+                  ]
+                },
+                {
+                  "properties": {
+                    "kickoffDate": {}
+                  },
+                  "required": [
+                    "kickoffDate"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "properties": {
+              "startDate": {},
+              "endDate": {},
+              "contractedMinutes": {},
+              "coverage": {},
+              "kickoffStatus": {}
+            },
+            "required": [
+              "startDate",
+              "endDate",
+              "contractedMinutes",
+              "coverage",
+              "kickoffStatus"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "properties": {
+                    "changes": {}
+                  },
+                  "required": [
+                    "changes"
+                  ]
+                },
+                {
+                  "properties": {
+                    "expected": {}
+                  },
+                  "required": [
+                    "expected"
+                  ]
+                }
+              ]
+            }
+          }
         ]
       },
       "ProjectState": {
@@ -13253,6 +13542,91 @@
         }
       }
     },
+    "/capabilities/effective": {
+      "get": {
+        "operationId": "getEffectiveCapabilities",
+        "tags": [
+          "Capabilities"
+        ],
+        "summary": "Get the caller's effective capabilities in a workspace",
+        "description": "Returns the sorted canonical capability names a staff MCP key holder effectively holds in this workspace, or in the given project when projectId is supplied, including capabilities reached by implication. This is target authority for canonical writes such as PATCH /api/project/{id}/fields (the update_project tool), PUT /api/project/{id}/contract (update_project_contract) and PATCH /api/projects/{projectId}/settings/inheritance (update_project_settings_inheritance). It does not by itself mean the legacy project update endpoints (PATCH /api/project/{id}/summary, PATCH /api/project/{id}/health, POST/PATCH /api/project/{id}/milestones or PUT /api/project/{id}) are available: those retained routes additionally require workspace-role project:update authority and literal project:update API key scope. Instance-scoped capabilities are not included.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": false,
+            "name": "projectId",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The caller's effective capabilities for this workspace or project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "capabilities": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "capabilities"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Workspace ID could not be determined",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials"
+          },
+          "403": {
+            "description": "No access to the workspace",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Project not found or outside reach",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/project/organisations": {
       "get": {
         "operationId": "listProjectCustomerOrganisations",
@@ -13567,6 +13941,16 @@
           },
           "403": {
             "description": "No workspace access, missing project:create permission, or instance_admin_required_for_new_customer_organisation",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The previously created project is no longer accessible",
             "content": {
               "text/plain": {
                 "schema": {
@@ -14048,10 +14432,97 @@
                       "green",
                       null
                     ]
+                  },
+                  "changes": {
+                    "type": "object",
+                    "properties": {
+                      "health": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "enum": [
+                          "red",
+                          "amber",
+                          "green",
+                          null
+                        ]
+                      }
+                    },
+                    "required": [
+                      "health"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "expected": {
+                    "type": "object",
+                    "properties": {
+                      "health": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "enum": [
+                          "red",
+                          "amber",
+                          "green",
+                          null
+                        ]
+                      }
+                    },
+                    "required": [
+                      "health"
+                    ],
+                    "additionalProperties": false
                   }
                 },
-                "required": [
-                  "health"
+                "oneOf": [
+                  {
+                    "properties": {
+                      "changes": {},
+                      "expected": {}
+                    },
+                    "required": [
+                      "changes",
+                      "expected"
+                    ],
+                    "not": {
+                      "properties": {
+                        "health": {}
+                      },
+                      "required": [
+                        "health"
+                      ]
+                    }
+                  },
+                  {
+                    "properties": {
+                      "health": {}
+                    },
+                    "required": [
+                      "health"
+                    ],
+                    "not": {
+                      "anyOf": [
+                        {
+                          "properties": {
+                            "changes": {}
+                          },
+                          "required": [
+                            "changes"
+                          ]
+                        },
+                        {
+                          "properties": {
+                            "expected": {}
+                          },
+                          "required": [
+                            "expected"
+                          ]
+                        }
+                      ]
+                    }
+                  }
                 ]
               }
             }
@@ -14110,6 +14581,16 @@
           },
           "404": {
             "description": "Project not found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Project archived or project health has changed",
             "content": {
               "text/plain": {
                 "schema": {
@@ -14213,6 +14694,287 @@
           },
           "404": {
             "description": "A project is missing or out of reach",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/project/{id}/fields": {
+      "patch": {
+        "operationId": "updateProjectFields",
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Edit project fields if they still match the expected values",
+        "description": "Send matching changes and expected objects. The server checks expected values under the project lock. Settings fields also need project:manage_settings.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "changes": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "icon": {
+                        "type": "string"
+                      },
+                      "slug": {
+                        "type": "string",
+                        "description": "PR-13: when it differs from the stored key it must be 2-15 uppercase letters. Existing work items keep the old prefix (PR-14). Omit to leave the key unchanged."
+                      },
+                      "description": {
+                        "type": "string"
+                      },
+                      "managerId": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "minLength": 1,
+                        "description": "PR-6: the project manager. Must be an active person on the project roster. Omit to leave unchanged, null to clear. Needs project:manage_settings."
+                      },
+                      "startDate": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                        "description": "PR-10: YYYY-MM-DD. Omit to leave unchanged, null to clear. Needs project:manage_settings."
+                      },
+                      "endDate": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                        "description": "Optional end date, YYYY-MM-DD; not before the start date. Needs project:manage_settings."
+                      },
+                      "defaultAssigneeId": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "minLength": 1,
+                        "description": "AS-11: assigned to work items created with no assignee. Must be an active person on the project roster. Omit to leave unchanged, null to clear. Needs project:manage_settings."
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "project",
+                          "managed_service"
+                        ]
+                      },
+                      "supportLevel": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "enum": [
+                          "L1",
+                          "L2",
+                          "L3",
+                          null
+                        ]
+                      },
+                      "defaultCommentVisibility": {
+                        "type": "string",
+                        "enum": [
+                          "public",
+                          "internal"
+                        ],
+                        "description": "CA-2: the visibility the comment composer starts on for this project. Omit to leave it unchanged. Sending the field requires the strict project:manage_settings capability (and the matching API-key scope), not just project:update."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "minProperties": 1
+                  },
+                  "expected": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "icon": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "slug": {
+                        "type": "string",
+                        "description": "PR-13: when it differs from the stored key it must be 2-15 uppercase letters. Existing work items keep the old prefix (PR-14). Omit to leave the key unchanged."
+                      },
+                      "description": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "managerId": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "minLength": 1,
+                        "description": "PR-6: the project manager. Must be an active person on the project roster. Omit to leave unchanged, null to clear. Needs project:manage_settings."
+                      },
+                      "startDate": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                        "description": "PR-10: YYYY-MM-DD. Omit to leave unchanged, null to clear. Needs project:manage_settings."
+                      },
+                      "endDate": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                        "description": "Optional end date, YYYY-MM-DD; not before the start date. Needs project:manage_settings."
+                      },
+                      "defaultAssigneeId": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "minLength": 1,
+                        "description": "AS-11: assigned to work items created with no assignee. Must be an active person on the project roster. Omit to leave unchanged, null to clear. Needs project:manage_settings."
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "project",
+                          "managed_service"
+                        ]
+                      },
+                      "supportLevel": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "enum": [
+                          "L1",
+                          "L2",
+                          "L3",
+                          null
+                        ]
+                      },
+                      "defaultCommentVisibility": {
+                        "type": "string",
+                        "enum": [
+                          "public",
+                          "internal"
+                        ],
+                        "description": "CA-2: the visibility the comment composer starts on for this project. Omit to leave it unchanged. Sending the field requires the strict project:manage_settings capability (and the matching API-key scope), not just project:update."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "minProperties": 1
+                  }
+                },
+                "required": [
+                  "changes",
+                  "expected"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Applied project fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "projectId": {
+                      "type": "string"
+                    },
+                    "changedFields": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "projectId",
+                    "changedFields"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials"
+          },
+          "403": {
+            "description": "Missing project authority or API key scope",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Project not found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Project archived, slug taken or expected fields changed",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid project setting",
             "content": {
               "text/plain": {
                 "schema": {
@@ -14625,8 +15387,163 @@
                   },
                   "customerVisible": {
                     "type": "boolean"
+                  },
+                  "changes": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "date": {
+                        "type": "string",
+                        "pattern": "^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2}):(\\d{2})(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2})$"
+                      },
+                      "reached": {
+                        "type": "boolean"
+                      },
+                      "customerVisible": {
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": false,
+                    "minProperties": 1
+                  },
+                  "expected": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "date": {
+                        "type": "string",
+                        "pattern": "^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2}):(\\d{2})(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2})$"
+                      },
+                      "reachedAt": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "pattern": "^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2}):(\\d{2})(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2})$"
+                      },
+                      "customerVisible": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "date",
+                      "reachedAt",
+                      "customerVisible"
+                    ],
+                    "additionalProperties": false
                   }
-                }
+                },
+                "oneOf": [
+                  {
+                    "properties": {
+                      "changes": {},
+                      "expected": {}
+                    },
+                    "required": [
+                      "changes",
+                      "expected"
+                    ],
+                    "not": {
+                      "anyOf": [
+                        {
+                          "properties": {
+                            "name": {}
+                          },
+                          "required": [
+                            "name"
+                          ]
+                        },
+                        {
+                          "properties": {
+                            "date": {}
+                          },
+                          "required": [
+                            "date"
+                          ]
+                        },
+                        {
+                          "properties": {
+                            "reached": {}
+                          },
+                          "required": [
+                            "reached"
+                          ]
+                        },
+                        {
+                          "properties": {
+                            "customerVisible": {}
+                          },
+                          "required": [
+                            "customerVisible"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "name": {}
+                        },
+                        "required": [
+                          "name"
+                        ]
+                      },
+                      {
+                        "properties": {
+                          "date": {}
+                        },
+                        "required": [
+                          "date"
+                        ]
+                      },
+                      {
+                        "properties": {
+                          "reached": {}
+                        },
+                        "required": [
+                          "reached"
+                        ]
+                      },
+                      {
+                        "properties": {
+                          "customerVisible": {}
+                        },
+                        "required": [
+                          "customerVisible"
+                        ]
+                      }
+                    ],
+                    "not": {
+                      "anyOf": [
+                        {
+                          "properties": {
+                            "changes": {}
+                          },
+                          "required": [
+                            "changes"
+                          ]
+                        },
+                        {
+                          "properties": {
+                            "expected": {}
+                          },
+                          "required": [
+                            "expected"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
               }
             }
           }
@@ -14667,6 +15584,16 @@
           },
           "404": {
             "description": "Project or milestone not found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Project archived or milestone has changed",
             "content": {
               "text/plain": {
                 "schema": {
@@ -14785,6 +15712,239 @@
           },
           "409": {
             "description": "An equivalent deletion is already pending",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/project/{id}/resources/{kind}": {
+      "get": {
+        "operationId": "listProjectResourcePage",
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Page through a project's prerequisites, stakeholders, or document links",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "prerequisites",
+                "stakeholders",
+                "document-links"
+              ]
+            },
+            "required": true,
+            "name": "kind",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Project resource page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "prerequisites"
+                          ]
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Prerequisite"
+                          }
+                        },
+                        "nextCursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "items",
+                        "nextCursor"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "stakeholders"
+                          ]
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "projectId": {
+                                "type": "string"
+                              },
+                              "personId": {
+                                "type": "string"
+                              },
+                              "escalationOrder": {
+                                "type": "number"
+                              },
+                              "escalationWaitMinutes": {
+                                "type": "number"
+                              },
+                              "displayName": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "The person's name, on the list route only (a placeholder person may have none)."
+                              },
+                              "active": {
+                                "type": "boolean",
+                                "description": "False once stood down (PR-12) -- never deleted, kept for history."
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "updatedAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "stakeholderRole": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "projectId",
+                              "personId",
+                              "escalationOrder",
+                              "escalationWaitMinutes",
+                              "active",
+                              "createdAt",
+                              "updatedAt",
+                              "stakeholderRole"
+                            ]
+                          }
+                        },
+                        "nextCursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "items",
+                        "nextCursor"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "document-links"
+                          ]
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/DocumentLink"
+                          }
+                        },
+                        "nextCursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "items",
+                        "nextCursor"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query or project ID",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials"
+          },
+          "403": {
+            "description": "Missing project:read capability",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Project not found or out of reach",
             "content": {
               "text/plain": {
                 "schema": {
@@ -15984,7 +17144,7 @@
           "Projects"
         ],
         "summary": "Update a project's summary and status",
-        "description": "Partial update of objective, inScope, outOfScope, successCriteria, statusNote and the lifecycle status (planning, active, on_hold, closed). Blank text clears a field. statusNoteAt is set by the server when the note changes. Needs project:update; audited as project.summary_updated.",
+        "description": "Partial update of objective, inScope, outOfScope, successCriteria, statusNote and the lifecycle status (planning, active, on_hold, closed). Blank text clears a field. statusNoteAt is set by the server when the note changes. Needs project:update; audited as project.summary_updated. For conditional edits send matching changes and expected objects instead of flat fields. The server compares expected values under a row lock.",
         "parameters": [
           {
             "schema": {
@@ -16041,6 +17201,16 @@
           },
           "404": {
             "description": "Project not found or out of reach",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Project archived or an expected field value has changed",
             "content": {
               "text/plain": {
                 "schema": {
@@ -16122,7 +17292,7 @@
           "Projects"
         ],
         "summary": "Create or replace a project's contract",
-        "description": "Upsert the project's one contract. Needs project:manage_settings; audited as project_contract.set.",
+        "description": "Upsert the project's one contract. Needs project:manage_settings; audited as project_contract.set. To edit conditionally, send changes and the full current contract fields in expected, or null for creation. Conditional responses omit individual time entries.",
         "parameters": [
           {
             "schema": {
@@ -16188,7 +17358,7 @@
             }
           },
           "409": {
-            "description": "Project is archived",
+            "description": "Project archived or contract has changed",
             "content": {
               "text/plain": {
                 "schema": {
@@ -17174,6 +18344,340 @@
                       "workspaceRole"
                     ]
                   }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials"
+          },
+          "403": {
+            "description": "Missing project:manage_members capability",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Project not found or out of reach",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{projectId}/members/page": {
+      "get": {
+        "operationId": "listProjectMembersPage",
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Page through direct and inherited project members",
+        "description": "Ordered by person ID. Requires project:read.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "projectId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Project member page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "personId": {
+                            "type": "string"
+                          },
+                          "displayName": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "active": {
+                            "type": "boolean"
+                          },
+                          "jobTitle": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "roleId": {
+                            "type": "string"
+                          },
+                          "roleKey": {
+                            "type": "string"
+                          },
+                          "roleName": {
+                            "type": "string"
+                          },
+                          "roleRank": {
+                            "type": "integer"
+                          },
+                          "membershipId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "source": {
+                            "type": "string",
+                            "enum": [
+                              "direct",
+                              "inherited"
+                            ]
+                          },
+                          "inheritedFrom": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "projectId": {
+                                "type": "string"
+                              },
+                              "projectName": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "projectId",
+                              "projectName"
+                            ],
+                            "description": "PR-2: the nearest ancestor project holding this person (inherited rows, and direct rows that override it)."
+                          },
+                          "overridesInherited": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "roleKey": {
+                                "type": "string"
+                              },
+                              "roleName": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "roleKey",
+                              "roleName"
+                            ],
+                            "description": "PR-3: the inherited role this explicit row replaces."
+                          },
+                          "managedExternally": {
+                            "type": "boolean",
+                            "description": "Held by an identity-provider mapping, so not removable here."
+                          },
+                          "removable": {
+                            "type": "boolean",
+                            "description": "PR-4: false for an inherited row, which is removed at the parent."
+                          }
+                        },
+                        "required": [
+                          "personId",
+                          "displayName",
+                          "active",
+                          "jobTitle",
+                          "roleId",
+                          "roleKey",
+                          "roleName",
+                          "roleRank",
+                          "membershipId",
+                          "source",
+                          "inheritedFrom",
+                          "overridesInherited",
+                          "managedExternally",
+                          "removable"
+                        ]
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed project ID (including a NUL byte)",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials"
+          },
+          "403": {
+            "description": "Missing project:read capability",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Project not found or out of reach",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{projectId}/members/candidates/page": {
+      "get": {
+        "operationId": "listProjectMemberCandidatesPage",
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Page through staff candidates for the project roster",
+        "description": "Ordered by person ID. Requires project:manage_members. Omits email addresses and the caller.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "projectId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Project member candidate page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "personId": {
+                            "type": "string"
+                          },
+                          "displayName": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "workspaceRole": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "personId",
+                          "displayName",
+                          "workspaceRole"
+                        ]
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid paging query",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -18628,7 +20132,7 @@
             }
           },
           "409": {
-            "description": "Project settings changed since they were loaded",
+            "description": "Project archived or project settings changed since they were loaded",
             "content": {
               "application/json": {
                 "schema": {
@@ -18654,6 +20158,11 @@
                     "projectVersion",
                     "workspaceVersion"
                   ]
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -18759,7 +20268,7 @@
             }
           },
           "409": {
-            "description": "Project settings changed, a state is still in use, or the state set is incompatible with live workflows",
+            "description": "Project archived, project settings changed, a state is still in use, or the state set is incompatible with live workflows",
             "content": {
               "application/json": {
                 "schema": {
@@ -96383,9 +97892,29 @@
                                   "type": "string",
                                   "enum": [
                                     "whoami",
+                                    "get_my_permissions",
                                     "list_workspaces",
                                     "list_projects",
                                     "get_project",
+                                    "get_project_overview",
+                                    "get_project_health",
+                                    "get_project_contract",
+                                    "list_milestones",
+                                    "list_project_members",
+                                    "list_project_member_candidates",
+                                    "list_project_prerequisites",
+                                    "list_project_stakeholders",
+                                    "list_project_document_links",
+                                    "update_project_summary",
+                                    "update_project_health",
+                                    "update_project_contract",
+                                    "update_project",
+                                    "update_project_settings",
+                                    "create_project",
+                                    "get_project_settings_inheritance",
+                                    "update_project_settings_inheritance",
+                                    "create_milestone",
+                                    "update_milestone",
                                     "search_work_items",
                                     "get_work_item",
                                     "get_work_item_activity",
@@ -96471,9 +98000,29 @@
                                   "type": "string",
                                   "enum": [
                                     "whoami",
+                                    "get_my_permissions",
                                     "list_workspaces",
                                     "list_projects",
                                     "get_project",
+                                    "get_project_overview",
+                                    "get_project_health",
+                                    "get_project_contract",
+                                    "list_milestones",
+                                    "list_project_members",
+                                    "list_project_member_candidates",
+                                    "list_project_prerequisites",
+                                    "list_project_stakeholders",
+                                    "list_project_document_links",
+                                    "update_project_summary",
+                                    "update_project_health",
+                                    "update_project_contract",
+                                    "update_project",
+                                    "update_project_settings",
+                                    "create_project",
+                                    "get_project_settings_inheritance",
+                                    "update_project_settings_inheritance",
+                                    "create_milestone",
+                                    "update_milestone",
                                     "search_work_items",
                                     "get_work_item",
                                     "get_work_item_activity",
@@ -101648,9 +103197,29 @@
                     "type": "string",
                     "enum": [
                       "whoami",
+                      "get_my_permissions",
                       "list_workspaces",
                       "list_projects",
                       "get_project",
+                      "get_project_overview",
+                      "get_project_health",
+                      "get_project_contract",
+                      "list_milestones",
+                      "list_project_members",
+                      "list_project_member_candidates",
+                      "list_project_prerequisites",
+                      "list_project_stakeholders",
+                      "list_project_document_links",
+                      "update_project_summary",
+                      "update_project_health",
+                      "update_project_contract",
+                      "update_project",
+                      "update_project_settings",
+                      "create_project",
+                      "get_project_settings_inheritance",
+                      "update_project_settings_inheritance",
+                      "create_milestone",
+                      "update_milestone",
                       "search_work_items",
                       "get_work_item",
                       "get_work_item_activity",

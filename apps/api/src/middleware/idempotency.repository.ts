@@ -1,8 +1,49 @@
 import { sql } from "drizzle-orm";
+import { HTTPException } from "hono/http-exception";
 import db from "../database";
-import type { IdempotencyReservation, IdempotencyStore } from "./idempotency";
+import {
+  type IdempotencyReservation,
+  type IdempotencyStore,
+  type IdempotentWriteReservation,
+  MAX_STORED_BODY_BYTES,
+} from "./idempotency";
 
 type Executor = Pick<typeof db, "execute">;
+
+async function completeReservation(
+  executor: Executor,
+  input: Parameters<IdempotencyStore["complete"]>[0],
+) {
+  const result = await executor.execute(sql`
+    UPDATE idempotency_key
+       SET state = 'done',
+           response_status = ${input.status},
+           response_body = ${input.body}::jsonb,
+           expires_at = created_at + make_interval(secs => ${input.ttlMs / 1000})
+     WHERE actor_type = ${input.actorType}
+       AND actor_id = ${input.actorId}
+       AND key = ${input.key}
+       AND id = ${input.token}
+       AND state = 'in_flight'
+     RETURNING id
+  `);
+  return result.rows.length === 1;
+}
+
+/** Store the successful response inside the business transaction so a retry cannot repeat the write. */
+export async function completeIdempotentWrite(
+  tx: Executor,
+  reservation: IdempotentWriteReservation | undefined,
+  result: unknown,
+) {
+  if (!reservation) return;
+  const body = JSON.stringify(result);
+  if (Buffer.byteLength(body, "utf8") > MAX_STORED_BODY_BYTES)
+    throw new HTTPException(500, { message: "idempotency_response_too_large" });
+  if (!(await completeReservation(tx, { ...reservation, status: 200, body })))
+    throw new HTTPException(409, { message: "idempotency_key_in_flight" });
+  reservation.completedInTransaction = true;
+}
 
 /**
  * PostgreSQL store for `idempotency_key` (data-model.md §1). Every time comparison uses the
@@ -73,18 +114,7 @@ export function createPostgresIdempotencyStore(
       return { kind: "in_flight" };
     },
     async complete(input) {
-      await executor.execute(sql`
-        UPDATE idempotency_key
-           SET state = 'done',
-               response_status = ${input.status},
-               response_body = ${input.body}::jsonb,
-               expires_at = created_at + make_interval(secs => ${input.ttlMs / 1000})
-         WHERE actor_type = ${input.actorType}
-           AND actor_id = ${input.actorId}
-           AND key = ${input.key}
-           AND id = ${input.token}
-           AND state = 'in_flight'
-      `);
+      await completeReservation(executor, input);
     },
     async release(input) {
       await executor.execute(sql`
