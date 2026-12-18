@@ -535,6 +535,95 @@ describe("detail single-write production helper", () => {
     s.client.clear();
   });
 
+  it("invalidates only my-work queries in the changed item workspace on settle", async () => {
+    const s = setup();
+    const changedKey = ["my-work", "w1", "assigned", "dueDate", "asc"];
+    const otherKey = [
+      "my-work",
+      "other-workspace",
+      "assigned",
+      "dueDate",
+      "asc",
+    ];
+    s.client.setQueryData(changedKey, { pages: [], pageParams: [] });
+    s.client.setQueryData(otherKey, { pages: [], pageParams: [] });
+    const deferredW1 = deferred();
+    const deferredW1Refetch = deferred();
+    const deferredOther = deferred();
+    let w1Signal: AbortSignal | undefined;
+    let otherSignal: AbortSignal | undefined;
+    let w1Reads = 0;
+    const w1Observer = new QueryObserver(s.client, {
+      queryKey: changedKey,
+      retry: false,
+      queryFn: ({ signal }) => {
+        w1Reads += 1;
+        if (w1Reads === 1) {
+          w1Signal = signal;
+          return deferredW1.promise;
+        }
+        return deferredW1Refetch.promise;
+      },
+    });
+    const otherObserver = new QueryObserver(s.client, {
+      queryKey: otherKey,
+      retry: false,
+      queryFn: ({ signal }) => {
+        otherSignal = signal;
+        return deferredOther.promise;
+      },
+    });
+    const unsubscribeW1 = w1Observer.subscribe(() => {});
+    const unsubscribeOther = otherObserver.subscribe(() => {});
+    await vi.waitFor(() => {
+      expect(w1Signal).toBeDefined();
+      expect(otherSignal).toBeDefined();
+    });
+    expect(w1Signal?.aborted).toBe(false);
+    expect(otherSignal?.aborted).toBe(false);
+    const cancel = vi.spyOn(s.client, "cancelQueries");
+    const invalidate = vi.spyOn(s.client, "invalidateQueries");
+    api.state.mockResolvedValue({ version: 5 });
+
+    const pending = startDetailStateChange(
+      s.client,
+      s.detail(),
+      choice,
+      s.feedback,
+    );
+    await vi.waitFor(() => expect(w1Reads).toBe(2));
+
+    expect(cancel).toHaveBeenCalledWith({
+      queryKey: ["my-work", "w1"],
+    });
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: ["my-work", "w1"],
+    });
+    expect(w1Signal?.aborted).toBe(true);
+    expect(otherSignal?.aborted).toBe(false);
+    expect(s.client.getQueryState(changedKey)?.isInvalidated).toBe(true);
+    expect(s.client.getQueryState(otherKey)?.isInvalidated).toBe(false);
+
+    const freshW1 = { pages: [{ items: ["fresh"] }], pageParams: [undefined] };
+    const staleW1 = { pages: [{ items: ["stale"] }], pageParams: [undefined] };
+    deferredW1Refetch.resolve(freshW1);
+    await vi.waitFor(() =>
+      expect(s.client.getQueryData(changedKey)).toEqual(freshW1),
+    );
+    deferredW1.resolve(staleW1);
+    await tick();
+    expect(s.client.getQueryData(changedKey)).toEqual(freshW1);
+    expect(s.client.getQueryState(changedKey)?.isInvalidated).toBe(false);
+    expect(s.client.getQueryState(otherKey)?.isInvalidated).toBe(false);
+    await pending;
+
+    deferredOther.resolve({ pages: [], pageParams: [] });
+    await tick();
+    unsubscribeW1();
+    unsubscribeOther();
+    s.client.clear();
+  });
+
   it("seeded interleavings drive production writes, reads and actual refetches, enforcing one write and immutable preconditions", async () => {
     const covered = new Set<string>();
     let seed = 0xd100;

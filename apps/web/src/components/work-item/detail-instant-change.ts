@@ -10,6 +10,7 @@ import unassignWorkItem from "@/fetchers/work-item/unassign-work-item";
 import { HttpError } from "@/lib/http-error";
 import type { WorkItemDetailRow } from "@/types/work-item";
 import {
+  refreshMyWorkQueries,
   workItemDetailKey,
   workItemMutationScope,
   writeWorkItemResponse,
@@ -111,6 +112,7 @@ async function refresh(client: QueryClient, item: WorkItemDetailRow) {
   await Promise.all([
     client.invalidateQueries({ queryKey: workItemDetailKey(item.key) }),
     client.invalidateQueries({ queryKey: ["work-items", item.projectId] }),
+    refreshMyWorkQueries(client, item.workspaceId),
     client.invalidateQueries({
       queryKey: ["work-items", "activity", item.key],
     }),

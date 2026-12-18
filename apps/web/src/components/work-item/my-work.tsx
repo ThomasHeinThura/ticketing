@@ -23,6 +23,7 @@ import useGetMyApprovals from "@/hooks/queries/approval/use-get-my-approvals";
 import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
 import { formatDateMedium } from "@/lib/format";
 import type { AgentMyWorkLens } from "@/lib/routes";
+import type { WorkItemFilter } from "@/lib/work-item-filter";
 import type {
   WorkItemSortDirection,
   WorkItemSortField,
@@ -32,15 +33,30 @@ const WorkItemSidePane = lazy(
   () => import("@/components/work-item/work-item-side-pane"),
 );
 
-const LENS_FILTER = {
-  assigned: { field: "assignee", op: "eq", value: "@me" },
-  watching: { field: "watcher", op: "contains", value: "@me" },
-} as const;
+const OPEN_STATE_GROUPS = ["backlog", "unstarted", "started"];
+
+const LENS_FILTER: Record<"assigned" | "watching", WorkItemFilter> = {
+  assigned: {
+    op: "and",
+    clauses: [
+      { field: "assignee", op: "eq", value: "@me" },
+      { field: "state.group", op: "in", value: OPEN_STATE_GROUPS },
+    ],
+  },
+  watching: {
+    op: "and",
+    clauses: [
+      { field: "watcher", op: "contains", value: "@me" },
+      { field: "state.group", op: "in", value: OPEN_STATE_GROUPS },
+    ],
+  },
+};
 
 /**
- * `/agent/my-work`: the work items assigned to or watched by the viewer across every
- * project they can reach (`POST /api/work-items/search` with `@me`), shown in kaneo's work
- * list, plus the approvals addressed to them (`GET /api/me/approvals`).
+ * `/agent/my-work`: the open work items assigned to or watched by the viewer across every
+ * project they can reach (`POST /api/work-items/search` with `@me` and the open ADR 0011
+ * state groups), shown in kaneo's work list, plus the approvals addressed to them
+ * (`GET /api/me/approvals`).
  */
 export default function MyWork({
   lens,
@@ -96,13 +112,15 @@ function MyWorkItems({ lens }: { lens: "assigned" | "watching" }) {
   const results = useInfiniteQuery({
     queryKey: ["my-work", workspace?.id, lens, sortField, dir],
     enabled: !!workspace?.id,
+    refetchOnMount: "always",
     initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam }) =>
+    queryFn: ({ pageParam, signal }) =>
       postWorkItemSearch({
         workspaceId: workspace?.id as string,
         filter: LENS_FILTER[lens],
         sort: [{ field: sortField, order: dir }],
         cursor: pageParam,
+        signal,
       }),
     getNextPageParam: (last) =>
       last.hasMore ? (last.nextCursor ?? undefined) : undefined,
@@ -114,7 +132,7 @@ function MyWorkItems({ lens }: { lens: "assigned" | "watching" }) {
       hasPartialFailure={
         results.data?.pages.some((page) => page.hasPartialFailure) ?? false
       }
-      isLoading={results.isLoading || !workspace}
+      isLoading={results.isPending || !workspace}
       isError={results.isError}
       isFiltered
       emptyTitle={t(`navigation:myWork.empty.${lens}Title`)}
@@ -127,8 +145,12 @@ function MyWorkItems({ lens }: { lens: "assigned" | "watching" }) {
       }}
       onRetry={() => void results.refetch()}
       hasMore={results.hasNextPage}
-      onLoadMore={() => void results.fetchNextPage()}
+      onLoadMore={() => {
+        if (results.isFetching) return;
+        void results.fetchNextPage({ cancelRefetch: false });
+      }}
       isLoadingMore={results.isFetchingNextPage}
+      isLoadMoreDisabled={results.isFetching}
     />
   );
 }
