@@ -1,11 +1,15 @@
 # Roadmap — linear backlog
 
-**Current (17 Dec 2026).** `v2.0.0-rc.1` through `v2.0.0-rc.5` (`52d17ac5e`) are published, and `main` is at `ce7213b5c` with `#1456`, `#1458`, `#1464`, `#1461`, `#1463`, `#1460` (closing `#1459`), `#1457`, and `#1468` (controlled Project Lead self-assignment, migration `0250`) merged; `#1455` is closed. Atomic `publishWorkflowVersion` project-state compatibility (`#1462`) is implemented, dual-reviewed, and verified on Local SIT 1 on `fix/workflow-publish-compatibility` for merge. Sibling MCP PRs `#1470`–`#1473` and `#1477`–`#1478` (tracked by `#1474`) are open on GitHub, and webhook enrichment (`#1475`) has a local commit on `feat/webhook-payload-enrichment`.
+**Current (18 Dec 2026).** `v2.0.0-rc.1` through `v2.0.0-rc.5` (`52d17ac5e`) are published. Signed `4659eae46` (`sha256:bdf962f0dbed80c376f2064d7a69fab31927cf03dee074b7247d700850f77c14`) is the verified 16 Dec baseline on Local SIT, Technexus UAT, and Production (`#1455` and `#1459` closed).
+
+`main` is at `3faa781c2` with the post-`4659eae46` train merged: `#1468`, `#1467`, `#1479` (closing `#1462`), `#1481` (closing `#1475`), `#1483` (closing `#1465`), `#1488` (closing `#1487`), `#1470` (closing `#1474`), `#1492` (closing `#1491`), and `#1490` (closing `#1476`). That train has not been deployed to Technexus UAT or Production. Final `release.yml` signed-image verification on Local SIT 1 is the immediate outstanding check. Technexus UAT signed-image testing follows the remaining planned work unless Thomas explicitly approves different timing; both Technexus UAT and Production deployments require Thomas's explicit approval.
 
 **Next, in order:**
-1. Ship remaining release-train items `#1474` (MCP coverage stack `#1470`–`#1489`) and `#1476` (per-user project list sorting, filtering, pinning, and ordering), plus parked-200 compatibility follow-up `#1469`.
-2. Update default `TASKDESK_IMAGE_TAG` pins (`compose.yml`, `deploy/.env.example`, `scripts/deploy.sh`) from `v2.0.0-rc.1` to the target release tag, and clear `scripts/ci/openapi-approved-breaks.json` before publishing the first non-prerelease `v2.0.0` GitHub Release.
-3. Complete or waive the remaining manual `#626` GA stage-gate items and deploy `v2.0.0` for the internal BIM production run on `appservice` (`ticket.bimats.com` / `portal.bimats.com`).
+1. Verify the signed `3faa781c2` image on Local SIT 1.
+2. Complete MCP Wave 2 (the `feat/mcp-role-coverage` follow-up) and the parked `200` idempotent-replay follow-up `#1469` on remaining multi-target unsafe routes.
+3. After the remaining planned work is finished, deploy and test the final signed release image on Technexus UAT with Thomas's explicit approval; he may explicitly approve a different UAT timing.
+4. Update default `TASKDESK_IMAGE_TAG` pins (`compose.yml`, `deploy/.env.example`, `scripts/deploy.sh`) from `v2.0.0-rc.1` to the target release tag, and clear `scripts/ci/openapi-approved-breaks.json` before publishing the first non-prerelease `v2.0.0` GitHub Release.
+5. Record evidence for each remaining `#626` GA stage-gate check (PG2–PG6, k6, full E2E, restore verification, and screen sign-off), close `#626` under the prior decision, and deploy `v2.0.0` to Production only with Thomas's explicit Production approval.
 
 **Direction (Thomas, 28 Oct 2026):** phases ended after P6. P0–P6 are implemented, independently AI-reviewed and accepted by Thomas (27 Oct, with open lows) and merged to `main` (28 Oct). All further work is one ordered backlog of fixes, bugs and features, worked top to bottom under [AGENTS.md](../AGENTS.md). Original Kaneo (`42bb8011`) stays the interface; real persisted data only; status counts come from the requirement index and evidence, never invented percentages. Progress is shown in the [report](archive/reports/report.html) and [status](status.md).
 

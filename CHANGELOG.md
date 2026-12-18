@@ -11,22 +11,34 @@ follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
-- Project workflow state archive (`#1460`, closes `#1459`): project owners, admins, and managers can archive unused workflow states per project without affecting other projects in the workspace.
+- Project workflow state archive (`#1460`, closes `#1459`): staff with project settings permission can archive unused workflow states per project without affecting other projects in the workspace.
 - Project overview clickable URLs (`#1464`): links in the Project Summary **Overview** (formerly **Objective**) field render as safe clickable links.
-- Archived projects view & unarchive lifecycle (`#1463`): archived projects remain accessible in a read-only view with unarchive support instead of deletion, and writes to archived project resources are blocked.
-- Controlled Project Lead self-assignment (`project:self_assign_lead`, migration `0250`): workspace owners, admins and managers who hold Manage project members and the full Project Lead capability set can assign themselves as Project Lead from Project Settings, Members.
+- Archived projects view and unarchive lifecycle (`#1463`): archived projects remain accessible in a read-only view with unarchive support instead of deletion, and writes to archived project resources are blocked.
+- Controlled Project Lead self-assignment (`#1468`, migration `0250`): workspace owners, admins and managers can assign themselves as Project Lead from Project Settings, Members only when their workspace grant explicitly includes `project:self_assign_lead` alongside Manage project members and the full Project Lead capability set. Migration `0250` backfills uncustomized stock owner, admin and manager rows; customized admin or manager capability sets do not receive the new grant until an administrator opts in.
+- MCP Wave 1 role-aware project coverage (`#1470`, closes `#1474`, migrations `0251` through `0261`): scoped project, roster, and resource reads are available alongside `/api/capabilities/effective` introspection. Project, health, milestone, contract, and inheritance writes use conditional/versioned checks and persist replays atomically. See the [API and MCP guide](docs/guide/api-and-mcp.md).
+- Personal project list arrangement (`#1490`, closes `#1476`): each person can sort, filter by kind, pin, search, and custom-order projects across the sidebar and Projects page. Sort, kind, pins and custom order are saved per workspace through `GET`/`PATCH /api/me/settings/workspaces/{workspaceId}/project-list` with revision, 512-ID cap, and reach checks; search and pinned-only filtering stay transient. `lastProjectEditAt` powers **Recently updated** sorting.
+- Outbound webhook display context (`#1481`, closes `#1475`): webhook and automation `call_webhook` payloads can include `priority`, `stateName`, `assigneeName`, and transition `fromStateName`/`toStateName`.
 
 ### Changed
 - Action feedback and navigation resizing (`#1456`): reconciled pending progress indicators for email verification, clipboard copy, and pending-approval controls while preserving explicit privileged confirmations, added segmented OTP retry guards, and made the desktop Agent sidebar and Projects table columns resizable with keyboard support and local persistence.
 - Refined V2 project views and settings, added the release version/revision badge with changelog link in the sidebar, and optimized work-item assignment paint performance (`#1458`, `#1460`).
+- Archived Stage 3A verification reports (`#901`, `#903`, `#910`) under `docs/archive/reports/` and refreshed stale markdown guides and operational docs (`#1457`).
 
 ### Fixed
-- Atomic workflow publish and state-compatibility checks (`#1462`): workflow version publication runs in one transaction under workspace-first advisory locks and refuses `409` if work items would be left without an available exit or a scheduled transition targets an archived state. Project state removal/reset, default-state changes, and workspace state-template edits refuse changes that introduce new unreachable exits or scheduled-target gaps, creatable work-item types exclude non-change CAB or change-risk-guarded transitions, and transitions and restores re-verify live bindings under lock.
+- Project Prerequisites overdue display uses the server clock when a readable server `Date` header is available, falling back to the browser clock until one is read (`#1467`).
+- Atomic workflow publish and state-compatibility checks (`#1479`, closes `#1462`): workflow publication runs in one transaction and shares the `WF-9` compatibility analyzer with project state edits and workspace state-template edits. Changes that would strand work items without a usable exit or schedule transitions into archived states are refused with `409`, and transitions and restores re-check live bindings under lock.
+- Restored vertical wheel and touch scroll chaining on `ScrollArea` tables, overlays, and the mobile settings sidebar (`#1488`, closes `#1487`).
+- My work **Assigned to me** and **Watching** lenses now list only open state groups (`backlog`, `unstarted`, `started`), and stale My work queries are cancelled and refreshed across transitions (`#1492`, closes `#1491`).
 - Honored project-lead assignment authority across project-scoped work-item assignment endpoints (`#1461`).
 - Project member settings renders a read-only role badge on the caller's own row when self-assignment is not available, and the add-member dialog offers the caller only when self-assignment is available.
 - The direct-grant authority note in project member settings now appears for workspace roles that do not see all projects (member, viewer, custom roles), matching server-side authority.
 - Aligned the stock `Project lead` role descriptions with the current scope wording.
 - Leaving or being removed from a workspace now revokes the departing person's self-issued direct project grants in that workspace, matching the existing `project_creator` grant cleanup.
+
+### Security
+- Cached `POST /work-items/bulk` `200` idempotent replays now repeat the original workspace and operation authority checks, revalidate live project reach, and apply credential-aware `work_item:read` before returning saved results (`#1483`, closes `#1465`).
+- Outbound webhook and automation `call_webhook` projection withholds email-shaped actor/assignee display names, resolves names only inside tenant scope, and delivers stored comment bodies only when `data.details.visibility` is exactly `public` (`#1481`, closes `#1475`).
+- Remote MCP OAuth grants are pinned to approved tool-catalog versions, and project writes persist idempotent replays atomically with cross-module lock-order hardening (`#1470`).
 
 <!--
 Entries from here on follow this shape, oldest section at the bottom:

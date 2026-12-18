@@ -9,7 +9,7 @@ The agent app is where staff work. It lives on the agent host and opens at `/age
 ## Home, My work and inbox
 
 - Home (`/agent`) is the landing page, and `/agent/dashboard` is a dashboard you can edit.
-- My work (`/agent/my-work`) lists what is assigned to you, including approvals waiting for your decision.
+- My work (`/agent/my-work`) lists what is assigned to you, including approvals waiting for your decision. **Assigned to me** and **Watching** show only open work (`backlog`, `unstarted` and `started` state groups).
 - Inbox (`/agent/inbox`) holds in-app notifications.
 - Search (`/agent/search`) and the command palette search work items you can reach.
 - Views (`/agent/views`) are saved queries. A private view is visible to you only. Sharing with a team or the workspace needs the matching capability.
@@ -24,6 +24,7 @@ _Figure 1: Agent Projects view — (2) Create Project, (3) global Search and com
 
 | Tab | Purpose |
 | --- | --- |
+| Overview | Project summary with clickable URLs, health, metrics, milestones, contract and service levels |
 | Work | The main list, with list, board and table layouts over the same records |
 | Backlog | Items not yet scheduled, ranked by drag and drop |
 | Calendar, Timeline | Dated views of the same items |
@@ -32,7 +33,11 @@ _Figure 1: Agent Projects view — (2) Create Project, (3) global Search and com
 | Team, Prerequisites | Project roster and what the project is waiting for |
 | Settings | Members, states, labels, estimates, budget, features, automations and the danger zone |
 
-Filters, sorting and grouping are kept in the URL, so you can share a link to a filtered view.
+Archiving a project does not delete it. The project leaves the default list, stays available in the **Archived** view as read-only, and can be unarchived. Staff who can edit project states can archive an unused workflow state for one project under **Settings → States** without affecting other projects.
+
+In project work views such as Work, Backlog, Calendar and Timeline, filters, sorting and grouping are kept in the URL, so you can share a link to a filtered view.
+
+The Projects list arrangement is personal in each workspace. The sidebar **Project list options** control and the Projects page controls offer search, kind filtering (`All kinds`, `Delivery projects`, `Managed services`), sorting (`Custom order`, `Name (A–Z)`, `Name (Z–A)`, `Recently updated`, `Newest first`), `Pinned only` and `Reset to default`. A project menu can `Pin to top`, `Unpin`, `Move up` and `Move down`; rows can also be dragged. Sort, the saved kind filter, pins and custom order are shared between the sidebar and Projects page. When a Projects page URL is opened or revisited with a valid `?kind=` query parameter, that parameter overrides the displayed kind filter on the page without changing the saved preference. Search and `Pinned only` are temporary.
 
 ![Project work board and list](<../assets/guide/agent-work-board.png>)
 
