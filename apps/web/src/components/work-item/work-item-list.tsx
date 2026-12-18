@@ -124,6 +124,8 @@ export type WorkItemListProps = {
   hasMore?: boolean;
   onLoadMore?: () => void;
   isLoadingMore?: boolean;
+  /** Disables Load more without switching its label to "Loading more..." (e.g., background refresh). */
+  isLoadMoreDisabled?: boolean;
   isLoadMoreError?: boolean;
   isCursorChanged?: boolean;
   onRestartFromFirstPage?: () => void;
@@ -441,6 +443,7 @@ function WorkItemListPresentation({
   hasMore = false,
   onLoadMore,
   isLoadingMore = false,
+  isLoadMoreDisabled = false,
   isLoadMoreError = false,
   isCursorChanged = false,
   onRestartFromFirstPage,
@@ -1296,7 +1299,7 @@ function WorkItemListPresentation({
           <Button
             variant="outline"
             size="sm"
-            disabled={isLoadingMore}
+            disabled={isLoadingMore || isLoadMoreDisabled}
             onClick={onLoadMore}
             data-testid="work-item-list-load-more"
           >

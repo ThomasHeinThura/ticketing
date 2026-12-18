@@ -98,6 +98,16 @@ export function writeWorkItemResponse(
   );
 }
 
+/** Cancels pre-write My work reads before invalidating so an uncached first fetch cannot settle stale rows. */
+export async function refreshMyWorkQueries(
+  client: QueryClient,
+  workspaceId: string,
+) {
+  const queryKey = ["my-work", workspaceId] as const;
+  await client.cancelQueries({ queryKey });
+  await client.invalidateQueries({ queryKey });
+}
+
 /** The item's queries a change must refresh (detail, activity, transitions, lists). */
 export function useRefreshWorkItem(item: WorkItemDetailRow) {
   const queryClient = useQueryClient();
@@ -113,6 +123,7 @@ export function useRefreshWorkItem(item: WorkItemDetailRow) {
       queryClient.invalidateQueries({
         queryKey: ["work-items", item.projectId],
       }),
+      refreshMyWorkQueries(queryClient, item.workspaceId),
       queryClient.invalidateQueries({
         queryKey: ["labels", item.workspaceId, "work-items", item.key],
       }),
