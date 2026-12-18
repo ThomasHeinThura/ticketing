@@ -2,7 +2,9 @@ import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 
 export const isPersonalSettingsPath = (path: string): boolean =>
-  path === "/api/me/settings" || path.startsWith("/api/me/settings/");
+  path === "/api/me/settings" ||
+  path === "/api/me/settings/" ||
+  path.startsWith("/api/me/settings/workspaces/");
 
 export const withPrivateNoStore = (response: Response): Response => {
   try {

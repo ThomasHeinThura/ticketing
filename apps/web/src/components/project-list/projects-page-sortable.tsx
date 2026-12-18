@@ -185,7 +185,7 @@ export default function ProjectsPageSortableTable({
               key={project.id}
               id={project.id}
               project={project}
-              dragLabel={t("navigation:projectList.dragProject", {
+              dragLabel={t("workspace:projects.dragProject", {
                 name: project.name,
               })}
               onClick={() => onRowClick(project)}

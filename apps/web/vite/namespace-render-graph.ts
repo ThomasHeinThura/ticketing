@@ -133,7 +133,7 @@ function boundNames(source: string, specifier: string): string[] {
     ...source.matchAll(declared),
   ]) {
     const lazyOf = new RegExp(
-      `([A-Za-z_$][\\w$]*)\\s*=\\s*lazy\\(\\s*${escapeRegExp(loader)}\\s*\\)`,
+      `([A-Za-z_$][\\w$]*)\\s*=\\s*(?:lazy|lazySurface)\\(\\s*${escapeRegExp(loader)}\\s*\\)`,
       "g",
     );
     for (const match of source.matchAll(lazyOf)) names.push(match[1]);
@@ -157,7 +157,7 @@ export function isContainedInBoundary(
   let uses = 0;
   for (const name of names) {
     for (const match of source.matchAll(
-      new RegExp(`<${escapeRegExp(name)}(?![\\w$.])`, "g"),
+      new RegExp(`<${escapeRegExp(name)}(?:\\.Component)?(?![\\w$.])`, "g"),
     )) {
       uses += 1;
       const at = match.index ?? 0;

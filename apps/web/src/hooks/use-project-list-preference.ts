@@ -46,6 +46,7 @@ import { getWorkspaceProjectListPreference } from "@/fetchers/user-settings/proj
 import { afterPrimaryContent } from "@/lib/after-primary-content";
 import { authClient } from "@/lib/auth-client";
 import { HttpError } from "@/lib/http-error";
+import { areAllNamespacesLoaded, whenAllNamespacesLoaded } from "@/lib/i18n";
 import { toast } from "@/lib/toast";
 
 type Driver =
@@ -90,31 +91,60 @@ const toastedErrors = new WeakMap<ProjectListEntry, number>();
 const toastedSyncNotices = new WeakMap<ProjectListEntry, number>();
 const responseAckEpochs = new WeakMap<object, number>();
 
+function runAfterNamespacesLoaded(language: string, run: () => void) {
+  if (areAllNamespacesLoaded(language)) {
+    run();
+    return;
+  }
+  void whenAllNamespacesLoaded().then(
+    () => {
+      if (!areAllNamespacesLoaded(language)) return;
+      run();
+    },
+    () => {},
+  );
+}
+
 function useProjectListErrorToasts(
   entry: ProjectListEntry | undefined,
   active: boolean,
 ) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const error = active ? entry?.error : undefined;
   const syncNotice = active ? entry?.syncNotice : undefined;
   useEffect(() => {
-    if (!entry || !error) return;
-    if (toastedErrors.get(entry) === error.id) return;
-    toastedErrors.set(entry, error.id);
-    if (error.kind === "conflict") {
-      toast.warning(t("navigation:projectList.saveConflict"));
-    } else if (error.kind === "too_large") {
-      toast.error(t("navigation:projectList.saveTooLarge"));
-    } else {
-      toast.error(t("navigation:projectList.saveFailed"));
-    }
-  }, [entry, error, t]);
+    if (!entry || !error) return undefined;
+    let cancelled = false;
+    runAfterNamespacesLoaded(i18n.language, () => {
+      if (cancelled || !active || entry.error?.id !== error.id) return;
+      if (toastedErrors.get(entry) === error.id) return;
+      toastedErrors.set(entry, error.id);
+      if (error.kind === "conflict") {
+        toast.warning(t("workspace:projects.saveConflict"));
+      } else if (error.kind === "too_large") {
+        toast.error(t("workspace:projects.saveTooLarge"));
+      } else {
+        toast.error(t("workspace:projects.saveFailed"));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [active, entry, error, t, i18n.language]);
   useEffect(() => {
-    if (!entry || !syncNotice) return;
-    if (toastedSyncNotices.get(entry) === syncNotice.id) return;
-    toastedSyncNotices.set(entry, syncNotice.id);
-    toast.info(t("navigation:projectList.savePending"));
-  }, [entry, syncNotice, t]);
+    if (!entry || !syncNotice) return undefined;
+    let cancelled = false;
+    runAfterNamespacesLoaded(i18n.language, () => {
+      if (cancelled || !active || entry.syncNotice?.id !== syncNotice.id)
+        return;
+      if (toastedSyncNotices.get(entry) === syncNotice.id) return;
+      toastedSyncNotices.set(entry, syncNotice.id);
+      toast.info(t("workspace:projects.savePending"));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [active, entry, syncNotice, t, i18n.language]);
 }
 
 export type ProjectListPreferenceController = {
@@ -169,16 +199,30 @@ export function useProjectListPreference(
   const [readReady, setReadReady] = useState(false);
   useEffect(() => {
     let cancelled = false;
+    let frame: number | undefined;
+    let fallbackFrame: ReturnType<typeof setTimeout> | undefined;
     const abort = new AbortController();
     void afterPrimaryContent({ signal: abort.signal }).then(
       () => {
-        if (!cancelled) setReadReady(true);
+        if (cancelled) return;
+        const nextFrame = new Promise<void>((resolve) => {
+          if (typeof requestAnimationFrame === "function") {
+            frame = requestAnimationFrame(() => resolve());
+          } else {
+            fallbackFrame = setTimeout(resolve, 0);
+          }
+        });
+        void nextFrame.then(() => {
+          if (!cancelled) setReadReady(true);
+        });
       },
       () => {},
     );
     return () => {
       cancelled = true;
       abort.abort();
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      if (fallbackFrame !== undefined) clearTimeout(fallbackFrame);
     };
   }, []);
 

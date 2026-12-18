@@ -652,7 +652,7 @@ export default function ProjectsPage({
       const position = groupIds.indexOf(projectId) + offset + 1;
       if (position > 0) {
         announce(
-          t("navigation:projectList.movedToPosition", {
+          t("workspace:projects.movedToPosition", {
             name,
             position,
             total: groupIds.length,
@@ -1296,8 +1296,8 @@ export default function ProjectsPage({
                   )}
                   <span>
                     {pinned
-                      ? t("navigation:projectList.unpin")
-                      : t("navigation:projectList.pinToTop")}
+                      ? t("workspace:projects.unpin")
+                      : t("workspace:projects.pinToTop")}
                   </span>
                 </DropdownMenuItem>
                 <DropdownMenuItem
@@ -1309,7 +1309,7 @@ export default function ProjectsPage({
                   }}
                 >
                   <ArrowUp className="text-muted-foreground" />
-                  <span>{t("navigation:projectList.moveUp")}</span>
+                  <span>{t("workspace:projects.moveUp")}</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   className="min-h-9 items-center cursor-pointer text-sm"
@@ -1320,7 +1320,7 @@ export default function ProjectsPage({
                   }}
                 >
                   <ArrowDown className="text-muted-foreground" />
-                  <span>{t("navigation:projectList.moveDown")}</span>
+                  <span>{t("workspace:projects.moveDown")}</span>
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>

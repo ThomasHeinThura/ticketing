@@ -50,6 +50,45 @@ async function openSidebarOptions(page: Page) {
   ).toBeVisible();
 }
 
+async function serveOptionsPopoverWithRenderFault(page: Page) {
+  await page.route("**/*nav-projects-options-popover*", async (route) => {
+    const response = await route.fetch();
+    const body = await response.text();
+    const defaultExport = /export\{([A-Za-z_$][\w$]*) as default\};?\s*$/u.exec(
+      body,
+    );
+    if (!defaultExport)
+      throw new Error("Could not find the options popover default export.");
+    const transformed = `${body.slice(
+      0,
+      defaultExport.index,
+    )}const __taskdeskOptionsOriginal = ${defaultExport[1]};
+function __taskdeskOptionsRenderProbe(properties) {
+  if (globalThis.__failOptionsRenderOnce === true)
+    throw new Error("transient options failure");
+  return __taskdeskOptionsOriginal(properties);
+}
+export{__taskdeskOptionsRenderProbe as default};
+`;
+    const headers = { ...response.headers() };
+    delete headers["content-encoding"];
+    delete headers["content-length"];
+    await route.fulfill({
+      status: response.status(),
+      headers,
+      body: transformed,
+    });
+  });
+}
+
+async function setOptionsRenderFault(page: Page, enabled: boolean) {
+  await page.evaluate((value) => {
+    (
+      window as typeof window & { __failOptionsRenderOnce?: boolean }
+    ).__failOptionsRenderOnce = value;
+  }, enabled);
+}
+
 function sidebarProjectLinks(page: Page) {
   return page
     .locator('[data-sidebar="menu-button"]')
@@ -236,6 +275,385 @@ test("the sidebar kind selection writes the preference without rewriting the dee
   expect(value.kind).toBe("project");
   // Sidebar selections never rewrite a page deep link: the URL kind is untouched.
   expect(new URL(page.url()).searchParams.get("kind")).toBe("managed_service");
+});
+
+for (const dismissal of ["escape", "outside"] as const) {
+  test(`a pending options chunk stays closed after ${dismissal} dismissal`, async ({
+    page,
+  }) => {
+    await installPerformanceApiFixture(page, { boardProject: true });
+    let releaseChunk: () => void = () => undefined;
+    const chunkGate = new Promise<void>((resolve) => {
+      releaseChunk = resolve;
+    });
+    let chunkRequested = false;
+    await page.route("**/*nav-projects-options-popover*", async (route) => {
+      chunkRequested = true;
+      await chunkGate;
+      await route.continue();
+    });
+
+    const trigger = sidebarNav(page).getByRole("button", {
+      name: "Project list options",
+      exact: true,
+    });
+    const dialog = page.getByRole("dialog", { name: "Project list options" });
+    try {
+      await page.goto("/agent");
+      await expect(sidebarProjectLinks(page).first()).toBeVisible({
+        timeout: 15000,
+      });
+      await trigger.click();
+      await expect(trigger).toHaveAttribute("aria-expanded", "true");
+      await expect.poll(() => chunkRequested, { timeout: 10000 }).toBe(true);
+
+      if (dismissal === "escape") {
+        await page.keyboard.press("Escape");
+      } else {
+        await page.mouse.click(1100, 420);
+      }
+      await expect(trigger).toHaveAttribute("aria-expanded", "false");
+
+      releaseChunk();
+      await page.waitForTimeout(400);
+      await expect(dialog).toHaveCount(0);
+      await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    } finally {
+      releaseChunk();
+    }
+  });
+}
+
+test("a failed options chunk reloads and the recovered popover filters projects", async ({
+  page,
+}) => {
+  await installPerformanceApiFixture(page, { boardProject: true });
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  let abortChunk = true;
+  await page.route("**/*nav-projects-options-popover*", async (route) => {
+    if (abortChunk) return route.abort();
+    return route.continue();
+  });
+
+  await page.goto("/agent");
+  await expect(sidebarProjectLinks(page).first()).toBeVisible({
+    timeout: 15000,
+  });
+  const trigger = sidebarNav(page).getByRole("button", {
+    name: "Project list options",
+    exact: true,
+  });
+  await trigger.focus();
+  await trigger.click();
+
+  const alert = page.getByRole("alert");
+  await expect(trigger).toHaveAttribute("aria-expanded", "false", {
+    timeout: 15000,
+  });
+  await expect(alert).toBeVisible({ timeout: 15000 });
+  await expect(alert).toContainText("Part of this page didn't load");
+  await expect(sidebarProjectLinks(page)).toHaveCount(2);
+  expect(pageErrors).toEqual([]);
+
+  abortChunk = false;
+  const pageReload = page.waitForNavigation({
+    waitUntil: "domcontentloaded",
+  });
+  await page.getByRole("button", { name: "Try Again", exact: true }).click();
+  await pageReload;
+  await expect(sidebarProjectLinks(page).first()).toBeVisible({
+    timeout: 15000,
+  });
+
+  await trigger.click();
+  const dialog = page.getByRole("dialog", { name: "Project list options" });
+  await expect(dialog).toBeVisible({ timeout: 15000 });
+  await dialog.getByLabel("Search", { exact: true }).fill("board");
+  await expect(sidebarProjectLinks(page)).toHaveCount(1);
+  await expect(sidebarProjectLinks(page).first()).toHaveText(
+    /Performance board/,
+  );
+  expect(pageErrors).toEqual([]);
+});
+
+test("a non-chunk options failure retries by keyboard in tab order and by pointer on the trigger", async ({
+  page,
+}) => {
+  await installPerformanceApiFixture(page, { boardProject: true });
+  await serveOptionsPopoverWithRenderFault(page);
+  await page.goto("/agent");
+  await expect(sidebarProjectLinks(page).first()).toBeVisible({
+    timeout: 15000,
+  });
+  const trigger = sidebarNav(page).getByRole("button", {
+    name: "Project list options",
+    exact: true,
+  });
+  const dialog = page.getByRole("dialog", { name: "Project list options" });
+  const alert = page.getByRole("alert");
+
+  await setOptionsRenderFault(page, true);
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  await expect(alert).toContainText("An unexpected error occurred.", {
+    timeout: 15000,
+  });
+  await expect(
+    alert.getByRole("button", { name: "Retry", exact: true }),
+  ).toBeVisible();
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+
+  await setOptionsRenderFault(page, false);
+  await alert.getByRole("button", { name: "Retry", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeVisible({ timeout: 15000 });
+  const search = dialog.getByLabel("Search", { exact: true });
+  const kind = dialog.getByLabel("Filter by kind", { exact: true });
+  const sort = dialog.getByLabel("Sort", { exact: true });
+  const pinnedOnly = dialog.getByRole("switch", { name: "Pinned only" });
+  const reset = dialog.getByRole("button", {
+    name: "Reset to default",
+    exact: true,
+  });
+  await expect(search).toBeFocused();
+  await expect(page.locator("body")).not.toBeFocused();
+  await expect(trigger).toHaveAttribute("aria-expanded", "true");
+  await expect(alert).toHaveCount(0);
+
+  await page.keyboard.press("Tab");
+  await expect(kind).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(sort).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(pinnedOnly).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(reset).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await expect(dialog).toHaveCount(0);
+  await expect(
+    sidebarNav(page).getByRole("button", {
+      name: "Performance fixture",
+      exact: true,
+    }),
+  ).toBeFocused();
+  await expect(page.locator("body")).not.toBeFocused();
+  await expect(
+    page.getByRole("link", { name: "Skip to main content" }),
+  ).not.toBeFocused();
+
+  await setOptionsRenderFault(page, true);
+  await trigger.click();
+  await expect(alert).toContainText("An unexpected error occurred.", {
+    timeout: 15000,
+  });
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+
+  await setOptionsRenderFault(page, false);
+  await alert.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(dialog).toBeVisible({ timeout: 15000 });
+  await expect(trigger).toHaveAttribute("aria-expanded", "true");
+  await expect(trigger).toBeFocused();
+  await expect(search).not.toBeFocused();
+  await expect(page.locator("body")).not.toBeFocused();
+});
+
+test("a failed row-menu chunk on the work page keeps the route mounted and recovers after reload", async ({
+  page,
+}) => {
+  await installPerformanceApiFixture(page);
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  let abortChunk = true;
+  await page.route("**/*nav-projects-item-menu*", async (route) => {
+    if (abortChunk) return route.abort();
+    return route.continue();
+  });
+
+  await page.goto("/agent/projects/WLP/work");
+  const workItemsView = page
+    .locator("[data-testid=work-item-list-populated]")
+    .first();
+  await expect(workItemsView).toBeVisible({ timeout: 15000 });
+  const trigger = sidebarNav(page).getByRole("button", {
+    name: "More Performance fixture",
+    exact: true,
+  });
+  await trigger.focus();
+  await trigger.click();
+
+  const alert = page.getByRole("alert");
+  await expect(trigger).toHaveAttribute("aria-expanded", "false", {
+    timeout: 15000,
+  });
+  await expect(workItemsView).toBeVisible();
+  await expect(alert).toBeVisible({ timeout: 15000 });
+  await expect(alert).toContainText("Part of this page didn't load");
+  await expect(
+    alert.getByRole("button", { name: "Try Again", exact: true }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/\/agent\/projects\/WLP\/work(?:\?|$)/);
+  expect(pageErrors).toEqual([]);
+
+  abortChunk = false;
+  const pageReload = page.waitForNavigation({
+    waitUntil: "domcontentloaded",
+  });
+  await alert.getByRole("button", { name: "Try Again", exact: true }).click();
+  await pageReload;
+  await expect(workItemsView).toBeVisible({ timeout: 15000 });
+  await expect(
+    sidebarNav(page).getByRole("button", {
+      name: "Performance fixture",
+      exact: true,
+    }),
+  ).toBeVisible({ timeout: 15000 });
+
+  await trigger.click();
+  await expect(
+    page.getByRole("menuitem", { name: "Pin to top", exact: true }),
+  ).toBeVisible({ timeout: 15000 });
+  await expect(
+    page.getByRole("menuitem", { name: "Project settings", exact: true }),
+  ).toBeVisible();
+  expect(pageErrors).toEqual([]);
+});
+
+test("tabbing past the last option closes the popover into the sidebar tab order", async ({
+  page,
+}) => {
+  await installPerformanceApiFixture(page, { boardProject: true });
+  await page.goto("/agent");
+  await expect(sidebarProjectLinks(page).first()).toBeVisible({
+    timeout: 15000,
+  });
+  const trigger = sidebarNav(page).getByRole("button", {
+    name: "Project list options",
+    exact: true,
+  });
+  await expect(trigger).toHaveAttribute("aria-haspopup", "dialog");
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  await expect(trigger).toHaveAttribute("aria-expanded", "true");
+
+  const dialog = page.getByRole("dialog", { name: "Project list options" });
+  const search = dialog.getByLabel("Search", { exact: true });
+  const kind = dialog.getByLabel("Filter by kind", { exact: true });
+  const sort = dialog.getByLabel("Sort", { exact: true });
+  const pinnedOnly = dialog.getByRole("switch", { name: "Pinned only" });
+  const reset = dialog.getByRole("button", {
+    name: "Reset to default",
+    exact: true,
+  });
+  await expect(search).toBeFocused();
+
+  await page.keyboard.press("Tab");
+  await expect(kind).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(sort).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(pinnedOnly).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(reset).toBeFocused();
+  await page.keyboard.press("Tab");
+
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await expect(dialog).toHaveCount(0);
+  await expect(
+    sidebarNav(page).getByRole("button", {
+      name: "Performance fixture",
+      exact: true,
+    }),
+  ).toBeFocused();
+  await expect(page.locator("body")).not.toBeFocused();
+  await expect(
+    page.getByRole("link", { name: "Skip to main content" }),
+  ).not.toBeFocused();
+});
+
+test("shift-tab out of options returns through the trigger, then closes backward in tab order", async ({
+  page,
+}) => {
+  await installPerformanceApiFixture(page, { boardProject: true });
+  await page.goto("/agent");
+  await expect(sidebarProjectLinks(page).first()).toBeVisible({
+    timeout: 15000,
+  });
+  const trigger = sidebarNav(page).getByRole("button", {
+    name: "Project list options",
+    exact: true,
+  });
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+
+  const dialog = page.getByRole("dialog", { name: "Project list options" });
+  await expect(dialog.getByLabel("Search", { exact: true })).toBeFocused();
+
+  await page.keyboard.press("Shift+Tab");
+  await expect(trigger).toBeFocused();
+  await expect(trigger).toHaveAttribute("aria-expanded", "true");
+  await expect(dialog).toBeVisible();
+
+  await page.keyboard.press("Shift+Tab");
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).not.toBeFocused();
+  await expect(
+    sidebarNav(page)
+      .locator('[data-sidebar="group-label"]')
+      .filter({ hasText: "Projects" })
+      .first(),
+  ).toBeFocused();
+});
+
+test("a pending options chunk stays closed after Tab moves to the first project", async ({
+  page,
+}) => {
+  await installPerformanceApiFixture(page, { boardProject: true });
+  let releaseChunk: () => void = () => undefined;
+  const chunkGate = new Promise<void>((resolve) => {
+    releaseChunk = resolve;
+  });
+  let chunkRequested = false;
+  await page.route("**/*nav-projects-options-popover*", async (route) => {
+    chunkRequested = true;
+    await chunkGate;
+    await route.continue();
+  });
+
+  const trigger = sidebarNav(page).getByRole("button", {
+    name: "Project list options",
+    exact: true,
+  });
+  const dialog = page.getByRole("dialog", { name: "Project list options" });
+  try {
+    await page.goto("/agent");
+    await expect(sidebarProjectLinks(page).first()).toBeVisible({
+      timeout: 15000,
+    });
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    await expect(trigger).toHaveAttribute("aria-expanded", "true");
+    await expect.poll(() => chunkRequested, { timeout: 10000 }).toBe(true);
+
+    await page.keyboard.press("Tab");
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await expect(
+      sidebarNav(page).getByRole("button", {
+        name: "Performance fixture",
+        exact: true,
+      }),
+    ).toBeFocused();
+
+    releaseChunk();
+    await page.waitForTimeout(400);
+    await expect(dialog).toHaveCount(0);
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  } finally {
+    releaseChunk();
+  }
 });
 
 test("sidebar options opened by keyboard focus search and Escape restores the trigger", async ({

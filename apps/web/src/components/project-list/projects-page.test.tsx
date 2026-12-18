@@ -1227,7 +1227,7 @@ describe("ProjectsPage personal ordering (#1476)", () => {
     render(<ProjectsPage workspaceId="workspace-1" />);
     await openRowMenu("Beta project");
     const pinItem = await screen.findByRole("menuitem", {
-      name: translate("navigation:projectList.pinToTop"),
+      name: translate("workspace:projects.pinToTop"),
     });
     fireEvent.click(pinItem);
     expect(mocks.save).toHaveBeenCalledWith(
@@ -1246,12 +1246,12 @@ describe("ProjectsPage personal ordering (#1476)", () => {
     render(<ProjectsPage workspaceId="workspace-1" />);
     await openRowMenu("Alpha project");
     const moveUp = await screen.findByRole("menuitem", {
-      name: translate("navigation:projectList.moveUp"),
+      name: translate("workspace:projects.moveUp"),
     });
     // First visible row of the unpinned group cannot move up.
     expect(moveUp).toHaveAttribute("aria-disabled", "true");
     const moveDown = screen.getByRole("menuitem", {
-      name: translate("navigation:projectList.moveDown"),
+      name: translate("workspace:projects.moveDown"),
     });
     fireEvent.click(moveDown);
     expect(mocks.save).toHaveBeenCalledWith(
@@ -1277,7 +1277,7 @@ describe("ProjectsPage personal ordering (#1476)", () => {
     await openRowMenu("Alpha project");
     fireEvent.click(
       await screen.findByRole("menuitem", {
-        name: translate("navigation:projectList.pinToTop"),
+        name: translate("workspace:projects.pinToTop"),
       }),
     );
     expect(mocks.save).toHaveBeenCalledWith(
@@ -1370,12 +1370,12 @@ describe("ProjectsPage personal ordering (#1476)", () => {
     await openRowMenu("Alpha project");
     expect(
       await screen.findByRole("menuitem", {
-        name: translate("navigation:projectList.pinToTop"),
+        name: translate("workspace:projects.pinToTop"),
       }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("menuitem", {
-        name: translate("navigation:projectList.moveDown"),
+        name: translate("workspace:projects.moveDown"),
       }),
     ).toBeInTheDocument();
   });

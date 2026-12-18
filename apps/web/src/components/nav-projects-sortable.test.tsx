@@ -215,7 +215,7 @@ describe("SortableProjectList accessibility", () => {
 
       expect(onMoveProject).not.toHaveBeenCalled();
       expect(document.body.textContent).toContain(
-        translate("navigation:projectList.crossGroupMove", {
+        translate("workspace:projects.crossGroupMove", {
           item: "Alpha",
           target: "Beta",
         }),
@@ -252,7 +252,7 @@ describe("SortableProjectList accessibility", () => {
 
       expect(onMoveProject).toHaveBeenCalledWith("project-1", "project-2");
       expect(document.body.textContent).toContain(
-        translate("navigation:projectList.saveTooLargeDrag", {
+        translate("workspace:projects.saveTooLargeDrag", {
           name: "Alpha",
         }),
       );

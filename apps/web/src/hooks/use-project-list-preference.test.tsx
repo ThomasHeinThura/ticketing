@@ -20,6 +20,8 @@ const mocks = vi.hoisted(() => ({
   getSession: vi.fn(),
   sessionUserId: "user-1",
   sessionId: "session-user-1",
+  namespacesLoaded: true,
+  whenNamespacesLoaded: vi.fn(() => Promise.resolve()),
 }));
 
 vi.mock("@/fetchers/user-settings/project-list-preference", () => ({
@@ -34,6 +36,11 @@ vi.mock("@/lib/toast", () => ({
     success: vi.fn(),
     info: mocks.toastInfo,
   },
+}));
+
+vi.mock("@/lib/i18n", () => ({
+  areAllNamespacesLoaded: () => mocks.namespacesLoaded,
+  whenAllNamespacesLoaded: () => mocks.whenNamespacesLoaded(),
 }));
 
 vi.mock("@/lib/auth-client", () => ({
@@ -114,6 +121,9 @@ describe("useProjectListPreference", () => {
     }));
     mocks.sessionUserId = "user-1";
     mocks.sessionId = "session-user-1";
+    mocks.namespacesLoaded = true;
+    mocks.whenNamespacesLoaded.mockReset();
+    mocks.whenNamespacesLoaded.mockResolvedValue(undefined);
     resetProjectListPreferenceEntries();
     mocks.patch.mockResolvedValue({
       value: null,
@@ -697,6 +707,134 @@ describe("useProjectListPreference", () => {
     });
     expect(mocks.patch).not.toHaveBeenCalled();
     expect(mocks.toastWarning).toHaveBeenCalled();
+  });
+
+  it("defers a cold-reload conflict toast until the deferred namespaces load", async () => {
+    let releaseNamespaces!: () => void;
+    const namespaces = new Promise<void>((resolve) => {
+      releaseNamespaces = resolve;
+    });
+    mocks.namespacesLoaded = false;
+    mocks.whenNamespacesLoaded.mockReturnValue(namespaces);
+    let resolveRead:
+      | ((value: { value: unknown; revision: string }) => void)
+      | undefined;
+    mocks.get.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveRead = resolve;
+        }),
+    );
+    const { Wrapper } = switchableWrapper("user-1");
+    const { result } = renderHook(() => useProjectListPreference("ws-1"), {
+      wrapper: Wrapper,
+    });
+
+    act(() => {
+      expect(
+        result.current.save({
+          sort: "name_asc",
+          kind: "all",
+          pinnedIds: [],
+          order: [],
+        }),
+      ).toBe(true);
+    });
+    await waitFor(() => expect(resolveRead).toBeDefined());
+    resolveRead?.({
+      value: customValue(["p2"], ["p9"]),
+      revision: REVISION_ONE,
+    });
+    await waitFor(() => expect(result.current.error?.kind).toBe("conflict"), {
+      timeout: 3_000,
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    expect(mocks.toastWarning).not.toHaveBeenCalled();
+
+    mocks.namespacesLoaded = true;
+    releaseNamespaces();
+    await waitFor(() => expect(mocks.toastWarning).toHaveBeenCalledTimes(1));
+  });
+
+  it("defers a retrying sync notice until namespaces load", async () => {
+    let releaseNamespaces!: () => void;
+    const namespaces = new Promise<void>((resolve) => {
+      releaseNamespaces = resolve;
+    });
+    mocks.namespacesLoaded = false;
+    mocks.whenNamespacesLoaded.mockReturnValue(namespaces);
+    serverHas(null, REVISION_EMPTY);
+    const { Wrapper } = switchableWrapper("user-1");
+    const { result } = renderHook(() => useProjectListPreference("ws-1"), {
+      wrapper: Wrapper,
+    });
+    await waitFor(() => expect(result.current.settled).toBe(true), {
+      timeout: 3_000,
+    });
+
+    mocks.patch.mockRejectedValueOnce(new Error("offline"));
+    act(() => {
+      expect(result.current.save(customValue([], ["p1"]))).toBe(true);
+    });
+    await waitFor(() => expect(mocks.patch).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(mocks.toastInfo).not.toHaveBeenCalled();
+
+    mocks.namespacesLoaded = true;
+    releaseNamespaces();
+    await waitFor(() => expect(mocks.toastInfo).toHaveBeenCalledTimes(1));
+  });
+
+  it("does not fire a deferred toast after its surface unmounts", async () => {
+    let releaseNamespaces!: () => void;
+    const namespaces = new Promise<void>((resolve) => {
+      releaseNamespaces = resolve;
+    });
+    mocks.namespacesLoaded = false;
+    mocks.whenNamespacesLoaded.mockReturnValue(namespaces);
+    let resolveRead:
+      | ((value: { value: unknown; revision: string }) => void)
+      | undefined;
+    mocks.get.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveRead = resolve;
+        }),
+    );
+    const { Wrapper } = switchableWrapper("user-1");
+    const { result, unmount } = renderHook(
+      () => useProjectListPreference("ws-1"),
+      { wrapper: Wrapper },
+    );
+
+    act(() => {
+      expect(
+        result.current.save({
+          sort: "name_asc",
+          kind: "all",
+          pinnedIds: [],
+          order: [],
+        }),
+      ).toBe(true);
+    });
+    await waitFor(() => expect(resolveRead).toBeDefined());
+    resolveRead?.({
+      value: customValue(["p2"], ["p9"]),
+      revision: REVISION_ONE,
+    });
+    await waitFor(() => expect(result.current.error?.kind).toBe("conflict"), {
+      timeout: 3_000,
+    });
+    unmount();
+    releaseNamespaces();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(mocks.toastWarning).not.toHaveBeenCalled();
   });
 
   it("holds a warm write after a scoped 404 until a fresh read confirms state", async () => {

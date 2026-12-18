@@ -21,6 +21,8 @@ export function useDeferredEnhancement(
     let cancelled = false;
     let retrying = false;
     let pointerBusy = false;
+    let frame: number | undefined;
+    let fallbackFrame: ReturnType<typeof setTimeout> | undefined;
     const abort = new AbortController();
 
     const attempt = () => {
@@ -64,13 +66,24 @@ export function useDeferredEnhancement(
     window.addEventListener("pointercancel", onPointerUp, true);
     void afterPrimaryContent({ signal: abort.signal }).then(
       () => {
-        if (!prepare) {
-          attempt();
-          return;
-        }
-        // A lazy chunk can resolve long after primary paint. Do not test focus/pointer at
-        // paint time and swap later; test only once the replacement is ready to commit.
-        void prepare().then(attempt, () => {});
+        if (cancelled) return;
+        const nextFrame = new Promise<void>((resolve) => {
+          if (typeof requestAnimationFrame === "function") {
+            frame = requestAnimationFrame(() => resolve());
+          } else {
+            fallbackFrame = setTimeout(resolve, 0);
+          }
+        });
+        void nextFrame.then(() => {
+          if (cancelled) return;
+          if (!prepare) {
+            attempt();
+            return;
+          }
+          // A lazy chunk can resolve long after primary paint. Do not test focus/pointer at
+          // paint time and swap later; test only once the replacement is ready to commit.
+          void prepare().then(attempt, () => {});
+        });
       },
       () => {},
     );
@@ -78,6 +91,8 @@ export function useDeferredEnhancement(
     return () => {
       cancelled = true;
       abort.abort();
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      if (fallbackFrame !== undefined) clearTimeout(fallbackFrame);
       document.removeEventListener("pointerdown", onPointerDown, true);
       window.removeEventListener("pointerup", onPointerUp, true);
       window.removeEventListener("pointercancel", onPointerUp, true);

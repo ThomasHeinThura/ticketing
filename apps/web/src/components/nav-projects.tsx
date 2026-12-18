@@ -1,15 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMatch, useNavigate, useParams } from "@tanstack/react-router";
 import {
+  Alert,
+  AlertAction,
+  AlertDescription,
   Badge,
   Button,
   Collapsible,
   CollapsiblePanel,
   CollapsibleTrigger,
   DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
   Popover,
   PopoverTrigger,
@@ -23,21 +23,17 @@ import {
   useSidebar,
 } from "@taskdesk/ui";
 import {
-  ArrowDown,
-  ArrowUp,
   ChevronRight,
   Folder,
-  Forward,
   MoreHorizontal,
   Pin,
-  PinOff,
-  Settings,
   SlidersHorizontal,
-  Trash2,
 } from "lucide-react";
 import {
-  lazy,
+  Component,
+  type ComponentType,
   type ReactNode,
+  lazy as reactLazy,
   Suspense,
   useCallback,
   useEffect,
@@ -51,61 +47,139 @@ import NamespaceBoundary from "@/components/common/namespace-boundary";
 import {
   filterProjectsForDisplay,
   intersectProjectListPreference,
-  moveProjectByOffsetInPreference,
   moveProjectInPreference,
   partitionProjectsForDisplay,
-  pinProjectInPreference,
   projectListMoveAvailability,
-  unpinProjectInPreference,
 } from "@/components/project-list/project-list-order";
-import { loadedModuleThenable } from "@/components/work-item/loaded-module-thenable";
 import type getProjects from "@/fetchers/project/get-projects";
-import useDeleteProject from "@/hooks/mutations/project/use-delete-project";
 import useGetProjects from "@/hooks/queries/project/use-get-projects";
 import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
 import { useDeferredEnhancement } from "@/hooks/use-deferred-enhancement";
 import { useLiveAnnouncement } from "@/hooks/use-live-announcement";
-import { useOpenPendingAction } from "@/hooks/use-open-pending-action";
 import { useProjectListPreference } from "@/hooks/use-project-list-preference";
 import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
+import { whenAllNamespacesLoaded } from "@/lib/i18n";
 import {
   getDefaultAgentTerm,
   useAgentTranslation,
 } from "@/lib/i18n/agent-translation";
-import { routes } from "@/lib/routes";
-import { toast } from "@/lib/toast";
+import {
+  importWithRetry,
+  isChunkLoadError,
+  rememberCssPreloadFailure,
+  resettableLazy,
+} from "@/lib/lazy-retry";
 
 // The closed creation form pulls in the icon catalogue and editor controls.
 // Load it on creation intent instead of competing with sidebar/palette startup.
-const CreateProjectModal = lazy(
+const CreateProjectModal = reactLazy(
   () => import("./shared/modals/create-project-modal"),
 );
 
-type NavProjectsSortableModule = typeof import("./nav-projects-sortable");
-let navProjectsSortablePromise: Promise<NavProjectsSortableModule> | undefined;
-let navProjectsSortableModule: NavProjectsSortableModule | undefined;
-function loadNavProjectsSortable(): Promise<NavProjectsSortableModule> {
-  if (navProjectsSortableModule)
-    return loadedModuleThenable(navProjectsSortableModule);
-  if (navProjectsSortablePromise) return navProjectsSortablePromise;
-  navProjectsSortablePromise = import("./nav-projects-sortable").then(
-    (module) => {
-      navProjectsSortableModule = module;
-      return module;
+// biome-ignore lint/suspicious/noExplicitAny: the same constraint as `React.lazy`, so component props are kept.
+function lazySurface<T extends ComponentType<any>>(
+  load: () => Promise<{ default: T }>,
+) {
+  const preload = rememberCssPreloadFailure(load);
+  const holder = resettableLazy(preload);
+  return {
+    preload,
+    get Component() {
+      return holder.Component;
     },
-    (error) => {
-      navProjectsSortablePromise = undefined;
-      throw error;
-    },
-  );
-  return navProjectsSortablePromise;
+  };
 }
-const SortableProjectList = lazy(loadNavProjectsSortable);
 
-function loadNavProjectsOptions() {
-  return import("./nav-projects-options-popover");
+function importNavProjectsSortable() {
+  return Promise.all([
+    importWithRetry(() => import("./nav-projects-sortable")),
+    whenAllNamespacesLoaded(),
+  ]).then(([module]) => module);
 }
-const NavProjectsOptionsPopover = lazy(loadNavProjectsOptions);
+function importNavProjectsOptions() {
+  return importWithRetry(() => import("./nav-projects-options-popover"));
+}
+function importNavProjectsItemMenu() {
+  return importWithRetry(() => import("./nav-projects-item-menu"));
+}
+const SortableSurface = lazySurface(importNavProjectsSortable);
+const OptionsSurface = lazySurface(importNavProjectsOptions);
+const ItemMenuSurface = lazySurface(importNavProjectsItemMenu);
+const loadNavProjectsSortable = SortableSurface.preload;
+const loadNavProjectsOptions = OptionsSurface.preload;
+const loadNavProjectsItemMenu = ItemMenuSurface.preload;
+
+class LazySurfaceErrorBoundary extends Component<
+  {
+    children: ReactNode;
+    fallback: ReactNode;
+    resetKey: unknown;
+    onError?: (error: unknown) => void;
+  },
+  { failed: boolean }
+> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(error: unknown) {
+    this.props.onError?.(error);
+  }
+  componentDidUpdate(prevProps: Readonly<typeof this.props>) {
+    if (this.state.failed && this.props.resetKey !== prevProps.resetKey)
+      this.setState({ failed: false });
+  }
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
+
+function ChunkRetryAlert({
+  error,
+  onRetry,
+}: {
+  error: unknown;
+  onRetry: (byKeyboard: boolean) => void;
+}) {
+  const { t } = useAgentTranslation();
+  const chunkError = isChunkLoadError(error);
+  const pointerActivated = useRef(false);
+  return (
+    <div className="mt-1 px-1">
+      <Alert variant="error">
+        <AlertDescription>
+          {t(
+            chunkError
+              ? "common:error.messages.chunkLoad"
+              : "common:error.messages.unknown",
+          )}
+        </AlertDescription>
+        <AlertAction>
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            onPointerDown={() => {
+              pointerActivated.current = true;
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ")
+                pointerActivated.current = false;
+            }}
+            onClick={() => {
+              const byKeyboard = !pointerActivated.current;
+              pointerActivated.current = false;
+              if (chunkError) window.location.reload();
+              else onRetry(byKeyboard);
+            }}
+          >
+            {t(chunkError ? "common:actions.tryAgain" : "common:actions.retry")}
+          </Button>
+        </AlertAction>
+      </Alert>
+    </div>
+  );
+}
 
 type ProjectRecord = NonNullable<
   Awaited<ReturnType<typeof getProjects>>
@@ -135,8 +209,6 @@ export function NavProjects() {
     workspaceId: workspaceId || "",
   });
   const preference = useProjectListPreference(workspaceId);
-  const openPendingAction = useOpenPendingAction();
-  const { mutateAsync: deleteProject } = useDeleteProject();
   const { canCreateProjects, canDeleteProjects } = useWorkspacePermission();
   const canCreate = canCreateProjects();
   const canDeleteProject = canDeleteProjects();
@@ -163,12 +235,29 @@ export function NavProjects() {
   const [isCreateProjectModalOpen, setIsCreateProjectModalOpen] =
     useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
+  const [optionsError, setOptionsError] = useState<unknown>(null);
+  const [openMenuProjectId, setOpenMenuProjectId] = useState<string | null>(
+    null,
+  );
+  const [menuError, setMenuError] = useState<{
+    projectId: string;
+    error: unknown;
+  } | null>(null);
   const openOptionsByKeyboard = useRef(false);
   const optionsTriggerRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const focusRestoreFrameRef = useRef(0);
   const [liveMessage, announce] = useLiveAnnouncement();
   useEffect(() => () => cancelAnimationFrame(focusRestoreFrameRef.current), []);
+
+  const updateOptionsOpen = useCallback((open: boolean) => {
+    setOptionsOpen(open);
+    if (open) {
+      setOptionsError(null);
+      return;
+    }
+    openOptionsByKeyboard.current = false;
+  }, []);
 
   // Search and pinned-only stay out of the URL and out of storage (VW-4): they are
   // per-surface memory and reset whenever the workspace underneath them changes.
@@ -230,6 +319,10 @@ export function NavProjects() {
     () => visibleProjects.map((project) => project.id),
     [visibleProjects],
   );
+  useEffect(() => {
+    if (openMenuProjectId && !visibleIds.includes(openMenuProjectId))
+      setOpenMenuProjectId(null);
+  }, [openMenuProjectId, visibleIds]);
   const liveProjectIds = useMemo(
     () =>
       projects === undefined
@@ -284,44 +377,6 @@ export function NavProjects() {
     [projects, preference.value, visibleIds, i18n.language, savePreference],
   );
 
-  const moveProjectByOffset = useCallback(
-    (project: ProjectRecord, offset: -1 | 1) => {
-      const result = moveProjectByOffsetInPreference({
-        projects: projects ?? [],
-        preference: preference.value,
-        visibleProjectIds: visibleIds,
-        projectId: project.id,
-        offset,
-        locale: i18n.language,
-      });
-      if (!result.changed) return;
-      if (!savePreference(result.value)) return;
-      const groupIds = visibleIds.filter(
-        (id) => partition.pinnedIdSet.has(id) === (result.group === "pinned"),
-      );
-      const position = groupIds.indexOf(project.id) + offset + 1;
-      if (position > 0) {
-        announce(
-          t("navigation:projectList.movedToPosition", {
-            name: project.name,
-            position,
-            total: groupIds.length,
-          }),
-        );
-      }
-    },
-    [
-      projects,
-      preference.value,
-      visibleIds,
-      partition,
-      i18n.language,
-      announce,
-      t,
-      savePreference,
-    ],
-  );
-
   const restoreFocusAfterProjectRemoval = useCallback(
     (projectId: string) => {
       const index = visibleIds.indexOf(projectId);
@@ -342,24 +397,6 @@ export function NavProjects() {
       });
     },
     [visibleIds],
-  );
-
-  const togglePin = useCallback(
-    (project: ProjectRecord) => {
-      const unpinning = partition.pinnedIdSet.has(project.id);
-      const next = unpinning
-        ? unpinProjectInPreference(preference.value, project.id)
-        : pinProjectInPreference(preference.value, project.id);
-      if (savePreference(next) && unpinning && pinnedOnly)
-        restoreFocusAfterProjectRemoval(project.id);
-    },
-    [
-      partition,
-      preference.value,
-      savePreference,
-      pinnedOnly,
-      restoreFocusAfterProjectRemoval,
-    ],
   );
 
   const saveSort = useCallback(
@@ -396,24 +433,9 @@ export function NavProjects() {
   // Rows upgrade to dnd-kit sortables after paint, once no focus or pointer is inside.
   const enhance = useDeferredEnhancement(
     listRef,
-    true,
+    Boolean(workspace && projects && projects.length > 0),
     loadNavProjectsSortable,
   );
-
-  // The in-place approval dialog is the single confirmation (PA-3): no pre-confirm.
-  const requestProjectDeletion = async (id: string) => {
-    try {
-      // Deletion is only requested; the project stays until the requester approves it.
-      const pendingAction = await deleteProject({ id });
-      await openPendingAction(pendingAction);
-    } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : t("common:pendingDeletion.requestFailed"),
-      );
-    }
-  };
 
   const isCurrentProject = (project: ProjectRecord) => {
     if (workItemKey)
@@ -470,14 +492,26 @@ export function NavProjects() {
 
         {dragHandle}
 
-        <DropdownMenu>
+        <DropdownMenu
+          open={openMenuProjectId === project.id}
+          onOpenChange={(open) => {
+            if (open) setMenuError(null);
+            setOpenMenuProjectId(open ? project.id : null);
+          }}
+        >
           <DropdownMenuTrigger
             render={
               <Button
                 variant="ghost"
                 size="icon-sm"
                 type="button"
-                onPointerDown={(event) => event.stopPropagation()}
+                onPointerDown={(event) => {
+                  event.stopPropagation();
+                  void loadNavProjectsItemMenu().catch(() => undefined);
+                }}
+                onFocus={() =>
+                  void loadNavProjectsItemMenu().catch(() => undefined)
+                }
                 className="absolute top-1/2 -translate-y-1/2 end-1 flex size-7 items-center justify-center rounded-lg p-0 text-sidebar-foreground outline-hidden ring-sidebar-ring transition-transform hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 peer-hover/menu-button:text-sidebar-accent-foreground after:-inset-2 after:absolute md:after:hidden group-data-[collapsible=icon]:hidden group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 data-popup-open:opacity-100 peer-data-[active=true]/menu-button:text-sidebar-accent-foreground md:opacity-0"
               />
             }
@@ -487,88 +521,43 @@ export function NavProjects() {
               {t("navigation:sidebar.more")} {project.name}
             </span>
           </DropdownMenuTrigger>
-          <DropdownMenuContent
-            className="min-w-44 rounded-lg"
-            side={isMobile ? "bottom" : "right"}
-            align={isMobile ? "end" : "start"}
-          >
-            <DropdownMenuItem
-              className="min-h-9 items-center cursor-pointer text-sm"
-              onClick={() => handleProjectClick(project)}
-            >
-              <Folder className="text-muted-foreground" />
-              <span>{t("navigation:projectList.viewProject")}</span>
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              className="min-h-9 items-center cursor-pointer text-sm"
-              onClick={() => {
-                navigator.clipboard.writeText(
-                  `${window.location.origin}${routes.projectOverview.build({ projectKey: project.slug })}`,
+          {openMenuProjectId === project.id ? (
+            <LazySurfaceErrorBoundary
+              fallback={null}
+              resetKey={openMenuProjectId === project.id}
+              onError={(error) => {
+                setMenuError({ projectId: project.id, error });
+                setOpenMenuProjectId((current) =>
+                  current === project.id ? null : current,
                 );
-                toast.success(t("navigation:projectList.linkCopied"));
               }}
             >
-              <Forward className="text-muted-foreground" />
-              <span>{t("navigation:projectList.shareProject")}</span>
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              className="min-h-9 items-center cursor-pointer text-sm"
-              onClick={() => togglePin(project)}
-            >
-              {pinned ? (
-                <PinOff className="text-muted-foreground" />
-              ) : (
-                <Pin className="text-muted-foreground" />
-              )}
-              <span>
-                {pinned
-                  ? t("navigation:projectList.unpin")
-                  : t("navigation:projectList.pinToTop")}
-              </span>
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              className="min-h-9 items-center cursor-pointer text-sm"
-              disabled={!canMoveUp}
-              onClick={() => moveProjectByOffset(project, -1)}
-            >
-              <ArrowUp className="text-muted-foreground" />
-              <span>{t("navigation:projectList.moveUp")}</span>
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              className="min-h-9 items-center cursor-pointer text-sm"
-              disabled={!canMoveDown}
-              onClick={() => moveProjectByOffset(project, 1)}
-            >
-              <ArrowDown className="text-muted-foreground" />
-              <span>{t("navigation:projectList.moveDown")}</span>
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              className="min-h-9 items-center cursor-pointer text-sm"
-              onClick={() => {
-                navigate({
-                  to: routes.projectSettingsGeneral.path,
-                  params: { projectId: project.id },
-                });
-              }}
-            >
-              <Settings className="text-muted-foreground" />
-              <span>{t("navigation:projectList.projectSettings")}</span>
-            </DropdownMenuItem>
-            {canDeleteProject && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  className="min-h-9 items-center text-destructive cursor-pointer text-sm"
-                  onClick={() => void requestProjectDeletion(project.id)}
-                >
-                  <Trash2 className="text-destructive" />
-                  <span>{t("navigation:projectList.deleteProject")}</span>
-                </DropdownMenuItem>
-              </>
-            )}
-          </DropdownMenuContent>
+              <NamespaceBoundary
+                preload={loadNavProjectsItemMenu}
+                fallback={null}
+              >
+                <Suspense fallback={null}>
+                  <ItemMenuSurface.Component
+                    project={project}
+                    projects={projects ?? []}
+                    pinned={pinned}
+                    pinnedOnly={pinnedOnly}
+                    pinnedIds={partition.pinnedIdSet}
+                    canMoveUp={canMoveUp}
+                    canMoveDown={canMoveDown}
+                    canDeleteProject={canDeleteProject}
+                    isMobile={isMobile}
+                    preferenceValue={preference.value}
+                    visibleProjectIds={visibleIds}
+                    savePreference={savePreference}
+                    onRestoreFocus={restoreFocusAfterProjectRemoval}
+                    onAnnounce={announce}
+                    onOpenProject={handleProjectClick}
+                  />
+                </Suspense>
+              </NamespaceBoundary>
+            </LazySurfaceErrorBoundary>
+          ) : null}
         </DropdownMenu>
       </>
     );
@@ -577,6 +566,11 @@ export function NavProjects() {
   if (!workspace) return null;
 
   const hiddenCount = partition.orderedProjects.length - visibleProjects.length;
+  const staticProjectList = visibleProjects.map((project) => (
+    <SidebarMenuItem key={project.id} data-project-item={project.id}>
+      {renderProjectContents(project)}
+    </SidebarMenuItem>
+  ));
   const filtersActive =
     Boolean(search.trim()) ||
     pinnedOnly ||
@@ -601,14 +595,12 @@ export function NavProjects() {
                 <ChevronRight className="absolute end-0 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-sidebar-foreground transition-transform duration-base" />
               </CollapsibleTrigger>
             </ActionTooltip>
-            <Popover
-              open={optionsOpen}
-              onOpenChange={(open) => setOptionsOpen(open)}
-            >
+            <Popover open={optionsOpen} onOpenChange={updateOptionsOpen}>
               <PopoverTrigger
                 render={
                   <SidebarGroupAction
                     ref={optionsTriggerRef}
+                    type="button"
                     aria-label={t("navigation:projectList.options")}
                     className="right-auto top-1/2 -translate-y-1/2 ltr:end-6 rtl:end-6"
                     onKeyDown={(event) => {
@@ -617,9 +609,11 @@ export function NavProjects() {
                     }}
                     onPointerDown={() => {
                       openOptionsByKeyboard.current = false;
-                      void loadNavProjectsOptions();
+                      void loadNavProjectsOptions().catch(() => undefined);
                     }}
-                    onFocus={() => void loadNavProjectsOptions()}
+                    onFocus={() =>
+                      void loadNavProjectsOptions().catch(() => undefined)
+                    }
                   />
                 }
               >
@@ -633,25 +627,35 @@ export function NavProjects() {
                 ) : null}
               </PopoverTrigger>
               {optionsOpen ? (
-                <NamespaceBoundary
-                  preload={loadNavProjectsOptions}
+                <LazySurfaceErrorBoundary
                   fallback={null}
+                  resetKey={optionsOpen}
+                  onError={(error) => {
+                    setOptionsOpen(false);
+                    openOptionsByKeyboard.current = false;
+                    setOptionsError(error);
+                  }}
                 >
-                  <Suspense fallback={null}>
-                    <NavProjectsOptionsPopover
-                      search={search}
-                      onSearchChange={setSearch}
-                      kind={preference.value.kind}
-                      onKindChange={saveKind}
-                      sort={preference.value.sort}
-                      onSortChange={saveSort}
-                      pinnedOnly={pinnedOnly}
-                      onPinnedOnlyChange={setPinnedOnly}
-                      onReset={resetAll}
-                      autoFocusSearch={openOptionsByKeyboard.current}
-                    />
-                  </Suspense>
-                </NamespaceBoundary>
+                  <NamespaceBoundary
+                    preload={loadNavProjectsOptions}
+                    fallback={null}
+                  >
+                    <Suspense fallback={null}>
+                      <OptionsSurface.Component
+                        search={search}
+                        onSearchChange={setSearch}
+                        kind={preference.value.kind}
+                        onKindChange={saveKind}
+                        sort={preference.value.sort}
+                        onSortChange={saveSort}
+                        pinnedOnly={pinnedOnly}
+                        onPinnedOnlyChange={setPinnedOnly}
+                        onReset={resetAll}
+                        autoFocusSearch={openOptionsByKeyboard.current}
+                      />
+                    </Suspense>
+                  </NamespaceBoundary>
+                </LazySurfaceErrorBoundary>
               ) : null}
             </Popover>
           </div>
@@ -659,33 +663,22 @@ export function NavProjects() {
             <SidebarGroupContent>
               <SidebarMenu className="gap-0.5" ref={listRef}>
                 {enhance ? (
-                  <Suspense
-                    fallback={visibleProjects.map((project) => (
-                      <SidebarMenuItem
-                        key={project.id}
-                        data-project-item={project.id}
-                      >
-                        {renderProjectContents(project)}
-                      </SidebarMenuItem>
-                    ))}
+                  <LazySurfaceErrorBoundary
+                    fallback={staticProjectList}
+                    resetKey={`${workspace.id}:${visibleProjects.length}:${enhance}`}
                   >
-                    <SortableProjectList
-                      projects={visibleProjects}
-                      pinnedIds={partition.pinnedIdSet}
-                      renderProjectContents={renderProjectContents}
-                      onMoveProject={moveProject}
-                      containerRef={listRef}
-                    />
-                  </Suspense>
+                    <Suspense fallback={staticProjectList}>
+                      <SortableSurface.Component
+                        projects={visibleProjects}
+                        pinnedIds={partition.pinnedIdSet}
+                        renderProjectContents={renderProjectContents}
+                        onMoveProject={moveProject}
+                        containerRef={listRef}
+                      />
+                    </Suspense>
+                  </LazySurfaceErrorBoundary>
                 ) : (
-                  visibleProjects.map((project) => (
-                    <SidebarMenuItem
-                      key={project.id}
-                      data-project-item={project.id}
-                    >
-                      {renderProjectContents(project)}
-                    </SidebarMenuItem>
-                  ))
+                  staticProjectList
                 )}
 
                 {canCreate && (
@@ -700,6 +693,28 @@ export function NavProjects() {
                   </SidebarMenuItem>
                 )}
               </SidebarMenu>
+              {optionsError ? (
+                <ChunkRetryAlert
+                  error={optionsError}
+                  onRetry={(byKeyboard) => {
+                    openOptionsByKeyboard.current = byKeyboard;
+                    optionsTriggerRef.current?.focus({ preventScroll: true });
+                    void loadNavProjectsOptions().catch(() => undefined);
+                    updateOptionsOpen(true);
+                  }}
+                />
+              ) : null}
+              {menuError ? (
+                <ChunkRetryAlert
+                  error={menuError.error}
+                  onRetry={() => {
+                    const projectId = menuError.projectId;
+                    setMenuError(null);
+                    void loadNavProjectsItemMenu().catch(() => undefined);
+                    setOpenMenuProjectId(projectId);
+                  }}
+                />
+              ) : null}
               {preference.unsent ? (
                 <div className="px-1 pt-1">
                   <Badge

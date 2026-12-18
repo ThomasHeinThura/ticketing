@@ -162,7 +162,7 @@ export default function SortableProjectList({
             key={project.id}
             id={project.id}
             project={project}
-            dragLabel={t("navigation:projectList.dragProject", {
+            dragLabel={t("workspace:projects.dragProject", {
               name: project.name,
             })}
             renderProjectContents={renderProjectContents}

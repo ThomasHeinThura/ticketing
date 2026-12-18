@@ -593,6 +593,13 @@ export function trimProjectListEntryToProjects(
   const liveIds = new Set(projectIds);
   entry.liveProjectIds = liveIds;
   if (!hasProjectListLiveMismatch(entry)) entry.mismatchSyncRequested = false;
+  if (
+    entry.unsentValue === undefined &&
+    entry.serverValue.pinnedIds.length === 0 &&
+    entry.serverValue.order.length === 0 &&
+    sameProjectListPreferenceValue(entry.serverValue, entry.value)
+  )
+    return;
   const source =
     entry.unsentValue === undefined
       ? entry.serverValue

@@ -116,7 +116,6 @@ export function brotliStaticMiddleware(root) {
         );
       if (!acceptsBrotli(req.headers["accept-encoding"])) return next();
       const stream = handle.createReadStream();
-      handle = undefined;
       res.statusCode = 200;
       res.setHeader("Content-Type", contentType);
       res.setHeader("Content-Encoding", "br");

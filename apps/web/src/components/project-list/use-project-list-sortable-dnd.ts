@@ -197,7 +197,7 @@ export function useProjectListSortableDnd<
         // The pin group always leads; a cross-group drop is cancelled before doing any work.
         endAnnouncement =
           item && target
-            ? t("navigation:projectList.crossGroupMove", { item, target })
+            ? t("workspace:projects.crossGroupMove", { item, target })
             : item
               ? t("common:a11y.dnd.cancelled", { item })
               : undefined;
@@ -208,13 +208,13 @@ export function useProjectListSortableDnd<
         const result = onMoveProject(activeId, overId);
         if (result.moved && item) {
           const position = groupIds.indexOf(overId) + 1;
-          endAnnouncement = t("navigation:projectList.movedToPosition", {
+          endAnnouncement = t("workspace:projects.movedToPosition", {
             name: item,
             position,
             total: groupIds.length,
           });
         } else if (result.saveRefused && item) {
-          endAnnouncement = t("navigation:projectList.saveTooLargeDrag", {
+          endAnnouncement = t("workspace:projects.saveTooLargeDrag", {
             name: item,
           });
         } else {

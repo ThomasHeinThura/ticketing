@@ -216,13 +216,15 @@ describe("settings cache-control middleware", () => {
 
   it("matches only personal settings paths", () => {
     for (const path of [
-      ...personalSettingsPaths,
+      "/api/me/settings",
+      "/api/me/settings/workspaces/workspace_1/project-list",
       "/api/me/settings/",
-      "/api/me/settings/anything-else",
     ]) {
       expect(isPersonalSettingsPath(path)).toBe(true);
     }
     for (const path of [
+      "/api/me/settings/history",
+      "/api/me/settings/anything-else",
       "/api/me",
       "/api/me/settings-other",
       "/api/me/settingsification",
