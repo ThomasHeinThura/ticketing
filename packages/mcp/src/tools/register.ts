@@ -808,6 +808,51 @@ export function registerTools(
       ),
   );
 
+  registerTool(
+    "update_project_prerequisite",
+    {
+      description:
+        "Edit a prerequisite using project:update. Read it with list_project_prerequisites first and copy title, ownerSide, dueDate, isBlocking, completedAt, and updatedAt into expected; use the data value of any untrusted_content wrapper. completed:true stamps the current completion date, completed:false clears it, and omitting completed preserves it. Retry the same request with the same key; after a conflict, reread and submit a new request with a new key.",
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        openWorldHint: false,
+      },
+      inputSchema: z.strictObject({
+        projectId: projectReadId,
+        prerequisiteId: projectReadId,
+        idempotencyKey: idempotencyKeySchema,
+        changes: z
+          .strictObject({
+            title: nonEmptyString.max(200).optional(),
+            ownerSide: z.enum(["us", "customer", "both"]).optional(),
+            dueDate: isoDateTimeSchema.nullable().optional(),
+            isBlocking: z.boolean().optional(),
+            completed: z.boolean().optional(),
+          })
+          .refine(
+            (changes) => Object.keys(changes).length > 0,
+            "Send at least one field",
+          ),
+        expected: z.strictObject({
+          title: z.string(),
+          ownerSide: z.enum(["us", "customer", "both"]),
+          dueDate: isoDateTimeSchema.nullable(),
+          isBlocking: z.boolean(),
+          completedAt: isoDateTimeSchema.nullable(),
+          updatedAt: isoDateTimeSchema,
+        }),
+      }),
+    },
+    async ({ projectId, prerequisiteId, idempotencyKey, changes, expected }) =>
+      run(() =>
+        client.json(
+          `/api/project/${enc(projectId)}/prerequisites/${enc(prerequisiteId)}/conditional?expectedUpdatedAt=${enc(expected.updatedAt)}`,
+          writeInit("PATCH", idempotencyKey, changes),
+        ),
+      ),
+  );
+
   const projectContractDateSchema = z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, "Use a calendar date in YYYY-MM-DD format");

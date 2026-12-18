@@ -22,6 +22,7 @@ export const PROJECT_WRITE_ROUTE_KEYS = [
   "DELETE /api/project/{id}/milestones/{milestoneId}",
   "POST /api/project/{id}/prerequisites",
   "PATCH /api/project/{id}/prerequisites/{prerequisiteId}",
+  "PATCH /api/project/{id}/prerequisites/{prerequisiteId}/conditional",
   "DELETE /api/project/{id}/prerequisites/{prerequisiteId}",
   "POST /api/project/{id}/stakeholders",
   "PATCH /api/project/{id}/stakeholders/{stakeholderId}",

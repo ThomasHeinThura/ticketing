@@ -16208,6 +16208,15 @@
             "required": true,
             "name": "prerequisiteId",
             "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2}):(\\d{2})(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2})$"
+            },
+            "required": false,
+            "name": "expectedUpdatedAt",
+            "in": "query"
           }
         ],
         "requestBody": {
@@ -16284,6 +16293,16 @@
           },
           "404": {
             "description": "Project or prerequisite not found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Project archived or prerequisite has changed",
             "content": {
               "text/plain": {
                 "schema": {
@@ -16402,6 +16421,137 @@
           },
           "409": {
             "description": "An equivalent deletion is already pending",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/project/{id}/prerequisites/{prerequisiteId}/conditional": {
+      "patch": {
+        "operationId": "conditionalUpdatePrerequisite",
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Conditionally update a prerequisite",
+        "description": "Updates a prerequisite only when expectedUpdatedAt matches its current revision.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "prerequisiteId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2}):(\\d{2})(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2})$"
+            },
+            "required": true,
+            "name": "expectedUpdatedAt",
+            "in": "query"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "ownerSide": {
+                    "type": "string",
+                    "enum": [
+                      "us",
+                      "customer",
+                      "both"
+                    ]
+                  },
+                  "dueDate": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2}):(\\d{2})(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2})$"
+                  },
+                  "isBlocking": {
+                    "type": "boolean"
+                  },
+                  "completed": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated prerequisite",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Prerequisite"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials"
+          },
+          "403": {
+            "description": "Missing project:update permission",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Project or prerequisite not found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Project archived or prerequisite has changed",
             "content": {
               "text/plain": {
                 "schema": {
@@ -98398,6 +98548,59 @@
                                 "lastReportedAt"
                               ]
                             }
+                          },
+                          "additionalTools": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "source": {
+                                  "type": "string",
+                                  "enum": [
+                                    "client",
+                                    "server"
+                                  ]
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "callCount": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "errorCount": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "errorRate": {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 1
+                                },
+                                "meanDurationMs": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "maxDurationMs": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "lastReportedAt": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                }
+                              },
+                              "required": [
+                                "source",
+                                "name",
+                                "callCount",
+                                "errorCount",
+                                "errorRate",
+                                "meanDurationMs",
+                                "maxDurationMs",
+                                "lastReportedAt"
+                              ]
+                            }
                           }
                         },
                         "required": [
@@ -103520,6 +103723,7 @@
                       "update_project_settings_inheritance",
                       "create_milestone",
                       "update_milestone",
+                      "update_project_prerequisite",
                       "search_work_items",
                       "get_work_item",
                       "get_work_item_activity",

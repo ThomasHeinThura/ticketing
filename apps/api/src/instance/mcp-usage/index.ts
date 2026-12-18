@@ -3,7 +3,10 @@ import { HTTPException } from "hono/http-exception";
 import { portalForHost } from "../../auth";
 import db from "../../database";
 import { mcpToolInvocationTable } from "../../database/schema-mcp-telemetry";
-import { MCP_TOOL_NAMES } from "../../mcp-telemetry/tool-names";
+import {
+  MCP_TOOL_NAMES,
+  MCP_USAGE_TOOL_NAMES,
+} from "../../mcp-telemetry/tool-names";
 import { apiRouter, createRoute, jsonResponse, z } from "../../openapi";
 import { setShadowLegacyAuthorization } from "../../permissions/shadow-context";
 import { requireSessionOnly } from "../../utils/require-session-only";
@@ -11,7 +14,7 @@ import { requireCurrentInstanceAdmin } from "../require-instance-admin";
 
 const errorSchema = z.object({ message: z.string() });
 const toolUsageSchema = z.object({
-  toolName: z.enum(MCP_TOOL_NAMES),
+  toolName: z.enum(MCP_USAGE_TOOL_NAMES),
   callCount: z.number().int().nonnegative(),
   errorCount: z.number().int().nonnegative(),
   errorRate: z.number().min(0).max(1),
@@ -32,6 +35,20 @@ const keySchema = z.object({
   clientReportedTools: z.array(toolUsageSchema),
   // Calls the remote endpoint observed itself (`source = server`); never labelled client-reported.
   serverObservedTools: z.array(toolUsageSchema),
+  additionalTools: z
+    .array(
+      z.object({
+        source: z.enum(["client", "server"]),
+        name: z.string(),
+        callCount: z.number().int().nonnegative(),
+        errorCount: z.number().int().nonnegative(),
+        errorRate: z.number().min(0).max(1),
+        meanDurationMs: z.number().int().nonnegative(),
+        maxDurationMs: z.number().int().nonnegative(),
+        lastReportedAt: z.string().datetime(),
+      }),
+    )
+    .optional(),
 });
 const responseSchema = z.object({
   periodStart: z.string().datetime(),
@@ -56,7 +73,7 @@ type McpUsageRow = {
 type McpToolUsageAggregate = {
   apiKeyId: string;
   source: "client" | "server";
-  toolName: (typeof MCP_TOOL_NAMES)[number];
+  toolName: string;
   callCount: number;
   errorCount: number;
   meanDurationMs: number;
@@ -71,9 +88,8 @@ function databaseTimestampToIso(value: Date | string): string {
   return date.toISOString();
 }
 
-function toolUsageView(aggregate: McpToolUsageAggregate) {
+function toolUsageMetrics(aggregate: McpToolUsageAggregate) {
   return {
-    toolName: aggregate.toolName,
     callCount: aggregate.callCount,
     errorCount: aggregate.errorCount,
     errorRate:
@@ -83,6 +99,17 @@ function toolUsageView(aggregate: McpToolUsageAggregate) {
     lastReportedAt: databaseTimestampToIso(aggregate.lastReportedAt),
   };
 }
+
+function toolUsageView(aggregate: McpToolUsageAggregate) {
+  return {
+    toolName: aggregate.toolName as (typeof MCP_USAGE_TOOL_NAMES)[number],
+    ...toolUsageMetrics(aggregate),
+  };
+}
+type AdditionalToolView = {
+  source: "client" | "server";
+  name: string;
+} & ReturnType<typeof toolUsageMetrics>;
 
 const getRoute = createRoute({
   method: "get",
@@ -175,6 +202,7 @@ export async function readMcpUsage() {
 
   const clientReportedToolsByKey = new Map<string, McpToolUsageAggregate[]>();
   const serverObservedToolsByKey = new Map<string, McpToolUsageAggregate[]>();
+  const additionalToolsByKey = new Map<string, AdditionalToolView[]>();
   if (selected.length > 0) {
     const periodStart =
       first.periodStart instanceof Date
@@ -224,13 +252,29 @@ export async function readMcpUsage() {
       existing.push({
         ...aggregate,
         source: aggregate.source === "server" ? "server" : "client",
-        toolName: aggregate.toolName as (typeof MCP_TOOL_NAMES)[number],
+        toolName: aggregate.toolName,
         errorCount: Number(aggregate.errorCount),
         callCount: Number(aggregate.callCount),
         meanDurationMs: Number(aggregate.meanDurationMs),
         maxDurationMs: Number(aggregate.maxDurationMs),
       });
       byKey.set(aggregate.apiKeyId, existing);
+      if (
+        MCP_TOOL_NAMES.includes(
+          aggregate.toolName as (typeof MCP_TOOL_NAMES)[number],
+        ) &&
+        !(MCP_USAGE_TOOL_NAMES as readonly string[]).includes(
+          aggregate.toolName,
+        )
+      ) {
+        const extras = additionalToolsByKey.get(aggregate.apiKeyId) ?? [];
+        extras.push({
+          source: aggregate.source === "server" ? "server" : "client",
+          name: aggregate.toolName,
+          ...toolUsageMetrics(aggregate),
+        });
+        additionalToolsByKey.set(aggregate.apiKeyId, extras);
+      }
     }
   }
 
@@ -251,12 +295,17 @@ export async function readMcpUsage() {
       autoDisabledAt: row.autoDisabledAt
         ? databaseTimestampToIso(row.autoDisabledAt)
         : null,
-      clientReportedTools: (clientReportedToolsByKey.get(row.id) ?? []).map(
-        toolUsageView,
-      ),
-      serverObservedTools: (serverObservedToolsByKey.get(row.id) ?? []).map(
-        toolUsageView,
-      ),
+      clientReportedTools: (clientReportedToolsByKey.get(row.id) ?? [])
+        .filter((tool) =>
+          (MCP_USAGE_TOOL_NAMES as readonly string[]).includes(tool.toolName),
+        )
+        .map(toolUsageView),
+      serverObservedTools: (serverObservedToolsByKey.get(row.id) ?? [])
+        .filter((tool) =>
+          (MCP_USAGE_TOOL_NAMES as readonly string[]).includes(tool.toolName),
+        )
+        .map(toolUsageView),
+      additionalTools: additionalToolsByKey.get(row.id) ?? [],
     })),
   };
 }

@@ -233,6 +233,24 @@ const WRITES: Case[] = [
       ),
   },
   {
+    matrixKey:
+      "PATCH /api/project/{id}/prerequisites/{prerequisiteId}/conditional",
+    call: async (app, _w, i) => {
+      const [prerequisite] = await db
+        .select({ updatedAt: schema.prerequisiteTable.updatedAt })
+        .from(schema.prerequisiteTable)
+        .where(eq(schema.prerequisiteTable.id, i.prerequisiteId));
+      const expectedUpdatedAt =
+        prerequisite?.updatedAt.toISOString() ?? "2000-01-01T00:00:00.000Z";
+      return json(
+        app,
+        "PATCH",
+        `/api/project/${i.projectId}/prerequisites/${i.prerequisiteId}/conditional?expectedUpdatedAt=${encodeURIComponent(expectedUpdatedAt)}`,
+        { title: "Conditionally overwritten prerequisite" },
+      );
+    },
+  },
+  {
     matrixKey: "DELETE /api/project/{id}/prerequisites/{prerequisiteId}",
     successStatus: 202,
     call: (app, _w, i) =>

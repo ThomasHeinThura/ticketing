@@ -24,6 +24,12 @@ export type McpUsageKey = {
   clientReportedTools: ClientReportedToolUsage[];
   /** Calls the remote endpoint observed itself, kept apart from client reports. */
   serverObservedTools: ClientReportedToolUsage[];
+  additionalTools?: Array<
+    { source: "client" | "server"; name: string } & Omit<
+      ClientReportedToolUsage,
+      "toolName"
+    >
+  >;
 };
 
 export type McpUsage = {

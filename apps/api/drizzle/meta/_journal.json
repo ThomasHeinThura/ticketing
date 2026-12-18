@@ -1835,6 +1835,13 @@
 			"when": 1797495187323,
 			"tag": "0261_mcp_project_roster_reads",
 			"breakpoints": true
+		},
+		{
+			"idx": 262,
+			"version": "7",
+			"when": 1797614291690,
+			"tag": "0262_mcp_prerequisite_update",
+			"breakpoints": true
 		}
 	]
 }

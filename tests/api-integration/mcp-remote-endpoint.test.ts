@@ -1,6 +1,6 @@
 import { BUILT_IN_ROLES } from "@taskdesk/permissions";
 import { and, eq, sql } from "drizzle-orm";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createPersonalApiKey } from "../../apps/api/src/api-key/service";
 import db, { schema } from "../../apps/api/src/database";
 import { apiKeyExtensionTable } from "../../apps/api/src/database/schema";
@@ -127,6 +127,18 @@ async function expectLegacyProjectUpdateToolsHidden(input: {
         date: "2026-12-20T00:00:00.000Z",
         reachedAt: null,
         customerVisible: false,
+      },
+    },
+    update_project_prerequisite: {
+      idempotencyKey: `${input.keyPrefix}-prerequisite-update`,
+      prerequisiteId: "missing-prerequisite",
+      changes: { title: "Refused" },
+      expected: {
+        title: "Original",
+        ownerSide: "us",
+        dueDate: null,
+        isBlocking: false,
+        completedAt: null,
       },
     },
   };
@@ -1083,6 +1095,172 @@ describe("remote MCP endpoint", () => {
         `${method} ${path}: ${await response.clone().text()}`,
       ).toBe(403);
     }
+  });
+
+  it("restricts prerequisite updates by consent, authority and target and replays safely", async () => {
+    const world = await setupWorld();
+    const { app } = createApp();
+    const person = await personOf(world.admin.user.id);
+    const writer = await connect(app, person, [
+      "project:read",
+      "project:update",
+    ]);
+    const reader = await connect(app, person, ["project:read"]);
+    const oldGrant = await connect(app, person, [
+      "project:read",
+      "project:update",
+    ]);
+    await db
+      .update(schema.oauthGrantTable)
+      .set({ toolCatalogVersion: CURRENT_MCP_TOOL_CATALOG_VERSION - 1 })
+      .where(eq(schema.oauthGrantTable.id, oldGrant.grantId));
+    const [row] = await db
+      .insert(schema.prerequisiteTable)
+      .values({
+        projectId: world.project.id,
+        title: "Pending",
+        ownerSide: "customer",
+        isBlocking: true,
+      })
+      .returning();
+    if (!row) throw new Error("prerequisite missing");
+    const innerRequests: Array<{
+      requestId: string;
+      status: number;
+      replayed: boolean;
+    }> = [];
+    const originalFetch = app.fetch.bind(app);
+    vi.spyOn(app, "fetch").mockImplementation(async (...args) => {
+      const response = await originalFetch(...args);
+      const request = args[0];
+      if (
+        request instanceof Request &&
+        new URL(request.url).pathname.endsWith(
+          `/prerequisites/${row.id}/conditional`,
+        )
+      ) {
+        const requestId = response.headers.get("x-taskdesk-request-id");
+        if (requestId)
+          innerRequests.push({
+            requestId,
+            status: response.status,
+            replayed: response.headers.has("idempotent-replayed"),
+          });
+      }
+      return response;
+    });
+    const args = {
+      projectId: world.project.id,
+      prerequisiteId: row.id,
+      idempotencyKey: "test-write-storage-failure",
+      changes: { completed: true },
+      expected: {
+        title: row.title,
+        ownerSide: row.ownerSide,
+        dueDate: null,
+        isBlocking: row.isBlocking,
+        completedAt: null,
+        updatedAt: row.updatedAt,
+      },
+    };
+    for (const token of [reader.access_token, oldGrant.access_token]) {
+      expect(await listToolNames(app, token)).not.toContain(
+        "update_project_prerequisite",
+      );
+      expect(
+        JSON.stringify(
+          await callTool(app, token, "update_project_prerequisite", args),
+        ),
+      ).toMatch(/not found|unknown tool/i);
+    }
+    expect(await listToolNames(app, writer.access_token)).toContain(
+      "update_project_prerequisite",
+    );
+    const foreign = await setupWorld();
+    expect(
+      (
+        await callTool(
+          app,
+          writer.access_token,
+          "update_project_prerequisite",
+          {
+            ...args,
+            projectId: foreign.project.id,
+            idempotencyKey: "mcp-prerequisite-foreign",
+          },
+        )
+      ).result?.isError,
+    ).toBe(true);
+    const prereqAudit = () =>
+      db
+        .select()
+        .from(schema.auditLogTable)
+        .where(
+          and(
+            eq(schema.auditLogTable.projectId, world.project.id),
+            eq(schema.auditLogTable.action, "prerequisite.updated"),
+            eq(schema.auditLogTable.entityId, row.id),
+          ),
+        );
+    const beforeAudit = await prereqAudit();
+    const failReceipt = () =>
+      callTool(app, writer.access_token, "update_project_prerequisite", args);
+    const failed = await withWriteReplayFailure(failReceipt);
+    expect(failed.result?.isError).toBe(true);
+    const [unchanged] = await db
+      .select()
+      .from(schema.prerequisiteTable)
+      .where(eq(schema.prerequisiteTable.id, row.id));
+    expect(unchanged?.completedAt).toBeNull();
+    expect(unchanged?.updatedAt).toEqual(row.updatedAt);
+    expect(await prereqAudit()).toEqual(beforeAudit);
+    const first = await failReceipt();
+    expect(toolJson(first.result)).toMatchObject({
+      id: row.id,
+      completedAt: expect.any(String),
+    });
+    expect(
+      toolJson(
+        (
+          await callTool(
+            app,
+            writer.access_token,
+            "update_project_prerequisite",
+            args,
+          )
+        ).result,
+      ),
+    ).toEqual(toolJson(first.result));
+    const afterAudit = await prereqAudit();
+    expect(afterAudit).toHaveLength(beforeAudit.length + 1);
+    expect(afterAudit.at(-1)).toMatchObject({
+      actorId: person.userId,
+      projectId: world.project.id,
+      entityType: "prerequisite",
+      entityId: row.id,
+      action: "prerequisite.updated",
+      after: { changedFields: ["completed"] },
+    });
+    const originalRequest = innerRequests.find(
+      (request) => request.status === 200 && !request.replayed,
+    );
+    expect(originalRequest).toBeDefined();
+    expect(afterAudit.at(-1)?.traceId).toBe(originalRequest?.requestId);
+    expect(
+      (
+        await callTool(
+          app,
+          writer.access_token,
+          "update_project_prerequisite",
+          { ...args, idempotencyKey: "mcp-prerequisite-stale" },
+        )
+      ).result?.isError,
+    ).toBe(true);
+    const [persisted] = await db
+      .select()
+      .from(schema.prerequisiteTable)
+      .where(eq(schema.prerequisiteTable.id, row.id));
+    expect(persisted?.completedAt).not.toBeNull();
   });
 
   it("protects project health and milestone writes through OAuth", async () => {

@@ -117,6 +117,45 @@ describe("McpUsagePanel", () => {
     expect(screen.getByText("toolsEmpty")).toBeInTheDocument();
   });
 
+  it("merges registered additional tools into their translated source tables", async () => {
+    const data = await mocks.get();
+    data.keys[0].additionalTools = [
+      {
+        source: "client",
+        name: "update_project_prerequisite",
+        callCount: 2,
+        errorCount: 1,
+        errorRate: 0.5,
+        meanDurationMs: 20,
+        maxDurationMs: 30,
+        lastReportedAt: "2026-10-25T10:00:00.000Z",
+      },
+      {
+        source: "server",
+        name: "update_project_prerequisite",
+        callCount: 1,
+        errorCount: 0,
+        errorRate: 0,
+        meanDurationMs: 12,
+        maxDurationMs: 12,
+        lastReportedAt: "2026-10-25T10:00:00.000Z",
+      },
+    ];
+    mocks.get.mockResolvedValue(data);
+    renderPanel();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Build assistant" }),
+    );
+    expect(
+      await screen.findAllByText("update_project_prerequisite"),
+    ).toHaveLength(2);
+    expect(screen.getByText("clientToolsTitle")).toBeInTheDocument();
+    expect(screen.getByText("serverToolsTitle")).toBeInTheDocument();
+    expect(screen.getAllByText("50%")).toHaveLength(1);
+    expect(screen.queryByText("toolsEmpty")).not.toBeInTheDocument();
+    expect(screen.queryByText("additionalToolsTitle")).not.toBeInTheDocument();
+  });
+
   it("does not present absent reports as zero errors", async () => {
     renderPanel();
     fireEvent.click(

@@ -135,6 +135,8 @@ const NOT_SETTINGS_HISTORY: Record<string, string> = {
     "project lifecycle or overview record outside the Settings History contract",
   "project.restored":
     "project lifecycle or overview record outside the Settings History contract",
+  "prerequisite.updated":
+    "project prerequisite edit, not a settings history entry",
   "project.summary_updated":
     "project lifecycle or overview record outside the Settings History contract",
   "project_contract.set":
@@ -208,6 +210,16 @@ const historyActions = new Set<string>([
 ]);
 
 describe("settings history action inventory", () => {
+  it("registers prerequisite updates as an audit-only action", () => {
+    expect(AUDIT_ONLY_ACTIONS.has("prerequisite.updated")).toBe(true);
+    expect(
+      readFileSync(
+        join(__dirname, "../../../docs/technical/feature-contracts-p2.md"),
+        "utf8",
+      ),
+    ).toContain("`prerequisite.updated`");
+  });
+
   it("classifies every audit action the API writes", () => {
     expect(writtenActions.size).toBeGreaterThan(100);
     const unclassified = [...writtenActions].filter(

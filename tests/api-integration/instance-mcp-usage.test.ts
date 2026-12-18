@@ -145,6 +145,22 @@ describe("instance MCP usage HTTP API", () => {
         outcome: "error",
       },
       {
+        apiKeyId: active.id,
+        invocationId: randomUUID(),
+        toolName: "update_project_prerequisite",
+        durationMs: 35,
+        outcome: "success",
+        source: "client",
+      },
+      {
+        apiKeyId: active.id,
+        invocationId: randomUUID(),
+        toolName: "update_project_prerequisite",
+        durationMs: 71,
+        outcome: "error",
+        source: "server",
+      },
+      {
         apiKeyId: disabled.id,
         invocationId: randomUUID(),
         toolName: "list_projects",
@@ -200,6 +216,28 @@ describe("instance MCP usage HTTP API", () => {
           maxDurationMs: 81,
         },
       ],
+      additionalTools: expect.arrayContaining([
+        {
+          source: "client",
+          name: "update_project_prerequisite",
+          callCount: 1,
+          errorCount: 0,
+          errorRate: 0,
+          meanDurationMs: 35,
+          maxDurationMs: 35,
+          lastReportedAt: expect.any(String),
+        },
+        {
+          source: "server",
+          name: "update_project_prerequisite",
+          callCount: 1,
+          errorCount: 1,
+          errorRate: 1,
+          meanDurationMs: 71,
+          maxDurationMs: 71,
+          lastReportedAt: expect.any(String),
+        },
+      ]),
     });
     expect(activeRow?.lastRecordedAt).toEqual(expect.any(String));
     expect(activeRow?.autoDisabledAt).toBeNull();

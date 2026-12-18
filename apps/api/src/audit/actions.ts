@@ -52,6 +52,7 @@ export const AUDIT_ONLY_ACTIONS = new Set<string>([
   "project.reach_changed",
   "project.customer_organisation_linked",
   "project.restored",
+  "prerequisite.updated",
   // Overview (0213): the summary fields and lifecycle status; the contract and hour bank.
   "project.summary_updated",
   "project_contract.set",
