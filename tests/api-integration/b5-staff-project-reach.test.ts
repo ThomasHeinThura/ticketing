@@ -2647,14 +2647,13 @@ describe("B-5: staff project reach", () => {
   });
 
   for (const role of ["member", "viewer"] as const) {
-    it(`${role} uses a project grant on project-scoped writes but not retained legacy gates`, async () => {
+    it(`${role} cannot use project management routes through a project grant`, async () => {
       const caller = await createWorkspaceMember({ role });
       const { project } = await createProjectFixture({
         workspaceId: caller.workspace.id,
       });
       // This grant supplies reach and the strict project capability, including delete and
-      // archive by implication. Hardened project-scoped writes use it; routes that retain
-      // their legacy workspace gate still refuse this workspace role.
+      // archive by implication. The workspace role must still independently authorize writes.
       await grantProjectManageAccess(caller.user.id, project.id);
       await ensureAgentSession(caller.user.id);
       const [milestone] = await db
@@ -2796,25 +2795,17 @@ describe("B-5: staff project reach", () => {
           { projects: [{ id: project.id, position: 0 }] },
         ],
       ] as const;
-      const projectScopedWrites = new Set([
-        `PATCH ${projectPath}/health`,
-        `POST ${projectPath}/milestones`,
-        `PATCH ${milestonePath}`,
-      ]);
       for (const [method, url, body] of cases) {
         const before = await projectManagementSnapshot(project.id);
         const response = await json(app, method, url, body);
-        const allowed = projectScopedWrites.has(`${method} ${url}`);
         expect(
           response.status,
           `${method} ${url}: ${await response.clone().text()}`,
-        ).toBe(allowed ? 200 : 403);
-        if (!allowed) {
-          expect(
-            await projectManagementSnapshot(project.id),
-            `${method} ${url} changed persisted state`,
-          ).toEqual(before);
-        }
+        ).toBe(403);
+        expect(
+          await projectManagementSnapshot(project.id),
+          `${method} ${url} changed persisted state`,
+        ).toEqual(before);
       }
       // Restore is exercised against an actually deleted row, not a no-op on a live one.
       await db
@@ -2841,15 +2832,8 @@ describe("B-5: staff project reach", () => {
       expect(savedProject?.deletedAt).not.toBeNull();
       expect(savedProject?.name).toBe(project.name);
       expect(savedProject?.archivedAt).toBeNull();
-      expect(savedProject?.health).toBe("red");
-      expect(savedMilestone?.name).toBe("Changed");
-      expect(savedMilestone?.reachedAt).not.toBeNull();
-      expect(
-        await db
-          .select()
-          .from(schema.milestoneTable)
-          .where(eq(schema.milestoneTable.projectId, project.id)),
-      ).toHaveLength(2);
+      expect(savedMilestone?.name).toBe("Original");
+      expect(savedMilestone?.reachedAt).toBeNull();
       expect(await db.select().from(schema.pendingActionTable)).toHaveLength(0);
     });
   }

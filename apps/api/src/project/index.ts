@@ -580,7 +580,11 @@ const updateProjectHealthRoute = createRoute({
   tags: ["Projects"],
   summary: "Set project health",
   middleware: [
-    workspaceAccess.fromProject("id", { requireProjectReach: true }),
+    workspaceAccess.fromProject("id", {
+      requireProjectReach: true,
+      deferApiKeyCapability: true,
+    }),
+    requireWorkspacePermission({ project: ["update"] }),
     requireLiveProjectOnReplay(),
   ] as const,
   request: {
@@ -707,8 +711,7 @@ const restoreProjectRoute = createRoute({
   },
 });
 
-// Milestone create/update use project reach and the registered policy;
-// deletion keeps the legacy gates.
+// Project-scoped writes retain the workspace and API-key gates as well as project reach.
 
 const listMilestonesRoute = createRoute({
   method: "get",
@@ -744,7 +747,11 @@ const createMilestoneRoute = createRoute({
   tags: ["Projects"],
   summary: "Create a milestone",
   middleware: [
-    workspaceAccess.fromProject("id", { requireProjectReach: true }),
+    workspaceAccess.fromProject("id", {
+      requireProjectReach: true,
+      deferApiKeyCapability: true,
+    }),
+    requireWorkspacePermission({ project: ["update"] }),
     requireLiveProjectOnReplay(),
     requireMilestoneOnReplay,
   ] as const,
@@ -772,7 +779,11 @@ const updateMilestoneRoute = createRoute({
   description:
     "Partial update. `reached: true` marks it reached now; `reached: false` clears it.",
   middleware: [
-    workspaceAccess.fromProject("id", { requireProjectReach: true }),
+    workspaceAccess.fromProject("id", {
+      requireProjectReach: true,
+      deferApiKeyCapability: true,
+    }),
+    requireWorkspacePermission({ project: ["update"] }),
     requireLiveProjectOnReplay(),
     requireMilestoneOnReplay,
   ] as const,

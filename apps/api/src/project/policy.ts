@@ -20,14 +20,17 @@ import type { PolicyMap } from "@taskdesk/permissions";
  * `workspace/policy.ts` was written to avoid. `GET /api/project/{id}`, already classified
  * before this batch, sets that precedent.
  *
- * Some older project writes retain their legacy workspace-role and literal API-key statement
- * gates in addition to project reach. The conditional field, summary, health, milestone
- * create/update, contract and settings-inheritance writes instead enforce project-scoped reach
- * plus their registered policy capability under the retained RBAC model: Owner/Admin/Manager
- * workspace authority stays additive with project grants, while direct or inherited project
- * roles override workspace roles for Lead/Member/Viewer/custom roles. Archive, unarchive and
- * restore also require project:archive; sensitive fields additionally require
- * project:manage_settings. Reorder applies its workspace update gate and filters by reach.
+ * Legacy project writes retain their workspace-role and literal API-key statement gates in
+ * addition to project reach: `PUT /api/project/{id}`, summary and health writes, milestone
+ * create/update/delete, and the prerequisite, stakeholder and document-link writes. Canonical
+ * project-scoped writes instead enforce project reach plus their registered policy capability
+ * under the retained RBAC model: keyed field edits (`PATCH /fields`), contract writes,
+ * settings-inheritance and state-set writes, state writes and project feature writes.
+ * Owner/Admin/Manager workspace authority stays additive with project grants, while direct or
+ * inherited project roles override workspace roles for Lead/Member/Viewer/custom roles.
+ * Archive, unarchive and restore keep the same legacy project:update gate and additionally
+ * require project:archive; sensitive fields additionally require project:manage_settings.
+ * Reorder applies its workspace update gate and filters by reach.
  *
  * **Scope: the container that genuinely has an id at request time, per rbac.md's own
  * `work_item:create` example (`scope: 'project'` for a work item created inside a project, not
@@ -386,9 +389,10 @@ export const projectPolicies = {
     reach: "required",
   },
 
-  // Milestone create/update use reach plus the registered project authority without the
-  // legacy workspace-only gate. Milestone deletion and the prerequisite, stakeholder and
-  // document-link writes retain that legacy gate and include API-key scope.
+  // Milestone create, update and delete are legacy-gated writes: project reach and the
+  // registered project authority run first, then the workspace membership role and literal
+  // API-key scope must both satisfy project:update. The prerequisite, stakeholder and
+  // document-link writes retain that same legacy gate.
   "GET /api/project/{id}/milestones": {
     capability: "project:read",
     scope: "project",
@@ -493,10 +497,10 @@ export const projectPolicies = {
   },
 
   // Project Overview (0213; decisions D1/D2, product decision, 31 Oct 2026). Reads need project:read.
-  // Summary, health, milestone create/update, contract and settings-inheritance writes enforce
-  // the capability declared here through project-scoped reach, with no legacy workspace-only gate.
-  // The summary and lifecycle status share project:update with health and milestones; the
-  // contract is engagement configuration, so writing it needs project:manage_settings.
+  // Summary and health are legacy-gated project:update writes, as are milestone create/update
+  // above: the workspace membership role and literal API-key scope are checked in addition to
+  // project reach. The contract write is canonical project-scoped configuration instead, so it
+  // needs project:manage_settings without that legacy workspace-only gate.
   "GET /api/project/{id}/overview": {
     capability: "project:read",
     scope: "project",

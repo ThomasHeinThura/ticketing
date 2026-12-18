@@ -501,7 +501,7 @@ export function registerTools(
     "get_my_permissions",
     {
       description:
-        "List your MCP capability names for a workspace or a reachable project. Use projectId for project actions. Feature flags, field restrictions and API checks still apply.",
+        "List your canonical MCP capability names for a workspace or a reachable project. Use projectId for project actions. Capabilities include implications for canonical project writes; legacy summary, health and milestone writes additionally need workspace-role project:update authority and literal project:update key scope. Feature flags, field restrictions and API checks still apply.",
       inputSchema: z
         .object({
           workspaceId: nonEmptyString,

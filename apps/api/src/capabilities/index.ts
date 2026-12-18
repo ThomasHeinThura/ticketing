@@ -59,7 +59,7 @@ const getEffectiveCapabilitiesRoute = createRoute({
   tags: ["Capabilities"],
   summary: "Get the caller's effective capabilities in a workspace",
   description:
-    "Returns the sorted capability names a staff MCP key holder effectively holds in this workspace, or in the given project when projectId is supplied. Instance-scoped capabilities are not included.",
+    "Returns the sorted canonical capability names a staff MCP key holder effectively holds in this workspace, or in the given project when projectId is supplied, including capabilities reached by implication. This is target authority for canonical writes such as PATCH /api/project/{id}/fields (the update_project tool), PUT /api/project/{id}/contract (update_project_contract) and PATCH /api/projects/{projectId}/settings/inheritance (update_project_settings_inheritance). It does not by itself mean the legacy project update endpoints (PATCH /api/project/{id}/summary, PATCH /api/project/{id}/health, POST/PATCH /api/project/{id}/milestones or PUT /api/project/{id}) are available: those retained routes additionally require workspace-role project:update authority and literal project:update API key scope. Instance-scoped capabilities are not included.",
   middleware: [workspaceAccess.fromQuery()] as const,
   request: { query: workspaceIdQuery },
   responses: {

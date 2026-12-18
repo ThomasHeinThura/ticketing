@@ -9,7 +9,7 @@ import { apiRouter, createRoute, jsonResponse, z } from "../openapi";
 import { agentUrl } from "./config";
 import { mcpOAuthEnabledGuard } from "./enabled-guard";
 import { makeInProcessFetch } from "./in-process-fetch";
-import { liveKeyCapabilities } from "./live-capabilities";
+import { liveKeyToolAccess } from "./live-capabilities";
 import { isAllowedMcpOrigin } from "./origin";
 import { digest, MCP_TRANSPORT_LIMIT } from "./rate-limit";
 import { hitFixedWindow } from "./rate-limit.repository";
@@ -27,6 +27,12 @@ export type AppLike = {
 };
 
 const KNOWN_TOOLS: ReadonlySet<string> = new Set(MCP_TOOL_NAMES);
+const LEGACY_PROJECT_UPDATE_TOOLS = new Set([
+  "update_project_summary",
+  "update_project_health",
+  "create_milestone",
+  "update_milestone",
+]);
 const BEARER = /^Bearer\s+(\S+)$/iu;
 
 function json(
@@ -115,11 +121,14 @@ export function createMcpHandler(app: AppLike) {
     });
     // Telemetry writes are settled before the response returns so teardown cannot drop them.
     const pendingTelemetry: Promise<unknown>[] = [];
+    const toolAccess = await liveKeyToolAccess(grantKey.key);
     const server = createRemoteMcpServer({
       client,
-      capabilities: await liveKeyCapabilities(grantKey.key),
+      capabilities: toolAccess.capabilities,
       allowTool: (name) =>
-        allowsToolCatalogVersion(verified.toolCatalogVersion, name),
+        allowsToolCatalogVersion(verified.toolCatalogVersion, name) &&
+        (toolAccess.allowsLegacyProjectUpdate ||
+          !LEGACY_PROJECT_UPDATE_TOOLS.has(name)),
       telemetry: (invocation) => {
         if (!KNOWN_TOOLS.has(invocation.toolName)) return;
         pendingTelemetry.push(

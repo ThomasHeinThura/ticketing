@@ -37,6 +37,7 @@ import {
 } from "../openapi";
 import { holdsAtProject } from "../time-tracking/http";
 import { resolveCallerIdentity } from "../utils/has-project-reach";
+import { requireWorkspacePermission } from "../utils/require-workspace-permission";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
 import { compositionWarnings } from "./composition";
 import {
@@ -1034,7 +1035,11 @@ const updateProjectSummaryRoute = createRoute({
     "statusNoteAt is set by the server when the note changes. Needs project:update; audited " +
     "as project.summary_updated. For conditional edits send matching changes and expected objects instead of flat fields. The server compares expected values under a row lock.",
   middleware: [
-    workspaceAccess.fromProject("id", { requireProjectReach: true }),
+    workspaceAccess.fromProject("id", {
+      requireProjectReach: true,
+      deferApiKeyCapability: true,
+    }),
+    requireWorkspacePermission({ project: ["update"] }),
     requireLiveProjectOnReplay(),
   ] as const,
   request: {

@@ -9,6 +9,7 @@ import { issueAuthCode } from "../../apps/api/src/mcp-oauth/code";
 import { mcpResourceUrl } from "../../apps/api/src/mcp-oauth/config";
 import { makeInProcessFetch } from "../../apps/api/src/mcp-oauth/in-process-fetch";
 import { revokeGrant } from "../../apps/api/src/mcp-oauth/revoke";
+import { CURRENT_MCP_TOOL_CATALOG_VERSION } from "../../apps/api/src/mcp-oauth/tool-catalog";
 import { revokeProjectCreatorGrantsForProject } from "../../apps/api/src/project/project-creator-grant";
 import { createCalendar } from "../../apps/api/src/service-calendar/repository";
 import { mockAuthenticatedSession } from "./helpers/auth";
@@ -76,6 +77,67 @@ async function personOf(userId: string) {
     .where(eq(schema.personTable.userId, userId));
   if (!person) throw new Error("person missing");
   return { userId, personId: person.id };
+}
+
+async function seedProjectMilestone(projectId: string) {
+  const [milestone] = await db
+    .insert(schema.milestoneTable)
+    .values({
+      projectId,
+      name: "Existing milestone",
+      date: new Date("2026-12-20T00:00:00.000Z"),
+      customerVisible: false,
+    })
+    .returning();
+  if (!milestone) throw new Error("seed milestone missing");
+  return milestone;
+}
+
+async function expectLegacyProjectUpdateToolsHidden(input: {
+  app: ReturnType<typeof createApp>["app"];
+  accessToken: string;
+  tools: string[];
+  projectId: string;
+  milestoneId: string;
+  keyPrefix: string;
+}) {
+  const calls: Record<string, Record<string, unknown>> = {
+    update_project_summary: {
+      idempotencyKey: `${input.keyPrefix}-summary`,
+      changes: { objective: "Legacy objective" },
+      expected: { objective: null },
+    },
+    update_project_health: {
+      idempotencyKey: `${input.keyPrefix}-health`,
+      changes: { health: "green" },
+      expected: { health: null },
+    },
+    create_milestone: {
+      idempotencyKey: `${input.keyPrefix}-milestone-create`,
+      name: "Legacy milestone",
+      date: "2026-12-21T00:00:00.000Z",
+      customerVisible: false,
+    },
+    update_milestone: {
+      idempotencyKey: `${input.keyPrefix}-milestone-update`,
+      milestoneId: input.milestoneId,
+      changes: { name: "Legacy milestone edit" },
+      expected: {
+        name: "Existing milestone",
+        date: "2026-12-20T00:00:00.000Z",
+        reachedAt: null,
+        customerVisible: false,
+      },
+    },
+  };
+  for (const [name, args] of Object.entries(calls)) {
+    expect(input.tools).not.toContain(name);
+    const denied = await callTool(input.app, input.accessToken, name, {
+      projectId: input.projectId,
+      ...args,
+    });
+    expect(JSON.stringify(denied)).toMatch(/not found|unknown tool/i);
+  }
 }
 
 async function directApiForGrant(
@@ -862,6 +924,164 @@ describe("remote MCP endpoint", () => {
       expect(write.status, `${row.label}: ${await write.text()}`).toBe(
         row.status,
       );
+
+      const [beforeFields] = await db
+        .select({ name: schema.projectTable.name })
+        .from(schema.projectTable)
+        .where(eq(schema.projectTable.id, row.projectId));
+      if (!beforeFields) throw new Error(`${row.label} project missing`);
+      const changedName = `Canonical fields edit ${row.label}`;
+      const fields = await app.request(`/api/project/${row.projectId}/fields`, {
+        method: "PATCH",
+        headers,
+        body: JSON.stringify({
+          changes: { name: changedName },
+          expected: { name: beforeFields.name },
+        }),
+      });
+      expect(fields.status, `${row.label} fields: ${await fields.text()}`).toBe(
+        row.status,
+      );
+      if (row.status === 200) {
+        const [persistedFields] = await db
+          .select({ name: schema.projectTable.name })
+          .from(schema.projectTable)
+          .where(eq(schema.projectTable.id, row.projectId));
+        expect(persistedFields?.name).toBe(changedName);
+      }
+
+      const health = await app.request(`/api/project/${row.projectId}/health`, {
+        method: "PATCH",
+        headers,
+        body: JSON.stringify({ health: "green" }),
+      });
+      expect(health.status, `${row.label} health write`).toBe(403);
+    }
+  });
+
+  it("shows canonical project tools to a manage_settings-only admin OAuth grant while hiding legacy update tools", async () => {
+    const world = await setupWorld();
+    const { app } = createApp();
+    const token = await connect(app, await personOf(world.admin.user.id), [
+      "project:manage_settings",
+    ]);
+    const [grant] = await db
+      .select({ toolCatalogVersion: schema.oauthGrantTable.toolCatalogVersion })
+      .from(schema.oauthGrantTable)
+      .where(eq(schema.oauthGrantTable.id, token.grantId));
+    expect(grant?.toolCatalogVersion).toBe(CURRENT_MCP_TOOL_CATALOG_VERSION);
+
+    const tools = await listToolNames(app, token.access_token);
+    for (const name of [
+      "update_project",
+      "update_project_settings",
+      "update_project_contract",
+      "update_project_settings_inheritance",
+    ])
+      expect(tools).toContain(name);
+
+    const projectId = world.project.id;
+    const changedName = "Canonical OAuth admin edit";
+    const updated = await callTool(app, token.access_token, "update_project", {
+      projectId,
+      idempotencyKey: "admin-manage-settings-canonical-fields",
+      changes: { name: changedName },
+      expected: { name: world.project.name },
+    });
+    expect(updated.result?.isError).not.toBe(true);
+    expect(toolJson(updated.result)).toEqual({
+      projectId,
+      changedFields: ["name"],
+    });
+
+    const milestone = await seedProjectMilestone(projectId);
+    await expectLegacyProjectUpdateToolsHidden({
+      app,
+      accessToken: token.access_token,
+      tools,
+      projectId,
+      milestoneId: milestone.id,
+      keyPrefix: "admin-manage-settings-legacy",
+    });
+  });
+
+  it("hides legacy update tools from a literal project:update OAuth grant whose edit authority is project-only", async () => {
+    const world = await setupWorld();
+    const { app } = createApp();
+    const member = await addMember(world.workspaceId, "member");
+    await grantProjectRole(
+      member.user.id,
+      world.project.id,
+      BUILT_IN_ROLES.lead.capabilities,
+    );
+    const token = await connect(app, await personOf(member.user.id), [
+      "project:update",
+    ]);
+    const [grant] = await db
+      .select({ toolCatalogVersion: schema.oauthGrantTable.toolCatalogVersion })
+      .from(schema.oauthGrantTable)
+      .where(eq(schema.oauthGrantTable.id, token.grantId));
+    expect(grant?.toolCatalogVersion).toBe(CURRENT_MCP_TOOL_CATALOG_VERSION);
+
+    const tools = await listToolNames(app, token.access_token);
+    expect(tools).toContain("update_project");
+    const projectId = world.project.id;
+    const changedName = "Canonical OAuth project-lead edit";
+    const updated = await callTool(app, token.access_token, "update_project", {
+      projectId,
+      idempotencyKey: "project-lead-canonical-fields",
+      changes: { name: changedName },
+      expected: { name: world.project.name },
+    });
+    expect(updated.result?.isError).not.toBe(true);
+    expect(toolJson(updated.result)).toEqual({
+      projectId,
+      changedFields: ["name"],
+    });
+
+    const milestone = await seedProjectMilestone(projectId);
+    await expectLegacyProjectUpdateToolsHidden({
+      app,
+      accessToken: token.access_token,
+      tools,
+      projectId,
+      milestoneId: milestone.id,
+      keyPrefix: "project-lead-legacy",
+    });
+
+    const direct = await directApiForGrant(app, token.grantId);
+    const directWrites = [
+      [
+        "PATCH",
+        `/api/project/${projectId}/summary`,
+        { objective: "Refused legacy objective" },
+      ],
+      ["PATCH", `/api/project/${projectId}/health`, { health: "green" }],
+      [
+        "POST",
+        `/api/project/${projectId}/milestones`,
+        {
+          name: "Refused legacy milestone",
+          date: "2026-12-21T00:00:00.000Z",
+          customerVisible: false,
+        },
+      ],
+      [
+        "PATCH",
+        `/api/project/${projectId}/milestones/${milestone.id}`,
+        { name: "Refused legacy milestone edit" },
+      ],
+    ] as const;
+    for (const [method, path, body] of directWrites) {
+      const response = await direct(`http://taskdesk.test${path}`, {
+        method,
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      expect(
+        response.status,
+        `${method} ${path}: ${await response.clone().text()}`,
+      ).toBe(403);
     }
   });
 

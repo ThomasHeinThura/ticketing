@@ -1047,47 +1047,87 @@ describe("API integration: project overview, summary and contract (0213)", () =>
     ]);
   });
 
-  it("honors a project manage_settings role on overview writes without workspace project update", async () => {
-    const { project, workspaceId } = await adminWorld();
+  it("honors a project manage_settings role on canonical project writes while refusing legacy project update routes", async () => {
+    const { admin, project, workspaceId } = await adminWorld();
+    const initialMilestone = await call(
+      admin.user,
+      `/api/project/${project.id}/milestones`,
+      {
+        method: "POST",
+        body: {
+          name: "Initial milestone",
+          date: "2026-12-20T00:00:00.000Z",
+          customerVisible: false,
+        },
+      },
+    );
+    expect(initialMilestone.status, await initialMilestone.clone().text()).toBe(
+      200,
+    );
+    const milestoneId = ((await initialMilestone.json()) as { id: string }).id;
+
     const member = await addWorkspaceUser(workspaceId, "member");
     await grantProjectRole(member.user.id, project.id, [
       "project:manage_settings",
     ]);
+
+    const legacyState = async () => ({
+      project: await db
+        .select({
+          objective: schema.projectTable.objective,
+          health: schema.projectTable.health,
+        })
+        .from(schema.projectTable)
+        .where(eq(schema.projectTable.id, project.id)),
+      milestones: await db
+        .select({
+          id: schema.milestoneTable.id,
+          name: schema.milestoneTable.name,
+          date: schema.milestoneTable.date,
+          reachedAt: schema.milestoneTable.reachedAt,
+          customerVisible: schema.milestoneTable.customerVisible,
+        })
+        .from(schema.milestoneTable)
+        .where(eq(schema.milestoneTable.projectId, project.id))
+        .orderBy(schema.milestoneTable.id),
+    });
+    const beforeLegacyWrites = await legacyState();
 
     const summary = await call(
       member.user,
       `/api/project/${project.id}/summary`,
       { method: "PATCH", body: { objective: "Project-scoped objective" } },
     );
-    expect(summary.status, await summary.clone().text()).toBe(200);
+    expect(summary.status, await summary.clone().text()).toBe(403);
     const health = await call(
       member.user,
       `/api/project/${project.id}/health`,
       { method: "PATCH", body: { health: "green" } },
     );
-    expect(health.status, await health.clone().text()).toBe(200);
+    expect(health.status, await health.clone().text()).toBe(403);
     const milestone = await call(
       member.user,
       `/api/project/${project.id}/milestones`,
       {
         method: "POST",
         body: {
-          name: "Project-scoped milestone",
-          date: "2026-12-20T00:00:00.000Z",
+          name: "Refused project-scoped milestone",
+          date: "2026-12-21T00:00:00.000Z",
           customerVisible: false,
         },
       },
     );
-    expect(milestone.status, await milestone.clone().text()).toBe(200);
-    const milestoneId = ((await milestone.json()) as { id: string }).id;
+    expect(milestone.status, await milestone.clone().text()).toBe(403);
     const milestoneUpdate = await call(
       member.user,
       `/api/project/${project.id}/milestones/${milestoneId}`,
-      { method: "PATCH", body: { name: "Project-scoped acceptance" } },
+      { method: "PATCH", body: { name: "Refused project-scoped acceptance" } },
     );
     expect(milestoneUpdate.status, await milestoneUpdate.clone().text()).toBe(
-      200,
+      403,
     );
+    expect(await legacyState()).toEqual(beforeLegacyWrites);
+
     const contract = await call(
       member.user,
       `/api/project/${project.id}/contract`,
@@ -1103,6 +1143,47 @@ describe("API integration: project overview, summary and contract (0213)", () =>
       },
     );
     expect(contract.status, await contract.clone().text()).toBe(200);
+    const fields = await call(
+      member.user,
+      `/api/project/${project.id}/fields`,
+      {
+        method: "PATCH",
+        body: {
+          changes: {
+            name: "Canonical project edit",
+            defaultCommentVisibility: "public",
+          },
+          expected: {
+            name: project.name,
+            defaultCommentVisibility: "internal",
+          },
+        },
+      },
+    );
+    expect(fields.status, await fields.clone().text()).toBe(200);
+
+    const [persistedProject] = await db
+      .select({
+        name: schema.projectTable.name,
+        defaultCommentVisibility: schema.projectTable.defaultCommentVisibility,
+      })
+      .from(schema.projectTable)
+      .where(eq(schema.projectTable.id, project.id));
+    expect(persistedProject).toEqual({
+      name: "Canonical project edit",
+      defaultCommentVisibility: "public",
+    });
+    const [persistedContract] = await db
+      .select()
+      .from(schema.projectContractTable)
+      .where(eq(schema.projectContractTable.projectId, project.id));
+    expect(persistedContract).toMatchObject({
+      startDate: "2026-01-01",
+      endDate: "2026-12-31",
+      contractedMinutes: 600,
+      coverage: "9x5",
+      kickoffStatus: "pending",
+    });
   });
 
   it("narrows a workspace lead to the project role on overview writes", async () => {
