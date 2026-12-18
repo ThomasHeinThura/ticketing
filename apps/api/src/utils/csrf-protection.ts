@@ -1,5 +1,4 @@
-import { randomBytes, timingSafeEqual } from "node:crypto";
-import { and, eq, gt, isNull } from "drizzle-orm";
+import { timingSafeEqual } from "node:crypto";
 import type { Context, Next } from "hono";
 import { setCookie } from "hono/cookie";
 import { HTTPException } from "hono/http-exception";
@@ -9,11 +8,13 @@ import {
   portalForHost,
   signCsrfPayload,
 } from "../auth";
+import {
+  getOrCreateCsrfIssuanceSeed,
+  hasActiveCsrfSession,
+} from "../auth/csrf-issuance.repository";
 
-import db, { schema } from "../database";
 import { resolveIdentity } from "../permissions/resolve-identity";
 import { resolveOptionalCookieSession } from "./authenticate-api-request";
-import { dbNowUtc } from "./db-time";
 
 const TOKEN_LIFETIME_MS = 10 * 60 * 1000;
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
@@ -166,15 +167,13 @@ function parseToken(
   }
 }
 
-export function issueCsrfToken(
+// Cold tabs can arrive before any Set-Cookie response reaches the browser.
+// Share only issuance time and randomness, never a session id or signed token.
+export async function issueCsrfToken(
   context: Context,
   sessionId: string,
   origin: string,
-): {
-  token: string;
-  expiresAt: string;
-  reused: boolean;
-} {
+) {
   const name = csrfCookieName(origin);
   const existingCookies = cookieValues(context.req.header("cookie"), name);
   const existing =
@@ -188,14 +187,19 @@ export function issueCsrfToken(
     };
   }
 
-  const issuedAt = Date.now();
+  const identifier = `taskdesk:csrf-issue:${signCsrfPayload(JSON.stringify([sessionId, origin]))}`;
+  const { seed, issuedAt, now } = await getOrCreateCsrfIssuanceSeed(identifier);
+  const age = now - issuedAt;
+  const nonce = /^\d{13}\.([A-Za-z0-9_-]{22})$/u.exec(seed)?.[1];
+  if (!nonce)
+    throw new HTTPException(503, { message: "CSRF issuer unavailable" });
   const claims: CsrfClaims = {
     version: 1,
     sessionId,
     origin,
     issuedAt,
     expiresAt: issuedAt + TOKEN_LIFETIME_MS,
-    nonce: randomBytes(16).toString("base64url"),
+    nonce,
   };
   const payloadText = Buffer.from(JSON.stringify(claims), "utf8").toString(
     "base64url",
@@ -203,7 +207,7 @@ export function issueCsrfToken(
   const token = `${payloadText}.${signCsrfPayload(payloadText)}`;
   setCookie(context, name, token, {
     httpOnly: true,
-    maxAge: TOKEN_LIFETIME_MS / 1000,
+    maxAge: Math.max(0, Math.floor((TOKEN_LIFETIME_MS - age) / 1000)),
     path: "/",
     sameSite: "Strict",
     secure: new URL(origin).protocol === "https:",
@@ -298,19 +302,7 @@ export function requirePublicCookieSessionCsrf(audience: "agent" | "customer") {
       session.impersonatedBy
     )
       throw new HTTPException(401, { message: "Unauthorized" });
-    const [active] = await db
-      .select({ id: schema.sessionTable.id })
-      .from(schema.sessionTable)
-      .where(
-        and(
-          eq(schema.sessionTable.id, session.id),
-          eq(schema.sessionTable.userId, userId),
-          eq(schema.sessionTable.portal, audience),
-          gt(schema.sessionTable.expiresAt, dbNowUtc()),
-          isNull(schema.sessionTable.impersonatedBy),
-        ),
-      )
-      .limit(1);
+    const active = await hasActiveCsrfSession(session.id, userId, audience);
     const identity = active
       ? await resolveIdentity({ userId, credential: "session" })
       : null;

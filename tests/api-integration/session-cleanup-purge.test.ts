@@ -180,12 +180,44 @@ describe("API integration: session-cleanup's expired-session purge and legal hol
       const member = await createWorkspaceMember();
       const expired = await makeSession(member.user.id, true);
       const live = await makeSession(member.user.id, false);
+      const expiredIssueIdentifier = `taskdesk:csrf-issue:${randomUUID()}`;
+      const liveIssueIdentifier = `taskdesk:csrf-issue:${randomUUID()}`;
+      const unrelatedIdentifier = `taskdesk:other:${randomUUID()}`;
+      await db.insert(schema.verificationTable).values([
+        {
+          id: `csrf-expired-${randomUUID()}`,
+          identifier: expiredIssueIdentifier,
+          expiresAt: new Date(Date.now() - 1),
+          value: "test-seed",
+        },
+        {
+          id: `csrf-live-${randomUUID()}`,
+          identifier: liveIssueIdentifier,
+          expiresAt: new Date(Date.now() + HOUR_MS),
+          value: "test-seed",
+        },
+        {
+          id: `other-expired-${randomUUID()}`,
+          identifier: unrelatedIdentifier,
+          expiresAt: new Date(Date.now() - 1),
+          value: "test-seed",
+        },
+      ]);
 
       const deleted = await deleteExpiredSessions();
 
       expect(deleted).toBe(1);
       expect(await sessionExists(expired.id)).toBe(false);
       expect(await sessionExists(live.id)).toBe(true);
+      const remaining = await db
+        .select({ identifier: schema.verificationTable.identifier })
+        .from(schema.verificationTable);
+      expect(remaining.map((row) => row.identifier)).toEqual(
+        expect.arrayContaining([liveIssueIdentifier, unrelatedIdentifier]),
+      );
+      expect(remaining.map((row) => row.identifier)).not.toContain(
+        expiredIssueIdentifier,
+      );
     });
 
     it("deletes an expired session for a user with no person row", async () => {

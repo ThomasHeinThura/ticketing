@@ -1,5 +1,6 @@
 import { createRequire } from "node:module";
-import { beforeEach, describe, expect, it } from "vitest";
+import { like, sql } from "drizzle-orm";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import { createApp } from "../../apps/api/src/index";
 import { ensureStaffPersonForUser } from "../../apps/api/src/utils/seed-internal-organisation";
@@ -58,12 +59,27 @@ async function createAgentSession(id: string) {
 }
 
 describe("agent session CSRF boundary", () => {
-  it("issues and reuses a same-session token, rejecting foreign issuer origins before setting cookies", async () => {
+  it("issues one token to concurrent first reads and reuses it, rejecting foreign issuer origins before setting cookies", async () => {
     const { app, cookie } = await createAgentSession("csrf-issuer-user");
     const issue = (headers: Record<string, string>) =>
       app.request("/api/me/csrf-token", { headers: { cookie, ...headers } });
 
-    const first = await issue({ origin: AGENT_ORIGIN });
+    const actualNow = Date.now;
+    const issueAtSkew = async (offset: number) => {
+      vi.spyOn(Date, "now").mockImplementation(() => actualNow() + offset);
+      try {
+        return await issue({ origin: AGENT_ORIGIN });
+      } finally {
+        vi.restoreAllMocks();
+      }
+    };
+    vi.spyOn(Date, "now").mockImplementation(() => actualNow() - 16_000);
+    const coldResponses = await Promise.all(
+      Array.from({ length: 6 }, () => issue({ origin: AGENT_ORIGIN })),
+    );
+    vi.restoreAllMocks();
+    const [first, ...siblings] = coldResponses;
+    if (!first) throw new Error("Missing first CSRF response");
     expect(first.status).toBe(200);
     const body = (await first.json()) as { token: string; expiresAt: string };
     expect(body.expiresAt).toMatch(/^\d{4}-\d\d-\d\dT/u);
@@ -71,6 +87,53 @@ describe("agent session CSRF boundary", () => {
       .getSetCookie()
       .find((value) => value.startsWith("tdk_csrf_dev="));
     expect(setCookie).toBeDefined();
+    expect(setCookie?.split(";", 1)[0]).toBe(`tdk_csrf_dev=${body.token}`);
+    for (const sibling of siblings) {
+      expect(sibling.status).toBe(200);
+      expect(await sibling.json()).toEqual(body);
+      expect(
+        sibling.headers.getSetCookie().map((value) => value.split(";", 1)[0]),
+      ).toContain(`tdk_csrf_dev=${body.token}`);
+    }
+    const ahead = await issueAtSkew(16_000);
+    expect(ahead.status).toBe(200);
+    const aheadBody = (await ahead.json()) as {
+      token: string;
+      expiresAt: string;
+    };
+    expect(aheadBody.token).toBe(body.token);
+    expect(aheadBody.expiresAt).toBe(body.expiresAt);
+    const cookieName = "tdk_csrf_dev";
+    for (const response of [first, ahead]) {
+      const cookie = response.headers
+        .getSetCookie()
+        .find((value) => value.startsWith(`${cookieName}=`));
+      expect(cookie?.split(";", 1)[0]).toBe(`${cookieName}=${body.token}`);
+    }
+    const claims = JSON.parse(
+      Buffer.from(body.token.split(".")[0] ?? "", "base64url").toString("utf8"),
+    ) as Record<string, unknown>;
+    expect(Object.keys(claims).sort()).toEqual([
+      "expiresAt",
+      "issuedAt",
+      "nonce",
+      "origin",
+      "sessionId",
+      "version",
+    ]);
+    expect(claims.version).toBe(1);
+    expect(claims.origin).toBe(AGENT_ORIGIN);
+    expect(typeof claims.sessionId).toBe("string");
+    expect(typeof claims.nonce).toBe("string");
+    expect(typeof claims.issuedAt).toBe("number");
+    expect(typeof claims.expiresAt).toBe("number");
+    expect(new Date(claims.expiresAt as number).toISOString()).toBe(
+      body.expiresAt,
+    );
+    expect((claims.expiresAt as number) - (claims.issuedAt as number)).toBe(
+      10 * 60_000,
+    );
+
     expect(setCookie).toMatch(/HttpOnly/u);
     expect(setCookie).toMatch(/SameSite=Strict/u);
     expect(setCookie).toMatch(/Path=\//u);
@@ -83,6 +146,38 @@ describe("agent session CSRF boundary", () => {
     expect(reused.status).toBe(200);
     expect(await reused.json()).toEqual(body);
     expect(reused.headers.getSetCookie()).toHaveLength(0);
+
+    await db
+      .update(schema.verificationTable)
+      .set({
+        value: sql`${Date.now() - 31_000} || '.' || right(value, 22)`,
+      })
+      .where(
+        like(schema.verificationTable.identifier, "taskdesk:csrf-issue:%"),
+      );
+    const renewed = await issue({ origin: AGENT_ORIGIN });
+    expect(renewed.status).toBe(200);
+    const renewedBody = await renewed.json();
+    expect(renewedBody).not.toEqual(body);
+    await db
+      .update(schema.verificationTable)
+      .set({ expiresAt: new Date(0) })
+      .where(
+        like(schema.verificationTable.identifier, "taskdesk:csrf-issue:%"),
+      );
+    const physicallyExpired = await issue({ origin: AGENT_ORIGIN });
+    expect(physicallyExpired.status).toBe(200);
+    expect(await physicallyExpired.json()).not.toEqual(renewedBody);
+
+    const blocked = await db.transaction(async (tx) => {
+      await tx.execute(sql`LOCK TABLE "verification" IN ACCESS EXCLUSIVE MODE`);
+      return issue({ origin: AGENT_ORIGIN });
+    });
+    expect(blocked.status).toBe(503);
+    expect(blocked.headers.getSetCookie()).toHaveLength(0);
+    await db.execute(sql`SELECT 1`);
+    const recovered = await issue({ origin: AGENT_ORIGIN });
+    expect(recovered.status).toBe(200);
 
     const refererFallback = await issue({
       referer: `${AGENT_ORIGIN}/dashboard`,
