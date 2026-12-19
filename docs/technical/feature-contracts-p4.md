@@ -2963,6 +2963,7 @@ The MCP server exposes no HTTP API of its own. The tool → route table below is
 | `list_approvals` | `GET /api/me/approvals` | authenticated + self |
 | `list_saved_views` | `GET /api/views` | `saved_view:read` |
 | `create_work_item` | `POST /api/projects/{projectId}/work-items` | `work_item:create` |
+| `create_project_prerequisite` | `POST /api/project/{id}/prerequisites` | `project:update` |
 | `update_work_item` / `set_custom_field` | `PATCH /api/work-items/{key}` | `work_item:update` |
 | `transition_work_item` | `POST /api/work-items/{key}/transition` | `work_item:transition` |
 | `assign_work_item` | `POST /api/work-items/{key}/assign` | `work_item:assign` |

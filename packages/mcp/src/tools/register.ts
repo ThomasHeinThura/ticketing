@@ -809,6 +809,45 @@ export function registerTools(
   );
 
   registerTool(
+    "create_project_prerequisite",
+    {
+      description: `Create one durable prerequisite row on a live project (POST /api/project/{id}/prerequisites; needs project:update). ${WRITE_NOTICE} ownerSide declares who must satisfy it; omit isBlocking for false and omit dueDate or use null for no due date. Retry the same request with the same key; use a new key for a different prerequisite.`,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        openWorldHint: false,
+      },
+      inputSchema: z.strictObject({
+        projectId: projectReadId,
+        idempotencyKey: idempotencyKeySchema,
+        title: nonEmptyString.max(200),
+        ownerSide: z.enum(["us", "customer", "both"]),
+        dueDate: isoDateTimeSchema.nullable().optional(),
+        isBlocking: z.boolean().optional(),
+      }),
+    },
+    async ({
+      projectId,
+      idempotencyKey,
+      title,
+      ownerSide,
+      dueDate,
+      isBlocking,
+    }) =>
+      run(() =>
+        client.json(
+          `/api/project/${enc(projectId)}/prerequisites`,
+          writeInit("POST", idempotencyKey, {
+            title,
+            ownerSide,
+            ...(dueDate !== undefined ? { dueDate } : {}),
+            ...(isBlocking !== undefined ? { isBlocking } : {}),
+          }),
+        ),
+      ),
+  );
+
+  registerTool(
     "update_project_prerequisite",
     {
       description:
