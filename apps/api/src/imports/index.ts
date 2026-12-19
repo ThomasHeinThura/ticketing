@@ -31,6 +31,7 @@ import {
   getImportRun,
   type ImportApprovalRequest,
   listImportRuns,
+  revalidateCreateImportRunReplay,
   revalidateImportRecordsReplay,
 } from "./service";
 
@@ -63,6 +64,15 @@ const createRouteDef = createRoute({
   operationId: "createImportRun",
   tags: ["Imports"],
   summary: "Create an MCP import run",
+  middleware: [
+    async (c, next) => {
+      await next();
+      if (c.res.status === 200 && c.res.headers.has("idempotent-replayed")) {
+        await requireCurrentInstanceAdmin(c, "POST", "/api/imports");
+        await revalidateCreateImportRunReplay(c, await c.res.clone().json());
+      }
+    },
+  ] as const,
   request: {
     body: {
       required: true,

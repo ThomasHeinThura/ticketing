@@ -39,6 +39,7 @@ follows [Semantic Versioning](https://semver.org/).
 
 ### Security
 - Import record and link retries check current authority and destination bindings before returning a saved response (`#1495`). The remaining replay routes are tracked in `#1469`.
+- Retrying import creation checks current workspace authority and verifies the saved run before returning its receipt (`#1498`).
 - Cached `POST /work-items/bulk` `200` idempotent replays now repeat the original workspace and operation authority checks, revalidate live project reach, and apply credential-aware `work_item:read` before returning saved results (`#1483`, closes `#1465`).
 - Outbound webhook and automation `call_webhook` projection withholds email-shaped actor/assignee display names, resolves names only inside tenant scope, and delivers stored comment bodies only when `data.details.visibility` is exactly `public` (`#1481`, closes `#1475`).
 - Remote MCP OAuth grants are pinned to approved tool-catalog versions, and project writes persist idempotent replays atomically with cross-module lock-order hardening (`#1470`).
