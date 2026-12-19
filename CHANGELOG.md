@@ -11,6 +11,7 @@ follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- MCP prerequisite updates (`#1496`, migration `0262`): authorized clients can update prerequisites with revision checks and an audit trail. The web app refreshes the current prerequisite after a revision conflict.
 - Project workflow state archive (`#1460`, closes `#1459`): staff with project settings permission can archive unused workflow states per project without affecting other projects in the workspace.
 - Project overview clickable URLs (`#1464`): links in the Project Summary **Overview** (formerly **Objective**) field render as safe clickable links.
 - Archived projects view and unarchive lifecycle (`#1463`): archived projects remain accessible in a read-only view with unarchive support instead of deletion, and writes to archived project resources are blocked.
@@ -25,6 +26,7 @@ follows [Semantic Versioning](https://semver.org/).
 - Archived Stage 3A verification reports (`#901`, `#903`, `#910`) under `docs/archive/reports/` and refreshed stale markdown guides and operational docs (`#1457`).
 
 ### Fixed
+- Concurrent My work tabs share a CSRF token during first load (`#1494`).
 - Project Prerequisites overdue display uses the server clock when a readable server `Date` header is available, falling back to the browser clock until one is read (`#1467`).
 - Atomic workflow publish and state-compatibility checks (`#1479`, closes `#1462`): workflow publication runs in one transaction and shares the `WF-9` compatibility analyzer with project state edits and workspace state-template edits. Changes that would strand work items without a usable exit or schedule transitions into archived states are refused with `409`, and transitions and restores re-check live bindings under lock.
 - Restored vertical wheel and touch scroll chaining on `ScrollArea` tables, overlays, and the mobile settings sidebar (`#1488`, closes `#1487`).
@@ -36,6 +38,7 @@ follows [Semantic Versioning](https://semver.org/).
 - Leaving or being removed from a workspace now revokes the departing person's self-issued direct project grants in that workspace, matching the existing `project_creator` grant cleanup.
 
 ### Security
+- Import record and link retries check current authority and destination bindings before returning a saved response (`#1495`). The remaining replay routes are tracked in `#1469`.
 - Cached `POST /work-items/bulk` `200` idempotent replays now repeat the original workspace and operation authority checks, revalidate live project reach, and apply credential-aware `work_item:read` before returning saved results (`#1483`, closes `#1465`).
 - Outbound webhook and automation `call_webhook` projection withholds email-shaped actor/assignee display names, resolves names only inside tenant scope, and delivers stored comment bodies only when `data.details.visibility` is exactly `public` (`#1481`, closes `#1475`).
 - Remote MCP OAuth grants are pinned to approved tool-catalog versions, and project writes persist idempotent replays atomically with cross-module lock-order hardening (`#1470`).
