@@ -17,7 +17,10 @@ import {
   importLossTable,
 } from "../../database/schema-imports";
 import { lockInstanceAdminSerialization } from "../../instance/users/repository";
-import { idempotentWriteReservation } from "../../middleware/idempotency";
+import {
+  idempotentWriteReservation,
+  MAX_STORED_BODY_BYTES,
+} from "../../middleware/idempotency";
 import { completeIdempotentWrite } from "../../middleware/idempotency.repository";
 import { encryptSecret } from "../../notification-preferences/secrets";
 import { lockPendingActionLifecycle } from "../../pending-action/lifecycle-invalidation";
@@ -453,6 +456,25 @@ export async function getMapping(c: Context, runId: string) {
   });
 }
 
+/**
+ * Finish every storable mapping receipt atomically with its edit. Larger snapshots keep the
+ * middleware's retained cap behaviour: the successful edit commits, the oversized body is not
+ * parked, and no replay is available for that key.
+ */
+async function completeMappingIdempotentReceipt(
+  tx: Transaction,
+  c: Context,
+  receipt: ReturnType<typeof mappingDto>,
+) {
+  const reservation = idempotentWriteReservation(c);
+  if (!reservation) return;
+  if (
+    Buffer.byteLength(JSON.stringify(receipt), "utf8") > MAX_STORED_BODY_BYTES
+  )
+    return;
+  await completeIdempotentWrite(tx, reservation, receipt);
+}
+
 export async function saveMappingEdits(
   c: Context,
   runId: string,
@@ -505,7 +527,11 @@ export async function saveMappingEdits(
           message: "mapping_person_not_in_organisation",
         });
     }
-    if (!edited.changed) return { run, saved: current, auditFailure: false };
+    if (!edited.changed) {
+      const receipt = mappingDto(run, current);
+      await completeMappingIdempotentReceipt(tx, c, receipt);
+      return { receipt, auditFailure: false };
+    }
     const person = await activeStaffPerson(tx, actor.userId);
     const saved = await saveMapping(tx, run, edited.entries, {
       bump: true,
@@ -542,14 +568,13 @@ export async function saveMappingEdits(
     const auditFailure = await audit(tx, actor, run, "mapping_changed", {
       mappingVersion: saved.version,
     });
-    return {
-      run: await loadEngineRun(tx, run.id, "share"),
-      saved,
-      auditFailure,
-    };
+    const reloaded = await loadEngineRun(tx, run.id, "share");
+    const receipt = mappingDto(reloaded, saved);
+    await completeMappingIdempotentReceipt(tx, c, receipt);
+    return { receipt, auditFailure };
   });
   await reportImportAuditWriteFailure(outcome.auditFailure);
-  return mappingDto(outcome.run, outcome.saved);
+  return outcome.receipt;
 }
 
 // --- whole-run dry run -------------------------------------------------------------------------
