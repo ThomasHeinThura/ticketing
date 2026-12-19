@@ -17,6 +17,8 @@ import {
   importLossTable,
 } from "../../database/schema-imports";
 import { lockInstanceAdminSerialization } from "../../instance/users/repository";
+import { idempotentWriteReservation } from "../../middleware/idempotency";
+import { completeIdempotentWrite } from "../../middleware/idempotency.repository";
 import { encryptSecret } from "../../notification-preferences/secrets";
 import { lockPendingActionLifecycle } from "../../pending-action/lifecycle-invalidation";
 import { isUniqueViolation } from "../../utils/is-unique-violation";
@@ -46,6 +48,7 @@ import {
 } from "./run-ops";
 import { kickImportRun } from "./runner";
 import { cancelledJob, kickImportSetupJob, withJob } from "./setup-job";
+import { redactSourceConfig } from "./source-config";
 import {
   activeStaffPerson,
   CONNECTION,
@@ -64,6 +67,8 @@ import {
   setupJobDto,
   staffPeopleInWorkspaceOrganisation,
 } from "./store";
+
+export { redactSourceConfig };
 
 export type ImportRunApprovalRequest = (
   tx: Transaction,
@@ -86,30 +91,6 @@ export type ImportRunApprovalRequest = (
 ) => Promise<{ pendingActionId: string; auditFailure?: boolean }>;
 
 // --- source connections -----------------------------------------------------------------------
-
-/** Config keys that carry bulky file contents; never echoed back, only their size. */
-const INLINE_TEXT_KEYS = ["csvText", "exportText", "bundleText"] as const;
-const SECRET_LIKE_KEY =
-  /(?:secret|token|password|credential|api[-_]?key|authorization)/iu;
-
-/**
- * Connection config as returned to a client: no credential, no secret-looking key, and no inline file
- * contents (a 5 MiB CSV would otherwise be sent back on every listing). `inline` says what is stored.
- */
-export function redactSourceConfig(config: Record<string, unknown>) {
-  const safe: Record<string, unknown> = {};
-  const inline: Record<string, { bytes: number }> = {};
-  for (const [key, value] of Object.entries(config)) {
-    if ((INLINE_TEXT_KEYS as readonly string[]).includes(key)) {
-      if (typeof value === "string")
-        inline[key] = { bytes: Buffer.byteLength(value, "utf8") };
-      continue;
-    }
-    if (SECRET_LIKE_KEY.test(key)) continue;
-    safe[key] = value;
-  }
-  return { config: safe, inline };
-}
 
 const sourceDto = (row: typeof CONNECTION.$inferSelect) => {
   const redacted = redactSourceConfig(row.config);
@@ -213,10 +194,12 @@ export async function createSourceConnection(
           ...(origin ? { origin } : {}),
         },
       });
-      return { row, auditFailure };
+      const receipt = sourceDto(row);
+      await completeIdempotentWrite(tx, idempotentWriteReservation(c), receipt);
+      return { receipt, auditFailure };
     });
     await reportImportAuditWriteFailure(outcome.auditFailure);
-    return sourceDto(outcome.row);
+    return outcome.receipt;
   } catch (error) {
     if (isUniqueViolation(error, "import_source_connection_name_key"))
       throw conflict("A source with this name already exists");
