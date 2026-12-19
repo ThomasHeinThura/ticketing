@@ -17,7 +17,10 @@ import {
   importLossTable,
 } from "../../database/schema-imports";
 import { lockInstanceAdminSerialization } from "../../instance/users/repository";
-import { idempotentWriteReservation } from "../../middleware/idempotency";
+import {
+  idempotentWriteReservation,
+  MAX_STORED_BODY_BYTES,
+} from "../../middleware/idempotency";
 import { completeIdempotentWrite } from "../../middleware/idempotency.repository";
 import { encryptSecret } from "../../notification-preferences/secrets";
 import { lockPendingActionLifecycle } from "../../pending-action/lifecycle-invalidation";
@@ -195,7 +198,13 @@ export async function createSourceConnection(
         },
       });
       const receipt = sourceDto(row);
-      await completeIdempotentWrite(tx, idempotentWriteReservation(c), receipt);
+      const reservation = idempotentWriteReservation(c);
+      if (
+        reservation &&
+        Buffer.byteLength(JSON.stringify(receipt), "utf8") <=
+          MAX_STORED_BODY_BYTES
+      )
+        await completeIdempotentWrite(tx, reservation, receipt);
       return { receipt, auditFailure };
     });
     await reportImportAuditWriteFailure(outcome.auditFailure);
