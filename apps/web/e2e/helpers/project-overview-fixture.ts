@@ -30,7 +30,12 @@ export async function installProjectOverviewFixture(
       status: "active",
     },
     contract: (options.contract ?? null) as null | Record<string, unknown>,
-    requests: [] as Array<{ method: string; path: string; body: unknown }>,
+    requests: [] as Array<{
+      method: string;
+      path: string;
+      query: Record<string, string>;
+      body: unknown;
+    }>,
     /**
      * Writes to refuse, keyed `METHOD /tail` (e.g. `POST /milestones`, `POST /stakeholders/s1/stand-down`),
      * with the HTTP status to answer. A refused write changes nothing.
@@ -196,7 +201,8 @@ export async function installProjectOverviewFixture(
 
   await page.route(`**/api/project/${projectId}/**`, async (route) => {
     const request = route.request();
-    const path = new URL(request.url()).pathname.replace(/\/+$/, "");
+    const url = new URL(request.url());
+    const path = url.pathname.replace(/\/+$/, "");
     const tail = path.slice(`/api/project/${projectId}`.length);
     const json = (body: unknown, status = 200) =>
       route.fulfill({
@@ -206,7 +212,12 @@ export async function installProjectOverviewFixture(
       });
     const method = request.method();
     if (method !== "GET") {
-      state.requests.push({ method, path, body: request.postDataJSON() });
+      state.requests.push({
+        method,
+        path,
+        query: Object.fromEntries(url.searchParams.entries()),
+        body: request.postDataJSON(),
+      });
       const refusal = state.refuse.get(`${method} ${tail}`);
       if (refusal)
         return json(
@@ -263,13 +274,27 @@ export async function installProjectOverviewFixture(
       state.prerequisites.push(created);
       return json(created, 201);
     }
-    const prerequisite = /^\/prerequisites\/([^/]+)$/u.exec(tail);
+    const prerequisite = /^\/prerequisites\/([^/]+)(\/conditional)?$/u.exec(
+      tail,
+    );
     if (prerequisite && method === "PATCH") {
       const row = state.prerequisites.find((p) => p.id === prerequisite[1]);
       if (!row) return json({ message: "Not found" }, 404);
+      const expectedUpdatedAt = url.searchParams.get("expectedUpdatedAt");
+      if (
+        prerequisite[2] &&
+        (!expectedUpdatedAt || Number.isNaN(Date.parse(expectedUpdatedAt)))
+      )
+        return json({ message: "Invalid query" }, 400);
+      if (
+        expectedUpdatedAt &&
+        Date.parse(expectedUpdatedAt) !== Date.parse(row.updatedAt)
+      )
+        return json({ message: "Prerequisite changed" }, 409);
       const body = request.postDataJSON() as { completed?: boolean };
       if (body.completed !== undefined)
         row.completedAt = body.completed ? "2026-11-01T10:00:00.000Z" : null;
+      row.updatedAt = new Date(Date.parse(row.updatedAt) + 1).toISOString();
       return json(row);
     }
     if (tail === "/stakeholders" && method === "GET")
