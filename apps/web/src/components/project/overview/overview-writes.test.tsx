@@ -376,9 +376,12 @@ describe("PrerequisitesPage writes", () => {
     });
     fireEvent.click(box);
     await waitFor(() =>
-      expect(mocks.updatePrerequisite).toHaveBeenCalledWith("p1", "r1", {
-        completed: true,
-      }),
+      expect(mocks.updatePrerequisite).toHaveBeenCalledWith(
+        "p1",
+        "r1",
+        { completed: true },
+        vpn.updatedAt,
+      ),
     );
 
     mocks.updatePrerequisite.mockRejectedValueOnce(new HttpError(500, "boom"));
@@ -387,6 +390,46 @@ describe("PrerequisitesPage writes", () => {
     await waitFor(() =>
       expect(mocks.toastError).toHaveBeenCalledWith("common.failed"),
     );
+  });
+
+  it("refreshes a stale prerequisite after 409 without retrying the write", async () => {
+    const refreshed = { ...vpn, updatedAt: "2026-11-02T00:00:00.000Z" };
+    mocks.listPrerequisites
+      .mockResolvedValueOnce([vpn])
+      .mockResolvedValueOnce([refreshed]);
+    mocks.updatePrerequisite
+      .mockRejectedValueOnce(new HttpError(409, "Prerequisite changed"))
+      .mockResolvedValueOnce({
+        ...refreshed,
+        completedAt: "2026-11-03T00:00:00.000Z",
+      });
+    renderWith(<PrerequisitesPage projectKey="HELP" />);
+
+    fireEvent.click(
+      await screen.findByRole("checkbox", {
+        name: 'prerequisites.markDone {"title":"Customer VPN access"}',
+      }),
+    );
+    await waitFor(() =>
+      expect(mocks.listPrerequisites).toHaveBeenCalledTimes(2),
+    );
+    expect(mocks.updatePrerequisite).toHaveBeenCalledTimes(1);
+    expect(mocks.toastError).toHaveBeenCalled();
+
+    fireEvent.click(
+      await screen.findByRole("checkbox", {
+        name: 'prerequisites.markDone {"title":"Customer VPN access"}',
+      }),
+    );
+    await waitFor(() =>
+      expect(mocks.updatePrerequisite).toHaveBeenCalledWith(
+        "p1",
+        "r1",
+        { completed: true },
+        refreshed.updatedAt,
+      ),
+    );
+    expect(mocks.updatePrerequisite).toHaveBeenCalledTimes(2);
   });
 
   it("shows status icons, not checkboxes or menus, without project:update", async () => {

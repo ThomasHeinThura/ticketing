@@ -40,14 +40,30 @@ async function updatePrerequisite(
   projectId: string,
   prerequisiteId: string,
   body: unknown,
+  key?: string,
+  conditional = (body as { expected?: { updatedAt?: string } }).expected
+    ?.updatedAt !== undefined,
+  revision?: string,
 ) {
   const { app } = createApp();
+  const { changes, expected, ...flat } = body as {
+    changes?: Record<string, unknown>;
+    expected?: { updatedAt?: string };
+  } & Record<string, unknown>;
+  const payload = changes ? { ...flat, ...changes } : body;
+  const queryRevision = revision ?? expected?.updatedAt;
+  const query = queryRevision
+    ? `?expectedUpdatedAt=${encodeURIComponent(queryRevision)}`
+    : "";
   return app.request(
-    `/api/project/${projectId}/prerequisites/${prerequisiteId}`,
+    `/api/project/${projectId}/prerequisites/${prerequisiteId}${conditional ? "/conditional" : ""}${query}`,
     {
       method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
+      headers: {
+        "content-type": "application/json",
+        ...(key ? { "Idempotency-Key": key } : {}),
+      },
+      body: JSON.stringify(payload),
     },
   );
 }
@@ -63,6 +79,189 @@ async function deletePrerequisite(projectId: string, prerequisiteId: string) {
 describe("API integration: project prerequisites", () => {
   beforeEach(async () => {
     await resetTestDatabase();
+  });
+
+  it("conditionally updates once and refuses stale, mixed and wrong-parent requests", async () => {
+    const member = await createWorkspaceMember({ role: "admin" });
+    const { project } = await createProjectFixture({
+      workspaceId: member.workspace.id,
+    });
+    const { project: other } = await createProjectFixture({
+      workspaceId: member.workspace.id,
+      slug: "other",
+    });
+    await grantProjectManageAccess(member.user.id, project.id);
+    await grantProjectManageAccess(member.user.id, other.id);
+    mockAuthenticatedSession(member.user);
+    const created = await createPrerequisite(project.id, {
+      title: "Original",
+      ownerSide: "us",
+    });
+    expect(created.status).toBe(200);
+    const row = (await created.json()) as {
+      id: string;
+      title: string;
+      ownerSide: string;
+      dueDate: string | null;
+      isBlocking: boolean;
+      completedAt: string | null;
+      updatedAt: string;
+    };
+    const expected = {
+      title: row.title,
+      ownerSide: row.ownerSide,
+      dueDate: row.dueDate,
+      isBlocking: row.isBlocking,
+      completedAt: row.completedAt,
+      updatedAt: row.updatedAt,
+    };
+    const body = { changes: { title: "Updated" }, expected };
+    expect((await updatePrerequisite(other.id, row.id, body)).status).toBe(404);
+    expect((await updatePrerequisite(project.id, row.id, {})).status).toBe(400);
+    expect(
+      (await updatePrerequisite(project.id, row.id, {}, undefined, true))
+        .status,
+    ).toBe(400);
+    expect(
+      (await updatePrerequisite(project.id, row.id, { changes: {}, expected }))
+        .status,
+    ).toBe(400);
+    const responses = await Promise.all([
+      updatePrerequisite(project.id, row.id, body),
+      updatePrerequisite(project.id, row.id, {
+        changes: { title: "Competing" },
+        expected,
+      }),
+    ]);
+    expect(responses.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect((await updatePrerequisite(project.id, row.id, body)).status).toBe(
+      409,
+    );
+    const [baseline] = await db
+      .select()
+      .from(schema.prerequisiteTable)
+      .where(eq(schema.prerequisiteTable.id, row.id));
+    if (!baseline) throw new Error("prerequisite missing after edit");
+    const reopened = await updatePrerequisite(project.id, row.id, {
+      changes: { completed: true },
+      expected: { updatedAt: baseline.updatedAt.toISOString() },
+    });
+    expect(reopened.status).toBe(200);
+    const [afterComplete] = await db
+      .select()
+      .from(schema.prerequisiteTable)
+      .where(eq(schema.prerequisiteTable.id, row.id));
+    if (!afterComplete)
+      throw new Error("prerequisite missing after completion");
+    const reopen = await updatePrerequisite(project.id, row.id, {
+      changes: { completed: false },
+      expected: { updatedAt: afterComplete.updatedAt.toISOString() },
+    });
+    expect(reopen.status).toBe(200);
+    expect(
+      (
+        await updatePrerequisite(project.id, row.id, {
+          title: "Legacy ABA intermediate",
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (await updatePrerequisite(project.id, row.id, { title: baseline.title }))
+        .status,
+    ).toBe(200);
+    const [afterLegacyAba] = await db
+      .select()
+      .from(schema.prerequisiteTable)
+      .where(eq(schema.prerequisiteTable.id, row.id));
+    if (!afterLegacyAba)
+      throw new Error("prerequisite missing after legacy ABA");
+    expect(
+      (
+        await updatePrerequisite(project.id, row.id, {
+          changes: { isBlocking: baseline.isBlocking },
+          expected: { updatedAt: baseline.updatedAt.toISOString() },
+        })
+      ).status,
+    ).toBe(409);
+  });
+
+  it("replays a keyed update only while its target remains accessible", async () => {
+    const member = await createWorkspaceMember({ role: "admin" });
+    const { project } = await createProjectFixture({
+      workspaceId: member.workspace.id,
+    });
+    await grantProjectManageAccess(member.user.id, project.id);
+    mockAuthenticatedSession(member.user);
+    const created = await createPrerequisite(project.id, {
+      title: "Original",
+      ownerSide: "customer",
+    });
+    const row = (await created.json()) as {
+      id: string;
+      title: string;
+      ownerSide: string;
+      dueDate: string | null;
+      isBlocking: boolean;
+      completedAt: string | null;
+      updatedAt: string;
+    };
+    const body = {
+      changes: { completed: true },
+      expected: {
+        title: row.title,
+        ownerSide: row.ownerSide,
+        dueDate: row.dueDate,
+        isBlocking: row.isBlocking,
+        completedAt: row.completedAt,
+        updatedAt: row.updatedAt,
+      },
+    };
+    const key = "prerequisite-update-replay-1";
+    const first = await updatePrerequisite(project.id, row.id, body, key);
+    expect(first.status).toBe(200);
+    const replay = await updatePrerequisite(project.id, row.id, body, key);
+    expect(replay.status).toBe(200);
+    expect(replay.headers.get("idempotent-replayed")).toBeTruthy();
+    expect(await replay.json()).toEqual(await first.json());
+    expect(
+      (
+        await updatePrerequisite(
+          project.id,
+          row.id,
+          { ...body, changes: { completed: false } },
+          key,
+        )
+      ).status,
+    ).toBe(422);
+    expect(
+      (
+        await updatePrerequisite(
+          project.id,
+          row.id,
+          body,
+          key,
+          true,
+          new Date(Date.parse(row.updatedAt) + 1000).toISOString(),
+        )
+      ).status,
+    ).toBe(422);
+    await db
+      .update(schema.workspaceUserTable)
+      .set({ role: "viewer" })
+      .where(eq(schema.workspaceUserTable.userId, member.user.id));
+    expect(
+      (await updatePrerequisite(project.id, row.id, body, key)).status,
+    ).toBe(403);
+    await db
+      .update(schema.workspaceUserTable)
+      .set({ role: "admin" })
+      .where(eq(schema.workspaceUserTable.userId, member.user.id));
+    await db
+      .delete(schema.prerequisiteTable)
+      .where(eq(schema.prerequisiteTable.id, row.id));
+    expect(
+      (await updatePrerequisite(project.id, row.id, body, key)).status,
+    ).toBe(404);
   });
 
   it("rejects an invalid ownerSide", async () => {

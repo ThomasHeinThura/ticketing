@@ -30,6 +30,7 @@ import {
   registeredDeletionRequestSchema,
   requestRegisteredDeletion,
 } from "../pending-action/deletion-targets";
+import { ensurePolicyRequestId } from "../permissions/shadow-context";
 import { callerReach } from "../utils/caller-reach";
 import {
   evaluateProjectRead,
@@ -117,6 +118,7 @@ import {
   updateProjectMemberRole,
 } from "./members/service";
 import { findMilestone } from "./milestone.repository";
+import { findPrerequisiteByProjectAndId } from "./prerequisite-update.repository";
 import {
   DOCUMENT_LINK_DELETION_ROUTE,
   MILESTONE_DELETION_ROUTE,
@@ -142,6 +144,7 @@ import {
   stakeholderSchema,
 } from "./response";
 import {
+  conditionalUpdatePrerequisiteQuery,
   createDocumentLinkBody,
   createMilestoneBody,
   createPrerequisiteBody,
@@ -161,6 +164,7 @@ import {
   updateDocumentLinkBody,
   updateMilestoneBody,
   updatePrerequisiteBody,
+  updatePrerequisiteQuery,
   updateProjectBody,
   updateProjectFieldsBody,
   updateProjectHealthBody,
@@ -949,6 +953,14 @@ const createPrerequisiteRoute = createRoute({
   },
 });
 
+const requirePrerequisiteOnReplay: MiddlewareHandler = async (c, next) => {
+  await next();
+  if (c.res.status !== 200 || !c.res.headers.has("idempotent-replayed")) return;
+  const { id, prerequisiteId } = prerequisiteParam.parse(c.req.param());
+  const row = await findPrerequisiteByProjectAndId(db, id, prerequisiteId);
+  if (!row) throw new HTTPException(404, { message: "Prerequisite not found" });
+};
+
 const updatePrerequisiteRoute = createRoute({
   method: "patch",
   operationId: "updatePrerequisite",
@@ -965,9 +977,12 @@ const updatePrerequisiteRoute = createRoute({
       deferApiKeyCapability: true,
     }),
     requireWorkspacePermission({ project: ["update"] }),
+    requireLiveProjectOnReplay(),
+    requirePrerequisiteOnReplay,
   ] as const,
   request: {
     params: prerequisiteParam,
+    query: updatePrerequisiteQuery,
     body: {
       required: true,
       content: { "application/json": { schema: updatePrerequisiteBody } },
@@ -978,7 +993,28 @@ const updatePrerequisiteRoute = createRoute({
     400: errorResponse("Invalid body"),
     403: errorResponse("Missing project:update permission"),
     404: errorResponse("Project or prerequisite not found"),
+    409: errorResponse("Project archived or prerequisite has changed"),
   },
+});
+
+const conditionalUpdatePrerequisiteRoute = createRoute({
+  method: "patch",
+  operationId: "conditionalUpdatePrerequisite",
+  path: "/{id}/prerequisites/{prerequisiteId}/conditional",
+  tags: ["Projects"],
+  summary: "Conditionally update a prerequisite",
+  description:
+    "Updates a prerequisite only when expectedUpdatedAt matches its current revision.",
+  middleware: updatePrerequisiteRoute.middleware,
+  request: {
+    params: prerequisiteParam,
+    query: conditionalUpdatePrerequisiteQuery,
+    body: {
+      required: true,
+      content: { "application/json": { schema: updatePrerequisiteBody } },
+    },
+  },
+  responses: updatePrerequisiteRoute.responses,
 });
 
 const deletePrerequisiteRoute = createRoute({
@@ -1768,13 +1804,36 @@ const project = apiRouter<
     const { id, prerequisiteId } = c.req.valid("param");
     const workspaceId = c.get("workspaceId");
     const body = c.req.valid("json");
-    const updated = await updatePrerequisiteCtrl(
+    const query = c.req.valid("query");
+    const result = await updatePrerequisiteCtrl(
       id,
       prerequisiteId,
       workspaceId,
       body,
+      query.expectedUpdatedAt,
+      idempotentWriteReservation(c),
+      { ...requestAuditActor(c), traceId: ensurePolicyRequestId(c) },
     );
-    return c.json(updated, 200);
+    if (result.auditFailed)
+      await notifyCurrentInstanceAdminsOfAuditFailure("mutation");
+    return c.json(result.updated, 200);
+  })
+  .openapi(conditionalUpdatePrerequisiteRoute, async (c) => {
+    const { id, prerequisiteId } = c.req.valid("param");
+    const body = c.req.valid("json");
+    const query = c.req.valid("query");
+    const result = await updatePrerequisiteCtrl(
+      id,
+      prerequisiteId,
+      c.get("workspaceId"),
+      body,
+      query.expectedUpdatedAt,
+      idempotentWriteReservation(c),
+      { ...requestAuditActor(c), traceId: ensurePolicyRequestId(c) },
+    );
+    if (result.auditFailed)
+      await notifyCurrentInstanceAdminsOfAuditFailure("mutation");
+    return c.json(result.updated, 200);
   })
   .openapi(deletePrerequisiteRoute, async (c) => {
     const { id, prerequisiteId } = c.req.valid("param");

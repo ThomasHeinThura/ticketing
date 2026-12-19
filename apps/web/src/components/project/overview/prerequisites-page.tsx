@@ -46,6 +46,7 @@ import useProjectByKey from "@/hooks/queries/agile/use-project-by-key";
 import { useOpenPendingAction } from "@/hooks/use-open-pending-action";
 import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
 import { cn } from "@/lib/cn";
+import { HttpError } from "@/lib/http-error";
 import { useServerToday } from "@/lib/server-clock";
 import { toast } from "@/lib/toast";
 import {
@@ -93,9 +94,17 @@ export function PrerequisitesPage({ projectKey }: { projectKey: string }) {
   });
   const toggle = useMutation({
     mutationFn: (item: Prerequisite) =>
-      updatePrerequisite(projectId, item.id, { completed: !item.completedAt }),
+      updatePrerequisite(
+        projectId,
+        item.id,
+        { completed: !item.completedAt },
+        item.updatedAt,
+      ),
     onSuccess: () => refresh(),
-    onError: (error) => toast.error(failure(error)),
+    onError: async (error) => {
+      if (error instanceof HttpError && error.status === 409) await refresh();
+      toast.error(failure(error));
+    },
   });
   const remove = useMutation({
     mutationFn: (item: Prerequisite) => deletePrerequisite(projectId, item.id),

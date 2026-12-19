@@ -18,8 +18,9 @@ type LiveGrantKey = {
  * It is read per request, so a role downgrade narrows the next listing.
  *
  * `allowsLegacyProjectUpdate` is deliberately separate from that canonical closure. It gates
- * only the four legacy project-update routes exposed as `update_project_summary`,
- * `update_project_health`, `create_milestone` and `update_milestone`. Those retained routes
+ * the legacy project-update routes exposed as `update_project_summary`,
+ * `update_project_health`, `create_milestone`, `update_milestone` and
+ * `update_project_prerequisite`. Those retained routes
  * additionally require the key's stored scope to contain literal `project:update` and the
  * caller's workspace membership role to satisfy the legacy `project:update` statements in a
  * workspace where they also hold workspace-scope `project:update` authority. A project-scope

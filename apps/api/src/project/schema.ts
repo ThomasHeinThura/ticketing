@@ -255,9 +255,16 @@ export const updatePrerequisiteBody = z
     // `database/schema.ts` comment. Sets or clears `completedAt`.
     completed: z.boolean().optional(),
   })
-  .refine((body) => Object.keys(body).length > 0, {
+  .refine((body) => Object.values(body).some((value) => value !== undefined), {
     message: "at least one field must be supplied",
   });
+
+export const updatePrerequisiteQuery = z.object({
+  expectedUpdatedAt: projectDateTime.optional(),
+});
+export const conditionalUpdatePrerequisiteQuery = z.object({
+  expectedUpdatedAt: projectDateTime,
+});
 
 export const createStakeholderBody = z.object({
   personId: nulSafeId,

@@ -205,39 +205,59 @@ export function McpUsagePanel() {
           </h2>
           <Card className="px-4 py-1 sm:px-5">
             <Accordion multiple>
-              {keys.map((key) => (
-                <AccordionItem key={key.id} value={key.id}>
-                  <AccordionTrigger className="min-w-0">
-                    <span className="min-w-0 break-words">
-                      {key.name || t("unnamedKey")}
-                    </span>
-                  </AccordionTrigger>
-                  <AccordionPanel>
-                    <div className="space-y-2">
-                      <h4 className="text-sm font-medium">
-                        {t("clientToolsTitle")}
-                      </h4>
-                      <ToolUsageTable
-                        tools={key.clientReportedTools}
-                        percent={percent}
-                        duration={duration}
-                      />
-                    </div>
-                    {key.serverObservedTools.length > 0 ? (
-                      <div className="mt-4 space-y-2">
+              {keys.map((key) => {
+                const clientTools = [
+                  ...key.clientReportedTools,
+                  ...(key.additionalTools ?? [])
+                    .filter(({ source }) => source === "client")
+                    .map(({ name, ...usage }) => ({
+                      toolName: name,
+                      ...usage,
+                    })),
+                ];
+                const serverTools = [
+                  ...key.serverObservedTools,
+                  ...(key.additionalTools ?? [])
+                    .filter(({ source }) => source === "server")
+                    .map(({ name, ...usage }) => ({
+                      toolName: name,
+                      ...usage,
+                    })),
+                ];
+                return (
+                  <AccordionItem key={key.id} value={key.id}>
+                    <AccordionTrigger className="min-w-0">
+                      <span className="min-w-0 break-words">
+                        {key.name || t("unnamedKey")}
+                      </span>
+                    </AccordionTrigger>
+                    <AccordionPanel>
+                      <div className="space-y-2">
                         <h4 className="text-sm font-medium">
-                          {t("serverToolsTitle")}
+                          {t("clientToolsTitle")}
                         </h4>
                         <ToolUsageTable
-                          tools={key.serverObservedTools}
+                          tools={clientTools}
                           percent={percent}
                           duration={duration}
                         />
                       </div>
-                    ) : null}
-                  </AccordionPanel>
-                </AccordionItem>
-              ))}
+                      {serverTools.length > 0 ? (
+                        <div className="mt-4 space-y-2">
+                          <h4 className="text-sm font-medium">
+                            {t("serverToolsTitle")}
+                          </h4>
+                          <ToolUsageTable
+                            tools={serverTools}
+                            percent={percent}
+                            duration={duration}
+                          />
+                        </div>
+                      ) : null}
+                    </AccordionPanel>
+                  </AccordionItem>
+                );
+              })}
             </Accordion>
           </Card>
         </section>

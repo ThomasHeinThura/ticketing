@@ -187,10 +187,15 @@ export async function updatePrerequisite(
     isBlocking?: boolean;
     completed?: boolean;
   },
+  expectedUpdatedAt: string,
 ) {
   const response = await client.project[":id"].prerequisites[
     ":prerequisiteId"
-  ].$patch({ param: { id, prerequisiteId }, json });
+  ].conditional.$patch({
+    param: { id, prerequisiteId },
+    query: { expectedUpdatedAt },
+    json,
+  });
   if (!response.ok)
     return failWith(response, "Failed to save the prerequisite");
   return response.json();

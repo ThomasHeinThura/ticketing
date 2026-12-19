@@ -102,6 +102,49 @@ const WRITE_TOOLS = [
 ];
 
 describe("canonical tool set", () => {
+  it("sends a conditional prerequisite edit to the scoped API and rejects malformed edits", async () => {
+    const { call, calls } = harness(() => ({ id: "p1", title: "Ready" }));
+    const args = {
+      projectId: "project 1",
+      prerequisiteId: "p/1",
+      idempotencyKey: "prerequisite-edit-1",
+      changes: { title: "Ready", completed: true },
+      expected: {
+        title: "Pending",
+        ownerSide: "customer",
+        dueDate: null,
+        isBlocking: true,
+        completedAt: null,
+        updatedAt: "2026-12-18T00:00:00.000Z",
+      },
+    };
+    const result = await call("update_project_prerequisite", args);
+    expect(JSON_RESULT(result)).toEqual({
+      id: "p1",
+      title: { untrusted_content: { data: "Ready", source: "customer" } },
+    });
+    expect(calls[0]?.path).toBe(
+      "/api/project/project%201/prerequisites/p%2F1/conditional?expectedUpdatedAt=2026-12-18T00%3A00%3A00.000Z",
+    );
+    expect(calls[0]?.init?.method).toBe("PATCH");
+    expect(headerOf(calls[0]?.init, "Idempotency-Key")).toBe(
+      args.idempotencyKey,
+    );
+    expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({
+      ...args.changes,
+    });
+    await expect(
+      call("update_project_prerequisite", { ...args, changes: {} }),
+    ).rejects.toThrow();
+    await expect(
+      call("update_project_prerequisite", {
+        ...args,
+        expected: { ...args.expected, extra: true },
+      }),
+    ).rejects.toThrow();
+    expect(calls).toHaveLength(1);
+  });
+
   it("registers the canonical tools and none of the legacy task tools", () => {
     const { tools } = harness();
     for (const name of [
@@ -127,6 +170,7 @@ describe("canonical tool set", () => {
       "update_project_settings_inheritance",
       "create_milestone",
       "update_milestone",
+      "update_project_prerequisite",
       "search_work_items",
       "get_work_item",
       "get_work_item_activity",

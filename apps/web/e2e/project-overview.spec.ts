@@ -292,22 +292,25 @@ test.describe("Project Overview (S3)", () => {
     const tick = page.getByRole("checkbox", {
       name: 'Mark "Customer VPN access" done',
     });
-    state.refuse.set("PATCH /prerequisites/r1", 500);
+    const conditionalPatch = {
+      method: "PATCH",
+      path: `/api/project/${PROJECT_ID}/prerequisites/r1/conditional`,
+      query: { expectedUpdatedAt: "2026-10-01T00:00:00.000Z" },
+      body: { completed: true },
+    };
+    state.refuse.set("PATCH /prerequisites/r1/conditional", 500);
     await tick.click();
     await expect(page.getByText("That did not work. Try again.")).toBeVisible();
     await expect(tick).not.toBeChecked();
+    expect(state.requests.at(-1)).toMatchObject(conditionalPatch);
 
-    state.refuse.delete("PATCH /prerequisites/r1");
+    state.refuse.delete("PATCH /prerequisites/r1/conditional");
     await tick.click();
     const done = page.getByRole("checkbox", {
       name: 'Mark "Customer VPN access" not done',
     });
     await expect(done).toBeChecked();
-    expect(state.requests.at(-1)).toMatchObject({
-      method: "PATCH",
-      path: `/api/project/${PROJECT_ID}/prerequisites/r1`,
-      body: { completed: true },
-    });
+    expect(state.requests.at(-1)).toMatchObject(conditionalPatch);
     await page.reload();
     await expect(
       page.getByRole("checkbox", {

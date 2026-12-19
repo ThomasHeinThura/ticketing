@@ -441,6 +441,12 @@ export const projectPolicies = {
     scopeSource: "row",
     reach: "required",
   },
+  "PATCH /api/project/{id}/prerequisites/{prerequisiteId}/conditional": {
+    capability: "project:update",
+    scope: "project",
+    scopeSource: "row",
+    reach: "required",
+  },
   "DELETE /api/project/{id}/prerequisites/{prerequisiteId}": {
     capability: "project:update",
     scope: "project",
