@@ -43,6 +43,7 @@ import {
   resumeRun,
   saveMappingEdits,
 } from "./service";
+import { revalidateCreateSourceConnectionReplay } from "./source-replay";
 
 const error = z.object({ message: z.string() });
 const sourceError = z.object({
@@ -162,6 +163,22 @@ const createSourceRoute = createRoute({
       maxSize: IMPORT_SOURCE_BODY_LIMIT_BYTES,
       onError: (c) => c.json({ message: "Request body too large" }, 413),
     }),
+    async (c, next) => {
+      await next();
+      if (c.res.status === 200 && c.res.headers.has("idempotent-replayed")) {
+        try {
+          await requireCurrentInstanceAdmin(c, "POST", "/api/import-sources");
+          const replay = await c.res
+            .clone()
+            .json()
+            .catch(() => undefined);
+          await revalidateCreateSourceConnectionReplay(c, replay);
+        } catch (error) {
+          c.header("idempotent-replayed");
+          throw error;
+        }
+      }
+    },
   ],
   summary: "Create a read-only import source connection",
   request: {

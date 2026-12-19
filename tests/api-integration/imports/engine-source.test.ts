@@ -229,6 +229,84 @@ describe("import source connections", () => {
     expect(serialised).not.toContain(stored?.credentialCiphertext ?? "none");
   });
 
+  it("replays source creation without repeating connect, insert, or source audit", async () => {
+    const adapter = createFakeAdapter("import.mcp", 2);
+    const connectSpy = vi.spyOn(adapter, "connect");
+    registerImportAdapter("import.mcp", () => adapter);
+    setFakeFixture("source-replay", { records: [] });
+    const f = await engineFixture();
+    const { app } = createApp();
+    const csvText = "external_id,title\n1,Synthetic replay row";
+    const init = post({
+      workspaceId: f.workspace.id,
+      pluginId: "import.mcp",
+      name: "Replayable Source",
+      config: {
+        fixture: "source-replay",
+        baseUrl: "https://source.example.test",
+        csvText,
+      },
+      credential: "synthetic-replay-credential",
+    });
+
+    const first = await req(app, f.key, "/api/import-sources", init);
+    expect(first.status, await first.clone().text()).toBe(200);
+    const receipt = (await first.json()) as {
+      id: string;
+      config: Record<string, unknown>;
+      inline: Record<string, { bytes: number }>;
+      hasCredential: boolean;
+    };
+    expect(receipt.config.csvText).toBeUndefined();
+    expect(receipt.inline.csvText?.bytes).toBe(
+      Buffer.byteLength(csvText, "utf8"),
+    );
+    expect(receipt.hasCredential).toBe(true);
+    expect(JSON.stringify(receipt)).not.toContain(
+      "synthetic-replay-credential",
+    );
+
+    const sourceRows = async () =>
+      db
+        .select({ id: importSourceConnectionTable.id })
+        .from(importSourceConnectionTable);
+    const sourceAuditRows = async () =>
+      db
+        .select({ id: schema.auditLogTable.id })
+        .from(schema.auditLogTable)
+        .where(
+          and(
+            eq(schema.auditLogTable.entityType, "import_source_connection"),
+            eq(schema.auditLogTable.entityId, receipt.id),
+            eq(schema.auditLogTable.action, "plugin.changed"),
+          ),
+        );
+    expect(connectSpy).toHaveBeenCalledTimes(1);
+    expect(await sourceRows()).toHaveLength(1);
+    const auditRows = await sourceAuditRows();
+    expect(auditRows).toHaveLength(1);
+
+    const replay = await req(app, f.key, "/api/import-sources", init);
+    expect(replay.status, await replay.clone().text()).toBe(200);
+    expect(replay.headers.get("idempotent-replayed")).toBe("true");
+    expect(await replay.json()).toEqual(receipt);
+    expect(connectSpy).toHaveBeenCalledTimes(1);
+    expect(await sourceRows()).toHaveLength(1);
+    expect(await sourceAuditRows()).toEqual(auditRows);
+
+    await db
+      .delete(importSourceConnectionTable)
+      .where(eq(importSourceConnectionTable.id, receipt.id));
+    expect(await sourceRows()).toHaveLength(0);
+    const denied = await req(app, f.key, "/api/import-sources", init);
+    expect(denied.status, await denied.clone().text()).toBe(409);
+    expect(await denied.text()).toContain("Import retry result is unavailable");
+    expect(denied.headers.get("idempotent-replayed")).toBeNull();
+    expect(connectSpy).toHaveBeenCalledTimes(1);
+    expect(await sourceRows()).toHaveLength(0);
+    expect(await sourceAuditRows()).toEqual(auditRows);
+  });
+
   it("authorizes instance admin and workspace read before calling adapter.connect", async () => {
     const adapter = createFakeAdapter("import.mcp", 2);
     const connectSpy = vi.spyOn(adapter, "connect");
