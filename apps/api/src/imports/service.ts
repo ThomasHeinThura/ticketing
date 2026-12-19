@@ -1,4 +1,5 @@
 import { createId } from "@paralleldrive/cuid2";
+import { can } from "@taskdesk/permissions";
 import { and, asc, desc, eq, gt, lt, or, sql } from "drizzle-orm";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -17,6 +18,7 @@ import { enqueueOutboxEvent, eventScope } from "../events/outbox";
 import { notifyCurrentInstanceAdminsOfAuditFailure } from "../instance/observability/audit-failure-notifier";
 import { recordAuditWriteFailure } from "../instance/observability/runtime";
 import { lockInstanceAdminSerialization } from "../instance/users/repository";
+import { z } from "../openapi";
 import { lockPendingActionLifecycle } from "../pending-action/lifecycle-invalidation";
 import { isUniqueViolation } from "../utils/is-unique-violation";
 import {
@@ -47,6 +49,11 @@ import {
   updateImportedWorkItemInTransaction,
 } from "./reconcile";
 import {
+  findRecordsReplayLink,
+  loadRecordsReplayScope,
+} from "./records-replay.repository";
+import {
+  executeImportBody,
   type ImportRecord,
   type ImportRunRequest,
   importRecordsSchema,
@@ -77,6 +84,60 @@ const CHUNK = schema.importChunkTable;
 const PROFILE = schema.importMappingProfileTable;
 const LINK = schema.importRecordLinkTable;
 const MAX_PREVIEW_AGE_MS = 30 * 60 * 1000;
+type RecordsReplayRun = Omit<
+  Pick<
+    typeof RUN.$inferSelect,
+    | "id"
+    | "workspaceId"
+    | "projectId"
+    | "sourceConnectionId"
+    | "pluginId"
+    | "sourceRef"
+    | "version"
+    | "profileId"
+  >,
+  "stats"
+> & { stats: Record<string, number> };
+type RecordsReplayChunk = Omit<
+  Pick<
+    typeof CHUNK.$inferSelect,
+    | "id"
+    | "chunkId"
+    | "state"
+    | "recordCount"
+    | "inputDigest"
+    | "expectedRunVersion"
+  >,
+  "report"
+> & { report: Record<string, unknown> };
+
+function parseReplayJsonObject(value: string): Record<string, unknown> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    throw new HTTPException(409, {
+      message: "Import retry result is unavailable",
+    });
+  }
+  const object = z.record(z.string(), z.unknown()).safeParse(parsed);
+  if (!object.success)
+    throw new HTTPException(409, {
+      message: "Import retry result is unavailable",
+    });
+  return object.data;
+}
+
+function parseReplayStats(value: string): Record<string, number> {
+  const parsed = z
+    .record(z.string(), z.number().finite())
+    .safeParse(parseReplayJsonObject(value));
+  if (!parsed.success)
+    throw new HTTPException(409, {
+      message: "Import retry result is unavailable",
+    });
+  return parsed.data;
+}
 
 export type ImportApprovalRequest = (
   tx: Transaction,
@@ -951,6 +1012,16 @@ export function countOutcomes(rows: Array<{ outcome: string }>) {
   };
 }
 
+const committedCountsSchema = z
+  .object({
+    created: z.number().int().nonnegative().safe(),
+    updated: z.number().int().nonnegative().safe(),
+    skipped: z.number().int().nonnegative().safe(),
+    rejected: z.number().int().nonnegative().safe(),
+    processed: z.number().int().nonnegative().safe(),
+  })
+  .strict();
+
 function isSafeCountsObject(value: unknown): value is Record<string, number> {
   return (
     typeof value === "object" &&
@@ -961,6 +1032,22 @@ function isSafeCountsObject(value: unknown): value is Record<string, number> {
         typeof count === "number" && Number.isSafeInteger(count) && count >= 0,
     )
   );
+}
+
+function verifiedCommittedCounts(
+  raw: unknown,
+  rows: Array<{ outcome: string }>,
+) {
+  const parsed = committedCountsSchema.safeParse(raw);
+  const actual = countOutcomes(rows);
+  if (
+    !parsed.success ||
+    sha256Canonical(parsed.data) !== sha256Canonical(actual)
+  )
+    throw new HTTPException(409, {
+      message: "Import retry result is unavailable",
+    });
+  return parsed.data;
 }
 
 function safeRejectionCodes(
@@ -992,6 +1079,346 @@ function safeRejectionCodes(
     if (row.code && allowed.has(row.code))
       result[row.code] = (result[row.code] ?? 0) + 1;
   return result;
+}
+
+const committedRowSchema = z
+  .object({
+    sourceType: z.string(),
+    sourceId: z.string(),
+    outcome: z.enum(["create", "update", "skip", "reject"]),
+    targetId: z.string().optional(),
+    key: z.string().optional(),
+    code: z.string().optional(),
+  })
+  .strict()
+  .refine(
+    (row) =>
+      row.outcome !== "reject" ||
+      (row.targetId === undefined &&
+        row.key === undefined &&
+        [
+          "invalid_target_record",
+          "target_not_available",
+          "target_permission_denied",
+          "linked_target_unavailable",
+          "assignment_update_requires_manual_action",
+        ].includes(row.code ?? "")),
+    "Invalid rejected import row",
+  );
+const committedReceiptSchema = z
+  .object({
+    kind: z.literal("committed"),
+    runId: z.string(),
+    chunkId: z.string(),
+    runVersion: z.number().int().positive().safe(),
+    counts: committedCountsSchema,
+    rows: z.array(committedRowSchema),
+    lossCounts: z
+      .record(
+        z.string().refine(isImportLossCode),
+        z.number().int().nonnegative().safe(),
+      )
+      .optional(),
+  })
+  .strict();
+const committedAuthorizationSchema = z.array(
+  z
+    .object({
+      startDate: z.boolean(),
+      dueDate: z.boolean(),
+      labelIds: z.boolean(),
+      priority: z.boolean(),
+      assigneeId: z
+        .string()
+        .min(1)
+        .refine((value) => !value.includes("\u0000"))
+        .nullable(),
+    })
+    .strict(),
+);
+
+function replayAuthorizationFacts(
+  raw: unknown,
+  records: ImportRecord[],
+  rows: z.infer<typeof committedRowSchema>[],
+  legacy: boolean,
+) {
+  const parsed = committedAuthorizationSchema.safeParse(raw);
+  let facts: z.infer<typeof committedAuthorizationSchema>;
+  if (legacy) {
+    facts = records.map((record, index) => ({
+      startDate: record.item.startDate !== undefined,
+      dueDate: record.item.dueDate !== undefined,
+      labelIds: record.item.labelIds !== undefined,
+      priority: record.item.priority !== undefined,
+      assigneeId:
+        rows[index]?.outcome === "create"
+          ? (record.item.assigneeId ?? null)
+          : null,
+    }));
+  } else {
+    if (!parsed.success || parsed.data.length !== records.length)
+      throw new HTTPException(409, {
+        message: "Import retry result is unavailable",
+      });
+    facts = parsed.data;
+  }
+  for (const [index, fact] of facts.entries()) {
+    const item = records[index]?.item;
+    const outcome = rows[index]?.outcome;
+    if (
+      !item ||
+      !outcome ||
+      fact.priority !== (item.priority !== undefined) ||
+      fact.labelIds !== (item.labelIds !== undefined) ||
+      (item.startDate !== undefined && fact.startDate !== true) ||
+      (item.dueDate !== undefined && fact.dueDate !== true) ||
+      (outcome === "create" &&
+        item.assigneeId !== undefined &&
+        fact.assigneeId !== item.assigneeId) ||
+      (outcome !== "create" && fact.assigneeId !== null)
+    )
+      throw new HTTPException(409, {
+        message: "Import retry result is unavailable",
+      });
+  }
+  return facts;
+}
+
+async function verifyCommittedChunkReceipt(
+  tx: Transaction,
+  actor: ImportActor,
+  run: RecordsReplayRun & { projectId: string },
+  chunk: RecordsReplayChunk,
+  records: ImportRecord[],
+  receipt?: z.infer<typeof committedReceiptSchema>,
+) {
+  const rows = z.array(committedRowSchema).safeParse(chunk.report.rows);
+  if (
+    chunk.state !== "committed" ||
+    chunk.recordCount !== records.length ||
+    !rows.success ||
+    rows.data.length !== records.length
+  )
+    throw new HTTPException(409, {
+      message: "Import retry result is unavailable",
+    });
+  const legacy = chunk.report.authorization === undefined;
+  const authorization = replayAuthorizationFacts(
+    chunk.report.authorization,
+    records,
+    rows.data,
+    legacy,
+  );
+  const counts = verifiedCommittedCounts(chunk.report.counts, rows.data);
+  if (
+    receipt &&
+    (sha256Canonical(rows.data) !== sha256Canonical(receipt.rows) ||
+      sha256Canonical(counts) !== sha256Canonical(receipt.counts) ||
+      receipt.runVersion < chunk.expectedRunVersion + 1 ||
+      receipt.runVersion > run.version)
+  )
+    throw new HTTPException(409, {
+      message: "Import retry result is unavailable",
+    });
+  const storedVersion = chunk.report.runVersion;
+  if (
+    storedVersion !== undefined &&
+    (typeof storedVersion !== "number" ||
+      !Number.isSafeInteger(storedVersion) ||
+      storedVersion < chunk.expectedRunVersion + 1 ||
+      storedVersion > run.version)
+  )
+    throw new HTTPException(409, {
+      message: "Import retry result is unavailable",
+    });
+  const storedWriterLossCounts = chunk.report.writerLossCounts;
+  let verifiedWriterLossCounts: Record<string, number> | undefined;
+  if (storedWriterLossCounts !== undefined) {
+    const parsedLossCounts = committedReceiptSchema.shape.lossCounts.safeParse(
+      storedWriterLossCounts,
+    );
+    if (
+      !parsedLossCounts.success ||
+      (receipt &&
+        sha256Canonical(parsedLossCounts.data ?? {}) !==
+          sha256Canonical(receipt.lossCounts ?? {}))
+    )
+      throw new HTTPException(409, {
+        message: "Import retry result is unavailable",
+      });
+    verifiedWriterLossCounts = parsedLossCounts.data ?? {};
+  }
+  await requireCommittedRecordVisibility(
+    tx,
+    actor,
+    run,
+    records,
+    rows.data,
+    authorization,
+    legacy,
+  );
+  return {
+    rows: rows.data,
+    counts,
+    runVersion: run.version,
+    ...(verifiedWriterLossCounts
+      ? { lossCounts: verifiedWriterLossCounts }
+      : {}),
+  };
+}
+
+async function requireCommittedRecordVisibility(
+  tx: Transaction,
+  actor: ImportActor,
+  run: RecordsReplayRun & { projectId: string },
+  records: ImportRecord[],
+  rows: z.infer<typeof committedRowSchema>[],
+  authorization: z.infer<typeof committedAuthorizationSchema>,
+  legacy: boolean,
+) {
+  if (rows.length !== records.length || authorization.length !== records.length)
+    throw new HTTPException(409, {
+      message: "Import retry result is unavailable",
+    });
+  const { identity, target } = await requireImportProjectCapability(
+    tx,
+    actor,
+    run.workspaceId,
+    run.projectId,
+    "work_item:create",
+  );
+  if (
+    rows.some(
+      (row) => row.outcome === "update" || (legacy && row.outcome === "create"),
+    )
+  )
+    await requireImportProjectCapability(
+      tx,
+      actor,
+      run.workspaceId,
+      run.projectId,
+      "work_item:update",
+    );
+  for (const [index, row] of rows.entries()) {
+    const record = records[index];
+    const facts = authorization[index];
+    if (
+      !record ||
+      !facts ||
+      row.sourceType !== record.sourceType ||
+      row.sourceId !== record.sourceId ||
+      (row.outcome === "reject" ? row.targetId !== undefined : !row.targetId)
+    )
+      throw new HTTPException(409, {
+        message: "Import retry result is unavailable",
+      });
+    if (row.outcome === "create" || row.outcome === "update") {
+      if (
+        (legacy || facts.startDate || facts.dueDate || facts.labelIds) &&
+        !can(identity, "work_item:update", "work_item", target)
+      )
+        throw new HTTPException(403, { message: "Insufficient permissions" });
+      if (
+        (facts.priority || (legacy && record.item.priority !== undefined)) &&
+        !can(identity, "work_item:set_priority", "work_item", target)
+      )
+        throw new HTTPException(403, { message: "Insufficient permissions" });
+      const assigneeId = row.outcome === "create" ? facts.assigneeId : null;
+      if (
+        (assigneeId !== null ||
+          (legacy &&
+            row.outcome === "create" &&
+            (record.assigneeEmail || record.item.assigneeId))) &&
+        !can(identity, "work_item:assign", "work_item", target) &&
+        !(
+          identity.personId === assigneeId &&
+          can(identity, "work_item:update", "work_item", target)
+        )
+      )
+        throw new HTTPException(403, { message: "Insufficient permissions" });
+    }
+    if (row.targetId) {
+      const link = await findRecordsReplayLink(tx, {
+        workspaceId: run.workspaceId,
+        pluginId: run.pluginId,
+        sourceRef: run.sourceRef,
+        sourceType: row.sourceType,
+        sourceId: row.sourceId,
+      });
+      if (!link || link.targetId !== row.targetId)
+        throw new HTTPException(409, {
+          message: "Import retry result is unavailable",
+        });
+      const target = await readWorkItemContentHash(tx, {
+        workspaceId: run.workspaceId,
+        projectId: run.projectId,
+        targetId: row.targetId,
+      });
+      if (!target || (row.key !== undefined && target.row.key !== row.key))
+        throw new HTTPException(404, { message: "Target work item not found" });
+    }
+  }
+}
+
+export async function revalidateImportRecordsReplay(
+  c: Context,
+  receipt: unknown,
+) {
+  const input = executeImportBody.safeParse(await c.req.json());
+  const body = committedReceiptSchema.safeParse(receipt);
+  if (
+    !input.success ||
+    !body.success ||
+    body.data.runId !== c.req.param("id") ||
+    body.data.chunkId !== input.data.chunkId
+  )
+    throw new HTTPException(409, {
+      message: "Import retry result is unavailable",
+    });
+  const actor = importActor(c);
+  await db.transaction(async (tx) => {
+    await requireImportInstanceAdmin(
+      tx,
+      actor,
+      "POST /api/imports/{id}/records",
+    );
+    const scope = await loadRecordsReplayScope(
+      tx,
+      body.data.runId,
+      body.data.chunkId,
+    );
+    const run = scope.run
+      ? { ...scope.run, stats: parseReplayStats(scope.run.statsJson) }
+      : null;
+    const chunk = scope.chunk
+      ? {
+          ...scope.chunk,
+          report: parseReplayJsonObject(scope.chunk.reportJson),
+        }
+      : null;
+    if (!run?.projectId)
+      throw new HTTPException(404, { message: "Import run not found" });
+    assertRetainedChunkRun(run);
+    if (
+      !chunk ||
+      chunk.recordCount !== input.data.records.length ||
+      chunk.inputDigest !== input.data.previewDigest ||
+      chunk.inputDigest !==
+        importChunkDigest(run, input.data.chunkId, input.data.records)
+    )
+      throw new HTTPException(409, {
+        message: "Import retry result is unavailable",
+      });
+    await verifyCommittedChunkReceipt(
+      tx,
+      actor,
+      { ...run, projectId: run.projectId },
+      chunk,
+      input.data.records,
+      body.data,
+    );
+  });
 }
 
 export async function commitImportChunk(
@@ -1053,21 +1480,21 @@ export async function commitImportChunk(
     chunk.recordCount === input.records.length
   ) {
     if (chunk.state === "committed") {
-      const rows = Array.isArray(chunk.report.rows) ? chunk.report.rows : [];
-      const counts = isSafeCountsObject(chunk.report.counts)
-        ? chunk.report.counts
-        : null;
-      if (!counts || rows.length !== input.records.length)
-        throw new HTTPException(409, {
-          message: "Import retry result is unavailable",
-        });
+      const verified = await verifyCommittedChunkReceipt(
+        tx,
+        actor,
+        { ...run, projectId: run.projectId },
+        chunk,
+        input.records,
+      );
       return {
         kind: "committed" as const,
         runId: run.id,
         chunkId: chunk.chunkId,
         runVersion: run.version,
-        counts,
-        rows,
+        counts: verified.counts,
+        rows: verified.rows,
+        ...(verified.lossCounts ? { lossCounts: verified.lossCounts } : {}),
         createdResults: [],
         updateResults: [],
         ...({} as {
@@ -1277,6 +1704,7 @@ export async function commitImportChunk(
     sourceRef: run.sourceRef,
   });
   const attachmentJobs: ImportAttachmentJob[] = [];
+  const committedAssigneeIds: Array<string | null> = [];
   const extrasTotals = {
     comments: 0,
     history: 0,
@@ -1441,6 +1869,10 @@ export async function commitImportChunk(
         message: "Import link changed after preview",
       });
     const createdActivity = await resolveCreatedActivityImport(writer, record);
+    const resolvedAssigneeId =
+      record.item.assigneeId ??
+      (await resolveImportedAssigneeId(writer, record));
+    committedAssigneeIds[index] = resolvedAssigneeId ?? null;
     const created = await createWorkItemInTransaction(tx, {
       createdActivity,
       workspaceId: run.workspaceId,
@@ -1452,9 +1884,7 @@ export async function commitImportChunk(
       startDate: record.item.startDate,
       dueDate: record.item.dueDate,
       labelIds: record.item.labelIds,
-      assigneeId:
-        record.item.assigneeId ??
-        (await resolveImportedAssigneeId(writer, record)),
+      assigneeId: resolvedAssigneeId,
       actorId: actor.userId,
       actorType: actor.actorType,
       eventSource: "import",
@@ -1541,6 +1971,21 @@ export async function commitImportChunk(
       inputPayload: null,
       report: {
         counts,
+        runVersion: run.version + 1,
+        ...(losses.length ? { writerLossCounts: lossCounts } : {}),
+        authorization: input.records.map((record, index) => {
+          const row = rows[index];
+          return {
+            startDate: record.item.startDate !== undefined,
+            dueDate: record.item.dueDate !== undefined,
+            labelIds: record.item.labelIds !== undefined,
+            priority: record.item.priority !== undefined,
+            assigneeId:
+              row?.outcome === "create"
+                ? (committedAssigneeIds[index] ?? null)
+                : null,
+          };
+        }),
         rejectionCodes,
         rows,
         ...(losses.length ? { losses, lossCounts } : {}),
