@@ -6,6 +6,7 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
+import { idempotencyKeyTable } from "../../apps/api/src/database/schema";
 import { createApp } from "../../apps/api/src/index";
 import { mockAuthenticatedSession } from "./helpers/auth";
 import { createCustomerPrincipal } from "./helpers/customer-principal";
@@ -27,11 +28,18 @@ async function listPrerequisites(projectId: string) {
   return app.request(`/api/project/${projectId}/prerequisites`);
 }
 
-async function createPrerequisite(projectId: string, body: unknown) {
+async function createPrerequisite(
+  projectId: string,
+  body: unknown,
+  key?: string,
+) {
   const { app } = createApp();
   return app.request(`/api/project/${projectId}/prerequisites`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: {
+      "content-type": "application/json",
+      ...(key ? { "Idempotency-Key": key } : {}),
+    },
     body: JSON.stringify(body),
   });
 }
@@ -76,9 +84,130 @@ async function deletePrerequisite(projectId: string, prerequisiteId: string) {
   );
 }
 
+async function rewriteIdempotentResponseBody(
+  idempotencyKey: string,
+  responseBody: unknown,
+) {
+  const updated = await db
+    .update(idempotencyKeyTable)
+    .set({ responseBody })
+    .where(eq(idempotencyKeyTable.key, idempotencyKey))
+    .returning({ id: idempotencyKeyTable.id });
+  if (updated.length !== 1) {
+    throw new Error("rewriteIdempotentResponseBody: reservation missing");
+  }
+}
+
 describe("API integration: project prerequisites", () => {
   beforeEach(async () => {
     await resetTestDatabase();
+  });
+
+  it("replays keyed creation once only while authority, parent and target remain valid", async () => {
+    const member = await createWorkspaceMember({ role: "admin" });
+    const { project } = await createProjectFixture({
+      workspaceId: member.workspace.id,
+    });
+    const { project: other } = await createProjectFixture({
+      workspaceId: member.workspace.id,
+      slug: "other",
+    });
+    await grantProjectManageAccess(member.user.id, project.id);
+    mockAuthenticatedSession(member.user);
+    const body = {
+      title: "Access approved",
+      ownerSide: "customer",
+      dueDate: "2026-12-20T00:00:00.000Z",
+      isBlocking: true,
+    };
+    const key = "prerequisite-create-replay-1";
+    const write = () => createPrerequisite(project.id, body, key);
+
+    const first = await write();
+    expect(first.status).toBe(200);
+    const firstBody = (await first.json()) as Record<string, unknown> & {
+      id: string;
+    };
+    expect(
+      await db
+        .select()
+        .from(schema.auditLogTable)
+        .where(eq(schema.auditLogTable.entityType, "prerequisite")),
+    ).toEqual([]);
+    const replay = await write();
+    expect(replay.status).toBe(200);
+    expect(replay.headers.get("idempotent-replayed")).toBe("true");
+    expect(await replay.json()).toEqual(firstBody);
+    expect(
+      await db
+        .select()
+        .from(schema.prerequisiteTable)
+        .where(eq(schema.prerequisiteTable.projectId, project.id)),
+    ).toHaveLength(1);
+    expect(
+      (
+        await createPrerequisite(
+          project.id,
+          { ...body, title: "A different prerequisite" },
+          key,
+        )
+      ).status,
+    ).toBe(422);
+    expect(
+      await db
+        .select()
+        .from(schema.prerequisiteTable)
+        .where(eq(schema.prerequisiteTable.projectId, project.id)),
+    ).toHaveLength(1);
+
+    for (const poisoned of [
+      { ...firstBody, title: "Forged title" },
+      { ...firstBody, projectId: other.id },
+      { ...firstBody, completedAt: firstBody.createdAt },
+      { id: firstBody.id },
+    ]) {
+      await rewriteIdempotentResponseBody(key, poisoned);
+      const response = await write();
+      expect(response.status).toBe(409);
+      expect(await response.text()).toContain(
+        "prerequisite_replay_result_unavailable",
+      );
+    }
+
+    const [foreign] = await db
+      .insert(schema.prerequisiteTable)
+      .values({
+        projectId: other.id,
+        title: "Foreign prerequisite",
+        ownerSide: "us",
+      })
+      .returning();
+    if (!foreign) throw new Error("foreign prerequisite missing");
+    await rewriteIdempotentResponseBody(key, {
+      ...firstBody,
+      id: foreign.id,
+    });
+    expect((await write()).status).toBe(404);
+
+    await rewriteIdempotentResponseBody(key, firstBody);
+    const recovered = await write();
+    expect(recovered.status).toBe(200);
+    expect(await recovered.json()).toEqual(firstBody);
+
+    await db
+      .update(schema.workspaceUserTable)
+      .set({ role: "viewer" })
+      .where(eq(schema.workspaceUserTable.userId, member.user.id));
+    expect((await write()).status).toBe(403);
+    await db
+      .update(schema.workspaceUserTable)
+      .set({ role: "admin" })
+      .where(eq(schema.workspaceUserTable.userId, member.user.id));
+
+    await db
+      .delete(schema.prerequisiteTable)
+      .where(eq(schema.prerequisiteTable.id, firstBody.id));
+    expect((await write()).status).toBe(404);
   });
 
   it("conditionally updates once and refuses stale, mixed and wrong-parent requests", async () => {

@@ -16179,6 +16179,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Stored prerequisite creation replay is unavailable",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         }
       }
@@ -103723,6 +103733,7 @@
                       "update_project_settings_inheritance",
                       "create_milestone",
                       "update_milestone",
+                      "create_project_prerequisite",
                       "update_project_prerequisite",
                       "search_work_items",
                       "get_work_item",

@@ -925,6 +925,67 @@ const listPrerequisitesRoute = createRoute({
   },
 });
 
+const replayTimestamp = z.string().datetime({ offset: true });
+const replayedCreatedPrerequisite = z.strictObject({
+  id: z.string(),
+  projectId: z.string(),
+  title: z.string(),
+  ownerSide: z.enum(["us", "customer", "both"]),
+  dueDate: replayTimestamp.nullable(),
+  isBlocking: z.boolean(),
+  completedAt: replayTimestamp.nullable(),
+  createdAt: replayTimestamp,
+  updatedAt: replayTimestamp,
+});
+
+function sameInstant(left: string, right: Date): boolean {
+  return Date.parse(left) === right.getTime();
+}
+
+function unavailableCreatedPrerequisiteReplay(): never {
+  throw new HTTPException(409, {
+    message: "prerequisite_replay_result_unavailable",
+  });
+}
+
+const requireCreatedPrerequisiteOnReplay: MiddlewareHandler = async (
+  c,
+  next,
+) => {
+  await next();
+  if (c.res.status !== 200 || !c.res.headers.has("idempotent-replayed")) return;
+  const { id: projectId } = projectParam.parse(c.req.param());
+  const input = createPrerequisiteBody.safeParse(await c.req.json());
+  if (!input.success) throw new HTTPException(400, { message: "Invalid body" });
+  let stored: unknown;
+  try {
+    stored = await c.res.clone().json();
+  } catch {
+    unavailableCreatedPrerequisiteReplay();
+  }
+  const receipt = replayedCreatedPrerequisite.safeParse(stored);
+  if (!receipt.success) unavailableCreatedPrerequisiteReplay();
+  const expectedDueDate = input.data.dueDate ?? null;
+  if (
+    receipt.data.projectId !== projectId ||
+    receipt.data.title !== input.data.title ||
+    receipt.data.ownerSide !== input.data.ownerSide ||
+    receipt.data.isBlocking !== (input.data.isBlocking ?? false) ||
+    receipt.data.completedAt !== null ||
+    (receipt.data.dueDate === null) !== (expectedDueDate === null) ||
+    (receipt.data.dueDate !== null &&
+      expectedDueDate !== null &&
+      !sameInstant(receipt.data.dueDate, expectedDueDate))
+  )
+    unavailableCreatedPrerequisiteReplay();
+  const row = await findPrerequisiteByProjectAndId(
+    db,
+    projectId,
+    receipt.data.id,
+  );
+  if (!row) throw new HTTPException(404, { message: "Prerequisite not found" });
+};
+
 const createPrerequisiteRoute = createRoute({
   method: "post",
   operationId: "createPrerequisite",
@@ -937,6 +998,8 @@ const createPrerequisiteRoute = createRoute({
       deferApiKeyCapability: true,
     }),
     requireWorkspacePermission({ project: ["update"] }),
+    requireLiveProjectOnReplay(),
+    requireCreatedPrerequisiteOnReplay,
   ] as const,
   request: {
     params: projectParam,
@@ -950,6 +1013,7 @@ const createPrerequisiteRoute = createRoute({
     400: errorResponse("Invalid body"),
     403: errorResponse("Missing project:update permission"),
     404: errorResponse("Project not found"),
+    409: errorResponse("Stored prerequisite creation replay is unavailable"),
   },
 });
 
@@ -1797,7 +1861,12 @@ const project = apiRouter<
     const { id } = c.req.valid("param");
     const workspaceId = c.get("workspaceId");
     const body = c.req.valid("json");
-    const created = await createPrerequisiteCtrl(id, workspaceId, body);
+    const created = await createPrerequisiteCtrl(
+      id,
+      workspaceId,
+      body,
+      idempotentWriteReservation(c),
+    );
     return c.json(created, 200);
   })
   .openapi(updatePrerequisiteRoute, async (c) => {

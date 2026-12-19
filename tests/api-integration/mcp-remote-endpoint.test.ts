@@ -1,5 +1,5 @@
 import { BUILT_IN_ROLES } from "@taskdesk/permissions";
-import { and, eq, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createPersonalApiKey } from "../../apps/api/src/api-key/service";
 import db, { schema } from "../../apps/api/src/database";
@@ -128,6 +128,11 @@ async function expectLegacyProjectUpdateToolsHidden(input: {
         reachedAt: null,
         customerVisible: false,
       },
+    },
+    create_project_prerequisite: {
+      idempotencyKey: `${input.keyPrefix}-prerequisite-create`,
+      title: "Refused prerequisite",
+      ownerSide: "us",
     },
     update_project_prerequisite: {
       idempotencyKey: `${input.keyPrefix}-prerequisite-update`,
@@ -1083,6 +1088,11 @@ describe("remote MCP endpoint", () => {
         `/api/project/${projectId}/milestones/${milestone.id}`,
         { name: "Refused legacy milestone edit" },
       ],
+      [
+        "POST",
+        `/api/project/${projectId}/prerequisites`,
+        { title: "Refused legacy prerequisite", ownerSide: "us" },
+      ],
     ] as const;
     for (const [method, path, body] of directWrites) {
       const response = await direct(`http://taskdesk.test${path}`, {
@@ -1095,6 +1105,139 @@ describe("remote MCP endpoint", () => {
         `${method} ${path}: ${await response.clone().text()}`,
       ).toBe(403);
     }
+  });
+
+  it("creates prerequisites only with current consent and authority and replays one row", async () => {
+    const world = await setupWorld();
+    const { app } = createApp();
+    const person = await personOf(world.admin.user.id);
+    const writer = await connect(app, person, [
+      "project:read",
+      "project:update",
+    ]);
+    const reader = await connect(app, person, ["project:read"]);
+    const priorGrant = await connect(app, person, [
+      "project:read",
+      "project:update",
+    ]);
+    await db
+      .update(schema.oauthGrantTable)
+      .set({ toolCatalogVersion: CURRENT_MCP_TOOL_CATALOG_VERSION - 1 })
+      .where(eq(schema.oauthGrantTable.id, priorGrant.grantId));
+    const args = {
+      projectId: world.project.id,
+      idempotencyKey: "mcp-prerequisite-create",
+      title: "Access approved",
+      ownerSide: "customer",
+      dueDate: "2026-12-20T00:00:00.000Z",
+      isBlocking: true,
+    };
+    for (const token of [reader.access_token, priorGrant.access_token]) {
+      expect(await listToolNames(app, token)).not.toContain(
+        "create_project_prerequisite",
+      );
+      expect(
+        JSON.stringify(
+          await callTool(app, token, "create_project_prerequisite", args),
+        ),
+      ).toMatch(/not found|unknown tool/i);
+    }
+    expect(await listToolNames(app, writer.access_token)).toContain(
+      "create_project_prerequisite",
+    );
+
+    const limited = await connect(
+      app,
+      await personOf(world.readerLead.user.id),
+      ["project:read", "project:update"],
+    );
+    const denied = await callTool(
+      app,
+      limited.access_token,
+      "create_project_prerequisite",
+      { ...args, idempotencyKey: "mcp-prerequisite-denied" },
+    );
+    expect(denied.result?.isError).toBe(true);
+    expect(
+      await db
+        .select()
+        .from(schema.prerequisiteTable)
+        .where(eq(schema.prerequisiteTable.projectId, world.project.id)),
+    ).toHaveLength(0);
+
+    const foreign = await setupWorld();
+    expect(
+      (
+        await callTool(
+          app,
+          writer.access_token,
+          "create_project_prerequisite",
+          {
+            ...args,
+            projectId: foreign.project.id,
+            idempotencyKey: "mcp-prerequisite-foreign",
+          },
+        )
+      ).result?.isError,
+    ).toBe(true);
+    expect(
+      await db
+        .select()
+        .from(schema.prerequisiteTable)
+        .where(eq(schema.prerequisiteTable.projectId, foreign.project.id)),
+    ).toHaveLength(0);
+
+    const requestAudits = () =>
+      db
+        .select({
+          action: schema.auditLogTable.action,
+          actorType: schema.auditLogTable.actorType,
+          apiKeyId: schema.auditLogTable.apiKeyId,
+          entityType: schema.auditLogTable.entityType,
+          entityId: schema.auditLogTable.entityId,
+          before: schema.auditLogTable.before,
+          after: schema.auditLogTable.after,
+        })
+        .from(schema.auditLogTable)
+        .where(eq(schema.auditLogTable.action, "mcp.request"))
+        .orderBy(asc(schema.auditLogTable.seq));
+    const beforeAudit = await requestAudits();
+    const create = () =>
+      callTool(app, writer.access_token, "create_project_prerequisite", args);
+    const firstResult = (await create()).result;
+    const firstWire = JSON.parse(
+      firstResult?.content[0]?.text ?? "null",
+    ) as Record<string, unknown>;
+    expect(firstWire.title).toEqual({
+      untrusted_content: { data: args.title, source: "customer" },
+    });
+    const first = toolJson(firstResult) as { id: string };
+    expect(first).toMatchObject({
+      projectId: world.project.id,
+      title: args.title,
+      dueDate: args.dueDate,
+      isBlocking: true,
+      completedAt: null,
+    });
+    const afterCreateAudit = await requestAudits();
+    expect(afterCreateAudit).toHaveLength(beforeAudit.length + 1);
+    const createAudit = afterCreateAudit.at(-1);
+    expect(createAudit).toMatchObject({
+      action: "mcp.request",
+      actorType: "api_key",
+      entityType: "api_key",
+      before: null,
+      after: { agentOriginated: true, oauthGrantId: writer.grantId },
+    });
+    expect(createAudit?.entityId).toBe(createAudit?.apiKeyId);
+    expect(JSON.stringify(createAudit?.after)).not.toContain(args.title);
+    expect(toolJson((await create()).result)).toEqual(first);
+    expect(
+      await db
+        .select()
+        .from(schema.prerequisiteTable)
+        .where(eq(schema.prerequisiteTable.projectId, world.project.id)),
+    ).toHaveLength(1);
   });
 
   it("restricts prerequisite updates by consent, authority and target and replays safely", async () => {
@@ -1112,7 +1255,7 @@ describe("remote MCP endpoint", () => {
     ]);
     await db
       .update(schema.oauthGrantTable)
-      .set({ toolCatalogVersion: CURRENT_MCP_TOOL_CATALOG_VERSION - 1 })
+      .set({ toolCatalogVersion: 3 })
       .where(eq(schema.oauthGrantTable.id, oldGrant.grantId));
     const [row] = await db
       .insert(schema.prerequisiteTable)
@@ -1551,6 +1694,18 @@ describe("remote MCP endpoint", () => {
         customerVisible: false,
       },
       { name: "Atomic milestone" },
+    ],
+    [
+      "create_project_prerequisite",
+      "project:update",
+      schema.prerequisiteTable,
+      {
+        title: "Atomic prerequisite",
+        ownerSide: "customer",
+        dueDate: null,
+        isBlocking: true,
+      },
+      { isBlocking: true },
     ],
     [
       "update_project_contract",
