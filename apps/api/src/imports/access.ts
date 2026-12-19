@@ -155,7 +155,7 @@ export async function requireImportProjectCapability(
   const scope = capability === "work_item:update" ? "work_item" : "project";
   if (!can(identity, capability, scope, target))
     throw new HTTPException(403, { message: "Insufficient permissions" });
-  return { project, identity };
+  return { project, identity, target };
 }
 
 export async function requireImportWorkspaceRead(

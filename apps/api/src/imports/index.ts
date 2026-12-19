@@ -7,7 +7,11 @@ import { setShadowLegacyAuthorization } from "../permissions/shadow-context";
 import { ensureImportAdaptersRegistered } from "./adapters";
 import { createImportEngineRouter } from "./engine/routes";
 import type { ImportRunApprovalRequest } from "./engine/service";
-import { createImportLinks, listImportLinks } from "./links";
+import {
+  createImportLinks,
+  listImportLinks,
+  revalidateImportLinksReplay,
+} from "./links";
 import { requestImportRunApproval } from "./pending-action";
 import { createImportReconciliationRouter } from "./reconciliation";
 import {
@@ -27,6 +31,7 @@ import {
   getImportRun,
   type ImportApprovalRequest,
   listImportRuns,
+  revalidateImportRecordsReplay,
 } from "./service";
 
 const error = z.object({ message: z.string() });
@@ -141,6 +146,19 @@ const recordsRoute = createRoute({
   operationId: "commitImportChunk",
   tags: ["Imports"],
   summary: "Commit a previewed import chunk",
+  middleware: [
+    async (c, next) => {
+      await next();
+      if (c.res.status === 200 && c.res.headers.has("idempotent-replayed")) {
+        await requireCurrentInstanceAdmin(
+          c,
+          "POST",
+          "/api/imports/{id}/records",
+        );
+        await revalidateImportRecordsReplay(c, await c.res.clone().json());
+      }
+    },
+  ] as const,
   request: {
     params: importRunIdParams,
     body: {
@@ -169,6 +187,15 @@ const createLinksRoute = createRoute({
   operationId: "createImportLinks",
   tags: ["Imports"],
   summary: "Create or repeat import identity links",
+  middleware: [
+    async (c, next) => {
+      await next();
+      if (c.res.status === 200 && c.res.headers.has("idempotent-replayed")) {
+        await requireCurrentInstanceAdmin(c, "POST", "/api/imports/{id}/links");
+        await revalidateImportLinksReplay(c, await c.res.clone().json());
+      }
+    },
+  ] as const,
   request: {
     params: importRunIdParams,
     body: {

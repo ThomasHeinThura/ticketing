@@ -7,6 +7,7 @@ import db, { schema } from "../database";
 import type { Transaction } from "../database/executor";
 import { enqueueOutboxEvent, eventScope } from "../events/outbox";
 import { lockInstanceAdminSerialization } from "../instance/users/repository";
+import { z } from "../openapi";
 import { lockPendingActionLifecycle } from "../pending-action/lifecycle-invalidation";
 import { isUniqueViolation } from "../utils/is-unique-violation";
 import {
@@ -17,6 +18,8 @@ import {
   requireImportWorkspaceRead,
 } from "./access";
 import { readWorkItemContentHash, sha256Canonical } from "./content";
+import { assertPersistedImportLinkReplay } from "./links-replay.repository";
+import { linkImportBody } from "./schema";
 import {
   appendImportAudit,
   assertRetainedChunkRun,
@@ -644,6 +647,70 @@ export async function createImportLinks(
       });
     throw error;
   }
+}
+
+/** Recheck a parked link receipt against current import and target authority. */
+export async function revalidateImportLinksReplay(
+  c: Context,
+  receipt: unknown,
+) {
+  const input = linkImportBody.safeParse(await c.req.json());
+  const result = z
+    .object({
+      runId: z.string(),
+      links: z.array(
+        z
+          .object({
+            sourceType: z.string(),
+            sourceId: z.string(),
+            targetType: z.literal("work_item"),
+            targetId: z.string(),
+          })
+          .strict(),
+      ),
+    })
+    .strict()
+    .safeParse(receipt);
+  if (
+    !input.success ||
+    !result.success ||
+    result.data.runId !== c.req.param("id") ||
+    result.data.links.length !== input.data.links.length
+  )
+    throw new HTTPException(409, {
+      message: "Import link retry result is unavailable",
+    });
+  const links = result.data.links;
+  const actor = importActor(c);
+  await db.transaction(async (tx) => {
+    await requireImportInstanceAdmin(tx, actor, "POST /api/imports/{id}/links");
+    const run = await lockRun(tx, actor, result.data.runId, "work_item:create");
+    assertRetainedChunkRun(run);
+    const checked = new Set<string>();
+    for (const [index, entry] of input.data.links.entries()) {
+      const link = links[index];
+      if (
+        !link ||
+        link.sourceType !== entry.sourceType ||
+        link.sourceId !== entry.sourceId ||
+        link.targetType !== entry.targetType ||
+        link.targetId !== entry.targetId
+      )
+        throw new HTTPException(409, {
+          message: "Import link retry result is unavailable",
+        });
+      const key = JSON.stringify([
+        entry.sourceType,
+        entry.sourceId,
+        entry.targetType,
+        entry.targetId,
+      ]);
+      if (!checked.has(key)) {
+        await assertPersistedImportLinkReplay(tx, run, entry);
+        checked.add(key);
+      }
+    }
+  });
 }
 
 export async function listImportLinks(
