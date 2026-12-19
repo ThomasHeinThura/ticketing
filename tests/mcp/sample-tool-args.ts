@@ -95,6 +95,14 @@ export function sampleToolArguments(
         changes: { reached: true },
         expected: { ...milestone, reachedAt: null },
       };
+    case "create_project_prerequisite":
+      return {
+        ...projectWrite,
+        title: "Approval",
+        ownerSide: "customer",
+        dueDate: null,
+        isBlocking: true,
+      };
     case "update_project_prerequisite":
       return {
         ...projectWrite,

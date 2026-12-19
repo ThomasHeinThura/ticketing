@@ -147,6 +147,14 @@ describe("instance MCP usage HTTP API", () => {
       {
         apiKeyId: active.id,
         invocationId: randomUUID(),
+        toolName: "create_project_prerequisite",
+        durationMs: 29,
+        outcome: "success",
+        source: "client",
+      },
+      {
+        apiKeyId: active.id,
+        invocationId: randomUUID(),
         toolName: "update_project_prerequisite",
         durationMs: 35,
         outcome: "success",
@@ -217,6 +225,16 @@ describe("instance MCP usage HTTP API", () => {
         },
       ],
       additionalTools: expect.arrayContaining([
+        {
+          source: "client",
+          name: "create_project_prerequisite",
+          callCount: 1,
+          errorCount: 0,
+          errorRate: 0,
+          meanDurationMs: 29,
+          maxDurationMs: 29,
+          lastReportedAt: expect.any(String),
+        },
         {
           source: "client",
           name: "update_project_prerequisite",

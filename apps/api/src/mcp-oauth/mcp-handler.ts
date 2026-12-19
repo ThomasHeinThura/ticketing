@@ -32,6 +32,7 @@ const LEGACY_PROJECT_UPDATE_TOOLS = new Set([
   "update_project_health",
   "create_milestone",
   "update_milestone",
+  "create_project_prerequisite",
   "update_project_prerequisite",
 ]);
 const BEARER = /^Bearer\s+(\S+)$/iu;

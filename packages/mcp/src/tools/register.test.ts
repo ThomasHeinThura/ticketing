@@ -95,6 +95,7 @@ const WRITE_TOOLS = [
   "add_comment",
   "create_relation",
   "log_time",
+  "create_project_prerequisite",
   "delete_work_item",
   "decide_approval",
   "delete_comment",
@@ -102,6 +103,46 @@ const WRITE_TOOLS = [
 ];
 
 describe("canonical tool set", () => {
+  it("sends prerequisite creation to the scoped API and rejects malformed input", async () => {
+    const { call, calls } = harness(() => ({
+      id: "p1",
+      title: "Access approved",
+    }));
+    const args = {
+      projectId: "project 1",
+      idempotencyKey: "prerequisite-create-1",
+      title: "Access approved",
+      ownerSide: "customer",
+      dueDate: null,
+      isBlocking: true,
+    };
+    const result = await call("create_project_prerequisite", args);
+    expect(JSON_RESULT(result)).toEqual({
+      id: "p1",
+      title: {
+        untrusted_content: { data: "Access approved", source: "customer" },
+      },
+    });
+    expect(calls[0]?.path).toBe("/api/project/project%201/prerequisites");
+    expect(calls[0]?.init?.method).toBe("POST");
+    expect(headerOf(calls[0]?.init, "Idempotency-Key")).toBe(
+      args.idempotencyKey,
+    );
+    expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({
+      title: args.title,
+      ownerSide: args.ownerSide,
+      dueDate: null,
+      isBlocking: true,
+    });
+    await expect(
+      call("create_project_prerequisite", { ...args, ownerSide: "nobody" }),
+    ).rejects.toThrow();
+    await expect(
+      call("create_project_prerequisite", { ...args, extra: true }),
+    ).rejects.toThrow();
+    expect(calls).toHaveLength(1);
+  });
+
   it("sends a conditional prerequisite edit to the scoped API and rejects malformed edits", async () => {
     const { call, calls } = harness(() => ({ id: "p1", title: "Ready" }));
     const args = {
@@ -170,6 +211,7 @@ describe("canonical tool set", () => {
       "update_project_settings_inheritance",
       "create_milestone",
       "update_milestone",
+      "create_project_prerequisite",
       "update_project_prerequisite",
       "search_work_items",
       "get_work_item",

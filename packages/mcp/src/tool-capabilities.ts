@@ -33,6 +33,7 @@ export const TOOL_CAPABILITIES: Readonly<Record<string, readonly string[]>> = {
   update_project_settings_inheritance: ["project:manage_settings"],
   create_milestone: ["project:update"],
   update_milestone: ["project:update"],
+  create_project_prerequisite: ["project:update"],
   update_project_prerequisite: ["project:update"],
   list_states: ["project:read"],
   search_work_items: ["work_item:read"],
