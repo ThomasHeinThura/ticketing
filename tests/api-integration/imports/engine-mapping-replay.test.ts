@@ -45,7 +45,7 @@ async function mappingProfileFingerprint() {
     })
     .from(importMappingProfileTable);
   expect(rows).toHaveLength(1);
-  return rows[0];
+  return requireRow(rows, "mapping profile");
 }
 
 async function runAuditFingerprint(runId: string) {
@@ -154,6 +154,85 @@ describe("engine mapping replay authority", () => {
     });
     expect(await mappingProfileFingerprint()).toEqual(profileAfterWrite);
     expect(await runAuditFingerprint(run.id)).toEqual(auditsAfterProgress);
+  });
+
+  it("replays the original receipt after count-only rediscovery at the same version", async () => {
+    const f = await engineFixture();
+    setFakeFixture("mapping-replay-count-only", {
+      records: makeRecords(f.type.key, 3, {
+        state: (index) => (index === 2 ? "Weird" : "Backlog"),
+      }),
+    });
+    const { app } = createApp();
+    const { run, mapping } = await startRun(
+      app,
+      f,
+      "mapping-replay-count-only",
+    );
+    const confirmed = await confirmAll(
+      app,
+      f.key,
+      run.id,
+      mapping.mappingVersion,
+    );
+    const body = {
+      expectedMappingVersion: confirmed.mappingVersion,
+      entries: [
+        {
+          domain: "state",
+          value: "Weird",
+          target: { kind: "group", group: "started" },
+        },
+      ],
+    };
+    const init = post(body, "mapping-count-only-replay");
+    const path = `/api/imports/${run.id}/mapping`;
+
+    const first = await req(app, f.key, path, init);
+    expect(first.status, await first.clone().text()).toBe(200);
+    const receipt = (await first.json()) as MappingReceipt;
+    expect(receipt.mappingVersion).toBe(confirmed.mappingVersion + 1);
+    expect(
+      receipt.entries.find(
+        (entry) => entry.domain === "state" && entry.value === "Backlog",
+      ),
+    ).toMatchObject({ affected: 2 });
+
+    setFakeFixture("mapping-replay-count-only", {
+      records: makeRecords(f.type.key, 5, {
+        state: (index) => (index === 2 ? "Weird" : "Backlog"),
+      }),
+    });
+    await runSetupStep(app, f.key, run.id, "discover");
+    const profileAfterRediscovery = await mappingProfileFingerprint();
+    expect(profileAfterRediscovery.version).toBe(receipt.mappingVersion);
+    const rediscoveredEntries = (
+      profileAfterRediscovery.mapping as {
+        entries: MappingReceipt["entries"];
+      }
+    ).entries;
+    expect(
+      rediscoveredEntries.find(
+        (entry) => entry.domain === "state" && entry.value === "Backlog",
+      ),
+    ).toMatchObject({ affected: 4 });
+    expect(
+      rediscoveredEntries.find((entry) => entry.domain === "type"),
+    ).toMatchObject({ affected: 5 });
+    const runAfterRediscovery = await runRow(run.id);
+    const auditsAfterRediscovery = await runAuditFingerprint(run.id);
+
+    const replay = await req(app, f.key, path, init);
+    expect(replay.status, await replay.clone().text()).toBe(200);
+    expect(replay.headers.get("idempotent-replayed")).toBe("true");
+    expect(await replay.json()).toEqual(receipt);
+    expect(await mappingProfileFingerprint()).toEqual(profileAfterRediscovery);
+    expect(await runRow(run.id)).toMatchObject({
+      version: runAfterRediscovery.version,
+      engineDryRunDigest: runAfterRediscovery.engineDryRunDigest,
+      approvedDigest: runAfterRediscovery.approvedDigest,
+    });
+    expect(await runAuditFingerprint(run.id)).toEqual(auditsAfterRediscovery);
   });
 
   it("replays a no-op receipt without a version bump, audit or invalidation on either call", async () => {

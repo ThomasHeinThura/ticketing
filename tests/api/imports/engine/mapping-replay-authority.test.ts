@@ -230,6 +230,20 @@ describe("import mapping replay authority", () => {
     ).resolves.toBeUndefined();
   });
 
+  it("preserves an equal-version receipt when rediscovery changed only affected counts", async () => {
+    const rediscovered = entriesFixture().map((entry) =>
+      entry.domain === "state"
+        ? { ...entry, affected: entry.affected + 2 }
+        : entry,
+    );
+    mocks.loadProfile.mockResolvedValue(profileFixture(rediscovered, 2));
+
+    await expect(
+      revalidateImportMappingReplay(context(inputFixture()), receiptFixture()),
+    ).resolves.toBeUndefined();
+    expectNoWrites();
+  });
+
   it("preserves distinct exact mapping keys when the host collator equates their Unicode spellings", async () => {
     const precomposed = "label-é";
     const decomposed = "label-e\u0301";

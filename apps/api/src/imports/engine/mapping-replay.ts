@@ -189,6 +189,15 @@ function parseStoredEntries(mappingJson: string) {
   return entries;
 }
 
+function versionedMappingFields(entries: readonly ReplayEntry[]) {
+  return entries.map(({ domain, value, target, status }) => ({
+    domain,
+    value,
+    target,
+    status,
+  }));
+}
+
 function personTargetIds(input: Input, receipt: Receipt) {
   const ids = new Set<string>();
   for (const edit of input.entries)
@@ -246,7 +255,10 @@ export async function revalidateImportMappingReplay(
     const persistedEntries = parseStoredEntries(profile.mappingJson);
     if (
       profile.version === body.data.mappingVersion &&
-      !sameCanonical(persistedEntries, body.data.entries)
+      !sameCanonical(
+        versionedMappingFields(persistedEntries),
+        versionedMappingFields(body.data.entries),
+      )
     )
       unavailable();
 
