@@ -892,6 +892,65 @@ export function registerTools(
       ),
   );
 
+  registerTool(
+    "create_project_document_link",
+    {
+      description: `Add one link to a project's Documents register (POST /api/project/{id}/document-links; needs project:update). ${WRITE_NOTICE} The address is stored as a link only and is never fetched by TaskDesk; use http or https. kind defaults to other, description may be null, and customerVisible defaults false. Retry the same request with the same key; use a new key for a different document link.`,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        openWorldHint: false,
+      },
+      inputSchema: z.strictObject({
+        projectId: projectReadId,
+        idempotencyKey: idempotencyKeySchema,
+        url: z
+          .string()
+          .max(2048)
+          .refine((value) => !value.includes("\u0000"))
+          .refine((value) => {
+            try {
+              return ["http:", "https:"].includes(new URL(value).protocol);
+            } catch {
+              return false;
+            }
+          }, "must be an http(s) URL"),
+        title: nonEmptyString.max(200),
+        kind: z
+          .enum(["contract", "sow", "design", "handover", "other"])
+          .optional(),
+        description: z
+          .string()
+          .max(2000)
+          .refine((value) => !value.includes("\u0000"))
+          .nullable()
+          .optional(),
+        customerVisible: z.boolean().optional(),
+      }),
+    },
+    async ({
+      projectId,
+      idempotencyKey,
+      url,
+      title,
+      kind,
+      description,
+      customerVisible,
+    }) =>
+      run(() =>
+        client.json(
+          `/api/project/${enc(projectId)}/document-links`,
+          writeInit("POST", idempotencyKey, {
+            url,
+            title,
+            ...(kind !== undefined ? { kind } : {}),
+            ...(description !== undefined ? { description } : {}),
+            ...(customerVisible !== undefined ? { customerVisible } : {}),
+          }),
+        ),
+      ),
+  );
+
   const projectContractDateSchema = z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, "Use a calendar date in YYYY-MM-DD format");

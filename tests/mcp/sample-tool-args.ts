@@ -103,6 +103,15 @@ export function sampleToolArguments(
         dueDate: null,
         isBlocking: true,
       };
+    case "create_project_document_link":
+      return {
+        ...projectWrite,
+        url: "https://docs.example.test/contract.pdf",
+        title: "Signed contract",
+        kind: "contract",
+        description: null,
+        customerVisible: false,
+      };
     case "update_project_prerequisite":
       return {
         ...projectWrite,
