@@ -27,6 +27,7 @@ import { setShadowLegacyAuthorization } from "../../permissions/shadow-context";
 import { importRunIdParams } from "../schema";
 import { MAPPING_DOMAINS, STATE_GROUPS } from "./adapter";
 import { IMPORT_SOURCE_BODY_LIMIT_BYTES } from "./body-limit";
+import { revalidateCreateEngineRunReplay } from "./run-replay";
 import {
   createEngineRun,
   createSourceConnection,
@@ -214,6 +215,32 @@ const createRunRoute = createRoute({
   path: "/import-sources/{id}/runs",
   operationId: "createEngineImportRun",
   tags: ["Imports"],
+  middleware: [
+    async (c, next) => {
+      await next();
+      if (c.res.status === 200 && c.res.headers.has("idempotent-replayed")) {
+        try {
+          await requireCurrentInstanceAdmin(
+            c,
+            "POST",
+            "/api/import-sources/{id}/runs",
+          );
+          const replay = await c.res
+            .clone()
+            .json()
+            .catch(() => undefined);
+          await revalidateCreateEngineRunReplay(
+            c,
+            c.req.param("id") ?? "",
+            replay,
+          );
+        } catch (error) {
+          c.header("idempotent-replayed");
+          throw error;
+        }
+      }
+    },
+  ],
   summary: "Create an import run for a source",
   request: {
     params: sourceIdParams,

@@ -282,10 +282,12 @@ export async function createEngineRun(
     const auditFailure = await audit(tx, actor, run, "created", {
       pluginId: run.pluginId,
     });
-    return { run, auditFailure };
+    const receipt = engineRunDto(run, null);
+    await completeIdempotentWrite(tx, idempotentWriteReservation(c), receipt);
+    return { receipt, auditFailure };
   });
   await reportImportAuditWriteFailure(outcome.auditFailure);
-  return engineRunDto(outcome.run, null);
+  return outcome.receipt;
 }
 
 export async function getEngineRun(c: Context, runId: string) {
