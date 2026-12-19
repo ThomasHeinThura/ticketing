@@ -1,6 +1,15 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { act, cleanup, render } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import { i18n } from "@/lib/i18n";
 import queryClient from "@/query-client";
 import { useUserPreferencesStore } from "@/store/user-preferences";
 import { PortalApplicationProviders } from "./portal-application-providers";
@@ -11,6 +20,12 @@ function QueryClientConsumer() {
   observeClient(useQueryClient());
   return null;
 }
+
+beforeAll(async () => {
+  await vi.waitFor(() =>
+    expect(i18n.isInitialized && i18n.hasLoadedNamespace("common")).toBe(true),
+  );
+});
 
 describe("portal application providers", () => {
   afterEach(() => {
