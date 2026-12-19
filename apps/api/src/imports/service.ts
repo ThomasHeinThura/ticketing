@@ -43,6 +43,7 @@ import {
   readWorkItemContentHash,
   sha256Canonical,
 } from "./content";
+import { loadImportCreateReplayRun } from "./create-replay.repository";
 import { engineAttachmentAuth } from "./engine/attachment-auth";
 import {
   publishImportedWorkItemUpdate,
@@ -53,6 +54,7 @@ import {
   loadRecordsReplayScope,
 } from "./records-replay.repository";
 import {
+  createImportRunBody,
   executeImportBody,
   type ImportRecord,
   type ImportRunRequest,
@@ -382,6 +384,74 @@ export async function createImportRun(c: Context, request: ImportRunRequest) {
   });
   await reportImportAuditWriteFailure(outcome.auditFailure);
   return safeRun(outcome.run);
+}
+
+const createImportRunReceiptSchema = z
+  .object({
+    id: z.string().min(1),
+    workspaceId: z.string().min(1),
+    projectId: z.string().min(1),
+    pluginId: z.literal("import.mcp"),
+    sourceRef: z.string().min(1),
+    profileId: z.string().min(1).nullable(),
+    state: z.literal("running"),
+    stats: z.object({}).strict(),
+    log: z.array(z.never()).length(0),
+    version: z.literal(1),
+    nextCursor: z.null(),
+    lastCommittedChunk: z.literal(-1),
+    createdAt: z.string().datetime(),
+    updatedAt: z.string().datetime(),
+  })
+  .strict();
+
+function importCreateReplayUnavailable(): never {
+  throw new HTTPException(409, {
+    message: "Import retry result is unavailable",
+  });
+}
+
+export async function revalidateCreateImportRunReplay(
+  c: Context,
+  receipt: unknown,
+) {
+  const input = createImportRunBody.safeParse(await c.req.json());
+  const body = createImportRunReceiptSchema.safeParse(receipt);
+  if (!input.success || !body.success) importCreateReplayUnavailable();
+  if (
+    body.data.workspaceId !== input.data.workspaceId ||
+    body.data.projectId !== input.data.projectId ||
+    body.data.pluginId !== input.data.pluginId ||
+    body.data.sourceRef !== input.data.sourceRef ||
+    body.data.profileId !== (input.data.profileId ?? null)
+  )
+    importCreateReplayUnavailable();
+
+  const actor = importActor(c);
+  await db.transaction(async (tx) => {
+    await requireImportInstanceAdmin(tx, actor, "POST /api/imports");
+    const run = await loadImportCreateReplayRun(tx, body.data.id);
+    if (!run) importCreateReplayUnavailable();
+    const projectId = run.projectId;
+    if (projectId === null) importCreateReplayUnavailable();
+    if (
+      run.workspaceId !== body.data.workspaceId ||
+      projectId !== body.data.projectId ||
+      run.pluginId !== body.data.pluginId ||
+      run.sourceRef !== body.data.sourceRef ||
+      run.profileId !== body.data.profileId ||
+      run.sourceConnectionId !== null ||
+      run.createdAt.toISOString() !== body.data.createdAt
+    )
+      importCreateReplayUnavailable();
+    await requireImportProjectCapability(
+      tx,
+      actor,
+      run.workspaceId,
+      projectId,
+      "work_item:create",
+    );
+  });
 }
 
 function safeRun(run: typeof RUN.$inferSelect) {
