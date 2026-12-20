@@ -23,7 +23,7 @@ export function useDeferredEnhancement(
     let pointerBusy = false;
     let frame: number | undefined;
     let fallbackFrame: ReturnType<typeof setTimeout> | undefined;
-    let retryTimer: ReturnType<typeof window.setTimeout> | undefined;
+    let retryTimer: number | undefined;
     let retryEvents: AbortController | undefined;
     let popupObserver: MutationObserver | undefined;
     const abort = new AbortController();
