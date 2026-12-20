@@ -147,6 +147,32 @@ describe("POST /api/import-sources parked replay wiring", () => {
     expect(mocks.createSourceConnection).toHaveBeenCalledOnce();
   });
 
+  it("serves the reconstructed source body for a bounded reference receipt", async () => {
+    const reference = {
+      receipt: "import-source-create-reference-v1",
+      sourceId: "source-1",
+      responseSha256: "0".repeat(64),
+    };
+    const store = createMemoryIdempotencyStore();
+    const referenceStore: IdempotencyStore = {
+      reserve: (input) => store.reserve(input),
+      complete: (input) =>
+        store.complete({ ...input, body: JSON.stringify(reference) }),
+      release: (input) => store.release(input),
+    };
+    const router = app(referenceStore);
+    expect((await send(router)).status).toBe(200);
+    mocks.revalidateReplay.mockResolvedValueOnce(receipt);
+
+    const replay = await send(router);
+    expect(replay.status, await replay.clone().text()).toBe(200);
+    expect(replay.headers.get("idempotent-replayed")).toBe("true");
+    expect(await replay.json()).toEqual(receipt);
+    expect(mocks.revalidateReplay).toHaveBeenCalledOnce();
+    expect(mocks.revalidateReplay.mock.calls[0]?.[1]).toEqual(reference);
+    expect(mocks.createSourceConnection).toHaveBeenCalledOnce();
+  });
+
   it("passes malformed parked JSON to the fixed receipt refusal path", async () => {
     const store = createMemoryIdempotencyStore();
     const corruptingStore: IdempotencyStore = {
