@@ -240,6 +240,24 @@ export async function listProjectStakeholderRows(
   return await (page ? query.limit(page.limit) : query);
 }
 
+export async function findDocumentLinkByProjectAndId(
+  executor: Executor,
+  projectId: string,
+  documentLinkId: string,
+) {
+  const [row] = await executor
+    .select({ id: documentLinkTable.id })
+    .from(documentLinkTable)
+    .where(
+      and(
+        eq(documentLinkTable.id, documentLinkId),
+        eq(documentLinkTable.projectId, projectId),
+      ),
+    )
+    .limit(1);
+  return row;
+}
+
 export async function listProjectDocumentLinkRows(
   executor: Executor,
   projectId: string,

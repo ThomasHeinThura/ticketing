@@ -80,7 +80,7 @@ describe("MCP tool names", () => {
     expect(namesIntroducedAt(0)).toEqual(legacy.sort());
   });
 
-  it("pins the exact disjoint tool sets added by catalog versions 1 through 5", () => {
+  it("pins the exact disjoint tool sets added by catalog versions 1 through 6", () => {
     const v1 = [
       "get_my_permissions",
       "get_project_overview",
@@ -112,12 +112,20 @@ describe("MCP tool names", () => {
       namesIntroducedAt(3),
       namesIntroducedAt(4),
       namesIntroducedAt(5),
+      namesIntroducedAt(6),
     ];
     expect(exact[1]).toEqual(v1.sort());
     expect(exact[2]).toEqual(v2.sort());
     expect(exact[3]).toEqual(v3.sort());
     expect(exact[4]).toEqual(["update_project_prerequisite"]);
     expect(exact[5]).toEqual(["create_project_prerequisite"]);
+    expect(exact[6]).toEqual(["create_project_document_link"]);
+    expect(allowsToolCatalogVersion(5, "create_project_document_link")).toBe(
+      false,
+    );
+    expect(allowsToolCatalogVersion(6, "create_project_document_link")).toBe(
+      true,
+    );
     for (const [index, names] of exact.entries()) {
       for (const later of exact.slice(index + 1)) {
         expect(names.filter((name) => later.includes(name))).toEqual([]);

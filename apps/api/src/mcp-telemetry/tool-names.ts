@@ -26,6 +26,7 @@ export const MCP_TOOL_NAMES = [
   "update_milestone",
   "create_project_prerequisite",
   "update_project_prerequisite",
+  "create_project_document_link",
   "search_work_items",
   "get_work_item",
   "get_work_item_activity",
@@ -69,7 +70,8 @@ export type McpToolName = (typeof MCP_TOOL_NAMES)[number];
 export const MCP_USAGE_TOOL_NAMES = MCP_TOOL_NAMES.filter(
   (name) =>
     name !== "create_project_prerequisite" &&
-    name !== "update_project_prerequisite",
+    name !== "update_project_prerequisite" &&
+    name !== "create_project_document_link",
 ) as [McpToolName, ...McpToolName[]];
 
 export const MCP_TOOL_REPORT_RETENTION_DAYS = 30;
