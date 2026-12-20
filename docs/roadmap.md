@@ -2,14 +2,14 @@
 
 **Current (20 Dec 2026).** `v2.0.0-rc.5` (`52d17ac5e`) is the last published pre-release. Signed `4659eae46` (digest `sha256:bdf962f0dbed80c376f2064d7a69fab31927cf03dee074b7247d700850f77c14`) remains the verified Technexus UAT and Production baseline from 16 Dec.
 
-`main` is at `694496a2a` with `#1494`–`#1510` merged: coordinated concurrent CSRF issuance (`#1494`), MCP Wave 2 slices (`#1496`, `#1499`, `#1505`), five `#1469` replay PRs (`#1502` `af5b4788c`, `#1504` `db2263579`, `#1509` `3a74fdd5e`, `#1508` `3eedf7059`, `#1507` `694496a2a`), and the remaining import, test, UI, and documentation changes (`#1495`, `#1497`, `#1498`, `#1500`, `#1501`, `#1503`, `#1506`, `#1510`). Local SIT 1 runs signed `694496a2a` (digest `sha256:2209491ea95bf15783eca10fcae04473729544c5392c62aa2f53b322ee00b51f`), with `cosign verify` and SLSA attestation verified. Technexus UAT deployment of `694496a2a` awaits Thomas's explicit approval.
+`main` is at `694496a2a` with `#1494`–`#1510` merged: coordinated concurrent CSRF issuance (`#1494`), MCP Wave 2 slices (`#1496`, `#1499`, `#1505`), five `#1469` replay PRs (`#1502` `af5b4788c`, `#1504` `db2263579`, `#1509` `3a74fdd5e`, `#1508` `3eedf7059`, `#1507` `694496a2a`), and the remaining import, test, UI, and documentation changes (`#1495`, `#1497`, `#1498`, `#1500`, `#1501`, `#1503`, `#1506`, `#1510`). Local SIT 1 runs signed `694496a2a` (digest `sha256:2209491ea95bf15783eca10fcae04473729544c5392c62aa2f53b322ee00b51f`), with `cosign verify` and SLSA attestation verified. Per Thomas's direction, Technexus UAT is held until the remaining train merges and passes full code, audit, and browser verification on Local SIT 1.
 
 **Next, in order:**
-1. Land the in-flight follow-ups: `#1511` (`fix/ui-server-clock`), `#1512` (`fix/mfa-rotation-401`), `#1513` (`#1469` Batch A), and `#1469` Batch B1 (Round 1 fixes), then the remaining `#1469` routes.
-2. Complete the remaining MCP Wave 2 project tools.
-3. Apply Dependabot `#58` (`semver` `6.3.2`) and diagnose the `motion-rules.spec.ts:907` Skeleton CI flake.
+1. Land the in-flight follow-ups: `#1511` (`fix/ui-server-clock`), `#1512` (`fix/mfa-rotation-401`), `#1513` (`#1469` Batch A), `#1514` (docs sync), and `#1515` (`#1469` Batch B1), then the remaining `#1469` routes.
+2. Complete the remaining MCP Wave 2 project tools (migration `0265`).
+3. Apply Dependabot `#58` (`semver` `6.3.2`) and fix the `motion-rules.spec.ts:907` Skeleton CI flake.
 4. Update the `v2.0.0` GA tag pins on `chore/v2-ga-release-prep` and clear `scripts/ci/openapi-approved-breaks.json` before GA.
-5. After steps 1–4 merge, deploy and test the resulting signed release image on Technexus UAT with Thomas's explicit approval; record the remaining `#626` GA gate evidence (`k6`, PG2/PG4/WCAG `T-1`, and two instance-admin journeys) before any Production release. Production deployment requires Thomas's separate explicit Production approval.
+5. Run the `ponytail`, code review, security audit, and full Local SIT 1 code and browser verification across the merged train; then deploy and test the resulting signed release image on Technexus UAT with Thomas's explicit approval, and record the remaining `#626` GA gate evidence (`k6`, PG2/PG4/WCAG `T-1`, and two instance-admin journeys) before any Production release. Production deployment requires Thomas's separate explicit Production approval.
 
 **Direction (Thomas, 28 Oct 2026):** phases ended after P6. P0–P6 are implemented, independently AI-reviewed and accepted by Thomas (27 Oct, with open lows) and merged to `main` (28 Oct). All further work is one ordered backlog of fixes, bugs and features, worked top to bottom under [AGENTS.md](../AGENTS.md). Original Kaneo (`42bb8011`) stays the interface; real persisted data only; status counts come from the requirement index and evidence, never invented percentages. Progress is shown in the [report](archive/reports/report.html) and [status](status.md).
 

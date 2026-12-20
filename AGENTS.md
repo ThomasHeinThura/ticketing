@@ -31,8 +31,8 @@ The assigned worker fixes bugs, adjusts implementation, corrects stale docs and 
 | Tier | Models | Use for |
 | --- | --- | --- |
 | Coordinator | Antigravity | Fleet coordination |
-| Middle | Devin `swe-2-1-medium-priority` (`swe-2-1-medium` is the free alternative), Terra (`gpt-6-terra`), Claude Sonnet, Gemini 4 Hydrogen | Implementation, tests, routine checks, low-risk reviews, search |
-| Mechanical | Devin `swe-2-1-low-priority` | Mechanical edits, baselines, cleanup, simple doc sync |
+| Middle | Devin `swe-2-1-medium` (free default), Terra (`gpt-6-terra`), Claude Sonnet, Gemini 4 Hydrogen | Implementation, tests, routine checks, low-risk reviews, search |
+| Mechanical | Devin `swe-2-1-low` (or `swe-2-1-low-priority`) | Mechanical edits, baselines, cleanup, simple doc sync |
 | High | Antigravity high-tier, Devin Opus, GPT Sol (escalation-only), Gemini Argon | Planning, audits, architecture, risky changes, independent review |
 
 Use the tier, not a vendor: any high-tier model may review work written by any other model, never its own.
@@ -44,7 +44,7 @@ A reviewer never reviews its own work. Subagents edit only explicitly disjoint p
 These override older fleet notes in docs and memory.
 
 - **Coordination.** Antigravity coordinates the fleet.
-- **Models.** Devin builds, tests, and updates docs on `swe-2-1-medium-priority`, the metered priority lane ($0.5/1M in, $0.05/1M cached, $2.5/1M out; free alternative is `swe-2-1-medium`). `swe-2-1-low-priority` handles mechanical edits, baselines, cleanup, and simple doc sync. `swe-2-1-max` is retired as too slow. Codex Sol is dropped from routine loops to avoid the $20 quota burn, GPT Sol is escalation-only, and Claude CLI Opus is currently unavailable. Claude subagents, where used, run on Sonnet only. At most three heavy workers at a time.
+- **Models.** Devin builds, tests, and updates docs on free `swe-2-1-medium` by default. `swe-2-1-medium-priority` is the paid priority lane ($0.5/1M in, $0.05/1M cached, $2.5/1M out) and is used only when Thomas explicitly requests it. `swe-2-1-low` (or `swe-2-1-low-priority` if requested) handles mechanical edits, baselines, cleanup, and simple doc sync. `swe-2-1-max` is retired as too slow. Codex Sol is dropped from routine loops to avoid the $20 quota burn, GPT Sol is escalation-only, and Claude CLI Opus is currently unavailable. Claude subagents, where used, run on Sonnet only. At most three heavy workers at a time.
 - **Reviews.** Use an independent high-tier review only when needed: Antigravity high-tier or Devin Opus, with GPT Sol reserved for escalation. The reviewer never reviews its own work. At most two review rounds block merge on High or Medium findings; log Low findings. If a round does not clearly shrink the findings, stop and hold a council instead of spending another round.
 - **Skills.** Every task uses the matching skill, ponytail (smallest complete change; push back on scope the need does not justify) and humanizer for prose.
 - **Environments.** Local SIT is the coordinator's job: test builds of `main` there with no signed-image gate. Thomas tests signed images on UAT only, after all planned work is finished. UAT gets signed images only.
