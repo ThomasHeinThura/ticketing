@@ -1,9 +1,10 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import db from "../database";
 import {
   auditLogTable,
   customerProjectAccessTable,
   documentLinkTable,
+  membershipGrantTable,
   personTable,
   projectTable,
   stakeholderTable,
@@ -172,97 +173,66 @@ export function hasCustomerAccessAuditTombstone(input: {
   return hasMembershipAuditTombstone({ ...input, beforeGranted: true });
 }
 
-export async function hasProjectMemberAuditTombstone(input: {
-  workspaceId: string;
-  projectId: string;
-  personId: string;
-}): Promise<boolean> {
-  const [row] = await db
-    .select({ id: auditLogTable.id })
-    .from(auditLogTable)
-    .where(
-      and(
-        eq(auditLogTable.workspaceId, input.workspaceId),
-        eq(auditLogTable.projectId, input.projectId),
-        eq(auditLogTable.action, "membership.changed"),
-        eq(auditLogTable.entityType, "membership"),
-        eq(auditLogTable.entityId, input.personId),
-        sql`(${auditLogTable.after}->>'change') = 'removed'`,
-        sql`(${auditLogTable.after}->>'granted') = 'false'`,
-        sql`(${auditLogTable.after}->>'scopeId') = ${input.projectId}`,
-      ),
-    )
-    .limit(1);
-  return row !== undefined;
-}
-
-export type ProjectMemberAdditionReplayEvidence = {
+export type ProjectMemberAuditReplayEvidence = {
+  id: string;
   actorId: string | null;
   actorType: string;
+  change: string | null;
+  beforeRole: string | null;
+  afterRole: string | null;
+  granted: string | null;
 };
 
-/** Newest operation-bound evidence for a direct project-member join/addition. */
-export async function findProjectMemberAdditionReplayEvidence(input: {
+/** Exact operation-bound audit evidence for one attributed roster write. */
+export async function findProjectMemberAuditReplayEvidenceById(input: {
+  auditId: string;
   workspaceId: string;
   projectId: string;
   personId: string;
-}): Promise<ProjectMemberAdditionReplayEvidence | undefined> {
+}): Promise<ProjectMemberAuditReplayEvidence | undefined> {
   const [row] = await db
     .select({
+      id: auditLogTable.id,
       actorId: auditLogTable.actorId,
       actorType: auditLogTable.actorType,
+      change: sql<string | null>`${auditLogTable.after}->>'change'`,
+      beforeRole: sql<string | null>`${auditLogTable.before}->>'role'`,
+      afterRole: sql<string | null>`${auditLogTable.after}->>'role'`,
+      granted: sql<string | null>`${auditLogTable.after}->>'granted'`,
     })
     .from(auditLogTable)
     .where(
       and(
+        eq(auditLogTable.id, input.auditId),
         eq(auditLogTable.workspaceId, input.workspaceId),
         eq(auditLogTable.projectId, input.projectId),
         eq(auditLogTable.action, "membership.changed"),
         eq(auditLogTable.entityType, "membership"),
         eq(auditLogTable.entityId, input.personId),
-        sql`(${auditLogTable.after}->>'change') = 'added'`,
-        sql`(${auditLogTable.after}->>'granted') = 'true'`,
         sql`(${auditLogTable.after}->>'scopeId') = ${input.projectId}`,
-        sql`(${auditLogTable.after}->>'role') = 'project-member'`,
       ),
     )
-    .orderBy(sql`${auditLogTable.seq} desc`)
     .limit(1);
   return row;
 }
 
-export type ProjectMemberRemovalReplayEvidence = {
-  actorId: string | null;
-  actorType: string;
-  beforeRole: string | null;
-};
-
-/** Newest operation-bound removal evidence for one direct project membership. */
-export async function findProjectMemberRemovalReplayEvidence(input: {
-  workspaceId: string;
-  projectId: string;
-  personId: string;
-}): Promise<ProjectMemberRemovalReplayEvidence | undefined> {
+/** Read-only replay check for the direct grant a roster write committed. */
+export async function findActiveDirectGrantForReplay(
+  personId: string,
+  projectId: string,
+) {
   const [row] = await db
-    .select({
-      actorId: auditLogTable.actorId,
-      actorType: auditLogTable.actorType,
-      beforeRole: sql<string | null>`${auditLogTable.before}->>'role'`,
-    })
-    .from(auditLogTable)
+    .select()
+    .from(membershipGrantTable)
     .where(
       and(
-        eq(auditLogTable.workspaceId, input.workspaceId),
-        eq(auditLogTable.projectId, input.projectId),
-        eq(auditLogTable.action, "membership.changed"),
-        eq(auditLogTable.entityType, "membership"),
-        eq(auditLogTable.entityId, input.personId),
-        sql`(${auditLogTable.after}->>'change') = 'removed'`,
-        sql`(${auditLogTable.after}->>'granted') = 'false'`,
-        sql`(${auditLogTable.after}->>'scopeId') = ${input.projectId}`,
+        eq(membershipGrantTable.personId, personId),
+        eq(membershipGrantTable.scope, "project"),
+        eq(membershipGrantTable.scopeId, projectId),
+        eq(membershipGrantTable.sourceKind, "direct"),
+        isNull(membershipGrantTable.revokedAt),
       ),
     )
-    .orderBy(sql`${auditLogTable.seq} desc`)
     .limit(1);
   return row;
 }

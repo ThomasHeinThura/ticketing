@@ -200,6 +200,7 @@ export const requireProjectReorderOnReplay: MiddlewareHandler<{
 
     const headers = new Headers(replay.headers);
     headers.delete("content-length");
+    c.header("Content-Length", undefined);
     c.res = new Response(JSON.stringify(readable), { status: 200, headers });
   } catch (error) {
     c.header("idempotent-replayed");

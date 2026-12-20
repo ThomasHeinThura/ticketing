@@ -5,6 +5,8 @@ const memberReplayReceipt = z.strictObject({
   projectId: z.string(),
   personId: z.string(),
   action: z.enum(["added", "updated", "removed"]),
+  outcome: z.enum(["changed", "noop"]).optional(),
+  auditId: z.string().min(1).optional(),
 });
 
 export type ProjectMemberReplayReceipt = z.infer<typeof memberReplayReceipt>;
@@ -24,6 +26,13 @@ export function validateProjectMemberReplayReceipt(
     parsed.data.projectId !== input.projectId ||
     parsed.data.personId !== input.personId ||
     parsed.data.action !== input.action
+  )
+    return undefined;
+  if (
+    parsed.data.outcome === "changed"
+      ? typeof parsed.data.auditId !== "string" ||
+        parsed.data.auditId.length === 0
+      : parsed.data.auditId !== undefined
   )
     return undefined;
   return parsed.data;

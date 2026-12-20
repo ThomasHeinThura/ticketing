@@ -41,11 +41,11 @@ import {
 import { listProjectRoster } from "./members/service";
 import { replayProjectRow } from "./reorder-replay";
 import {
+  findActiveDirectGrantForReplay,
   findCustomerAccessTargetReplayRow,
   findCustomerProjectAccessReplayRow,
   findDocumentLinkReplayRow,
-  findProjectMemberAdditionReplayEvidence,
-  findProjectMemberRemovalReplayEvidence,
+  findProjectMemberAuditReplayEvidenceById,
   findProjectMemberReplayPerson,
   findProjectReplayRow,
   findStakeholderReplayRow,
@@ -90,8 +90,12 @@ async function validateProjectRow(
   expected: "archived" | "active" | "restored" | "ownership",
   input?: z.infer<typeof updateProjectOwnershipBody>,
 ) {
-  const receipt = projectReceipt(value);
   const { projectId, workspaceId } = scope(c);
+  const live = await findProjectReplayRow(workspaceId, projectId);
+  if (!live || (expected !== "restored" && live.deletedAt !== null))
+    throw new HTTPException(404, { message: "Project not found" });
+
+  const receipt = projectReceipt(value);
   if (receipt.id !== projectId || receipt.workspaceId !== workspaceId)
     unavailableProjectReplay();
   if (
@@ -110,11 +114,6 @@ async function validateProjectRow(
     receipt.ownerTeamId !== input.ownerTeamId
   )
     unavailableProjectReplay();
-
-  const live = await findProjectReplayRow(workspaceId, projectId);
-  if (!live) throw new HTTPException(404, { message: "Project not found" });
-  if (expected !== "restored" && live.deletedAt !== null)
-    throw new HTTPException(404, { message: "Project not found" });
   if (!sameJson(serialized(live), receipt)) unavailableProjectReplay();
 }
 
@@ -288,6 +287,8 @@ async function validateStateList(
     unavailableProjectReplay,
   );
   validateReceipt(receipt);
+  // Pre-transactional historical state receipts superseded between commit and
+  // readback deliberately fail closed with 409 within the 24-hour key TTL.
   const live = await listProjectStatesCtrl(projectId, workspaceId);
   if (!sameJson(live, receipt)) unavailableProjectReplay();
 }
@@ -335,30 +336,10 @@ async function validateArchiveState(c: Context, value: unknown) {
   });
 }
 
-const strictProjectRef = z.strictObject({
-  projectId: z.string(),
-  projectName: z.string(),
-});
-const replayedProjectMember = z.strictObject({
-  personId: z.string(),
-  displayName: z.string().nullable(),
-  active: z.boolean(),
-  jobTitle: z.string().nullable(),
-  roleId: z.string(),
-  roleKey: z.string(),
-  roleName: z.string(),
-  roleRank: z.number().int(),
-  membershipId: z.string().nullable(),
-  source: z.string(),
-  inheritedFrom: strictProjectRef.nullable(),
-  overridesInherited: z
-    .strictObject({ roleKey: z.string(), roleName: z.string() })
-    .nullable(),
-  managedExternally: z.boolean(),
-  removable: z.boolean(),
-});
-const replayedRoster = z.array(replayedProjectMember);
-
+// Deliberate compatibility policy (R2-M2/R2-M5): pre-#1469 full-roster and
+// unattributed bounded receipts cannot prove prior-role rank or operation attribution.
+// They fail closed with 409 inside the 24-hour idempotency TTL rather than revalidate
+// against whichever membership row happens to be newest.
 const CANNOT_GRANT_TO_SELF =
   "cannot_grant_to_self: you cannot add yourself or change your own role on a project roster";
 
@@ -456,31 +437,7 @@ async function assertReplaySelfRoleAuthority(
   }
 }
 
-async function assertReplayTargetWriteAuthority(
-  current: { workspaceId: string; projectId: string },
-  actor: ReplayRosterActor,
-  input: { personId: string; roleKey: string },
-  adding: boolean,
-) {
-  await requireReplayEligiblePerson(current, input.personId);
-  if (input.personId === actor.personId) {
-    await assertReplaySelfRoleAuthority(
-      actor,
-      current.workspaceId,
-      input.roleKey,
-      adding,
-    );
-    return;
-  }
-  await assertReplayCanGrant(
-    actor,
-    current.workspaceId,
-    input.roleKey,
-    input.personId,
-  );
-}
-
-async function removedRoleRank(workspaceId: string, roleKey: string | null) {
+async function roleRankForReplay(workspaceId: string, roleKey: string | null) {
   if (roleKey === null) return null;
   const row = (await listProjectScopeRoles(db, workspaceId)).find(
     (role) => role.roleKey === roleKey,
@@ -532,6 +489,9 @@ function revalidateRosterReplay(
       if (hydrated !== undefined) {
         const headers = new Headers(c.res.headers);
         headers.delete("content-length");
+        // Hono merges context headers into a replacement response; clear the parked
+        // response's byte count before assigning the hydrated roster.
+        c.header("Content-Length", undefined);
         c.res = new Response(JSON.stringify(hydrated), {
           status: 200,
           headers,
@@ -544,33 +504,52 @@ function revalidateRosterReplay(
   };
 }
 
-async function validateJoinProject(
+async function rosterAuditEvidence(input: {
+  auditId: string | undefined;
+  workspaceId: string;
+  projectId: string;
+  personId: string;
+}) {
+  if (input.auditId === undefined) unavailableProjectReplay();
+  const evidence = await findProjectMemberAuditReplayEvidenceById({
+    auditId: input.auditId,
+    workspaceId: input.workspaceId,
+    projectId: input.projectId,
+    personId: input.personId,
+  });
+  if (!evidence) unavailableProjectReplay();
+  return evidence;
+}
+
+async function validateJoinProjectReplay(
   c: Context,
   value: unknown,
 ): Promise<RosterEntry[] | undefined> {
+  await validateJoinEligibility(c);
   const current = scope(c);
   const actor = await resolveRosterActor(c, current);
+  await requireReplayEligiblePerson(current, actor.personId);
   const bounded = validateProjectMemberReplayReceipt(value, {
     projectId: current.projectId,
     personId: actor.personId,
     action: "added",
   });
-  const receipt = bounded
-    ? undefined
-    : parseReplayReceipt(replayedRoster, value, unavailableProjectReplay);
-  // A direct row can be the documented pre-existing-row no-op, but the same shape is
-  // also what a new-membership join writes. The operation's audit evidence separates
-  // them; only evidence-bound new memberships revalidate live eligibility and authority.
-  const evidence = await findProjectMemberAdditionReplayEvidence({
-    workspaceId: current.workspaceId,
-    projectId: current.projectId,
-    personId: actor.personId,
-  });
-  if (
-    evidence?.actorId === actor.actorId &&
-    evidence.actorType === actor.actorType
-  ) {
-    await requireReplayEligiblePerson(current, actor.personId);
+  if (bounded?.outcome === undefined) unavailableProjectReplay();
+  if (bounded.outcome === "changed") {
+    const evidence = await rosterAuditEvidence({
+      auditId: bounded.auditId,
+      workspaceId: current.workspaceId,
+      projectId: current.projectId,
+      personId: actor.personId,
+    });
+    if (
+      evidence.actorId !== actor.actorId ||
+      evidence.actorType !== actor.actorType ||
+      evidence.change !== "added" ||
+      evidence.granted !== "true" ||
+      evidence.afterRole !== "project-member"
+    )
+      unavailableProjectReplay();
     await assertReplayCanGrant(
       actor,
       current.workspaceId,
@@ -578,26 +557,20 @@ async function validateJoinProject(
       actor.personId,
       true,
     );
-  }
-  const live = await listProjectRoster(current);
-  // A caller who was already on the roster gets the unchanged roster as a genuine no-op;
-  // that pre-existing direct row may carry any role, not only project-member.
-  if (bounded) {
     if (
-      !live.some(
-        (member) =>
-          member.personId === actor.personId && member.source === "direct",
-      )
+      !(await findActiveDirectGrantForReplay(actor.personId, current.projectId))
     )
       unavailableProjectReplay();
-    return live;
   }
-  const directRow = receipt?.find(
-    (member) =>
-      member.personId === actor.personId && member.source === "direct",
-  );
-  if (!directRow || !sameJson(live, receipt)) unavailableProjectReplay();
-  return undefined;
+  const live = await listProjectRoster(current);
+  if (
+    !live.some(
+      (member) =>
+        member.personId === actor.personId && member.source === "direct",
+    )
+  )
+    unavailableProjectReplay();
+  return live;
 }
 
 async function validateAddProjectMember(
@@ -610,31 +583,66 @@ async function validateAddProjectMember(
     addProjectMemberBody,
     unavailableProjectReplay,
   );
-  await assertReplayTargetWriteAuthority(current, current.actor, input, true);
+  const selfWrite = input.personId === current.actor.personId;
+  if (selfWrite) {
+    if (current.actor.credential !== "session") {
+      throw new HTTPException(403, { message: CANNOT_GRANT_TO_SELF });
+    }
+    await requireActiveProject(current.projectId, current.workspaceId);
+    await requireReplayEligiblePerson(current, input.personId);
+    await assertReplaySelfRoleAuthority(
+      current.actor,
+      current.workspaceId,
+      input.roleKey,
+      true,
+    );
+  } else {
+    await requireReplayEligiblePerson(current, input.personId);
+    await assertReplayCanGrant(
+      current.actor,
+      current.workspaceId,
+      input.roleKey,
+      input.personId,
+    );
+  }
   const bounded = validateProjectMemberReplayReceipt(value, {
     projectId: current.projectId,
     personId: input.personId,
     action: "added",
   });
-  const receipt = bounded
-    ? undefined
-    : parseReplayReceipt(replayedRoster, value, unavailableProjectReplay);
+  if (bounded?.outcome !== "changed" || bounded.auditId === undefined)
+    unavailableProjectReplay();
+  const evidence = await rosterAuditEvidence({
+    auditId: bounded.auditId,
+    workspaceId: current.workspaceId,
+    projectId: current.projectId,
+    personId: input.personId,
+  });
+  if (
+    evidence.actorId !== current.actor.actorId ||
+    evidence.actorType !== current.actor.actorType ||
+    evidence.change !== "added" ||
+    evidence.granted !== "true" ||
+    evidence.afterRole !== input.roleKey
+  )
+    unavailableProjectReplay();
   const live = await listProjectRoster(current);
-  if (bounded) {
-    const row = live.find(
-      (member) =>
-        member.personId === input.personId && member.source === "direct",
-    );
-    if (!row || row.roleKey !== input.roleKey) unavailableProjectReplay();
-    return live;
-  }
-  const row = receipt?.find(
+  const liveRow = live.find(
     (member) =>
       member.personId === input.personId && member.source === "direct",
   );
-  if (!row || row.roleKey !== input.roleKey || !sameJson(live, receipt))
+  if (selfWrite && liveRow?.managedExternally) {
+    throw new HTTPException(403, { message: CANNOT_GRANT_TO_SELF });
+  }
+  if (
+    !(await findActiveDirectGrantForReplay(
+      input.personId,
+      current.projectId,
+    )) ||
+    liveRow?.roleKey !== input.roleKey
+  )
     unavailableProjectReplay();
-  return undefined;
+  return live;
 }
 
 async function validateUpdateProjectMember(
@@ -648,34 +656,95 @@ async function validateUpdateProjectMember(
     unavailableProjectReplay,
   );
   const personId = c.req.param("personId") ?? "";
-  await assertReplayTargetWriteAuthority(
-    current,
-    current.actor,
-    { personId, roleKey: input.roleKey },
-    false,
-  );
+  const selfWrite = personId === current.actor.personId;
+  if (selfWrite) {
+    if (current.actor.credential !== "session") {
+      throw new HTTPException(403, { message: CANNOT_GRANT_TO_SELF });
+    }
+    await requireActiveProject(current.projectId, current.workspaceId);
+    await requireReplayEligiblePerson(current, personId);
+    await assertReplaySelfRoleAuthority(
+      current.actor,
+      current.workspaceId,
+      input.roleKey,
+      false,
+    );
+  } else {
+    await requireReplayEligiblePerson(current, personId);
+    await assertReplayCanGrant(
+      current.actor,
+      current.workspaceId,
+      input.roleKey,
+      personId,
+    );
+  }
   const bounded = validateProjectMemberReplayReceipt(value, {
     projectId: current.projectId,
     personId,
     action: "updated",
   });
-  const receipt = bounded
-    ? undefined
-    : parseReplayReceipt(replayedRoster, value, unavailableProjectReplay);
-  const live = await listProjectRoster(current);
-  if (bounded) {
-    const row = live.find(
-      (member) => member.personId === personId && member.source === "direct",
-    );
-    if (!row || row.roleKey !== input.roleKey) unavailableProjectReplay();
-    return live;
+  if (bounded?.outcome !== "changed" && bounded?.outcome !== "noop")
+    unavailableProjectReplay();
+  if (bounded.outcome === "changed") {
+    const evidence = await rosterAuditEvidence({
+      auditId: bounded.auditId,
+      workspaceId: current.workspaceId,
+      projectId: current.projectId,
+      personId,
+    });
+    if (
+      evidence.actorId !== current.actor.actorId ||
+      evidence.actorType !== current.actor.actorType ||
+      evidence.change !== "role_changed" ||
+      evidence.afterRole !== input.roleKey ||
+      evidence.beforeRole === null
+    )
+      unavailableProjectReplay();
+    if (selfWrite) {
+      const validSelfTransition =
+        (evidence.beforeRole === "project-member" &&
+          input.roleKey === "project-lead") ||
+        (evidence.beforeRole === "project-lead" &&
+          input.roleKey === "project-member");
+      if (!validSelfTransition) unavailableProjectReplay();
+    } else {
+      const priorRank = await roleRankForReplay(
+        current.workspaceId,
+        evidence.beforeRole,
+      );
+      if (priorRank === null) unavailableProjectReplay();
+      if (priorRank > current.actor.rank) {
+        throw new HTTPException(403, {
+          message:
+            "role_exceeds_caller_authority: you cannot change a member whose role is above your own rank",
+        });
+      }
+    }
   }
-  const row = receipt?.find(
+  const live = await listProjectRoster(current);
+  const liveRow = live.find(
     (member) => member.personId === personId && member.source === "direct",
   );
-  if (!row || row.roleKey !== input.roleKey || !sameJson(live, receipt))
-    unavailableProjectReplay();
-  return undefined;
+  if (selfWrite) {
+    if (liveRow?.managedExternally) {
+      throw new HTTPException(403, { message: CANNOT_GRANT_TO_SELF });
+    }
+    if (
+      !(await findActiveDirectGrantForReplay(personId, current.projectId)) ||
+      liveRow?.roleKey !== input.roleKey
+    )
+      unavailableProjectReplay();
+  } else {
+    if (
+      bounded.outcome === "changed" &&
+      !(await findActiveDirectGrantForReplay(personId, current.projectId))
+    )
+      unavailableProjectReplay();
+    // A non-self noop may match an IdP-backed direct row without an explicit grant,
+    // matching the writer's override-row semantics.
+    if (liveRow?.roleKey !== input.roleKey) unavailableProjectReplay();
+  }
+  return live;
 }
 
 async function validateRemoveProjectMember(
@@ -689,21 +758,26 @@ async function validateRemoveProjectMember(
     personId,
     action: "removed",
   });
-  const receipt = bounded
-    ? undefined
-    : parseReplayReceipt(replayedRoster, value, unavailableProjectReplay);
-  const evidence = await findProjectMemberRemovalReplayEvidence({
+  if (bounded?.outcome !== "changed" || bounded.auditId === undefined)
+    unavailableProjectReplay();
+  const evidence = await rosterAuditEvidence({
+    auditId: bounded.auditId,
     workspaceId: current.workspaceId,
     projectId: current.projectId,
     personId,
   });
-  if (!evidence) unavailableProjectReplay();
   if (
     evidence.actorId !== current.actor.actorId ||
-    evidence.actorType !== current.actor.actorType
+    evidence.actorType !== current.actor.actorType ||
+    evidence.change !== "removed" ||
+    evidence.granted !== "false" ||
+    evidence.beforeRole === null
   )
     unavailableProjectReplay();
-  const rank = await removedRoleRank(current.workspaceId, evidence.beforeRole);
+  const rank = await roleRankForReplay(
+    current.workspaceId,
+    evidence.beforeRole,
+  );
   if (rank === null) unavailableProjectReplay();
   if (rank > current.actor.rank) {
     throw new HTTPException(403, {
@@ -712,23 +786,18 @@ async function validateRemoveProjectMember(
     });
   }
   const live = await listProjectRoster(current);
-  if (bounded) {
-    if (
-      live.some(
-        (member) => member.personId === personId && member.source === "direct",
-      )
-    )
-      unavailableProjectReplay();
-    return live;
-  }
+  if (await findActiveDirectGrantForReplay(personId, current.projectId))
+    unavailableProjectReplay();
   if (
-    receipt?.some(
-      (member) => member.personId === personId && member.source === "direct",
-    ) ||
-    !sameJson(live, receipt)
+    live.some(
+      (member) =>
+        member.personId === personId &&
+        member.source === "direct" &&
+        !member.managedExternally,
+    )
   )
     unavailableProjectReplay();
-  return undefined;
+  return live;
 }
 
 async function validateJoinEligibility(c: Context) {
@@ -745,14 +814,6 @@ async function validateJoinEligibility(c: Context) {
     )
   )
     throw new HTTPException(403, { message: "Forbidden" });
-}
-
-async function validateJoinProjectReplay(
-  c: Context,
-  value: unknown,
-): Promise<RosterEntry[] | undefined> {
-  await validateJoinEligibility(c);
-  return validateJoinProject(c, value);
 }
 
 const replayedCustomerAccess = z.strictObject({ granted: z.boolean() });

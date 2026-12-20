@@ -1,5 +1,8 @@
 import {
+  FEATURE_FLAG_DEFAULTS,
+  type FeatureFlag,
   INSTANCE_ONLY_FEATURES,
+  LOCKED_FEATURE_DEFAULTS,
   NO_PROJECT_OVERRIDE_FEATURES,
 } from "@taskdesk/permissions";
 import type { Context } from "hono";
@@ -67,33 +70,62 @@ export function instanceFeatureReceiptMatches(
   }
   for (const [key, changes] of changesByKey) {
     const feature = byKey.get(key);
-    if (!feature) return false;
-    if (changes.length > 1) {
-      const enabled = new Set(
+    if (!feature || !Object.hasOwn(FEATURE_FLAG_DEFAULTS, key)) return false;
+    const expectedVersions = [
+      ...new Set(
         changes.flatMap((change) =>
-          change.enabled === undefined ? [] : [change.enabled],
+          change.expectedVersion === undefined ? [] : [change.expectedVersion],
         ),
-      );
-      const locked = new Set(
-        changes.flatMap((change) =>
-          change.locked === undefined ? [] : [change.locked],
-        ),
-      );
-      if (enabled.size > 0 && !enabled.has(feature.enabled)) return false;
-      if (locked.size > 0 && !locked.has(feature.locked)) return false;
-      continue;
-    }
-    const change = changes[0];
-    if (!change) return false;
-    if (change.enabled !== undefined && feature.enabled !== change.enabled)
-      return false;
-    if (change.locked !== undefined && feature.locked !== change.locked)
-      return false;
+      ),
+    ];
+    if (expectedVersions.length > 1) return false;
+    const expectedVersion = expectedVersions[0];
+    const defaultState = {
+      exists: false,
+      enabled: FEATURE_FLAG_DEFAULTS[key as FeatureFlag],
+      locked: LOCKED_FEATURE_DEFAULTS.has(key as FeatureFlag),
+    };
+    const existingStates = [
+      { exists: true, enabled: false, locked: false },
+      { exists: true, enabled: false, locked: true },
+      { exists: true, enabled: true, locked: false },
+      { exists: true, enabled: true, locked: true },
+    ];
+    const candidates =
+      expectedVersion === 0
+        ? [defaultState]
+        : expectedVersion !== undefined && expectedVersion > 0
+          ? existingStates
+          : [defaultState, ...existingStates];
+    // patchInstanceFeatures reads the pre-batch rows once, so every duplicate entry
+    // for a key resolves omitted fields against the same base state, never against
+    // the row produced by a preceding duplicate entry.
+    const matches = candidates.some((base) => {
+      let curEnabled = base.enabled;
+      let curLocked = base.locked;
+      for (const change of changes) {
+        const nextEnabled = change.enabled ?? base.enabled;
+        const nextLocked = change.locked ?? base.locked;
+        if (
+          base.exists &&
+          base.enabled === nextEnabled &&
+          base.locked === nextLocked
+        ) {
+          continue;
+        }
+        curEnabled = nextEnabled;
+        curLocked = nextLocked;
+      }
+      return curEnabled === feature.enabled && curLocked === feature.locked;
+    });
+    if (!matches) return false;
   }
   return true;
 }
 
 async function validateInstanceFeatures(c: Context, value: unknown) {
+  // Historical receipts superseded between commit and readback deliberately fail
+  // closed with 409 within the 24-hour idempotency key TTL.
   await requireCurrentInstanceAdmin(c, "PATCH", "/api/instance/features");
   const input = await parseReplayBody(
     c,

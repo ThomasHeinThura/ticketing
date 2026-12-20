@@ -696,6 +696,7 @@ const archiveProjectRoute = createRoute({
     404: errorResponse(
       "Project doesn't exist or doesn't belong to the specified workspace",
     ),
+    409: errorResponse("The saved project replay result is unavailable"),
   },
 });
 
@@ -719,6 +720,7 @@ const unarchiveProjectRoute = createRoute({
     404: errorResponse(
       "Project doesn't exist or doesn't belong to the specified workspace",
     ),
+    409: errorResponse("The saved project replay result is unavailable"),
   },
 });
 
@@ -1187,6 +1189,9 @@ const addStakeholderRoute = createRoute({
     400: errorResponse("Invalid body"),
     403: errorResponse("Missing project:update permission"),
     404: errorResponse("Project or person not found"),
+    409: errorResponse(
+      "The project is archived, or the saved stakeholder replay result is unavailable",
+    ),
   },
 });
 

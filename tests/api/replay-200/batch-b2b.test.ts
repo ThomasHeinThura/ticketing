@@ -27,10 +27,9 @@ const mocks = vi.hoisted(() => ({
   findDocumentLinkReplayRow: vi.fn(),
   findCustomerProjectAccessReplayRow: vi.fn(),
   findCustomerAccessTargetReplayRow: vi.fn(),
-  hasProjectMemberAuditTombstone: vi.fn(),
   findProjectMemberReplayPerson: vi.fn(),
-  findProjectMemberAdditionReplayEvidence: vi.fn(),
-  findProjectMemberRemovalReplayEvidence: vi.fn(),
+  findProjectMemberAuditReplayEvidenceById: vi.fn(),
+  findActiveDirectGrantForReplay: vi.fn(),
   listProjectScopeRoles: vi.fn(),
   loadProjectRoleCapabilities: vi.fn(),
   userIsActiveUnsuspended: vi.fn(),
@@ -175,12 +174,10 @@ vi.mock("../../../apps/api/src/project/replay.repository", () => ({
   findCustomerProjectAccessReplayRow: mocks.findCustomerProjectAccessReplayRow,
   findCustomerAccessTargetReplayRow: mocks.findCustomerAccessTargetReplayRow,
   hasCustomerAccessAuditTombstone: vi.fn(),
-  hasProjectMemberAuditTombstone: mocks.hasProjectMemberAuditTombstone,
-  findProjectMemberAdditionReplayEvidence:
-    mocks.findProjectMemberAdditionReplayEvidence,
+  findProjectMemberAuditReplayEvidenceById:
+    mocks.findProjectMemberAuditReplayEvidenceById,
   findProjectMemberReplayPerson: mocks.findProjectMemberReplayPerson,
-  findProjectMemberRemovalReplayEvidence:
-    mocks.findProjectMemberRemovalReplayEvidence,
+  findActiveDirectGrantForReplay: mocks.findActiveDirectGrantForReplay,
 }));
 vi.mock("../../../apps/api/src/project/members/roster.repository", () => ({
   ROSTER_ROLE_DEFINITIONS: {
@@ -253,12 +250,14 @@ vi.mock("../../../apps/api/src/work-item/assignee-eligibility", () => ({
 import { revalidateDecidePortalApprovalReplay } from "../../../apps/api/src/approval/replay";
 import { schema } from "../../../apps/api/src/database";
 import {
+  instanceFeatureReceiptMatches,
   revalidateProjectFeaturesReplay,
   revalidateWorkspaceFeaturesReplay,
 } from "../../../apps/api/src/feature-flag/replay";
 import {
   createMemoryIdempotencyStore,
   idempotencyKeyMiddleware,
+  takeIdempotentReplay,
 } from "../../../apps/api/src/middleware/idempotency";
 import { revalidateParked200Replay } from "../../../apps/api/src/middleware/replay-revalidation";
 import {
@@ -469,6 +468,38 @@ function rosterEntry(overrides: Record<string, unknown> = {}) {
   };
 }
 
+function memberReceipt(overrides: Record<string, unknown> = {}) {
+  return {
+    __kind: "project_member_replay",
+    projectId,
+    personId: "person-target",
+    action: "added",
+    outcome: "changed",
+    auditId: "audit-add",
+    ...overrides,
+  };
+}
+
+function memberAuditEvidence(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "audit-add",
+    actorId: "user-1",
+    actorType: "person",
+    change: "added",
+    beforeRole: null,
+    afterRole: "project-member",
+    granted: "true",
+    ...overrides,
+  };
+}
+
+function mockMemberAuditEvidence(rows: Array<Record<string, unknown>>) {
+  mocks.findProjectMemberAuditReplayEvidenceById.mockImplementation(
+    async ({ auditId }: { auditId: string }) =>
+      rows.find((row) => row.id === auditId),
+  );
+}
+
 function inheritanceReceipt() {
   const setting = {
     mode: "inherit",
@@ -611,16 +642,12 @@ beforeEach(() => {
   mocks.loadProjectRoleCapabilities.mockResolvedValue(
     new Set(["project:manage_members"]),
   );
-  mocks.findProjectMemberRemovalReplayEvidence.mockResolvedValue({
-    actorId: "user-1",
-    actorType: "person",
-    beforeRole: "project-member",
-  });
+  mockMemberAuditEvidence([memberAuditEvidence()]);
+  mocks.findActiveDirectGrantForReplay.mockResolvedValue({ id: "grant-1" });
   mocks.findWorkItemProjectReplayState.mockResolvedValue({
     archivedAt: null,
     deletedAt: null,
   });
-  mocks.findProjectMemberAdditionReplayEvidence.mockResolvedValue(undefined);
   mocks.findLatestTransitionReplayEvidence.mockResolvedValue({
     transitionId: "transition-1",
     workflowVersionId: "workflow-version-1",
@@ -1125,6 +1152,112 @@ describe("feature-flag and terminology replays", () => {
     );
   });
 
+  it("accepts complementary partial instance duplicate entries in either order", () => {
+    const instanceFeature = {
+      key: "feature.cycles",
+      enabled: true,
+      source: "instance" as const,
+      locked: true,
+      defaultEnabled: false,
+      version: 2,
+      updatedAt: null,
+      updatedBy: null,
+    };
+    const receipt = { features: [instanceFeature] };
+    expect(
+      instanceFeatureReceiptMatches(
+        {
+          changes: [
+            { key: "feature.cycles", enabled: true },
+            { key: "feature.cycles", locked: true },
+          ],
+        },
+        receipt,
+      ),
+    ).toBe(true);
+    expect(
+      instanceFeatureReceiptMatches(
+        {
+          changes: [
+            { key: "feature.cycles", locked: true },
+            { key: "feature.cycles", enabled: true },
+          ],
+        },
+        receipt,
+      ),
+    ).toBe(true);
+  });
+
+  it("rejects instance duplicate entries with inconsistent versions or impossible outcomes", () => {
+    const instanceFeature = {
+      key: "feature.cycles",
+      enabled: true,
+      source: "instance" as const,
+      locked: true,
+      defaultEnabled: false,
+      version: 2,
+      updatedAt: null,
+      updatedBy: null,
+    };
+    expect(
+      instanceFeatureReceiptMatches(
+        {
+          changes: [
+            { key: "feature.cycles", enabled: true, expectedVersion: 0 },
+            { key: "feature.cycles", locked: true, expectedVersion: 1 },
+          ],
+        },
+        { features: [instanceFeature] },
+      ),
+    ).toBe(false);
+    expect(
+      instanceFeatureReceiptMatches(
+        {
+          changes: [
+            { key: "feature.cycles", enabled: true },
+            { key: "feature.cycles", locked: true },
+          ],
+        },
+        {
+          features: [{ ...instanceFeature, enabled: false, locked: false }],
+        },
+      ),
+    ).toBe(false);
+  });
+
+  it("honours expectedVersion when selecting instance pre-batch candidates", () => {
+    const instanceFeature = {
+      key: "feature.cycles",
+      enabled: false,
+      source: "instance" as const,
+      locked: false,
+      defaultEnabled: false,
+      version: 1,
+      updatedAt: null,
+      updatedBy: null,
+    };
+    expect(
+      instanceFeatureReceiptMatches(
+        {
+          changes: [
+            { key: "feature.cycles", enabled: false, expectedVersion: 0 },
+          ],
+        },
+        { features: [instanceFeature] },
+      ),
+    ).toBe(true);
+    expect(
+      instanceFeatureReceiptMatches(
+        {
+          changes: [
+            { key: "feature.cycles", enabled: false, expectedVersion: 2 },
+          ],
+        },
+        { features: [instanceFeature] },
+      ),
+    ).toBe(true);
+  });
+
   it("compares workspace terminology overrides independently of database row order", async () => {
     const first = {
       scope: "workspace",
@@ -1456,247 +1589,22 @@ describe("project stakeholder, document-link and state replays", () => {
 });
 
 describe("project roster and customer-access replays", () => {
-  it("accepts valid join, add, update and remove roster outcomes", async () => {
-    const callerRow = rosterEntry({ personId: "person-caller" });
-    mocks.listProjectRoster.mockResolvedValue([callerRow]);
-    mocks.findProjectMemberAdditionReplayEvidence.mockResolvedValue({
-      actorId: "user-1",
-      actorType: "person",
+  const memberContext = (
+    receipt: unknown,
+    overrides: {
+      body?: unknown;
+      params?: Record<string, string>;
+      variables?: Record<string, unknown>;
+    } = {},
+  ) =>
+    replayContext({
+      body: overrides.body,
+      receipt,
+      params: { projectId, ...overrides.params },
+      variables: { workspaceId, userId: "user-1", ...overrides.variables },
     });
-    await run(
-      revalidateJoinProjectReplay,
-      replayContext({
-        receipt: [callerRow],
-        params: { projectId },
-        variables: { workspaceId, userId: "user-1" },
-      }),
-    );
 
-    const targetRow = rosterEntry();
-    mocks.listProjectRoster.mockResolvedValue([targetRow]);
-    await run(
-      revalidateAddProjectMemberReplay,
-      replayContext({
-        body: { personId: "person-target", roleKey: "project-member" },
-        receipt: [targetRow],
-        params: { projectId },
-        variables: { workspaceId },
-      }),
-    );
-
-    const leadRow = rosterEntry({ roleKey: "project-lead" });
-    mocks.listProjectRoster.mockResolvedValue([leadRow]);
-    await run(
-      revalidateUpdateProjectMemberReplay,
-      replayContext({
-        body: { roleKey: "project-lead" },
-        receipt: [leadRow],
-        params: { projectId, personId: "person-target" },
-        variables: { workspaceId },
-      }),
-    );
-
-    mocks.listProjectRoster.mockResolvedValue([]);
-    mocks.hasProjectMemberAuditTombstone.mockResolvedValue(true);
-    await run(
-      revalidateRemoveProjectMemberReplay,
-      replayContext({
-        receipt: [],
-        params: { projectId, personId: "person-target" },
-        variables: { workspaceId },
-      }),
-    );
-  });
-
-  it("requires the member-removal audit tombstone when the direct row is absent", async () => {
-    mocks.listProjectRoster.mockResolvedValue([]);
-    mocks.findProjectMemberRemovalReplayEvidence.mockResolvedValue(undefined);
-    await expect409(
-      run(
-        revalidateRemoveProjectMemberReplay,
-        replayContext({
-          receipt: [],
-          params: { projectId, personId: "person-target" },
-          variables: { workspaceId },
-        }),
-      ),
-      "project_replay_result_unavailable",
-    );
-  });
-
-  it("revalidates an evidence-bound new-membership join but not a direct-row no-op", async () => {
-    const callerRow = rosterEntry({
-      personId: "person-caller",
-      roleKey: "project-member",
-    });
-    mocks.listProjectRoster.mockResolvedValue([callerRow]);
-    mocks.findProjectMemberAdditionReplayEvidence.mockResolvedValue({
-      actorId: "user-1",
-      actorType: "person",
-    });
-    mocks.findProjectMemberReplayPerson.mockResolvedValue({
-      id: "person-caller",
-      userId: "user-1",
-      side: "staff",
-      active: false,
-      organisationId: "org-1",
-    });
-    await expect(
-      run(
-        revalidateJoinProjectReplay,
-        replayContext({
-          receipt: [callerRow],
-          params: { projectId },
-          variables: { workspaceId, userId: "user-1" },
-        }),
-      ),
-    ).rejects.toMatchObject({ status: 422 });
-
-    mocks.findProjectMemberAdditionReplayEvidence.mockResolvedValue(undefined);
-    await run(
-      revalidateJoinProjectReplay,
-      replayContext({
-        receipt: [callerRow],
-        params: { projectId },
-        variables: { workspaceId, userId: "user-1" },
-      }),
-    );
-  });
-
-  it("preserves a join replay for a pre-existing direct row with another role", async () => {
-    const callerRow = rosterEntry({
-      personId: "person-caller",
-      roleKey: "project-lead",
-    });
-    mocks.listProjectRoster.mockResolvedValue([callerRow]);
-    await run(
-      revalidateJoinProjectReplay,
-      replayContext({
-        receipt: [callerRow],
-        params: { projectId },
-        variables: { workspaceId, userId: "user-1" },
-      }),
-    );
-  });
-
-  it("rechecks roster authority before accepting member replays", async () => {
-    mocks.findProjectMemberReplayPerson.mockResolvedValue({
-      id: "person-target",
-      userId: "user-target",
-      side: "staff",
-      active: true,
-      organisationId: "org-1",
-    });
-    mocks.userIsActiveUnsuspended.mockResolvedValue(true);
-    mocks.isWorkspaceMemberPerson.mockResolvedValue(true);
-    mocks.listProjectScopeRoles.mockResolvedValue([
-      {
-        roleId: "role-member",
-        roleKey: "project-member",
-        roleName: "Member",
-        roleRank: 10,
-        isSystem: true,
-        description: null,
-      },
-      {
-        roleId: "role-lead",
-        roleKey: "project-lead",
-        roleName: "Lead",
-        roleRank: 30,
-        isSystem: true,
-        description: null,
-      },
-    ]);
-    mocks.loadProjectRoleCapabilities.mockResolvedValue(
-      new Set(["project:manage_members"]),
-    );
-    mocks.findProjectMemberRemovalReplayEvidence.mockResolvedValue({
-      actorId: "user-1",
-      actorType: "person",
-      beforeRole: "project-member",
-    });
-    mocks.findWorkItemProjectReplayState.mockResolvedValue({
-      archivedAt: null,
-      deletedAt: null,
-    });
-    mocks.findLatestTransitionReplayEvidence.mockResolvedValue({
-      transitionId: "transition-1",
-      workflowVersionId: "workflow-version-1",
-      newStateId: "state-1",
-      edgeRoleId: null,
-      edgeToStateTemplateId: "template-1",
-    });
-    mocks.listWorkItemActorRoleIdsForReplay.mockResolvedValue([]);
-    mocks.dbResults.length = 0;
-    mocks.dbSelect.mockImplementation(() => ({
-      from: vi.fn(() => {
-        const chain: Record<string, unknown> = {};
-        chain.innerJoin = vi.fn(() => chain);
-        chain.where = vi.fn(() => ({
-          limit: vi.fn(async () => mocks.dbResults.shift() ?? []),
-        }));
-        chain.limit = vi.fn(async () => mocks.dbResults.shift() ?? []);
-        return chain;
-      }),
-    }));
-    mocks.loadProjectAncestorIdsForRequest.mockResolvedValue([]);
-    mocks.loadProjectOwnerTeamId.mockResolvedValue(null);
-    mocks.loadProjectAncestorIdsFor.mockResolvedValue([]);
-    mocks.loadProjectOwnerTeamIdFor.mockResolvedValue(null);
-    mocks.projectReadDecision.mockResolvedValue({
-      reachable: true,
-      capable: true,
-      ownerCapable: true,
-    });
-    mocks.isCustomerPrincipal.mockResolvedValue(false);
-    mocks.validateWorkspaceAccess.mockResolvedValue(undefined);
-    mocks.workspaceMemberRoles.mockResolvedValue(["owner"]);
-    mocks.callerReach.mockResolvedValue({
-      reaches: vi.fn(() => true),
-      reachableProjectIds: vi.fn(() => null),
-    });
-    mocks.resolveRosterActor.mockResolvedValue({
-      personId: "person-caller",
-      canManageMembers: false,
-    });
-    await expect(
-      run(
-        revalidateAddProjectMemberReplay,
-        replayContext({
-          body: { personId: "person-target", roleKey: "project-member" },
-          receipt: [rosterEntry()],
-          params: { projectId },
-          variables: { workspaceId },
-        }),
-      ),
-    ).rejects.toMatchObject({ status: 403 });
-  });
-
-  it("enforces live target rank, capability and eligibility on member writes", async () => {
-    mocks.resolveRosterActor.mockResolvedValue({
-      personId: "person-caller",
-      rank: 5,
-      actorId: "user-1",
-      actorType: "person",
-      held: new Set(["project:manage_members"]),
-      canManageMembers: true,
-      credential: "session",
-      eligibleSelfWorkspaceRole: true,
-      workspaceSelfHeld: new Set(["project:manage_members"]),
-      workspaceSelfRank: 5,
-    });
-    await expect(
-      run(
-        revalidateAddProjectMemberReplay,
-        replayContext({
-          body: { personId: "person-target", roleKey: "project-member" },
-          receipt: [rosterEntry()],
-          params: { projectId },
-          variables: { workspaceId },
-        }),
-      ),
-    ).rejects.toMatchObject({ status: 403 });
-
+  function setActor(overrides: Record<string, unknown> = {}) {
     mocks.resolveRosterActor.mockResolvedValue({
       personId: "person-caller",
       rank: 50,
@@ -1708,18 +1616,459 @@ describe("project roster and customer-access replays", () => {
       eligibleSelfWorkspaceRole: true,
       workspaceSelfHeld: new Set(["project:manage_members"]),
       workspaceSelfRank: 50,
+      ...overrides,
     });
+  }
+
+  it("accepts operation-bound join, add, update and remove roster outcomes", async () => {
+    const callerRow = rosterEntry({ personId: "person-caller" });
+    mocks.listProjectRoster.mockResolvedValue([callerRow]);
+    mockMemberAuditEvidence([
+      memberAuditEvidence({
+        id: "audit-join",
+        change: "added",
+        afterRole: "project-member",
+        granted: "true",
+      }),
+    ]);
+    await run(
+      revalidateJoinProjectReplay,
+      memberContext(
+        memberReceipt({
+          personId: "person-caller",
+          auditId: "audit-join",
+        }),
+      ),
+    );
+
+    const targetRow = rosterEntry();
+    mocks.listProjectRoster.mockResolvedValue([targetRow]);
+    mockMemberAuditEvidence([memberAuditEvidence({ id: "audit-add" })]);
+    await run(
+      revalidateAddProjectMemberReplay,
+      memberContext(memberReceipt({ auditId: "audit-add" }), {
+        body: { personId: "person-target", roleKey: "project-member" },
+      }),
+    );
+
+    const leadRow = rosterEntry({ roleKey: "project-lead" });
+    mocks.listProjectRoster.mockResolvedValue([leadRow]);
+    mockMemberAuditEvidence([
+      memberAuditEvidence({
+        id: "audit-update",
+        change: "role_changed",
+        beforeRole: "project-member",
+        afterRole: "project-lead",
+        granted: "true",
+      }),
+    ]);
+    await run(
+      revalidateUpdateProjectMemberReplay,
+      memberContext(
+        memberReceipt({ action: "updated", auditId: "audit-update" }),
+        {
+          body: { roleKey: "project-lead" },
+          params: { personId: "person-target" },
+        },
+      ),
+    );
+
+    mocks.listProjectRoster.mockResolvedValue([]);
+    mockMemberAuditEvidence([
+      memberAuditEvidence({
+        id: "audit-remove",
+        change: "removed",
+        beforeRole: "project-member",
+        afterRole: null,
+        granted: "false",
+      }),
+    ]);
+    mocks.findActiveDirectGrantForReplay.mockResolvedValue(undefined);
+    await run(
+      revalidateRemoveProjectMemberReplay,
+      memberContext(
+        memberReceipt({ action: "removed", auditId: "audit-remove" }),
+        { params: { personId: "person-target" } },
+      ),
+    );
+  });
+
+  it("fails closed for legacy roster arrays and unattributed bounded receipts", async () => {
+    const row = rosterEntry();
+    mocks.listProjectRoster.mockResolvedValue([row]);
+    await expect409(
+      run(
+        revalidateAddProjectMemberReplay,
+        memberContext([row], {
+          body: { personId: "person-target", roleKey: "project-member" },
+        }),
+      ),
+      "project_replay_result_unavailable",
+    );
+    await expect409(
+      run(
+        revalidateAddProjectMemberReplay,
+        memberContext(
+          {
+            __kind: "project_member_replay",
+            projectId,
+            personId: "person-target",
+            action: "added",
+          },
+          { body: { personId: "person-target", roleKey: "project-member" } },
+        ),
+      ),
+      "project_replay_result_unavailable",
+    );
+    await expect409(
+      run(
+        revalidateUpdateProjectMemberReplay,
+        memberContext([row], {
+          body: { roleKey: "project-member" },
+          params: { personId: "person-target" },
+        }),
+      ),
+      "project_replay_result_unavailable",
+    );
+    await expect409(
+      run(
+        revalidateRemoveProjectMemberReplay,
+        memberContext([], { params: { personId: "person-target" } }),
+      ),
+      "project_replay_result_unavailable",
+    );
+    await expect409(
+      run(
+        revalidateJoinProjectReplay,
+        memberContext([rosterEntry({ personId: "person-caller" })]),
+      ),
+      "project_replay_result_unavailable",
+    );
+  });
+
+  it("matches removal evidence strictly by auditId before applying the rank ceiling", async () => {
+    mocks.listProjectRoster.mockResolvedValue([]);
+    mockMemberAuditEvidence([
+      memberAuditEvidence({
+        id: "audit-remove-lead",
+        change: "removed",
+        beforeRole: "project-lead",
+        afterRole: null,
+        granted: "false",
+      }),
+      memberAuditEvidence({
+        id: "audit-remove-member",
+        change: "removed",
+        beforeRole: "project-member",
+        afterRole: null,
+        granted: "false",
+      }),
+    ]);
+    mocks.findActiveDirectGrantForReplay.mockResolvedValue(undefined);
+    setActor({ rank: 20 });
+    await expect(
+      run(
+        revalidateRemoveProjectMemberReplay,
+        memberContext(
+          memberReceipt({ action: "removed", auditId: "audit-remove-lead" }),
+          { params: { personId: "person-target" } },
+        ),
+      ),
+    ).rejects.toMatchObject({ status: 403 });
+
+    await run(
+      revalidateRemoveProjectMemberReplay,
+      memberContext(
+        memberReceipt({ action: "removed", auditId: "audit-remove-member" }),
+        { params: { personId: "person-target" } },
+      ),
+    );
+    expect(
+      mocks.findProjectMemberAuditReplayEvidenceById,
+    ).toHaveBeenLastCalledWith(
+      expect.objectContaining({ auditId: "audit-remove-member" }),
+    );
+  });
+
+  it("enforces the non-self prior-role rank ceiling from attributed evidence", async () => {
+    mocks.listProjectRoster.mockResolvedValue([rosterEntry()]);
+    mockMemberAuditEvidence([
+      memberAuditEvidence({
+        id: "audit-update",
+        change: "role_changed",
+        beforeRole: "project-lead",
+        afterRole: "project-member",
+        granted: "true",
+      }),
+    ]);
+    setActor({ rank: 20 });
+    await expect(
+      run(
+        revalidateUpdateProjectMemberReplay,
+        memberContext(
+          memberReceipt({ action: "updated", auditId: "audit-update" }),
+          {
+            body: { roleKey: "project-member" },
+            params: { personId: "person-target" },
+          },
+        ),
+      ),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("enforces self-write external management, grant presence and archived-project state", async () => {
+    setActor({
+      workspaceSelfHeld: new Set([
+        "project:manage_members",
+        "project:self_assign_lead",
+      ]),
+    });
+    mockMemberAuditEvidence([
+      memberAuditEvidence({
+        id: "audit-self",
+        change: "role_changed",
+        beforeRole: "project-member",
+        afterRole: "project-lead",
+        granted: "true",
+      }),
+    ]);
+    const receipt = memberReceipt({
+      personId: "person-caller",
+      action: "updated",
+      auditId: "audit-self",
+    });
+    const input = {
+      body: { roleKey: "project-lead" },
+      params: { personId: "person-caller" },
+    };
+
+    mocks.listProjectRoster.mockResolvedValue([
+      rosterEntry({
+        personId: "person-caller",
+        roleKey: "project-lead",
+        managedExternally: true,
+      }),
+    ]);
+    await expect(
+      run(revalidateUpdateProjectMemberReplay, memberContext(receipt, input)),
+    ).rejects.toMatchObject({ status: 403, message: CANNOT_GRANT_TO_SELF });
+
+    mocks.listProjectRoster.mockResolvedValue([
+      rosterEntry({ personId: "person-caller", roleKey: "project-lead" }),
+    ]);
+    mocks.findActiveDirectGrantForReplay.mockResolvedValue(undefined);
+    await expect409(
+      run(revalidateUpdateProjectMemberReplay, memberContext(receipt, input)),
+      "project_replay_result_unavailable",
+    );
+
+    mocks.requireActiveProject.mockRejectedValueOnce(
+      Object.assign(new Error("Project is archived"), { status: 409 }),
+    );
+    await expect(
+      run(revalidateUpdateProjectMemberReplay, memberContext(receipt, input)),
+    ).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("accepts valid self-update changed and noop outcomes distinctly", async () => {
+    setActor({
+      workspaceSelfHeld: new Set([
+        "project:manage_members",
+        "project:self_assign_lead",
+      ]),
+    });
+    mocks.listProjectRoster.mockResolvedValue([
+      rosterEntry({ personId: "person-caller", roleKey: "project-lead" }),
+    ]);
+    mockMemberAuditEvidence([
+      memberAuditEvidence({
+        id: "audit-self",
+        change: "role_changed",
+        beforeRole: "project-member",
+        afterRole: "project-lead",
+        granted: "true",
+      }),
+    ]);
+    const input = {
+      body: { roleKey: "project-lead" },
+      params: { personId: "person-caller" },
+    };
+    await run(
+      revalidateUpdateProjectMemberReplay,
+      memberContext(
+        memberReceipt({
+          personId: "person-caller",
+          action: "updated",
+          auditId: "audit-self",
+        }),
+        input,
+      ),
+    );
+
+    mocks.findProjectMemberAuditReplayEvidenceById.mockClear();
+    await run(
+      revalidateUpdateProjectMemberReplay,
+      memberContext(
+        memberReceipt({
+          personId: "person-caller",
+          action: "updated",
+          outcome: "noop",
+          auditId: undefined,
+        }),
+        input,
+      ),
+    );
+    expect(
+      mocks.findProjectMemberAuditReplayEvidenceById,
+    ).not.toHaveBeenCalled();
+  });
+
+  it("accepts a non-self noop on an IdP-backed direct row without an explicit grant", async () => {
+    mocks.findActiveDirectGrantForReplay.mockResolvedValue(undefined);
+    mocks.listProjectRoster.mockResolvedValue([
+      rosterEntry({ managedExternally: true }),
+    ]);
+    await run(
+      revalidateUpdateProjectMemberReplay,
+      memberContext(
+        memberReceipt({
+          action: "updated",
+          outcome: "noop",
+          auditId: undefined,
+        }),
+        {
+          body: { roleKey: "project-member" },
+          params: { personId: "person-target" },
+        },
+      ),
+    );
+  });
+
+  it("rechecks join eligibility for noop but skips audit and grant checks", async () => {
+    const callerRow = rosterEntry({ personId: "person-caller" });
+    mocks.listProjectRoster.mockResolvedValue([callerRow]);
+    const receipt = memberReceipt({
+      personId: "person-caller",
+      outcome: "noop",
+      auditId: undefined,
+    });
+    mocks.findProjectMemberAuditReplayEvidenceById.mockClear();
+    mocks.findActiveDirectGrantForReplay.mockClear();
+    await run(revalidateJoinProjectReplay, memberContext(receipt));
+    expect(
+      mocks.findProjectMemberAuditReplayEvidenceById,
+    ).not.toHaveBeenCalled();
+    expect(mocks.findActiveDirectGrantForReplay).not.toHaveBeenCalled();
+
+    mocks.findProjectMemberReplayPerson.mockResolvedValue({
+      id: "person-caller",
+      userId: "user-1",
+      side: "staff",
+      active: false,
+      organisationId: "org-1",
+    });
+    await expect(
+      run(revalidateJoinProjectReplay, memberContext(receipt)),
+    ).rejects.toMatchObject({ status: 422 });
+  });
+
+  it("revalidates a changed join with audit evidence, authority and a live grant", async () => {
+    const callerRow = rosterEntry({ personId: "person-caller" });
+    mocks.listProjectRoster.mockResolvedValue([callerRow]);
+    mockMemberAuditEvidence([
+      memberAuditEvidence({
+        id: "audit-join",
+        change: "added",
+        afterRole: "project-member",
+        granted: "true",
+      }),
+    ]);
+    await run(
+      revalidateJoinProjectReplay,
+      memberContext(
+        memberReceipt({ personId: "person-caller", auditId: "audit-join" }),
+      ),
+    );
+
+    mocks.findActiveDirectGrantForReplay.mockResolvedValue(undefined);
+    await expect409(
+      run(
+        revalidateJoinProjectReplay,
+        memberContext(
+          memberReceipt({ personId: "person-caller", auditId: "audit-join" }),
+        ),
+      ),
+      "project_replay_result_unavailable",
+    );
+  });
+
+  it("preserves a retained IdP row after removal but rejects a retained non-external direct row", async () => {
+    mockMemberAuditEvidence([
+      memberAuditEvidence({
+        id: "audit-remove",
+        change: "removed",
+        beforeRole: "project-member",
+        afterRole: null,
+        granted: "false",
+      }),
+    ]);
+    mocks.findActiveDirectGrantForReplay.mockResolvedValue(undefined);
+    const idpRow = rosterEntry({ managedExternally: true, removable: false });
+    mocks.listProjectRoster.mockResolvedValue([idpRow]);
+    const ctx = memberContext(
+      memberReceipt({ action: "removed", auditId: "audit-remove" }),
+      { params: { personId: "person-target" } },
+    );
+    await run(revalidateRemoveProjectMemberReplay, ctx);
+    expect(await ctx.res.json()).toEqual([idpRow]);
+
+    mocks.listProjectRoster.mockResolvedValue([rosterEntry()]);
+    await expect409(
+      run(
+        revalidateRemoveProjectMemberReplay,
+        memberContext(
+          memberReceipt({ action: "removed", auditId: "audit-remove" }),
+          { params: { personId: "person-target" } },
+        ),
+      ),
+      "project_replay_result_unavailable",
+    );
+  });
+
+  it("rechecks roster-manager authority before reading the live roster", async () => {
+    setActor({ canManageMembers: false, held: new Set() });
+    mocks.listProjectRoster.mockClear();
+    await expect(
+      run(
+        revalidateAddProjectMemberReplay,
+        memberContext(memberReceipt(), {
+          body: { personId: "person-target", roleKey: "project-member" },
+        }),
+      ),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(mocks.listProjectRoster).not.toHaveBeenCalled();
+  });
+
+  it("rejects target-role authority, capability and eligibility loss before receipt outcome checks", async () => {
+    setActor({ rank: 5, workspaceSelfRank: 5 });
+    await expect(
+      run(
+        revalidateAddProjectMemberReplay,
+        memberContext(memberReceipt(), {
+          body: { personId: "person-target", roleKey: "project-member" },
+        }),
+      ),
+    ).rejects.toMatchObject({ status: 403 });
+
+    setActor();
     mocks.loadProjectRoleCapabilities.mockResolvedValue(
       new Set(["project:manage_members", "work_item:update"]),
     );
     await expect(
       run(
-        revalidateUpdateProjectMemberReplay,
-        replayContext({
-          body: { roleKey: "project-member" },
-          receipt: [rosterEntry()],
-          params: { projectId, personId: "person-target" },
-          variables: { workspaceId },
+        revalidateAddProjectMemberReplay,
+        memberContext(memberReceipt(), {
+          body: { personId: "person-target", roleKey: "project-member" },
         }),
       ),
     ).rejects.toMatchObject({ status: 403 });
@@ -1731,229 +2080,11 @@ describe("project roster and customer-access replays", () => {
     await expect(
       run(
         revalidateAddProjectMemberReplay,
-        replayContext({
+        memberContext(memberReceipt(), {
           body: { personId: "person-target", roleKey: "project-member" },
-          receipt: [rosterEntry()],
-          params: { projectId },
-          variables: { workspaceId },
         }),
       ),
     ).rejects.toMatchObject({ status: 422 });
-  });
-
-  it("enforces self-assignment authority and removal rank evidence", async () => {
-    await expect(
-      run(
-        revalidateAddProjectMemberReplay,
-        replayContext({
-          body: { personId: "person-caller", roleKey: "project-lead" },
-          receipt: [
-            rosterEntry({ personId: "person-caller", roleKey: "project-lead" }),
-          ],
-          params: { projectId },
-          variables: { workspaceId },
-        }),
-      ),
-    ).rejects.toMatchObject({ status: 403, message: CANNOT_GRANT_TO_SELF });
-
-    mocks.resolveRosterActor.mockResolvedValue({
-      personId: "person-caller",
-      rank: 20,
-      actorId: "user-1",
-      actorType: "person",
-      held: new Set(["project:manage_members"]),
-      canManageMembers: true,
-      credential: "session",
-      eligibleSelfWorkspaceRole: true,
-      workspaceSelfHeld: new Set(["project:manage_members"]),
-      workspaceSelfRank: 20,
-    });
-    mocks.listProjectRoster.mockResolvedValue([]);
-    mocks.findProjectMemberRemovalReplayEvidence.mockResolvedValue({
-      actorId: "user-1",
-      actorType: "person",
-      beforeRole: "project-lead",
-    });
-    await expect(
-      run(
-        revalidateRemoveProjectMemberReplay,
-        replayContext({
-          receipt: [],
-          params: { projectId, personId: "person-target" },
-          variables: { workspaceId },
-        }),
-      ),
-    ).rejects.toMatchObject({ status: 403 });
-
-    mocks.findProjectMemberRemovalReplayEvidence.mockResolvedValue({
-      actorId: "user-other",
-      actorType: "person",
-      beforeRole: "project-member",
-    });
-    await expect409(
-      run(
-        revalidateRemoveProjectMemberReplay,
-        replayContext({
-          receipt: [],
-          params: { projectId, personId: "person-target" },
-          variables: { workspaceId },
-        }),
-      ),
-      "project_replay_result_unavailable",
-    );
-  });
-
-  it("hydrates bounded roster receipts while enforcing drift, authority and rank checks", async () => {
-    const callerRow = rosterEntry({ personId: "person-caller" });
-    mocks.listProjectRoster.mockResolvedValue([callerRow]);
-    const joinCtx = replayContext({
-      receipt: {
-        __kind: "project_member_replay",
-        projectId,
-        personId: "person-caller",
-        action: "added",
-      },
-      params: { projectId },
-      variables: { workspaceId, userId: "user-1" },
-    });
-    await run(revalidateJoinProjectReplay, joinCtx);
-    expect(joinCtx.res.status).toBe(200);
-    expect(joinCtx.res.headers.get("idempotent-replayed")).toBe("true");
-    expect(await joinCtx.res.json()).toEqual([callerRow]);
-
-    const targetRow = rosterEntry();
-    mocks.listProjectRoster.mockResolvedValue([targetRow]);
-    const addCtx = replayContext({
-      body: { personId: "person-target", roleKey: "project-member" },
-      receipt: {
-        __kind: "project_member_replay",
-        projectId,
-        personId: "person-target",
-        action: "added",
-      },
-      params: { projectId },
-      variables: { workspaceId },
-    });
-    await run(revalidateAddProjectMemberReplay, addCtx);
-    expect(await addCtx.res.json()).toEqual([targetRow]);
-
-    const leadRow = rosterEntry({ roleKey: "project-lead" });
-    mocks.listProjectRoster.mockResolvedValue([leadRow]);
-    const updateCtx = replayContext({
-      body: { roleKey: "project-lead" },
-      receipt: {
-        __kind: "project_member_replay",
-        projectId,
-        personId: "person-target",
-        action: "updated",
-      },
-      params: { projectId, personId: "person-target" },
-      variables: { workspaceId },
-    });
-    await run(revalidateUpdateProjectMemberReplay, updateCtx);
-    expect(await updateCtx.res.json()).toEqual([leadRow]);
-
-    mocks.listProjectRoster.mockResolvedValue([]);
-    const removeCtx = replayContext({
-      receipt: {
-        __kind: "project_member_replay",
-        projectId,
-        personId: "person-target",
-        action: "removed",
-      },
-      params: { projectId, personId: "person-target" },
-      variables: { workspaceId },
-    });
-    await run(revalidateRemoveProjectMemberReplay, removeCtx);
-    expect(await removeCtx.res.json()).toEqual([]);
-
-    // Target state drift on a bounded receipt fails closed with 409.
-    mocks.listProjectRoster.mockResolvedValue([
-      rosterEntry({ roleKey: "project-lead" }),
-    ]);
-    await expect409(
-      run(
-        revalidateAddProjectMemberReplay,
-        replayContext({
-          body: { personId: "person-target", roleKey: "project-member" },
-          receipt: {
-            __kind: "project_member_replay",
-            projectId,
-            personId: "person-target",
-            action: "added",
-          },
-          params: { projectId },
-          variables: { workspaceId },
-        }),
-      ),
-      "project_replay_result_unavailable",
-    );
-
-    // Lost roster-manager authority returns 403 before reading the live roster.
-    mocks.listProjectRoster.mockClear();
-    mocks.resolveRosterActor.mockResolvedValue({
-      personId: "person-caller",
-      rank: 50,
-      actorId: "user-1",
-      actorType: "person",
-      held: new Set(),
-      canManageMembers: false,
-      credential: "session",
-      eligibleSelfWorkspaceRole: false,
-      workspaceSelfHeld: new Set(),
-      workspaceSelfRank: 0,
-    });
-    const deniedAdd = replayContext({
-      body: { personId: "person-target", roleKey: "project-member" },
-      receipt: {
-        __kind: "project_member_replay",
-        projectId,
-        personId: "person-target",
-        action: "added",
-      },
-      params: { projectId },
-      variables: { workspaceId },
-    });
-    await expect(
-      run(revalidateAddProjectMemberReplay, deniedAdd),
-    ).rejects.toMatchObject({ status: 403 });
-    expect(deniedAdd.res.headers.get("idempotent-replayed")).toBeNull();
-    expect(mocks.listProjectRoster).not.toHaveBeenCalled();
-
-    // Insufficient caller rank for a bounded removal returns 403 before reading the roster.
-    mocks.resolveRosterActor.mockResolvedValue({
-      personId: "person-caller",
-      rank: 20,
-      actorId: "user-1",
-      actorType: "person",
-      held: new Set(["project:manage_members"]),
-      canManageMembers: true,
-      credential: "session",
-      eligibleSelfWorkspaceRole: true,
-      workspaceSelfHeld: new Set(["project:manage_members"]),
-      workspaceSelfRank: 20,
-    });
-    mocks.findProjectMemberRemovalReplayEvidence.mockResolvedValue({
-      actorId: "user-1",
-      actorType: "person",
-      beforeRole: "project-lead",
-    });
-    await expect(
-      run(
-        revalidateRemoveProjectMemberReplay,
-        replayContext({
-          receipt: {
-            __kind: "project_member_replay",
-            projectId,
-            personId: "person-target",
-            action: "removed",
-          },
-          params: { projectId, personId: "person-target" },
-          variables: { workspaceId },
-        }),
-      ),
-    ).rejects.toMatchObject({ status: 403 });
-    expect(mocks.listProjectRoster).not.toHaveBeenCalled();
   });
 
   it("accepts exact customer grant and revoke outcomes", async () => {
@@ -2283,7 +2414,59 @@ describe("work-item parent, assign, transition, archive and restore replays", ()
         workItemContext({ toStateTemplateId: "template-2" }),
         receipt,
       ),
-    ).rejects.toMatchObject({ status: 403 });
+    ).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("returns 404 for a missing work item before receipt predicates", async () => {
+    mocks.findWorkItemReplayRow.mockResolvedValue(undefined);
+    await expect(
+      revalidateSetWorkItemParentReplay(
+        workItemContext({ parentKey: "SUP-1" }),
+        workItemReceipt({ parentId: "parent-id" }),
+      ),
+    ).rejects.toMatchObject({ status: 404, message: "Work item not found" });
+
+    mocks.resolveWorkItemProjectAuthority.mockResolvedValue({
+      identity: { personId: "person-caller" },
+      can: vi.fn(() => true),
+    });
+    await expect(
+      revalidateAssignWorkItemReplay(
+        workItemContext({ assigneeId: "person-target" }),
+        {
+          key: "SUP-7",
+          assigneeId: "person-target",
+          previousAssigneeId: null,
+          version: 3,
+        },
+      ),
+    ).rejects.toMatchObject({ status: 404, message: "Work item not found" });
+
+    await expect(
+      revalidateArchiveWorkItemReplay(
+        workItemContext({}, {}),
+        workItemReceipt({ archivedAt: at }),
+      ),
+    ).rejects.toMatchObject({ status: 404, message: "Work item not found" });
+    await expect(
+      revalidateRestoreWorkItemReplay(
+        workItemContext({}, {}),
+        workItemReceipt(),
+      ),
+    ).rejects.toMatchObject({ status: 404, message: "Work item not found" });
+  });
+
+  it("keeps restore-after-redelete as a replay conflict rather than a missing row", async () => {
+    mocks.findWorkItemReplayRow.mockResolvedValue(
+      liveWorkItem({ deletedAt: at }),
+    );
+    await expect409(
+      revalidateRestoreWorkItemReplay(
+        workItemContext({}, {}),
+        workItemReceipt(),
+      ),
+      "work_item_restore_replay_result_unavailable",
+    );
   });
 
   it("accepts exact archive and restore rows and rejects mutated outcomes", async () => {
@@ -2575,6 +2758,114 @@ describe("routed parked replay integration", () => {
     expect(retry.status).toBe(200);
     expect(retry.headers.get("idempotent-replayed")).toBe("true");
     expect(await retry.json()).toEqual(receipt);
+    expect(routed.runs()).toBe(1);
+  });
+
+  function rosterWriteApp(kind: "add" | "remove", receipt: unknown) {
+    const store = createMemoryIdempotencyStore(() => 1_000_000);
+    const router = installStrictPolicyRegistration(
+      new Hono(),
+      async (_c, next) => await next(),
+    );
+    router.use("*", async (c, next) => {
+      (c as Context).set("workspaceId", workspaceId);
+      (c as Context).set("userId", "user-1");
+      await next();
+    });
+    router.use("*", idempotencyKeyMiddleware({ store, deferReplay: true }));
+    let runs = 0;
+    const terminal = async (c: Context) => {
+      const replay = takeIdempotentReplay(c);
+      if (replay) return replay;
+      runs += 1;
+      return c.json(receipt, 200);
+    };
+    if (kind === "add") {
+      router.post(
+        "/api/projects/:projectId/members",
+        revalidateAddProjectMemberReplay,
+        terminal,
+      );
+    } else {
+      router.delete(
+        "/api/projects/:projectId/members/:personId",
+        revalidateRemoveProjectMemberReplay,
+        terminal,
+      );
+    }
+    const path =
+      kind === "add"
+        ? `/api/projects/${projectId}/members`
+        : `/api/projects/${projectId}/members/person-target`;
+    const send = (key: string) =>
+      router.request(path, {
+        method: kind === "add" ? "POST" : "DELETE",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": key,
+        },
+        body:
+          kind === "add"
+            ? JSON.stringify({
+                personId: "person-target",
+                roleKey: "project-member",
+              })
+            : undefined,
+      });
+    return { send, runs: () => runs, store };
+  }
+
+  it("hydrates a stored bounded add-member receipt through the real replay middleware", async () => {
+    const receipt = memberReceipt({ auditId: "audit-add" });
+    const targetRow = rosterEntry();
+    mocks.listProjectRoster.mockResolvedValue([targetRow]);
+    mockMemberAuditEvidence([memberAuditEvidence({ id: "audit-add" })]);
+    mocks.findActiveDirectGrantForReplay.mockResolvedValue({ id: "grant-1" });
+    const routed = rosterWriteApp("add", receipt);
+
+    const first = await routed.send("member-add-retry");
+    expect(first.status).toBe(200);
+    expect(first.headers.get("idempotent-replayed")).toBeNull();
+    expect(await first.json()).toEqual(receipt);
+    expect(routed.runs()).toBe(1);
+
+    const retry = await routed.send("member-add-retry");
+    expect(retry.status, await retry.clone().text()).toBe(200);
+    expect(retry.headers.get("idempotent-replayed")).toBe("true");
+    expect(await retry.json()).toEqual([targetRow]);
+    expect(routed.runs()).toBe(1);
+    expect(mocks.findProjectMemberAuditReplayEvidenceById).toHaveBeenCalledWith(
+      expect.objectContaining({ auditId: "audit-add" }),
+    );
+  });
+
+  it("hydrates a stored bounded remove-member receipt through the real replay middleware", async () => {
+    const receipt = memberReceipt({
+      action: "removed",
+      auditId: "audit-remove",
+    });
+    const idpRow = rosterEntry({ managedExternally: true, removable: false });
+    mocks.listProjectRoster.mockResolvedValue([idpRow]);
+    mockMemberAuditEvidence([
+      memberAuditEvidence({
+        id: "audit-remove",
+        change: "removed",
+        beforeRole: "project-member",
+        afterRole: null,
+        granted: "false",
+      }),
+    ]);
+    mocks.findActiveDirectGrantForReplay.mockResolvedValue(undefined);
+    const routed = rosterWriteApp("remove", receipt);
+
+    const first = await routed.send("member-remove-retry");
+    expect(first.status).toBe(200);
+    expect(routed.runs()).toBe(1);
+
+    const retry = await routed.send("member-remove-retry");
+    expect(retry.status, await retry.clone().text()).toBe(200);
+    expect(retry.headers.get("content-length")).not.toBe("1");
+    expect(await retry.json()).toEqual([idpRow]);
     expect(routed.runs()).toBe(1);
   });
 

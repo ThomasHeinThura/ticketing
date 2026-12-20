@@ -139,19 +139,6 @@ async function requireLiveContainingProject(
     throw new HTTPException(404, { message: "Work item not found" });
 }
 
-async function loadExactReplayedWorkItem(
-  c: Context,
-  replay: unknown,
-  unavailable: () => never,
-): Promise<z.infer<typeof replayedWorkItemRow>> {
-  const { key, workspaceId } = replayScope(c, unavailable);
-  const receipt = parseReplayReceipt(replayedWorkItemRow, replay, unavailable);
-  if (receipt.key !== key || receipt.workspaceId !== workspaceId) unavailable();
-  const row = await findWorkItemReplayRow(key, workspaceId);
-  if (!row || !workItemReplayRowMatches(receipt, row)) unavailable();
-  return receipt;
-}
-
 /** Shared by the compatibility and versioned parent routes. */
 export async function revalidateSetWorkItemParentReplay(
   c: Context,
@@ -160,16 +147,15 @@ export async function revalidateSetWorkItemParentReplay(
   const unavailable = unavailableWorkItemParentReplay;
   const { key, workspaceId } = replayScope(c, unavailable);
   const body = await parseBody(c, setWorkItemParentBody, unavailable);
-  const receipt = parseReplayReceipt(replayedWorkItemRow, replay, unavailable);
-  if (receipt.key !== key || receipt.workspaceId !== workspaceId) unavailable();
-  const row = requiredReplayValue(
-    await findWorkItemReplayRow(key, workspaceId),
-    unavailable,
-  );
+  const row = await findWorkItemReplayRow(key, workspaceId);
+  if (!row || row.deletedAt !== null)
+    throw new HTTPException(404, { message: "Work item not found" });
   await requireLiveContainingProject(row, workspaceId);
   const parent = await findLiveWorkItemReplayRow(body.parentKey, workspaceId);
   if (!parent)
     throw new HTTPException(404, { message: "Parent work item not found" });
+  const receipt = parseReplayReceipt(replayedWorkItemRow, replay, unavailable);
+  if (receipt.key !== key || receipt.workspaceId !== workspaceId) unavailable();
   if (!workItemReplayRowMatches(receipt, row)) unavailable();
   if (parent.id !== receipt.parentId || parent.projectId !== receipt.projectId)
     unavailable();
@@ -214,13 +200,14 @@ export async function revalidateAssignWorkItemReplay(
     throw new HTTPException(403, { message: "Insufficient permissions" });
   }
 
+  const current = await findWorkItemReplayRow(key, workspaceId);
+  if (!current || current.deletedAt !== null)
+    throw new HTTPException(404, { message: "Work item not found" });
+  await requireLiveContainingProject(current, workspaceId);
   const receipt = parseReplayReceipt(replayedAssignment, replay, unavailable);
   if (receipt.key !== key || receipt.assigneeId !== body.assigneeId)
     unavailable();
-
-  const current = await findWorkItemReplayRow(key, workspaceId);
-  if (current) await requireLiveContainingProject(current, workspaceId);
-  const row = requiredReplayValue(current, unavailable);
+  const row = current;
   if (
     row.id !== workItemId ||
     row.projectId !== projectId ||
@@ -267,8 +254,6 @@ export async function revalidateTransitionWorkItemReplay(
   const unavailable = unavailableWorkItemTransitionReplay;
   const { key, workspaceId, userId } = replayScope(c, unavailable);
   const body = await parseBody(c, transitionWorkItemBody, unavailable);
-  const receipt = parseReplayReceipt(replayedTransition, replay, unavailable);
-  if (receipt.key !== key) unavailable();
 
   const session = c.get("session") as {
     impersonatedBy?: string | null;
@@ -281,39 +266,42 @@ export async function revalidateTransitionWorkItemReplay(
   if (!identity) throw new HTTPException(403, { message: "Forbidden" });
 
   const row = await findWorkItemReplayRow(key, workspaceId);
-  if (row) {
-    const evidence = await findLatestTransitionReplayEvidence(row.id);
-    if (!evidence)
-      replayResultUnavailable("work_item_transition_replay_result_unavailable");
-    if (
-      evidence.newStateId !== receipt.stateId ||
-      evidence.transitionId === null ||
-      evidence.workflowVersionId === null ||
-      evidence.edgeToStateTemplateId !== body.toStateTemplateId
-    )
-      unavailable();
-    if (evidence.edgeRoleId !== null) {
-      const roles = await listWorkItemActorRoleIdsForReplay(
-        identity.personId,
-        workspaceId,
-        row.projectId,
-      );
-      if (!roles.includes(evidence.edgeRoleId)) {
-        throw new HTTPException(403, {
-          message:
-            "No transition matches the requested target for this actor from the work item's current state",
-        });
-      }
+  if (!row || row.deletedAt !== null)
+    throw new HTTPException(404, { message: "Work item not found" });
+  await requireLiveContainingProject(row, workspaceId);
+
+  const receipt = parseReplayReceipt(replayedTransition, replay, unavailable);
+  if (receipt.key !== key) unavailable();
+
+  const evidence = await findLatestTransitionReplayEvidence(row.id);
+  if (!evidence)
+    replayResultUnavailable("work_item_transition_replay_result_unavailable");
+  if (
+    evidence.newStateId !== receipt.stateId ||
+    evidence.transitionId === null ||
+    evidence.workflowVersionId === null ||
+    evidence.edgeToStateTemplateId !== body.toStateTemplateId
+  )
+    unavailable();
+  if (evidence.edgeRoleId !== null) {
+    const roles = await listWorkItemActorRoleIdsForReplay(
+      identity.personId,
+      workspaceId,
+      row.projectId,
+    );
+    if (!roles.includes(evidence.edgeRoleId)) {
+      throw new HTTPException(409, {
+        message:
+          "No transition matches the requested target for this actor from the work item's current state",
+      });
     }
   }
   if (
-    !row ||
     row.stateId !== receipt.stateId ||
     row.assigneeId !== receipt.assigneeId ||
     !nullableTimestampEqual(receipt.resolvedAt, row.resolvedAt) ||
     row.version !== receipt.version ||
-    row.archivedAt !== null ||
-    row.deletedAt !== null
+    row.archivedAt !== null
   )
     unavailable();
   const state = await findStateTemplateIdForReplay(receipt.stateId);
@@ -327,13 +315,12 @@ export async function revalidateArchiveWorkItemReplay(
 ): Promise<void> {
   const unavailable = unavailableWorkItemArchiveReplay;
   const { key, workspaceId } = replayScope(c, unavailable);
+  const row = await findWorkItemReplayRow(key, workspaceId);
+  if (!row || row.deletedAt !== null)
+    throw new HTTPException(404, { message: "Work item not found" });
+  await requireLiveContainingProject(row, workspaceId);
   const receipt = parseReplayReceipt(replayedWorkItemRow, replay, unavailable);
   if (receipt.key !== key || receipt.workspaceId !== workspaceId) unavailable();
-  const row = requiredReplayValue(
-    await findWorkItemReplayRow(key, workspaceId),
-    unavailable,
-  );
-  await requireLiveContainingProject(row, workspaceId);
   if (!workItemReplayRowMatches(receipt, row)) unavailable();
   if (receipt.archivedAt === null || receipt.deletedAt !== null)
     unavailableWorkItemArchiveReplay();
@@ -344,10 +331,14 @@ export async function revalidateRestoreWorkItemReplay(
   c: Context,
   replay: unknown,
 ): Promise<void> {
-  const receipt = await loadExactReplayedWorkItem(
-    c,
-    replay,
-    unavailableWorkItemRestoreReplay,
-  );
+  const unavailable = unavailableWorkItemRestoreReplay;
+  const { key, workspaceId } = replayScope(c, unavailable);
+  const row = await findWorkItemReplayRow(key, workspaceId);
+  if (!row) throw new HTTPException(404, { message: "Work item not found" });
+  const receipt = parseReplayReceipt(replayedWorkItemRow, replay, unavailable);
+  if (receipt.key !== key || receipt.workspaceId !== workspaceId) unavailable();
+  if (!workItemReplayRowMatches(receipt, row)) unavailable();
+  // A row deleted again after the restore remains an intentional replay conflict,
+  // while a wholly missing row is the ordinary missing-resource 404 above.
   if (receipt.deletedAt !== null) unavailableWorkItemRestoreReplay();
 }

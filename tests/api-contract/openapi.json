@@ -15136,6 +15136,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "The saved project replay result is unavailable",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         }
       }
@@ -15194,6 +15204,16 @@
           },
           "404": {
             "description": "Project doesn't exist or doesn't belong to the specified workspace",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The saved project replay result is unavailable",
             "content": {
               "text/plain": {
                 "schema": {
@@ -16738,6 +16758,16 @@
           },
           "404": {
             "description": "Project or person not found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The project is archived, or the saved stakeholder replay result is unavailable",
             "content": {
               "text/plain": {
                 "schema": {
