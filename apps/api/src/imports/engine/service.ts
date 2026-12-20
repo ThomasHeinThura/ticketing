@@ -829,6 +829,20 @@ export async function executeRun(
       };
 }
 
+async function completeRunControlIdempotentReceipt(
+  tx: Transaction,
+  c: Context,
+  receipt: ReturnType<typeof engineRunDto>,
+) {
+  const reservation = idempotentWriteReservation(c);
+  if (!reservation) return;
+  if (
+    Buffer.byteLength(JSON.stringify(receipt), "utf8") > MAX_STORED_BODY_BYTES
+  )
+    return;
+  await completeIdempotentWrite(tx, reservation, receipt);
+}
+
 export async function pauseRun(c: Context, runId: string) {
   const actor = importActor(c);
   const outcome = await db.transaction(async (tx) => {
@@ -841,7 +855,11 @@ export async function pauseRun(c: Context, runId: string) {
       "work_item:create",
       "update",
     );
-    if (run.state === "paused") return { run, auditFailure: false };
+    if (run.state === "paused") {
+      const receipt = engineRunDto(run, run.approvedMappingVersion);
+      await completeRunControlIdempotentReceipt(tx, c, receipt);
+      return { run, receipt, auditFailure: false };
+    }
     if (run.state !== "running") throw conflict("Import run is not running");
     await tx
       .update(RUN)
@@ -855,10 +873,13 @@ export async function pauseRun(c: Context, runId: string) {
     const auditFailure = await audit(tx, actor, run, "paused", {
       reason: "operator",
     });
-    return { run: await loadEngineRun(tx, run.id, "share"), auditFailure };
+    const reloaded = await loadEngineRun(tx, run.id, "share");
+    const receipt = engineRunDto(reloaded, reloaded.approvedMappingVersion);
+    await completeRunControlIdempotentReceipt(tx, c, receipt);
+    return { run: reloaded, receipt, auditFailure };
   });
   await reportImportAuditWriteFailure(outcome.auditFailure);
-  return engineRunDto(outcome.run, outcome.run.approvedMappingVersion);
+  return outcome.receipt;
 }
 
 export async function resumeRun(c: Context, runId: string) {
@@ -875,12 +896,16 @@ export async function resumeRun(c: Context, runId: string) {
     );
     // A run left `running` (for example by a process restart) is re-kicked; the per-run lease and
     // the cursor compare-and-set fence a duplicate worker.
-    if (run.state === "running")
+    if (run.state === "running") {
+      const receipt = engineRunDto(run, run.approvedMappingVersion);
+      await completeRunControlIdempotentReceipt(tx, c, receipt);
       return {
         run,
+        receipt,
         auditFailure: false,
         started: run.enginePhase === "executing",
       };
+    }
     if (run.state !== "paused") throw conflict("Import run is not paused");
     // These pauses are not cured by resuming (the runner would pause again at the next chunk): the
     // recovery is a fresh dry run (`POST /dry-run-all` returns the run to setup) and approval.
@@ -921,15 +946,19 @@ export async function resumeRun(c: Context, runId: string) {
       previousExecutorPersonId: run.startedBy,
       executedByPersonId: resumer.id,
     });
+    const reloaded = await loadEngineRun(tx, run.id, "share");
+    const receipt = engineRunDto(reloaded, reloaded.approvedMappingVersion);
+    await completeRunControlIdempotentReceipt(tx, c, receipt);
     return {
-      run: await loadEngineRun(tx, run.id, "share"),
+      run: reloaded,
+      receipt,
       auditFailure,
       started: true,
     };
   });
   await reportImportAuditWriteFailure(outcome.auditFailure);
   if (outcome.started) kickImportRun(outcome.run.id);
-  return engineRunDto(outcome.run, outcome.run.approvedMappingVersion);
+  return outcome.receipt;
 }
 
 // --- losses ------------------------------------------------------------------------------------
