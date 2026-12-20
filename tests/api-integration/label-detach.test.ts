@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
@@ -31,7 +32,7 @@ function initEventSubscribers() {
   });
 }
 
-async function seedTask(userId: string, projectId: string) {
+async function seedTask(userId: string, projectId: string, number = 1) {
   return requireRow(
     await db
       .insert(schema.taskTable)
@@ -41,7 +42,7 @@ async function seedTask(userId: string, projectId: string) {
         title: "Seed",
         status: "to-do",
         priority: "medium",
-        number: 1,
+        number,
         position: 1,
       })
       .returning(),
@@ -147,6 +148,119 @@ describe("API integration: label detach/attach", () => {
     expect(workspaceLabel?.id).toBe(label.id);
     expect(workspaceLabel?.taskId).toBeNull();
     expect(taskCopy?.taskId).toBe(task.id);
+  });
+
+  it("replays exact legacy create, update and attach wire shapes through the registered routes", async () => {
+    const member = await createWorkspaceMember();
+    const { project } = await createProjectFixture({
+      workspaceId: member.workspace.id,
+    });
+    await grantProjectManageAccess(member.user.id, project.id);
+    const task = await seedTask(member.user.id, project.id);
+
+    mockAuthenticatedSession(member.user);
+    const { app } = createApp();
+    const keyedJson = (
+      key: string,
+      method: string,
+      body: unknown,
+    ): RequestInit => ({
+      method,
+      headers: {
+        "content-type": "application/json",
+        "Idempotency-Key": key,
+      },
+      body: JSON.stringify(body),
+    });
+    const expectExactReplay = async (
+      path: string,
+      key: string,
+      method: string,
+      body: unknown,
+    ) => {
+      const first = await app.request(path, keyedJson(key, method, body));
+      expect(first.status, await first.clone().text()).toBe(200);
+      expect(first.headers.get("idempotent-replayed")).toBeNull();
+      const firstBody = await first.json();
+      const replay = await app.request(path, keyedJson(key, method, body));
+      expect(replay.status, await replay.clone().text()).toBe(200);
+      expect(replay.headers.get("idempotent-replayed")).toBe("true");
+      expect(await replay.json()).toEqual(firstBody);
+      return firstBody as { id: string; projectId?: string | null };
+    };
+
+    const createBody = {
+      name: "Replay exact",
+      color: "#3b82f6",
+      workspaceId: member.workspace.id,
+    };
+    const created = await expectExactReplay(
+      "/api/label",
+      `legacy-label-create-${randomUUID()}`,
+      "POST",
+      createBody,
+    );
+    expect(created.projectId).toBeNull();
+
+    const updateBody = { name: "Replay exact updated", color: "#22c55e" };
+    const updated = await expectExactReplay(
+      `/api/label/${created.id}`,
+      `legacy-label-update-${randomUUID()}`,
+      "PUT",
+      updateBody,
+    );
+    expect(updated.id).toBe(created.id);
+    expect(updated.projectId).toBeNull();
+
+    const attachBody = { taskId: task.id };
+    const attached = await expectExactReplay(
+      `/api/label/${created.id}/task`,
+      `legacy-label-attach-${randomUUID()}`,
+      "PUT",
+      attachBody,
+    );
+    expect(attached.projectId).toBeNull();
+    expect(attached.id).not.toBe(created.id);
+  });
+
+  it("returns 404 rather than replaying a successful move whose source id was deleted", async () => {
+    const member = await createWorkspaceMember();
+    const { project } = await createProjectFixture({
+      workspaceId: member.workspace.id,
+    });
+    await grantProjectManageAccess(member.user.id, project.id);
+    const firstTask = await seedTask(member.user.id, project.id);
+    const secondTask = await seedTask(member.user.id, project.id, 2);
+    const source = requireRow(
+      await db
+        .insert(schema.labelTable)
+        .values({
+          name: "Move me",
+          color: "#ef4444",
+          workspaceId: member.workspace.id,
+          taskId: firstTask.id,
+        })
+        .returning(),
+      "move source",
+    );
+
+    mockAuthenticatedSession(member.user);
+    const { app } = createApp();
+    const key = `legacy-label-move-${randomUUID()}`;
+    const init = {
+      method: "PUT",
+      headers: {
+        "content-type": "application/json",
+        "Idempotency-Key": key,
+      },
+      body: JSON.stringify({ taskId: secondTask.id }),
+    } as const;
+    const first = await app.request(`/api/label/${source.id}/task`, init);
+    expect(first.status, await first.clone().text()).toBe(200);
+
+    const replay = await app.request(`/api/label/${source.id}/task`, init);
+    expect(replay.status, await replay.clone().text()).toBe(404);
+    expect(replay.headers.get("idempotent-replayed")).toBeNull();
   });
 
   it("makes repeated attachment idempotent without creating duplicates", async () => {

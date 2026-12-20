@@ -32,7 +32,7 @@ type CreateViewInput = z.infer<typeof createViewBody>;
 // #741: a project scope also requires the caller's REACH to that project. A project in the
 // workspace that the caller cannot reach is answered with the exact error a missing id gets, so
 // the response is not a same-workspace existence oracle and nothing is written.
-async function assertScopeBelongsToWorkspace(
+export async function assertScopeBelongsToWorkspace(
   workspaceId: string,
   scope: "workspace" | "project",
   scopeId: string,

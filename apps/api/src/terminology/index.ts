@@ -19,6 +19,7 @@ import { requireSessionOnly } from "../utils/require-session-only";
 import { requireWorkspaceCapability } from "../utils/require-workspace-capability";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
 import { buildTerminologyPreviewExamples } from "./preview";
+import { revalidateInstanceTerminologyReplay } from "./replay";
 import {
   terminologyAdminResponseSchema,
   terminologyMutationBodySchema,
@@ -185,7 +186,7 @@ const putInstanceRoute = createRoute({
   path: "/",
   operationId: "putInstanceTerminology",
   summary: "Save or remove an instance terminology override",
-  middleware: [session] as const,
+  middleware: [session, revalidateInstanceTerminologyReplay] as const,
   request: {
     body: {
       required: true,

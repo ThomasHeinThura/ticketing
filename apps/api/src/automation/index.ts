@@ -42,6 +42,11 @@ import {
 import { automationsEnabled } from "./feature";
 import { extractPlaceholders } from "./placeholders";
 import {
+  revalidateDisableAutomationReplay,
+  revalidateEnableAutomationReplay,
+  revalidateUpdateAutomationReplay,
+} from "./replay";
+import {
   type AutomationActor,
   type AutomationRow,
   AutomationVersionConflictError,
@@ -305,7 +310,7 @@ const updateRoute = createRoute({
   summary: "Update an automation rule",
   description:
     "A change to trigger, conditions, actions, role or project filter disables an enabled rule: enabling is a deliberate act (AM-10).",
-  middleware: [automationRowReach] as const,
+  middleware: [automationRowReach, revalidateUpdateAutomationReplay] as const,
   request: {
     params: automationIdParam,
     body: {
@@ -349,7 +354,7 @@ const enableRoute = createRoute({
   operationId: "enableAutomation",
   tags: ["Automations"],
   summary: "Enable a rule",
-  middleware: [automationRowReach] as const,
+  middleware: [automationRowReach, revalidateEnableAutomationReplay] as const,
   request: {
     params: automationIdParam,
     body: { content: { "application/json": { schema: toggleBody } } },
@@ -369,7 +374,7 @@ const disableRoute = createRoute({
   operationId: "disableAutomation",
   tags: ["Automations"],
   summary: "Disable a rule",
-  middleware: [automationRowReach] as const,
+  middleware: [automationRowReach, revalidateDisableAutomationReplay] as const,
   request: {
     params: automationIdParam,
     body: { content: { "application/json": { schema: toggleBody } } },

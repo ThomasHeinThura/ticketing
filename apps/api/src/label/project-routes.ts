@@ -23,6 +23,11 @@ import {
   editProjectCatalogueLabel,
   getProjectLabelCatalogue,
 } from "./project-controller";
+import { projectCatalogueLabelBody } from "./project-schema";
+import {
+  revalidateCreateProjectLabelReplay,
+  revalidateUpdateProjectLabelReplay,
+} from "./replay";
 import { labelSchema } from "./response";
 
 const projectParam = z.object({ projectId: z.string().min(1) });
@@ -31,17 +36,6 @@ const projectLabelParam = projectParam.extend({
     .string()
     .min(1)
     .refine((value) => !value.includes("\0"), "Invalid label id"),
-});
-const values = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(1)
-    .refine((value) => !value.includes("\0"), "Invalid label name"),
-  color: z
-    .string()
-    .min(1)
-    .refine((value) => !value.includes("\0"), "Invalid label colour"),
 });
 const response = labelSchema
   .extend({ projectId: z.string().nullable() })
@@ -80,12 +74,12 @@ const create = createRoute({
   operationId: "createProjectLabel",
   tags: ["Labels"],
   summary: "Create a project catalogue label",
-  middleware: writeScope(),
+  middleware: [...writeScope(), revalidateCreateProjectLabelReplay] as const,
   request: {
     params: projectParam,
     body: {
       required: true,
-      content: { "application/json": { schema: values } },
+      content: { "application/json": { schema: projectCatalogueLabelBody } },
     },
   },
   responses: {
@@ -99,12 +93,12 @@ const update = createRoute({
   operationId: "updateProjectLabel",
   tags: ["Labels"],
   summary: "Edit a project catalogue label",
-  middleware: writeScope(),
+  middleware: [...writeScope(), revalidateUpdateProjectLabelReplay] as const,
   request: {
     params: projectLabelParam,
     body: {
       required: true,
-      content: { "application/json": { schema: values } },
+      content: { "application/json": { schema: projectCatalogueLabelBody } },
     },
   },
   responses: {
