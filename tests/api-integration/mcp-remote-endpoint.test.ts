@@ -3,7 +3,10 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createPersonalApiKey } from "../../apps/api/src/api-key/service";
 import db, { schema } from "../../apps/api/src/database";
-import { apiKeyExtensionTable } from "../../apps/api/src/database/schema";
+import {
+  apiKeyExtensionTable,
+  idempotencyKeyTable,
+} from "../../apps/api/src/database/schema";
 import { mcpToolInvocationTable } from "../../apps/api/src/database/schema-mcp-telemetry";
 import { createApp } from "../../apps/api/src/index";
 import { issueAuthCode } from "../../apps/api/src/mcp-oauth/code";
@@ -39,6 +42,15 @@ import {
   createItem,
   setupWorld,
 } from "./helpers/reach-world";
+
+async function storedIdempotencyBody(key: string): Promise<unknown> {
+  const rows = await db
+    .select({ body: idempotencyKeyTable.responseBody })
+    .from(idempotencyKeyTable)
+    .where(eq(idempotencyKeyTable.key, key));
+  expect(rows).toHaveLength(1);
+  return rows[0]?.body;
+}
 
 async function withWriteReplayFailure<T>(
   request: () => Promise<T>,
@@ -1557,6 +1569,399 @@ describe("remote MCP endpoint", () => {
     expect(toolJson(replay.result)).toEqual(toolJson(retried.result));
     expect(await rows()).toHaveLength(priorRows.length + 1);
     expect(await audits()).toHaveLength(priorAudits.length + 1);
+  });
+
+  it("rolls back add_project_stakeholder when saving its replay fails and replays the committed row", async () => {
+    const world = await setupWorld();
+    const target = await addMember(world.workspaceId, "member");
+    const { app } = createApp();
+    const writer = await connect(app, await personOf(world.admin.user.id), [
+      "project:update",
+    ]);
+    const args = {
+      projectId: world.project.id,
+      idempotencyKey: "test-write-storage-failure",
+      personId: target.personId,
+      role: "Escalation owner",
+      escalationOrder: 0,
+      escalationWaitMinutes: 30,
+    };
+    const rows = () =>
+      db
+        .select()
+        .from(schema.stakeholderTable)
+        .where(eq(schema.stakeholderTable.projectId, world.project.id));
+    const before = await rows();
+    const write = (input = args) =>
+      callTool(app, writer.access_token, "add_project_stakeholder", input);
+
+    const failed = await withWriteReplayFailure(() => write());
+    expect(failed.result?.isError).toBe(true);
+    expect(JSON.stringify(failed.result)).not.toMatch(/403|forbidden|exceeds/i);
+    expect(
+      await db
+        .select({ id: idempotencyKeyTable.id })
+        .from(idempotencyKeyTable)
+        .where(eq(idempotencyKeyTable.key, args.idempotencyKey)),
+    ).toHaveLength(0);
+    expect(await rows()).toEqual(before);
+
+    const successArgs = { ...args, idempotencyKey: "stakeholder-add-success" };
+    const saved = toolJson((await write(successArgs)).result);
+    expect(saved).toMatchObject({
+      projectId: world.project.id,
+      personId: target.personId,
+      escalationOrder: 0,
+      escalationWaitMinutes: 30,
+    });
+    expect(toolJson((await write(successArgs)).result)).toEqual(saved);
+    expect(await rows()).toHaveLength(before.length + 1);
+  });
+
+  it("stores bounded project-member receipts transactionally and hydrates roster replays", async () => {
+    const world = await setupWorld();
+    const target = await addMember(world.workspaceId, "member");
+    const { app } = createApp();
+    const writer = await connect(app, await personOf(world.admin.user.id), [
+      ...new Set([
+        "project:manage_members",
+        ...BUILT_IN_ROLES.lead.capabilities,
+        ...BUILT_IN_ROLES.member.capabilities,
+      ]),
+    ]);
+    const scopeFilter = () =>
+      and(
+        eq(schema.membershipTable.personId, target.personId),
+        eq(schema.membershipTable.scope, "project"),
+        eq(schema.membershipTable.scopeId, world.project.id),
+      );
+    const grantFilter = () =>
+      and(
+        eq(schema.membershipGrantTable.personId, target.personId),
+        eq(schema.membershipGrantTable.scope, "project"),
+        eq(schema.membershipGrantTable.scopeId, world.project.id),
+      );
+    const rosterRows = () =>
+      db
+        .select()
+        .from(schema.membershipTable)
+        .where(scopeFilter())
+        .orderBy(asc(schema.membershipTable.id));
+    const grantRows = () =>
+      db
+        .select()
+        .from(schema.membershipGrantTable)
+        .where(grantFilter())
+        .orderBy(asc(schema.membershipGrantTable.id));
+    const membershipAuditCount = async () =>
+      (
+        await db
+          .select({ id: schema.auditLogTable.id })
+          .from(schema.auditLogTable)
+          .where(
+            and(
+              eq(schema.auditLogTable.action, "membership.changed"),
+              eq(schema.auditLogTable.projectId, world.project.id),
+            ),
+          )
+      ).length;
+    const receipt = (action: "added" | "updated" | "removed") => ({
+      __kind: "project_member_replay",
+      projectId: world.project.id,
+      personId: target.personId,
+      action,
+    });
+
+    const addFailure = {
+      projectId: world.project.id,
+      idempotencyKey: "test-write-storage-failure",
+      personId: target.personId,
+      roleKey: "project-member",
+    };
+    const beforeAddRows = await rosterRows();
+    const beforeAddGrants = await grantRows();
+    const beforeAddAudits = await membershipAuditCount();
+    const failedAdd = await withWriteReplayFailure(() =>
+      callTool(app, writer.access_token, "add_project_member", addFailure),
+    );
+    expect(failedAdd.result?.isError).toBe(true);
+    expect(JSON.stringify(failedAdd.result)).not.toMatch(
+      /403|forbidden|exceeds/i,
+    );
+    expect(
+      await db
+        .select({ id: idempotencyKeyTable.id })
+        .from(idempotencyKeyTable)
+        .where(eq(idempotencyKeyTable.key, addFailure.idempotencyKey)),
+    ).toHaveLength(0);
+    expect(await rosterRows()).toEqual(beforeAddRows);
+    expect(await grantRows()).toEqual(beforeAddGrants);
+    expect(await membershipAuditCount()).toBe(beforeAddAudits);
+
+    const addArgs = { ...addFailure, idempotencyKey: "member-add-success" };
+    const add = () =>
+      callTool(app, writer.access_token, "add_project_member", addArgs);
+    const added = toolJson((await add()).result);
+    expect(JSON.stringify(added)).toContain(target.personId);
+    expect(toolJson((await add()).result)).toEqual(added);
+    expect(await storedIdempotencyBody(addArgs.idempotencyKey)).toEqual(
+      receipt("added"),
+    );
+    expect(
+      Buffer.byteLength(
+        JSON.stringify(await storedIdempotencyBody(addArgs.idempotencyKey)),
+      ),
+    ).toBeLessThan(160);
+
+    const updateFailure = {
+      projectId: world.project.id,
+      personId: target.personId,
+      idempotencyKey: "test-write-storage-failure",
+      roleKey: "project-lead",
+    };
+    const beforeUpdateRows = await rosterRows();
+    const beforeUpdateGrants = await grantRows();
+    const beforeUpdateAudits = await membershipAuditCount();
+    const failedUpdate = await withWriteReplayFailure(() =>
+      callTool(
+        app,
+        writer.access_token,
+        "update_project_member",
+        updateFailure,
+      ),
+    );
+    expect(failedUpdate.result?.isError).toBe(true);
+    expect(JSON.stringify(failedUpdate.result)).not.toMatch(
+      /403|forbidden|exceeds/i,
+    );
+    expect(
+      await db
+        .select({ id: idempotencyKeyTable.id })
+        .from(idempotencyKeyTable)
+        .where(eq(idempotencyKeyTable.key, updateFailure.idempotencyKey)),
+    ).toHaveLength(0);
+    expect(await rosterRows()).toEqual(beforeUpdateRows);
+    expect(await grantRows()).toEqual(beforeUpdateGrants);
+    expect(await membershipAuditCount()).toBe(beforeUpdateAudits);
+
+    const updateArgs = {
+      ...updateFailure,
+      idempotencyKey: "member-update-success",
+    };
+    const update = () =>
+      callTool(app, writer.access_token, "update_project_member", updateArgs);
+    const updated = toolJson((await update()).result);
+    expect(toolJson((await update()).result)).toEqual(updated);
+    expect(await storedIdempotencyBody(updateArgs.idempotencyKey)).toEqual(
+      receipt("updated"),
+    );
+
+    const removeFailure = {
+      projectId: world.project.id,
+      personId: target.personId,
+      idempotencyKey: "test-write-storage-failure",
+    };
+    const beforeRemoveRows = await rosterRows();
+    const beforeRemoveGrants = await grantRows();
+    const beforeRemoveAudits = await membershipAuditCount();
+    const failedRemove = await withWriteReplayFailure(() =>
+      callTool(
+        app,
+        writer.access_token,
+        "remove_project_member",
+        removeFailure,
+      ),
+    );
+    expect(failedRemove.result?.isError).toBe(true);
+    expect(JSON.stringify(failedRemove.result)).not.toMatch(
+      /403|forbidden|exceeds/i,
+    );
+    expect(
+      await db
+        .select({ id: idempotencyKeyTable.id })
+        .from(idempotencyKeyTable)
+        .where(eq(idempotencyKeyTable.key, removeFailure.idempotencyKey)),
+    ).toHaveLength(0);
+    expect(await rosterRows()).toEqual(beforeRemoveRows);
+    expect(await grantRows()).toEqual(beforeRemoveGrants);
+    expect(await membershipAuditCount()).toBe(beforeRemoveAudits);
+
+    const removeArgs = {
+      ...removeFailure,
+      idempotencyKey: "member-remove-success",
+    };
+    const remove = () =>
+      callTool(app, writer.access_token, "remove_project_member", removeArgs);
+    const removed = toolJson((await remove()).result);
+    expect(toolJson((await remove()).result)).toEqual(removed);
+    expect(await storedIdempotencyBody(removeArgs.idempotencyKey)).toEqual(
+      receipt("removed"),
+    );
+    expect(JSON.stringify(removed)).not.toContain(target.personId);
+  });
+
+  it("rolls back reorder_projects when saving its replay fails and hydrates current order", async () => {
+    const world = await setupWorld();
+    const { project: second } = await createProjectFixture({
+      workspaceId: world.workspaceId,
+      name: "Second project",
+      slug: "SECOND",
+    });
+    await db
+      .update(schema.projectTable)
+      .set({ position: 1 })
+      .where(eq(schema.projectTable.id, second.id));
+    const { app } = createApp();
+    const writer = await connect(app, await personOf(world.admin.user.id), [
+      "project:update",
+    ]);
+    const positions = async () =>
+      db
+        .select({
+          id: schema.projectTable.id,
+          position: schema.projectTable.position,
+        })
+        .from(schema.projectTable)
+        .where(eq(schema.projectTable.workspaceId, world.workspaceId))
+        .orderBy(asc(schema.projectTable.id));
+    const projects = [
+      { id: second.id, position: 0 },
+      { id: world.project.id, position: 1 },
+    ];
+    const failureArgs = {
+      workspaceId: world.workspaceId,
+      idempotencyKey: "test-write-storage-failure",
+      projects,
+    };
+    const before = await positions();
+    const failed = await withWriteReplayFailure(() =>
+      callTool(app, writer.access_token, "reorder_projects", failureArgs),
+    );
+    expect(failed.result?.isError).toBe(true);
+    expect(await positions()).toEqual(before);
+
+    const args = { ...failureArgs, idempotencyKey: "project-reorder-success" };
+    const write = () =>
+      callTool(app, writer.access_token, "reorder_projects", args);
+    const saved = toolJson((await write()).result) as Array<{ id: string }>;
+    expect(saved.map((row) => row.id)).toEqual([second.id, world.project.id]);
+    expect(toolJson((await write()).result)).toEqual(saved);
+    const stored = await storedIdempotencyBody(args.idempotencyKey);
+    expect(stored).toEqual({
+      __kind: "project_reorder_replay",
+      workspaceId: world.workspaceId,
+      requestedOrder: [second.id, world.project.id],
+    });
+    expect(Buffer.byteLength(JSON.stringify(stored))).toBeLessThan(180);
+
+    await db
+      .update(schema.projectTable)
+      .set({ position: 0 })
+      .where(eq(schema.projectTable.id, world.project.id));
+    await db
+      .update(schema.projectTable)
+      .set({ position: 1 })
+      .where(eq(schema.projectTable.id, second.id));
+    const replayed = toolJson((await write()).result) as Array<{
+      id: string;
+      position: number;
+    }>;
+    expect(replayed.map((row) => row.id)).toEqual([
+      world.project.id,
+      second.id,
+    ]);
+    expect(replayed.map((row) => row.position)).toEqual([0, 1]);
+  });
+
+  it("enforces the reorder key bulk boundary on submitted and effective writes", async () => {
+    const world = await setupWorld();
+    const inserted = await db
+      .insert(schema.projectTable)
+      .values(
+        Array.from({ length: 50 }, (_, index) => ({
+          workspaceId: world.workspaceId,
+          name: `Bulk project ${index + 1}`,
+          icon: "Folder",
+          slug: `bulk-${index + 1}`,
+          position: index + 1,
+        })),
+      )
+      .returning({ id: schema.projectTable.id });
+    const allIds = [world.project.id, ...inserted.map((row) => row.id)];
+    const { app } = createApp();
+    const writer = await connect(app, await personOf(world.admin.user.id), [
+      "project:update",
+    ]);
+    const direct = await directApiForGrant(app, writer.grantId);
+    const positions = async () =>
+      db
+        .select({
+          id: schema.projectTable.id,
+          position: schema.projectTable.position,
+        })
+        .from(schema.projectTable)
+        .where(eq(schema.projectTable.workspaceId, world.workspaceId))
+        .orderBy(
+          asc(schema.projectTable.position),
+          asc(schema.projectTable.id),
+        );
+    const reorder = (projects: Array<{ id: string; position: number }>) =>
+      direct(
+        `http://taskdesk.test/api/project/reorder?workspaceId=${encodeURIComponent(world.workspaceId)}`,
+        {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ projects }),
+        },
+      );
+
+    const compact = await positions();
+    expect(compact.map((row) => row.position)).toEqual(
+      Array.from({ length: 51 }, (_, index) => index),
+    );
+    const overSubmitted = await reorder(
+      allIds.map((id, position) => ({ id, position })),
+    );
+    expect(overSubmitted.status, await overSubmitted.clone().text()).toBe(422);
+    expect(await overSubmitted.text()).toContain(
+      "project_reorder_exceeds_key_limit",
+    );
+    expect(await positions()).toEqual(compact);
+
+    for (const [index, id] of allIds.entries()) {
+      await db
+        .update(schema.projectTable)
+        .set({ position: index + 100 })
+        .where(eq(schema.projectTable.id, id));
+    }
+    const sparse = await positions();
+    const overEffective = await reorder([
+      { id: allIds[0] ?? "", position: 0 },
+      { id: allIds[1] ?? "", position: 1 },
+    ]);
+    expect(overEffective.status, await overEffective.clone().text()).toBe(422);
+    expect(await positions()).toEqual(sparse);
+
+    for (const [index, id] of allIds.entries()) {
+      await db
+        .update(schema.projectTable)
+        .set({ position: index })
+        .where(eq(schema.projectTable.id, id));
+    }
+    const swap = await reorder([
+      { id: allIds[1] ?? "", position: 0 },
+      { id: allIds[0] ?? "", position: 1 },
+    ]);
+    expect(swap.status, await swap.clone().text()).toBe(200);
+    const afterSwap = await positions();
+    expect(afterSwap.slice(0, 3).map((row) => row.id)).toEqual([
+      allIds[1],
+      allIds[0],
+      allIds[2],
+    ]);
+    expect(afterSwap.map((row) => row.position)).toEqual(
+      Array.from({ length: 51 }, (_, index) => index),
+    );
   });
 
   it("restricts prerequisite updates by consent, authority and target and replays safely", async () => {

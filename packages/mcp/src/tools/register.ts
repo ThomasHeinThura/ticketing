@@ -47,6 +47,16 @@ import {
  */
 
 const nonEmptyString = z.string().trim().min(1);
+const mcpId = nonEmptyString
+  .max(128)
+  .refine(
+    (value) => !value.includes("\u0000"),
+    "IDs must not contain NUL bytes",
+  );
+const projectReadId = mcpId.refine(
+  (id) => id !== "." && id !== "..",
+  "Expected a project ID",
+);
 const prioritySchema = z.enum(["low", "medium", "high", "urgent"]);
 const isoDateTimeSchema = z.string().datetime({ offset: true });
 const MAX_PAGE_SIZE = 50;
@@ -56,7 +66,7 @@ const idempotencyKeySchema = z
   .string()
   .regex(IDEMPOTENCY_KEY_PATTERN, "1 to 255 printable characters, no spaces")
   .describe(
-    "Required. A unique id you choose for this change, e.g. a UUID. If you retry the same change (after a timeout, say) send the SAME key and TaskDesk returns the original result instead of doing it twice. Use a NEW key for a different change.",
+    "Required. A unique id you choose for this change, e.g. a UUID. Repeating the same request as the same actor with the SAME key within the 24-hour retention window replays without re-running the write; most tools return the original result, while bounded roster-write and shared-reorder receipts hydrate the current live state without reapplying the mutation (legacy saved reorder receipts return stored rows filtered by current reach). Use a NEW key for a different change.",
   );
 const importIdempotencyKeySchema = idempotencyKeySchema.max(200);
 
@@ -562,7 +572,7 @@ export function registerTools(
     {
       description:
         "Get one project (GET /api/project/{id}). Read-only; needs project:read.",
-      inputSchema: z.object({ projectId: nonEmptyString }),
+      inputSchema: z.object({ projectId: projectReadId }),
     },
     async (args) =>
       run(() =>
@@ -570,10 +580,6 @@ export function registerTools(
       ),
   );
 
-  const projectReadId = nonEmptyString.refine(
-    (id) => id !== "." && id !== "..",
-    "Expected a project ID",
-  );
   const projectReadTools: ReadonlyArray<
     readonly [toolName: string, endpoint: string, action: string]
   > = [
@@ -1094,7 +1100,7 @@ export function registerTools(
   registerTool(
     "add_project_stakeholder",
     {
-      description: `Add one stakeholder and escalation step to a project (POST /api/project/{id}/stakeholders; needs project:update). ${WRITE_NOTICE} personId is a workspace person id; escalationOrder is zero-based ordering, and escalationWaitMinutes may be omitted. Retry the same request with the same key.`,
+      description: `Add one stakeholder and escalation step to a project (POST /api/project/{id}/stakeholders; needs project:update). ${WRITE_NOTICE} personId identifies a person in the workspace's organisation; escalationOrder is zero-based ordering, and escalationWaitMinutes may be omitted. Retry the same request with the same key.`,
       annotations: {
         readOnlyHint: false,
         destructiveHint: false,
@@ -1103,7 +1109,7 @@ export function registerTools(
       inputSchema: stakeholderFieldsSchema.extend({
         projectId: projectReadId,
         idempotencyKey: idempotencyKeySchema,
-        personId: nonEmptyString,
+        personId: mcpId,
       }),
     },
     async ({ projectId, idempotencyKey, ...body }) =>
@@ -1206,7 +1212,7 @@ export function registerTools(
   registerTool(
     "restore_project",
     {
-      description: `Restore a soft-deleted project during its recovery window (PUT /api/project/{id}/restore; needs project:archive and the route's retained project:update workspace authority). For API keys and OAuth grants, literal project:update must also be in scope; project:archive alone is not enough. ${WRITE_NOTICE} A deleted or archived parent must be restored first. Retry the same request with the same key.`,
+      description: `Restore a soft-deleted project during its recovery window (PUT /api/project/{id}/restore; needs project:archive and the route's retained project:update workspace authority). For API keys and OAuth grants, literal project:update must also be in scope; project:archive alone is not enough. ${WRITE_NOTICE} A deleted or archived parent must be restored first. Restoring preserves the project's previous archive state. Retry the same request with the same key.`,
       annotations: {
         readOnlyHint: false,
         destructiveHint: false,
@@ -1229,23 +1235,24 @@ export function registerTools(
   registerTool(
     "reorder_projects",
     {
-      description: `Set the relative sidebar order of reachable projects in one workspace (PUT /api/project/reorder; needs project:update). ${WRITE_NOTICE} Send every project you mean to order with a nonnegative integer position; unreachable projects are unchanged. Retry the same request with the same key.`,
+      description: `Set the shared workspace order of reachable projects in one workspace (PUT /api/project/reorder; needs project:update). ${WRITE_NOTICE} This is the workspace's shared project order, not a personal sidebar arrangement. Send every project you mean to order with a nonnegative integer position; unreachable projects are unchanged. API and MCP keys can submit at most 50 projects and make at most 50 effective position changes per call; use the TaskDesk browser UI for larger reorders. Retry the same request with the same key.`,
       annotations: {
         readOnlyHint: false,
         destructiveHint: false,
         openWorldHint: false,
       },
       inputSchema: z.strictObject({
-        workspaceId: nonEmptyString,
+        workspaceId: mcpId,
         idempotencyKey: idempotencyKeySchema,
         projects: z
           .array(
             z.strictObject({
-              id: nonEmptyString,
+              id: mcpId,
               position: z.number().int().min(0),
             }),
           )
-          .min(1),
+          .min(1)
+          .max(50),
       }),
     },
     async ({ workspaceId, idempotencyKey, projects }) =>
@@ -1285,7 +1292,7 @@ export function registerTools(
       inputSchema: z.strictObject({
         projectId: projectReadId,
         idempotencyKey: idempotencyKeySchema,
-        stateTemplateId: nonEmptyString,
+        stateTemplateId: mcpId,
       }),
     },
     async ({ projectId, idempotencyKey, stateTemplateId }) =>
@@ -1361,7 +1368,7 @@ export function registerTools(
       annotations: { readOnlyHint: true, openWorldHint: false },
       inputSchema: z.strictObject({
         projectId: projectReadId,
-        parentId: nonEmptyString.optional(),
+        parentId: mcpId.optional(),
       }),
     },
     async ({ projectId, parentId }) => {
@@ -1391,8 +1398,8 @@ export function registerTools(
         idempotencyKey: idempotencyKeySchema,
         changes: z
           .strictObject({
-            parentId: nonEmptyString.nullable().optional(),
-            ownerTeamId: nonEmptyString.nullable().optional(),
+            parentId: mcpId.nullable().optional(),
+            ownerTeamId: mcpId.nullable().optional(),
           })
           .refine(
             (changes) =>
@@ -1423,8 +1430,8 @@ export function registerTools(
       inputSchema: z.strictObject({
         projectId: projectReadId,
         idempotencyKey: idempotencyKeySchema,
-        personId: nonEmptyString.max(128),
-        roleKey: nonEmptyString.max(128),
+        personId: mcpId,
+        roleKey: mcpId,
       }),
     },
     async ({ projectId, idempotencyKey, personId, roleKey }) =>
@@ -1449,7 +1456,7 @@ export function registerTools(
         projectId: projectReadId,
         personId: projectReadId.max(128),
         idempotencyKey: idempotencyKeySchema,
-        roleKey: nonEmptyString.max(128),
+        roleKey: mcpId,
       }),
     },
     async ({ projectId, personId, idempotencyKey, roleKey }) =>

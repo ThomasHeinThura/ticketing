@@ -14780,6 +14780,16 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "API and MCP keys can reorder at most 50 projects per call",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         }
       }
@@ -18517,7 +18527,7 @@
             }
           },
           "409": {
-            "description": "The person already holds a direct roster row, or the project is archived",
+            "description": "The person already holds a direct roster row, the project is archived, or the saved roster replay result is unavailable",
             "content": {
               "text/plain": {
                 "schema": {
@@ -19129,6 +19139,16 @@
               }
             }
           },
+          "409": {
+            "description": "The saved roster replay result is unavailable",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Person or default role not eligible",
             "content": {
@@ -19564,7 +19584,7 @@
             }
           },
           "409": {
-            "description": "The project is archived",
+            "description": "The project is archived, or the saved roster replay result is unavailable",
             "content": {
               "text/plain": {
                 "schema": {
@@ -19757,7 +19777,7 @@
             }
           },
           "409": {
-            "description": "inherited_membership (remove at the parent) or managed_membership",
+            "description": "inherited_membership (remove at the parent), managed_membership, or the saved roster replay result is unavailable",
             "content": {
               "text/plain": {
                 "schema": {

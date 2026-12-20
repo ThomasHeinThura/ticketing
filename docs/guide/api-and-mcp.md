@@ -26,7 +26,7 @@ _Figure 1: Account → Developer Settings — (1) Create API Key button, (2) Dev
 
 The full key is shown once, at creation. Both kinds accept an expiry, an IP allowlist and a per-minute rate limit. Revoking a key takes effect immediately and keeps its row for the audit log. Deleting a key opens a pending action that you approve in the browser. God Mode, API keys lists every key on the instance.
 
-Deleting data with a key never happens in one step. A delete request returns `202` with a pending action id, and the key's owner approves it in the web app.
+Deleting data with a key normally does not happen in one step. A delete request returns `202` with a pending action id, and the key's owner approves it in the web app. The exception is `remove_project_member`: revoking a direct project-roster grant is an immediate `200` roster update under PR-4, not a deletion pending action.
 
 ## Webhooks
 
@@ -64,13 +64,13 @@ Use `update_project` for a project name, description, icon or key. Use `update_p
 
 Use `list_project_members` to read the direct and inherited roster. With `project:manage_members`, use `list_project_member_candidates` to find eligible staff. Pass the returned `nextCursor` until it is null.
 
-The remaining project tools cover maintenance of the project itself. Every write below needs a unique idempotency key; after a timeout, retry the same request with the same key. Use a new key only for a different change.
+The remaining project tools cover maintenance of the project itself. Every write below needs a unique idempotency key; repeating the same request as the same actor with the same key within the 24-hour retention window replays without re-running the write (bounded roster-write and `reorder_projects` receipts hydrate the current live state without reapplying the mutation, while legacy saved reorder receipts return stored rows filtered by current reach). Use a new key only for a different change.
 
 For existing milestones, prerequisites and document links, use `delete_milestone`, `delete_project_prerequisite` and `delete_project_document_link` to request deletion. Each returns a pending action, which the key's owner approves in the web app. `update_project_document_link` edits a link's URL, title, kind, description or customer visibility. That route has no optimistic-concurrency precondition, so read the register again before editing it.
 
 Use `add_project_stakeholder` to add a stakeholder and escalation step. `update_project_stakeholder` changes the stakeholder's role, escalation order or wait time, and `stand_down_project_stakeholder` removes them from current counts and pickers while keeping their history. These three tools require `project:update`.
 
-Use `archive_project` and `unarchive_project` to hide a project from default lists or make it visible again. Use `restore_project` inside the recovery window for a soft-deleted project. These lifecycle tools require `project:archive`, and their retained routes also enforce the legacy workspace `project:update` authority. For an API key or OAuth grant, the credential scope must contain literal `project:update`; canonical `project:archive` alone does not satisfy that requirement. `reorder_projects` sets the relative sidebar order of reachable projects in one workspace and requires `project:update`.
+Use `archive_project` and `unarchive_project` to hide a project from default lists or make it visible again. Use `restore_project` inside the recovery window for a soft-deleted project; restoring preserves the project's previous archive state. These lifecycle tools require `project:archive`, and their retained routes also enforce the legacy workspace `project:update` authority. For an API key or OAuth grant, the credential scope must contain literal `project:update`; canonical `project:archive` alone does not satisfy that requirement. `reorder_projects` sets the shared workspace order of reachable projects and requires `project:update`; it is not a personal sidebar arrangement. API and MCP keys can submit at most 50 projects and make at most 50 effective position changes in one call, so use the browser UI for a larger reorder.
 
 For project states, `list_project_state_templates` shows the workspace templates a project can adopt. With `project:manage_settings`, use `create_project_state` to adopt a template, `update_project_state` to move a state or make it the default, and `archive_project_state` to archive one state for that project. The archive route refuses the default state, the last active state and states still used by work items.
 
@@ -95,7 +95,7 @@ With `project:manage_members`, use `add_project_member` to put an eligible staff
    | `TASKDESK_API_URL` | Origin of your agent host. Defaults to `http://localhost:1337`, so set it for any real install. |
 | `TASKDESK_IMPORT_DIR` | Optional. The folder the import bundle tools may read from. |
 
-`taskdesk-mcp serve` runs the server directly when you want to test stdio. Tools cover projects, work items, states, comments, labels, relations, time logging, approvals, saved views and imports. Deleting tools only ask TaskDesk to open a pending deletion, and the key's owner approves it in the web app. See `packages/mcp/README.md` for the full package notes.
+`taskdesk-mcp serve` runs the server directly when you want to test stdio. Tools cover projects, work items, states, comments, labels, relations, time logging, approvals, saved views and imports. Deleting tools only ask TaskDesk to open a pending deletion, and the key's owner approves it in the web app, except that `remove_project_member` immediately revokes a direct roster grant under PR-4. See `packages/mcp/README.md` for the full package notes.
 
 ### Remote MCP
 

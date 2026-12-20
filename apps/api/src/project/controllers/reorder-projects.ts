@@ -2,11 +2,15 @@ import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import { projectTable } from "../../database/schema";
+import type { IdempotentWriteReservation } from "../../middleware/idempotency";
+import { completeIdempotentWrite } from "../../middleware/idempotency.repository";
 
 async function reorderProjects(
   workspaceId: string,
   projects: Array<{ id: string; position: number }>,
   reachableProjectIds: readonly string[],
+  reservation?: IdempotentWriteReservation,
+  options: { enforceKeyBulkLimit?: boolean } = {},
 ) {
   const ids = projects.map((project) => project.id);
   const uniqueIds = new Set(ids);
@@ -78,36 +82,54 @@ async function reorderProjects(
     const currentPositions = new Map(
       existing.map((project) => [project.id, project.position]),
     );
+    const changedRows = finalOrder
+      .map((id, position) => ({ id, position }))
+      .filter(({ id, position }) => currentPositions.get(id) !== position);
 
-    for (const [index, id] of finalOrder.entries()) {
+    if (
+      options.enforceKeyBulkLimit === true &&
+      (projects.length > 50 || changedRows.length > 50)
+    ) {
+      throw new HTTPException(422, {
+        message:
+          "project_reorder_exceeds_key_limit: API and MCP keys can reorder at most 50 projects per call (effective writes limited to 50); reorder larger sets in the TaskDesk browser UI.",
+      });
+    }
+
+    for (const { id, position } of changedRows) {
       // Hidden rows are not written, even when their positions overlap this range.
-      const position = index;
-      if (currentPositions.get(id) === position) continue;
-
       await tx
         .update(projectTable)
         .set({ position })
         .where(eq(projectTable.id, id));
     }
 
-    if (visible.length === 0) return [];
-    return tx.query.projectTable.findMany({
-      // #187: same exclusion as the read above -- a soft-deleted project must not
-      // reappear in the response either.
-      where: and(
-        eq(projectTable.workspaceId, workspaceId),
-        isNull(projectTable.deletedAt),
-        inArray(
-          projectTable.id,
-          visible.map((project) => project.id),
-        ),
-      ),
-      orderBy: [
-        asc(projectTable.position),
-        asc(projectTable.createdAt),
-        asc(projectTable.id),
-      ],
+    const rows =
+      visible.length === 0
+        ? []
+        : await tx.query.projectTable.findMany({
+            // #187: same exclusion as the read above -- a soft-deleted project must not
+            // reappear in the response either.
+            where: and(
+              eq(projectTable.workspaceId, workspaceId),
+              isNull(projectTable.deletedAt),
+              inArray(
+                projectTable.id,
+                visible.map((project) => project.id),
+              ),
+            ),
+            orderBy: [
+              asc(projectTable.position),
+              asc(projectTable.createdAt),
+              asc(projectTable.id),
+            ],
+          });
+    await completeIdempotentWrite(tx, reservation, {
+      __kind: "project_reorder_replay",
+      workspaceId,
+      requestedOrder,
     });
+    return rows;
   });
 }
 

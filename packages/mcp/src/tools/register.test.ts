@@ -1617,6 +1617,119 @@ describe("write tools call the canonical route", () => {
     expect(calls).toHaveLength(0);
   });
 
+  it("rejects overlong and NUL-containing wave 2 identifiers before any request", async () => {
+    const { call, calls } = harness();
+    const overlong = "x".repeat(129);
+    const nul = "person\u0000id";
+    const cases: Array<[string, Record<string, unknown>]> = [];
+    for (const id of [overlong, nul]) {
+      cases.push(
+        ["get_project_overview", { projectId: id }],
+        [
+          "add_project_stakeholder",
+          {
+            projectId: "p",
+            idempotencyKey: FIXTURE_ID,
+            personId: id,
+            role: "Escalation",
+            escalationOrder: 0,
+          },
+        ],
+        [
+          "add_project_member",
+          {
+            projectId: "p",
+            personId: "person-1",
+            idempotencyKey: FIXTURE_ID,
+            roleKey: id,
+          },
+        ],
+        [
+          "update_project_member",
+          {
+            projectId: "p",
+            personId: id,
+            idempotencyKey: FIXTURE_ID,
+            roleKey: "project-member",
+          },
+        ],
+        [
+          "update_project_member",
+          {
+            projectId: "p",
+            personId: "person-1",
+            idempotencyKey: FIXTURE_ID,
+            roleKey: id,
+          },
+        ],
+        ["preview_project_ownership", { projectId: "p", parentId: id }],
+        [
+          "update_project_ownership",
+          {
+            projectId: "p",
+            idempotencyKey: FIXTURE_ID,
+            changes: { parentId: id },
+          },
+        ],
+        [
+          "reorder_projects",
+          {
+            workspaceId: id,
+            idempotencyKey: FIXTURE_ID,
+            projects: [{ id: "p", position: 0 }],
+          },
+        ],
+        [
+          "reorder_projects",
+          {
+            workspaceId: "w",
+            idempotencyKey: FIXTURE_ID,
+            projects: [{ id, position: 0 }],
+          },
+        ],
+      );
+    }
+
+    for (const [tool, args] of cases)
+      await expect(call(tool, args), tool).rejects.toThrow();
+    expect(calls).toHaveLength(0);
+  });
+
+  it("caps reorder_projects at 50 submitted projects before any request", async () => {
+    const { call, calls } = harness();
+    const projects = (count: number) =>
+      Array.from({ length: count }, (_, index) => ({
+        id: `p-${index}`,
+        position: index,
+      }));
+    await call("reorder_projects", {
+      workspaceId: "w",
+      idempotencyKey: FIXTURE_ID,
+      projects: projects(50),
+    });
+    expect(calls).toHaveLength(1);
+
+    await expect(
+      call("reorder_projects", {
+        workspaceId: "w",
+        idempotencyKey: FIXTURE_ID,
+        projects: projects(51),
+      }),
+    ).rejects.toThrow();
+    expect(calls).toHaveLength(1);
+  });
+
+  it("still allows free text longer than the 128-character identifier cap", async () => {
+    const { call, calls } = harness();
+    await call("create_project_document_link", {
+      projectId: "p",
+      idempotencyKey: FIXTURE_ID,
+      url: "https://docs.example.test/long-title.pdf",
+      title: "x".repeat(150),
+    });
+    expect(calls).toHaveLength(1);
+  });
+
   it("transition, assign, comment and relate use their canonical routes", async () => {
     const { calls, call } = harness();
     await call("transition_work_item", {
