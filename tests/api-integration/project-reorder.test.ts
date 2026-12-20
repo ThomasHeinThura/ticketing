@@ -1,4 +1,5 @@
-import { eq } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { and, asc, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import { createApp } from "../../apps/api/src/index";
@@ -6,7 +7,9 @@ import { mockAuthenticatedSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
 import {
   createProjectFixture,
+  createProjectLimitedWorkspaceMember,
   grantProjectManageAccess,
+  grantProjectRole,
 } from "./helpers/fixtures";
 import { createSeesAllWorkspaceMember as createWorkspaceMember } from "./helpers/project-reach-world";
 
@@ -30,13 +33,95 @@ function archiveRequest(projectId: string) {
 function reorderRequest(
   workspaceId: string,
   projects: Array<{ id: string; position: number }>,
+  idempotencyKey?: string,
 ) {
   const { app } = createApp();
   return app.request(`/api/project/reorder?workspaceId=${workspaceId}`, {
     method: "PUT",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      ...(idempotencyKey ? { "idempotency-key": idempotencyKey } : {}),
+    },
     body: JSON.stringify({ projects }),
   });
+}
+
+async function setProjectPositions(
+  projects: ReadonlyArray<readonly [string, number]>,
+) {
+  for (const [id, position] of projects) {
+    await db
+      .update(schema.projectTable)
+      .set({ position })
+      .where(eq(schema.projectTable.id, id));
+  }
+}
+
+async function projectOrdering(workspaceId: string) {
+  return db
+    .select({
+      id: schema.projectTable.id,
+      position: schema.projectTable.position,
+    })
+    .from(schema.projectTable)
+    .where(eq(schema.projectTable.workspaceId, workspaceId))
+    .orderBy(
+      asc(schema.projectTable.position),
+      asc(schema.projectTable.createdAt),
+      asc(schema.projectTable.id),
+    );
+}
+
+async function revokeProjectMembership(userId: string, projectId: string) {
+  const [person] = await db
+    .select({ id: schema.personTable.id })
+    .from(schema.personTable)
+    .where(eq(schema.personTable.userId, userId))
+    .limit(1);
+  if (!person) throw new Error("revokeProjectMembership: person missing");
+  await db
+    .delete(schema.membershipTable)
+    .where(
+      and(
+        eq(schema.membershipTable.personId, person.id),
+        eq(schema.membershipTable.scope, "project"),
+        eq(schema.membershipTable.scopeId, projectId),
+      ),
+    );
+}
+
+async function setupReplayOrderingWorld(omittedCanRead = true) {
+  const member = await createProjectLimitedWorkspaceMember({ role: "admin" });
+  const { project: first } = await createProjectFixture({
+    workspaceId: member.workspace.id,
+    name: "Replay first",
+  });
+  const { project: omitted } = await createProjectFixture({
+    workspaceId: member.workspace.id,
+    name: "Replay archived omitted",
+  });
+  const { project: second } = await createProjectFixture({
+    workspaceId: member.workspace.id,
+    name: "Replay second",
+  });
+  await setProjectPositions([
+    [first.id, 0],
+    [omitted.id, 1],
+    [second.id, 2],
+  ]);
+  await db
+    .update(schema.projectTable)
+    .set({ archivedAt: new Date("2026-01-02T00:00:00.000Z") })
+    .where(eq(schema.projectTable.id, omitted.id));
+  for (const project of [first, omitted, second]) {
+    await grantProjectRole(
+      member.user.id,
+      project.id,
+      project.id === omitted.id && !omittedCanRead ? [] : ["project:read"],
+    );
+  }
+  mockAuthenticatedSession(member.user);
+  return { member, first, omitted, second };
 }
 
 describe("API integration: project reorder", () => {
@@ -342,6 +427,134 @@ describe("API integration: project reorder", () => {
     ]);
 
     expect(response.status).toBe(403);
+  });
+
+  it("replays a permitted exact retry without changing the ordering", async () => {
+    const { member, first, omitted, second } =
+      await setupReplayOrderingWorld(false);
+    const idempotencyKey = randomUUID();
+    const payload = [
+      { id: second.id, position: 0 },
+      { id: first.id, position: 1 },
+    ];
+
+    const firstResponse = await reorderRequest(
+      member.workspace.id,
+      payload,
+      idempotencyKey,
+    );
+    expect(firstResponse.status).toBe(200);
+    expect(firstResponse.headers.get("idempotent-replayed")).toBeNull();
+    const receipt = (await firstResponse.json()) as ProjectListEntry[];
+    expect(receipt.map((project) => project.id)).toEqual([
+      second.id,
+      omitted.id,
+      first.id,
+    ]);
+    expect(receipt.map((project) => project.position)).toEqual([0, 1, 2]);
+    await setProjectPositions([
+      [first.id, 0],
+      [second.id, 1],
+      [omitted.id, 2],
+    ]);
+    const beforeReplay = await projectOrdering(member.workspace.id);
+
+    const replay = await reorderRequest(
+      member.workspace.id,
+      payload,
+      idempotencyKey,
+    );
+
+    expect(replay.status).toBe(200);
+    expect(replay.headers.get("idempotent-replayed")).toBe("true");
+    expect(await replay.json()).toEqual(receipt);
+    expect(await projectOrdering(member.workspace.id)).toEqual(beforeReplay);
+  });
+
+  it("uses the original 404 when a submitted project loses reach before replay", async () => {
+    const { member, first, omitted, second } = await setupReplayOrderingWorld();
+    const idempotencyKey = randomUUID();
+    const payload = [
+      { id: second.id, position: 0 },
+      { id: first.id, position: 1 },
+    ];
+
+    const firstResponse = await reorderRequest(
+      member.workspace.id,
+      payload,
+      idempotencyKey,
+    );
+    expect(firstResponse.status).toBe(200);
+    const receipt = (await firstResponse.json()) as ProjectListEntry[];
+    expect(receipt.map((project) => project.id)).toEqual([
+      second.id,
+      omitted.id,
+      first.id,
+    ]);
+    await revokeProjectMembership(member.user.id, first.id);
+    const beforeReplay = await projectOrdering(member.workspace.id);
+
+    const replay = await reorderRequest(
+      member.workspace.id,
+      payload,
+      idempotencyKey,
+    );
+
+    expect(replay.status).toBe(404);
+    expect(replay.headers.get("idempotent-replayed")).toBeNull();
+    expect(await projectOrdering(member.workspace.id)).toEqual(beforeReplay);
+
+    await grantProjectRole(member.user.id, first.id, ["project:read"]);
+    const restoredReplay = await reorderRequest(
+      member.workspace.id,
+      payload,
+      idempotencyKey,
+    );
+    expect(restoredReplay.status).toBe(200);
+    expect(restoredReplay.headers.get("idempotent-replayed")).toBe("true");
+    expect(await restoredReplay.json()).toEqual(receipt);
+    expect(await projectOrdering(member.workspace.id)).toEqual(beforeReplay);
+  });
+
+  it("filters an omitted archived row that loses reach before replay", async () => {
+    const { member, first, omitted, second } = await setupReplayOrderingWorld();
+    const idempotencyKey = randomUUID();
+    const payload = [
+      { id: second.id, position: 0 },
+      { id: first.id, position: 1 },
+    ];
+
+    const firstResponse = await reorderRequest(
+      member.workspace.id,
+      payload,
+      idempotencyKey,
+    );
+    expect(firstResponse.status).toBe(200);
+    const receipt = (await firstResponse.json()) as ProjectListEntry[];
+    expect(receipt.map((project) => project.id)).toEqual([
+      second.id,
+      omitted.id,
+      first.id,
+    ]);
+    expect(receipt[1]?.archivedAt).not.toBeNull();
+    await revokeProjectMembership(member.user.id, omitted.id);
+    const beforeReplay = await projectOrdering(member.workspace.id);
+
+    const replay = await reorderRequest(
+      member.workspace.id,
+      payload,
+      idempotencyKey,
+    );
+
+    expect(replay.status).toBe(200);
+    expect(replay.headers.get("idempotent-replayed")).toBe("true");
+    const replayed = (await replay.json()) as ProjectListEntry[];
+    expect(replayed.map((project) => project.id)).toEqual([
+      second.id,
+      first.id,
+    ]);
+    expect(replayed.map((project) => project.position)).toEqual([0, 2]);
+    expect(await projectOrdering(member.workspace.id)).toEqual(beforeReplay);
   });
 
   it("places a newly created project at the end of the order", async () => {

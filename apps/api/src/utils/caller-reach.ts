@@ -2,6 +2,7 @@ import { type Capability, reaches } from "@taskdesk/permissions";
 import { eq, inArray } from "drizzle-orm";
 import type { Context } from "hono";
 import db, { schema } from "../database";
+import type { Executor } from "../database/executor";
 import { reachAncestorIds } from "../project/hierarchy";
 import {
   loadProjectAncestorIdsFor,
@@ -59,8 +60,13 @@ export type CallerReachContext = Readonly<{
 export async function callerReach(
   c: Context,
   userId: string,
+  executor?: Executor,
 ): Promise<CallerReachContext> {
-  const identity = await resolveCallerIdentity(c, userId);
+  // Defaulting to the shared pool keeps every existing caller unchanged; a caller
+  // re-proving authority inside its own transaction passes that transaction, so the
+  // reach facts are read on the same connection the decision's row locks are held on.
+  const read: Executor = executor ?? db;
+  const identity = await resolveCallerIdentity(c, userId, executor);
   const credentialIsKey = Boolean(c.get("apiKey"));
   const organisations = new Map<string, string | null>();
   const projectFactsByWorkspaceSet = new Map<
@@ -83,7 +89,7 @@ export async function callerReach(
     if (cached) return cached;
 
     const pending = (async () => {
-      const rows = await db
+      const rows = await read
         .select({
           id: schema.projectTable.id,
           workspaceId: schema.projectTable.workspaceId,
@@ -138,12 +144,21 @@ export async function callerReach(
   // entirely when the caller holds no project-scope row on any other project (nothing to inherit).
   function ancestorsOf(workspaceId: string, projectId: string) {
     if (!identity) return Promise.resolve<string[]>([]);
-    return loadProjectAncestorIdsFor(c, db, identity, workspaceId, projectId);
+    // Memo scope follows the executor: the shared pool keeps the per-request cache,
+    // while a transaction memoises on itself -- an unlocked same-request read must
+    // never satisfy a reach proof the transaction re-checks under its own locks.
+    return loadProjectAncestorIdsFor(
+      executor ?? c,
+      read,
+      identity,
+      workspaceId,
+      projectId,
+    );
   }
 
   // TM-4 / reach step 5: skipped without a query when the caller is on no team.
   function ownerTeamOf(workspaceId: string, projectId: string) {
-    return loadProjectOwnerTeamIdFor(db, identity, workspaceId, projectId);
+    return loadProjectOwnerTeamIdFor(read, identity, workspaceId, projectId);
   }
 
   async function facts(row: ReachRow) {
@@ -159,7 +174,7 @@ export async function callerReach(
     }
     let organisationId = organisations.get(row.workspaceId);
     if (organisationId === undefined) {
-      const [workspace] = await db
+      const [workspace] = await read
         .select({ organisationId: schema.workspaceTable.organisationId })
         .from(schema.workspaceTable)
         .where(eq(schema.workspaceTable.id, row.workspaceId))
