@@ -28,6 +28,7 @@ import { importRunIdParams } from "../schema";
 import { IMPORT_SOURCE_BODY_LIMIT_BYTES } from "./body-limit";
 import { mappingBodySchema } from "./mapping-input";
 import { revalidateImportMappingReplay } from "./mapping-replay";
+import { revalidateImportRunControlReplay } from "./run-control-replay";
 import { revalidateCreateEngineRunReplay } from "./run-replay";
 import {
   createEngineRun,
@@ -350,6 +351,28 @@ const pauseRoute = createRoute({
   path: "/imports/{id}/pause",
   operationId: "pauseImportRun",
   tags: ["Imports"],
+  middleware: [
+    async (c, next) => {
+      await next();
+      if (c.res.status === 200 && c.res.headers.has("idempotent-replayed")) {
+        try {
+          await requireCurrentInstanceAdmin(
+            c,
+            "POST",
+            "/api/imports/{id}/pause",
+          );
+          const replay = await c.res
+            .clone()
+            .json()
+            .catch(() => undefined);
+          await revalidateImportRunControlReplay(c, replay, "pause");
+        } catch (error) {
+          c.header("idempotent-replayed");
+          throw error;
+        }
+      }
+    },
+  ],
   summary: "Pause a running import",
   request: { params: importRunIdParams },
   responses: {
@@ -364,6 +387,28 @@ const resumeRoute = createRoute({
   path: "/imports/{id}/resume",
   operationId: "resumeImportRun",
   tags: ["Imports"],
+  middleware: [
+    async (c, next) => {
+      await next();
+      if (c.res.status === 200 && c.res.headers.has("idempotent-replayed")) {
+        try {
+          await requireCurrentInstanceAdmin(
+            c,
+            "POST",
+            "/api/imports/{id}/resume",
+          );
+          const replay = await c.res
+            .clone()
+            .json()
+            .catch(() => undefined);
+          await revalidateImportRunControlReplay(c, replay, "resume");
+        } catch (error) {
+          c.header("idempotent-replayed");
+          throw error;
+        }
+      }
+    },
+  ],
   summary: "Resume a paused import from its last committed chunk",
   request: { params: importRunIdParams },
   responses: {
