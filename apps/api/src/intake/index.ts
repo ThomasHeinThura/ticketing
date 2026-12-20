@@ -5,6 +5,7 @@ import { HTTPException } from "hono/http-exception";
 import { countPortalPendingApprovals } from "../approval";
 import db, { schema } from "../database";
 import { getActiveStaffPerson } from "../instance/users/repository";
+import { revalidateParked200Replay } from "../middleware/replay-revalidation";
 import {
   apiRouter,
   type BaseVariables,
@@ -67,6 +68,10 @@ import {
 } from "./portal-cases";
 import portalRequestsRouter from "./portal-requests-router";
 import { PORTAL_CUSTOMER_STATUSES } from "./portal-status";
+import {
+  revalidateAcceptSubmissionReplay,
+  revalidateDuplicateSubmissionReplay,
+} from "./replay";
 import {
   acceptSubmission,
   claimSubmission,
@@ -848,6 +853,7 @@ const acceptRoute = createRoute({
   tags: ["Intake"],
   summary: "Convert a submission into a work item",
   middleware: [
+    revalidateParked200Replay(revalidateAcceptSubmissionReplay),
     // AU-14: audit rows carry the request context and never fail the action.
     intakeAuditContext,
     submissionReach,
@@ -871,7 +877,9 @@ const acceptRoute = createRoute({
         workItem: submissionWorkItemSchema,
       }),
     ),
-    409: errorResponse("Submission is no longer open"),
+    409: errorResponse(
+      "Submission is no longer open or its accept replay receipt is unavailable",
+    ),
     422: errorResponse("Destination unavailable"),
   },
 });
@@ -882,6 +890,7 @@ const duplicateRoute = createRoute({
   tags: ["Intake"],
   summary: "Link a submission to an existing work item",
   middleware: [
+    revalidateParked200Replay(revalidateDuplicateSubmissionReplay),
     // AU-14: audit rows carry the request context and never fail the action.
     intakeAuditContext,
     submissionReach,
@@ -905,7 +914,9 @@ const duplicateRoute = createRoute({
         workItem: submissionWorkItemSchema,
       }),
     ),
-    409: errorResponse("Submission is no longer open"),
+    409: errorResponse(
+      "Submission is no longer open or its duplicate replay receipt is unavailable",
+    ),
     404: errorResponse("Work item not found"),
   },
 });

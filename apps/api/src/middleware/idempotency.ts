@@ -267,6 +267,11 @@ export function idempotentWriteReservation(
   return c.get(WRITE_RESERVATION_KEY) as IdempotentWriteReservation | undefined;
 }
 
+/** Whether a replay is currently parked for the strict terminal step, without consuming it. */
+export function hasParkedIdempotentReplay(c: Context): boolean {
+  return typeof c.get(REPLAY_CONTEXT_KEY) === "function";
+}
+
 /** Returns (once) the replay parked by a `deferReplay` middleware; the route's terminal step serves it instead of the handler. */
 export function takeIdempotentReplay(c: Context): Response | undefined {
   const replay = c.get(REPLAY_CONTEXT_KEY) as (() => Response) | undefined;

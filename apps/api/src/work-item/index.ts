@@ -16,6 +16,7 @@ import {
 import { requireProjectFeature } from "../feature-flag/enforce";
 import { notifyCurrentInstanceAdminsOfAuditFailure } from "../instance/observability/audit-failure-notifier";
 import { recordAuditWriteFailure } from "../instance/observability/runtime";
+import { revalidateParked200Replay } from "../middleware/replay-revalidation";
 import {
   type ApiKey,
   apiRouter,
@@ -103,9 +104,7 @@ import listWorkItemTypes, {
   listCreatableWorkItemTypes,
 } from "./controllers/list-work-item-types";
 import listWorkItems from "./controllers/list-work-items";
-import moveWorkItem, {
-  authoriseMoveTarget,
-} from "./controllers/move-work-item";
+import moveWorkItem from "./controllers/move-work-item";
 import rankWorkItem from "./controllers/rank-work-item";
 import { restoreWorkItem } from "./controllers/restore-work-item";
 import setWorkItemParent from "./controllers/set-work-item-parent";
@@ -126,6 +125,8 @@ import {
   classifyWorkItemMentionPeople,
   findWorkItemMentionContext,
 } from "./mention-access";
+import { authoriseMoveTarget } from "./move-authorisation";
+import { revalidateMoveWorkItemReplay } from "./move-replay";
 import { listProjectRequesterCandidates } from "./requester";
 import { requireCommentReach } from "./require-comment-reach";
 import { requireDeletedWorkItemReach } from "./require-deleted-work-item-reach";
@@ -1416,7 +1417,11 @@ const moveWorkItemRoute = createRoute({
     "project-scoped labels follow by name or are dropped; pending workflow timers are discarded. Requires reach plus `work_item:update` on the " +
     "source and reach plus `work_item:create` and `work_item:update` on the target, and `If-Match` with the current version (`WI-7`).",
   middleware: [
-    requireWorkItemReach("key", { deferApiKeyCapability: true }),
+    revalidateParked200Replay(revalidateMoveWorkItemReplay),
+    requireWorkItemReach("key", {
+      deferApiKeyCapability: true,
+      resolveAliasForParkedReplay: true,
+    }),
     requireWorkspaceCapability("work_item:update"),
   ] as const,
   request: {
@@ -1438,7 +1443,7 @@ const moveWorkItemRoute = createRoute({
     ),
     409: {
       description:
-        "Version mismatch, or a concurrent change to the item, target or hierarchy",
+        "Version mismatch, a concurrent change to the item, target or hierarchy, or an unavailable move replay receipt",
       content: {
         "application/json": { schema: workItemVersionConflictSchema },
         "text/plain": { schema: z.string() },

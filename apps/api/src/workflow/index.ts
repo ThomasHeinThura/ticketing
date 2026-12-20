@@ -2,6 +2,7 @@ import type { ResolvedIdentity } from "@taskdesk/permissions";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { requestAuditActor } from "../audit/controllers/audit-read-common";
+import { revalidateParked200Replay } from "../middleware/replay-revalidation";
 import {
   apiRouter,
   type BaseVariables,
@@ -10,9 +11,7 @@ import {
   jsonResponse,
   z,
 } from "../openapi";
-import type { ResolveIdentityInput } from "../permissions/resolve-identity";
 import { resolveRequestIdentity } from "../permissions/resolve-request-identity";
-import { apiKeyCapabilitySubset } from "../utils/require-api-key-permission-scope";
 import {
   capabilityCredential,
   requireWorkspaceCapability,
@@ -26,6 +25,8 @@ import getWorkflow from "./controllers/get-workflow";
 import listWorkflows from "./controllers/list-workflows";
 import publishWorkflowVersion from "./controllers/publish-workflow-version";
 import validateWorkflowVersion from "./controllers/validate-workflow-version";
+import { revalidatePublishWorkflowReplay } from "./publish-replay";
+import { workflowRequestIdentityInput } from "./request-identity-input";
 import {
   workflowListSchema,
   workflowVersionSchema,
@@ -51,30 +52,6 @@ async function requestIdentity(
   });
   if (!identity) throw new HTTPException(403, { message: "Forbidden" });
   return identity;
-}
-
-function requestIdentityInput(
-  c: Context<{ Variables: BaseVariables & { workspaceId: string } }>,
-): ResolveIdentityInput {
-  const session = c.get("session") as { impersonatedBy?: string | null } | null;
-  const apiKey = c.get("apiKey");
-  return {
-    userId: c.get("userId"),
-    credential: apiKey
-      ? "api_key"
-      : session?.impersonatedBy
-        ? "impersonation"
-        : "session",
-    ...(apiKey
-      ? {
-          apiKey: {
-            enabled: apiKey.enabled,
-            ownerUserId: apiKey.userId,
-            capabilities: apiKeyCapabilitySubset(apiKey),
-          },
-        }
-      : {}),
-  };
 }
 
 const listWorkflowsRoute = createRoute({
@@ -188,6 +165,7 @@ const publishWorkflowVersionRoute = createRoute({
     "Publish a draft version: it becomes active for new transitions (WF-7). " +
     "In-flight work items are not migrated. `?dryRun=true` returns the read-only validation report and actual affected counts without publishing.",
   middleware: [
+    revalidateParked200Replay(revalidatePublishWorkflowReplay),
     workspaceAccess.fromWorkflow(),
     requireWorkspaceCapability("workflow:manage"),
   ] as const,
@@ -207,7 +185,7 @@ const publishWorkflowVersionRoute = createRoute({
     404: errorResponse("Workflow or version not found"),
     409: errorResponse(
       "workflow_state_template_deleted, workflow_version_scheduled_transition, " +
-        "workflow_version_strands_work_items, or workflow_publish_conflict",
+        "workflow_version_strands_work_items, workflow_publish_conflict, or workflow_publish_replay_result_unavailable",
     ),
   },
 });
@@ -291,14 +269,14 @@ const workflow = apiRouter<BaseVariables & { workspaceId: string }>()
     const { id, number } = c.req.valid("param");
     if (c.req.valid("query").dryRun === "true") {
       const preview = await validateWorkflowVersion(
-        requestIdentityInput(c),
+        workflowRequestIdentityInput(c),
         id,
         number,
       );
       return c.json(workflowVersionValidationSchema.parse(preview), 200);
     }
     const published = await publishWorkflowVersion(
-      requestIdentityInput(c),
+      workflowRequestIdentityInput(c),
       id,
       number,
       requestAuditActor(c),
@@ -312,7 +290,7 @@ const workflow = apiRouter<BaseVariables & { workspaceId: string }>()
   .openapi(validateWorkflowVersionRoute, async (c) => {
     const { id, number } = c.req.valid("param");
     const result = await validateWorkflowVersion(
-      requestIdentityInput(c),
+      workflowRequestIdentityInput(c),
       id,
       number,
     );
