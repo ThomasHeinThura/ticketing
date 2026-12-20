@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { clientIpForContext } from "../api-key/enforce";
+import type { Executor } from "../database/executor";
 import {
   apiRouter,
   type BaseVariables,
@@ -42,8 +43,8 @@ import {
   type RelationEndpoint,
 } from "./service";
 
-async function access(c: Context) {
-  const reach = await callerReach(c, c.get("userId"));
+async function access(c: Context, executor?: Executor) {
+  const reach = await callerReach(c, c.get("userId"), executor);
   let keyCanUpdate = false;
   try {
     await assertCallerHasCapability(
@@ -51,6 +52,7 @@ async function access(c: Context) {
       c.get("userId"),
       "work_item:update",
       capabilityCredential(c.get("apiKey")),
+      executor,
     );
     keyCanUpdate =
       !c.get("apiKey") ||
@@ -130,7 +132,7 @@ const createRelationRoute = createRoute({
             c,
             c.req.param("key") ?? "",
             replay,
-            (await access(c)).authorize,
+            (tx) => access(c, tx),
           );
         } catch (error) {
           c.header("idempotent-replayed");

@@ -37947,7 +37947,7 @@
             }
           },
           "409": {
-            "description": "This relation already exists",
+            "description": "This relation already exists, or the stored replay result is unavailable",
             "content": {
               "text/plain": {
                 "schema": {

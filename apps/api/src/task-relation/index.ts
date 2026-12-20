@@ -228,13 +228,10 @@ const createTaskRelationRoute = createRoute({
             .clone()
             .json()
             .catch(() => undefined);
-          const reach = await callerReach(c, c.get("userId"));
           await revalidateCreateTaskRelationReplay(c, replay, {
             identity: await requestIdentity(c),
             workspaceId: c.get("workspaceId"),
-            canReachTarget: async (task) =>
-              (await reach.reaches(task)) &&
-              (await reach.can("work_item:update", task)),
+            reachFor: (tx) => callerReach(c, c.get("userId"), tx),
           });
         } catch (error) {
           c.header("idempotent-replayed");
@@ -258,7 +255,9 @@ const createTaskRelationRoute = createRoute({
     // #290 follow-up: an unreachable source task now answers this same 404 as a
     // nonexistent one, via `scopeToSourceTask`.
     404: errorResponse("Source or target task not found"),
-    409: errorResponse("This relation already exists"),
+    409: errorResponse(
+      "This relation already exists, or the stored replay result is unavailable",
+    ),
   },
 });
 

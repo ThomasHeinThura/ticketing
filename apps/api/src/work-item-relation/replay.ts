@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import db from "../database";
+import type { Transaction } from "../database/executor";
 import { z } from "../openapi";
 import {
   assertProjectStillLive,
@@ -43,7 +44,7 @@ export async function revalidateCreateWorkItemRelationReplay(
   c: Context,
   key: string,
   receipt: unknown,
-  authorize: RelationAuthorizer,
+  accessFor: (tx: Transaction) => Promise<{ authorize: RelationAuthorizer }>,
 ) {
   const input = createRelationBody.safeParse(await c.req.json());
   const body = createRelationReceiptSchema.safeParse(receipt);
@@ -53,16 +54,10 @@ export async function revalidateCreateWorkItemRelationReplay(
 
   const workspaceId = c.get("workspaceId") as string;
   await db.transaction(async (tx) => {
-    const row = await loadRelationReplayRow(tx, body.data.id);
-    if (!row) unavailable();
-    if (
-      row.sourceId !== body.data.sourceId ||
-      row.targetId !== body.data.targetId ||
-      row.type !== body.data.type ||
-      row.createdAt.toISOString() !== body.data.createdAt
-    )
-      unavailable();
-
+    // Approved relation mutation lock order (`loadRelationDeletionTarget` and the
+    // create/delete write paths): every endpoint first, then projects in id order,
+    // and the relation row's immutable tuple last. Locking the relation row before
+    // the endpoints inverts the order the removal approval flow locks them in.
     const endpoints = await loadRelationReplayEndpoints(tx, [
       body.data.sourceId,
       body.data.targetId,
@@ -94,6 +89,21 @@ export async function revalidateCreateWorkItemRelationReplay(
       ...new Set(endpoints.map((endpoint) => endpoint.projectId)),
     ].sort())
       await assertProjectStillLive(tx, projectId);
+
+    const row = await loadRelationReplayRow(tx, body.data.id);
+    if (!row) unavailable();
+    if (
+      row.sourceId !== body.data.sourceId ||
+      row.targetId !== body.data.targetId ||
+      row.type !== body.data.type ||
+      row.createdAt.toISOString() !== body.data.createdAt
+    )
+      unavailable();
+
+    // Authorization re-reads through this transaction's own executor, not the
+    // shared pool: the authority facts are then the same committed state the
+    // endpoint and project locks above protect.
+    const { authorize } = await accessFor(tx);
     for (const endpoint of [source, target]) await authorize(endpoint);
   });
 }

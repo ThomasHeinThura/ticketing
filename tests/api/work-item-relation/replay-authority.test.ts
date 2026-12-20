@@ -7,7 +7,9 @@ const mocks = vi.hoisted(() => ({
   loadRow: vi.fn(),
   loadEndpoints: vi.fn(),
   assertProjectStillLive: vi.fn(),
+  accessFor: vi.fn(),
   authorize: vi.fn(),
+  order: [] as string[],
   tx: {
     insert: vi.fn(),
     update: vi.fn(),
@@ -95,15 +97,30 @@ async function expectUnavailable(promise: Promise<unknown>) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.order.length = 0;
   mocks.transaction.mockImplementation(
     async (callback: (tx: typeof mocks.tx) => Promise<unknown>) =>
       callback(mocks.tx),
   );
-  mocks.assertProjectStillLive.mockResolvedValue(undefined);
-  mocks.authorize.mockResolvedValue(undefined);
+  mocks.assertProjectStillLive.mockImplementation(async () => {
+    mocks.order.push("assertProjectStillLive");
+  });
+  mocks.authorize.mockImplementation(async () => {
+    mocks.order.push("authorize");
+  });
+  mocks.accessFor.mockImplementation(async () => {
+    mocks.order.push("accessFor");
+    return { authorize: mocks.authorize };
+  });
   const { row, endpoints } = fixture();
-  mocks.loadRow.mockResolvedValue(row);
-  mocks.loadEndpoints.mockResolvedValue(endpoints);
+  mocks.loadRow.mockImplementation(async () => {
+    mocks.order.push("loadRow");
+    return row;
+  });
+  mocks.loadEndpoints.mockImplementation(async () => {
+    mocks.order.push("loadEndpoints");
+    return endpoints;
+  });
 });
 
 describe("create work item relation replay authority", () => {
@@ -114,7 +131,7 @@ describe("create work item relation replay authority", () => {
         context(input),
         "PROJ-1",
         receipt,
-        mocks.authorize,
+        mocks.accessFor,
       ),
     ).resolves.toBeUndefined();
 
@@ -142,10 +159,46 @@ describe("create work item relation replay authority", () => {
     expect(mocks.tx.delete).not.toHaveBeenCalled();
   });
 
+  it("locks endpoints and projects before the relation row, in the approved removal order", async () => {
+    const { input, receipt } = fixture();
+    await expect(
+      revalidateCreateWorkItemRelationReplay(
+        context(input),
+        "PROJ-1",
+        receipt,
+        mocks.accessFor,
+      ),
+    ).resolves.toBeUndefined();
+
+    const endpointsAt = mocks.order.indexOf("loadEndpoints");
+    const projectsAt = mocks.order.indexOf("assertProjectStillLive");
+    const rowAt = mocks.order.indexOf("loadRow");
+    expect(endpointsAt).toBeGreaterThanOrEqual(0);
+    expect(projectsAt).toBeGreaterThan(endpointsAt);
+    expect(rowAt).toBeGreaterThan(projectsAt);
+    expect(mocks.order.indexOf("authorize")).toBeGreaterThan(rowAt);
+  });
+
+  it("resolves endpoint authorization through the transaction's own executor", async () => {
+    const { input, receipt } = fixture();
+    await expect(
+      revalidateCreateWorkItemRelationReplay(
+        context(input),
+        "PROJ-1",
+        receipt,
+        mocks.accessFor,
+      ),
+    ).resolves.toBeUndefined();
+
+    expect(mocks.accessFor).toHaveBeenCalledExactlyOnceWith(mocks.tx);
+  });
+
   it("keeps an endpoint authority loss as a denial instead of serving the parked receipt", async () => {
     const { input, receipt } = fixture();
     mocks.authorize
-      .mockResolvedValueOnce(undefined)
+      .mockImplementationOnce(async () => {
+        mocks.order.push("authorize");
+      })
       .mockRejectedValueOnce(
         new HTTPException(403, { message: "Insufficient permissions" }),
       );
@@ -154,7 +207,7 @@ describe("create work item relation replay authority", () => {
         context(input),
         "PROJ-1",
         receipt,
-        mocks.authorize,
+        mocks.accessFor,
       ),
     ).rejects.toMatchObject({ status: 403 });
     expect(mocks.tx.insert).not.toHaveBeenCalled();
@@ -167,7 +220,7 @@ describe("create work item relation replay authority", () => {
         context(input),
         "PROJ-1",
         undefined,
-        mocks.authorize,
+        mocks.accessFor,
       ),
     );
     await expectUnavailable(
@@ -175,7 +228,7 @@ describe("create work item relation replay authority", () => {
         context(input),
         "PROJ-1",
         "not json",
-        mocks.authorize,
+        mocks.accessFor,
       ),
     );
     expect(mocks.transaction).not.toHaveBeenCalled();
@@ -188,7 +241,7 @@ describe("create work item relation replay authority", () => {
         context({ ...input, type: "blocks" }),
         "PROJ-1",
         receipt,
-        mocks.authorize,
+        mocks.accessFor,
       ),
     );
     expect(mocks.transaction).not.toHaveBeenCalled();
@@ -205,7 +258,7 @@ describe("create work item relation replay authority", () => {
           context(mismatch),
           "PROJ-1",
           receipt,
-          mocks.authorize,
+          mocks.accessFor,
         ),
       );
     }
@@ -214,7 +267,7 @@ describe("create work item relation replay authority", () => {
         context(input),
         "PROJ-9",
         receipt,
-        mocks.authorize,
+        mocks.accessFor,
       ),
     );
     expect(mocks.authorize).not.toHaveBeenCalled();
@@ -238,7 +291,7 @@ describe("create work item relation replay authority", () => {
           context(input),
           "PROJ-1",
           receipt,
-          mocks.authorize,
+          mocks.accessFor,
         ),
       );
     }
@@ -252,17 +305,20 @@ describe("create work item relation replay authority", () => {
         context(input),
         "PROJ-1",
         receipt,
-        mocks.authorize,
+        mocks.accessFor,
       ),
     );
-    mocks.loadRow.mockResolvedValue(fixture().row);
+    mocks.loadRow.mockImplementation(async () => {
+      mocks.order.push("loadRow");
+      return fixture().row;
+    });
     mocks.loadEndpoints.mockResolvedValue([endpoints[0]]);
     await expectUnavailable(
       revalidateCreateWorkItemRelationReplay(
         context(input),
         "PROJ-1",
         receipt,
-        mocks.authorize,
+        mocks.accessFor,
       ),
     );
     expect(mocks.authorize).not.toHaveBeenCalled();
@@ -280,7 +336,7 @@ describe("create work item relation replay authority", () => {
         context(input),
         "PROJ-1",
         { ...receipt, sourceId: "item-2", targetId: "item-1" },
-        mocks.authorize,
+        mocks.accessFor,
       ),
     ).resolves.toBeUndefined();
     expect(mocks.authorize).toHaveBeenCalledTimes(2);
@@ -303,7 +359,7 @@ describe("create work item relation replay authority", () => {
         context(directed.input),
         "PROJ-1",
         { ...directed.receipt, sourceId: "item-2", targetId: "item-1" },
-        mocks.authorize,
+        mocks.accessFor,
       ),
     );
   });
@@ -322,7 +378,7 @@ describe("create work item relation replay authority", () => {
           context(input),
           "PROJ-1",
           receipt,
-          mocks.authorize,
+          mocks.accessFor,
         ),
       ).rejects.toMatchObject({ status: 404 });
     }
@@ -343,7 +399,7 @@ describe("create work item relation replay authority", () => {
           context(input),
           "PROJ-1",
           body,
-          mocks.authorize,
+          mocks.accessFor,
         ),
       );
     }

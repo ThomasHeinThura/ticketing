@@ -8,6 +8,7 @@ import {
   createProjectFixture,
   createWorkspaceMember,
   grantProjectAccessToWorkspaceMembers,
+  grantProjectRole,
   requireRow,
 } from "./helpers/fixtures";
 
@@ -174,8 +175,8 @@ describe("POST /api/task-relation parked replay revalidation (issue #1469)", () 
     await resetTestDatabase();
   });
 
-  async function world() {
-    const member = await createWorkspaceMember({ role: "owner" });
+  async function world(role = "owner") {
+    const member = await createWorkspaceMember({ role });
     const { project, columns } = await createProjectFixture({
       workspaceId: member.workspace.id,
     });
@@ -235,6 +236,50 @@ describe("POST /api/task-relation parked replay revalidation (issue #1469)", () 
     const after = await mutationCounts();
     expect(after.relations).toHaveLength(1);
     expect(after.events).toHaveLength(1);
+  });
+
+  it("refuses the parked receipt while source update authority is lost and serves it once restored", async () => {
+    // A member's project role replaces its workspace grants on the project, so flipping
+    // that role read-only revokes update authority there; an owner's union semantics
+    // would keep it by design and could never exercise this denial.
+    const f = await world("member");
+    const key = "task-relation-create-replay-source-authority-fixture";
+    const send = () => write(f.app, f.source.id, f.target.id, key);
+
+    const first = await send();
+    expect(first.status).toBe(200);
+
+    // One project membership per person and project: this returns the same role
+    // row the world fixture already granted, so its capability flip below decides
+    // the caller's update authority on the source task's project.
+    const role = await grantProjectRole(f.member.user.id, f.project.id, []);
+    const originalCapabilities = requireRow(
+      await db
+        .select()
+        .from(schema.roleTable)
+        .where(eq(schema.roleTable.id, role.id)),
+      "role",
+    ).capabilities;
+
+    // Read-only capabilities: reach is preserved but update is not, the same
+    // 403 split the fresh path's source gate answers.
+    await db
+      .update(schema.roleTable)
+      .set({ capabilities: ["project:read", "work_item:read"] })
+      .where(eq(schema.roleTable.id, role.id));
+    const denied = await send();
+    expect(denied.status).toBe(403);
+    expect(denied.headers.get("idempotent-replayed")).toBeNull();
+
+    await db
+      .update(schema.roleTable)
+      .set({ capabilities: originalCapabilities })
+      .where(eq(schema.roleTable.id, role.id));
+    const restored = await send();
+    expect(restored.status).toBe(200);
+    expect(restored.headers.get("idempotent-replayed")).toBe("true");
+    expect(await restored.json()).toEqual(await first.json());
+    expect(await db.select().from(schema.taskRelationTable)).toHaveLength(1);
   });
 
   it("refuses the parked receipt once the target is gone, the project freezes or the relation row is deleted", async () => {

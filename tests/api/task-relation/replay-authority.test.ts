@@ -6,7 +6,10 @@ const mocks = vi.hoisted(() => ({
   loadRow: vi.fn(),
   loadTask: vi.fn(),
   lockProjects: vi.fn(),
-  canReachTarget: vi.fn(),
+  reachFor: vi.fn(),
+  reaches: vi.fn(),
+  can: vi.fn(),
+  order: [] as string[],
   tx: {
     insert: vi.fn(),
     update: vi.fn(),
@@ -35,33 +38,35 @@ import { revalidateCreateTaskRelationReplay } from "../../../apps/api/src/task-r
 const createdAt = new Date("2026-12-19T08:30:00.000Z");
 const identity = { kind: "person" } as never;
 
-function fixture() {
+function fixture(ids?: { source: string; target: string }) {
+  const sourceId = ids?.source ?? "task-1";
+  const targetId = ids?.target ?? "task-2";
   const input = {
-    sourceTaskId: "task-1",
-    targetTaskId: "task-2",
+    sourceTaskId: sourceId,
+    targetTaskId: targetId,
     relationType: "related",
   };
   const receipt = {
     id: "relation-1",
-    sourceTaskId: "task-1",
-    targetTaskId: "task-2",
+    sourceTaskId: sourceId,
+    targetTaskId: targetId,
     relationType: "related",
     createdAt: createdAt.toISOString(),
   };
   const row = {
     id: "relation-1",
-    sourceTaskId: "task-1",
-    targetTaskId: "task-2",
+    sourceTaskId: sourceId,
+    targetTaskId: targetId,
     relationType: "related",
     createdAt,
   };
   const source = {
-    id: "task-1",
+    id: sourceId,
     projectId: "project-1",
     workspaceId: "workspace-1",
   };
   const target = {
-    id: "task-2",
+    id: targetId,
     projectId: "project-1",
     workspaceId: "workspace-1",
   };
@@ -78,7 +83,7 @@ function deps() {
   return {
     identity,
     workspaceId: "workspace-1",
-    canReachTarget: mocks.canReachTarget as never,
+    reachFor: mocks.reachFor as never,
   };
 }
 
@@ -91,17 +96,37 @@ async function expectUnavailable(promise: Promise<unknown>) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.order.length = 0;
   mocks.transaction.mockImplementation(
     async (callback: (tx: typeof mocks.tx) => Promise<unknown>) =>
       callback(mocks.tx),
   );
-  mocks.lockProjects.mockResolvedValue([]);
-  mocks.canReachTarget.mockResolvedValue(true);
+  mocks.lockProjects.mockImplementation(async () => {
+    mocks.order.push("lockProjects");
+    return [];
+  });
+  mocks.reaches.mockImplementation(async () => {
+    mocks.order.push("reaches");
+    return true;
+  });
+  mocks.can.mockImplementation(async () => {
+    mocks.order.push("can");
+    return true;
+  });
+  mocks.reachFor.mockImplementation(async () => {
+    mocks.order.push("reachFor");
+    return { reaches: mocks.reaches, can: mocks.can };
+  });
   const { row, source, target } = fixture();
-  mocks.loadRow.mockResolvedValue(row);
+  mocks.loadRow.mockImplementation(async () => {
+    mocks.order.push("loadRow");
+    return row;
+  });
   mocks.loadTask.mockImplementation(
-    async (_tx: unknown, _identity: unknown, taskId: string) =>
-      taskId === "task-1" ? source : target,
+    async (_tx: unknown, _identity: unknown, taskId: string) => {
+      mocks.order.push(`loadTask:${taskId}`);
+      return taskId === "task-1" ? source : target;
+    },
   );
 });
 
@@ -117,7 +142,15 @@ describe("create task relation replay authority", () => {
       "relation-1",
     );
     expect(mocks.loadTask).toHaveBeenCalledTimes(2);
-    expect(mocks.canReachTarget).toHaveBeenCalledExactlyOnceWith(
+    expect(mocks.can).toHaveBeenCalledWith(
+      "work_item:update",
+      expect.objectContaining({ id: "task-1" }),
+    );
+    expect(mocks.reaches).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: "task-2" }),
+    );
+    expect(mocks.can).toHaveBeenCalledWith(
+      "work_item:update",
       expect.objectContaining({ id: "task-2" }),
     );
     expect(mocks.lockProjects).toHaveBeenCalledExactlyOnceWith(
@@ -130,9 +163,96 @@ describe("create task relation replay authority", () => {
     expect(mocks.tx.delete).not.toHaveBeenCalled();
   });
 
+  it("locks both tasks in sorted id order rather than request order", async () => {
+    const { input, receipt, row, source, target } = fixture({
+      source: "task-2",
+      target: "task-1",
+    });
+    mocks.loadRow.mockResolvedValue(row);
+    mocks.loadTask.mockImplementation(
+      async (_tx: unknown, _identity: unknown, taskId: string) => {
+        mocks.order.push(`loadTask:${taskId}`);
+        if (taskId === "task-2") return source;
+        if (taskId === "task-1") return target;
+        return null;
+      },
+    );
+    await expect(
+      revalidateCreateTaskRelationReplay(context(input), receipt, deps()),
+    ).resolves.toBeUndefined();
+
+    const loads = mocks.order.filter((entry) => entry.startsWith("loadTask:"));
+    expect(loads).toEqual(["loadTask:task-1", "loadTask:task-2"]);
+    expect(mocks.loadTask).toHaveBeenNthCalledWith(
+      1,
+      mocks.tx,
+      identity,
+      "task-1",
+      "workspace-1",
+    );
+    expect(mocks.loadTask).toHaveBeenNthCalledWith(
+      2,
+      mocks.tx,
+      identity,
+      "task-2",
+      "workspace-1",
+    );
+  });
+
+  it("locks the relation row only after the endpoint tasks and projects", async () => {
+    const { input, receipt } = fixture();
+    await expect(
+      revalidateCreateTaskRelationReplay(context(input), receipt, deps()),
+    ).resolves.toBeUndefined();
+
+    const taskLoads = mocks.order
+      .map((entry, index) => ({ entry, index }))
+      .filter(({ entry }) => entry.startsWith("loadTask:"));
+    const projectsAt = mocks.order.indexOf("lockProjects");
+    const rowAt = mocks.order.indexOf("loadRow");
+    expect(taskLoads).toHaveLength(2);
+    expect(projectsAt).toBeGreaterThan(taskLoads[1]?.index ?? -1);
+    expect(rowAt).toBeGreaterThan(projectsAt);
+  });
+
+  it("resolves reach and capability through the transaction's own executor", async () => {
+    const { input, receipt } = fixture();
+    await expect(
+      revalidateCreateTaskRelationReplay(context(input), receipt, deps()),
+    ).resolves.toBeUndefined();
+
+    expect(mocks.reachFor).toHaveBeenCalledExactlyOnceWith(mocks.tx);
+  });
+
+  it("rechecks source update authority inside the transaction and refuses its loss", async () => {
+    const { input, receipt } = fixture();
+    mocks.can.mockImplementation(
+      async (_capability: unknown, row: { id: string }) => row.id !== "task-1",
+    );
+    await expect(
+      revalidateCreateTaskRelationReplay(context(input), receipt, deps()),
+    ).rejects.toMatchObject({
+      status: 403,
+      message: "Insufficient permissions",
+    });
+    expect(mocks.reachFor).toHaveBeenCalledExactlyOnceWith(mocks.tx);
+    expect(mocks.tx.insert).not.toHaveBeenCalled();
+  });
+
   it("keeps a target authority loss as a denial instead of serving the parked receipt", async () => {
     const { input, receipt } = fixture();
-    mocks.canReachTarget.mockResolvedValue(false);
+    mocks.reaches.mockResolvedValue(false);
+    await expect(
+      revalidateCreateTaskRelationReplay(context(input), receipt, deps()),
+    ).rejects.toMatchObject({ status: 404, message: "Target task not found" });
+    expect(mocks.tx.insert).not.toHaveBeenCalled();
+  });
+
+  it("keeps a target capability loss as the same target denial", async () => {
+    const { input, receipt } = fixture();
+    mocks.can.mockImplementation(
+      async (_capability: unknown, row: { id: string }) => row.id !== "task-2",
+    );
     await expect(
       revalidateCreateTaskRelationReplay(context(input), receipt, deps()),
     ).rejects.toMatchObject({ status: 404, message: "Target task not found" });
@@ -155,7 +275,15 @@ describe("create task relation replay authority", () => {
     await expect(
       revalidateCreateTaskRelationReplay(context(input), receipt, deps()),
     ).rejects.toMatchObject({ status: 404, message: "Target task not found" });
-    expect(mocks.canReachTarget).not.toHaveBeenCalled();
+  });
+
+  it("answers the source denial before the target denial when both are missing", async () => {
+    const { input, receipt } = fixture();
+    mocks.loadTask.mockResolvedValue(null);
+    await expect(
+      revalidateCreateTaskRelationReplay(context(input), receipt, deps()),
+    ).rejects.toMatchObject({ status: 404, message: "Source task not found" });
+    expect(mocks.reachFor).not.toHaveBeenCalled();
   });
 
   it("fails closed when the parked response is not a receipt object", async () => {
@@ -198,7 +326,7 @@ describe("create task relation replay authority", () => {
         revalidateCreateTaskRelationReplay(context(input), receipt, deps()),
       );
     }
-    expect(mocks.canReachTarget).not.toHaveBeenCalled();
+    expect(mocks.reaches).not.toHaveBeenCalled();
   });
 
   it("fails closed when the current relation row is missing", async () => {
@@ -207,7 +335,7 @@ describe("create task relation replay authority", () => {
     await expectUnavailable(
       revalidateCreateTaskRelationReplay(context(input), receipt, deps()),
     );
-    expect(mocks.canReachTarget).not.toHaveBeenCalled();
+    expect(mocks.tx.insert).not.toHaveBeenCalled();
   });
 
   it("rejects receipts with extra keys or rewritten shapes", async () => {

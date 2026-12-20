@@ -2,7 +2,9 @@ import type { ResolvedIdentity } from "@taskdesk/permissions";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import db from "../database";
+import type { Transaction } from "../database/executor";
 import { z } from "../openapi";
+import type { CallerReachContext } from "../utils/caller-reach";
 import {
   loadTaskRelationReplayRow,
   loadTaskRelationReplayTask,
@@ -42,11 +44,9 @@ export async function revalidateCreateTaskRelationReplay(
   deps: {
     identity: ResolvedIdentity;
     workspaceId: string;
-    canReachTarget: (task: {
-      id: string;
-      projectId: string;
-      workspaceId: string;
-    }) => Promise<boolean>;
+    reachFor: (
+      tx: Transaction,
+    ) => Promise<Pick<CallerReachContext, "reaches" | "can">>;
   },
 ) {
   const input = createTaskRelationBody.safeParse(await c.req.json());
@@ -59,8 +59,35 @@ export async function revalidateCreateTaskRelationReplay(
   )
     unavailable();
 
-  const { identity, workspaceId, canReachTarget } = deps;
+  const { identity, workspaceId, reachFor } = deps;
   await db.transaction(async (tx) => {
+    // Write-path lock order (`lockTasksInStableOrder`): both tasks in sorted id
+    // order, never request order, then the projects, and the relation row's
+    // immutable tuple last. The per-endpoint answers below are evaluated only
+    // after both task loads complete, so their priority is unchanged by the sort.
+    const tasks = new Map<
+      string,
+      Awaited<ReturnType<typeof loadTaskRelationReplayTask>>
+    >();
+    for (const taskId of [
+      ...new Set([input.data.sourceTaskId, input.data.targetTaskId]),
+    ].sort()) {
+      tasks.set(
+        taskId,
+        await loadTaskRelationReplayTask(tx, identity, taskId, workspaceId),
+      );
+    }
+    const source = tasks.get(input.data.sourceTaskId);
+    if (!source)
+      throw new HTTPException(404, { message: "Source task not found" });
+    const target = tasks.get(input.data.targetTaskId);
+    if (!target)
+      throw new HTTPException(404, { message: "Target task not found" });
+    await lockProjectsAndAssertLive(tx, identity, [
+      source.projectId,
+      target.projectId,
+    ]);
+
     const row = await loadTaskRelationReplayRow(tx, body.data.id);
     if (!row) unavailable();
     if (
@@ -71,25 +98,21 @@ export async function revalidateCreateTaskRelationReplay(
     )
       unavailable();
 
-    const source = await loadTaskRelationReplayTask(
-      tx,
-      identity,
-      input.data.sourceTaskId,
-      workspaceId,
-    );
-    if (!source)
-      throw new HTTPException(404, { message: "Source task not found" });
-    const target = await loadTaskRelationReplayTask(
-      tx,
-      identity,
-      input.data.targetTaskId,
-      workspaceId,
-    );
-    if (!target || !(await canReachTarget(target)))
+    // Authority is re-proven only once the receipt fully binds to the locked
+    // current state, and read through this transaction's own executor rather
+    // than the shared pool, so the authority facts are the same committed state
+    // the task locks above protect.
+    const reach = await reachFor(tx);
+    // The fresh path gates the source at project level before the target is even
+    // looked at (`scopeToSourceTask`): reach is already re-proven by the locked
+    // load above, and the missing half -- `work_item:update` on the source's
+    // locked current project -- is what a parked receipt would otherwise skip.
+    if (!(await reach.can("work_item:update", source)))
+      throw new HTTPException(403, { message: "Insufficient permissions" });
+    if (
+      !(await reach.reaches(target)) ||
+      !(await reach.can("work_item:update", target))
+    )
       throw new HTTPException(404, { message: "Target task not found" });
-    await lockProjectsAndAssertLive(tx, identity, [
-      source.projectId,
-      target.projectId,
-    ]);
   });
 }

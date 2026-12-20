@@ -142,10 +142,10 @@ describe("POST /api/task-relation parked replay wiring", () => {
     expect(mocks.revalidateReplay.mock.calls[0]?.[1]).toEqual(receipt);
     const deps = mocks.revalidateReplay.mock.calls[0]?.[2] as {
       workspaceId: string;
-      canReachTarget: unknown;
+      reachFor: unknown;
     };
     expect(deps.workspaceId).toBe("workspace-1");
-    expect(deps.canReachTarget).toBeTypeOf("function");
+    expect(deps.reachFor).toBeTypeOf("function");
     expect(mocks.events).toEqual(["create", "revalidate"]);
   });
 
