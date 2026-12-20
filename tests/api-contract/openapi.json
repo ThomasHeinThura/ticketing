@@ -21418,6 +21418,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Move replay result unavailable",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         }
       }
@@ -39024,7 +39034,7 @@
             }
           },
           "409": {
-            "description": "workflow_state_template_deleted, workflow_version_scheduled_transition, workflow_version_strands_work_items, or workflow_publish_conflict",
+            "description": "workflow_state_template_deleted, workflow_version_scheduled_transition, workflow_version_strands_work_items, workflow_publish_conflict, or workflow_publish_replay_result_unavailable",
             "content": {
               "text/plain": {
                 "schema": {
@@ -45681,7 +45691,7 @@
             }
           },
           "409": {
-            "description": "Version mismatch, or a concurrent change to the item, target or hierarchy",
+            "description": "Version mismatch, a concurrent change to the item, target or hierarchy, or an unavailable move replay receipt",
             "content": {
               "application/json": {
                 "schema": {
@@ -55915,6 +55925,16 @@
               }
             }
           },
+          "409": {
+            "description": "Approval replay result unavailable",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Approval request violates the approval contract",
             "content": {
@@ -56467,7 +56487,7 @@
             }
           },
           "409": {
-            "description": "Approval is no longer pending",
+            "description": "Approval is no longer pending or its replay receipt is unavailable",
             "content": {
               "text/plain": {
                 "schema": {
@@ -56663,7 +56683,7 @@
             }
           },
           "409": {
-            "description": "Approval is no longer pending",
+            "description": "Approval is no longer pending or its replay receipt is unavailable",
             "content": {
               "text/plain": {
                 "schema": {
@@ -64280,7 +64300,7 @@
             "description": "Missing or invalid credentials"
           },
           "409": {
-            "description": "Submission is no longer open",
+            "description": "Submission is no longer open or its accept replay receipt is unavailable",
             "content": {
               "text/plain": {
                 "schema": {
@@ -64417,7 +64437,7 @@
             }
           },
           "409": {
-            "description": "Submission is no longer open",
+            "description": "Submission is no longer open or its duplicate replay receipt is unavailable",
             "content": {
               "text/plain": {
                 "schema": {
