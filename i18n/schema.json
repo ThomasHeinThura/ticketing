@@ -15151,82 +15151,7 @@
 						"trigger": {
 							"type": "string"
 						},
-						"title": {
-							"type": "string"
-						},
-						"description": {
-							"type": "string"
-						},
-						"fieldType": {
-							"type": "string"
-						},
-						"typePlaceholder": {
-							"type": "string"
-						},
-						"typesLoading": {
-							"type": "string"
-						},
-						"typesError": {
-							"type": "string"
-						},
-						"typesRetry": {
-							"type": "string"
-						},
-						"noTypes": {
-							"type": "string"
-						},
-						"typeRequired": {
-							"type": "string"
-						},
-						"fieldTitle": {
-							"type": "string"
-						},
-						"titlePlaceholder": {
-							"type": "string"
-						},
-						"fieldDescription": {
-							"type": "string"
-						},
-						"descriptionPlaceholder": {
-							"type": "string"
-						},
-						"fieldPriority": {
-							"type": "string"
-						},
-						"priorityNone": {
-							"type": "string"
-						},
-						"submit": {
-							"type": "string"
-						},
-						"submitting": {
-							"type": "string"
-						},
-						"cancel": {
-							"type": "string"
-						},
 						"close": {
-							"type": "string"
-						},
-						"success": {
-							"type": "string"
-						},
-						"notMovedToState": {
-							"type": "string"
-						},
-						"errorTitle": {
-							"type": "string"
-						},
-						"errorForbidden": {
-							"type": "string"
-						},
-						"errorInvalid": {
-							"type": "string"
-						},
-						"errorWorkflow": {
-							"type": "string"
-						},
-						"errorGeneric": {
 							"type": "string"
 						},
 						"loadFailed": {
@@ -15234,120 +15159,9 @@
 						},
 						"reload": {
 							"type": "string"
-						},
-						"attachments": {
-							"type": "object",
-							"additionalProperties": false,
-							"properties": {
-								"staged": {
-									"type": "string"
-								},
-								"heading": {
-									"type": "string"
-								},
-								"remove": {
-									"type": "string"
-								},
-								"retry": {
-									"type": "string"
-								},
-								"partial": {
-									"type": "string"
-								},
-								"createdClose": {
-									"type": "string"
-								},
-								"failed": {
-									"type": "string"
-								},
-								"uploading": {
-									"type": "string"
-								},
-								"uploaded": {
-									"type": "string"
-								},
-								"complete": {
-									"type": "string"
-								},
-								"createUnknown": {
-									"type": "string"
-								},
-								"unknown": {
-									"type": "string"
-								},
-								"empty": {
-									"type": "string"
-								},
-								"afterCreate": {
-									"type": "string"
-								},
-								"retryPermission": {
-									"type": "string"
-								}
-							},
-							"required": [
-								"staged",
-								"heading",
-								"remove",
-								"retry",
-								"partial",
-								"createdClose",
-								"failed",
-								"uploading",
-								"uploaded",
-								"complete",
-								"createUnknown",
-								"unknown",
-								"empty",
-								"afterCreate",
-								"retryPermission"
-							]
-						},
-						"fieldTemplate": {
-							"type": "string"
-						},
-						"templatePlaceholder": {
-							"type": "string"
-						},
-						"templateNone": {
-							"type": "string"
 						}
 					},
-					"required": [
-						"trigger",
-						"title",
-						"description",
-						"fieldType",
-						"typePlaceholder",
-						"typesLoading",
-						"typesError",
-						"typesRetry",
-						"noTypes",
-						"typeRequired",
-						"fieldTitle",
-						"titlePlaceholder",
-						"fieldDescription",
-						"descriptionPlaceholder",
-						"fieldPriority",
-						"priorityNone",
-						"submit",
-						"submitting",
-						"cancel",
-						"close",
-						"success",
-						"notMovedToState",
-						"errorTitle",
-						"errorForbidden",
-						"errorInvalid",
-						"errorWorkflow",
-						"errorGeneric",
-						"loadFailed",
-						"reload",
-						"attachments",
-						"fieldTemplate",
-						"templatePlaceholder",
-						"templateNone"
-					]
+					"required": ["trigger", "close", "loadFailed", "reload"]
 				},
 				"detail": {
 					"type": "object",
@@ -17500,6 +17314,195 @@
 						"confirm",
 						"success"
 					]
+				},
+				"create": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"title": {
+							"type": "string"
+						},
+						"description": {
+							"type": "string"
+						},
+						"fieldType": {
+							"type": "string"
+						},
+						"typePlaceholder": {
+							"type": "string"
+						},
+						"typesLoading": {
+							"type": "string"
+						},
+						"typesError": {
+							"type": "string"
+						},
+						"typesRetry": {
+							"type": "string"
+						},
+						"noTypes": {
+							"type": "string"
+						},
+						"typeRequired": {
+							"type": "string"
+						},
+						"fieldTitle": {
+							"type": "string"
+						},
+						"titlePlaceholder": {
+							"type": "string"
+						},
+						"fieldDescription": {
+							"type": "string"
+						},
+						"descriptionPlaceholder": {
+							"type": "string"
+						},
+						"fieldPriority": {
+							"type": "string"
+						},
+						"priorityNone": {
+							"type": "string"
+						},
+						"submit": {
+							"type": "string"
+						},
+						"submitting": {
+							"type": "string"
+						},
+						"cancel": {
+							"type": "string"
+						},
+						"success": {
+							"type": "string"
+						},
+						"notMovedToState": {
+							"type": "string"
+						},
+						"errorTitle": {
+							"type": "string"
+						},
+						"errorForbidden": {
+							"type": "string"
+						},
+						"errorInvalid": {
+							"type": "string"
+						},
+						"errorWorkflow": {
+							"type": "string"
+						},
+						"errorGeneric": {
+							"type": "string"
+						},
+						"attachments": {
+							"type": "object",
+							"additionalProperties": false,
+							"properties": {
+								"staged": {
+									"type": "string"
+								},
+								"heading": {
+									"type": "string"
+								},
+								"remove": {
+									"type": "string"
+								},
+								"retry": {
+									"type": "string"
+								},
+								"partial": {
+									"type": "string"
+								},
+								"createdClose": {
+									"type": "string"
+								},
+								"failed": {
+									"type": "string"
+								},
+								"uploading": {
+									"type": "string"
+								},
+								"uploaded": {
+									"type": "string"
+								},
+								"complete": {
+									"type": "string"
+								},
+								"createUnknown": {
+									"type": "string"
+								},
+								"unknown": {
+									"type": "string"
+								},
+								"empty": {
+									"type": "string"
+								},
+								"afterCreate": {
+									"type": "string"
+								},
+								"retryPermission": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"staged",
+								"heading",
+								"remove",
+								"retry",
+								"partial",
+								"createdClose",
+								"failed",
+								"uploading",
+								"uploaded",
+								"complete",
+								"createUnknown",
+								"unknown",
+								"empty",
+								"afterCreate",
+								"retryPermission"
+							]
+						},
+						"fieldTemplate": {
+							"type": "string"
+						},
+						"templatePlaceholder": {
+							"type": "string"
+						},
+						"templateNone": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"title",
+						"description",
+						"fieldType",
+						"typePlaceholder",
+						"typesLoading",
+						"typesError",
+						"typesRetry",
+						"noTypes",
+						"typeRequired",
+						"fieldTitle",
+						"titlePlaceholder",
+						"fieldDescription",
+						"descriptionPlaceholder",
+						"fieldPriority",
+						"priorityNone",
+						"submit",
+						"submitting",
+						"cancel",
+						"success",
+						"notMovedToState",
+						"errorTitle",
+						"errorForbidden",
+						"errorInvalid",
+						"errorWorkflow",
+						"errorGeneric",
+						"attachments",
+						"fieldTemplate",
+						"templatePlaceholder",
+						"templateNone"
+					]
 				}
 			},
 			"required": [
@@ -17511,7 +17514,8 @@
 				"priority",
 				"backlog",
 				"auditHistory",
-				"move"
+				"move",
+				"create"
 			]
 		},
 		"portal": {

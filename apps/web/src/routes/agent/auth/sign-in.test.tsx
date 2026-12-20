@@ -56,7 +56,6 @@ vi.mock("@/hooks/queries/config/use-get-config", () => ({
 
 vi.mock("@/lib/auth-client", () => ({
   authClient: {
-    getLastUsedLoginMethod: () => null,
     signIn: { social: vi.fn() },
   },
 }));
@@ -102,8 +101,10 @@ afterEach(() => {
   mocks.getConnections.mockReset();
   mocks.getConnections.mockResolvedValue([]);
   mocks.config.disableEmailOtpSignIn = false;
+  mocks.config.hasGoogleSignIn = false;
   mocks.config.hasSmtp = true;
   mocks.search = {};
+  document.cookie = "better-auth.last_used_login_method=; max-age=0; path=/";
 });
 
 describe("staff sign-in page", () => {
@@ -242,5 +243,12 @@ describe("staff sign-in page", () => {
       "href",
       "/api/auth/identity/conn-1/start?invitationId=inv_123",
     );
+  });
+
+  it("shows the last-used badge from the cookie for an enabled provider", () => {
+    mocks.config.hasGoogleSignIn = true;
+    document.cookie = "better-auth.last_used_login_method=google; path=/";
+    renderPage();
+    expect(screen.getByText("auth:signIn.lastUsed")).toBeInTheDocument();
   });
 });

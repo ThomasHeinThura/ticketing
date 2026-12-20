@@ -92,7 +92,7 @@ function UploadRow({ upload }: { upload: WorkItemUpload }) {
               {upload.reason ??
                 t(
                   upload.empty
-                    ? "workItems:create.attachments.empty"
+                    ? "workItemsExtra:create.attachments.empty"
                     : "workItemExtras:detail.attachments.uploadFailed",
                 )}
             </span>

@@ -11,6 +11,7 @@ import {
   LoadingStatus,
   useDelayedPending,
 } from "@taskdesk/ui";
+import { lastLoginMethodClient } from "better-auth/client/plugins";
 import { KeyRound } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -41,6 +42,8 @@ const signInSearchSchema = (search: Record<string, unknown>) =>
     "identity_error",
   ]);
 
+const lastLoginMethodActions = lastLoginMethodClient().getActions();
+
 export const Route = createFileRoute("/auth/sign-in")({
   component: SignIn,
   validateSearch: signInSearchSchema,
@@ -58,7 +61,7 @@ function SignIn() {
   // Staff password stays reachable next to email code (R5 break-glass, e.g. when mail is down).
   const [usePassword, setUsePassword] = useState(false);
   const baseUrl = window.location.origin;
-  const lastLoginMethod = authClient.getLastUsedLoginMethod();
+  const lastLoginMethod = lastLoginMethodActions.getLastUsedLoginMethod();
   const { data: config, isLoading: isConfigLoading } = useGetConfig();
   const configPending =
     isConfigLoading ||
