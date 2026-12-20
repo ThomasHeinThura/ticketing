@@ -103,10 +103,9 @@ export async function revalidateCreateTaskRelationReplay(
     // than the shared pool, so the authority facts are the same committed state
     // the task locks above protect.
     const reach = await reachFor(tx);
-    // The fresh path gates the source at project level before the target is even
-    // looked at (`scopeToSourceTask`): reach is already re-proven by the locked
-    // load above, and the missing half -- `work_item:update` on the source's
-    // locked current project -- is what a parked receipt would otherwise skip.
+    // Recheck source reach and update authority together against the locked project.
+    if (!(await reach.reaches(source)))
+      throw new HTTPException(404, { message: "Source task not found" });
     if (!(await reach.can("work_item:update", source)))
       throw new HTTPException(403, { message: "Insufficient permissions" });
     if (

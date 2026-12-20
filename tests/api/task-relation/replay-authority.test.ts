@@ -146,7 +146,13 @@ describe("create task relation replay authority", () => {
       "work_item:update",
       expect.objectContaining({ id: "task-1" }),
     );
-    expect(mocks.reaches).toHaveBeenCalledExactlyOnceWith(
+    expect(mocks.reaches).toHaveBeenCalledTimes(2);
+    expect(mocks.reaches).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ id: "task-1" }),
+    );
+    expect(mocks.reaches).toHaveBeenNthCalledWith(
+      2,
       expect.objectContaining({ id: "task-2" }),
     );
     expect(mocks.can).toHaveBeenCalledWith(
@@ -224,6 +230,15 @@ describe("create task relation replay authority", () => {
     expect(mocks.reachFor).toHaveBeenCalledExactlyOnceWith(mocks.tx);
   });
 
+  it("refuses a receipt if the refreshed reach no longer includes its source", async () => {
+    const { input, receipt } = fixture();
+    mocks.reaches.mockResolvedValueOnce(false);
+    await expect(
+      revalidateCreateTaskRelationReplay(context(input), receipt, deps()),
+    ).rejects.toMatchObject({ status: 404, message: "Source task not found" });
+    expect(mocks.can).not.toHaveBeenCalled();
+  });
+
   it("rechecks source update authority inside the transaction and refuses its loss", async () => {
     const { input, receipt } = fixture();
     mocks.can.mockImplementation(
@@ -241,7 +256,7 @@ describe("create task relation replay authority", () => {
 
   it("keeps a target authority loss as a denial instead of serving the parked receipt", async () => {
     const { input, receipt } = fixture();
-    mocks.reaches.mockResolvedValue(false);
+    mocks.reaches.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
     await expect(
       revalidateCreateTaskRelationReplay(context(input), receipt, deps()),
     ).rejects.toMatchObject({ status: 404, message: "Target task not found" });
