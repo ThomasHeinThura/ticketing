@@ -1,6 +1,7 @@
 import { getTaskItemStats } from "@/lib/get-task-item-stats";
 import type Task from "@/types/task";
-import { extractDescription, type WorkItemRow } from "@/types/work-item";
+import type { WorkItemRow } from "@/types/work-item";
+import { extractDescription } from "@/types/work-item/detail";
 
 /** Presentation only. Canonical writes retain the original decimal rank and person ID. */
 export function workItemKaneoView(item: WorkItemRow): Task {

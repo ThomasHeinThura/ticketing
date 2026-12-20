@@ -19,7 +19,7 @@ export default function CreateWorkItemStagedAttachments({
   return (
     <section
       className="flex flex-col gap-2"
-      aria-label={t("workItems:create.attachments.heading")}
+      aria-label={t("workItemsExtra:create.attachments.heading")}
     >
       {rows.map((row) => (
         <div
@@ -45,7 +45,7 @@ export default function CreateWorkItemStagedAttachments({
               </span>
               <span className="taskdesk-attachment-card-meta">
                 {t(
-                  `workItems:create.attachments.${row.state === "ready" ? "uploaded" : row.state === "uploading" ? "uploading" : row.state === "failed" ? "failed" : "staged"}`,
+                  `workItemsExtra:create.attachments.${row.state === "ready" ? "uploaded" : row.state === "uploading" ? "uploading" : row.state === "failed" ? "failed" : "staged"}`,
                 )}
               </span>
               {row.state === "failed" ? (
@@ -58,7 +58,7 @@ export default function CreateWorkItemStagedAttachments({
                   row.error.message
                     ? row.error.message
                     : t(
-                        `workItems:create.attachments.${row.file.size === 0 ? "empty" : "unknown"}`,
+                        `workItemsExtra:create.attachments.${row.file.size === 0 ? "empty" : "unknown"}`,
                       )}
                 </span>
               ) : null}
@@ -74,7 +74,7 @@ export default function CreateWorkItemStagedAttachments({
               variant="ghost"
               size="icon"
               disabled={disabled}
-              aria-label={t("workItems:create.attachments.remove", {
+              aria-label={t("workItemsExtra:create.attachments.remove", {
                 name: row.file.name,
               })}
               onClick={() => onRemove(row.id)}
