@@ -17064,6 +17064,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Stored document link creation replay is unavailable",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         }
       }
@@ -103745,6 +103755,7 @@
                       "update_milestone",
                       "create_project_prerequisite",
                       "update_project_prerequisite",
+                      "create_project_document_link",
                       "search_work_items",
                       "get_work_item",
                       "get_work_item_activity",
