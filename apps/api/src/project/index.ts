@@ -125,6 +125,7 @@ import {
   PREREQUISITE_DELETION_ROUTE,
   PROJECT_DELETION_ROUTE,
 } from "./project-deletion-target";
+import { requireProjectReorderOnReplay } from "./reorder-replay";
 import {
   findCurrentSlugByClaim,
   findProjectHealth,
@@ -391,6 +392,7 @@ const reorderProjectsRoute = createRoute({
     workspaceAccess.fromQuery(),
     requireWorkspacePermission({ project: ["update"] }),
     requireReachContext,
+    requireProjectReorderOnReplay,
   ] as const,
   request: {
     query: workspaceIdQuery,
@@ -408,6 +410,7 @@ const reorderProjectsRoute = createRoute({
       "No workspace access, or missing project:update permission",
     ),
     404: errorResponse("A project is missing or out of reach"),
+    409: errorResponse("The saved project ordering result is unavailable"),
   },
 });
 
