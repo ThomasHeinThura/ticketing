@@ -335,6 +335,7 @@ export async function revalidateRestoreWorkItemReplay(
   const { key, workspaceId } = replayScope(c, unavailable);
   const row = await findWorkItemReplayRow(key, workspaceId);
   if (!row) throw new HTTPException(404, { message: "Work item not found" });
+  await requireLiveContainingProject(row, workspaceId);
   const receipt = parseReplayReceipt(replayedWorkItemRow, replay, unavailable);
   if (receipt.key !== key || receipt.workspaceId !== workspaceId) unavailable();
   if (!workItemReplayRowMatches(receipt, row)) unavailable();

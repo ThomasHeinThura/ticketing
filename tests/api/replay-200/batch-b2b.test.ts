@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   customerPortalOnFor: vi.fn(),
   customerPortalScope: vi.fn(),
   resolveRequestIdentity: vi.fn(),
+  listInstanceFeatures: vi.fn(),
   listWorkspaceFeatures: vi.fn(),
   listProjectFeatures: vi.fn(),
   requireActiveProject: vi.fn(),
@@ -149,8 +150,14 @@ vi.mock("../../../apps/api/src/feature-flag/enforce", () => ({
 vi.mock("../../../apps/api/src/permissions/resolve-request-identity", () => ({
   resolveRequestIdentity: mocks.resolveRequestIdentity,
 }));
+vi.mock("../../../apps/api/src/permissions/enforcement-config", () => ({
+  enforcedPolicySources: new Set(["apps/api/src/work-item/policy.ts"]),
+}));
+vi.mock("../../../apps/api/src/instance/require-instance-admin", () => ({
+  requireCurrentInstanceAdmin: vi.fn(async () => undefined),
+}));
 vi.mock("../../../apps/api/src/feature-flag/repository", () => ({
-  listInstanceFeatures: vi.fn(),
+  listInstanceFeatures: mocks.listInstanceFeatures,
   listProjectFeatures: mocks.listProjectFeatures,
   listWorkspaceFeatures: mocks.listWorkspaceFeatures,
 }));
@@ -251,6 +258,7 @@ import { revalidateDecidePortalApprovalReplay } from "../../../apps/api/src/appr
 import { schema } from "../../../apps/api/src/database";
 import {
   instanceFeatureReceiptMatches,
+  revalidateInstanceFeaturesReplay,
   revalidateProjectFeaturesReplay,
   revalidateWorkspaceFeaturesReplay,
 } from "../../../apps/api/src/feature-flag/replay";
@@ -608,10 +616,37 @@ beforeEach(() => {
   mocks.requireActiveProject.mockResolvedValue(undefined);
   mocks.portalForHost.mockReturnValue("agent");
   mocks.terminologyEtag.mockReturnValue("etag-1");
-  mocks.resolveRequestIdentity.mockResolvedValue({
-    personId: "person-1",
-    side: "staff",
-  });
+  mocks.resolveRequestIdentity.mockImplementation(
+    async (input?: {
+      userId?: string;
+      apiKey?: { permissions?: Record<string, string[]> | null } | null;
+    }) => {
+      const apiKey = input?.apiKey;
+      const keyCapabilities = apiKey
+        ? Object.entries(apiKey.permissions ?? {}).flatMap(
+            ([resource, actions]) =>
+              actions.map((action) => `${resource}:${action}`),
+          )
+        : undefined;
+      return {
+        personId: "person-1",
+        userId: input?.userId || "user-1",
+        side: "staff",
+        credential: apiKey ? "api_key" : "session",
+        reach: { kind: "all" },
+        ...(keyCapabilities !== undefined ? { keyCapabilities } : {}),
+        authority: [
+          {
+            scope: "workspace",
+            scopeId: workspaceId,
+            roleKey: "owner",
+            rank: 100,
+            capabilities: ["work_item:update"],
+          },
+        ],
+      };
+    },
+  );
   mocks.findProjectMemberReplayPerson.mockResolvedValue({
     id: "person-target",
     userId: "user-target",
@@ -1225,7 +1260,7 @@ describe("feature-flag and terminology replays", () => {
     ).toBe(false);
   });
 
-  it("honours expectedVersion when selecting instance pre-batch candidates", () => {
+  it("honours attainable versions and persisted source for instance feature receipts", async () => {
     const instanceFeature = {
       key: "feature.cycles",
       enabled: false,
@@ -1250,12 +1285,72 @@ describe("feature-flag and terminology replays", () => {
       instanceFeatureReceiptMatches(
         {
           changes: [
+            { key: "feature.cycles", enabled: false, expectedVersion: 0 },
+          ],
+        },
+        {
+          features: [{ ...instanceFeature, source: "default", version: 0 }],
+        },
+      ),
+    ).toBe(false);
+    expect(
+      instanceFeatureReceiptMatches(
+        {
+          changes: [
+            { key: "feature.cycles", enabled: false, expectedVersion: 0 },
+          ],
+        },
+        { features: [{ ...instanceFeature, version: 2 }] },
+      ),
+    ).toBe(false);
+    expect(
+      instanceFeatureReceiptMatches(
+        {
+          changes: [
             { key: "feature.cycles", enabled: false, expectedVersion: 2 },
           ],
         },
         { features: [instanceFeature] },
       ),
+    ).toBe(false);
+
+    const singleEntryBody = {
+      changes: [
+        {
+          key: "feature.cycles" as const,
+          enabled: false,
+          expectedVersion: 1,
+        },
+      ],
+    };
+    expect(
+      instanceFeatureReceiptMatches(singleEntryBody, {
+        features: [{ ...instanceFeature, version: 1 }],
+      }),
     ).toBe(true);
+    expect(
+      instanceFeatureReceiptMatches(singleEntryBody, {
+        features: [{ ...instanceFeature, version: 2 }],
+      }),
+    ).toBe(true);
+    const superseded = { ...instanceFeature, version: 3 };
+    expect(
+      instanceFeatureReceiptMatches(singleEntryBody, {
+        features: [superseded],
+      }),
+    ).toBe(false);
+    mocks.listInstanceFeatures.mockResolvedValue([superseded]);
+    await expect409(
+      run(
+        revalidateInstanceFeaturesReplay,
+        replayContext({
+          body: singleEntryBody,
+          receipt: { features: [superseded] },
+          variables: { userId: "user-1", session: null },
+        }),
+      ),
+      "instance_features_replay_result_unavailable",
+    );
   });
 
   it("compares workspace terminology overrides independently of database row order", async () => {
@@ -2456,7 +2551,7 @@ describe("work-item parent, assign, transition, archive and restore replays", ()
     ).rejects.toMatchObject({ status: 404, message: "Work item not found" });
   });
 
-  it("keeps restore-after-redelete as a replay conflict rather than a missing row", async () => {
+  it("keeps restore-after-redelete as a replay conflict and returns 404 when the project is unavailable", async () => {
     mocks.findWorkItemReplayRow.mockResolvedValue(
       liveWorkItem({ deletedAt: at }),
     );
@@ -2467,6 +2562,29 @@ describe("work-item parent, assign, transition, archive and restore replays", ()
       ),
       "work_item_restore_replay_result_unavailable",
     );
+
+    mocks.findWorkItemReplayRow.mockResolvedValue(liveWorkItem());
+    mocks.findWorkItemProjectReplayState.mockResolvedValue({
+      archivedAt: at,
+      deletedAt: null,
+    });
+    await expect(
+      revalidateRestoreWorkItemReplay(
+        workItemContext({}, {}),
+        workItemReceipt(),
+      ),
+    ).rejects.toMatchObject({ status: 404, message: "Work item not found" });
+
+    mocks.findWorkItemProjectReplayState.mockResolvedValue({
+      archivedAt: null,
+      deletedAt: at,
+    });
+    await expect(
+      revalidateRestoreWorkItemReplay(
+        workItemContext({}, {}),
+        workItemReceipt(),
+      ),
+    ).rejects.toMatchObject({ status: 404, message: "Work item not found" });
   });
 
   it("accepts exact archive and restore rows and rejects mutated outcomes", async () => {
@@ -2614,14 +2732,34 @@ describe("routed parked replay integration", () => {
     projectId,
     workspaceId,
     organisationId: "org-1",
+    requesterId: "person-1",
+    customerVisibility: "private",
   };
 
+  function installPolicyDbSelect() {
+    mocks.dbSelect.mockImplementation(() => ({
+      from: vi.fn((table: unknown) => {
+        const rows =
+          table === schema.projectTable
+            ? [{ id: projectId, workspaceId, organisationId: "org-1" }]
+            : table === schema.workItemTable
+              ? [reachRow]
+              : (mocks.dbResults.shift() ?? []);
+        const chain: Record<string, unknown> = {};
+        chain.innerJoin = vi.fn(() => chain);
+        chain.where = vi.fn(() => ({
+          limit: vi.fn(async () => rows),
+        }));
+        chain.limit = vi.fn(async () => rows);
+        return chain;
+      }),
+    }));
+  }
+
   function workItemWriteApp(kind: "archive" | "restore", receipt: unknown) {
+    installPolicyDbSelect();
     const store = createMemoryIdempotencyStore(() => 1_000_000);
-    const router = installStrictPolicyRegistration(
-      new Hono(),
-      async (_c, next) => await next(),
-    );
+    const router = installStrictPolicyRegistration(new Hono());
     router.use("*", async (c, next) => {
       (c as Context).set("userId", "user-1");
       const keyId = c.req.header("x-test-key-id");
@@ -2758,6 +2896,39 @@ describe("routed parked replay integration", () => {
     expect(retry.status).toBe(200);
     expect(retry.headers.get("idempotent-replayed")).toBe("true");
     expect(await retry.json()).toEqual(receipt);
+    expect(routed.runs()).toBe(1);
+  });
+
+  it("denies a parked archive replay through the real strict policy evaluator", async () => {
+    const receipt = workItemReceipt({ archivedAt: at });
+    const routed = workItemWriteApp("archive", receipt);
+    mocks.findWorkItemReplayRow.mockResolvedValue(
+      liveWorkItem({ archivedAt: at }),
+    );
+
+    const first = await routed.send("policy-denied-retry");
+    expect(first.status).toBe(200);
+    expect(routed.runs()).toBe(1);
+
+    mocks.resolveRequestIdentity.mockResolvedValue({
+      personId: "person-1",
+      userId: "user-1",
+      side: "staff",
+      credential: "session",
+      reach: { kind: "all" },
+      authority: [
+        {
+          scope: "workspace",
+          scopeId: workspaceId,
+          roleKey: "viewer",
+          rank: 1,
+          capabilities: ["work_item:read"],
+        },
+      ],
+    });
+    const denied = await routed.send("policy-denied-retry");
+    expect(denied.status).toBe(403);
+    expect(denied.headers.get("idempotent-replayed")).toBeNull();
     expect(routed.runs()).toBe(1);
   });
 

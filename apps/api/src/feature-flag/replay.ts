@@ -70,7 +70,12 @@ export function instanceFeatureReceiptMatches(
   }
   for (const [key, changes] of changesByKey) {
     const feature = byKey.get(key);
-    if (!feature || !Object.hasOwn(FEATURE_FLAG_DEFAULTS, key)) return false;
+    if (
+      !feature ||
+      !Object.hasOwn(FEATURE_FLAG_DEFAULTS, key) ||
+      feature.source !== "instance"
+    )
+      return false;
     const expectedVersions = [
       ...new Set(
         changes.flatMap((change) =>
@@ -103,6 +108,7 @@ export function instanceFeatureReceiptMatches(
     const matches = candidates.some((base) => {
       let curEnabled = base.enabled;
       let curLocked = base.locked;
+      let writes = 0;
       for (const change of changes) {
         const nextEnabled = change.enabled ?? base.enabled;
         const nextLocked = change.locked ?? base.locked;
@@ -115,8 +121,16 @@ export function instanceFeatureReceiptMatches(
         }
         curEnabled = nextEnabled;
         curLocked = nextLocked;
+        writes += 1;
       }
-      return curEnabled === feature.enabled && curLocked === feature.locked;
+      if (curEnabled !== feature.enabled || curLocked !== feature.locked) {
+        return false;
+      }
+      if (!base.exists) return feature.version === writes;
+      if (expectedVersion !== undefined) {
+        return feature.version === expectedVersion + writes;
+      }
+      return feature.version >= 1 + writes;
     });
     if (!matches) return false;
   }
