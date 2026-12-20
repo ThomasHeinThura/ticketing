@@ -15,6 +15,11 @@ import { authorisePages, pagesProjectReach } from "./access";
 import { PAGE_DELETION_ROUTE } from "./deletion-target";
 import { PAGE_VERSION_COALESCE_WINDOW_MINUTES, snippetOf } from "./logic";
 import {
+  revalidateRestorePageReplay,
+  revalidateUndeletePageReplay,
+  revalidateUpdatePageReplay,
+} from "./replay";
+import {
   createPage,
   findPage,
   getVersion,
@@ -155,7 +160,7 @@ const updateRoute = createRoute({
   tags,
   summary: "Save a page (expected version required)",
   description: `Every successful save advances the page version. It writes a new history version, except that a content-only save by the author of the latest edit version within ${PAGE_VERSION_COALESCE_WINDOW_MINUTES} minutes of its creation updates that version (renumbered to the new page version). A stale expectedVersion is a 409 naming the current version; nothing is written.`,
-  middleware: [pagesProjectReach] as const,
+  middleware: [pagesProjectReach, revalidateUpdatePageReplay] as const,
   request: {
     params: pageParam,
     body: {
@@ -205,7 +210,7 @@ const restoreRoute = createRoute({
   operationId: "restoreProjectPage",
   tags,
   summary: "Restore an earlier version as a new version",
-  middleware: [pagesProjectReach] as const,
+  middleware: [pagesProjectReach, revalidateRestorePageReplay] as const,
   request: {
     params: pageParam,
     body: {
@@ -228,7 +233,7 @@ const undeleteRoute = createRoute({
   summary: "Restore a deleted page inside its 30 day window",
   description:
     "Un-deletes the page with its versions and parent. 409 once the window has passed, when the page is not deleted, or while its parent page is still deleted (restore the parent first).",
-  middleware: [pagesProjectReach] as const,
+  middleware: [pagesProjectReach, revalidateUndeletePageReplay] as const,
   request: { params: pageParam },
   responses: {
     200: jsonResponse("The restored page", pageSchema),

@@ -14,6 +14,11 @@ import { validateWorkspaceAccess } from "../utils/validate-workspace-access";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
 import { customFieldActor } from "./index";
 import {
+  revalidateCreateCustomFieldSectionReplay,
+  revalidateReorderCustomFieldSectionsReplay,
+  revalidateUpdateCustomFieldSectionReplay,
+} from "./replay";
+import {
   createSection,
   deleteSection,
   getSection,
@@ -87,7 +92,11 @@ const createRouteDef = createRoute({
   operationId: "createCustomFieldSection",
   tags: ["Custom fields"],
   summary: "Create a section",
-  middleware: [workspaceAccess.fromBody(), ...manage] as const,
+  middleware: [
+    workspaceAccess.fromBody(),
+    ...manage,
+    revalidateCreateCustomFieldSectionReplay,
+  ] as const,
   request: {
     body: {
       required: true,
@@ -106,7 +115,11 @@ const reorderRoute = createRoute({
   operationId: "reorderCustomFieldSections",
   tags: ["Custom fields"],
   summary: "Reorder sections",
-  middleware: [workspaceAccess.fromBody(), ...manage] as const,
+  middleware: [
+    workspaceAccess.fromBody(),
+    ...manage,
+    revalidateReorderCustomFieldSectionsReplay,
+  ] as const,
   request: {
     body: {
       required: true,
@@ -125,7 +138,11 @@ const updateRouteDef = createRoute({
   operationId: "updateCustomFieldSection",
   tags: ["Custom fields"],
   summary: "Rename a section",
-  middleware: [sectionReach, ...manage] as const,
+  middleware: [
+    sectionReach,
+    ...manage,
+    revalidateUpdateCustomFieldSectionReplay,
+  ] as const,
   request: {
     params: idParam,
     body: {

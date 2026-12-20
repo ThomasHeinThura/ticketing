@@ -6,8 +6,6 @@ import {
   HolidayImportError,
   listHolidayPresets,
   parseHolidayIcs,
-  type ServiceCalendar,
-  validateCalendar,
   weeklyCoverMinutes,
 } from "@taskdesk/domain";
 import type { Context, Next } from "hono";
@@ -32,7 +30,14 @@ import { requireApiKeyPermissionScope } from "../utils/require-api-key-permissio
 import { requireWorkspaceCapability } from "../utils/require-workspace-capability";
 import { validateWorkspaceAccess } from "../utils/validate-workspace-access";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
+import { calendarValue } from "./calendar-value";
 import { ServiceCalendarVersionConflictError } from "./errors";
+import {
+  revalidateCreateServiceCalendarReplay,
+  revalidateImportServiceCalendarHolidaysReplay,
+  revalidateServiceCalendarHolidayPresetReplay,
+  revalidateUpdateServiceCalendarReplay,
+} from "./replay";
 import {
   assertCalendarUnused,
   createCalendar,
@@ -54,7 +59,6 @@ import {
   holidayPresetResultSchema,
 } from "./response";
 import {
-  calendarDataSchema,
   calendarIdParam,
   createCalendarBody,
   holidayPresetBody,
@@ -89,23 +93,6 @@ async function calendarReach(c: Context, next: Next) {
   await next();
 }
 
-function calendarValue(value: {
-  timezone: string;
-  windows: unknown;
-  holidays: unknown;
-}): ServiceCalendar {
-  const parsed = calendarDataSchema.parse(value);
-  const calendar = {
-    timezone: parsed.timezone,
-    windows: parsed.windows,
-    holidays: parsed.holidays,
-  } as ServiceCalendar;
-  const result = validateCalendar(calendar);
-  if (!result.valid)
-    throw new HTTPException(400, { message: result.errors.join("; ") });
-  return calendar;
-}
-
 const listRoute = createRoute({
   method: "get",
   path: "/",
@@ -136,6 +123,7 @@ const createRouteDef = createRoute({
     requireApiKeyPermissionScope({ sla_policy: ["manage"] }),
     requireWorkspaceCapability("sla_policy:manage"),
     requireWorkspaceFeature("feature.sla"),
+    revalidateCreateServiceCalendarReplay,
   ] as const,
   request: {
     body: {
@@ -183,6 +171,7 @@ const updateRouteDef = createRoute({
     requireApiKeyPermissionScope({ sla_policy: ["manage"] }),
     requireWorkspaceCapability("sla_policy:manage"),
     requireWorkspaceFeature("feature.sla"),
+    revalidateUpdateServiceCalendarReplay,
   ] as const,
   request: {
     params: calendarIdParam,
@@ -236,6 +225,7 @@ const importHolidaysRoute = createRoute({
     requireApiKeyPermissionScope({ sla_policy: ["manage"] }),
     requireWorkspaceCapability("sla_policy:manage"),
     requireWorkspaceFeature("feature.sla"),
+    revalidateImportServiceCalendarHolidaysReplay,
   ] as const,
   request: {
     params: calendarIdParam,
@@ -295,6 +285,7 @@ const presetRoute = createRoute({
     requireApiKeyPermissionScope({ sla_policy: ["manage"] }),
     requireWorkspaceCapability("sla_policy:manage"),
     requireWorkspaceFeature("feature.sla"),
+    revalidateServiceCalendarHolidayPresetReplay,
   ] as const,
   request: {
     params: calendarIdParam,

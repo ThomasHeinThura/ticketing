@@ -11,6 +11,7 @@ import {
   customerPortalScope,
 } from "../feature-flag/enforce";
 import { isCurrentInstanceAdmin } from "../instance/observability/audit-failure-notifier";
+import { revalidateParked200Replay } from "../middleware/replay-revalidation";
 import {
   apiRouter,
   createRoute,
@@ -31,6 +32,12 @@ import {
   approvalWorkItemEvidence,
   portalListEvidence,
 } from "./evidence";
+import {
+  revalidateCreateApprovalReplay,
+  revalidateDecideApprovalReplay,
+  revalidateDecidePortalApprovalReplay,
+  revalidateWithdrawApprovalReplay,
+} from "./replay";
 import {
   canWithdrawApproval,
   hasApprovalCapability,
@@ -364,7 +371,11 @@ const createWorkItemApprovalRoute = createRoute({
   method: "post",
   operationId: "createWorkItemApproval",
   path: "/work-items/{key}/approvals",
-  middleware: [approvalRequestReach, approvalWorkItemEvidence()] as const,
+  middleware: [
+    revalidateParked200Replay(revalidateCreateApprovalReplay),
+    approvalRequestReach,
+    approvalWorkItemEvidence(),
+  ] as const,
   tags: ["Approvals"],
   summary: "Request a work-item approval",
   request: {
@@ -383,6 +394,7 @@ const createWorkItemApprovalRoute = createRoute({
     401: errorResponse("Authentication required"),
     403: errorResponse("Missing approval request capability"),
     404: errorResponse("Work item not found or outside caller reach"),
+    409: errorResponse("Approval replay result unavailable"),
     422: errorResponse("Approval request violates the approval contract"),
   },
 });
@@ -391,7 +403,10 @@ const decideApprovalRoute = createRoute({
   method: "post",
   operationId: "decideApproval",
   path: "/approvals/{id}/decide",
-  middleware: [approvalIdEvidence()] as const,
+  middleware: [
+    revalidateParked200Replay(revalidateDecideApprovalReplay),
+    approvalIdEvidence(),
+  ] as const,
   tags: ["Approvals"],
   summary: "Decide an approval",
   request: {
@@ -416,7 +431,9 @@ const decideApprovalRoute = createRoute({
       "Caller is not the named eligible approver or has no current authority",
     ),
     404: errorResponse("Approval not found"),
-    409: errorResponse("Approval is no longer pending"),
+    409: errorResponse(
+      "Approval is no longer pending or its replay receipt is unavailable",
+    ),
     422: errorResponse("Rejected decisions require a non-empty note"),
   },
 });
@@ -425,7 +442,10 @@ const withdrawApprovalRoute = createRoute({
   method: "post",
   operationId: "withdrawApproval",
   path: "/approvals/{id}/withdraw",
-  middleware: [approvalIdEvidence()] as const,
+  middleware: [
+    revalidateParked200Replay(revalidateWithdrawApprovalReplay),
+    approvalIdEvidence(),
+  ] as const,
   tags: ["Approvals"],
   summary: "Withdraw an approval request",
   request: { params: approvalIdParam },
@@ -437,7 +457,9 @@ const withdrawApprovalRoute = createRoute({
     401: errorResponse("Authentication required"),
     403: errorResponse("Caller may not withdraw this approval"),
     404: errorResponse("Approval not found"),
-    409: errorResponse("Approval is no longer pending"),
+    409: errorResponse(
+      "Approval is no longer pending or its replay receipt is unavailable",
+    ),
   },
 });
 
@@ -497,7 +519,10 @@ const decidePortalApprovalRoute = createRoute({
   method: "post",
   operationId: "decidePortalApproval",
   path: "/portal/approvals/{id}/decide",
-  middleware: [approvalIdEvidence({ portal: true })] as const,
+  middleware: [
+    revalidateParked200Replay(revalidateDecidePortalApprovalReplay),
+    approvalIdEvidence({ portal: true }),
+  ] as const,
   tags: ["Portal approvals"],
   summary: "Decide a customer approval",
   request: {

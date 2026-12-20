@@ -27,6 +27,7 @@ import {
   resolveProjectServiceCalendarId,
   resolveProjectSetting,
 } from "./effective-settings";
+import { revalidateProjectStateSetReplay } from "./replay";
 import { requireLiveProjectOnReplay } from "./require-active-project";
 import {
   countPendingScheduledTransitionsForStates,
@@ -231,6 +232,12 @@ async function readInheritance(tx: Tx, projectId: string) {
   });
 }
 
+export async function readProjectSettingsInheritanceForReplay(
+  projectId: string,
+) {
+  return db.transaction(async (tx) => readInheritance(tx, projectId));
+}
+
 const getInheritanceRoute = createRoute({
   method: "get",
   path: "/{projectId}/settings/inheritance",
@@ -299,6 +306,7 @@ const inheritStateSetRoute = createRoute({
   middleware: [
     workspaceAccess.fromProject("projectId", { requireProjectReach: true }),
     requireReachContext,
+    revalidateProjectStateSetReplay,
   ] as const,
   request: {
     params: projectParam,

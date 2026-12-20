@@ -78,6 +78,18 @@ import {
   RoleRankError,
 } from "./controllers/workspace-role-errors";
 import {
+  revalidateActivateWorkspaceReplay,
+  revalidateAddWorkspaceMemberReplay,
+  revalidateCopyWorkspaceInvitationLinkReplay,
+  revalidateCreateWorkspaceReplay,
+  revalidateCreateWorkspaceRoleReplay,
+  revalidateInviteWorkspaceMemberReplay,
+  revalidateReassignWorkspaceRoleReplay,
+  revalidateUpdateWorkspaceMemberRoleReplay,
+  revalidateUpdateWorkspaceReplay,
+  revalidateUpdateWorkspaceRoleReplay,
+} from "./replay";
+import {
   activatedWorkspaceSchema,
   invitedWorkspaceMemberSchema,
   leftWorkspaceSchema,
@@ -264,7 +276,11 @@ const createWorkspaceRoute = createRoute({
   summary: "Create a workspace",
   description:
     "Create a workspace, its owner membership, its default roles and its default team in a single transaction. Only a current instance administrator (checked against the database at request time, browser session only) may call this. The request names the workspace owner, an existing active staff user; the administrator becomes a member only by naming themselves. The creator and the named owner are recorded in the audit log.",
-  middleware: [requireSessionOnly(), requireWorkspaceCreationAllowed] as const,
+  middleware: [
+    requireSessionOnly(),
+    requireWorkspaceCreationAllowed,
+    revalidateCreateWorkspaceReplay,
+  ] as const,
   request: {
     body: {
       required: true,
@@ -305,6 +321,7 @@ const updateWorkspaceRoute = createRoute({
     // Retains strict role-row validation for this authority-changing mutation;
     // global reach is not a substitute for the caller's workspace role.
     requireWorkspaceRoleAuthority({ organization: ["update"] }),
+    revalidateUpdateWorkspaceReplay,
   ] as const,
   request: {
     params: workspaceIdParam,
@@ -379,6 +396,7 @@ const activateWorkspaceRoute = createRoute({
     requireSessionOnly(),
     workspaceAccess.fromParam("workspaceId"),
     requireWorkspaceMembership,
+    revalidateActivateWorkspaceReplay,
   ] as const,
   request: { params: workspaceIdParam },
   responses: {
@@ -431,6 +449,7 @@ const addWorkspaceMemberRoute = createRoute({
     requireWorkspaceMembership,
     requireWorkspacePermission({ member: ["create"] }),
     requireWorkspaceRoleAuthority({ member: ["create"] }),
+    revalidateAddWorkspaceMemberReplay,
   ] as const,
   request: {
     params: workspaceIdParam,
@@ -497,6 +516,7 @@ const updateWorkspaceMemberRoleRoute = createRoute({
     requireWorkspaceMembership,
     requireWorkspacePermission({ member: ["update"] }),
     requireWorkspaceRoleAuthority({ member: ["update"] }),
+    revalidateUpdateWorkspaceMemberRoleReplay,
   ] as const,
   request: {
     params: workspaceMemberIdParam,
@@ -628,6 +648,7 @@ const inviteWorkspaceMemberRoute = createRoute({
     requireWorkspaceRoleAuthority({ invitation: ["create"] }),
     requireInviteRateLimit(),
     requireInviteAbuseGate(),
+    revalidateInviteWorkspaceMemberReplay,
   ] as const,
   request: {
     params: workspaceIdParam,
@@ -693,6 +714,7 @@ const copyWorkspaceInvitationLinkRoute = createRoute({
     workspaceAccess.fromParam("workspaceId"),
     requireInvitationCopyAccess({ scope: "staff", idParam: "invitationId" }),
     requireCopyInvitationLinkRateLimit(),
+    revalidateCopyWorkspaceInvitationLinkReplay,
   ] as const,
   request: {
     params: workspaceInvitationIdParam,
@@ -909,6 +931,7 @@ const reassignWorkspaceRoleRoute = createRoute({
     requireWorkspaceMembership,
     requireWorkspacePermission({ member: ["update"] }),
     requireWorkspaceRoleAuthority({ member: ["update"] }),
+    revalidateReassignWorkspaceRoleReplay,
   ] as const,
   request: {
     params: workspaceRoleParam,
@@ -946,6 +969,7 @@ const createWorkspaceRoleRoute = createRoute({
     requireWorkspaceMembership,
     requireWorkspacePermission({ ac: ["create"] }),
     requireWorkspaceRoleAuthority({ ac: ["create"] }),
+    revalidateCreateWorkspaceRoleReplay,
   ] as const,
   request: {
     headers: stepUpTokenHeader,
@@ -984,6 +1008,7 @@ const updateWorkspaceRoleRoute = createRoute({
     requireWorkspaceMembership,
     requireWorkspacePermission({ ac: ["update"] }),
     requireWorkspaceRoleAuthority({ ac: ["update"] }),
+    revalidateUpdateWorkspaceRoleReplay,
   ] as const,
   request: {
     headers: stepUpTokenHeader,

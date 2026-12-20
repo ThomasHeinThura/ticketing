@@ -20,6 +20,10 @@ import { requireWorkspaceCapability } from "../utils/require-workspace-capabilit
 import { workspaceAccess } from "../utils/workspace-access-middleware";
 import { buildTerminologyPreviewExamples } from "./preview";
 import {
+  revalidateInstanceTerminologyReplay,
+  revalidateWorkspaceTerminologyReplay,
+} from "./replay";
+import {
   terminologyAdminResponseSchema,
   terminologyMutationBodySchema,
   terminologyPortalQuerySchema,
@@ -185,7 +189,7 @@ const putInstanceRoute = createRoute({
   path: "/",
   operationId: "putInstanceTerminology",
   summary: "Save or remove an instance terminology override",
-  middleware: [session] as const,
+  middleware: [session, revalidateInstanceTerminologyReplay] as const,
   request: {
     body: {
       required: true,
@@ -237,7 +241,7 @@ async function saveFromRequest(
   body: z.infer<typeof terminologyMutationBodySchema>,
 ) {
   const identity = await resolveRequestIdentity({ userId: c.get("userId") });
-  if (!identity || identity.side !== "staff")
+  if (identity?.side !== "staff")
     throw new HTTPException(403, { message: "Forbidden" });
   try {
     return await saveTerminologyOverride(
@@ -343,6 +347,7 @@ const workspacePutRoute = createRoute({
     workspaceAccess.fromParam(),
     requireApiKeyPermissionScope({ workspace: ["manage_settings"] }),
     requireWorkspaceCapability("workspace:manage_settings"),
+    revalidateWorkspaceTerminologyReplay,
   ] as const,
   request: {
     params: terminologyWorkspaceParamSchema,
@@ -404,7 +409,7 @@ export const workspaceTerminology = apiRouter()
   .openapi(workspaceRuntimeRoute, async (c) => {
     requireAgentSurface(c);
     const identity = await resolveRequestIdentity({ userId: c.get("userId") });
-    if (!identity || identity.side !== "staff")
+    if (identity?.side !== "staff")
       throw new HTTPException(404, { message: "Not found" });
     const { workspaceId } = c.req.valid("param");
     const { locale } = c.req.valid("query");

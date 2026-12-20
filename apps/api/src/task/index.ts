@@ -5,6 +5,7 @@ import { HTTPException } from "hono/http-exception";
 import { magicBytesMatchDeclaredMime } from "../attachment/magic-bytes";
 import { assertOrganisationStorageQuota } from "../attachment/storage-quota";
 import db from "../database";
+import { revalidateParked200Replay } from "../middleware/replay-revalidation";
 import {
   apiRouter,
   type BaseVariables,
@@ -38,7 +39,7 @@ import { normalizeApiServerUrl } from "../utils/openapi-spec";
 import { requirePublicAppOrigin } from "../utils/request-origin";
 import { requireWorkspacePermission } from "../utils/require-workspace-permission";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
-import { authoriseMoveTarget } from "../work-item/controllers/move-work-item";
+import { authoriseMoveTarget } from "../work-item/move-authorisation";
 import {
   lockProjectAndAssertLiveForTaskNumberForIdentity,
   lockTaskAndAssertProjectLiveForIdentity,
@@ -58,6 +59,7 @@ import updateTaskDueDate from "./controllers/update-task-due-date";
 import updateTaskPriority from "./controllers/update-task-priority";
 import updateTaskStatus from "./controllers/update-task-status";
 import updateTaskTitle from "./controllers/update-task-title";
+import { revalidateLegacyMoveReplay } from "./move-replay";
 import {
   findAssetIdByObjectKey,
   findLiveProject,
@@ -170,6 +172,7 @@ const moveTaskRoute = createRoute({
   description:
     "Move a task to another project, optionally into a named column. Both projects must be in the same workspace.",
   middleware: [
+    revalidateParked200Replay(revalidateLegacyMoveReplay),
     workspaceAccess.fromTask("id", {
       requireProjectReach: true,
       deferApiKeyCapability: true,
@@ -193,6 +196,7 @@ const moveTaskRoute = createRoute({
       "Missing work_item:update on the task, or work_item:create / work_item:update on the destination project",
     ),
     404: errorResponse("Task or destination project not found or out of reach"),
+    409: errorResponse("Move replay result unavailable"),
   },
 });
 

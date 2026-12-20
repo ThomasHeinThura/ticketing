@@ -1,6 +1,8 @@
 import { type ResolvedIdentity, reaches } from "@taskdesk/permissions";
+import { Hono } from "hono";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  requireProjectReorderOnReplay,
   revalidateProjectReorderReplay,
   validateProjectReorderReplayReceipt,
 } from "../../../apps/api/src/project/reorder-replay";
@@ -522,5 +524,56 @@ describe("revalidateProjectReorderReplay", () => {
       ),
     ).rejects.toMatchObject({ status: 409 });
     expect(mocks.listLiveWorkspaceProjectsInOrder).not.toHaveBeenCalled();
+  });
+});
+
+describe("requireProjectReorderOnReplay response replacement", () => {
+  it("clears a stale short Content-Length when hydrating a bounded reorder replay", async () => {
+    const liveRows = [replayRow("second", 7), replayRow("first", 8)];
+    mocks.listLiveWorkspaceProjectsInOrder.mockResolvedValue(liveRows);
+    const stored = {
+      __kind: "project_reorder_replay",
+      workspaceId,
+      requestedOrder: ["second", "first"],
+    };
+    const router = new Hono<{
+      Variables: { workspaceId: string; listReach: ListReach };
+    }>();
+    router.use("*", async (c, next) => {
+      c.set("workspaceId", workspaceId);
+      c.set("listReach", {
+        reachableProjectIds: async () => ["second", "first"],
+        reaches: async () => true,
+        can: async () => true,
+      } as unknown as ListReach);
+      await next();
+    });
+    router.post(
+      "/api/projects/reorder",
+      requireProjectReorderOnReplay,
+      async () =>
+        new Response(JSON.stringify(stored), {
+          status: 200,
+          headers: {
+            "content-type": "application/json",
+            "idempotent-replayed": "true",
+            "content-length": "1",
+          },
+        }),
+    );
+
+    const response = await router.request(
+      "http://localhost/api/projects/reorder",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ projects: submitted }),
+      },
+    );
+    const text = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-length")).not.toBe("1");
+    expect(text).toBe(JSON.stringify(liveRows));
   });
 });

@@ -696,6 +696,20 @@ async function resolvePendingActionViewerIdentity(
   });
 }
 
+/** Current credential-aware public projection of one owned action, used when a terminal 200 is replayed. */
+export async function currentPendingActionProjectionForReplay(
+  row: typeof pendingActionTable.$inferSelect,
+  userId: string,
+  apiKey: AuthenticatedApiKey | undefined,
+) {
+  const viewer = await resolvePendingActionViewerIdentity(userId, apiKey);
+  if (!viewer || viewer.personId !== row.requestedByPersonId) return null;
+  return toPublicPendingAction(
+    row,
+    await publicPendingActionFields(row, db, viewer),
+  );
+}
+
 export async function revalidatePendingActionIdempotentReplay(
   c: Context,
   replay: Response,
@@ -2145,8 +2159,7 @@ async function resolveImportChunkRequestScope(
     .for("update")
     .limit(1);
   if (
-    !chunk ||
-    chunk.state !== "previewed" ||
+    chunk?.state !== "previewed" ||
     chunk.inputDigest !== binding.digest ||
     chunk.recordCount !== binding.recordCount ||
     chunk.expectedRunVersion !== binding.expectedRunVersion ||

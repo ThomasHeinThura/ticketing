@@ -10,12 +10,22 @@ const mocks = vi.hoisted(() => ({
   assertCapability: vi.fn(),
 }));
 
-vi.mock("../../../apps/api/src/permissions/strict-policy-enforcement", () => ({
-  enforceRegisteredPolicy: async (
-    _context: unknown,
-    next: () => Promise<unknown>,
-  ) => next(),
-}));
+vi.mock(
+  "../../../apps/api/src/permissions/strict-policy-enforcement",
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import("../../../apps/api/src/permissions/strict-policy-enforcement")
+      >();
+    return {
+      ...actual,
+      enforceRegisteredPolicy: async (
+        _context: unknown,
+        next: () => Promise<unknown>,
+      ) => next(),
+    };
+  },
+);
 vi.mock("../../../apps/api/src/pending-action/service", () => ({
   revalidatePendingActionIdempotentReplay: async (
     _context: unknown,

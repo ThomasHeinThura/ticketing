@@ -15,6 +15,11 @@ import { validateWorkspaceAccess } from "../utils/validate-workspace-access";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
 import { PolicyVersionConflictError } from "./errors";
 import {
+  revalidateCreateSlaPolicyReplay,
+  revalidatePublishSlaPolicyReplay,
+  revalidateUpdateSlaPolicyReplay,
+} from "./replay";
+import {
   createPolicy,
   getPolicy,
   getPolicyWorkspace,
@@ -89,6 +94,7 @@ const createRouteDef = createRoute({
     requireApiKeyPermissionScope({ sla_policy: ["manage"] }),
     requireWorkspaceCapability("sla_policy:manage"),
     requireWorkspaceFeature("feature.sla"),
+    revalidateCreateSlaPolicyReplay,
   ] as const,
   request: {
     query: workspaceIdQuery.pick({ workspaceId: true }),
@@ -139,6 +145,7 @@ const updateRoute = createRoute({
     requireApiKeyPermissionScope({ sla_policy: ["manage"] }),
     requireWorkspaceCapability("sla_policy:manage"),
     requireWorkspaceFeature("feature.sla"),
+    revalidateUpdateSlaPolicyReplay,
   ] as const,
   request: {
     params: policyIdParam,
@@ -174,6 +181,7 @@ const publishRoute = createRoute({
     requireApiKeyPermissionScope({ sla_policy: ["manage"] }),
     requireWorkspaceCapability("sla_policy:manage"),
     requireWorkspaceFeature("feature.sla"),
+    revalidatePublishSlaPolicyReplay,
   ] as const,
   request: { params: policyIdParam, headers: optionalPolicyIfMatchHeader },
   responses: {

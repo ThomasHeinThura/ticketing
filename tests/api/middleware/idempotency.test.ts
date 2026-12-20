@@ -8,6 +8,8 @@ import {
   type IdempotencyStore,
   idempotencyKeyMiddleware,
   idempotencyRequestHash,
+  isNonReplayablePostRoute,
+  isReadOnlyPostRoute,
   isSecretBearingRoute,
 } from "../../../apps/api/src/middleware/idempotency";
 import { installStrictPolicyRegistration } from "../../../apps/api/src/permissions/strict-route-registration";
@@ -131,8 +133,8 @@ describe("Idempotency-Key middleware for 202 pending-action requests", () => {
     expect(store.size()).toBe(0);
   });
 
-  it("never replays an excluded read, even a response stored before the rule", async () => {
-    const EXCLUDED_READS = [
+  it("never replays an excluded POST, even a response stored before the rule", async () => {
+    const EXCLUDED_NON_REPLAYABLE_POSTS = [
       "/api/reports/custom/items",
       "/api/views/v1/run",
       "/api/instance/audit/export",
@@ -142,6 +144,13 @@ describe("Idempotency-Key middleware for 202 pending-action requests", () => {
       "/api/imports/i1/reconciliation",
       "/api/imports/i1/dry-run",
       "/api/workflows/w1/versions/2/publish?dryRun=true",
+      "/api/me/identity-links/intents/intent_1/confirm",
+      "/api/instance/storage/test",
+      "/api/instance/storage/s3-draft/test",
+      "/api/instance/notification-providers/email/test",
+      "/api/webhooks/wh_1/test",
+      "/api/instance/deliveries/evt_1/requeue",
+      "/api/webhooks/deliveries/dlv_1/redeliver",
     ];
     const stale: IdempotencyStore = {
       reserve: async () => ({
@@ -157,13 +166,13 @@ describe("Idempotency-Key middleware for 202 pending-action requests", () => {
       c.set("userId", "user-1");
       await next();
     });
-    for (const path of EXCLUDED_READS)
+    for (const path of EXCLUDED_NON_REPLAYABLE_POSTS)
       r.post(
         new URL(path, "http://test").pathname,
         idempotencyKeyMiddleware({ store: stale }),
         (c) => c.json({ rows: "fresh" }, 200),
       );
-    for (const path of EXCLUDED_READS) {
+    for (const path of EXCLUDED_NON_REPLAYABLE_POSTS) {
       const res = await r.request(path, {
         method: "POST",
         headers: {
@@ -174,6 +183,44 @@ describe("Idempotency-Key middleware for 202 pending-action requests", () => {
       });
       expect(await res.json(), path).toEqual({ rows: "fresh" });
     }
+  });
+
+  it("matches probe and action exclusions exactly without treating them as read-only", () => {
+    const nonReplayable = [
+      "/api/me/identity-links/intents/intent_1/confirm",
+      "/api/instance/storage/test",
+      "/api/instance/storage/s3-draft/test",
+      "/api/instance/notification-providers/email/test",
+      "/api/webhooks/wh_1/test",
+      "/api/instance/deliveries/evt_1/requeue",
+      "/api/webhooks/deliveries/dlv_1/redeliver",
+    ];
+    for (const path of nonReplayable) {
+      expect(isNonReplayablePostRoute(path), path).toBe(true);
+      expect(isReadOnlyPostRoute(path), path).toBe(false);
+    }
+
+    const siblings = [
+      "/api/me/identity-links/intents/intent_1",
+      "/api/me/identity-links/intents/intent_1/confirm/extra",
+      "/api/me/identity-links/intents/confirm",
+      "/api/instance/storage",
+      "/api/instance/storage/usage",
+      "/api/instance/storage/test/",
+      "/api/instance/storage/s3-draft",
+      "/api/instance/storage/s3-draft/test/extra",
+      "/api/instance/notification-providers/email",
+      "/api/webhooks",
+      "/api/webhooks/wh_1",
+      "/api/webhooks/wh_1/rotate-secret",
+      "/api/webhooks/wh_1/deliveries",
+      "/api/webhooks/deliveries",
+      "/api/webhooks/deliveries/dlv_1",
+      "/api/instance/deliveries",
+      "/api/instance/deliveries/evt_1",
+    ];
+    for (const path of siblings)
+      expect(isNonReplayablePostRoute(path), path).toBe(false);
   });
 
   it("rejects the same key reused for a different request with 422", async () => {
@@ -326,7 +373,11 @@ describe("Idempotency-Key stores every 2xx except secret-bearing routes", () => 
     "/api/instance/identity-connections/c1/scim/rotate-token",
     "/api/instance/observability/metrics-token/rotate",
     "/api/work-items/SUP-1/attachments/presign",
+    "/api/me/identity-links/conn_1/start",
+    "/api/instance/users/user_1/impersonate",
+    "/api/me/security/password",
   ])("never stores or replays %s; a keyed retry runs again", async (path) => {
+    expect(isSecretBearingRoute(path)).toBe(true);
     const t = secretApp(path, 200);
     const first = await t.send();
     const second = await t.send();
@@ -334,6 +385,22 @@ describe("Idempotency-Key stores every 2xx except secret-bearing routes", () => 
     expect(await second.json()).toEqual({ value: "v-2" });
     expect(second.headers.get("idempotent-replayed")).toBeNull();
     expect(t.runs()).toBe(2);
+  });
+
+  it("does not over-match identity, impersonation or password siblings", () => {
+    const siblings = [
+      "/api/me/identity-links",
+      "/api/me/identity-links/intents/intent_1",
+      "/api/me/identity-links/intents/intent_1/confirm",
+      "/api/me/identity-links/conn_1/start/extra",
+      "/api/me/security",
+      "/api/me/security/password/change",
+      "/api/instance/users/user_1",
+      "/api/instance/users/user_1/reset-mfa",
+      "/api/instance/users/user_1/impersonate/extra",
+    ];
+    for (const path of siblings)
+      expect(isSecretBearingRoute(path), path).toBe(false);
   });
 });
 
@@ -454,12 +521,12 @@ describe("Idempotency-Key body cap on routes that take a large body", () => {
     });
     guarded.use("*", idempotencyKeyMiddleware({ store, deferReplay: true }));
     let runs = 0;
-    guarded.post("/api/reports/custom", async (c) => {
+    guarded.post("/api/task-relation", async (c) => {
       runs += 1;
       return c.json({ rows: runs });
     });
     const send = (headers: Record<string, string> = {}) =>
-      guarded.request("/api/reports/custom", {
+      guarded.request("/api/task-relation", {
         method: "POST",
         headers: { "Idempotency-Key": "k-1", ...headers },
         body: "{}",
@@ -494,6 +561,9 @@ describe("Idempotency-Key body cap on routes that take a large body", () => {
       true,
     );
     expect(isSecretBearingRoute("/api/task/image-upload/abc123")).toBe(true);
+    expect(isSecretBearingRoute("/api/me/security/password")).toBe(true);
+    expect(isSecretBearingRoute("/api/me/security/password/extra")).toBe(false);
+    expect(isSecretBearingRoute("/api/me/security")).toBe(false);
 
     const encodedRouter = new Hono<{ Variables: Vars }>();
     encodedRouter.use("*", async (c, next) => {

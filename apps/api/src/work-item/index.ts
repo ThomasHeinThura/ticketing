@@ -16,6 +16,7 @@ import {
 import { requireProjectFeature } from "../feature-flag/enforce";
 import { notifyCurrentInstanceAdminsOfAuditFailure } from "../instance/observability/audit-failure-notifier";
 import { recordAuditWriteFailure } from "../instance/observability/runtime";
+import { revalidateParked200Replay } from "../middleware/replay-revalidation";
 import {
   type ApiKey,
   apiRouter,
@@ -46,14 +47,9 @@ import { resolveRequestIdentity } from "../permissions/resolve-request-identity"
 import {
   findLiveProject,
   loadProjectAncestorIds,
-  loadProjectAncestorIdsFor,
-  loadProjectOwnerTeamIdFor,
 } from "../project/hierarchy.repository";
 import { callerReach } from "../utils/caller-reach";
-import {
-  hasProjectReadCapability,
-  resolveCallerIdentity,
-} from "../utils/has-project-reach";
+import { hasProjectReadCapability } from "../utils/has-project-reach";
 import { isCustomerPrincipal } from "../utils/is-customer-principal";
 import { markReach } from "../utils/reach-mark";
 import { apiKeyHasCapabilityScope } from "../utils/require-api-key-permission-scope";
@@ -103,9 +99,7 @@ import listWorkItemTypes, {
   listCreatableWorkItemTypes,
 } from "./controllers/list-work-item-types";
 import listWorkItems from "./controllers/list-work-items";
-import moveWorkItem, {
-  authoriseMoveTarget,
-} from "./controllers/move-work-item";
+import moveWorkItem from "./controllers/move-work-item";
 import rankWorkItem from "./controllers/rank-work-item";
 import { restoreWorkItem } from "./controllers/restore-work-item";
 import setWorkItemParent from "./controllers/set-work-item-parent";
@@ -126,6 +120,16 @@ import {
   classifyWorkItemMentionPeople,
   findWorkItemMentionContext,
 } from "./mention-access";
+import { authoriseMoveTarget } from "./move-authorisation";
+import { revalidateMoveWorkItemReplay } from "./move-replay";
+import { resolveWorkItemProjectAuthority } from "./project-authority";
+import {
+  revalidateArchiveWorkItemReplay,
+  revalidateAssignWorkItemReplay,
+  revalidateRestoreWorkItemReplay,
+  revalidateSetWorkItemParentReplay,
+  revalidateTransitionWorkItemReplay,
+} from "./replay";
 import { listProjectRequesterCandidates } from "./requester";
 import { requireCommentReach } from "./require-comment-reach";
 import { requireDeletedWorkItemReach } from "./require-deleted-work-item-reach";
@@ -277,45 +281,6 @@ function resolveActor(
   return {
     actorId: userId,
     actorType: apiKey ? "api_key" : "person",
-  };
-}
-
-async function resolveWorkItemProjectAuthority(
-  c: Context,
-  userId: string,
-  workspaceId: string,
-  projectId: string,
-  workItemId?: string,
-) {
-  if (await isCustomerPrincipal(userId, workspaceId)) {
-    return null;
-  }
-  const membership = await resolveMembershipRole(db, workspaceId, userId);
-  if (!membership.ok) {
-    return null;
-  }
-  const identity = await resolveCallerIdentity(c, userId);
-  if (identity?.side !== "staff") {
-    return null;
-  }
-  const apiKey = c.get("apiKey") as ApiKey | undefined;
-  const [ancestorProjectIds, ownerTeamId] = await Promise.all([
-    loadProjectAncestorIdsFor(c, db, identity, workspaceId, projectId),
-    loadProjectOwnerTeamIdFor(db, identity, workspaceId, projectId),
-  ]);
-  const facts = {
-    projectId,
-    workspaceId,
-    ancestorProjectIds,
-    ownerTeamId,
-    organisationId: null,
-    ...(workItemId ? { workItemId } : {}),
-  };
-  return {
-    identity,
-    can: (capability: "work_item:assign" | "work_item:update") =>
-      apiKeyHasCapabilityScope(apiKey, capability) &&
-      hasProjectReadCapability(identity, capability, "work_item", facts),
   };
 }
 
@@ -1011,6 +976,7 @@ const assignWorkItemRoute = createRoute({
   // self-branch reads `body.assigneeId`), so it runs in the handler -- the same placement
   // `PATCH`'s `work_item:set_priority` check uses, for the same reason.
   middleware: [
+    revalidateParked200Replay(revalidateAssignWorkItemReplay),
     requireWorkItemReach("key", { deferApiKeyCapability: true }),
   ] as const,
   request: {
@@ -1115,6 +1081,7 @@ const setWorkItemParentRoute = createRoute({
     "descendant of it (a cycle, at any distance), or would exceed the maximum hierarchy " +
     "depth of 5. Parent and child must be in the same project (`RH-6`). Supplied If-Match is checked; first-party clients use the strict /v2 route (WI-7).",
   middleware: [
+    revalidateParked200Replay(revalidateSetWorkItemParentReplay),
     requireWorkItemReach("key", { deferApiKeyCapability: true }),
     requireWorkspaceCapability("work_item:update"),
   ] as const,
@@ -1416,7 +1383,11 @@ const moveWorkItemRoute = createRoute({
     "project-scoped labels follow by name or are dropped; pending workflow timers are discarded. Requires reach plus `work_item:update` on the " +
     "source and reach plus `work_item:create` and `work_item:update` on the target, and `If-Match` with the current version (`WI-7`).",
   middleware: [
-    requireWorkItemReach("key", { deferApiKeyCapability: true }),
+    revalidateParked200Replay(revalidateMoveWorkItemReplay),
+    requireWorkItemReach("key", {
+      deferApiKeyCapability: true,
+      resolveAliasForParkedReplay: true,
+    }),
     requireWorkspaceCapability("work_item:update"),
   ] as const,
   request: {
@@ -1438,7 +1409,7 @@ const moveWorkItemRoute = createRoute({
     ),
     409: {
       description:
-        "Version mismatch, or a concurrent change to the item, target or hierarchy",
+        "Version mismatch, a concurrent change to the item, target or hierarchy, or an unavailable move replay receipt",
       content: {
         "application/json": { schema: workItemVersionConflictSchema },
         "text/plain": { schema: z.string() },
@@ -1461,7 +1432,11 @@ const archiveWorkItemRoute = createRoute({
     "Archiving is independent of soft deletion and does not start the 30-day purge timer (`WI-21`). " +
     "Requires `work_item:update` on the project and `If-Match` with the current version (`WI-7`).",
   middleware: [
-    requireWorkItemReach("key", { deferApiKeyCapability: true }),
+    revalidateParked200Replay(revalidateArchiveWorkItemReplay),
+    requireWorkItemReach("key", {
+      deferApiKeyCapability: true,
+      allowArchivedForParkedReplay: true,
+    }),
     requireWorkspaceCapability("work_item:update"),
   ] as const,
   request: { params: workItemKeyParam, headers: ifMatchHeader },
@@ -1487,7 +1462,10 @@ const restoreWorkItemRoute = createRoute({
     "Requires current project reach, `work_item:update`, and `If-Match`. An archived " +
     "work item remains archived after its soft deletion is restored.",
   middleware: [
-    requireDeletedWorkItemReach("key"),
+    revalidateParked200Replay(revalidateRestoreWorkItemReplay),
+    requireDeletedWorkItemReach("key", {
+      allowRestoredForParkedReplay: true,
+    }),
     requireWorkspaceCapability("work_item:update"),
   ] as const,
   request: { params: workItemKeyParam, headers: ifMatchHeader },
@@ -1766,6 +1744,7 @@ const transitionWorkItemRoute = createRoute({
     "is refused with 422 before any work-item mutation. `set_assignee`'s `'default'` " +
     "always resolves to no assignee (no project/type default-assignee column yet).",
   middleware: [
+    revalidateParked200Replay(revalidateTransitionWorkItemReplay),
     requireWorkItemReach("key", { deferApiKeyCapability: true }),
     requireWorkspaceCapability("work_item:transition"),
   ] as const,

@@ -166,6 +166,12 @@ async function meetsTargetRole(
   });
 }
 
+/** Current direct-plus-inherited roster projection used by roster mutation responses. */
+export async function listProjectRoster(scope: Scope) {
+  await requireProject(db, scope);
+  return loadRoster(db, scope);
+}
+
 /** `GET /api/projects/{projectId}/members` */
 export async function listProjectMembers(scope: Scope, actor?: RosterActor) {
   const project = await requireProject(db, scope);
@@ -337,7 +343,7 @@ async function auditRoster(
     after: RosterRoleRef | null;
   },
 ) {
-  await appendAuditLog(tx, {
+  return appendAuditLog(tx, {
     actorId: actor.actorId,
     actorType: actor.actorType,
     organisationId: target.organisationId,
@@ -544,7 +550,7 @@ async function addSelfProjectMember(
   await projectMembershipKeys(tx, [
     { personId: person.id, scope: "project", scopeId: scope.projectId },
   ]);
-  await auditRoster(
+  const audit = await auditRoster(
     tx,
     scope,
     actor,
@@ -555,6 +561,7 @@ async function addSelfProjectMember(
       after: role,
     },
   );
+  return audit.id;
 }
 
 /** `PATCH /api/projects/{projectId}/members/{personId}` where the person is the actor. */
@@ -611,7 +618,7 @@ async function updateSelfProjectMemberRole(
         "role_exceeds_caller_authority: you cannot grant a role above your own rank",
     });
   }
-  if (sameRole) return;
+  if (sameRole) return undefined;
   const selfPromotion =
     current.roleKey === "project-member" && input.roleKey === "project-lead";
 
@@ -633,7 +640,7 @@ async function updateSelfProjectMemberRole(
   await projectMembershipKeys(tx, [
     { personId: person.id, scope: "project", scopeId: scope.projectId },
   ]);
-  await auditRoster(
+  const audit = await auditRoster(
     tx,
     scope,
     actor,
@@ -644,6 +651,7 @@ async function updateSelfProjectMemberRole(
       after: role,
     },
   );
+  return audit.id;
 }
 
 /** `POST /api/projects/{projectId}/members` */
@@ -660,18 +668,20 @@ export async function addProjectMember(
   if (selfWrite && actor.credential !== "session") {
     throw new HTTPException(403, { message: CANNOT_GRANT_TO_SELF });
   }
-  await db.transaction(async (tx) => {
-    const completeReplay = () =>
+  const roster = await db.transaction(async (tx) => {
+    const completeReplay = (outcome: "changed" | "noop", auditId?: string) =>
       completeIdempotentWrite(tx, reservation, {
         __kind: "project_member_replay",
         projectId: scope.projectId,
         personId: input.personId,
         action: "added",
+        outcome,
+        ...(auditId === undefined ? {} : { auditId }),
       });
     if (selfWrite) {
-      await addSelfProjectMember(tx, scope, input, actor);
-      await completeReplay();
-      return;
+      const auditId = await addSelfProjectMember(tx, scope, input, actor);
+      await completeReplay("changed", auditId);
+      return loadRoster(tx, scope);
     }
     await requireProject(tx, scope);
     const person = await requireTargetPerson(
@@ -695,8 +705,8 @@ export async function addProjectMember(
           (entry) => entry.personId === person.id && entry.source === "direct",
         )
       ) {
-        await completeReplay();
-        return;
+        await completeReplay("noop");
+        return loadRoster(tx, scope);
       }
     }
     const role = await resolveRosterRole(tx, scope.workspaceId, input.roleKey);
@@ -718,7 +728,7 @@ export async function addProjectMember(
     await projectMembershipKeys(tx, [
       { personId: person.id, scope: "project", scopeId: scope.projectId },
     ]);
-    await auditRoster(
+    const audit = await auditRoster(
       tx,
       scope,
       actor,
@@ -729,10 +739,11 @@ export async function addProjectMember(
         after: role,
       },
     );
-    await completeReplay();
+    await completeReplay("changed", audit.id);
+    return loadRoster(tx, scope);
   });
   await invalidateNativeAuthorization({ projectId: scope.projectId });
-  return loadRoster(db, scope);
+  return roster;
 }
 
 /**
@@ -751,18 +762,29 @@ export async function updateProjectMemberRole(
   if (selfWrite && actor.credential !== "session") {
     throw new HTTPException(403, { message: CANNOT_GRANT_TO_SELF });
   }
-  await db.transaction(async (tx) => {
-    const completeReplay = () =>
+  const roster = await db.transaction(async (tx) => {
+    const completeReplay = (outcome: "changed" | "noop", auditId?: string) =>
       completeIdempotentWrite(tx, reservation, {
         __kind: "project_member_replay",
         projectId: scope.projectId,
         personId: input.personId,
         action: "updated",
+        outcome,
+        ...(auditId === undefined ? {} : { auditId }),
       });
     if (selfWrite) {
-      await updateSelfProjectMemberRole(tx, scope, input, actor);
-      await completeReplay();
-      return;
+      const auditId = await updateSelfProjectMemberRole(
+        tx,
+        scope,
+        input,
+        actor,
+      );
+      if (auditId !== undefined) {
+        await completeReplay("changed", auditId);
+      } else {
+        await completeReplay("noop");
+      }
+      return loadRoster(tx, scope);
     }
     await requireProject(tx, scope);
     const person = await requireTargetPerson(
@@ -791,8 +813,8 @@ export async function updateProjectMemberRole(
     }
     await assertCanGrant(tx, actor, role, person.id);
     if (current.source === "direct" && current.roleId === role.roleId) {
-      await completeReplay();
-      return;
+      await completeReplay("noop");
+      return loadRoster(tx, scope);
     }
 
     const grant = await findActiveDirectGrant(tx, person.id, scope.projectId);
@@ -813,7 +835,7 @@ export async function updateProjectMemberRole(
     await projectMembershipKeys(tx, [
       { personId: person.id, scope: "project", scopeId: scope.projectId },
     ]);
-    await auditRoster(
+    const audit = await auditRoster(
       tx,
       scope,
       actor,
@@ -824,10 +846,11 @@ export async function updateProjectMemberRole(
         after: role,
       },
     );
-    await completeReplay();
+    await completeReplay("changed", audit.id);
+    return loadRoster(tx, scope);
   });
   await invalidateNativeAuthorization({ projectId: scope.projectId });
-  return loadRoster(db, scope);
+  return roster;
 }
 
 /**
@@ -840,7 +863,7 @@ export async function removeProjectMember(
   actor: RosterActor,
   reservation?: IdempotentWriteReservation,
 ) {
-  await db.transaction(async (tx) => {
+  const roster = await db.transaction(async (tx) => {
     await requireProject(tx, scope);
     const person = await requireTargetPerson(tx, input.personId);
     if (!(await lockProjectMembershipScopes(tx, [scope.projectId])))
@@ -900,7 +923,7 @@ export async function removeProjectMember(
     await projectMembershipKeys(tx, [
       { personId: person.id, scope: "project", scopeId: scope.projectId },
     ]);
-    await auditRoster(
+    const audit = await auditRoster(
       tx,
       scope,
       actor,
@@ -916,10 +939,13 @@ export async function removeProjectMember(
       projectId: scope.projectId,
       personId: input.personId,
       action: "removed",
+      outcome: "changed",
+      auditId: audit.id,
     });
+    return loadRoster(tx, scope);
   });
   await invalidateNativeAuthorization({ projectId: scope.projectId });
-  return loadRoster(db, scope);
+  return roster;
 }
 
 /**

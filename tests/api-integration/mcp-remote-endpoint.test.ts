@@ -1670,6 +1670,8 @@ describe("remote MCP endpoint", () => {
       projectId: world.project.id,
       personId: target.personId,
       action,
+      outcome: "changed",
+      auditId: expect.any(String),
     });
 
     const addFailure = {
@@ -1711,7 +1713,7 @@ describe("remote MCP endpoint", () => {
       Buffer.byteLength(
         JSON.stringify(await storedIdempotencyBody(addArgs.idempotencyKey)),
       ),
-    ).toBeLessThan(160);
+    ).toBeLessThan(220);
 
     const updateFailure = {
       projectId: world.project.id,
@@ -1755,6 +1757,11 @@ describe("remote MCP endpoint", () => {
     expect(await storedIdempotencyBody(updateArgs.idempotencyKey)).toEqual(
       receipt("updated"),
     );
+    expect(
+      Buffer.byteLength(
+        JSON.stringify(await storedIdempotencyBody(updateArgs.idempotencyKey)),
+      ),
+    ).toBeLessThan(220);
 
     const removeFailure = {
       projectId: world.project.id,
@@ -1797,6 +1804,11 @@ describe("remote MCP endpoint", () => {
     expect(await storedIdempotencyBody(removeArgs.idempotencyKey)).toEqual(
       receipt("removed"),
     );
+    expect(
+      Buffer.byteLength(
+        JSON.stringify(await storedIdempotencyBody(removeArgs.idempotencyKey)),
+      ),
+    ).toBeLessThan(220);
     expect(JSON.stringify(removed)).not.toContain(target.personId);
   });
 
