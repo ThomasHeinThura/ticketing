@@ -52,6 +52,7 @@ import {
 import { kickImportRun } from "./runner";
 import { cancelledJob, kickImportSetupJob, withJob } from "./setup-job";
 import { redactSourceConfig } from "./source-config";
+import { createSourceCreationReplayReference } from "./source-replay";
 import {
   activeStaffPerson,
   CONNECTION,
@@ -198,7 +199,16 @@ export async function createSourceConnection(
         },
       });
       const receipt = sourceDto(row);
-      await completeIdempotentWrite(tx, idempotentWriteReservation(c), receipt);
+      const serializedReceipt = JSON.stringify(receipt);
+      const reservation = idempotentWriteReservation(c);
+      if (reservation)
+        await completeIdempotentWrite(
+          tx,
+          reservation,
+          Buffer.byteLength(serializedReceipt, "utf8") <= MAX_STORED_BODY_BYTES
+            ? receipt
+            : createSourceCreationReplayReference(row.id, serializedReceipt),
+        );
       return { receipt, auditFailure };
     });
     await reportImportAuditWriteFailure(outcome.auditFailure);

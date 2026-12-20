@@ -140,7 +140,18 @@ const createSourceRoute = createRoute({
             .clone()
             .json()
             .catch(() => undefined);
-          await revalidateCreateSourceConnectionReplay(c, replay);
+          const reconstructed = await revalidateCreateSourceConnectionReplay(
+            c,
+            replay,
+          );
+          if (reconstructed) {
+            const headers = new Headers(c.res.headers);
+            headers.delete("content-length");
+            c.res = new Response(JSON.stringify(reconstructed), {
+              status: 200,
+              headers,
+            });
+          }
         } catch (error) {
           c.header("idempotent-replayed");
           throw error;

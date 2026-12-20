@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Page, type Response } from "@playwright/test";
 import { fillSensitive } from "../../../../tests/e2e/helpers/fill-sensitive";
 import { totpForUri } from "../../../../tests/e2e/helpers/mfa-csrf-app-fixture";
 
@@ -43,14 +43,59 @@ export async function enrollFirstAdmin(
     page.locator("#enrollment-code"),
     totpForUri(provisioningUri),
   );
-  await page.getByRole("button", { name: "Verify and enable" }).click();
-  expect((await verify).ok()).toBe(true);
-  const after = (await page.context().cookies()).find(
-    (cookie) => cookie.name === "__Host-tdk_agent_session",
-  )?.value;
-  expect(Boolean(before && after && before !== after)).toBe(true);
   const save = page.getByRole("button", { name: "I saved these codes" });
-  await expect(save).toBeVisible();
+  const responses: string[] = [];
+  const observe = (response: Response) => {
+    const url = new URL(response.url());
+    if (url.origin !== origin) return;
+    const category =
+      url.pathname === "/api/auth/two-factor/verify-totp"
+        ? "verify"
+        : url.pathname === "/api/auth/get-session"
+          ? "session"
+          : url.pathname === "/api/me/security/factors"
+            ? "factors"
+            : "other";
+    if (category !== "other" || response.status() === 401) {
+      responses.push(`${category}:${response.status()}`);
+      if (responses.length > 16) responses.shift();
+    }
+  };
+  page.on("response", observe);
+  try {
+    await page.getByRole("button", { name: "Verify and enable" }).click();
+    expect((await verify).ok()).toBe(true);
+    const after = (await page.context().cookies()).find(
+      (cookie) => cookie.name === "__Host-tdk_agent_session",
+    )?.value;
+    expect(Boolean(before && after && before !== after)).toBe(true);
+    await expect(save).toBeVisible();
+  } catch (error) {
+    // Record only fixed categories and statuses. This page handles MFA secrets.
+    let currentSession: boolean | "unknown" = "unknown";
+    try {
+      const session = await page.request.get(
+        new URL("/api/auth/get-session", origin).toString(),
+        { timeout: 2_000, maxRedirects: 0 },
+      );
+      if (session.ok()) {
+        currentSession = Boolean((await session.json())?.session);
+      } else if (session.status() === 401) {
+        currentSession = false;
+      }
+    } catch {
+      // Keep the original failure if the diagnostic request also fails.
+    }
+    console.warn(
+      "First-admin MFA response sequence:",
+      responses.join(", "),
+      "current session:",
+      currentSession,
+    );
+    throw error;
+  } finally {
+    page.off("response", observe);
+  }
   await expect
     .poll(() => page.locator('[role="alert"] li').count())
     .toBeGreaterThanOrEqual(3);
