@@ -35,8 +35,10 @@ import {
  *   header, so a retry after a timeout returns the original result instead of repeating
  *   the write. The model supplies it (a fresh random value per call would not survive the
  *   retry it exists for).
- * - `MC-7` / `MC-17`: no tool directly deletes or decides. A destructive tool only asks the
- *   canonical route for a pending action; the key's owner approves in the web app.
+ * - `MC-7` / `MC-17`: no tool directly deletes or decides, except
+ *   `remove_project_member`, the immediate `200` direct-grant roster-revocation
+ *   exception. Every other destructive tool only asks the canonical route for a pending
+ *   action; the key's owner approves in the web app.
  * - `MC-15`: output is wrapped as untrusted content at the output boundary (`run`).
  *
  * Not offered, because the API route they would call does not exist yet: `list_my_work`,
@@ -45,6 +47,16 @@ import {
  */
 
 const nonEmptyString = z.string().trim().min(1);
+const mcpId = nonEmptyString
+  .max(128)
+  .refine(
+    (value) => !value.includes("\u0000"),
+    "IDs must not contain NUL bytes",
+  );
+const projectReadId = mcpId.refine(
+  (id) => id !== "." && id !== "..",
+  "Expected a project ID",
+);
 const prioritySchema = z.enum(["low", "medium", "high", "urgent"]);
 const isoDateTimeSchema = z.string().datetime({ offset: true });
 const MAX_PAGE_SIZE = 50;
@@ -54,7 +66,7 @@ const idempotencyKeySchema = z
   .string()
   .regex(IDEMPOTENCY_KEY_PATTERN, "1 to 255 printable characters, no spaces")
   .describe(
-    "Required. A unique id you choose for this change, e.g. a UUID. If you retry the same change (after a timeout, say) send the SAME key and TaskDesk returns the original result instead of doing it twice. Use a NEW key for a different change.",
+    "Required. A unique id you choose for this change, e.g. a UUID. Repeating the same request as the same actor with the SAME key within the 24-hour retention window replays without re-running the write; most tools return the original result, while bounded roster-write and shared-reorder receipts hydrate the current live state without reapplying the mutation (legacy saved reorder receipts return stored rows filtered by current reach). Use a NEW key for a different change.",
   );
 const importIdempotencyKeySchema = idempotencyKeySchema.max(200);
 
@@ -94,6 +106,12 @@ function run(
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function renameStakeholderRole(value: unknown): unknown {
+  if (!isRecord(value) || !("role" in value)) return value;
+  const { role, ...response } = value;
+  return { ...response, stakeholderRole: role };
 }
 
 /**
@@ -554,7 +572,7 @@ export function registerTools(
     {
       description:
         "Get one project (GET /api/project/{id}). Read-only; needs project:read.",
-      inputSchema: z.object({ projectId: nonEmptyString }),
+      inputSchema: z.object({ projectId: projectReadId }),
     },
     async (args) =>
       run(() =>
@@ -562,10 +580,6 @@ export function registerTools(
       ),
   );
 
-  const projectReadId = nonEmptyString.refine(
-    (id) => id !== "." && id !== "..",
-    "Expected a project ID",
-  );
   const projectReadTools: ReadonlyArray<
     readonly [toolName: string, endpoint: string, action: string]
   > = [
@@ -892,6 +906,41 @@ export function registerTools(
       ),
   );
 
+  const documentLinkKindSchema = z.enum([
+    "contract",
+    "sow",
+    "design",
+    "handover",
+    "other",
+  ]);
+  const documentLinkUrlInputSchema = z
+    .string()
+    .max(2048)
+    .refine((value) => !value.includes("\u0000"))
+    .refine((value) => {
+      try {
+        return ["http:", "https:"].includes(new URL(value).protocol);
+      } catch {
+        return false;
+      }
+    }, "must be an http(s) URL");
+  const documentLinkDescriptionInputSchema = z
+    .string()
+    .max(2000)
+    .refine((value) => !value.includes("\u0000"))
+    .nullable();
+  const documentLinkChangesSchema = z
+    .strictObject({
+      url: documentLinkUrlInputSchema.optional(),
+      title: nonEmptyString.max(200).optional(),
+      kind: documentLinkKindSchema.optional(),
+      description: documentLinkDescriptionInputSchema.optional(),
+      customerVisible: z.boolean().optional(),
+    })
+    .refine((changes) => Object.keys(changes).length > 0, {
+      message: "Send at least one field",
+    });
+
   registerTool(
     "create_project_document_link",
     {
@@ -904,27 +953,10 @@ export function registerTools(
       inputSchema: z.strictObject({
         projectId: projectReadId,
         idempotencyKey: idempotencyKeySchema,
-        url: z
-          .string()
-          .max(2048)
-          .refine((value) => !value.includes("\u0000"))
-          .refine((value) => {
-            try {
-              return ["http:", "https:"].includes(new URL(value).protocol);
-            } catch {
-              return false;
-            }
-          }, "must be an http(s) URL"),
+        url: documentLinkUrlInputSchema,
         title: nonEmptyString.max(200),
-        kind: z
-          .enum(["contract", "sow", "design", "handover", "other"])
-          .optional(),
-        description: z
-          .string()
-          .max(2000)
-          .refine((value) => !value.includes("\u0000"))
-          .nullable()
-          .optional(),
+        kind: documentLinkKindSchema.optional(),
+        description: documentLinkDescriptionInputSchema.optional(),
         customerVisible: z.boolean().optional(),
       }),
     },
@@ -947,6 +979,515 @@ export function registerTools(
             ...(description !== undefined ? { description } : {}),
             ...(customerVisible !== undefined ? { customerVisible } : {}),
           }),
+        ),
+      ),
+  );
+
+  registerTool(
+    "update_project_document_link",
+    {
+      description: `Edit one link in a project's Documents register (PATCH /api/project/{id}/document-links/{documentLinkId}; needs project:update). ${WRITE_NOTICE} The address is stored as a link only and is never fetched by TaskDesk. This route has no optimistic-concurrency precondition: reread with list_project_document_links before editing, and retry the same request only with the same key.`,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        openWorldHint: false,
+      },
+      inputSchema: z.strictObject({
+        projectId: projectReadId,
+        documentLinkId: projectReadId,
+        idempotencyKey: idempotencyKeySchema,
+        changes: documentLinkChangesSchema,
+      }),
+    },
+    async ({ projectId, documentLinkId, idempotencyKey, changes }) =>
+      run(() =>
+        client.json(
+          `/api/project/${enc(projectId)}/document-links/${enc(documentLinkId)}`,
+          writeInit("PATCH", idempotencyKey, changes),
+        ),
+      ),
+  );
+
+  registerTool(
+    "delete_project_document_link",
+    {
+      description: `Request deletion of one project document link (DELETE /api/project/{id}/document-links/{documentLinkId} → 202 pending action; needs project:update). ${PENDING_DELETION_NOTICE}`,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        openWorldHint: false,
+      },
+      inputSchema: z.strictObject({
+        projectId: projectReadId,
+        documentLinkId: projectReadId,
+        idempotencyKey: idempotencyKeySchema,
+      }),
+    },
+    async ({ projectId, documentLinkId, idempotencyKey }) =>
+      run(() =>
+        requestPendingDeletion(
+          client,
+          `/api/project/${enc(projectId)}/document-links/${enc(documentLinkId)}`,
+          "the project document link",
+          idempotencyKey,
+        ),
+      ),
+  );
+
+  registerTool(
+    "delete_project_prerequisite",
+    {
+      description: `Request deletion of one project prerequisite (DELETE /api/project/{id}/prerequisites/{prerequisiteId} → 202 pending action; needs project:update). ${PENDING_DELETION_NOTICE}`,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        openWorldHint: false,
+      },
+      inputSchema: z.strictObject({
+        projectId: projectReadId,
+        prerequisiteId: projectReadId,
+        idempotencyKey: idempotencyKeySchema,
+      }),
+    },
+    async ({ projectId, prerequisiteId, idempotencyKey }) =>
+      run(() =>
+        requestPendingDeletion(
+          client,
+          `/api/project/${enc(projectId)}/prerequisites/${enc(prerequisiteId)}`,
+          "the project prerequisite",
+          idempotencyKey,
+        ),
+      ),
+  );
+
+  registerTool(
+    "delete_milestone",
+    {
+      description: `Request deletion of one project milestone (DELETE /api/project/{id}/milestones/{milestoneId} → 202 pending action; needs project:update). ${PENDING_DELETION_NOTICE}`,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        openWorldHint: false,
+      },
+      inputSchema: z.strictObject({
+        projectId: projectReadId,
+        milestoneId: projectReadId,
+        idempotencyKey: idempotencyKeySchema,
+      }),
+    },
+    async ({ projectId, milestoneId, idempotencyKey }) =>
+      run(() =>
+        requestPendingDeletion(
+          client,
+          `/api/project/${enc(projectId)}/milestones/${enc(milestoneId)}`,
+          "the project milestone",
+          idempotencyKey,
+        ),
+      ),
+  );
+
+  const stakeholderFieldsSchema = z.strictObject({
+    role: nonEmptyString.max(100),
+    escalationOrder: z.number().int().min(0).max(2_147_483_647),
+    escalationWaitMinutes: z
+      .number()
+      .int()
+      .min(0)
+      .max(2_147_483_647)
+      .optional(),
+  });
+
+  registerTool(
+    "add_project_stakeholder",
+    {
+      description: `Add one stakeholder and escalation step to a project (POST /api/project/{id}/stakeholders; needs project:update). ${WRITE_NOTICE} personId identifies a person in the workspace's organisation; escalationOrder is zero-based ordering, and escalationWaitMinutes may be omitted. Retry the same request with the same key.`,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        openWorldHint: false,
+      },
+      inputSchema: stakeholderFieldsSchema.extend({
+        projectId: projectReadId,
+        idempotencyKey: idempotencyKeySchema,
+        personId: mcpId,
+      }),
+    },
+    async ({ projectId, idempotencyKey, ...body }) =>
+      run(() =>
+        client
+          .json(
+            `/api/project/${enc(projectId)}/stakeholders`,
+            writeInit("POST", idempotencyKey, body),
+          )
+          .then(renameStakeholderRole),
+      ),
+  );
+
+  registerTool(
+    "update_project_stakeholder",
+    {
+      description: `Edit one project stakeholder (PATCH /api/project/{id}/stakeholders/{stakeholderId}; needs project:update). ${WRITE_NOTICE} changes may contain role, escalationOrder or escalationWaitMinutes. This route has no optimistic-concurrency precondition: reread with list_project_stakeholders before editing, and retry the same request only with the same key.`,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        openWorldHint: false,
+      },
+      inputSchema: z.strictObject({
+        projectId: projectReadId,
+        stakeholderId: projectReadId,
+        idempotencyKey: idempotencyKeySchema,
+        changes: stakeholderFieldsSchema
+          .partial()
+          .refine(
+            (changes) => Object.keys(changes).length > 0,
+            "Send at least one field",
+          ),
+      }),
+    },
+    async ({ projectId, stakeholderId, idempotencyKey, changes }) =>
+      run(() =>
+        client
+          .json(
+            `/api/project/${enc(projectId)}/stakeholders/${enc(stakeholderId)}`,
+            writeInit("PATCH", idempotencyKey, changes),
+          )
+          .then(renameStakeholderRole),
+      ),
+  );
+
+  registerTool(
+    "stand_down_project_stakeholder",
+    {
+      description: `Stand down one project stakeholder without deleting their history (POST /api/project/{id}/stakeholders/{stakeholderId}/stand-down; needs project:update). ${WRITE_NOTICE} They are removed from counts and pickers while past escalation history is kept. Retry the same request with the same key.`,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        openWorldHint: false,
+      },
+      inputSchema: z.strictObject({
+        projectId: projectReadId,
+        stakeholderId: projectReadId,
+        idempotencyKey: idempotencyKeySchema,
+      }),
+    },
+    async ({ projectId, stakeholderId, idempotencyKey }) =>
+      run(() =>
+        client
+          .json(
+            `/api/project/${enc(projectId)}/stakeholders/${enc(stakeholderId)}/stand-down`,
+            writeInit("POST", idempotencyKey),
+          )
+          .then(renameStakeholderRole),
+      ),
+  );
+
+  for (const [toolName, action, endpoint] of [
+    ["archive_project", "Archive", "archive"],
+    ["unarchive_project", "Unarchive", "unarchive"],
+  ] as const) {
+    registerTool(
+      toolName,
+      {
+        description: `${action} a project (PUT /api/project/{id}/${endpoint}; needs project:archive and the route's retained project:update workspace authority). For API keys and OAuth grants, literal project:update must also be in scope; project:archive alone is not enough. ${WRITE_NOTICE} Archiving hides the project from default lists without deleting it; unarchiving makes it visible again. Retry the same request with the same key.`,
+        annotations: {
+          readOnlyHint: false,
+          destructiveHint: false,
+          openWorldHint: false,
+        },
+        inputSchema: z.strictObject({
+          projectId: projectReadId,
+          idempotencyKey: idempotencyKeySchema,
+        }),
+      },
+      async ({ projectId, idempotencyKey }) =>
+        run(() =>
+          client.json(
+            `/api/project/${enc(projectId)}/${endpoint}`,
+            writeInit("PUT", idempotencyKey),
+          ),
+        ),
+    );
+  }
+
+  registerTool(
+    "restore_project",
+    {
+      description: `Restore a soft-deleted project during its recovery window (PUT /api/project/{id}/restore; needs project:archive and the route's retained project:update workspace authority). For API keys and OAuth grants, literal project:update must also be in scope; project:archive alone is not enough. ${WRITE_NOTICE} A deleted or archived parent must be restored first. Restoring preserves the project's previous archive state. Retry the same request with the same key.`,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        openWorldHint: false,
+      },
+      inputSchema: z.strictObject({
+        projectId: projectReadId,
+        idempotencyKey: idempotencyKeySchema,
+      }),
+    },
+    async ({ projectId, idempotencyKey }) =>
+      run(() =>
+        client.json(
+          `/api/project/${enc(projectId)}/restore`,
+          writeInit("PUT", idempotencyKey),
+        ),
+      ),
+  );
+
+  registerTool(
+    "reorder_projects",
+    {
+      description: `Set the shared workspace order of reachable projects in one workspace (PUT /api/project/reorder; needs project:update). ${WRITE_NOTICE} This is the workspace's shared project order, not a personal sidebar arrangement. Send every project you mean to order with a nonnegative integer position; unreachable projects are unchanged. API and MCP keys can submit at most 50 projects and make at most 50 effective position changes per call; use the TaskDesk browser UI for larger reorders. Retry the same request with the same key.`,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        openWorldHint: false,
+      },
+      inputSchema: z.strictObject({
+        workspaceId: mcpId,
+        idempotencyKey: idempotencyKeySchema,
+        projects: z
+          .array(
+            z.strictObject({
+              id: mcpId,
+              position: z.number().int().min(0),
+            }),
+          )
+          .min(1)
+          .max(50),
+      }),
+    },
+    async ({ workspaceId, idempotencyKey, projects }) =>
+      run(() =>
+        client.json(
+          `/api/project/reorder?workspaceId=${enc(workspaceId)}`,
+          writeInit("PUT", idempotencyKey, { projects }),
+        ),
+      ),
+  );
+
+  registerTool(
+    "list_project_state_templates",
+    {
+      description:
+        "List the workspace state templates a project can adopt, including whether the project already uses each one (GET /api/projects/{projectId}/state-templates; needs project:read). Read-only.",
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      inputSchema: z.strictObject({ projectId: projectReadId }),
+    },
+    async ({ projectId }) =>
+      run(() =>
+        client.json(`/api/projects/${enc(projectId)}/state-templates`, {
+          method: "GET",
+        }),
+      ),
+  );
+
+  registerTool(
+    "create_project_state",
+    {
+      description: `Create a concrete project state from an adoptable workspace state template (POST /api/projects/{projectId}/states; needs project:manage_settings). ${WRITE_NOTICE} Use list_project_state_templates first; a template with no outbound workflow transition is refused. Retry the same request with the same key.`,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        openWorldHint: false,
+      },
+      inputSchema: z.strictObject({
+        projectId: projectReadId,
+        idempotencyKey: idempotencyKeySchema,
+        stateTemplateId: mcpId,
+      }),
+    },
+    async ({ projectId, idempotencyKey, stateTemplateId }) =>
+      run(() =>
+        client.json(
+          `/api/projects/${enc(projectId)}/states`,
+          writeInit("POST", idempotencyKey, { stateTemplateId }),
+        ),
+      ),
+  );
+
+  registerTool(
+    "update_project_state",
+    {
+      description: `Move a project state or make it the default (PATCH /api/projects/{projectId}/states/{stateId}; needs project:manage_settings). ${WRITE_NOTICE} changes.position is zero-based; changes.isDefault can only be true because a default is replaced rather than unset. Retry the same request with the same key.`,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        openWorldHint: false,
+      },
+      inputSchema: z.strictObject({
+        projectId: projectReadId,
+        stateId: projectReadId,
+        idempotencyKey: idempotencyKeySchema,
+        changes: z
+          .strictObject({
+            position: z.number().int().min(0).max(1000).optional(),
+            isDefault: z.literal(true).optional(),
+          })
+          .refine((changes) => Object.keys(changes).length > 0, {
+            message: "Send at least one field",
+          }),
+      }),
+    },
+    async ({ projectId, stateId, idempotencyKey, changes }) =>
+      run(() =>
+        client.json(
+          `/api/projects/${enc(projectId)}/states/${enc(stateId)}`,
+          writeInit("PATCH", idempotencyKey, changes),
+        ),
+      ),
+  );
+
+  registerTool(
+    "archive_project_state",
+    {
+      description: `Archive one concrete state for one project without changing other projects (PUT /api/projects/{projectId}/states/{stateId}/archive; needs project:manage_settings). ${WRITE_NOTICE} The route refuses the default state, the last active state, or a state still used by work items. Retry the same request with the same key.`,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        openWorldHint: false,
+      },
+      inputSchema: z.strictObject({
+        projectId: projectReadId,
+        stateId: projectReadId,
+        idempotencyKey: idempotencyKeySchema,
+      }),
+    },
+    async ({ projectId, stateId, idempotencyKey }) =>
+      run(() =>
+        client.json(
+          `/api/projects/${enc(projectId)}/states/${enc(stateId)}/archive`,
+          writeInit("PUT", idempotencyKey),
+        ),
+      ),
+  );
+
+  registerTool(
+    "preview_project_ownership",
+    {
+      description:
+        "Preview who gains, loses or changes project access if the project is re-parented (GET /api/projects/{projectId}/ownership/preview; needs project:manage_members on the project and prospective parent). Read-only. Omit parentId to preview making it a root project.",
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      inputSchema: z.strictObject({
+        projectId: projectReadId,
+        parentId: mcpId.optional(),
+      }),
+    },
+    async ({ projectId, parentId }) => {
+      const query = new URLSearchParams();
+      if (parentId !== undefined) query.set("parentId", parentId);
+      const suffix = query.size ? `?${query.toString()}` : "";
+      return run(() =>
+        client.json(
+          `/api/projects/${enc(projectId)}/ownership/preview${suffix}`,
+          { method: "GET" },
+        ),
+      );
+    },
+  );
+
+  registerTool(
+    "update_project_ownership",
+    {
+      description: `Set or clear a project's parent or owning team (PATCH /api/projects/{projectId}/ownership; needs project:manage_members on the project and prospective parent). ${WRITE_NOTICE} changes.parentId null makes it a root project; changes.ownerTeamId null clears the owning team. Use preview_project_ownership before re-parenting. Retry the same request with the same key.`,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        openWorldHint: false,
+      },
+      inputSchema: z.strictObject({
+        projectId: projectReadId,
+        idempotencyKey: idempotencyKeySchema,
+        changes: z
+          .strictObject({
+            parentId: mcpId.nullable().optional(),
+            ownerTeamId: mcpId.nullable().optional(),
+          })
+          .refine(
+            (changes) =>
+              changes.parentId !== undefined ||
+              changes.ownerTeamId !== undefined,
+            "parentId or ownerTeamId is required",
+          ),
+      }),
+    },
+    async ({ projectId, idempotencyKey, changes }) =>
+      run(() =>
+        client.json(
+          `/api/projects/${enc(projectId)}/ownership`,
+          writeInit("PATCH", idempotencyKey, changes),
+        ),
+      ),
+  );
+
+  registerTool(
+    "add_project_member",
+    {
+      description: `Add an active workspace staff person to a project roster with a project-scope role (POST /api/projects/{projectId}/members; needs project:manage_members). ${WRITE_NOTICE} Use list_project_member_candidates for personId and list_project_members for available roleKey values. The role may not exceed the caller's rank. Retry the same request with the same key.`,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        openWorldHint: false,
+      },
+      inputSchema: z.strictObject({
+        projectId: projectReadId,
+        idempotencyKey: idempotencyKeySchema,
+        personId: mcpId,
+        roleKey: mcpId,
+      }),
+    },
+    async ({ projectId, idempotencyKey, personId, roleKey }) =>
+      run(() =>
+        client.json(
+          `/api/projects/${enc(projectId)}/members`,
+          writeInit("POST", idempotencyKey, { personId, roleKey }),
+        ),
+      ),
+  );
+
+  registerTool(
+    "update_project_member",
+    {
+      description: `Change a project roster member's role (PATCH /api/projects/{projectId}/members/{personId}; needs project:manage_members). ${WRITE_NOTICE} On an inherited member this writes the explicit child row overriding the inherited role; the role may not exceed the caller's rank. Retry the same request with the same key.`,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        openWorldHint: false,
+      },
+      inputSchema: z.strictObject({
+        projectId: projectReadId,
+        personId: projectReadId.max(128),
+        idempotencyKey: idempotencyKeySchema,
+        roleKey: mcpId,
+      }),
+    },
+    async ({ projectId, personId, idempotencyKey, roleKey }) =>
+      run(() =>
+        client.json(
+          `/api/projects/${enc(projectId)}/members/${enc(personId)}`,
+          writeInit("PATCH", idempotencyKey, { roleKey }),
+        ),
+      ),
+  );
+
+  registerTool(
+    "remove_project_member",
+    {
+      description: `Remove a person's direct project roster row immediately (DELETE /api/projects/{projectId}/members/{personId}; needs project:manage_members). ${WRITE_NOTICE} This is the canonical route's immediate 200 roster update, not a pending deletion: inherited rows must be removed at the named ancestor and externally managed rows are refused. Retry the same request with the same key.`,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        openWorldHint: false,
+      },
+      inputSchema: z.strictObject({
+        projectId: projectReadId,
+        personId: projectReadId.max(128),
+        idempotencyKey: idempotencyKeySchema,
+      }),
+    },
+    async ({ projectId, personId, idempotencyKey }) =>
+      run(() =>
+        client.json(
+          `/api/projects/${enc(projectId)}/members/${enc(personId)}`,
+          writeInit("DELETE", idempotencyKey),
         ),
       ),
   );

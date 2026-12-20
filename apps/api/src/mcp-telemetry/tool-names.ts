@@ -27,6 +27,26 @@ export const MCP_TOOL_NAMES = [
   "create_project_prerequisite",
   "update_project_prerequisite",
   "create_project_document_link",
+  "update_project_document_link",
+  "delete_project_document_link",
+  "delete_project_prerequisite",
+  "delete_milestone",
+  "add_project_stakeholder",
+  "update_project_stakeholder",
+  "stand_down_project_stakeholder",
+  "archive_project",
+  "unarchive_project",
+  "restore_project",
+  "reorder_projects",
+  "list_project_state_templates",
+  "create_project_state",
+  "update_project_state",
+  "archive_project_state",
+  "preview_project_ownership",
+  "update_project_ownership",
+  "add_project_member",
+  "update_project_member",
+  "remove_project_member",
   "search_work_items",
   "get_work_item",
   "get_work_item_activity",
@@ -67,11 +87,34 @@ export const MCP_TOOL_NAMES = [
 ] as const;
 
 export type McpToolName = (typeof MCP_TOOL_NAMES)[number];
+const MCP_USAGE_EXCLUDED_TOOL_NAMES = new Set<McpToolName>([
+  "create_project_prerequisite",
+  "update_project_prerequisite",
+  "create_project_document_link",
+  "update_project_document_link",
+  "delete_project_document_link",
+  "delete_project_prerequisite",
+  "delete_milestone",
+  "add_project_stakeholder",
+  "update_project_stakeholder",
+  "stand_down_project_stakeholder",
+  "archive_project",
+  "unarchive_project",
+  "restore_project",
+  "reorder_projects",
+  "list_project_state_templates",
+  "create_project_state",
+  "update_project_state",
+  "archive_project_state",
+  "preview_project_ownership",
+  "update_project_ownership",
+  "add_project_member",
+  "update_project_member",
+  "remove_project_member",
+]);
+
 export const MCP_USAGE_TOOL_NAMES = MCP_TOOL_NAMES.filter(
-  (name) =>
-    name !== "create_project_prerequisite" &&
-    name !== "update_project_prerequisite" &&
-    name !== "create_project_document_link",
+  (name) => !MCP_USAGE_EXCLUDED_TOOL_NAMES.has(name),
 ) as [McpToolName, ...McpToolName[]];
 
 export const MCP_TOOL_REPORT_RETENTION_DAYS = 30;

@@ -6,6 +6,8 @@ import {
   stakeholderTable,
   workspaceTable,
 } from "../../database/schema";
+import type { IdempotentWriteReservation } from "../../middleware/idempotency";
+import { completeIdempotentWrite } from "../../middleware/idempotency.repository";
 import { requireActiveProject } from "../require-active-project";
 
 export type AddStakeholderInput = {
@@ -19,6 +21,7 @@ async function addStakeholder(
   projectId: string,
   workspaceId: string,
   input: AddStakeholderInput,
+  reservation?: IdempotentWriteReservation,
 ) {
   return db.transaction(async (tx) => {
     await requireActiveProject(projectId, workspaceId, { tx, lock: "share" });
@@ -60,6 +63,7 @@ async function addStakeholder(
       })
       .returning();
 
+    await completeIdempotentWrite(tx, reservation, created);
     return created;
   });
 }
