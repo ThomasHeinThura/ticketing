@@ -3,7 +3,7 @@ import { httpErrorFromResponse } from "@/lib/http-error";
 import {
   parseWorkItemDetailRow,
   type WorkItemDetailRow,
-} from "@/types/work-item";
+} from "@/types/work-item/detail";
 
 /**
  * `GET /api/work-items/{key}` (`work_item:read`, plus reach on the project).

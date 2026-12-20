@@ -317,7 +317,7 @@ export default function CreateWorkItemDialogForm({
           }).catch(() => "unavailable" as const);
           if (moved === "unavailable")
             toast.warning(
-              t("workItems:create.notMovedToState", {
+              t("workItemsExtra:create.notMovedToState", {
                 key: confirmedKey,
                 state: initialState.name,
               }),
@@ -338,7 +338,7 @@ export default function CreateWorkItemDialogForm({
         if (!complete) return;
       }
       if (!lifecycle.isCurrent(intent)) return;
-      toast.success(t("workItems:create.success"));
+      toast.success(t("workItemsExtra:create.success"));
       if (createMore) {
         focusAfterCreate.current = true;
         resetDraft();
@@ -392,7 +392,7 @@ export default function CreateWorkItemDialogForm({
   }
   const priorityLabel =
     priority === NO_PRIORITY
-      ? t("workItems:create.priorityNone")
+      ? t("workItemsExtra:create.priorityNone")
       : t(`workItems:list.priority.${priority}`);
   return (
     <form
@@ -404,7 +404,7 @@ export default function CreateWorkItemDialogForm({
         <CreateTaskTitleInput
           ref={titleRef}
           id="create-work-item-title"
-          aria-label={t("workItems:create.fieldTitle")}
+          aria-label={t("workItemsExtra:create.fieldTitle")}
           value={title}
           onChange={(event) => setTitle(event.target.value)}
           maxLength={TITLE_MAX_LENGTH}
@@ -434,7 +434,7 @@ export default function CreateWorkItemDialogForm({
                 setDescriptionDocument(document);
               }}
               placeholder={t("common:modals.createTask.descriptionPlaceholder")}
-              ariaLabel={t("workItems:create.fieldDescription")}
+              ariaLabel={t("workItemsExtra:create.fieldDescription")}
               uploadSurface="description"
               onFilesSelected={
                 canAttach && !locked ? attachments.stage : undefined
@@ -454,17 +454,19 @@ export default function CreateWorkItemDialogForm({
         {createdKey ? (
           <Alert data-testid="create-work-item-partial">
             <AlertTitle>
-              {t("workItems:create.attachments.partial", { key: createdKey })}
+              {t("workItemsExtra:create.attachments.partial", {
+                key: createdKey,
+              })}
             </AlertTitle>
             <AlertDescription>
-              {t("workItems:create.attachments.afterCreate")}
+              {t("workItemsExtra:create.attachments.afterCreate")}
             </AlertDescription>
           </Alert>
         ) : null}
         {createUnconfirmed ? (
           <Alert variant="error">
             <AlertDescription>
-              {t("workItems:create.attachments.createUnknown")}
+              {t("workItemsExtra:create.attachments.createUnknown")}
             </AlertDescription>
           </Alert>
         ) : null}
@@ -537,7 +539,7 @@ export default function CreateWorkItemDialogForm({
                   <Button
                     type="button"
                     variant="ghost"
-                    aria-label={t("workItems:create.fieldType")}
+                    aria-label={t("workItemsExtra:create.fieldType")}
                     className={cn(
                       CREATE_TASK_PROPERTY_BUTTON_CLASS,
                       selectedType
@@ -551,8 +553,8 @@ export default function CreateWorkItemDialogForm({
                     <span>
                       {selectedType?.name ??
                         (isLoadingTypes
-                          ? t("workItems:create.typesLoading")
-                          : t("workItems:create.typePlaceholder"))}
+                          ? t("workItemsExtra:create.typesLoading")
+                          : t("workItemsExtra:create.typePlaceholder"))}
                     </span>
                   </Button>
                 }
@@ -569,14 +571,14 @@ export default function CreateWorkItemDialogForm({
                 value,
                 label:
                   value === NO_PRIORITY
-                    ? t("workItems:create.priorityNone")
+                    ? t("workItemsExtra:create.priorityNone")
                     : t(`workItems:list.priority.${value}`),
                 content: (
                   <>
                     {getPriorityIcon(value)}
                     <span>
                       {value === NO_PRIORITY
-                        ? t("workItems:create.priorityNone")
+                        ? t("workItemsExtra:create.priorityNone")
                         : t(`workItems:list.priority.${value}`)}
                     </span>
                   </>
@@ -586,7 +588,7 @@ export default function CreateWorkItemDialogForm({
                 <Button
                   type="button"
                   variant="ghost"
-                  aria-label={t("workItems:create.fieldPriority")}
+                  aria-label={t("workItemsExtra:create.fieldPriority")}
                   className={cn(
                     CREATE_TASK_PROPERTY_BUTTON_CLASS,
                     priority !== NO_PRIORITY
@@ -630,7 +632,7 @@ export default function CreateWorkItemDialogForm({
         {isTypesError ? (
           <div role="alert" className="flex items-center gap-2">
             <p className="text-sm text-destructive-foreground">
-              {t("workItems:create.typesError")}
+              {t("workItemsExtra:create.typesError")}
             </p>
             <Button
               type="button"
@@ -638,13 +640,13 @@ export default function CreateWorkItemDialogForm({
               size="sm"
               onClick={() => refetchTypes()}
             >
-              {t("workItems:create.typesRetry")}
+              {t("workItemsExtra:create.typesRetry")}
             </Button>
           </div>
         ) : null}
         {!isLoadingTypes && !isTypesError && types?.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            {t("workItems:create.noTypes")}
+            {t("workItemsExtra:create.noTypes")}
           </p>
         ) : null}
         {!selectedType &&
@@ -656,17 +658,17 @@ export default function CreateWorkItemDialogForm({
             className="text-sm text-muted-foreground"
             data-testid="create-work-item-type-hint"
           >
-            {t("workItems:create.typeRequired")}
+            {t("workItemsExtra:create.typeRequired")}
           </p>
         ) : null}
         {submitError ? (
           <Alert variant="error" data-testid="create-work-item-error">
             <TriangleAlert />
-            <AlertTitle>{t("workItems:create.errorTitle")}</AlertTitle>
+            <AlertTitle>{t("workItemsExtra:create.errorTitle")}</AlertTitle>
             <AlertDescription>
               <p>
                 {t(
-                  `workItems:create.error${submitError === "forbidden" ? "Forbidden" : submitError === "invalid" ? "Invalid" : submitError === "workflow" ? "Workflow" : "Generic"}`,
+                  `workItemsExtra:create.error${submitError === "forbidden" ? "Forbidden" : submitError === "invalid" ? "Invalid" : submitError === "workflow" ? "Workflow" : "Generic"}`,
                 )}
               </p>
               {invalidFieldKeys.length > 0 ? (
@@ -688,17 +690,17 @@ export default function CreateWorkItemDialogForm({
         createMoreLabel={t("common:modals.createTask.createMore")}
         cancelLabel={t(
           createdKey
-            ? "workItems:create.attachments.createdClose"
-            : "workItems:create.cancel",
+            ? "workItemsExtra:create.attachments.createdClose"
+            : "workItemsExtra:create.cancel",
         )}
         submitLabel={t(
           uploadBusy
-            ? "workItems:create.attachments.uploading"
+            ? "workItemsExtra:create.attachments.uploading"
             : createdKey
-              ? "workItems:create.attachments.retry"
+              ? "workItemsExtra:create.attachments.retry"
               : isPending
-                ? "workItems:create.submitting"
-                : "workItems:create.submit",
+                ? "workItemsExtra:create.submitting"
+                : "workItemsExtra:create.submit",
         )}
         onCancel={onCancel ?? onClose}
         disabled={

@@ -11,16 +11,28 @@ import useRequestApiKeyDeletion from "./api-key/use-request-api-key-deletion";
 import useRevokeApiKey from "./api-key/use-revoke-api-key";
 import useChangePassword from "./use-change-password";
 
-const mocks = vi.hoisted(() => ({
-  changePassword: vi.fn(),
-  create: vi.fn(),
-  revoke: vi.fn(),
-  request: vi.fn(),
-  user: "u1",
-  session: "s1",
-  getSession: vi.fn(),
-  audited: vi.fn(),
-}));
+const mocks = vi.hoisted(() => {
+  const changePassword = vi.fn();
+  const rotation = { changePasswordInside: false };
+  const runSessionRotation = vi.fn(async (fn: () => Promise<unknown>) => {
+    const before = changePassword.mock.calls.length;
+    const result = await fn();
+    rotation.changePasswordInside = changePassword.mock.calls.length > before;
+    return result;
+  });
+  return {
+    changePassword,
+    create: vi.fn(),
+    revoke: vi.fn(),
+    request: vi.fn(),
+    user: "u1",
+    session: "s1",
+    getSession: vi.fn(),
+    audited: vi.fn(),
+    rotation,
+    runSessionRotation,
+  };
+});
 vi.mock("@/lib/auth-client", () => ({
   authClient: {
     useSession: () => ({
@@ -35,11 +47,15 @@ vi.mock("@/fetchers/api-keys", () => ({
   revokeMyApiKey: mocks.revoke,
   requestDeleteMyApiKey: mocks.request,
 }));
+vi.mock("@/query-client", () => ({
+  runSessionRotation: mocks.runSessionRotation,
+}));
 
 afterEach(() => {
   vi.clearAllMocks();
   mocks.user = "u1";
   mocks.session = "s1";
+  mocks.rotation.changePasswordInside = false;
 });
 
 function mount<T>(hook: () => T) {
@@ -73,6 +89,8 @@ it("declares the security History target and audits only a successful password c
   await act(async () => {
     await result.current.mutateAsync(password);
   });
+  expect(mocks.runSessionRotation).toHaveBeenCalledTimes(1);
+  expect(mocks.rotation.changePasswordInside).toBe(true);
   expect(mocks.audited).toHaveBeenCalledWith([
     { kind: "self", audience: "staff", section: "security" },
   ]);

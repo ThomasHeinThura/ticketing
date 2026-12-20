@@ -314,7 +314,7 @@ describe("CreateWorkItemDialog custom fields", () => {
     expect(screen.getByLabelText(/Asset tag/)).toBeInTheDocument();
     expect(screen.queryByLabelText(/Bug only/)).toBeNull();
     const submit = screen.getByRole("button", {
-      name: "workItems:create.submit",
+      name: "workItemsExtra:create.submit",
     });
     expect(submit).toBeDisabled();
 
@@ -350,7 +350,7 @@ describe("CreateWorkItemDialog custom fields", () => {
     fireEvent.click(screen.getByTestId("create-work-item-template-trigger"));
     fireEvent.click(await screen.findByRole("button", { name: "Template" }));
     const submit = screen.getByRole("button", {
-      name: "workItems:create.submit",
+      name: "workItemsExtra:create.submit",
     });
     expect(submit).toBeEnabled();
     fireEvent.click(submit);
@@ -396,7 +396,7 @@ describe("CreateWorkItemDialog custom fields", () => {
     fireEvent.click(screen.getByTestId("create-work-item-template-trigger"));
     fireEvent.click(await screen.findByRole("button", { name: "Template" }));
     fireEvent.click(
-      screen.getByRole("button", { name: "workItems:create.submit" }),
+      screen.getByRole("button", { name: "workItemsExtra:create.submit" }),
     );
     const alert = await screen.findByRole("alert");
     expect(alert).not.toHaveTextContent("secret-value");
@@ -424,7 +424,7 @@ describe("CreateWorkItemDialog custom fields", () => {
     fireEvent.click(screen.getByTestId("create-work-item-template-trigger"));
     fireEvent.click(await screen.findByRole("button", { name: "Template" }));
     fireEvent.click(
-      screen.getByRole("button", { name: "workItems:create.submit" }),
+      screen.getByRole("button", { name: "workItemsExtra:create.submit" }),
     );
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Asset tag");
@@ -484,7 +484,7 @@ describe("CreateWorkItemDialog custom fields", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Template" }));
     expect(screen.queryByLabelText(/Dependent/)).toBeNull();
     const submit = screen.getByRole("button", {
-      name: "workItems:create.submit",
+      name: "workItemsExtra:create.submit",
     });
     fireEvent.click(submit);
     const dependent = await screen.findByLabelText(/Dependent/);
@@ -538,7 +538,7 @@ describe("CreateWorkItemDialog custom fields", () => {
     fireEvent.click(screen.getByTestId("create-work-item-template-trigger"));
     fireEvent.click(await screen.findByRole("button", { name: "Template" }));
     const submit = screen.getByRole("button", {
-      name: "workItems:create.submit",
+      name: "workItemsExtra:create.submit",
     });
     fireEvent.click(submit);
     fireEvent.change(await screen.findByLabelText(/Dependent/), {
@@ -648,7 +648,7 @@ describe("CreateWorkItemDialog", () => {
       target: { value: "Bug: crash on save" },
     });
     fireEvent.click(
-      screen.getByRole("button", { name: "workItems:create.submit" }),
+      screen.getByRole("button", { name: "workItemsExtra:create.submit" }),
     );
     await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledTimes(1));
     expect(mocks.lastCreateInput).toMatchObject({
@@ -669,14 +669,14 @@ describe("CreateWorkItemDialog", () => {
   it("keeps submit disabled until both a title and a type are chosen", async () => {
     renderDialog();
     const submit = screen.getByRole("button", {
-      name: "workItems:create.submit",
+      name: "workItemsExtra:create.submit",
     });
     expect(submit).toBeDisabled();
     // The trigger shows the option's LABEL, never the raw value -- a browser run caught the
     // raw `type id` / `high` rendering before `items` was supplied to the Selects.
     expect(
       screen.getByTestId("create-work-item-priority-trigger"),
-    ).toHaveTextContent("workItems:create.priorityNone");
+    ).toHaveTextContent("workItemsExtra:create.priorityNone");
 
     fireEvent.change(screen.getByTestId("create-work-item-title"), {
       target: { value: "Fix the login bug" },
@@ -716,7 +716,7 @@ describe("CreateWorkItemDialog", () => {
     });
 
     fireEvent.click(
-      screen.getByRole("button", { name: "workItems:create.submit" }),
+      screen.getByRole("button", { name: "workItemsExtra:create.submit" }),
     );
 
     await waitFor(() => {
@@ -746,7 +746,9 @@ describe("CreateWorkItemDialog", () => {
         queryKey: ["work-items", "proj-1"],
       });
     });
-    expect(mocks.toastSuccess).toHaveBeenCalledWith("workItems:create.success");
+    expect(mocks.toastSuccess).toHaveBeenCalledWith(
+      "workItemsExtra:create.success",
+    );
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
@@ -760,7 +762,7 @@ describe("CreateWorkItemDialog", () => {
     fireEvent.click(screen.getByTestId("create-work-item-type-trigger"));
     pickOption(await screen.findByRole("menuitemradio", { name: "Task" }));
     fireEvent.click(
-      screen.getByRole("button", { name: "workItems:create.submit" }),
+      screen.getByRole("button", { name: "workItemsExtra:create.submit" }),
     );
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     expect(mocks.moveCreated).toHaveBeenCalledWith({
@@ -783,13 +785,15 @@ describe("CreateWorkItemDialog", () => {
     fireEvent.click(screen.getByTestId("create-work-item-type-trigger"));
     pickOption(await screen.findByRole("menuitemradio", { name: "Task" }));
     fireEvent.click(
-      screen.getByRole("button", { name: "workItems:create.submit" }),
+      screen.getByRole("button", { name: "workItemsExtra:create.submit" }),
     );
     await waitFor(() => expect(closeAgain).toHaveBeenCalledTimes(1));
     expect(mocks.toastWarning).toHaveBeenCalledWith(
-      "workItems:create.notMovedToState",
+      "workItemsExtra:create.notMovedToState",
     );
-    expect(mocks.toastSuccess).toHaveBeenCalledWith("workItems:create.success");
+    expect(mocks.toastSuccess).toHaveBeenCalledWith(
+      "workItemsExtra:create.success",
+    );
   });
 
   it("P1R2-2: the header create never moves the new item", async () => {
@@ -801,7 +805,7 @@ describe("CreateWorkItemDialog", () => {
     fireEvent.click(screen.getByTestId("create-work-item-type-trigger"));
     pickOption(await screen.findByRole("menuitemradio", { name: "Task" }));
     fireEvent.click(
-      screen.getByRole("button", { name: "workItems:create.submit" }),
+      screen.getByRole("button", { name: "workItemsExtra:create.submit" }),
     );
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     expect(mocks.moveCreated).not.toHaveBeenCalled();
@@ -817,7 +821,7 @@ describe("CreateWorkItemDialog", () => {
     fireEvent.click(screen.getByTestId("create-work-item-type-trigger"));
     pickOption(await screen.findByRole("menuitemradio", { name: "Task" }));
     fireEvent.click(
-      screen.getByRole("button", { name: "workItems:create.submit" }),
+      screen.getByRole("button", { name: "workItemsExtra:create.submit" }),
     );
 
     await waitFor(() => {
@@ -840,14 +844,14 @@ describe("CreateWorkItemDialog", () => {
     fireEvent.click(screen.getByTestId("create-work-item-type-trigger"));
     pickOption(await screen.findByRole("menuitemradio", { name: "Task" }));
     fireEvent.click(
-      screen.getByRole("button", { name: "workItems:create.submit" }),
+      screen.getByRole("button", { name: "workItemsExtra:create.submit" }),
     );
 
     expect(
       await screen.findByTestId("create-work-item-error"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("workItems:create.errorForbidden"),
+      screen.getByText("workItemsExtra:create.errorForbidden"),
     ).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
   });
@@ -865,11 +869,11 @@ describe("CreateWorkItemDialog", () => {
       target: { value: "Cannot pick a type" },
     });
     expect(
-      screen.getByRole("button", { name: "workItems:create.submit" }),
+      screen.getByRole("button", { name: "workItemsExtra:create.submit" }),
     ).toBeDisabled();
 
     fireEvent.click(
-      screen.getByRole("button", { name: "workItems:create.typesRetry" }),
+      screen.getByRole("button", { name: "workItemsExtra:create.typesRetry" }),
     );
     expect(mocks.refetchTypes).toHaveBeenCalledTimes(1);
   });
@@ -885,12 +889,12 @@ describe("CreateWorkItemDialog", () => {
 
     const typeTrigger = screen.getByTestId("create-work-item-type-trigger");
     expect(typeTrigger).toBeDisabled();
-    expect(typeTrigger).toHaveTextContent("workItems:create.typesLoading");
+    expect(typeTrigger).toHaveTextContent("workItemsExtra:create.typesLoading");
     expect(
-      screen.getByRole("button", { name: "workItems:create.submit" }),
+      screen.getByRole("button", { name: "workItemsExtra:create.submit" }),
     ).toBeDisabled();
     expect(
-      screen.queryByText("workItems:create.noTypes"),
+      screen.queryByText("workItemsExtra:create.noTypes"),
     ).not.toBeInTheDocument();
   });
 
@@ -900,10 +904,10 @@ describe("CreateWorkItemDialog", () => {
       target: { value: "Replace the laptop" },
     });
     expect(screen.getByTestId("create-work-item-type-hint")).toHaveTextContent(
-      "workItems:create.typeRequired",
+      "workItemsExtra:create.typeRequired",
     );
     expect(
-      screen.getByRole("button", { name: "workItems:create.submit" }),
+      screen.getByRole("button", { name: "workItemsExtra:create.submit" }),
     ).toBeDisabled();
 
     fireEvent.click(screen.getByTestId("create-work-item-type-trigger"));
@@ -920,7 +924,9 @@ describe("CreateWorkItemDialog", () => {
     };
     renderDialog();
 
-    expect(screen.getByText("workItems:create.noTypes")).toBeInTheDocument();
+    expect(
+      screen.getByText("workItemsExtra:create.noTypes"),
+    ).toBeInTheDocument();
   });
 
   it("does not claim the workspace has no types when the query never produced a list", () => {
@@ -933,7 +939,7 @@ describe("CreateWorkItemDialog", () => {
     renderDialog();
 
     expect(
-      screen.queryByText("workItems:create.noTypes"),
+      screen.queryByText("workItemsExtra:create.noTypes"),
     ).not.toBeInTheDocument();
   });
 
@@ -1065,8 +1071,8 @@ it.each([400, 500])(
       await screen.findByTestId("create-work-item-error"),
     ).toHaveTextContent(
       status === 400
-        ? "workItems:create.errorInvalid"
-        : "workItems:create.errorGeneric",
+        ? "workItemsExtra:create.errorInvalid"
+        : "workItemsExtra:create.errorGeneric",
     );
     expect(screen.getByTestId("create-work-item-title")).toHaveValue(
       "Visible persisted work",
@@ -1228,7 +1234,7 @@ it("explains when the selected type's workflow became incompatible", async () =>
   await fillRequired();
   fireEvent.click(screen.getByTestId("create-work-item-submit"));
   expect(await screen.findByTestId("create-work-item-error")).toHaveTextContent(
-    "workItems:create.errorWorkflow",
+    "workItemsExtra:create.errorWorkflow",
   );
 });
 it("keeps basic creation available without optional field authority or unavailable catalogues", async () => {
@@ -1488,7 +1494,7 @@ it("hides staging for denied attachment authority and blocks repeat ambiguous cr
   pickOption(await screen.findByRole("menuitemradio", { name: "Task" }));
   mocks.mutateAsync.mockRejectedValue(new Error("connection lost"));
   fireEvent.click(screen.getByTestId("create-work-item-submit"));
-  await screen.findByText("workItems:create.attachments.createUnknown");
+  await screen.findByText("workItemsExtra:create.attachments.createUnknown");
   expect(screen.getByTestId("create-work-item-submit")).toBeDisabled();
   expect(mocks.mutateAsync).toHaveBeenCalledTimes(1);
 });

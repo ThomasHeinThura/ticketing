@@ -40,7 +40,8 @@ import {
   parseWorkItemDetailSectionsSearch,
   type WorkItemDetailSection,
 } from "@/lib/work-item-detail-sections-search";
-import { extractDescription, type WorkItemDetailRow } from "@/types/work-item";
+import type { WorkItemDetailRow } from "@/types/work-item";
+import { extractDescription } from "@/types/work-item/detail";
 import WorkItemActivity, { type ActivityFilter } from "./work-item-activity";
 import WorkItemApprovals from "./work-item-approvals";
 import WorkItemAttachments from "./work-item-attachments";

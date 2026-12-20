@@ -6,11 +6,8 @@ import {
 import updateWorkItem, {
   type UpdateWorkItemInput,
 } from "@/fetchers/work-item/update-work-item";
-import {
-  parseWorkItemDetailRow,
-  type WorkItemDetail,
-  type WorkItemDetailRow,
-} from "@/types/work-item";
+import type { WorkItemDetail, WorkItemDetailRow } from "@/types/work-item";
+import { parseWorkItemDetailRow } from "@/types/work-item/detail";
 
 export type WorkItemFieldChange = Omit<UpdateWorkItemInput, "key" | "version">;
 
