@@ -69,7 +69,7 @@ describe("work item creation terminology", () => {
         const instance = createInstance();
         await instance.init({
           lng: locale,
-          resources: { [locale]: { workItems: catalog.workItems } },
+          resources: { [locale]: { workItemsExtra: catalog.workItemsExtra } },
           interpolation: {
             escapeValue: false,
             defaultVariables: {
@@ -79,9 +79,10 @@ describe("work item creation terminology", () => {
           },
         });
         for (const key of ["create.noTypes", "create.errorWorkflow"]) {
-          expect(instance.t(`workItems:${key}`), `${locale}: ${key}`).toContain(
-            "Engagement",
-          );
+          expect(
+            instance.t(`workItemsExtra:${key}`),
+            `${locale}: ${key}`,
+          ).toContain("Engagement");
         }
       }),
     );
