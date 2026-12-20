@@ -1,15 +1,15 @@
 # Roadmap — linear backlog
 
-**Current (18 Dec 2026).** `v2.0.0-rc.1` through `v2.0.0-rc.5` (`52d17ac5e`) are published. Signed `4659eae46` (`sha256:bdf962f0dbed80c376f2064d7a69fab31927cf03dee074b7247d700850f77c14`) is the verified 16 Dec baseline on Local SIT, Technexus UAT, and Production (`#1455` and `#1459` closed).
+**Current (20 Dec 2026).** `v2.0.0-rc.5` (`52d17ac5e`) is the last published pre-release. Signed `4659eae46` (digest `sha256:bdf962f0dbed80c376f2064d7a69fab31927cf03dee074b7247d700850f77c14`) remains the verified Technexus UAT and Production baseline from 16 Dec.
 
-`main` is at `3faa781c2` with the post-`4659eae46` train merged: `#1468`, `#1467`, `#1479` (closing `#1462`), `#1481` (closing `#1475`), `#1483` (closing `#1465`), `#1488` (closing `#1487`), `#1470` (closing `#1474`), `#1492` (closing `#1491`), and `#1490` (closing `#1476`). That train has not been deployed to Technexus UAT or Production. Final `release.yml` signed-image verification on Local SIT 1 is the immediate outstanding check. Technexus UAT signed-image testing follows the remaining planned work unless Thomas explicitly approves different timing; both Technexus UAT and Production deployments require Thomas's explicit approval.
+`main` is at `694496a2a` with `#1494`–`#1510` merged: coordinated concurrent CSRF issuance (`#1494`), MCP Wave 2 slices (`#1496`, `#1499`, `#1505`), five `#1469` replay PRs (`#1502` `af5b4788c`, `#1504` `db2263579`, `#1509` `3a74fdd5e`, `#1508` `3eedf7059`, `#1507` `694496a2a`), and the remaining import, test, UI, and documentation changes (`#1495`, `#1497`, `#1498`, `#1500`, `#1501`, `#1503`, `#1506`, `#1510`). Local SIT 1 runs signed `694496a2a` (digest `sha256:2209491ea95bf15783eca10fcae04473729544c5392c62aa2f53b322ee00b51f`), with `cosign verify` and SLSA attestation verified. Technexus UAT deployment of `694496a2a` awaits Thomas's explicit approval.
 
 **Next, in order:**
-1. Verify the signed `3faa781c2` image on Local SIT 1.
-2. Complete MCP Wave 2 (the `feat/mcp-role-coverage` follow-up) and the parked `200` idempotent-replay follow-up `#1469` on remaining multi-target unsafe routes.
-3. After the remaining planned work is finished, deploy and test the final signed release image on Technexus UAT with Thomas's explicit approval; he may explicitly approve a different UAT timing.
-4. Update default `TASKDESK_IMAGE_TAG` pins (`compose.yml`, `deploy/.env.example`, `scripts/deploy.sh`) from `v2.0.0-rc.1` to the target release tag, and clear `scripts/ci/openapi-approved-breaks.json` before publishing the first non-prerelease `v2.0.0` GitHub Release.
-5. Record evidence for each remaining `#626` GA stage-gate check (PG2–PG6, k6, full E2E, restore verification, and screen sign-off), close `#626` under the prior decision, and deploy `v2.0.0` to Production only with Thomas's explicit Production approval.
+1. Land the in-flight follow-ups: `#1511` (`fix/ui-server-clock`), `#1512` (`fix/mfa-rotation-401`), `#1513` (`#1469` Batch A), and `#1469` Batch B1 (Round 1 fixes), then the remaining `#1469` routes.
+2. Complete the remaining MCP Wave 2 project tools.
+3. Apply Dependabot `#58` (`semver` `6.3.2`) and diagnose the `motion-rules.spec.ts:907` Skeleton CI flake.
+4. Update the `v2.0.0` GA tag pins on `chore/v2-ga-release-prep` and clear `scripts/ci/openapi-approved-breaks.json` before GA.
+5. After steps 1–4 merge, deploy and test the resulting signed release image on Technexus UAT with Thomas's explicit approval; record the remaining `#626` GA gate evidence (`k6`, PG2/PG4/WCAG `T-1`, and two instance-admin journeys) before any Production release. Production deployment requires Thomas's separate explicit Production approval.
 
 **Direction (Thomas, 28 Oct 2026):** phases ended after P6. P0–P6 are implemented, independently AI-reviewed and accepted by Thomas (27 Oct, with open lows) and merged to `main` (28 Oct). All further work is one ordered backlog of fixes, bugs and features, worked top to bottom under [AGENTS.md](../AGENTS.md). Original Kaneo (`42bb8011`) stays the interface; real persisted data only; status counts come from the requirement index and evidence, never invented percentages. Progress is shown in the [report](archive/reports/report.html) and [status](status.md).
 
@@ -18,6 +18,8 @@ The requirement index holds `673` rows: `671` `partial_local_evidence` and `2` `
 ---
 
 ## History (superseded; the section above wins)
+
+**18 Dec 2026.** `main` was at `3faa781c2` with the post-`4659eae46` train merged through `#1490`. Signed `4659eae46` was the verified 16 Dec baseline on Local SIT, Technexus UAT, and Production. Final signed-image verification of `3faa781c2` on Local SIT 1 was still outstanding, and Technexus UAT deployment still required Thomas's explicit approval.
 
 **10 Dec 2026.** `origin/main` was ready for **`v2.0.0-rc.1`** after merging `#1425` (post-Entra-SSO active-workspace activation), `#1426` (finalized guides with 15 red-box screenshots and Thomas's formal all-screens sign-off), `#1427` (zero-config Remote MCP OAuth Dynamic Client Registration + God Mode **Connect AI clients** guide card), `#1428` (raising OAuth `redirect_uris` cap to 20), and `#1429` (`v2.0.0-rc.1` default image tag + Perplexity default DCR redirect hosts migration `0245`). On UAT, SMTP email delivery, Entra SSO (newly invited staff + existing-account security linking), all agent/portal screens, and zero-config OAuth MCP across **ChatGPT**, **Perplexity**, and **Antigravity** are verified live (`87` users, `9` workspaces, `72` projects, `2,717` work items preserved). `pnpm audit --prod` reports `0` known vulnerabilities.
 

@@ -1,6 +1,6 @@
 # TaskDesk: current direction
 
-**18 December 2026:** P0–P6 and `v2.0.0-rc.1` through `v2.0.0-rc.5` are merged. Signed `4659eae46` is the verified 16 Dec baseline on Local SIT, Technexus UAT, and Production. `main` is at `3faa781c2` with the post-`4659eae46` release train ending with `#1490` merged; that train awaits final signed-image verification on Local SIT 1 and Thomas's explicit approval before Technexus UAT deployment. Start with [AGENTS.md](../AGENTS.md), [handover](handover.md), [roadmap](roadmap.md) and [status](status.md).
+**20 December 2026:** P0–P6 and `v2.0.0-rc.1` through `v2.0.0-rc.5` are published pre-releases. Signed `4659eae46` is the verified 16 Dec baseline on Technexus UAT and Production. `main` is at `694496a2a` with `#1494`–`#1510` merged; signed `694496a2a` is verified on Local SIT 1, and Technexus UAT deployment awaits Thomas's explicit approval. Start with [AGENTS.md](../AGENTS.md), [handover](handover.md), [roadmap](roadmap.md) and [status](status.md).
 
 | Read | Purpose |
 | --- | --- |
