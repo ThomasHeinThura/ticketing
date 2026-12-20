@@ -25,8 +25,9 @@ import { requireCurrentInstanceAdmin } from "../../instance/require-instance-adm
 import { apiRouter, createRoute, jsonResponse, z } from "../../openapi";
 import { setShadowLegacyAuthorization } from "../../permissions/shadow-context";
 import { importRunIdParams } from "../schema";
-import { MAPPING_DOMAINS, STATE_GROUPS } from "./adapter";
 import { IMPORT_SOURCE_BODY_LIMIT_BYTES } from "./body-limit";
+import { mappingBodySchema } from "./mapping-input";
+import { revalidateImportMappingReplay } from "./mapping-replay";
 import { revalidateCreateEngineRunReplay } from "./run-replay";
 import {
   createEngineRun,
@@ -95,41 +96,6 @@ const sourceBody = z
   .strict();
 const runBody = z
   .object({ projectId: opaque(128), sourceRef: opaque(200) })
-  .strict();
-const target = z.union([
-  z.object({ kind: z.literal("target"), id: opaque(128) }).strict(),
-  z
-    .object({
-      kind: z.literal("group"),
-      group: z.enum(STATE_GROUPS),
-      stateId: opaque(128).optional(),
-    })
-    .strict(),
-  z
-    .object({
-      kind: z.literal("priority"),
-      value: z.enum(["low", "medium", "high", "urgent"]),
-    })
-    .strict(),
-  z.object({ kind: z.literal("placeholder") }).strict(),
-  z.object({ kind: z.literal("ignore") }).strict(),
-]);
-const mappingBody = z
-  .object({
-    expectedMappingVersion: z.number().int().min(0).safe(),
-    entries: z
-      .array(
-        z
-          .object({
-            domain: z.enum(MAPPING_DOMAINS),
-            value: opaque(512),
-            target: target.nullable(),
-          })
-          .strict(),
-      )
-      .max(5000),
-    confirmProposals: z.boolean().optional(),
-  })
   .strict();
 const executeBody = z
   .object({
@@ -301,12 +267,34 @@ const postMappingRoute = createRoute({
   path: "/imports/{id}/mapping",
   operationId: "updateImportMapping",
   tags: ["Imports"],
+  middleware: [
+    async (c, next) => {
+      await next();
+      if (c.res.status === 200 && c.res.headers.has("idempotent-replayed")) {
+        try {
+          await requireCurrentInstanceAdmin(
+            c,
+            "POST",
+            "/api/imports/{id}/mapping",
+          );
+          const replay = await c.res
+            .clone()
+            .json()
+            .catch(() => undefined);
+          await revalidateImportMappingReplay(c, replay);
+        } catch (error) {
+          c.header("idempotent-replayed");
+          throw error;
+        }
+      }
+    },
+  ],
   summary: "Edit the mapping",
   request: {
     params: importRunIdParams,
     body: {
       required: true,
-      content: { "application/json": { schema: mappingBody } },
+      content: { "application/json": { schema: mappingBodySchema } },
     },
   },
   responses: {
