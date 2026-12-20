@@ -13,12 +13,19 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock(
   "../../../../apps/api/src/permissions/strict-policy-enforcement",
-  () => ({
-    enforceRegisteredPolicy: async (
-      _context: unknown,
-      next: () => Promise<unknown>,
-    ) => next(),
-  }),
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import("../../../../apps/api/src/permissions/strict-policy-enforcement")
+      >();
+    return {
+      ...actual,
+      enforceRegisteredPolicy: async (
+        _context: unknown,
+        next: () => Promise<unknown>,
+      ) => next(),
+    };
+  },
 );
 vi.mock("../../../../apps/api/src/instance/require-instance-admin", () => ({
   requireCurrentInstanceAdmin: mocks.requireAdmin,
@@ -157,7 +164,13 @@ describe("POST /api/imports/{id}/mapping parked replay wiring", () => {
     expect(mocks.saveMappingEdits).toHaveBeenCalledOnce();
     expect(mocks.revalidateReplay).toHaveBeenCalledOnce();
     expect(mocks.revalidateReplay.mock.calls[0]?.[1]).toEqual(receipt);
-    expect(mocks.events).toEqual(["admin", "save", "admin", "revalidate"]);
+    expect(mocks.events).toEqual([
+      "admin",
+      "save",
+      "admin",
+      "admin",
+      "revalidate",
+    ]);
   });
 
   it("does not serve the parked receipt when replay revalidation refuses it", async () => {
