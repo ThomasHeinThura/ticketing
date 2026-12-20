@@ -7,7 +7,7 @@ import { reorderProjectsBody } from "./schema";
 
 const replayTimestamp = z.string().datetime();
 
-const replayProjectRow = z.strictObject({
+export const replayProjectRow = z.strictObject({
   id: z.string(),
   workspaceId: z.string(),
   slug: z.string(),

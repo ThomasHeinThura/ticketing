@@ -96,6 +96,12 @@ export type WorkItemReachOptions =
        * receipt revalidator see the current row before answering the parked response.
        */
       readonly resolveAliasForParkedReplay?: true;
+      /**
+       * Allow an archived row only while this exact keyed write already has a parked
+       * replay. First executions still see the ordinary active-row 404; the replay
+       * revalidator then decides whether the archived receipt is still exact.
+       */
+      readonly allowArchivedForParkedReplay?: true;
     }
   | {
       readonly requireProjectReach: false;
@@ -105,6 +111,7 @@ export type WorkItemReachOptions =
       readonly deferCapability?: never;
       readonly allowArchivedForRead?: never;
       readonly resolveAliasForParkedReplay?: never;
+      readonly allowArchivedForParkedReplay?: never;
     };
 
 export { WORK_ITEM_REACH_MARK, type WorkItemReachMark };
@@ -210,7 +217,9 @@ export function requireWorkItemReach(
           and(
             eq(schema.workItemTable.key, lookupKey),
             isNull(schema.workItemTable.deletedAt),
-            options.allowArchivedForRead
+            options.allowArchivedForRead ||
+              (options.allowArchivedForParkedReplay === true &&
+                hasParkedIdempotentReplay(c))
               ? undefined
               : isNull(schema.workItemTable.archivedAt),
             isNull(schema.projectTable.deletedAt),

@@ -1,9 +1,14 @@
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
+import {
+  customerPortalOnFor,
+  customerPortalScope,
+} from "../feature-flag/enforce";
 import { z } from "../openapi";
 import {
   canWithdrawApproval,
   hasApprovalCapability,
+  hasPortalApprovalDecideCapability,
   hasWorkItemReach,
   isCabTeamMember,
   listApprovalRows,
@@ -319,6 +324,61 @@ export async function revalidateDecideApprovalReplay(
       )))
   )
     forbidden();
+}
+
+/** Portal decision replays re-check the customer caller, portal availability, live target reach and the persisted decision. */
+export async function revalidateDecidePortalApprovalReplay(
+  c: Context,
+  replay: unknown,
+): Promise<void> {
+  const body = decideApprovalBody.safeParse(await c.req.json());
+  if (!body.success) unavailableApprovalReplay();
+  const approvalId = c.req.param("id");
+  const userId = c.get("userId") as string | undefined;
+  if (!approvalId || !userId) unavailableApprovalReplay();
+  const session = c.get("session") as
+    | { impersonatedBy?: string | null }
+    | null
+    | undefined;
+  const identity = await resolveApprovalIdentity(
+    userId,
+    c.get("apiKey"),
+    session?.impersonatedBy,
+  );
+  if (identity.side !== "customer")
+    throw new HTTPException(403, {
+      message: "Customer portal identity required",
+    });
+  const target = await loadApprovalTargetByApprovalId(approvalId, identity);
+  if (
+    !target ||
+    !customerPortalOnFor(
+      await customerPortalScope(),
+      target.workspaceId,
+      target.projectId,
+    )
+  )
+    throw new HTTPException(404, { message: "Approval not found" });
+  if (!(await hasWorkItemReach(identity, target))) forbidden();
+  if (!hasPortalApprovalDecideCapability(identity, target)) forbidden();
+
+  const receipt = decidedApprovalReceiptMatches({
+    receipt: replay,
+    approvalId,
+    body: body.data,
+    approverPersonId: identity.personId,
+  });
+  if (!receipt) unavailableApprovalReplay();
+  const row = await receiptRow(identity, target, receipt);
+  if (
+    row.state !== receipt.state ||
+    row.kind !== "customer" ||
+    row.approverId !== identity.personId ||
+    row.decidedAt === null ||
+    !sameInstant(receipt.decidedAt ?? "", row.decidedAt) ||
+    row.decisionNote !== receipt.decisionNote
+  )
+    unavailableApprovalReplay();
 }
 
 /** Live requester withdrawal authority, while deliberately treating terminal state as evidence rather than actionability. */

@@ -31,6 +31,11 @@ import { approveHardPurge } from "./hard-purge-executor";
 import { approveMcpApprovalDecision } from "./mcp-approval-decision";
 import { approveRelationDeletion } from "./relation-deletion-target";
 import {
+  revalidateApprovePendingActionReplay,
+  revalidateCancelPendingActionReplay,
+  revalidateDenyPendingActionReplay,
+} from "./replay";
+import {
   pendingActionApprovalSchema,
   pendingActionDecisionSchema,
   pendingActionListResponseSchema,
@@ -99,7 +104,10 @@ const denyPendingActionRoute = createRoute({
   summary: "Deny a pending action",
   description:
     "Records the requester's denial. Requires the requester's browser session.",
-  middleware: [requireSessionOnly()] as const,
+  middleware: [
+    requireSessionOnly(),
+    revalidateDenyPendingActionReplay,
+  ] as const,
   request: { params: pendingActionParamSchema },
   responses: {
     200: jsonResponse(
@@ -121,7 +129,10 @@ const approvePendingActionRoute = createRoute({
   summary: "Approve a pending action",
   description:
     "Executes a pending action owned by the authenticated requester after its server-selected confirmation. Missing PA-15 proof returns 403 step_up_required; expired, consumed, malformed, or mismatched proof returns 403 step_up_expired.",
-  middleware: [requireSessionOnly()] as const,
+  middleware: [
+    requireSessionOnly(),
+    revalidateApprovePendingActionReplay,
+  ] as const,
   request: {
     params: pendingActionParamSchema,
     // A missing or malformed token is not a validation error: it is an unavailable PA-15
@@ -162,6 +173,7 @@ const cancelPendingActionRoute = createRoute({
   summary: "Cancel a pending action",
   description:
     "Cancels the requester's pending action from any authenticated credential.",
+  middleware: [revalidateCancelPendingActionReplay] as const,
   request: { params: pendingActionParamSchema },
   responses: {
     200: jsonResponse(

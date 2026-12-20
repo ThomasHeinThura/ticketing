@@ -22,7 +22,11 @@ import { normaliseTraceId } from "../permissions/shadow-middleware";
 import { requireWorkspaceCapability } from "../utils/require-workspace-capability";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
 import { customerPortalStateForOrganisation } from "./enforce";
-import { revalidateInstanceFeaturesReplay } from "./replay";
+import {
+  revalidateInstanceFeaturesReplay,
+  revalidateProjectFeaturesReplay,
+  revalidateWorkspaceFeaturesReplay,
+} from "./replay";
 import {
   type FeatureActor,
   FeatureFlagConflictError,
@@ -187,6 +191,7 @@ const patchWorkspaceRoute = createRoute({
   middleware: [
     workspaceAccess.fromParam("workspaceId"),
     requireWorkspaceCapability("workspace:manage_settings"),
+    revalidateWorkspaceFeaturesReplay,
   ] as const,
   request: {
     params: featureWorkspaceParam,
@@ -233,6 +238,7 @@ const patchProjectRoute = createRoute({
     "`enabled: null` clears the project override. A flag the instance has locked answers 409 feature_locked (ST-2).",
   middleware: [
     workspaceAccess.fromProject("projectId", { requireProjectReach: true }),
+    revalidateProjectFeaturesReplay,
   ] as const,
   request: {
     params: featureProjectParam,
@@ -343,8 +349,12 @@ const routes = apiRouter<BaseVariables & { workspaceId: string }>()
   .openapi(patchInstanceRoute, async (c) => {
     await requireCurrentInstanceAdmin(c, "PATCH", "/api/instance/features");
     const actor = await writeActor(c);
+    let features: Awaited<ReturnType<typeof patchInstanceFeatures>>;
     try {
-      await patchInstanceFeatures(c.req.valid("json").changes, actor);
+      features = await patchInstanceFeatures(
+        c.req.valid("json").changes,
+        actor,
+      );
     } catch (error) {
       if (error instanceof FeatureFlagConflictError)
         return c.json(conflict(error), 409);
@@ -352,7 +362,7 @@ const routes = apiRouter<BaseVariables & { workspaceId: string }>()
     }
     setShadowLegacyAuthorization(c, "allowed");
     c.header("Cache-Control", "no-store");
-    return c.json({ features: await listInstanceFeatures() }, 200);
+    return c.json({ features }, 200);
   })
   .openapi(getWorkspaceRoute, async (c) => {
     const workspaceId = c.get("workspaceId");
@@ -374,8 +384,9 @@ const routes = apiRouter<BaseVariables & { workspaceId: string }>()
   .openapi(patchWorkspaceRoute, async (c) => {
     const workspaceId = c.get("workspaceId");
     const actor = await writeActor(c);
+    let features: Awaited<ReturnType<typeof patchWorkspaceFeatures>>;
     try {
-      await patchWorkspaceFeatures(
+      features = await patchWorkspaceFeatures(
         workspaceId,
         c.req.valid("json").changes,
         actor,
@@ -387,12 +398,7 @@ const routes = apiRouter<BaseVariables & { workspaceId: string }>()
         return c.json(conflict(error), 409);
       throw error;
     }
-    return c.json(
-      {
-        features: lowerLevelFeatures(await listWorkspaceFeatures(workspaceId)),
-      },
-      200,
-    );
+    return c.json({ features: lowerLevelFeatures(features) }, 200);
   })
   .openapi(getProjectRoute, async (c) => {
     const { projectId } = c.req.valid("param");
@@ -411,8 +417,14 @@ const routes = apiRouter<BaseVariables & { workspaceId: string }>()
     const workspaceId = c.get("workspaceId");
     const actor = await writeActor(c);
     const changes = c.req.valid("json").changes;
+    let features: Awaited<ReturnType<typeof patchProjectFeatures>>;
     try {
-      await patchProjectFeatures(projectId, workspaceId, changes, actor);
+      features = await patchProjectFeatures(
+        projectId,
+        workspaceId,
+        changes,
+        actor,
+      );
     } catch (error) {
       if (error instanceof FeatureFlagScopeError)
         return c.json(scopeError(error), 422);
@@ -428,14 +440,7 @@ const routes = apiRouter<BaseVariables & { workspaceId: string }>()
         );
       throw error;
     }
-    return c.json(
-      {
-        features: projectLevelFeatures(
-          await listProjectFeatures(projectId, workspaceId),
-        ),
-      },
-      200,
-    );
+    return c.json({ features: projectLevelFeatures(features) }, 200);
   })
   .openapi(portalFeatureStateRoute, async (c) => {
     const state = await customerPortalStateForOrganisation(

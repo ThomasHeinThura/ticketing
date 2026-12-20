@@ -14,7 +14,9 @@ import { AUDIT_WRITERS, AUDITED_ROUTES } from "./audited-routes.manifest";
  *   HTTP method), which avoids resolving mount prefixes. `audit/` (readers), `events/` and
  *   `notification/` (registries and event contracts) and `webhook/constants.ts` name actions
  *   without writing them and are skipped; `project/list-recency.repository.ts` only reads the
- *   audit log to project list-visible edit timestamps (#1476), so it is skipped the same way.
+ *   audit log to project list-visible edit timestamps (#1476), and `project/replay.repository.ts`
+ *   only reads the member-removal tombstone for replay revalidation, so both are skipped the
+ *   same way.
  * - Web side, anchored on the callers. Every file that imports an audited fetcher function must be
  *   listed as a mutation file, and every `useMutation({ ... })` block in it that mentions the
  *   function must declare `audits:`; a call outside any such block fails too. Known limit: a
@@ -50,7 +52,7 @@ const apiFiles = walk(API)
   .map((file) => relative(API, file))
   .filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts"));
 const NAMES_WITHOUT_WRITING =
-  /^(audit\/(?!notification-settings\.ts$)|events\/|notification\/|webhook\/constants\.ts$|project\/list-recency\.repository\.ts$|workspace\/replay\.repository\.ts$)/;
+  /^(audit\/(?!notification-settings\.ts$)|events\/|notification\/|webhook\/constants\.ts$|project\/list-recency\.repository\.ts$|project\/replay\.repository\.ts$|workspace\/replay\.repository\.ts$)/;
 const writtenPairs = apiFiles
   .filter((file) => !NAMES_WITHOUT_WRITING.test(file))
   .flatMap((file) => {

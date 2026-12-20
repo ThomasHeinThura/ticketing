@@ -166,7 +166,9 @@ function instanceView(row: InstanceRow | undefined) {
   return row ? { enabled: row.enabled, locked: row.locked } : null;
 }
 
-export async function listInstanceFeatures(executor = db) {
+export async function listInstanceFeatures(
+  executor: Pick<typeof db, "select"> = db,
+) {
   const rows = await readInstanceRows(executor);
   const names = await actorNames(
     executor,
@@ -420,7 +422,7 @@ export async function patchInstanceFeatures(
   actorInfo: FeatureActor,
 ) {
   const audits: Array<Parameters<typeof appendAuditLog>[1]> = [];
-  await db.transaction(async (tx: Transaction) => {
+  const features = await db.transaction(async (tx: Transaction) => {
     await tx.execute(FLAG_WRITE_LOCK);
     const rows = await readInstanceRows(tx);
     for (const change of changes) {
@@ -466,9 +468,11 @@ export async function patchInstanceFeatures(
         after: { feature: change.key, enabled, locked } as JsonValue,
       });
     }
+    return listInstanceFeatures(tx);
   });
   invalidateFeatureFlagCache();
   await auditAfterCommit(audits);
+  return features;
 }
 
 export type LevelChange = {
@@ -497,7 +501,7 @@ export async function patchWorkspaceFeatures(
 ) {
   assertLowerLevelWritable(changes);
   const audits: Array<Parameters<typeof appendAuditLog>[1]> = [];
-  await db.transaction(async (tx: Transaction) => {
+  const features = await db.transaction(async (tx: Transaction) => {
     await tx.execute(FLAG_WRITE_LOCK);
     await assertNotLocked(tx, changes);
     const rows = await readWorkspaceRows(tx, workspaceId);
@@ -552,9 +556,11 @@ export async function patchWorkspaceFeatures(
         after: { feature: change.key, enabled: change.enabled },
       });
     }
+    return listWorkspaceFeatures(workspaceId, tx);
   });
   invalidateFeatureFlagCache();
   await auditAfterCommit(audits);
+  return features;
 }
 
 export async function patchProjectFeatures(
@@ -565,7 +571,7 @@ export async function patchProjectFeatures(
 ) {
   assertProjectLevelWritable(changes);
   const audits: Array<Parameters<typeof appendAuditLog>[1]> = [];
-  await db.transaction(async (tx: Transaction) => {
+  const features = await db.transaction(async (tx: Transaction) => {
     await requireActiveProject(projectId, workspaceId, {
       tx,
       lock: "share",
@@ -624,9 +630,11 @@ export async function patchProjectFeatures(
         after: { feature: change.key, enabled: change.enabled },
       });
     }
+    return listProjectFeatures(projectId, workspaceId, tx);
   });
   invalidateFeatureFlagCache();
   await auditAfterCommit(audits);
+  return features;
 }
 
 /** The workspace and candidate projects that decide the portal flag for submission `SUB-n`. */

@@ -90,3 +90,64 @@ export const revalidateInstanceTerminologyReplay = revalidateIdempotent200(
   unavailableTerminologyReplay,
   validateInstanceTerminology,
 );
+
+function canonicalOverrideRows(
+  rows: ReplayedTerminologyAdmin["overrides"],
+): ReplayedTerminologyAdmin["overrides"] {
+  return [...rows].sort((left, right) =>
+    [
+      left.scope,
+      left.workspaceId ?? "",
+      left.audience,
+      left.termKey,
+      left.locale,
+      JSON.stringify(left.forms),
+    ]
+      .join("\u0000")
+      .localeCompare(
+        [
+          right.scope,
+          right.workspaceId ?? "",
+          right.audience,
+          right.termKey,
+          right.locale,
+          JSON.stringify(right.forms),
+        ].join("\u0000"),
+      ),
+  );
+}
+
+async function validateWorkspaceTerminology(c: Context, value: unknown) {
+  if (portalForHost(c.req.header("host")) !== "agent")
+    throw new HTTPException(404, { message: "Not found" });
+  const workspaceId = c.req.param("workspaceId") ?? "";
+  const identity = await resolveRequestIdentity({ userId: c.get("userId") });
+  if (identity?.side !== "staff")
+    throw new HTTPException(403, { message: "Forbidden" });
+  const input = await parseReplayBody(
+    c,
+    terminologyMutationBodySchema,
+    unavailableTerminologyReplay,
+  );
+  const parsed = replayedTerminologyAdminSchema.safeParse(value);
+  if (!parsed.success) unavailableTerminologyReplay();
+  if (!terminologyReceiptMatches(input, parsed.data, "workspace", workspaceId))
+    unavailableTerminologyReplay();
+  const live = await listTerminologyOverrides({
+    scope: "workspace",
+    workspaceId,
+  });
+  if (
+    terminologyEtag(live) !== parsed.data.etag ||
+    !sameJson(
+      canonicalOverrideRows(live),
+      canonicalOverrideRows(parsed.data.overrides),
+    )
+  )
+    unavailableTerminologyReplay();
+}
+
+export const revalidateWorkspaceTerminologyReplay = revalidateIdempotent200(
+  unavailableTerminologyReplay,
+  validateWorkspaceTerminology,
+);

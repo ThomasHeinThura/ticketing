@@ -91,6 +91,7 @@ export function isReadOnlyPostRoute(pathname: string, search = ""): boolean {
  * `READ_ONLY_POST_ROUTES`; they bypass the same store entirely.
  */
 const NON_REPLAYABLE_POST_ROUTES: readonly RegExp[] = [
+  /^\/api\/me\/identity-links\/intents\/[^/]+\/confirm$/,
   /^\/api\/instance\/storage\/(s3-draft\/)?test$/,
   /^\/api\/instance\/notification-providers\/email\/test$/,
   /^\/api\/webhooks\/[^/]+\/test$/,

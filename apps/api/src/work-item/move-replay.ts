@@ -15,7 +15,7 @@ import { moveWorkItemBody } from "./schema";
 const replayTimestamp = z.string().datetime({ offset: true });
 const nullableReplayTimestamp = replayTimestamp.nullable();
 
-const replayedMoveWorkItemRow = z.strictObject({
+export const replayedWorkItemRow = z.strictObject({
   id: z.string(),
   projectId: z.string(),
   workspaceId: z.string(),
@@ -49,7 +49,7 @@ const replayedMoveWorkItemRow = z.strictObject({
 });
 
 export const replayedMoveWorkItem = z.strictObject({
-  item: replayedMoveWorkItemRow,
+  item: replayedWorkItemRow,
   moved: z
     .array(
       z.strictObject({

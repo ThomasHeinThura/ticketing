@@ -164,6 +164,12 @@ async function meetsTargetRole(
   });
 }
 
+/** Current direct-plus-inherited roster projection used by roster mutation responses. */
+export async function listProjectRoster(scope: Scope) {
+  await requireProject(db, scope);
+  return loadRoster(db, scope);
+}
+
 /** `GET /api/projects/{projectId}/members` */
 export async function listProjectMembers(scope: Scope, actor?: RosterActor) {
   const project = await requireProject(db, scope);
@@ -657,10 +663,10 @@ export async function addProjectMember(
   if (selfWrite && actor.credential !== "session") {
     throw new HTTPException(403, { message: CANNOT_GRANT_TO_SELF });
   }
-  await db.transaction(async (tx) => {
+  const roster = await db.transaction(async (tx) => {
     if (selfWrite) {
       await addSelfProjectMember(tx, scope, input, actor);
-      return;
+      return loadRoster(tx, scope);
     }
     await requireProject(tx, scope);
     const person = await requireTargetPerson(
@@ -684,7 +690,7 @@ export async function addProjectMember(
           (entry) => entry.personId === person.id && entry.source === "direct",
         )
       )
-        return;
+        return loadRoster(tx, scope);
     }
     const role = await resolveRosterRole(tx, scope.workspaceId, input.roleKey);
     if (!role) {
@@ -716,9 +722,10 @@ export async function addProjectMember(
         after: role,
       },
     );
+    return loadRoster(tx, scope);
   });
   await invalidateNativeAuthorization({ projectId: scope.projectId });
-  return loadRoster(db, scope);
+  return roster;
 }
 
 /**
@@ -736,10 +743,10 @@ export async function updateProjectMemberRole(
   if (selfWrite && actor.credential !== "session") {
     throw new HTTPException(403, { message: CANNOT_GRANT_TO_SELF });
   }
-  await db.transaction(async (tx) => {
+  const roster = await db.transaction(async (tx) => {
     if (selfWrite) {
       await updateSelfProjectMemberRole(tx, scope, input, actor);
-      return;
+      return loadRoster(tx, scope);
     }
     await requireProject(tx, scope);
     const person = await requireTargetPerson(
@@ -767,7 +774,8 @@ export async function updateProjectMemberRole(
       throw new HTTPException(422, { message: "project_role_not_found" });
     }
     await assertCanGrant(tx, actor, role, person.id);
-    if (current.source === "direct" && current.roleId === role.roleId) return;
+    if (current.source === "direct" && current.roleId === role.roleId)
+      return loadRoster(tx, scope);
 
     const grant = await findActiveDirectGrant(tx, person.id, scope.projectId);
     if (grant && grant.directOrigin === "admin") {
@@ -798,9 +806,10 @@ export async function updateProjectMemberRole(
         after: role,
       },
     );
+    return loadRoster(tx, scope);
   });
   await invalidateNativeAuthorization({ projectId: scope.projectId });
-  return loadRoster(db, scope);
+  return roster;
 }
 
 /**
@@ -812,7 +821,7 @@ export async function removeProjectMember(
   input: { personId: string },
   actor: RosterActor,
 ) {
-  await db.transaction(async (tx) => {
+  const roster = await db.transaction(async (tx) => {
     await requireProject(tx, scope);
     const person = await requireTargetPerson(tx, input.personId);
     if (!(await lockProjectMembershipScopes(tx, [scope.projectId])))
@@ -883,9 +892,10 @@ export async function removeProjectMember(
         after: null,
       },
     );
+    return loadRoster(tx, scope);
   });
   await invalidateNativeAuthorization({ projectId: scope.projectId });
-  return loadRoster(db, scope);
+  return roster;
 }
 
 /**

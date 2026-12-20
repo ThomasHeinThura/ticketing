@@ -35,6 +35,7 @@ import {
 import {
   revalidateCreateApprovalReplay,
   revalidateDecideApprovalReplay,
+  revalidateDecidePortalApprovalReplay,
   revalidateWithdrawApprovalReplay,
 } from "./replay";
 import {
@@ -518,7 +519,10 @@ const decidePortalApprovalRoute = createRoute({
   method: "post",
   operationId: "decidePortalApproval",
   path: "/portal/approvals/{id}/decide",
-  middleware: [approvalIdEvidence({ portal: true })] as const,
+  middleware: [
+    revalidateParked200Replay(revalidateDecidePortalApprovalReplay),
+    approvalIdEvidence({ portal: true }),
+  ] as const,
   tags: ["Portal approvals"],
   summary: "Decide a customer approval",
   request: {

@@ -144,6 +144,7 @@ describe("Idempotency-Key middleware for 202 pending-action requests", () => {
       "/api/imports/i1/reconciliation",
       "/api/imports/i1/dry-run",
       "/api/workflows/w1/versions/2/publish?dryRun=true",
+      "/api/me/identity-links/intents/intent_1/confirm",
       "/api/instance/storage/test",
       "/api/instance/storage/s3-draft/test",
       "/api/instance/notification-providers/email/test",
@@ -186,6 +187,7 @@ describe("Idempotency-Key middleware for 202 pending-action requests", () => {
 
   it("matches probe and action exclusions exactly without treating them as read-only", () => {
     const nonReplayable = [
+      "/api/me/identity-links/intents/intent_1/confirm",
       "/api/instance/storage/test",
       "/api/instance/storage/s3-draft/test",
       "/api/instance/notification-providers/email/test",
@@ -199,6 +201,9 @@ describe("Idempotency-Key middleware for 202 pending-action requests", () => {
     }
 
     const siblings = [
+      "/api/me/identity-links/intents/intent_1",
+      "/api/me/identity-links/intents/intent_1/confirm/extra",
+      "/api/me/identity-links/intents/confirm",
       "/api/instance/storage",
       "/api/instance/storage/usage",
       "/api/instance/storage/test/",
@@ -556,6 +561,9 @@ describe("Idempotency-Key body cap on routes that take a large body", () => {
       true,
     );
     expect(isSecretBearingRoute("/api/task/image-upload/abc123")).toBe(true);
+    expect(isSecretBearingRoute("/api/me/security/password")).toBe(true);
+    expect(isSecretBearingRoute("/api/me/security/password/extra")).toBe(false);
+    expect(isSecretBearingRoute("/api/me/security")).toBe(false);
 
     const encodedRouter = new Hono<{ Variables: Vars }>();
     encodedRouter.use("*", async (c, next) => {
