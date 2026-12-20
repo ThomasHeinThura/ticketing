@@ -23,6 +23,7 @@ import { validateWorkspaceAccess } from "../utils/validate-workspace-access";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
 import createTaskRelation from "./controllers/create-task-relation";
 import getTaskRelations from "./controllers/get-task-relations";
+import { revalidateCreateTaskRelationReplay } from "./replay";
 import { findRelationEndpoints, findTaskReachRow } from "./repository";
 import {
   taskRelationSchema,
@@ -219,6 +220,25 @@ const createTaskRelationRoute = createRoute({
   description:
     "Link two tasks. Authorization is scoped to the source task's workspace.",
   middleware: [
+    async (c, next) => {
+      await next();
+      if (c.res.status === 200 && c.res.headers.has("idempotent-replayed")) {
+        try {
+          const replay = await c.res
+            .clone()
+            .json()
+            .catch(() => undefined);
+          await revalidateCreateTaskRelationReplay(c, replay, {
+            identity: await requestIdentity(c),
+            workspaceId: c.get("workspaceId"),
+            reachFor: (tx) => callerReach(c, c.get("userId"), tx),
+          });
+        } catch (error) {
+          c.header("idempotent-replayed");
+          throw error;
+        }
+      }
+    },
     scopeToSourceTask,
     requireWorkspacePermission({ work_item: ["update"] }),
   ] as const,
@@ -235,7 +255,9 @@ const createTaskRelationRoute = createRoute({
     // #290 follow-up: an unreachable source task now answers this same 404 as a
     // nonexistent one, via `scopeToSourceTask`.
     404: errorResponse("Source or target task not found"),
-    409: errorResponse("This relation already exists"),
+    409: errorResponse(
+      "This relation already exists, or the stored replay result is unavailable",
+    ),
   },
 });
 
