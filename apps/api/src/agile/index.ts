@@ -64,6 +64,21 @@ import {
 } from "./module.repository";
 import { listProjectDependencies } from "./relations.repository";
 import {
+  revalidateAddCycleItemsReplay,
+  revalidateAddModuleItemsReplay,
+  revalidateCompleteCycleReplay,
+  revalidateRemoveCycleItemReplay,
+  revalidateRemoveModuleItemReplay,
+  revalidateSetItemCycleReplay,
+  revalidateSetItemEstimateReplay,
+  revalidateSetItemModuleReplay,
+  revalidateSetWipLimitReplay,
+  revalidateUpdateAgileSettingsReplay,
+  revalidateUpdateCycleReplay,
+  revalidateUpdateEstimatesReplay,
+  revalidateUpdateModuleReplay,
+} from "./replay";
+import {
   agileSettingsSchema,
   burndownSchema,
   completeCycleResponseSchema,
@@ -270,7 +285,7 @@ const updateCycleRoute = createRoute({
   summary: "Rename a cycle or move its dates",
   description:
     "Status is derived and cannot be set. Dates of a completed cycle are frozen (409 cycle_completed).",
-  middleware: [cycleRowReach] as const,
+  middleware: [cycleRowReach, revalidateUpdateCycleReplay] as const,
   request: {
     params: idParam,
     body: {
@@ -310,7 +325,7 @@ const completeCycleRoute = createRoute({
   summary: "Complete a cycle, handling its incomplete items",
   description:
     "Incomplete items move to the next cycle, move to the backlog, or stay, per the chosen policy (default: the project's setting). `dryRun` previews without changing anything. `next_cycle` with no next cycle is a 409 no_next_cycle.",
-  middleware: [cycleRowReach] as const,
+  middleware: [cycleRowReach, revalidateCompleteCycleReplay] as const,
   request: {
     params: idParam,
     body: {
@@ -336,7 +351,7 @@ const addCycleItemsRoute = createRoute({
   summary: "Add work items to a cycle (bulk)",
   description:
     "A work item belongs to at most one cycle (CY-4): an item in another cycle is moved here. Items outside the cycle's project are refused as not_found. Adding after the cycle ended is allowed and logged as retrospective.",
-  middleware: [cycleRowReach] as const,
+  middleware: [cycleRowReach, revalidateAddCycleItemsReplay] as const,
   request: {
     params: idParam,
     body: {
@@ -356,7 +371,7 @@ const removeCycleItemRoute = createRoute({
   operationId: "removeCycleWorkItem",
   tags: ["Cycles"],
   summary: "Remove a work item from a cycle",
-  middleware: [cycleRowReach] as const,
+  middleware: [cycleRowReach, revalidateRemoveCycleItemReplay] as const,
   request: { params: cycleItemParam },
   responses: {
     200: jsonResponse("Removed", cycleItemsResultSchema),
@@ -434,7 +449,7 @@ const updateModuleRoute = createRoute({
   operationId: "updateModule",
   tags: ["Modules"],
   summary: "Edit a module",
-  middleware: [moduleRowReach] as const,
+  middleware: [moduleRowReach, revalidateUpdateModuleReplay] as const,
   request: {
     params: idParam,
     body: {
@@ -480,7 +495,7 @@ const addModuleItemsRoute = createRoute({
   summary: "Add work items to a module (bulk)",
   description:
     "A work item belongs to at most one module (MO-2); modules and cycles are independent (MO-3).",
-  middleware: [moduleRowReach] as const,
+  middleware: [moduleRowReach, revalidateAddModuleItemsReplay] as const,
   request: {
     params: idParam,
     body: {
@@ -500,7 +515,7 @@ const removeModuleItemRoute = createRoute({
   operationId: "removeModuleWorkItem",
   tags: ["Modules"],
   summary: "Remove a work item from a module",
-  middleware: [moduleRowReach] as const,
+  middleware: [moduleRowReach, revalidateRemoveModuleItemReplay] as const,
   request: { params: cycleItemParam },
   responses: {
     200: jsonResponse("Removed", moduleItemsResultSchema),
@@ -531,7 +546,7 @@ const updateEstimatesRoute = createRoute({
   summary: "Choose the estimate system or edit its scale",
   description:
     "At most one system per project (ES-1). Changing the system maps estimates where an equivalent exists and clears the rest (ES-3). `dryRun` returns the preview and changes nothing; applying a change that clears estimates needs `confirmClear: true`, otherwise 409 with the preview.",
-  middleware: [projectFromKeyParam] as const,
+  middleware: [projectFromKeyParam, revalidateUpdateEstimatesReplay] as const,
   request: {
     params: projectKeyParam,
     body: {
@@ -567,7 +582,10 @@ const updateSettingsRoute = createRoute({
   operationId: "updateAgileSettings",
   tags: ["Cycles"],
   summary: "Set the project's incomplete-item default for cycle completion",
-  middleware: [projectFromKeyParam] as const,
+  middleware: [
+    projectFromKeyParam,
+    revalidateUpdateAgileSettingsReplay,
+  ] as const,
   request: {
     params: projectKeyParam,
     body: {
@@ -620,7 +638,7 @@ const setWipRoute = createRoute({
   operationId: "setWipLimit",
   tags: ["Views"],
   summary: "Set or clear a board column's work-in-progress limit",
-  middleware: [projectFromKeyParam] as const,
+  middleware: [projectFromKeyParam, revalidateSetWipLimitReplay] as const,
   request: {
     params: wipLimitParam,
     body: {
@@ -660,6 +678,7 @@ const setItemEstimateRoute = createRoute({
   middleware: [
     requireWorkItemReach("key", { deferApiKeyCapability: true }),
     requireWorkspaceCapability("work_item:update"),
+    revalidateSetItemEstimateReplay,
   ] as const,
   request: {
     params: workItemKeyParam,
@@ -684,6 +703,7 @@ const setItemCycleRoute = createRoute({
   middleware: [
     requireWorkItemReach("key", { deferApiKeyCapability: true }),
     requireWorkspaceCapability("work_item:update"),
+    revalidateSetItemCycleReplay,
   ] as const,
   request: {
     params: workItemKeyParam,
@@ -709,6 +729,7 @@ const setItemModuleRoute = createRoute({
   middleware: [
     requireWorkItemReach("key", { deferApiKeyCapability: true }),
     requireWorkspaceCapability("work_item:update"),
+    revalidateSetItemModuleReplay,
   ] as const,
   request: {
     params: workItemKeyParam,

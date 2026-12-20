@@ -22,6 +22,7 @@ import { normaliseTraceId } from "../permissions/shadow-middleware";
 import { requireWorkspaceCapability } from "../utils/require-workspace-capability";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
 import { customerPortalStateForOrganisation } from "./enforce";
+import { revalidateInstanceFeaturesReplay } from "./replay";
 import {
   type FeatureActor,
   FeatureFlagConflictError,
@@ -123,6 +124,7 @@ const patchInstanceRoute = createRoute({
   path: "/instance/features",
   tags: ["Instance"],
   summary: "Change instance feature flags and locks",
+  middleware: [revalidateInstanceFeaturesReplay] as const,
   description:
     "Sets the instance value and/or lock of one or more flags (ST-2). Every change is audited as feature_flag.changed.",
   request: {
