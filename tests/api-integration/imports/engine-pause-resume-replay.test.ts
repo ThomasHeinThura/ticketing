@@ -12,7 +12,6 @@ import {
 } from "../../../apps/api/src/imports/engine/test-adapter";
 import { createApp } from "../../../apps/api/src/index";
 import { lockInstanceAdminSerialization } from "../../../apps/api/src/instance/users/repository";
-import { runImportRunSweep } from "../../../apps/api/src/scheduler/import-run";
 import { resetTestDatabase } from "../helpers/database";
 import {
   captureBackendPid,
@@ -142,6 +141,15 @@ async function importEffectFingerprint(runId: string, projectId: string) {
       .sort((left, right) => left.sequence - right.sequence),
     workItemIds: workItems.map(({ id }) => id).sort(),
   };
+}
+
+async function waitForRunState(runId: string, state: string) {
+  for (let attempt = 0; attempt < 200; attempt += 1) {
+    const row = await runRow(runId);
+    if (row.state === state) return row;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  throw new Error(`timed out waiting for run state ${state}`);
 }
 
 describe("engine pause and resume replay authority", () => {
@@ -346,7 +354,7 @@ describe("engine pause and resume replay authority", () => {
     });
   });
 
-  it("exact resume replay causes no runner, audit or database effects; the scheduler sweep recovers", async () => {
+  it("exact resume replay causes no runner, audit or database effects, and a fresh different-key resume restarts the run without a duplicate audit", async () => {
     const f = await engineFixture();
     const records = makeRecords(f.type.key, 20);
     setFakeFixture("resume-replay-no-reexecution", { records });
@@ -394,23 +402,34 @@ describe("engine pause and resume replay authority", () => {
         effectsAfterResume,
       );
       expect(await runAuditFingerprint(run.id)).toEqual(auditsAfterResume);
+
+      // Production restart for a run left `running` with no worker: an explicitly fresh
+      // resume under a different key. The run is already running, so it is a state no-op
+      // with no second mutation or audit; its post-commit kick starts the runner.
+      releaseHold();
+      const fresh = await req(
+        app,
+        f.key,
+        path,
+        post({}, "resume-fresh-restart"),
+      );
+      expect(fresh.status, await fresh.clone().text()).toBe(200);
+      expect(fresh.headers.get("idempotent-replayed")).toBeNull();
+      const freshReceipt = (await fresh.json()) as EngineReceipt;
+      expect(freshReceipt).toMatchObject({
+        id: run.id,
+        state: "running",
+        version: receipt.version,
+      });
+
+      const completedRow = await waitForRunState(run.id, "completed");
+      expect(completedRow).toMatchObject({ enginePhase: "completed" });
+      expect(fakeReads.length).toBeGreaterThan(readsAfterResume);
+      expect(await runAuditOperationCount(run.id, "resumed")).toBe(1);
     } finally {
       releaseHold();
       setImportEngineAutoStart(false);
     }
-
-    await expect(runImportRunSweep()).resolves.toEqual({
-      runs: 1,
-      chunks: 2,
-      setupJobs: 0,
-      setupPages: 0,
-    });
-    expect(await runRow(run.id)).toMatchObject({
-      state: "completed",
-      enginePhase: "completed",
-    });
-    expect(fakeReads.length).toBeGreaterThan(readsAfterResume);
-    expect(await runAuditOperationCount(run.id, "resumed")).toBe(1);
   });
 
   it("waits for an in-flight administrator change before serving a parked control receipt", async () => {
