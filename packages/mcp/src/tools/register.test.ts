@@ -96,6 +96,7 @@ const WRITE_TOOLS = [
   "create_relation",
   "log_time",
   "create_project_prerequisite",
+  "create_project_document_link",
   "delete_work_item",
   "decide_approval",
   "delete_comment",
@@ -141,6 +142,112 @@ describe("canonical tool set", () => {
       call("create_project_prerequisite", { ...args, extra: true }),
     ).rejects.toThrow();
     expect(calls).toHaveLength(1);
+  });
+
+  it("sends document link creation to the scoped API and preserves exact retries", async () => {
+    const { call, calls } = harness(() => ({
+      id: "dl-1",
+      projectId: "project-1",
+      url: "https://docs.example.test/contract.pdf",
+      title: "Signed contract",
+      kind: "contract",
+      description: "Board-approved copy",
+      customerVisible: false,
+      createdAt: "2026-12-19T00:00:00.000Z",
+      updatedAt: "2026-12-19T00:00:00.000Z",
+    }));
+    const args = {
+      projectId: "project 1",
+      idempotencyKey: "document-link-create-1",
+      url: "https://docs.example.test/contract.pdf",
+      title: "Signed contract",
+      kind: "contract",
+      description: "Board-approved copy",
+      customerVisible: false,
+    };
+    const first = await call("create_project_document_link", args);
+    const retry = await call("create_project_document_link", args);
+    expect(JSON_RESULT(first)).toEqual({
+      id: "dl-1",
+      projectId: "project-1",
+      url: {
+        untrusted_content: {
+          data: "https://docs.example.test/contract.pdf",
+          source: "customer",
+        },
+      },
+      title: {
+        untrusted_content: { data: "Signed contract", source: "customer" },
+      },
+      kind: "contract",
+      description: {
+        untrusted_content: { data: "Board-approved copy", source: "customer" },
+      },
+      customerVisible: false,
+      createdAt: "2026-12-19T00:00:00.000Z",
+      updatedAt: "2026-12-19T00:00:00.000Z",
+    });
+    expect(JSON_RESULT(retry)).toEqual(JSON_RESULT(first));
+    expect(calls).toHaveLength(2);
+    for (const request of calls) {
+      expect(request.path).toBe("/api/project/project%201/document-links");
+      expect(request.init?.method).toBe("POST");
+      expect(headerOf(request.init, "Idempotency-Key")).toBe(
+        args.idempotencyKey,
+      );
+      expect(JSON.parse(String(request.init?.body))).toEqual({
+        url: args.url,
+        title: args.title,
+        kind: args.kind,
+        description: args.description,
+        customerVisible: args.customerVisible,
+      });
+    }
+    expect(JSON.stringify(calls[0]?.init?.body)).toBe(
+      JSON.stringify(calls[1]?.init?.body),
+    );
+  });
+
+  it("rejects malformed document link input before any request", async () => {
+    const { call, calls } = harness();
+    const args = {
+      projectId: "project-1",
+      idempotencyKey: "document-link-create-1",
+      url: "https://docs.example.test/contract.pdf",
+      title: "Signed contract",
+    };
+    for (const bad of [
+      { ...args, url: "javascript:alert(1)" },
+      { ...args, url: "not-a-url" },
+      { ...args, kind: "copy" },
+      { ...args, description: "x".repeat(2001) },
+      { ...args, extra: true },
+    ])
+      await expect(call("create_project_document_link", bad)).rejects.toThrow();
+    expect(calls).toHaveLength(0);
+  });
+
+  it("surfaces a denied document link target without hiding or retrying it", async () => {
+    const { call, calls } = harness((path) => {
+      throw new TaskDeskApiError(
+        `${path}: HTTP 403`,
+        "Missing project:update permission",
+        403,
+      );
+    });
+    const result = await call("create_project_document_link", {
+      projectId: "denied-project",
+      idempotencyKey: "document-link-denied-1",
+      url: "https://docs.example.test/contract.pdf",
+      title: "Signed contract",
+    });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toMatch(/not allowed/);
+    expect(result.content[0]?.text).toContain("untrusted_content");
+    expect(calls).toHaveLength(1);
+    expect(headerOf(calls[0]?.init, "Idempotency-Key")).toBe(
+      "document-link-denied-1",
+    );
   });
 
   it("sends a conditional prerequisite edit to the scoped API and rejects malformed edits", async () => {
