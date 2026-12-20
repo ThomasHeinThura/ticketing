@@ -309,8 +309,10 @@ describe("import source connections", () => {
     expect(await sourceAuditRows()).toEqual(auditRows);
   });
 
-  it("commits an oversized legitimate redacted response without storing a receipt", async () => {
-    registerFake(2);
+  it("replays an oversized legitimate redacted response without repeating source creation", async () => {
+    const adapter = createFakeAdapter("import.mcp", 2);
+    const connectSpy = vi.spyOn(adapter, "connect");
+    registerImportAdapter("import.mcp", () => adapter);
     setFakeFixture("oversized-source", { records: [] });
     const f = await engineFixture();
     const { app } = createApp();
@@ -353,18 +355,40 @@ describe("import source connections", () => {
     expect(text).not.toContain("Synthetic oversized row");
     expect(text).not.toContain("synthetic-oversized-credential");
 
-    const sourceRows = await db
-      .select({
-        id: importSourceConnectionTable.id,
-        config: importSourceConnectionTable.config,
-      })
-      .from(importSourceConnectionTable);
-    expect(sourceRows).toHaveLength(1);
-    expect(sourceRows[0]?.id).toBe(source.id);
-    expect(sourceRows[0]?.config).toMatchObject({ csvText, operatorNotes });
+    const sourceRows = async () =>
+      db
+        .select({
+          id: importSourceConnectionTable.id,
+          config: importSourceConnectionTable.config,
+        })
+        .from(importSourceConnectionTable);
+    const sourceAuditRows = async () =>
+      db
+        .select({ id: schema.auditLogTable.id })
+        .from(schema.auditLogTable)
+        .where(
+          and(
+            eq(schema.auditLogTable.entityType, "import_source_connection"),
+            eq(schema.auditLogTable.entityId, source.id),
+            eq(schema.auditLogTable.action, "plugin.changed"),
+          ),
+        );
+    const createdRows = await sourceRows();
+    expect(createdRows).toHaveLength(1);
+    expect(createdRows[0]?.id).toBe(source.id);
+    expect(createdRows[0]?.config).toMatchObject({
+      csvText,
+      operatorNotes,
+    });
+    expect(await sourceAuditRows()).toHaveLength(1);
+    expect(connectSpy).toHaveBeenCalledTimes(1);
 
     const receipts = await db
-      .select({ id: idempotencyKeyTable.id })
+      .select({
+        id: idempotencyKeyTable.id,
+        state: idempotencyKeyTable.state,
+        responseBody: idempotencyKeyTable.responseBody,
+      })
       .from(idempotencyKeyTable)
       .where(
         and(
@@ -373,7 +397,23 @@ describe("import source connections", () => {
           eq(idempotencyKeyTable.key, key),
         ),
       );
-    expect(receipts).toHaveLength(0);
+    expect(receipts).toHaveLength(1);
+    expect(receipts[0]?.state).toBe("done");
+    const parkedReceipt = JSON.stringify(receipts[0]?.responseBody);
+    expect(Buffer.byteLength(parkedReceipt, "utf8")).toBeLessThan(1024);
+    expect(parkedReceipt).not.toContain(operatorNotes);
+    expect(parkedReceipt).not.toContain("Synthetic oversized row");
+    expect(parkedReceipt).not.toContain("synthetic-oversized-credential");
+
+    const replay = await req(app, f.key, "/api/import-sources", init);
+    expect(replay.status, await replay.clone().text()).toBe(200);
+    expect(replay.headers.get("idempotent-replayed")).toBe("true");
+    const replayText = await replay.clone().text();
+    expect(replayText).toBe(text);
+    expect(await replay.json()).toEqual(source);
+    expect(connectSpy).toHaveBeenCalledTimes(1);
+    expect(await sourceRows()).toHaveLength(1);
+    expect(await sourceAuditRows()).toHaveLength(1);
   });
 
   it("authorizes instance admin and workspace read before calling adapter.connect", async () => {

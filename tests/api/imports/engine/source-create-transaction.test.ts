@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { type Context, Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -310,13 +311,13 @@ describe("import source creation idempotent receipt transaction", () => {
     expect(mocks.events.indexOf("report-audit")).toBeGreaterThan(finalCommit);
   });
 
-  it("commits a legitimate oversized redacted response without parking a receipt", async () => {
+  it("commits a legitimate oversized redacted response and parks a bounded source reference", async () => {
     const operatorNotes = "x".repeat(MAX_STORED_BODY_BYTES);
     const oversizedInput = {
       ...input,
       config: { fixture: "synthetic", csvText, operatorNotes },
     };
-    const { router, store } = sourceCreationRoute();
+    const { router } = sourceCreationRoute();
     const init = {
       method: "POST",
       headers: {
@@ -350,17 +351,19 @@ describe("import source creation idempotent receipt transaction", () => {
     expect(mocks.events).toContain("insert");
     expect(mocks.events).toContain("commit");
     expect(mocks.events).not.toContain("rollback");
-    expect(mocks.completeIdempotentWrite).not.toHaveBeenCalled();
-    expect(store.size()).toBe(0);
-
-    const retry = await router.request(
-      "http://localhost/api/import-sources",
-      init,
+    expect(mocks.completeIdempotentWrite).toHaveBeenCalledOnce();
+    const parked = mocks.completeIdempotentWrite.mock.calls[0]?.[2];
+    expect(parked).toEqual({
+      receipt: "import-source-create-reference-v1",
+      sourceId: "source-1",
+      responseSha256: createHash("sha256").update(text, "utf8").digest("hex"),
+    });
+    expect(Buffer.byteLength(JSON.stringify(parked), "utf8")).toBeLessThan(
+      1024,
     );
-    expect(retry.status).toBe(200);
-    expect(retry.headers.get("idempotent-replayed")).toBeNull();
-    expect(mocks.connect).toHaveBeenCalledTimes(2);
-    expect(store.size()).toBe(0);
+    expect(JSON.stringify(parked)).not.toContain(operatorNotes);
+    expect(JSON.stringify(parked)).not.toContain("Synthetic source row");
+    expect(JSON.stringify(parked)).not.toContain("synthetic-credential");
   });
 
   it("rolls the creation back when the receipt cannot be finished in that transaction", async () => {
