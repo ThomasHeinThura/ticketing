@@ -150,8 +150,13 @@ describe("budget thresholds notify the project manager (TC-18)", () => {
       .from(schema.outboxTable)
       .where(eq(schema.outboxTable.kind, "budget.threshold_reached"));
     expect(outbox).toHaveLength(1);
-    const payload = JSON.stringify(outbox[0]?.payload);
-    expect(payload).not.toMatch(/8000|10000/);
+    expect(outbox[0]?.payload).toHaveProperty("payload", {
+      budgetId: expect.any(String),
+      budgetName: "Q4",
+      threshold: 75,
+      currency: "EUR",
+      url: `/dashboard/settings/projects/${w.projectA.id}/budget`,
+    });
   });
 
   it("notifies once, for 90%, when one entry jumps past both thresholds, and never 75% afterwards", async () => {

@@ -82,6 +82,11 @@ import updateProjectCtrl, {
 } from "./controllers/update-project";
 import updateProjectOwnershipCtrl from "./controllers/update-project-ownership";
 import updateStakeholderCtrl from "./controllers/update-stakeholder";
+import {
+  createdDocumentLinkReceiptMatches,
+  replayedCreatedDocumentLink,
+  unavailableCreatedDocumentLinkReplay,
+} from "./document-link-replay";
 import { resolveProjectServiceCalendarId } from "./effective-settings";
 import {
   countProjectRosterRows,
@@ -128,6 +133,7 @@ import {
 import { requireProjectReorderOnReplay } from "./reorder-replay";
 import {
   findCurrentSlugByClaim,
+  findDocumentLinkByProjectAndId,
   findProjectHealth,
   findProjectWorkspace,
 } from "./repository";
@@ -1232,6 +1238,34 @@ const listDocumentLinksRoute = createRoute({
   },
 });
 
+const requireCreatedDocumentLinkOnReplay: MiddlewareHandler = async (
+  c,
+  next,
+) => {
+  await next();
+  if (c.res.status !== 200 || !c.res.headers.has("idempotent-replayed")) return;
+  const { id: projectId } = projectParam.parse(c.req.param());
+  const input = createDocumentLinkBody.safeParse(await c.req.json());
+  if (!input.success) throw new HTTPException(400, { message: "Invalid body" });
+  let stored: unknown;
+  try {
+    stored = await c.res.clone().json();
+  } catch {
+    unavailableCreatedDocumentLinkReplay();
+  }
+  const receipt = replayedCreatedDocumentLink.safeParse(stored);
+  if (!receipt.success) unavailableCreatedDocumentLinkReplay();
+  if (!createdDocumentLinkReceiptMatches(input.data, receipt.data, projectId))
+    unavailableCreatedDocumentLinkReplay();
+  const row = await findDocumentLinkByProjectAndId(
+    db,
+    projectId,
+    receipt.data.id,
+  );
+  if (!row)
+    throw new HTTPException(404, { message: "Document link not found" });
+};
+
 const addDocumentLinkRoute = createRoute({
   method: "post",
   operationId: "addDocumentLink",
@@ -1248,6 +1282,8 @@ const addDocumentLinkRoute = createRoute({
       deferApiKeyCapability: true,
     }),
     requireWorkspacePermission({ project: ["update"] }),
+    requireLiveProjectOnReplay(),
+    requireCreatedDocumentLinkOnReplay,
   ] as const,
   request: {
     params: projectParam,
@@ -1261,6 +1297,7 @@ const addDocumentLinkRoute = createRoute({
     400: errorResponse("Invalid body"),
     403: errorResponse("Missing project:update permission"),
     404: errorResponse("Project not found"),
+    409: errorResponse("Stored document link creation replay is unavailable"),
   },
 });
 
@@ -1968,6 +2005,7 @@ const project = apiRouter<
       workspaceId,
       body,
       documentLinkActorOf(c),
+      idempotentWriteReservation(c),
     );
     return c.json(created, 200);
   })
