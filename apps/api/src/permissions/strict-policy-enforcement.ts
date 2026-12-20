@@ -738,10 +738,8 @@ function unwrapComposedHandler(handler: unknown): unknown {
   return current;
 }
 
-/** Run at the endpoint boundary, after route middleware and Zod validators, before handler effects. */
-export async function enforceRegisteredPolicy(
+export function resolveRegisteredRoutePolicy(
   c: Context,
-  next: Next,
   registeredRoute?: RegisteredRoute,
 ) {
   const exactRegisteredMatch = registeredRoute?.terminalHandler
@@ -782,13 +780,15 @@ export async function enforceRegisteredPolicy(
     matched.method === null ||
     typeof matched.path !== "string"
   ) {
-    refuse(500);
+    return null;
   }
+  const method = matched.method;
+  const path = matched.path;
   let routeKey: string;
   try {
-    routeKey = normaliseRouteKey(`${matched.method} ${matched.path}`);
+    routeKey = normaliseRouteKey(`${method} ${path}`);
   } catch {
-    refuse(500);
+    return null;
   }
 
   const entry =
@@ -805,7 +805,18 @@ export async function enforceRegisteredPolicy(
           },
         )
       : policyRegistry.get(routeKey);
-  if (!entry) refuse(500);
+  return { matched: { method: method.toUpperCase(), path }, routeKey, entry };
+}
+
+/** Run at the endpoint boundary, after route middleware and Zod validators, before handler effects. */
+export async function enforceRegisteredPolicy(
+  c: Context,
+  next: Next,
+  registeredRoute?: RegisteredRoute,
+) {
+  const resolved = resolveRegisteredRoutePolicy(c, registeredRoute);
+  if (!resolved?.entry) refuse(500);
+  const { routeKey, entry } = resolved;
   const assertElevatedClassification = () => {
     if (
       entry.policy.elevated === true &&

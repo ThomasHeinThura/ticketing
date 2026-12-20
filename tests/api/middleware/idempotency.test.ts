@@ -516,12 +516,12 @@ describe("Idempotency-Key body cap on routes that take a large body", () => {
     });
     guarded.use("*", idempotencyKeyMiddleware({ store, deferReplay: true }));
     let runs = 0;
-    guarded.post("/api/reports/custom", async (c) => {
+    guarded.post("/api/task-relation", async (c) => {
       runs += 1;
       return c.json({ rows: runs });
     });
     const send = (headers: Record<string, string> = {}) =>
-      guarded.request("/api/reports/custom", {
+      guarded.request("/api/task-relation", {
         method: "POST",
         headers: { "Idempotency-Key": "k-1", ...headers },
         body: "{}",
