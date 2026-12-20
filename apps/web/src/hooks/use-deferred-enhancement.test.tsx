@@ -67,4 +67,58 @@ describe("useDeferredEnhancement", () => {
     });
     await waitFor(() => expect(result.current).toBe(true));
   });
+
+  it("does not enhance while a surface trigger owns an open portal popup", async () => {
+    const surface = document.createElement("div");
+    const trigger = document.createElement("button");
+    const popupItem = document.createElement("div");
+    popupItem.tabIndex = -1;
+    surface.append(trigger);
+    document.body.append(surface, popupItem);
+    let finishPrepare: (() => void) | undefined;
+    const prepare = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishPrepare = resolve;
+        }),
+    );
+    const { result } = renderHook(() =>
+      useDeferredEnhancement({ current: surface }, true, prepare),
+    );
+
+    await waitFor(() => expect(prepare).toHaveBeenCalledTimes(1));
+    trigger.setAttribute("data-popup-open", "");
+    popupItem.focus();
+    finishPrepare?.();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(result.current).toBe(false);
+
+    const retryListeners = vi.spyOn(window, "addEventListener");
+    try {
+      act(() => {
+        window.dispatchEvent(new PointerEvent("pointerup"));
+      });
+      await waitFor(() =>
+        expect(retryListeners).toHaveBeenCalledWith(
+          "pointercancel",
+          expect.any(Function),
+          expect.objectContaining({ signal: expect.any(AbortSignal) }),
+        ),
+      );
+      const options = retryListeners.mock.calls.find(
+        ([name]) => name === "pointercancel",
+      )?.[2] as AddEventListenerOptions | undefined;
+      expect(options?.signal?.aborted).toBe(false);
+
+      act(() => {
+        trigger.removeAttribute("data-popup-open");
+      });
+      await waitFor(() => expect(result.current).toBe(true));
+      expect(options?.signal?.aborted).toBe(true);
+    } finally {
+      retryListeners.mockRestore();
+    }
+  });
 });
