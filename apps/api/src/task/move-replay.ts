@@ -70,28 +70,6 @@ export function validateLegacyMoveReplayEnvelope(input: {
   return receipt;
 }
 
-function legacyMoveFact(eventData: unknown):
-  | {
-      fromProjectId: string;
-      toProjectId: string;
-      newStatus: string;
-    }
-  | undefined {
-  if (typeof eventData !== "object" || eventData === null) return undefined;
-  const value = eventData as Record<string, unknown>;
-  if (
-    typeof value.fromProjectId !== "string" ||
-    typeof value.toProjectId !== "string" ||
-    typeof value.newStatus !== "string"
-  )
-    return undefined;
-  return {
-    fromProjectId: value.fromProjectId,
-    toProjectId: value.toProjectId,
-    newStatus: value.newStatus,
-  };
-}
-
 /**
  * Binds the receipt to the legacy append-only `task_activity` move row and the task's immutable
  * creation instant. Later moves or edits do not invalidate the historical response.
@@ -106,15 +84,12 @@ export function legacyMoveEvidenceMatches(input: {
       input.evidence.taskCreatedAt.getTime()
   )
     return false;
-  return input.evidence.moveEvents.some((row) => {
-    const fact = legacyMoveFact(row.eventData);
-    return (
-      fact !== undefined &&
+  return input.evidence.moveEvents.some(
+    (fact) =>
       fact.fromProjectId === input.receipt.sourceProjectId &&
       fact.toProjectId === input.receipt.destinationProjectId &&
-      fact.newStatus === input.receipt.task.status
-    );
-  });
+      fact.newStatus === input.receipt.task.status,
+  );
 }
 
 /**

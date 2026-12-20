@@ -1,19 +1,16 @@
-import { and, eq, isNull } from "drizzle-orm";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
-import db from "../database";
-import { projectTable } from "../database/schema";
 import { callerReach } from "../utils/caller-reach";
 import {
   assertCallerHasCapability,
   capabilityCredential,
 } from "../utils/require-workspace-capability";
+import {
+  type AuthorisedMoveProject,
+  loadActiveMoveProject,
+} from "./move-authorisation.repository";
 
-export type AuthorisedMoveProject = {
-  id: string;
-  workspaceId: string;
-  organisationId: string | null;
-};
+export type { AuthorisedMoveProject };
 
 export type AuthorisedMoveTarget = AuthorisedMoveProject;
 
@@ -25,22 +22,7 @@ async function authoriseMoveProject(
   capabilities: readonly ("work_item:create" | "work_item:update")[],
   notFoundMessage: string,
 ): Promise<AuthorisedMoveProject> {
-  const [project] = await db
-    .select({
-      id: projectTable.id,
-      workspaceId: projectTable.workspaceId,
-      organisationId: projectTable.organisationId,
-    })
-    .from(projectTable)
-    .where(
-      and(
-        eq(projectTable.id, projectId),
-        eq(projectTable.workspaceId, workspaceId),
-        isNull(projectTable.deletedAt),
-        isNull(projectTable.archivedAt),
-      ),
-    )
-    .limit(1);
+  const project = await loadActiveMoveProject(workspaceId, projectId);
   const notFound = new HTTPException(404, { message: notFoundMessage });
   if (!project) throw notFound;
   const reach = await callerReach(c, userId);

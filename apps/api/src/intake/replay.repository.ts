@@ -2,15 +2,32 @@ import { parseSubmissionReference } from "@taskdesk/domain";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import db, { schema } from "../database";
 
-/** The submission row exactly as replay evidence needs it, resolved by ref inside the route workspace. */
+export type SubmissionReplayRow = {
+  state: string;
+  workItemId: string | null;
+  requesterId: string | null;
+  organisationId: string | null;
+};
+
+export type AcceptedCreationPayload = {
+  key: string;
+  title: string;
+};
+
+/** The submission row fields replay evidence needs, resolved by ref inside the route workspace. */
 export async function loadSubmissionReplayRow(
   ref: string,
   workspaceId: string,
-) {
+): Promise<SubmissionReplayRow | undefined> {
   const number = parseSubmissionReference(ref);
   if (number === null) return undefined;
   const [row] = await db
-    .select({ submission: schema.submissionTable })
+    .select({
+      state: schema.submissionTable.state,
+      workItemId: schema.submissionTable.workItemId,
+      requesterId: schema.submissionTable.requesterId,
+      organisationId: schema.submissionTable.organisationId,
+    })
     .from(schema.submissionTable)
     .innerJoin(
       schema.requestTypeTable,
@@ -23,14 +40,14 @@ export async function loadSubmissionReplayRow(
       ),
     )
     .limit(1);
-  return row?.submission;
+  return row;
 }
 
-/** The first immutable creation journal payload for an intake-converted work item. */
+/** The key and title from the first immutable creation journal payload for an intake-converted work item. */
 export async function loadAcceptedCreationPayload(
   workspaceId: string,
   workItemId: string,
-) {
+): Promise<AcceptedCreationPayload | undefined> {
   const [row] = await db
     .select({ payload: schema.activityTable.payload })
     .from(schema.activityTable)
@@ -43,7 +60,12 @@ export async function loadAcceptedCreationPayload(
     )
     .orderBy(asc(schema.activityTable.seq))
     .limit(1);
-  return row?.payload;
+  if (typeof row?.payload !== "object" || row.payload === null)
+    return undefined;
+  const value = row.payload as Record<string, unknown>;
+  if (typeof value.key !== "string" || typeof value.title !== "string")
+    return undefined;
+  return { key: value.key, title: value.title };
 }
 
 /** A live accept destination under the same rules conversion used (same workspace, neither deleted nor archived). */

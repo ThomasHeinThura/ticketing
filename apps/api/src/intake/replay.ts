@@ -3,6 +3,7 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "../openapi";
 import { listReachOf } from "../utils/reach-filtered-list";
 import {
+  type AcceptedCreationPayload,
   loadAcceptDestinationProject,
   loadAcceptedCreationPayload,
   loadDuplicateTargetProject,
@@ -102,13 +103,13 @@ async function requireReachableProject(
 }
 
 function creationPayloadMatches(
-  payload: unknown,
+  payload: AcceptedCreationPayload | undefined,
   receipt: SubmissionReplayReceipt,
 ): boolean {
-  if (typeof payload !== "object" || payload === null) return false;
-  const value = payload as Record<string, unknown>;
   return (
-    value.key === receipt.workItem.key && value.title === receipt.workItem.title
+    payload !== undefined &&
+    payload.key === receipt.workItem.key &&
+    payload.title === receipt.workItem.title
   );
 }
 

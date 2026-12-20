@@ -118,48 +118,6 @@ export function validateMoveReplayEnvelope(input: {
   return receipt;
 }
 
-type MoveActivityFact = {
-  sourceProjectId: string;
-  sourceKey: string;
-  targetProjectId: string;
-  targetKey: string;
-  moveChildren: boolean;
-};
-
-function projectMoveFact(row: {
-  oldValue: unknown;
-  newValue: unknown;
-  payload: unknown;
-}): MoveActivityFact | undefined {
-  if (
-    typeof row.oldValue !== "object" ||
-    row.oldValue === null ||
-    typeof row.newValue !== "object" ||
-    row.newValue === null ||
-    typeof row.payload !== "object" ||
-    row.payload === null
-  )
-    return undefined;
-  const oldValue = row.oldValue as Record<string, unknown>;
-  const newValue = row.newValue as Record<string, unknown>;
-  const payload = row.payload as Record<string, unknown>;
-  if (
-    typeof oldValue.projectId !== "string" ||
-    typeof oldValue.key !== "string" ||
-    typeof newValue.projectId !== "string" ||
-    typeof newValue.key !== "string" ||
-    typeof payload.moveChildren !== "boolean"
-  )
-    return undefined;
-  return {
-    sourceProjectId: oldValue.projectId,
-    sourceKey: oldValue.key,
-    targetProjectId: newValue.projectId,
-    targetKey: newValue.key,
-    moveChildren: payload.moveChildren,
-  };
-}
-
 /**
  * Binds the receipt to the immutable journal and key-alias rows the original transaction wrote.
  * Repeated later moves cannot forge these `(work item, from key, to project, to key)` facts: old
@@ -178,17 +136,14 @@ export function bindMoveReplayEvidence(input: {
     );
     if (!alias || alias.workItemId !== entry.id) return undefined;
 
-    const fact = input.evidence.activities
-      .filter((row) => row.workItemId === entry.id)
-      .map(projectMoveFact)
-      .find(
-        (row) =>
-          row !== undefined &&
-          row.sourceKey === entry.fromKey &&
-          row.targetProjectId === input.targetProjectId &&
-          row.targetKey === entry.toKey &&
-          row.moveChildren === input.moveChildren,
-      );
+    const fact = input.evidence.activities.find(
+      (row) =>
+        row.workItemId === entry.id &&
+        row.sourceKey === entry.fromKey &&
+        row.targetProjectId === input.targetProjectId &&
+        row.targetKey === entry.toKey &&
+        row.moveChildren === input.moveChildren,
+    );
     if (!fact) return undefined;
     if (sourceProjectId === undefined) sourceProjectId = fact.sourceProjectId;
     else if (sourceProjectId !== fact.sourceProjectId) return undefined;

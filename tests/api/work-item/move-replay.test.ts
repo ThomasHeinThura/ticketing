@@ -84,9 +84,11 @@ function moveEvidence() {
     activities: [
       {
         workItemId: "wi-1",
-        oldValue: { projectId: sourceProjectId, key: "SRC-3" },
-        newValue: { projectId: targetProjectId, key: "TGT-7" },
-        payload: { moveChildren: false },
+        sourceProjectId,
+        sourceKey: "SRC-3",
+        targetProjectId,
+        targetKey: "TGT-7",
+        moveChildren: false,
       },
     ],
   };
@@ -121,12 +123,9 @@ function legacyEvidence() {
     taskCreatedAt: new Date("2026-12-19T08:30:00.000Z"),
     moveEvents: [
       {
-        eventData: {
-          fromProjectId: sourceProjectId,
-          toProjectId: targetProjectId,
-          oldStatus: "to-do",
-          newStatus: "in-progress",
-        },
+        fromProjectId: sourceProjectId,
+        toProjectId: targetProjectId,
+        newStatus: "in-progress",
       },
     ],
   };
@@ -267,7 +266,7 @@ describe("work-item move replay evidence and live authority", () => {
         activities: [
           {
             ...evidence.activities[0],
-            payload: { moveChildren: true },
+            moveChildren: true,
           },
         ],
       },
@@ -276,7 +275,7 @@ describe("work-item move replay evidence and live authority", () => {
         activities: [
           {
             ...evidence.activities[0],
-            newValue: { projectId: "project-other", key: "TGT-7" },
+            targetProjectId: "project-other",
           },
         ],
       },
