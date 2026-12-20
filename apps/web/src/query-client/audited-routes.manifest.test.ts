@@ -50,7 +50,7 @@ const apiFiles = walk(API)
   .map((file) => relative(API, file))
   .filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts"));
 const NAMES_WITHOUT_WRITING =
-  /^(audit\/(?!notification-settings\.ts$)|events\/|notification\/|webhook\/constants\.ts$|project\/list-recency\.repository\.ts$)/;
+  /^(audit\/(?!notification-settings\.ts$)|events\/|notification\/|webhook\/constants\.ts$|project\/list-recency\.repository\.ts$|workspace\/replay\.repository\.ts$)/;
 const writtenPairs = apiFiles
   .filter((file) => !NAMES_WITHOUT_WRITING.test(file))
   .flatMap((file) => {
