@@ -98,6 +98,7 @@ async function expectLegacyProjectUpdateToolsHidden(input: {
   app: ReturnType<typeof createApp>["app"];
   accessToken: string;
   tools: string[];
+  workspaceId: string;
   projectId: string;
   milestoneId: string;
   keyPrefix: string;
@@ -151,6 +152,52 @@ async function expectLegacyProjectUpdateToolsHidden(input: {
         isBlocking: false,
         completedAt: null,
       },
+    },
+    update_project_document_link: {
+      idempotencyKey: `${input.keyPrefix}-document-link-update`,
+      documentLinkId: "missing-document-link",
+      changes: { title: "Refused document link edit" },
+    },
+    delete_project_document_link: {
+      idempotencyKey: `${input.keyPrefix}-document-link-delete`,
+      documentLinkId: "missing-document-link",
+    },
+    delete_project_prerequisite: {
+      idempotencyKey: `${input.keyPrefix}-prerequisite-delete`,
+      prerequisiteId: "missing-prerequisite",
+    },
+    delete_milestone: {
+      idempotencyKey: `${input.keyPrefix}-milestone-delete`,
+      milestoneId: input.milestoneId,
+    },
+    add_project_stakeholder: {
+      idempotencyKey: `${input.keyPrefix}-stakeholder-add`,
+      personId: "missing-person",
+      role: "Refused stakeholder",
+      escalationOrder: 0,
+    },
+    update_project_stakeholder: {
+      idempotencyKey: `${input.keyPrefix}-stakeholder-update`,
+      stakeholderId: "missing-stakeholder",
+      changes: { role: "Refused stakeholder" },
+    },
+    stand_down_project_stakeholder: {
+      idempotencyKey: `${input.keyPrefix}-stakeholder-stand-down`,
+      stakeholderId: "missing-stakeholder",
+    },
+    archive_project: {
+      idempotencyKey: `${input.keyPrefix}-project-archive`,
+    },
+    unarchive_project: {
+      idempotencyKey: `${input.keyPrefix}-project-unarchive`,
+    },
+    restore_project: {
+      idempotencyKey: `${input.keyPrefix}-project-restore`,
+    },
+    reorder_projects: {
+      idempotencyKey: `${input.keyPrefix}-project-reorder`,
+      workspaceId: input.workspaceId,
+      projects: [{ id: input.projectId, position: 0 }],
     },
   };
   for (const [name, args] of Object.entries(calls)) {
@@ -219,6 +266,29 @@ const INITIALIZE = {
     clientInfo: { name: "test", version: "0" },
   },
 };
+
+const WAVE_2_PROJECT_TOOLS = [
+  "update_project_document_link",
+  "delete_project_document_link",
+  "delete_project_prerequisite",
+  "delete_milestone",
+  "add_project_stakeholder",
+  "update_project_stakeholder",
+  "stand_down_project_stakeholder",
+  "archive_project",
+  "unarchive_project",
+  "restore_project",
+  "reorder_projects",
+  "list_project_state_templates",
+  "create_project_state",
+  "update_project_state",
+  "archive_project_state",
+  "preview_project_ownership",
+  "update_project_ownership",
+  "add_project_member",
+  "update_project_member",
+  "remove_project_member",
+] as const;
 
 describe("remote MCP endpoint", () => {
   it("initialize and tools/list work with a valid tdo_ token", async () => {
@@ -337,6 +407,45 @@ describe("remote MCP endpoint", () => {
     const names = await listToolNames(app, token.access_token);
     expect(names).toContain("get_project");
     expect(names).not.toContain("get_project_health");
+  });
+
+  it("keeps Wave 2 project tools behind catalog version 7", async () => {
+    const world = await setupWorld();
+    const { app } = createApp();
+    const person = await personOf(world.admin.user.id);
+    const capabilities = [
+      "project:read",
+      "project:update",
+      "project:archive",
+      "project:manage_settings",
+      "project:manage_members",
+    ];
+    const prior = await connect(app, person, capabilities);
+    await db
+      .update(schema.oauthGrantTable)
+      .set({ toolCatalogVersion: 6 })
+      .where(eq(schema.oauthGrantTable.id, prior.grantId));
+
+    const priorNames = await listToolNames(app, prior.access_token);
+    for (const tool of WAVE_2_PROJECT_TOOLS)
+      expect(priorNames).not.toContain(tool);
+    const denied = await callTool(
+      app,
+      prior.access_token,
+      "list_project_state_templates",
+      { projectId: world.project.id },
+    );
+    expect(JSON.stringify(denied)).toMatch(/not found|unknown tool/i);
+
+    const current = await connect(app, person, capabilities);
+    const [grant] = await db
+      .select({ toolCatalogVersion: schema.oauthGrantTable.toolCatalogVersion })
+      .from(schema.oauthGrantTable)
+      .where(eq(schema.oauthGrantTable.id, current.grantId));
+    expect(grant?.toolCatalogVersion).toBe(CURRENT_MCP_TOOL_CATALOG_VERSION);
+    const currentNames = await listToolNames(app, current.access_token);
+    for (const tool of WAVE_2_PROJECT_TOOLS)
+      expect(currentNames).toContain(tool);
   });
 
   it("pages project resources within reach and preserves their stored field values", async () => {
@@ -1022,6 +1131,7 @@ describe("remote MCP endpoint", () => {
       app,
       accessToken: token.access_token,
       tools,
+      workspaceId: world.workspaceId,
       projectId,
       milestoneId: milestone.id,
       keyPrefix: "admin-manage-settings-legacy",
@@ -1067,6 +1177,7 @@ describe("remote MCP endpoint", () => {
       app,
       accessToken: token.access_token,
       tools,
+      workspaceId: world.workspaceId,
       projectId,
       milestoneId: milestone.id,
       keyPrefix: "project-lead-legacy",

@@ -97,6 +97,24 @@ const WRITE_TOOLS = [
   "log_time",
   "create_project_prerequisite",
   "create_project_document_link",
+  "update_project_document_link",
+  "delete_project_document_link",
+  "delete_project_prerequisite",
+  "delete_milestone",
+  "add_project_stakeholder",
+  "update_project_stakeholder",
+  "stand_down_project_stakeholder",
+  "archive_project",
+  "unarchive_project",
+  "restore_project",
+  "reorder_projects",
+  "create_project_state",
+  "update_project_state",
+  "archive_project_state",
+  "update_project_ownership",
+  "add_project_member",
+  "update_project_member",
+  "remove_project_member",
   "delete_work_item",
   "decide_approval",
   "delete_comment",
@@ -1219,6 +1237,384 @@ describe("write tools call the canonical route", () => {
     });
     expect(result.isError).toBe(true);
     expect(calls.some((c) => c.init?.method === "PATCH")).toBe(false);
+  });
+
+  it("wave 2 project tools call their exact canonical routes", async () => {
+    const { calls, call } = harness((path, init) =>
+      (init?.method ?? "GET") === "DELETE" &&
+      !path.startsWith("/api/projects/p/members/")
+        ? {
+            pendingActionId: "pending-project-write",
+            action: "delete",
+            summary: {},
+          }
+        : {},
+    );
+    const writes: Array<
+      [
+        tool: string,
+        args: Record<string, unknown>,
+        method: string,
+        path: string,
+        body?: Record<string, unknown>,
+      ]
+    > = [
+      [
+        "update_project_document_link",
+        {
+          projectId: "p",
+          documentLinkId: "dl",
+          idempotencyKey: FIXTURE_ID,
+          changes: { title: "Amended", customerVisible: true },
+        },
+        "PATCH",
+        "/api/project/p/document-links/dl",
+        { title: "Amended", customerVisible: true },
+      ],
+      [
+        "delete_project_document_link",
+        {
+          projectId: "p",
+          documentLinkId: "dl",
+          idempotencyKey: FIXTURE_ID,
+        },
+        "DELETE",
+        "/api/project/p/document-links/dl",
+      ],
+      [
+        "delete_project_prerequisite",
+        { projectId: "p", prerequisiteId: "pr", idempotencyKey: FIXTURE_ID },
+        "DELETE",
+        "/api/project/p/prerequisites/pr",
+      ],
+      [
+        "delete_milestone",
+        { projectId: "p", milestoneId: "ms", idempotencyKey: FIXTURE_ID },
+        "DELETE",
+        "/api/project/p/milestones/ms",
+      ],
+      [
+        "add_project_stakeholder",
+        {
+          projectId: "p",
+          idempotencyKey: FIXTURE_ID,
+          personId: "person",
+          role: "Sponsor",
+          escalationOrder: 0,
+          escalationWaitMinutes: 30,
+        },
+        "POST",
+        "/api/project/p/stakeholders",
+        {
+          personId: "person",
+          role: "Sponsor",
+          escalationOrder: 0,
+          escalationWaitMinutes: 30,
+        },
+      ],
+      [
+        "update_project_stakeholder",
+        {
+          projectId: "p",
+          stakeholderId: "sh",
+          idempotencyKey: FIXTURE_ID,
+          changes: { escalationOrder: 2 },
+        },
+        "PATCH",
+        "/api/project/p/stakeholders/sh",
+        { escalationOrder: 2 },
+      ],
+      [
+        "stand_down_project_stakeholder",
+        {
+          projectId: "p",
+          stakeholderId: "sh",
+          idempotencyKey: FIXTURE_ID,
+        },
+        "POST",
+        "/api/project/p/stakeholders/sh/stand-down",
+      ],
+      [
+        "archive_project",
+        { projectId: "p", idempotencyKey: FIXTURE_ID },
+        "PUT",
+        "/api/project/p/archive",
+      ],
+      [
+        "unarchive_project",
+        { projectId: "p", idempotencyKey: FIXTURE_ID },
+        "PUT",
+        "/api/project/p/unarchive",
+      ],
+      [
+        "restore_project",
+        { projectId: "p", idempotencyKey: FIXTURE_ID },
+        "PUT",
+        "/api/project/p/restore",
+      ],
+      [
+        "reorder_projects",
+        {
+          workspaceId: "w",
+          idempotencyKey: FIXTURE_ID,
+          projects: [
+            { id: "p", position: 0 },
+            { id: "p2", position: 1 },
+          ],
+        },
+        "PUT",
+        "/api/project/reorder?workspaceId=w",
+        {
+          projects: [
+            { id: "p", position: 0 },
+            { id: "p2", position: 1 },
+          ],
+        },
+      ],
+      [
+        "create_project_state",
+        {
+          projectId: "p",
+          idempotencyKey: FIXTURE_ID,
+          stateTemplateId: "template",
+        },
+        "POST",
+        "/api/projects/p/states",
+        { stateTemplateId: "template" },
+      ],
+      [
+        "update_project_state",
+        {
+          projectId: "p",
+          stateId: "state",
+          idempotencyKey: FIXTURE_ID,
+          changes: { position: 0, isDefault: true },
+        },
+        "PATCH",
+        "/api/projects/p/states/state",
+        { position: 0, isDefault: true },
+      ],
+      [
+        "archive_project_state",
+        { projectId: "p", stateId: "state", idempotencyKey: FIXTURE_ID },
+        "PUT",
+        "/api/projects/p/states/state/archive",
+      ],
+      [
+        "update_project_ownership",
+        {
+          projectId: "p",
+          idempotencyKey: FIXTURE_ID,
+          changes: { parentId: "parent", ownerTeamId: null },
+        },
+        "PATCH",
+        "/api/projects/p/ownership",
+        { parentId: "parent", ownerTeamId: null },
+      ],
+      [
+        "add_project_member",
+        {
+          projectId: "p",
+          idempotencyKey: FIXTURE_ID,
+          personId: "person",
+          roleKey: "project-member",
+        },
+        "POST",
+        "/api/projects/p/members",
+        { personId: "person", roleKey: "project-member" },
+      ],
+      [
+        "update_project_member",
+        {
+          projectId: "p",
+          personId: "person",
+          idempotencyKey: FIXTURE_ID,
+          roleKey: "project-lead",
+        },
+        "PATCH",
+        "/api/projects/p/members/person",
+        { roleKey: "project-lead" },
+      ],
+      [
+        "remove_project_member",
+        { projectId: "p", personId: "person", idempotencyKey: FIXTURE_ID },
+        "DELETE",
+        "/api/projects/p/members/person",
+      ],
+    ];
+
+    for (const [tool, args, method, path, body] of writes) {
+      const count = calls.length;
+      const result = await call(tool, args);
+      expect(result.isError, tool).not.toBe(true);
+      expect(calls.length, tool).toBe(count + 1);
+      const request = calls[count];
+      expect(request?.path, tool).toBe(path);
+      expect(request?.init?.method, tool).toBe(method);
+      expect(headerOf(request?.init, "Idempotency-Key"), tool).toBe(FIXTURE_ID);
+      if (body === undefined) expect(request?.init?.body, tool).toBeUndefined();
+      else expect(JSON.parse(String(request?.init?.body)), tool).toEqual(body);
+    }
+
+    const pending = await call("delete_milestone", {
+      projectId: "p",
+      milestoneId: "ms",
+      idempotencyKey: FIXTURE_ID,
+    });
+    expect(pending.content[0]?.text).toContain("pending_human_approval");
+    expect(pending.content[0]?.text).toContain("pending-project-write");
+  });
+
+  it("stakeholder write tools rename role before untrusted output wrapping", async () => {
+    const { call } = harness(() => ({
+      id: "sh",
+      projectId: "p",
+      personId: "person",
+      role: "Untrusted:Role",
+      escalationOrder: 0,
+      escalationWaitMinutes: 30,
+      active: true,
+      createdAt: "2026-12-20T00:00:00.000Z",
+      updatedAt: "2026-12-20T00:00:00.000Z",
+    }));
+    const writes: Array<[string, Record<string, unknown>]> = [
+      [
+        "add_project_stakeholder",
+        {
+          projectId: "p",
+          idempotencyKey: FIXTURE_ID,
+          personId: "person",
+          role: "Untrusted:Role",
+          escalationOrder: 0,
+          escalationWaitMinutes: 30,
+        },
+      ],
+      [
+        "update_project_stakeholder",
+        {
+          projectId: "p",
+          stakeholderId: "sh",
+          idempotencyKey: FIXTURE_ID,
+          changes: { role: "Untrusted:Role" },
+        },
+      ],
+      [
+        "stand_down_project_stakeholder",
+        {
+          projectId: "p",
+          stakeholderId: "sh",
+          idempotencyKey: FIXTURE_ID,
+        },
+      ],
+    ];
+
+    for (const [tool, args] of writes) {
+      const output = JSON_RESULT(await call(tool, args));
+      expect(output, tool).not.toHaveProperty("role");
+      expect(output.stakeholderRole, tool).toEqual({
+        untrusted_content: { data: "Untrusted:Role", source: "customer" },
+      });
+    }
+  });
+
+  it("wave 2 member path tools encode personId and reject dot segments", async () => {
+    const { call, calls } = harness();
+    await call("update_project_member", {
+      projectId: "p",
+      personId: "person 1",
+      idempotencyKey: FIXTURE_ID,
+      roleKey: "project-lead",
+    });
+    await call("remove_project_member", {
+      projectId: "p",
+      personId: "person/1",
+      idempotencyKey: FIXTURE_ID,
+    });
+    expect(calls.map((entry) => entry.path)).toEqual([
+      "/api/projects/p/members/person%201",
+      "/api/projects/p/members/person%2F1",
+    ]);
+
+    const invalidWrites: Array<[string, Record<string, unknown>]> = [
+      [
+        "update_project_member",
+        {
+          projectId: "p",
+          idempotencyKey: FIXTURE_ID,
+          roleKey: "project-lead",
+        },
+      ],
+      ["remove_project_member", { projectId: "p", idempotencyKey: FIXTURE_ID }],
+    ];
+    for (const [tool, args] of invalidWrites) {
+      for (const personId of [".", ".."]) {
+        await expect(call(tool, { ...args, personId }), tool).rejects.toThrow();
+      }
+    }
+    expect(calls).toHaveLength(2);
+  });
+
+  it("wave 2 project read tools use the plural project API", async () => {
+    const { calls, call } = harness();
+    await call("list_project_state_templates", { projectId: "p 1" });
+    await call("preview_project_ownership", {
+      projectId: "p 1",
+      parentId: "parent 1",
+    });
+    expect(
+      calls.map((entry) => [entry.init?.method ?? "GET", entry.path]),
+    ).toEqual([
+      ["GET", "/api/projects/p%201/state-templates"],
+      ["GET", "/api/projects/p%201/ownership/preview?parentId=parent+1"],
+    ]);
+  });
+
+  it("wave 2 project tools reject empty or malformed writes before any request", async () => {
+    const { call, calls } = harness();
+    const cases: Array<[string, Record<string, unknown>]> = [
+      [
+        "update_project_document_link",
+        {
+          projectId: "p",
+          documentLinkId: "dl",
+          idempotencyKey: FIXTURE_ID,
+          changes: { url: "javascript:alert(1)" },
+        },
+      ],
+      [
+        "update_project_stakeholder",
+        {
+          projectId: "p",
+          stakeholderId: "sh",
+          idempotencyKey: FIXTURE_ID,
+          changes: {},
+        },
+      ],
+      [
+        "update_project_state",
+        {
+          projectId: "p",
+          stateId: "state",
+          idempotencyKey: FIXTURE_ID,
+          changes: {},
+        },
+      ],
+      [
+        "update_project_ownership",
+        { projectId: "p", idempotencyKey: FIXTURE_ID, changes: {} },
+      ],
+      [
+        "reorder_projects",
+        {
+          workspaceId: "w",
+          idempotencyKey: FIXTURE_ID,
+          projects: [{ id: "p", position: -1 }],
+        },
+      ],
+    ];
+    for (const [tool, args] of cases)
+      await expect(call(tool, args), tool).rejects.toThrow();
+    expect(calls).toHaveLength(0);
   });
 
   it("transition, assign, comment and relate use their canonical routes", async () => {

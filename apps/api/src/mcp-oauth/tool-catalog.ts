@@ -71,6 +71,28 @@ const toolsByConsentVersion = [
   ["update_project_prerequisite"],
   ["create_project_prerequisite"],
   ["create_project_document_link"],
+  [
+    "update_project_document_link",
+    "delete_project_document_link",
+    "delete_project_prerequisite",
+    "delete_milestone",
+    "add_project_stakeholder",
+    "update_project_stakeholder",
+    "stand_down_project_stakeholder",
+    "archive_project",
+    "unarchive_project",
+    "restore_project",
+    "reorder_projects",
+    "list_project_state_templates",
+    "create_project_state",
+    "update_project_state",
+    "archive_project_state",
+    "preview_project_ownership",
+    "update_project_ownership",
+    "add_project_member",
+    "update_project_member",
+    "remove_project_member",
+  ],
 ] as const satisfies readonly (readonly McpToolName[])[];
 
 export const CURRENT_MCP_TOOL_CATALOG_VERSION =

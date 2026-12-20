@@ -21,6 +21,7 @@ const PROJECT_READ_SAMPLE_TOOLS = new Set([
   "list_project_member_candidates",
   "list_project_stakeholders",
   "list_project_document_links",
+  "list_project_state_templates",
 ]);
 
 export function isFileBackedImportSampleTool(name: string) {
@@ -126,6 +127,67 @@ export function sampleToolArguments(
           updatedAt: "2026-12-18T00:00:00.000Z",
         },
       };
+    case "update_project_document_link":
+      return {
+        ...projectWrite,
+        documentLinkId: "document-link",
+        changes: { title: "Amended contract", customerVisible: true },
+      };
+    case "delete_project_document_link":
+      return { ...projectWrite, documentLinkId: "document-link" };
+    case "delete_project_prerequisite":
+      return { ...projectWrite, prerequisiteId: "prerequisite" };
+    case "delete_milestone":
+      return { ...projectWrite, milestoneId: "milestone" };
+    case "add_project_stakeholder":
+      return {
+        ...projectWrite,
+        personId: "person",
+        role: "Sponsor",
+        escalationOrder: 0,
+        escalationWaitMinutes: 30,
+      };
+    case "update_project_stakeholder":
+      return {
+        ...projectWrite,
+        stakeholderId: "stakeholder",
+        changes: { escalationOrder: 1 },
+      };
+    case "stand_down_project_stakeholder":
+      return { ...projectWrite, stakeholderId: "stakeholder" };
+    case "archive_project":
+    case "unarchive_project":
+    case "restore_project":
+      return projectWrite;
+    case "reorder_projects":
+      return {
+        workspaceId: input.workspaceId,
+        idempotencyKey: input.idempotencyKey,
+        projects: [{ id: input.projectId, position: 0 }],
+      };
+    case "create_project_state":
+      return { ...projectWrite, stateTemplateId: "state-template" };
+    case "update_project_state":
+      return {
+        ...projectWrite,
+        stateId: "state",
+        changes: { position: 0, isDefault: true },
+      };
+    case "archive_project_state":
+      return { ...projectWrite, stateId: "state" };
+    case "preview_project_ownership":
+      return { projectId: input.projectId, parentId: "parent-project" };
+    case "update_project_ownership":
+      return {
+        ...projectWrite,
+        changes: { parentId: "parent-project", ownerTeamId: null },
+      };
+    case "add_project_member":
+      return { ...projectWrite, personId: "person", roleKey: "project-member" };
+    case "update_project_member":
+      return { ...projectWrite, personId: "person", roleKey: "project-lead" };
+    case "remove_project_member":
+      return { ...projectWrite, personId: "person" };
     case "update_project_summary":
       return {
         ...projectWrite,

@@ -80,7 +80,7 @@ describe("MCP tool names", () => {
     expect(namesIntroducedAt(0)).toEqual(legacy.sort());
   });
 
-  it("pins the exact disjoint tool sets added by catalog versions 1 through 6", () => {
+  it("pins the exact disjoint tool sets added by catalog versions 1 through 7", () => {
     const v1 = [
       "get_my_permissions",
       "get_project_overview",
@@ -105,6 +105,29 @@ describe("MCP tool names", () => {
     ];
     const v3 = ["list_project_members", "list_project_member_candidates"];
 
+    const v7 = [
+      "update_project_document_link",
+      "delete_project_document_link",
+      "delete_project_prerequisite",
+      "delete_milestone",
+      "add_project_stakeholder",
+      "update_project_stakeholder",
+      "stand_down_project_stakeholder",
+      "archive_project",
+      "unarchive_project",
+      "restore_project",
+      "reorder_projects",
+      "list_project_state_templates",
+      "create_project_state",
+      "update_project_state",
+      "archive_project_state",
+      "preview_project_ownership",
+      "update_project_ownership",
+      "add_project_member",
+      "update_project_member",
+      "remove_project_member",
+    ];
+
     const exact = [
       namesIntroducedAt(0),
       namesIntroducedAt(1),
@@ -113,6 +136,7 @@ describe("MCP tool names", () => {
       namesIntroducedAt(4),
       namesIntroducedAt(5),
       namesIntroducedAt(6),
+      namesIntroducedAt(7),
     ];
     expect(exact[1]).toEqual(v1.sort());
     expect(exact[2]).toEqual(v2.sort());
@@ -120,12 +144,15 @@ describe("MCP tool names", () => {
     expect(exact[4]).toEqual(["update_project_prerequisite"]);
     expect(exact[5]).toEqual(["create_project_prerequisite"]);
     expect(exact[6]).toEqual(["create_project_document_link"]);
+    expect(exact[7]).toEqual(v7.sort());
     expect(allowsToolCatalogVersion(5, "create_project_document_link")).toBe(
       false,
     );
     expect(allowsToolCatalogVersion(6, "create_project_document_link")).toBe(
       true,
     );
+    expect(allowsToolCatalogVersion(6, "archive_project")).toBe(false);
+    expect(allowsToolCatalogVersion(7, "archive_project")).toBe(true);
     for (const [index, names] of exact.entries()) {
       for (const later of exact.slice(index + 1)) {
         expect(names.filter((name) => later.includes(name))).toEqual([]);

@@ -64,6 +64,20 @@ Use `update_project` for a project name, description, icon or key. Use `update_p
 
 Use `list_project_members` to read the direct and inherited roster. With `project:manage_members`, use `list_project_member_candidates` to find eligible staff. Pass the returned `nextCursor` until it is null.
 
+The remaining project tools cover maintenance of the project itself. Every write below needs a unique idempotency key; after a timeout, retry the same request with the same key. Use a new key only for a different change.
+
+For existing milestones, prerequisites and document links, use `delete_milestone`, `delete_project_prerequisite` and `delete_project_document_link` to request deletion. Each returns a pending action, which the key's owner approves in the web app. `update_project_document_link` edits a link's URL, title, kind, description or customer visibility. That route has no optimistic-concurrency precondition, so read the register again before editing it.
+
+Use `add_project_stakeholder` to add a stakeholder and escalation step. `update_project_stakeholder` changes the stakeholder's role, escalation order or wait time, and `stand_down_project_stakeholder` removes them from current counts and pickers while keeping their history. These three tools require `project:update`.
+
+Use `archive_project` and `unarchive_project` to hide a project from default lists or make it visible again. Use `restore_project` inside the recovery window for a soft-deleted project. These lifecycle tools require `project:archive`, and their retained routes also enforce the legacy workspace `project:update` authority. For an API key or OAuth grant, the credential scope must contain literal `project:update`; canonical `project:archive` alone does not satisfy that requirement. `reorder_projects` sets the relative sidebar order of reachable projects in one workspace and requires `project:update`.
+
+For project states, `list_project_state_templates` shows the workspace templates a project can adopt. With `project:manage_settings`, use `create_project_state` to adopt a template, `update_project_state` to move a state or make it the default, and `archive_project_state` to archive one state for that project. The archive route refuses the default state, the last active state and states still used by work items.
+
+Before changing a project's parent, call `preview_project_ownership` to see who gains, loses or changes access. Then use `update_project_ownership` to set or clear the parent or owning team. These tools require `project:manage_members` on the project and, when a new parent is involved, on that parent too.
+
+With `project:manage_members`, use `add_project_member` to put an eligible staff person on the roster, `update_project_member` to change their project role, and `remove_project_member` to remove a direct roster row. Use `list_project_member_candidates` for a person ID and `list_project_members` for role keys and current membership. A role may not exceed the caller's rank. The member-removal route completes immediately and does not open a pending deletion; inherited rows must be removed at the named ancestor, and externally managed rows are refused.
+
 1. In the agent app, open Account, Developer and create a key with the "Use with an AI agent" option. Grant only the capabilities the assistant needs. Ticket text comes from customers, so a key that can change work can be steered by a hostile ticket.
 2. Register the server in your MCP client:
 
