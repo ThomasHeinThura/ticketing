@@ -1,6 +1,8 @@
 import { appendAuditLog } from "../../audit/audit-writer";
 import db from "../../database";
 import { documentLinkTable } from "../../database/schema";
+import type { IdempotentWriteReservation } from "../../middleware/idempotency";
+import { completeIdempotentWrite } from "../../middleware/idempotency.repository";
 import { requireActiveProject } from "../require-active-project";
 import type { DocumentLinkActor } from "./document-link-audit";
 
@@ -21,6 +23,7 @@ async function addDocumentLink(
   workspaceId: string,
   input: AddDocumentLinkInput,
   actor: DocumentLinkActor,
+  reservation?: IdempotentWriteReservation,
 ) {
   return db.transaction(async (tx) => {
     await requireActiveProject(projectId, workspaceId, { tx, lock: "share" });
@@ -50,6 +53,7 @@ async function addDocumentLink(
       before: null,
       after: { kind: created.kind, customerVisible: created.customerVisible },
     });
+    await completeIdempotentWrite(tx, reservation, created);
     return created;
   });
 }
