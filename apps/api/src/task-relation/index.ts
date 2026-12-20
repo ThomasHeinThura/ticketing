@@ -23,6 +23,7 @@ import { validateWorkspaceAccess } from "../utils/validate-workspace-access";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
 import createTaskRelation from "./controllers/create-task-relation";
 import getTaskRelations from "./controllers/get-task-relations";
+import { revalidateCreateTaskRelationReplay } from "./replay";
 import { findRelationEndpoints, findTaskReachRow } from "./repository";
 import {
   taskRelationSchema,
@@ -219,6 +220,28 @@ const createTaskRelationRoute = createRoute({
   description:
     "Link two tasks. Authorization is scoped to the source task's workspace.",
   middleware: [
+    async (c, next) => {
+      await next();
+      if (c.res.status === 200 && c.res.headers.has("idempotent-replayed")) {
+        try {
+          const replay = await c.res
+            .clone()
+            .json()
+            .catch(() => undefined);
+          const reach = await callerReach(c, c.get("userId"));
+          await revalidateCreateTaskRelationReplay(c, replay, {
+            identity: await requestIdentity(c),
+            workspaceId: c.get("workspaceId"),
+            canReachTarget: async (task) =>
+              (await reach.reaches(task)) &&
+              (await reach.can("work_item:update", task)),
+          });
+        } catch (error) {
+          c.header("idempotent-replayed");
+          throw error;
+        }
+      }
+    },
     scopeToSourceTask,
     requireWorkspacePermission({ work_item: ["update"] }),
   ] as const,

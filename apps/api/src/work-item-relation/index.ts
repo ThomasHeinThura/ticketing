@@ -21,6 +21,7 @@ import {
 } from "../utils/require-workspace-capability";
 import { assertWorkItemStillLive } from "../work-item/assert-work-item-live";
 import { requireWorkItemReach } from "../work-item/require-work-item-reach";
+import { revalidateCreateWorkItemRelationReplay } from "./replay";
 import { findEndpoint, findRelation } from "./repository";
 import {
   relationCandidatesSchema,
@@ -117,6 +118,26 @@ const createRelationRoute = createRoute({
   tags: ["Work items"],
   summary: "Link canonical work items",
   middleware: [
+    async (c, next) => {
+      await next();
+      if (c.res.status === 200 && c.res.headers.has("idempotent-replayed")) {
+        try {
+          const replay = await c.res
+            .clone()
+            .json()
+            .catch(() => undefined);
+          await revalidateCreateWorkItemRelationReplay(
+            c,
+            c.req.param("key") ?? "",
+            replay,
+            (await access(c)).authorize,
+          );
+        } catch (error) {
+          c.header("idempotent-replayed");
+          throw error;
+        }
+      }
+    },
     requireWorkItemReach("key", { deferApiKeyCapability: true }),
     requireWorkspaceCapability("work_item:update"),
   ] as const,
@@ -132,6 +153,7 @@ const createRelationRoute = createRoute({
     400: errorResponse("Invalid relation"),
     403: errorResponse("Update permission required on both ends"),
     404: errorResponse("Work item not found"),
+    409: errorResponse("Stored replay result is unavailable"),
     422: errorResponse("Self relation is invalid"),
   },
 });

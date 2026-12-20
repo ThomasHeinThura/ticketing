@@ -47454,6 +47454,16 @@
               }
             }
           },
+          "409": {
+            "description": "Stored replay result is unavailable",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Self relation is invalid",
             "content": {
