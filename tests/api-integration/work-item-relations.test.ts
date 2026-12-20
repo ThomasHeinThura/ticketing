@@ -91,10 +91,14 @@ function create(
   key: string,
   targetKey: string,
   type = "relates",
+  idempotencyKey?: string,
 ) {
   return app.request(`/api/work-items/${key}/relations`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: {
+      "content-type": "application/json",
+      ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
+    },
     body: JSON.stringify({ targetKey, type }),
   });
 }
@@ -207,6 +211,141 @@ describe("canonical persisted peer relations", () => {
       0,
     );
   });
+  it("replays a keyed creation once only with no duplicate mutation or audit", async () => {
+    const f = await fixture();
+    const peer = await f.sourceProject.item();
+    const key = "relation-create-replay-fixture";
+    const write = () => create(f.app, f.source.key, peer.key, "blocks", key);
+    const mutationCounts = async () => ({
+      relations: await db.select().from(schema.workItemRelationTable),
+      activities: await db
+        .select()
+        .from(schema.activityTable)
+        .where(eq(schema.activityTable.field, "relation")),
+      audits: await db
+        .select()
+        .from(schema.auditLogTable)
+        .where(
+          and(
+            eq(schema.auditLogTable.entityType, "work_item"),
+            eq(schema.auditLogTable.action, "work_item.updated"),
+          ),
+        ),
+    });
+
+    const first = await write();
+    expect(first.status).toBe(200);
+    const firstBody = await first.json();
+    const before = await mutationCounts();
+    expect(before.relations).toHaveLength(1);
+    expect(before.activities).toHaveLength(2);
+    expect(before.audits).toHaveLength(2);
+
+    const replay = await write();
+    expect(replay.status).toBe(200);
+    expect(replay.headers.get("idempotent-replayed")).toBe("true");
+    expect(await replay.json()).toEqual(firstBody);
+
+    const mismatch = await create(
+      f.app,
+      f.source.key,
+      peer.key,
+      "requires",
+      key,
+    );
+    expect(mismatch.status).toBe(422);
+
+    const after = await mutationCounts();
+    expect(after.relations).toHaveLength(1);
+    expect(after.activities).toHaveLength(2);
+    expect(after.audits).toHaveLength(2);
+  });
+
+  it("refuses the parked receipt while target update authority is lost and serves it once restored", async () => {
+    const f = await fixture();
+    const other = await f.project(false);
+    const peer = await other.item();
+    const role = await grantWorkItemProjectAccess(
+      f.actor.user.id,
+      other.project.id,
+    );
+    const key = "relation-create-replay-authority-fixture";
+    const write = () => create(f.app, f.source.key, peer.key, "relates", key);
+
+    const first = await write();
+    expect(first.status).toBe(200);
+    const originalCapabilities = requireRow(
+      await db
+        .select()
+        .from(schema.roleTable)
+        .where(eq(schema.roleTable.id, role.id)),
+      "role",
+    ).capabilities;
+
+    // Read-only capabilities: reach is preserved but update is not, the same
+    // proven 403 split as the fresh-path denial in "requires update on both ends".
+    await db
+      .update(schema.roleTable)
+      .set({ capabilities: ["project:read", "work_item:read"] })
+      .where(eq(schema.roleTable.id, role.id));
+    const denied = await write();
+    expect(denied.status).toBe(403);
+    expect(denied.headers.get("idempotent-replayed")).toBeNull();
+
+    await db
+      .update(schema.roleTable)
+      .set({ capabilities: originalCapabilities })
+      .where(eq(schema.roleTable.id, role.id));
+    const restored = await write();
+    expect(restored.status).toBe(200);
+    expect(restored.headers.get("idempotent-replayed")).toBe("true");
+    expect(await restored.json()).toEqual(await first.json());
+    expect(await db.select().from(schema.workItemRelationTable)).toHaveLength(
+      1,
+    );
+  });
+
+  it("refuses the parked receipt when an endpoint is no longer live or the relation row is gone", async () => {
+    const f = await fixture();
+    const peer = await f.sourceProject.item();
+    const key = "relation-create-replay-liveness-fixture";
+    const write = () => create(f.app, f.source.key, peer.key, "relates", key);
+
+    const first = await write();
+    expect(first.status).toBe(200);
+
+    await db
+      .update(schema.workItemTable)
+      .set({ deletedAt: new Date() })
+      .where(eq(schema.workItemTable.id, peer.id));
+    const frozen = await write();
+    expect(frozen.status).toBe(404);
+    expect(frozen.headers.get("idempotent-replayed")).toBeNull();
+
+    await db
+      .update(schema.workItemTable)
+      .set({ deletedAt: null })
+      .where(eq(schema.workItemTable.id, peer.id));
+    const recovered = await write();
+    expect(recovered.status).toBe(200);
+    expect(recovered.headers.get("idempotent-replayed")).toBe("true");
+
+    await db.delete(schema.workItemRelationTable);
+    const unbound = await write();
+    expect(unbound.status).toBe(409);
+    expect(await unbound.text()).toBe("relation_replay_result_unavailable");
+    expect(unbound.headers.get("idempotent-replayed")).toBeNull();
+    expect(await db.select().from(schema.workItemRelationTable)).toHaveLength(
+      0,
+    );
+    expect(
+      await db
+        .select()
+        .from(schema.activityTable)
+        .where(eq(schema.activityTable.field, "relation")),
+    ).toHaveLength(2);
+  });
+
   it("keeps soft-deleted links stored and restores them without recreating the edge", async () => {
     const f = await fixture();
     const peer = await f.sourceProject.item();
