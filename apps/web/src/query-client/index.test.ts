@@ -135,7 +135,10 @@ it("keeps the agent 401 redirect when a query is refused", async () => {
   const { HttpError } = await import("@/lib/http-error");
   const actualWindow = window;
   const replace = vi.fn();
+  const probe = vi.fn(async () => new Response("null", { status: 200 }));
   vi.stubEnv("MODE", "agent");
+  vi.stubEnv("VITE_API_URL", "");
+  vi.stubGlobal("fetch", probe);
   vi.stubGlobal(
     "window",
     new Proxy(actualWindow, {
@@ -161,9 +164,12 @@ it("keeps the agent 401 redirect when a query is refused", async () => {
         retry: false,
       }),
     ).rejects.toMatchObject({ status: 401 });
-    expect(replace).toHaveBeenCalledWith(
-      "/auth/sign-in?redirect=%2Fagent%2Fprojects%2FABC%3Fview%3Dboard%23item",
+    await vi.waitFor(() =>
+      expect(replace).toHaveBeenCalledWith(
+        "/auth/sign-in?redirect=%2Fagent%2Fprojects%2FABC%3Fview%3Dboard%23item",
+      ),
     );
+    expect(probe).toHaveBeenCalledTimes(1);
   } finally {
     client.clear();
     vi.unstubAllGlobals();
