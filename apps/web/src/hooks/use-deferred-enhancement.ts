@@ -20,13 +20,16 @@ export function useDeferredEnhancement(
   useEffect(() => {
     if (!enabled) return undefined;
     let cancelled = false;
-    let retrying = false;
     let pointerBusy = false;
     let frame: number | undefined;
     let fallbackFrame: ReturnType<typeof setTimeout> | undefined;
+    let retryTimer: ReturnType<typeof window.setTimeout> | undefined;
+    let retryEvents: AbortController | undefined;
     let popupObserver: MutationObserver | undefined;
     const abort = new AbortController();
-    const stopPopupObserver = () => {
+    const stopRetry = () => {
+      retryEvents?.abort();
+      retryEvents = undefined;
       popupObserver?.disconnect();
       popupObserver = undefined;
     };
@@ -41,14 +44,13 @@ export function useDeferredEnhancement(
         popupOpen ||
         Boolean(element && focused && element.contains(focused));
       if (busy) {
-        if (!retrying) {
-          retrying = true;
+        if (!retryEvents) {
+          retryEvents = new AbortController();
+          const { signal } = retryEvents;
           const retry = () => {
-            if (!retrying) return;
-            retrying = false;
-            stopPopupObserver();
+            stopRetry();
             // Let the focus or pointer target actually move before re-checking.
-            window.setTimeout(attempt, 0);
+            retryTimer = window.setTimeout(attempt, 0);
           };
           if (popupOpen && element) {
             popupObserver = new MutationObserver(() => {
@@ -61,17 +63,12 @@ export function useDeferredEnhancement(
               subtree: true,
             });
           }
-          element?.addEventListener(
-            "focusout",
-            () => window.setTimeout(retry, 0),
-            { once: true },
-          );
-          window.addEventListener("pointerup", retry, { once: true });
-          window.addEventListener("pointercancel", retry, { once: true });
+          element?.addEventListener("focusout", retry, { signal });
+          window.addEventListener("pointerup", retry, { signal });
+          window.addEventListener("pointercancel", retry, { signal });
         }
         return;
       }
-      stopPopupObserver();
       setAllow(true);
     };
 
@@ -114,7 +111,8 @@ export function useDeferredEnhancement(
     return () => {
       cancelled = true;
       abort.abort();
-      stopPopupObserver();
+      stopRetry();
+      if (retryTimer !== undefined) window.clearTimeout(retryTimer);
       if (frame !== undefined) cancelAnimationFrame(frame);
       if (fallbackFrame !== undefined) clearTimeout(fallbackFrame);
       document.removeEventListener("pointerdown", onPointerDown, true);

@@ -95,9 +95,30 @@ describe("useDeferredEnhancement", () => {
     });
     expect(result.current).toBe(false);
 
-    act(() => {
-      trigger.removeAttribute("data-popup-open");
-    });
-    await waitFor(() => expect(result.current).toBe(true));
+    const retryListeners = vi.spyOn(window, "addEventListener");
+    try {
+      act(() => {
+        window.dispatchEvent(new PointerEvent("pointerup"));
+      });
+      await waitFor(() =>
+        expect(retryListeners).toHaveBeenCalledWith(
+          "pointercancel",
+          expect.any(Function),
+          expect.objectContaining({ signal: expect.any(AbortSignal) }),
+        ),
+      );
+      const options = retryListeners.mock.calls.find(
+        ([name]) => name === "pointercancel",
+      )?.[2] as AddEventListenerOptions | undefined;
+      expect(options?.signal?.aborted).toBe(false);
+
+      act(() => {
+        trigger.removeAttribute("data-popup-open");
+      });
+      await waitFor(() => expect(result.current).toBe(true));
+      expect(options?.signal?.aborted).toBe(true);
+    } finally {
+      retryListeners.mockRestore();
+    }
   });
 });
