@@ -37967,7 +37967,7 @@
             }
           },
           "409": {
-            "description": "This relation already exists",
+            "description": "This relation already exists, or the stored replay result is unavailable",
             "content": {
               "text/plain": {
                 "schema": {
@@ -47466,6 +47466,16 @@
           },
           "404": {
             "description": "Work item not found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stored replay result is unavailable",
             "content": {
               "text/plain": {
                 "schema": {

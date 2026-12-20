@@ -38,7 +38,10 @@ vi.mock(
   () => ({ loadSourceCreateReplayConnection: mocks.loadConnection }),
 );
 
-import { revalidateCreateSourceConnectionReplay } from "../../../../apps/api/src/imports/engine/source-replay";
+import {
+  createSourceCreationReplayReference,
+  revalidateCreateSourceConnectionReplay,
+} from "../../../../apps/api/src/imports/engine/source-replay";
 
 const createdAt = new Date("2026-12-19T08:30:00.000Z");
 const csvText = "external_id,title\n1,Synthetic source row";
@@ -80,7 +83,18 @@ function fixture() {
     readOnly: true,
     createdAt,
   };
-  return { input, receipt, row, storedConfig };
+  const liveReceipt = {
+    ...receipt,
+    config: {
+      baseUrl: "https://source.example.test",
+      nested: { z: 1, a: ["x", { b: 2, a: 1 }] },
+    },
+  };
+  const reference = createSourceCreationReplayReference(
+    "source-1",
+    JSON.stringify(liveReceipt),
+  );
+  return { input, receipt, row, storedConfig, liveReceipt, reference };
 }
 
 function context(body: unknown): Context {
@@ -133,6 +147,72 @@ describe("import source creation replay authority", () => {
     expect(mocks.tx.insert).not.toHaveBeenCalled();
     expect(mocks.tx.update).not.toHaveBeenCalled();
     expect(mocks.tx.delete).not.toHaveBeenCalled();
+  });
+
+  it("reconstructs a bounded reference after live authority and exact source binding", async () => {
+    const { input, liveReceipt, reference } = fixture();
+    const resolved = await revalidateCreateSourceConnectionReplay(
+      context(input),
+      reference,
+    );
+
+    expect(resolved).toEqual(liveReceipt);
+    expect(JSON.stringify(resolved)).toBe(JSON.stringify(liveReceipt));
+    expect(mocks.requireAdmin).toHaveBeenCalledExactlyOnceWith(
+      mocks.tx,
+      mocks.actor,
+      "POST /api/import-sources",
+    );
+    expect(mocks.requireWorkspaceRead).toHaveBeenCalledExactlyOnceWith(
+      mocks.tx,
+      mocks.actor,
+      "workspace-1",
+    );
+    expect(mocks.loadConnection).toHaveBeenCalledExactlyOnceWith(
+      mocks.tx,
+      "source-1",
+      "workspace-1",
+    );
+    expect(mocks.tx.insert).not.toHaveBeenCalled();
+    expect(mocks.tx.update).not.toHaveBeenCalled();
+    expect(mocks.tx.delete).not.toHaveBeenCalled();
+  });
+
+  it("fails closed when a bounded reference no longer binds the request, row, or exact response", async () => {
+    const { input, reference, row, storedConfig } = fixture();
+    for (const mismatch of [
+      { ...input, workspaceId: "workspace-2" },
+      { ...input, pluginId: "import.mcp" },
+      { ...input, name: "renamed.csv" },
+      { ...input, credential: undefined },
+    ]) {
+      await expectUnavailable(
+        revalidateCreateSourceConnectionReplay(context(mismatch), reference),
+      );
+    }
+    mocks.loadConnection.mockResolvedValueOnce(null);
+    await expectUnavailable(
+      revalidateCreateSourceConnectionReplay(context(input), {
+        ...reference,
+        sourceId: "source-2",
+      }),
+    );
+    await expectUnavailable(
+      revalidateCreateSourceConnectionReplay(context(input), {
+        ...reference,
+        responseSha256: "0".repeat(64),
+      }),
+    );
+    mocks.loadConnection.mockResolvedValue({
+      ...row,
+      configJson: JSON.stringify({
+        ...storedConfig,
+        nested: { changed: true },
+      }),
+    });
+    await expectUnavailable(
+      revalidateCreateSourceConnectionReplay(context(input), reference),
+    );
   });
 
   it("keeps an authority loss as a denial instead of serving the parked receipt", async () => {
