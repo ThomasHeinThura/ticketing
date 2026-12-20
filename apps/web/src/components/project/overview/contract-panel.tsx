@@ -34,6 +34,7 @@ import {
   putProjectContract,
 } from "@/fetchers/project/overview";
 import { cn } from "@/lib/cn";
+import { isoDay, useServerToday } from "@/lib/server-clock";
 import { toast } from "@/lib/toast";
 import {
   CONTRACT_STATE_VARIANT,
@@ -261,11 +262,6 @@ export function ContractPanel({
   );
 }
 
-function todayIso() {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-}
-
 function ContractDialog({
   projectId,
   contract,
@@ -278,7 +274,8 @@ function ContractDialog({
   const { t } = useTranslation("projectOverview");
   const failure = useFailureMessage();
   const refresh = useRefreshOverview(projectId);
-  const [startDate, setStartDate] = useState(contract?.startDate ?? todayIso());
+  const today = isoDay(useServerToday());
+  const [startDate, setStartDate] = useState(contract?.startDate ?? today);
   const [endDate, setEndDate] = useState(contract?.endDate ?? "");
   const [hours, setHours] = useState(
     contract ? String(contract.contractedMinutes / 60) : "",

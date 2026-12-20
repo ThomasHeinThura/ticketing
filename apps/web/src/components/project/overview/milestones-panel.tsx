@@ -43,6 +43,7 @@ import {
   updateMilestone,
 } from "@/fetchers/project/overview";
 import { useOpenPendingAction } from "@/hooks/use-open-pending-action";
+import { useServerToday } from "@/lib/server-clock";
 import { toast } from "@/lib/toast";
 import {
   formatDate,
@@ -93,6 +94,7 @@ export function MilestonesPanel({
   const failure = useFailureMessage();
   const refresh = useRefreshOverview(projectId);
   const openPendingAction = useOpenPendingAction();
+  const now = useServerToday();
   const [editing, setEditing] = useState<Milestone | "new" | null>(null);
   const query = useQuery({
     queryKey: projectOverviewKeys.milestones(projectId),
@@ -117,7 +119,7 @@ export function MilestonesPanel({
     releaseNow: query.isSuccess && query.data.length === 0,
   });
   const milestones = query.data ?? [];
-  const states = milestoneStates(milestones);
+  const states = milestoneStates(milestones, now);
 
   return (
     <Panel

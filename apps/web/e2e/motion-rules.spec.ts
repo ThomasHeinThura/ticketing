@@ -863,12 +863,10 @@ test("rule 9: reduced-motion disables spatial movement animations and smooth scr
   const inboxGate = new Promise<void>((resolve) => {
     releaseInbox = resolve;
   });
-  let holdFirstInboxRead = true;
+  let holdInboxReads = true;
   await page.route("**/api/notification/inbox**", async (route) => {
-    if (holdFirstInboxRead) {
-      holdFirstInboxRead = false;
-      await inboxGate;
-    }
+    if (holdInboxReads) await inboxGate;
+    if (page.isClosed()) return;
     return route.fallback();
   });
 
@@ -877,36 +875,44 @@ test("rule 9: reduced-motion disables spatial movement animations and smooth scr
   // (retains `scale` in `transition-property` at 120ms despite `scale: none !important`) violate
   // Rule 9 in `packages/ui` and are documented in `.handoff/report.md`.
 
-  // 9a. Document scroll-behavior, Button, Switch and SwitchThumb on Preferences.
-  await page.goto(PREFERENCES_PATH);
-  const resetButton = page.getByRole("button", { name: "Reset", exact: true });
-  const sidebarSwitch = page.getByRole("switch", {
-    name: "Sidebar Default",
-    exact: true,
-  });
-  const switchThumb = sidebarSwitch.locator('[data-slot="switch-thumb"]');
-  await expect(resetButton).toBeVisible();
-  await expect(sidebarSwitch).toBeVisible();
+  try {
+    // 9a. Document scroll-behavior, Button, Switch and SwitchThumb on Preferences.
+    await page.goto(PREFERENCES_PATH);
+    const resetButton = page.getByRole("button", {
+      name: "Reset",
+      exact: true,
+    });
+    const sidebarSwitch = page.getByRole("switch", {
+      name: "Sidebar Default",
+      exact: true,
+    });
+    const switchThumb = sidebarSwitch.locator('[data-slot="switch-thumb"]');
+    await expect(resetButton).toBeVisible();
+    await expect(sidebarSwitch).toBeVisible();
 
-  await assertNoMovementUnderReducedMotion("html", page.locator("html"));
-  await assertNoMovementUnderReducedMotion("body", page.locator("body"));
-  await assertNoMovementUnderReducedMotion("Button", resetButton);
-  const reducedButtonPress = await pointerDownAndSampleNextFrame(
-    page,
-    resetButton,
-  );
-  expect(reducedButtonPress.scale).toBe("none");
+    await assertNoMovementUnderReducedMotion("html", page.locator("html"));
+    await assertNoMovementUnderReducedMotion("body", page.locator("body"));
+    await assertNoMovementUnderReducedMotion("Button", resetButton);
+    const reducedButtonPress = await pointerDownAndSampleNextFrame(
+      page,
+      resetButton,
+    );
+    expect(reducedButtonPress.scale).toBe("none");
 
-  await assertNoMovementUnderReducedMotion("Switch", sidebarSwitch);
-  await assertNoMovementUnderReducedMotion("SwitchThumb", switchThumb);
+    await assertNoMovementUnderReducedMotion("Switch", sidebarSwitch);
+    await assertNoMovementUnderReducedMotion("SwitchThumb", switchThumb);
 
-  // 9b. Skeleton shimmer (`animation-name: none`) and TabIndicator (`transition: none`) on `/agent/inbox`.
-  await page.goto(INBOX_PATH);
-  const skeleton = page.locator('[data-slot="skeleton"]').first();
-  await expect(skeleton).toBeVisible();
-  await assertNoMovementUnderReducedMotion("Skeleton", skeleton);
-
-  releaseInbox?.();
+    // 9b. Skeleton shimmer (`animation-name: none`) and TabIndicator (`transition: none`) on `/agent/inbox`.
+    await page.goto(INBOX_PATH);
+    const skeleton = page
+      .locator('h1 ~ div [data-testid="page-loading"] [data-slot="skeleton"]')
+      .first();
+    await expect(skeleton).toBeVisible();
+    await assertNoMovementUnderReducedMotion("Skeleton", skeleton);
+  } finally {
+    holdInboxReads = false;
+    releaseInbox?.();
+  }
   const inboxTab = page.locator('[data-slot="tabs-tab"]').first();
   const tabIndicator = page.locator('[data-slot="tab-indicator"]').first();
   await expect(inboxTab).toBeVisible();

@@ -436,6 +436,9 @@ const reorderProjectsRoute = createRoute({
     ),
     404: errorResponse("A project is missing or out of reach"),
     409: errorResponse("The saved project ordering result is unavailable"),
+    422: errorResponse(
+      "API and MCP keys can reorder at most 50 projects per call",
+    ),
   },
 });
 
@@ -1654,6 +1657,8 @@ const project = apiRouter<
       workspaceId,
       projects,
       reachable,
+      idempotentWriteReservation(c),
+      { enforceKeyBulkLimit: Boolean(c.get("apiKey")) },
     );
     return c.json(reordered, 200);
   })
@@ -1991,7 +1996,12 @@ const project = apiRouter<
     const { id } = c.req.valid("param");
     const workspaceId = c.get("workspaceId");
     const body = c.req.valid("json");
-    const created = await addStakeholderCtrl(id, workspaceId, body);
+    const created = await addStakeholderCtrl(
+      id,
+      workspaceId,
+      body,
+      idempotentWriteReservation(c),
+    );
     return c.json(created, 200);
   })
   .openapi(updateStakeholderRoute, async (c) => {
@@ -2405,6 +2415,7 @@ const joinProjectRoute = createRoute({
       "Only workspace owner, admin or manager sessions may join",
     ),
     404: errorResponse("Project not found or out of reach"),
+    409: errorResponse("The saved roster replay result is unavailable"),
     422: errorResponse("Person or default role not eligible"),
   },
 });
@@ -2439,7 +2450,7 @@ const addProjectMemberRoute = createRoute({
     ),
     404: errorResponse("Project or person not found, or project out of reach"),
     409: errorResponse(
-      "The person already holds a direct roster row, or the project is archived",
+      "The person already holds a direct roster row, the project is archived, or the saved roster replay result is unavailable",
     ),
     422: errorResponse("Person not eligible, or role not found"),
   },
@@ -2472,7 +2483,9 @@ const updateProjectMemberRoute = createRoute({
       "Missing project:manage_members, or a role above the caller's rank",
     ),
     404: errorResponse("Project or member not found, or project out of reach"),
-    409: errorResponse("The project is archived"),
+    409: errorResponse(
+      "The project is archived, or the saved roster replay result is unavailable",
+    ),
     422: errorResponse("Person not eligible, or role not found"),
   },
 });
@@ -2500,7 +2513,7 @@ const removeProjectMemberRoute = createRoute({
     ),
     404: errorResponse("Project or member not found, or project out of reach"),
     409: errorResponse(
-      "inherited_membership (remove at the parent) or managed_membership",
+      "inherited_membership (remove at the parent), managed_membership, or the saved roster replay result is unavailable",
     ),
   },
 });
@@ -2652,6 +2665,7 @@ export const projectStates = apiRouter<
         { personId: identity.personId, roleKey: "project-member" },
         actor,
         { selfJoin: true },
+        idempotentWriteReservation(c),
       ),
       200,
     );
@@ -2661,7 +2675,16 @@ export const projectStates = apiRouter<
     const body = c.req.valid("json");
     const scope = { projectId, workspaceId: c.get("workspaceId") };
     const actor = await resolveRosterActor(c, scope);
-    return c.json(await addProjectMember(scope, body, actor), 200);
+    return c.json(
+      await addProjectMember(
+        scope,
+        body,
+        actor,
+        {},
+        idempotentWriteReservation(c),
+      ),
+      200,
+    );
   })
   .openapi(listProjectCustomersRoute, async (c) =>
     c.json(await listProjectCustomers(c.req.valid("param").projectId), 200),
@@ -2704,7 +2727,12 @@ export const projectStates = apiRouter<
     const scope = { projectId, workspaceId: c.get("workspaceId") };
     const actor = await resolveRosterActor(c, scope);
     return c.json(
-      await updateProjectMemberRole(scope, { personId, roleKey }, actor),
+      await updateProjectMemberRole(
+        scope,
+        { personId, roleKey },
+        actor,
+        idempotentWriteReservation(c),
+      ),
       200,
     );
   })
@@ -2712,7 +2740,15 @@ export const projectStates = apiRouter<
     const { projectId, personId } = c.req.valid("param");
     const scope = { projectId, workspaceId: c.get("workspaceId") };
     const actor = await resolveRosterActor(c, scope);
-    return c.json(await removeProjectMember(scope, { personId }, actor), 200);
+    return c.json(
+      await removeProjectMember(
+        scope,
+        { personId },
+        actor,
+        idempotentWriteReservation(c),
+      ),
+      200,
+    );
   })
   .openapi(previewProjectOwnershipRoute, async (c) => {
     const { projectId } = c.req.valid("param");

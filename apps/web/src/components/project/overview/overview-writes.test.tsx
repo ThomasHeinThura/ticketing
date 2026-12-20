@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -29,6 +30,7 @@ const mocks = vi.hoisted(() => ({
   addStakeholder: vi.fn(),
   standDownStakeholder: vi.fn(),
   getProjectRoster: vi.fn(),
+  getProjectContract: vi.fn(),
   listDocumentLinks: vi.fn(),
   addDocumentLink: vi.fn(),
   deleteDocumentLink: vi.fn(),
@@ -118,6 +120,7 @@ vi.mock("@/fetchers/project/overview", async (importOriginal) => {
     addStakeholder: pass(mocks.addStakeholder),
     standDownStakeholder: pass(mocks.standDownStakeholder),
     getProjectRoster: pass(mocks.getProjectRoster),
+    getProjectContract: pass(mocks.getProjectContract),
     listDocumentLinks: pass(mocks.listDocumentLinks),
     addDocumentLink: pass(mocks.addDocumentLink),
     deleteDocumentLink: pass(mocks.deleteDocumentLink),
@@ -125,6 +128,7 @@ vi.mock("@/fetchers/project/overview", async (importOriginal) => {
   };
 });
 
+import { ContractPanel } from "./contract-panel";
 import { DocumentsPage } from "./documents-page";
 import { MilestonesPanel } from "./milestones-panel";
 import { PrerequisitesPage } from "./prerequisites-page";
@@ -221,9 +225,22 @@ beforeEach(() => {
   mocks.listPrerequisites.mockResolvedValue([vpn]);
   mocks.listStakeholders.mockResolvedValue([mia]);
   mocks.getProjectRoster.mockResolvedValue(roster);
+  mocks.getProjectContract.mockResolvedValue({
+    projectId: "p1",
+    contract: null,
+    state: "none",
+    daysRemaining: null,
+    hourBank: null,
+    recentEntries: [],
+    recentEntriesVisible: true,
+  });
   mocks.listDocumentLinks.mockResolvedValue([sow]);
+  resetServerClock();
 });
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  resetServerClock();
+});
 
 describe("MilestonesPanel writes", () => {
   it("adds a milestone with the name and a midnight-UTC date", async () => {
@@ -339,6 +356,73 @@ describe("MilestonesPanel writes", () => {
         name: 'common.actionsFor {"name":"Go-live"}',
       }),
     ).toBeNull();
+  });
+});
+
+describe("overview server clock", () => {
+  const browserNoon = new Date(2026, 5, 10, 12, 0, 0);
+  const serverNoon = new Date(2026, 5, 15, 12, 0, 0);
+
+  it("keeps a milestone current on the browser day, then overdue on the server day", async () => {
+    const dateNow = vi
+      .spyOn(Date, "now")
+      .mockReturnValue(browserNoon.getTime());
+    mocks.listMilestones.mockResolvedValue([
+      { ...goLive, date: "2026-06-12T00:00:00.000Z" },
+    ]);
+    try {
+      renderWith(<MilestonesPanel projectId="p1" canUpdate />);
+      await screen.findByText("Go-live");
+      expect(screen.getByText("milestones.state.current")).toBeTruthy();
+      expect(screen.queryByText("milestones.state.overdue")).toBeNull();
+
+      act(() => {
+        recordServerDate({
+          headers: new Headers({ date: serverNoon.toUTCString() }),
+        });
+      });
+      await waitFor(() => {
+        expect(screen.getByText("milestones.state.overdue")).toBeTruthy();
+      });
+      expect(screen.queryByText("milestones.state.current")).toBeNull();
+    } finally {
+      dateNow.mockRestore();
+    }
+  });
+
+  it("defaults a new contract start to the browser day before a server Date is read", async () => {
+    const dateNow = vi
+      .spyOn(Date, "now")
+      .mockReturnValue(browserNoon.getTime());
+    try {
+      renderWith(<ContractPanel projectId="p1" canManage />);
+      fireEvent.click(await screen.findByTestId("project-contract-edit"));
+      expect(await screen.findByLabelText("contract.dialog.start")).toHaveValue(
+        "2026-06-10",
+      );
+    } finally {
+      dateNow.mockRestore();
+    }
+  });
+
+  it("defaults a new contract start to the server day once a server Date is read", async () => {
+    const dateNow = vi
+      .spyOn(Date, "now")
+      .mockReturnValue(browserNoon.getTime());
+    try {
+      act(() => {
+        recordServerDate({
+          headers: new Headers({ date: serverNoon.toUTCString() }),
+        });
+      });
+      renderWith(<ContractPanel projectId="p1" canManage />);
+      fireEvent.click(await screen.findByTestId("project-contract-edit"));
+      expect(await screen.findByLabelText("contract.dialog.start")).toHaveValue(
+        "2026-06-15",
+      );
+    } finally {
+      dateNow.mockRestore();
+    }
   });
 });
 

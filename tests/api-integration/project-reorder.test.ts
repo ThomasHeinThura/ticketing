@@ -467,7 +467,13 @@ describe("API integration: project reorder", () => {
 
     expect(replay.status).toBe(200);
     expect(replay.headers.get("idempotent-replayed")).toBe("true");
-    expect(await replay.json()).toEqual(receipt);
+    const replayed = (await replay.json()) as ProjectListEntry[];
+    expect(replayed.map((project) => project.id)).toEqual([
+      first.id,
+      second.id,
+      omitted.id,
+    ]);
+    expect(replayed.map((project) => project.position)).toEqual([0, 1, 2]);
     expect(await projectOrdering(member.workspace.id)).toEqual(beforeReplay);
   });
 

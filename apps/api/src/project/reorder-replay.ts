@@ -1,8 +1,10 @@
 import type { MiddlewareHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
+import db from "../database";
 import type { projectTable } from "../database/schema";
 import { z } from "../openapi";
 import { type ListReach, listReachOf } from "../utils/reach-filtered-list";
+import { listLiveWorkspaceProjectsInOrder } from "./reorder.repository";
 import { reorderProjectsBody } from "./schema";
 
 const replayTimestamp = z.string().datetime();
@@ -61,6 +63,42 @@ export type ProjectReorderReplayRowKeysMatchSelect = [
 
 type SubmittedProject = Readonly<{ id: string; position: number }>;
 
+const boundedReplayReceipt = z.strictObject({
+  __kind: z.literal("project_reorder_replay"),
+  workspaceId: z.string(),
+  requestedOrder: z.array(z.string()),
+});
+
+export type ProjectReorderBoundedReplayReceipt = z.infer<
+  typeof boundedReplayReceipt
+>;
+
+export function validateProjectReorderBoundedReplayReceipt(
+  value: unknown,
+  workspaceId: string,
+  projects: readonly SubmittedProject[],
+): ProjectReorderBoundedReplayReceipt | undefined {
+  const parsed = boundedReplayReceipt.safeParse(value);
+  if (!parsed.success || parsed.data.workspaceId !== workspaceId)
+    return undefined;
+  const requestedOrder = [...projects]
+    .sort((a, b) => a.position - b.position)
+    .map((project) => project.id);
+  if (new Set(requestedOrder).size !== requestedOrder.length) return undefined;
+  if (
+    parsed.data.requestedOrder.length !== requestedOrder.length ||
+    parsed.data.requestedOrder.some((id, index) => id !== requestedOrder[index])
+  )
+    return undefined;
+  return parsed.data;
+}
+
+function replayRows(
+  rows: readonly ProjectSelectRow[],
+): ProjectReorderReplayRow[] {
+  return JSON.parse(JSON.stringify(rows)) as ProjectReorderReplayRow[];
+}
+
 export function validateProjectReorderReplayReceipt(
   value: unknown,
   workspaceId: string,
@@ -105,6 +143,19 @@ export async function revalidateProjectReorderReplay(
   const reachable = new Set(await reach.reachableProjectIds([workspaceId]));
   if (projects.some(({ id }) => !reachable.has(id))) {
     throw new HTTPException(404, { message: "Project not found" });
+  }
+
+  if (
+    validateProjectReorderBoundedReplayReceipt(stored, workspaceId, projects)
+  ) {
+    const rows = replayRows(
+      await listLiveWorkspaceProjectsInOrder(db, workspaceId, [...reachable]),
+    );
+    const liveIds = new Set(rows.map((row) => row.id));
+    if (projects.some(({ id }) => !liveIds.has(id))) {
+      throw new HTTPException(404, { message: "Project not found" });
+    }
+    return rows;
   }
 
   const rows = validateProjectReorderReplayReceipt(

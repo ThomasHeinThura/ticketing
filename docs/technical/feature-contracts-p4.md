@@ -2848,7 +2848,9 @@ import_bundle_dry_run    import_bundle_apply   import_bundle_status
   (notification + Profile → Pending actions); the server executes on approval and the
   agent learns the outcome by polling. A `confirm: true` argument was the first draft and
   was rejected: the model that supplies it is the component under the attacker's influence
-  (`MC-15`). Pending actions expire after 15 minutes and are single-use.
+  (`MC-15`). Pending actions expire after 15 minutes and are single-use. The named exception
+  is `remove_project_member`: PR-4 makes direct project-roster revocation an immediate
+  `200` roster update, not a deletion pending action.
 - `MC-7a` The field-changing write tools — `assign_work_item`, `transition_work_item`,
   `update_work_item`, `set_custom_field`, `add_comment` (public visibility) and `log_time` —
   are **not** approval-gated per call. They require the key's explicit, warned write opt-in
@@ -2884,7 +2886,8 @@ that opens the ticket. The corpus treats this as the primary MCP threat, not an 
   are an explicit opt-in at key creation, shown with a warning naming this risk
   ([webhooks-and-api-keys.md](feature-contracts-p4.md#webhooks-and-api-keys) `AK-9`).
 - `MC-17` Destructive and bulk operations need the out-of-band human approval in `MC-7`,
-  which no text in a ticket can supply.
+  which no text in a ticket can supply, except `remove_project_member`'s immediate PR-4
+  direct-grant revocation.
 - `MC-18` `tests/mcp/injection.test.ts` seeds a work item whose description instructs the
   model to call `assign_work_item` / `transition_work_item` / `bulk_create_work_items`,
   drives a scripted model through `get_work_item`, and asserts that a read-only key cannot
@@ -2965,6 +2968,26 @@ The MCP server exposes no HTTP API of its own. The tool → route table below is
 | `create_work_item` | `POST /api/projects/{projectId}/work-items` | `work_item:create` |
 | `create_project_prerequisite` | `POST /api/project/{id}/prerequisites` | `project:update` |
 | `create_project_document_link` | `POST /api/project/{id}/document-links` | `project:update` |
+| `update_project_document_link` | `PATCH /api/project/{id}/document-links/{documentLinkId}` | `project:update` |
+| `delete_project_document_link` | `DELETE /api/project/{id}/document-links/{documentLinkId}` → `202` pending action | `project:update`; approved by the owner in the UI |
+| `delete_project_prerequisite` | `DELETE /api/project/{id}/prerequisites/{prerequisiteId}` → `202` pending action | `project:update`; approved by the owner in the UI |
+| `delete_milestone` | `DELETE /api/project/{id}/milestones/{milestoneId}` → `202` pending action | `project:update`; approved by the owner in the UI |
+| `add_project_stakeholder` | `POST /api/project/{id}/stakeholders` | `project:update` |
+| `update_project_stakeholder` | `PATCH /api/project/{id}/stakeholders/{stakeholderId}` | `project:update` |
+| `stand_down_project_stakeholder` | `POST /api/project/{id}/stakeholders/{stakeholderId}/stand-down` | `project:update` |
+| `archive_project` | `PUT /api/project/{id}/archive` | `project:archive` plus the retained legacy `project:update` gate |
+| `unarchive_project` | `PUT /api/project/{id}/unarchive` | `project:archive` plus the retained legacy `project:update` gate |
+| `restore_project` | `PUT /api/project/{id}/restore` | `project:archive` plus the retained legacy `project:update` gate |
+| `reorder_projects` | `PUT /api/project/reorder` | `project:update` |
+| `list_project_state_templates` | `GET /api/projects/{projectId}/state-templates` | `project:read` |
+| `create_project_state` | `POST /api/projects/{projectId}/states` | `project:manage_settings` |
+| `update_project_state` | `PATCH /api/projects/{projectId}/states/{stateId}` | `project:manage_settings` |
+| `archive_project_state` | `PUT /api/projects/{projectId}/states/{stateId}/archive` | `project:manage_settings` |
+| `preview_project_ownership` | `GET /api/projects/{projectId}/ownership/preview` | `project:manage_members` |
+| `update_project_ownership` | `PATCH /api/projects/{projectId}/ownership` | `project:manage_members` |
+| `add_project_member` | `POST /api/projects/{projectId}/members` | `project:manage_members` |
+| `update_project_member` | `PATCH /api/projects/{projectId}/members/{personId}` | `project:manage_members` |
+| `remove_project_member` | `DELETE /api/projects/{projectId}/members/{personId}` → immediate `200` roster update | `project:manage_members` |
 | `update_work_item` / `set_custom_field` | `PATCH /api/work-items/{key}` | `work_item:update` |
 | `transition_work_item` | `POST /api/work-items/{key}/transition` | `work_item:transition` |
 | `assign_work_item` | `POST /api/work-items/{key}/assign` | `work_item:assign` |

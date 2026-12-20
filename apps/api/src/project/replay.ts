@@ -2,7 +2,7 @@ import {
   BUILT_IN_ROLES,
   workspaceRoleSeesAllProjects,
 } from "@taskdesk/permissions";
-import type { Context } from "hono";
+import type { Context, MiddlewareHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import db from "../database";
 import {
@@ -25,6 +25,8 @@ import {
   assertCanManageProspectiveParent,
   resolveRosterActor,
 } from "./members/actor";
+import { validateProjectMemberReplayReceipt } from "./members/replay";
+import type { RosterEntry } from "./members/roster";
 import {
   isWorkspaceMemberPerson,
   listProjectScopeRoles,
@@ -503,34 +505,59 @@ async function requireRosterManager(c: Context) {
   return { ...current, actor };
 }
 
-async function validateRoster(
-  c: Context,
-  value: unknown,
-  validateReceipt: (
-    rows: z.infer<typeof replayedRoster>,
-    actor: Awaited<ReturnType<typeof requireRosterManager>>["actor"],
-  ) => void | Promise<void>,
-) {
-  const current = await requireRosterManager(c);
-  const receipt = parseReplayReceipt(
-    replayedRoster,
-    value,
-    unavailableProjectReplay,
-  );
-  await validateReceipt(receipt, current.actor);
-  const live = await listProjectRoster(current);
-  if (!sameJson(live, receipt)) unavailableProjectReplay();
-  return current;
+function revalidateRosterReplay(
+  validate: (
+    c: Context,
+    receipt: unknown,
+  ) => Promise<RosterEntry[] | undefined>,
+): MiddlewareHandler {
+  return async (c, next) => {
+    await next();
+    if (
+      !c.res.headers.has("idempotent-replayed") ||
+      c.res.status < 200 ||
+      c.res.status >= 300 ||
+      c.res.status === 202
+    )
+      return;
+    try {
+      if (c.res.status !== 200) unavailableProjectReplay();
+      let receipt: unknown;
+      try {
+        receipt = await c.res.clone().json();
+      } catch {
+        unavailableProjectReplay();
+      }
+      const hydrated = await validate(c, receipt);
+      if (hydrated !== undefined) {
+        const headers = new Headers(c.res.headers);
+        headers.delete("content-length");
+        c.res = new Response(JSON.stringify(hydrated), {
+          status: 200,
+          headers,
+        });
+      }
+    } catch (error) {
+      c.header("idempotent-replayed");
+      throw error;
+    }
+  };
 }
 
-async function validateJoinProject(c: Context, value: unknown) {
+async function validateJoinProject(
+  c: Context,
+  value: unknown,
+): Promise<RosterEntry[] | undefined> {
   const current = scope(c);
   const actor = await resolveRosterActor(c, current);
-  const receipt = parseReplayReceipt(
-    replayedRoster,
-    value,
-    unavailableProjectReplay,
-  );
+  const bounded = validateProjectMemberReplayReceipt(value, {
+    projectId: current.projectId,
+    personId: actor.personId,
+    action: "added",
+  });
+  const receipt = bounded
+    ? undefined
+    : parseReplayReceipt(replayedRoster, value, unavailableProjectReplay);
   // A direct row can be the documented pre-existing-row no-op, but the same shape is
   // also what a new-membership join writes. The operation's audit evidence separates
   // them; only evidence-bound new memberships revalidate live eligibility and authority.
@@ -552,62 +579,119 @@ async function validateJoinProject(c: Context, value: unknown) {
       true,
     );
   }
+  const live = await listProjectRoster(current);
   // A caller who was already on the roster gets the unchanged roster as a genuine no-op;
   // that pre-existing direct row may carry any role, not only project-member.
-  const directRow = receipt.find(
+  if (bounded) {
+    if (
+      !live.some(
+        (member) =>
+          member.personId === actor.personId && member.source === "direct",
+      )
+    )
+      unavailableProjectReplay();
+    return live;
+  }
+  const directRow = receipt?.find(
     (member) =>
       member.personId === actor.personId && member.source === "direct",
   );
-  if (!directRow) unavailableProjectReplay();
-  const live = await listProjectRoster(current);
-  if (!sameJson(live, receipt)) unavailableProjectReplay();
+  if (!directRow || !sameJson(live, receipt)) unavailableProjectReplay();
+  return undefined;
 }
 
-async function validateAddProjectMember(c: Context, value: unknown) {
+async function validateAddProjectMember(
+  c: Context,
+  value: unknown,
+): Promise<RosterEntry[] | undefined> {
+  const current = await requireRosterManager(c);
   const input = await parseReplayBody(
     c,
     addProjectMemberBody,
     unavailableProjectReplay,
   );
-  await validateRoster(c, value, async (rows, actor) => {
-    await assertReplayTargetWriteAuthority(scope(c), actor, input, true);
-    const row = rows.find(
+  await assertReplayTargetWriteAuthority(current, current.actor, input, true);
+  const bounded = validateProjectMemberReplayReceipt(value, {
+    projectId: current.projectId,
+    personId: input.personId,
+    action: "added",
+  });
+  const receipt = bounded
+    ? undefined
+    : parseReplayReceipt(replayedRoster, value, unavailableProjectReplay);
+  const live = await listProjectRoster(current);
+  if (bounded) {
+    const row = live.find(
       (member) =>
         member.personId === input.personId && member.source === "direct",
     );
     if (!row || row.roleKey !== input.roleKey) unavailableProjectReplay();
-  });
+    return live;
+  }
+  const row = receipt?.find(
+    (member) =>
+      member.personId === input.personId && member.source === "direct",
+  );
+  if (!row || row.roleKey !== input.roleKey || !sameJson(live, receipt))
+    unavailableProjectReplay();
+  return undefined;
 }
 
-async function validateUpdateProjectMember(c: Context, value: unknown) {
+async function validateUpdateProjectMember(
+  c: Context,
+  value: unknown,
+): Promise<RosterEntry[] | undefined> {
+  const current = await requireRosterManager(c);
   const input = await parseReplayBody(
     c,
     updateProjectMemberBody,
     unavailableProjectReplay,
   );
   const personId = c.req.param("personId") ?? "";
-  await validateRoster(c, value, async (rows, actor) => {
-    await assertReplayTargetWriteAuthority(
-      scope(c),
-      actor,
-      { personId, roleKey: input.roleKey },
-      false,
-    );
-    const row = rows.find(
+  await assertReplayTargetWriteAuthority(
+    current,
+    current.actor,
+    { personId, roleKey: input.roleKey },
+    false,
+  );
+  const bounded = validateProjectMemberReplayReceipt(value, {
+    projectId: current.projectId,
+    personId,
+    action: "updated",
+  });
+  const receipt = bounded
+    ? undefined
+    : parseReplayReceipt(replayedRoster, value, unavailableProjectReplay);
+  const live = await listProjectRoster(current);
+  if (bounded) {
+    const row = live.find(
       (member) => member.personId === personId && member.source === "direct",
     );
     if (!row || row.roleKey !== input.roleKey) unavailableProjectReplay();
-  });
+    return live;
+  }
+  const row = receipt?.find(
+    (member) => member.personId === personId && member.source === "direct",
+  );
+  if (!row || row.roleKey !== input.roleKey || !sameJson(live, receipt))
+    unavailableProjectReplay();
+  return undefined;
 }
 
-async function validateRemoveProjectMember(c: Context, value: unknown) {
+async function validateRemoveProjectMember(
+  c: Context,
+  value: unknown,
+): Promise<RosterEntry[] | undefined> {
   const personId = c.req.param("personId") ?? "";
   const current = await requireRosterManager(c);
-  const receipt = parseReplayReceipt(
-    replayedRoster,
-    value,
-    unavailableProjectReplay,
-  );
+  const bounded = validateProjectMemberReplayReceipt(value, {
+    projectId: current.projectId,
+    personId,
+    action: "removed",
+  });
+  const receipt = bounded
+    ? undefined
+    : parseReplayReceipt(replayedRoster, value, unavailableProjectReplay);
   const evidence = await findProjectMemberRemovalReplayEvidence({
     workspaceId: current.workspaceId,
     projectId: current.projectId,
@@ -627,14 +711,24 @@ async function validateRemoveProjectMember(c: Context, value: unknown) {
         "role_exceeds_caller_authority: you cannot remove a member whose role is above your own rank",
     });
   }
-  if (
-    receipt.some(
-      (member) => member.personId === personId && member.source === "direct",
+  const live = await listProjectRoster(current);
+  if (bounded) {
+    if (
+      live.some(
+        (member) => member.personId === personId && member.source === "direct",
+      )
     )
+      unavailableProjectReplay();
+    return live;
+  }
+  if (
+    receipt?.some(
+      (member) => member.personId === personId && member.source === "direct",
+    ) ||
+    !sameJson(live, receipt)
   )
     unavailableProjectReplay();
-  const live = await listProjectRoster(current);
-  if (!sameJson(live, receipt)) unavailableProjectReplay();
+  return undefined;
 }
 
 async function validateJoinEligibility(c: Context) {
@@ -653,9 +747,12 @@ async function validateJoinEligibility(c: Context) {
     throw new HTTPException(403, { message: "Forbidden" });
 }
 
-async function validateJoinProjectReplay(c: Context, value: unknown) {
+async function validateJoinProjectReplay(
+  c: Context,
+  value: unknown,
+): Promise<RosterEntry[] | undefined> {
   await validateJoinEligibility(c);
-  await validateJoinProject(c, value);
+  return validateJoinProject(c, value);
 }
 
 const replayedCustomerAccess = z.strictObject({ granted: z.boolean() });
@@ -765,20 +862,16 @@ export const revalidateRevokeProjectCustomerReplay = revalidateIdempotent200(
   unavailableProjectReplay,
   (c, value) => validateCustomerAccess(c, value, false),
 );
-export const revalidateJoinProjectReplay = revalidateIdempotent200(
-  unavailableProjectReplay,
+export const revalidateJoinProjectReplay = revalidateRosterReplay(
   validateJoinProjectReplay,
 );
-export const revalidateAddProjectMemberReplay = revalidateIdempotent200(
-  unavailableProjectReplay,
+export const revalidateAddProjectMemberReplay = revalidateRosterReplay(
   validateAddProjectMember,
 );
-export const revalidateUpdateProjectMemberReplay = revalidateIdempotent200(
-  unavailableProjectReplay,
+export const revalidateUpdateProjectMemberReplay = revalidateRosterReplay(
   validateUpdateProjectMember,
 );
-export const revalidateRemoveProjectMemberReplay = revalidateIdempotent200(
-  unavailableProjectReplay,
+export const revalidateRemoveProjectMemberReplay = revalidateRosterReplay(
   validateRemoveProjectMember,
 );
 export const revalidateProjectStateSetReplay = revalidateIdempotent200(

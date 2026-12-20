@@ -1803,6 +1803,159 @@ describe("project roster and customer-access replays", () => {
     );
   });
 
+  it("hydrates bounded roster receipts while enforcing drift, authority and rank checks", async () => {
+    const callerRow = rosterEntry({ personId: "person-caller" });
+    mocks.listProjectRoster.mockResolvedValue([callerRow]);
+    const joinCtx = replayContext({
+      receipt: {
+        __kind: "project_member_replay",
+        projectId,
+        personId: "person-caller",
+        action: "added",
+      },
+      params: { projectId },
+      variables: { workspaceId, userId: "user-1" },
+    });
+    await run(revalidateJoinProjectReplay, joinCtx);
+    expect(joinCtx.res.status).toBe(200);
+    expect(joinCtx.res.headers.get("idempotent-replayed")).toBe("true");
+    expect(await joinCtx.res.json()).toEqual([callerRow]);
+
+    const targetRow = rosterEntry();
+    mocks.listProjectRoster.mockResolvedValue([targetRow]);
+    const addCtx = replayContext({
+      body: { personId: "person-target", roleKey: "project-member" },
+      receipt: {
+        __kind: "project_member_replay",
+        projectId,
+        personId: "person-target",
+        action: "added",
+      },
+      params: { projectId },
+      variables: { workspaceId },
+    });
+    await run(revalidateAddProjectMemberReplay, addCtx);
+    expect(await addCtx.res.json()).toEqual([targetRow]);
+
+    const leadRow = rosterEntry({ roleKey: "project-lead" });
+    mocks.listProjectRoster.mockResolvedValue([leadRow]);
+    const updateCtx = replayContext({
+      body: { roleKey: "project-lead" },
+      receipt: {
+        __kind: "project_member_replay",
+        projectId,
+        personId: "person-target",
+        action: "updated",
+      },
+      params: { projectId, personId: "person-target" },
+      variables: { workspaceId },
+    });
+    await run(revalidateUpdateProjectMemberReplay, updateCtx);
+    expect(await updateCtx.res.json()).toEqual([leadRow]);
+
+    mocks.listProjectRoster.mockResolvedValue([]);
+    const removeCtx = replayContext({
+      receipt: {
+        __kind: "project_member_replay",
+        projectId,
+        personId: "person-target",
+        action: "removed",
+      },
+      params: { projectId, personId: "person-target" },
+      variables: { workspaceId },
+    });
+    await run(revalidateRemoveProjectMemberReplay, removeCtx);
+    expect(await removeCtx.res.json()).toEqual([]);
+
+    // Target state drift on a bounded receipt fails closed with 409.
+    mocks.listProjectRoster.mockResolvedValue([
+      rosterEntry({ roleKey: "project-lead" }),
+    ]);
+    await expect409(
+      run(
+        revalidateAddProjectMemberReplay,
+        replayContext({
+          body: { personId: "person-target", roleKey: "project-member" },
+          receipt: {
+            __kind: "project_member_replay",
+            projectId,
+            personId: "person-target",
+            action: "added",
+          },
+          params: { projectId },
+          variables: { workspaceId },
+        }),
+      ),
+      "project_replay_result_unavailable",
+    );
+
+    // Lost roster-manager authority returns 403 before reading the live roster.
+    mocks.listProjectRoster.mockClear();
+    mocks.resolveRosterActor.mockResolvedValue({
+      personId: "person-caller",
+      rank: 50,
+      actorId: "user-1",
+      actorType: "person",
+      held: new Set(),
+      canManageMembers: false,
+      credential: "session",
+      eligibleSelfWorkspaceRole: false,
+      workspaceSelfHeld: new Set(),
+      workspaceSelfRank: 0,
+    });
+    const deniedAdd = replayContext({
+      body: { personId: "person-target", roleKey: "project-member" },
+      receipt: {
+        __kind: "project_member_replay",
+        projectId,
+        personId: "person-target",
+        action: "added",
+      },
+      params: { projectId },
+      variables: { workspaceId },
+    });
+    await expect(
+      run(revalidateAddProjectMemberReplay, deniedAdd),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(deniedAdd.res.headers.get("idempotent-replayed")).toBeNull();
+    expect(mocks.listProjectRoster).not.toHaveBeenCalled();
+
+    // Insufficient caller rank for a bounded removal returns 403 before reading the roster.
+    mocks.resolveRosterActor.mockResolvedValue({
+      personId: "person-caller",
+      rank: 20,
+      actorId: "user-1",
+      actorType: "person",
+      held: new Set(["project:manage_members"]),
+      canManageMembers: true,
+      credential: "session",
+      eligibleSelfWorkspaceRole: true,
+      workspaceSelfHeld: new Set(["project:manage_members"]),
+      workspaceSelfRank: 20,
+    });
+    mocks.findProjectMemberRemovalReplayEvidence.mockResolvedValue({
+      actorId: "user-1",
+      actorType: "person",
+      beforeRole: "project-lead",
+    });
+    await expect(
+      run(
+        revalidateRemoveProjectMemberReplay,
+        replayContext({
+          receipt: {
+            __kind: "project_member_replay",
+            projectId,
+            personId: "person-target",
+            action: "removed",
+          },
+          params: { projectId, personId: "person-target" },
+          variables: { workspaceId },
+        }),
+      ),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(mocks.listProjectRoster).not.toHaveBeenCalled();
+  });
+
   it("accepts exact customer grant and revoke outcomes", async () => {
     mocks.findCustomerAccessTargetReplayRow.mockResolvedValue({
       organisationId: "org-1",

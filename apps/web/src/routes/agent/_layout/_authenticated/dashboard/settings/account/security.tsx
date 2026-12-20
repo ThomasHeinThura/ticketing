@@ -30,6 +30,7 @@ import { getApiUrl } from "@/fetchers/get-api-url";
 import useChangePassword from "@/hooks/mutations/use-change-password";
 import { authClient } from "@/lib/auth-client";
 import { parseAccountSecuritySearch, routes } from "@/lib/routes";
+import { runSessionRotation } from "@/query-client";
 
 const SettingsHistory = lazy(() =>
   import("@/components/settings/settings-history").then((m) => ({
@@ -61,7 +62,9 @@ function AccountSecurity() {
     mutationFn: async () => {
       const totp = pendingCode.current;
       if (!totp) throw new Error("No verification code pending");
-      const result = await authClient.twoFactor.verifyTotp({ code: totp });
+      const result = await runSessionRotation(() =>
+        authClient.twoFactor.verifyTotp({ code: totp }),
+      );
       if (result.error) throw new Error(t("auth:accountSecurity.codeError"));
     },
     meta: {
