@@ -2,6 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPersonalApiKey } from "../../../apps/api/src/api-key/service";
 import db, { schema } from "../../../apps/api/src/database";
+import { idempotencyKeyTable } from "../../../apps/api/src/database/schema";
 import { importSourceConnectionTable } from "../../../apps/api/src/database/schema-imports";
 import {
   registerImportAdapter,
@@ -13,6 +14,7 @@ import {
 } from "../../../apps/api/src/imports/engine/test-adapter";
 import { createApp } from "../../../apps/api/src/index";
 import * as auditFailureNotifier from "../../../apps/api/src/instance/observability/audit-failure-notifier";
+import { MAX_STORED_BODY_BYTES } from "../../../apps/api/src/middleware/idempotency";
 import { resetTestDatabase } from "../helpers/database";
 import { createWorkspaceMember } from "../helpers/fixtures";
 import {
@@ -305,6 +307,113 @@ describe("import source connections", () => {
     expect(connectSpy).toHaveBeenCalledTimes(1);
     expect(await sourceRows()).toHaveLength(0);
     expect(await sourceAuditRows()).toEqual(auditRows);
+  });
+
+  it("replays an oversized legitimate redacted response without repeating source creation", async () => {
+    const adapter = createFakeAdapter("import.mcp", 2);
+    const connectSpy = vi.spyOn(adapter, "connect");
+    registerImportAdapter("import.mcp", () => adapter);
+    setFakeFixture("oversized-source", { records: [] });
+    const f = await engineFixture();
+    const { app } = createApp();
+    const csvText = "external_id,title\n1,Synthetic oversized row";
+    const operatorNotes = "x".repeat(MAX_STORED_BODY_BYTES);
+    const key = crypto.randomUUID();
+    const init = post(
+      {
+        workspaceId: f.workspace.id,
+        pluginId: "import.mcp",
+        name: "Oversized Redacted Source",
+        config: {
+          fixture: "oversized-source",
+          csvText,
+          operatorNotes,
+        },
+        credential: "synthetic-oversized-credential",
+      },
+      key,
+    );
+
+    const created = await req(app, f.key, "/api/import-sources", init);
+    expect(created.status, await created.clone().text()).toBe(200);
+    const text = await created.clone().text();
+    expect(Buffer.byteLength(text, "utf8")).toBeGreaterThan(
+      MAX_STORED_BODY_BYTES,
+    );
+    const source = (await created.json()) as {
+      id: string;
+      config: Record<string, unknown>;
+      inline: Record<string, { bytes: number }>;
+      hasCredential: boolean;
+    };
+    expect(source.config.operatorNotes).toBe(operatorNotes);
+    expect(source.config.csvText).toBeUndefined();
+    expect(source.inline.csvText?.bytes).toBe(
+      Buffer.byteLength(csvText, "utf8"),
+    );
+    expect(source.hasCredential).toBe(true);
+    expect(text).not.toContain("Synthetic oversized row");
+    expect(text).not.toContain("synthetic-oversized-credential");
+
+    const sourceRows = async () =>
+      db
+        .select({
+          id: importSourceConnectionTable.id,
+          config: importSourceConnectionTable.config,
+        })
+        .from(importSourceConnectionTable);
+    const sourceAuditRows = async () =>
+      db
+        .select({ id: schema.auditLogTable.id })
+        .from(schema.auditLogTable)
+        .where(
+          and(
+            eq(schema.auditLogTable.entityType, "import_source_connection"),
+            eq(schema.auditLogTable.entityId, source.id),
+            eq(schema.auditLogTable.action, "plugin.changed"),
+          ),
+        );
+    const createdRows = await sourceRows();
+    expect(createdRows).toHaveLength(1);
+    expect(createdRows[0]?.id).toBe(source.id);
+    expect(createdRows[0]?.config).toMatchObject({
+      csvText,
+      operatorNotes,
+    });
+    expect(await sourceAuditRows()).toHaveLength(1);
+    expect(connectSpy).toHaveBeenCalledTimes(1);
+
+    const receipts = await db
+      .select({
+        id: idempotencyKeyTable.id,
+        state: idempotencyKeyTable.state,
+        responseBody: idempotencyKeyTable.responseBody,
+      })
+      .from(idempotencyKeyTable)
+      .where(
+        and(
+          eq(idempotencyKeyTable.actorType, "api_key"),
+          eq(idempotencyKeyTable.actorId, f.keyId),
+          eq(idempotencyKeyTable.key, key),
+        ),
+      );
+    expect(receipts).toHaveLength(1);
+    expect(receipts[0]?.state).toBe("done");
+    const parkedReceipt = JSON.stringify(receipts[0]?.responseBody);
+    expect(Buffer.byteLength(parkedReceipt, "utf8")).toBeLessThan(1024);
+    expect(parkedReceipt).not.toContain(operatorNotes);
+    expect(parkedReceipt).not.toContain("Synthetic oversized row");
+    expect(parkedReceipt).not.toContain("synthetic-oversized-credential");
+
+    const replay = await req(app, f.key, "/api/import-sources", init);
+    expect(replay.status, await replay.clone().text()).toBe(200);
+    expect(replay.headers.get("idempotent-replayed")).toBe("true");
+    const replayText = await replay.clone().text();
+    expect(replayText).toBe(text);
+    expect(await replay.json()).toEqual(source);
+    expect(connectSpy).toHaveBeenCalledTimes(1);
+    expect(await sourceRows()).toHaveLength(1);
+    expect(await sourceAuditRows()).toHaveLength(1);
   });
 
   it("authorizes instance admin and workspace read before calling adapter.connect", async () => {
