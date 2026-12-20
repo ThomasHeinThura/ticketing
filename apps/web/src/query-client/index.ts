@@ -36,7 +36,7 @@ let activeQueryClient: QueryClient | null = null;
 // for in-flight rotations is bounded; afterwards the probe decides on its own.
 const ROTATION_WAIT_LIMIT_MS = 10_000;
 
-async function checkSessionBeforeRedirect() {
+async function checkSessionBeforeRedirect(client: QueryClient | null) {
   try {
     const rotationDeadline = Date.now() + ROTATION_WAIT_LIMIT_MS;
     while (activeSessionRotations.size > 0) {
@@ -86,6 +86,9 @@ async function checkSessionBeforeRedirect() {
 
     if (!signInRedirectStarted && !signInPath.test(window.location.pathname)) {
       signInRedirectStarted = true;
+      // The session really is gone, so any cached portal identity in this client is stale
+      // too; a live rotated session above neither clears nor redirects.
+      client?.removeQueries({ queryKey: portalSessionQueryKey });
       handleUnauthorized();
     }
   } finally {
@@ -93,7 +96,7 @@ async function checkSessionBeforeRedirect() {
   }
 }
 
-function redirectToSignIn() {
+function redirectToSignIn(client: QueryClient | null = activeQueryClient) {
   if (signInRedirectStarted) return;
   if (signInPath.test(window.location.pathname)) return;
   if (import.meta.env.MODE === "portal") {
@@ -101,7 +104,8 @@ function redirectToSignIn() {
     handleUnauthorized();
     return;
   }
-  if (!unauthorizedCheck) unauthorizedCheck = checkSessionBeforeRedirect();
+  if (!unauthorizedCheck)
+    unauthorizedCheck = checkSessionBeforeRedirect(client);
 }
 // The portal keeps its own query-level handling below; only agent routes watch every response.
 if (import.meta.env.MODE !== "portal") onUnauthorized(redirectToSignIn);
@@ -258,11 +262,16 @@ export function createQueryClient() {
       },
       onError: (error, query) => {
         if (isUnauthorizedError(error)) {
-          if (import.meta.env.MODE === "portal") {
+          // Portal queries keep their own immediate handling in every mode: the portal build
+          // only has portal queries, and tests run them in MODE=test with the same client.
+          if (
+            import.meta.env.MODE === "portal" ||
+            query.queryKey[0] === "portal"
+          ) {
             client.removeQueries({ queryKey: portalSessionQueryKey });
             handleUnauthorized();
           } else {
-            redirectToSignIn();
+            redirectToSignIn(client);
           }
           return;
         }
@@ -293,7 +302,7 @@ export function createQueryClient() {
       },
       onError: (error) => {
         if (isUnauthorizedError(error)) {
-          redirectToSignIn();
+          redirectToSignIn(client);
           return;
         }
         captureCacheError(error, "mutation");
