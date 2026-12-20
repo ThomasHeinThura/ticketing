@@ -4,9 +4,10 @@ import { afterPrimaryContent } from "@/lib/after-primary-content";
 /**
  * Gates a lazy enhancement (the sortable upgrade) behind primary paint AND a quiet list.
  * Rows are plain links/menus before the upgrade and dnd-kit items after it, so swapping
- * them mid-focus or mid-pointer would drop keyboard focus or hijack a click. The upgrade
- * waits until no focus is inside the container and no pointer is down on it — in practice
- * a few hundred milliseconds after paint, before anyone reaches the list.
+ * them mid-focus, mid-pointer or mid-popup would drop keyboard focus, close the popup or
+ * hijack a click. The upgrade waits until no focus is inside the container, no pointer is
+ * down on it and no trigger in it owns an open popup — in practice a few hundred
+ * milliseconds after paint, before anyone reaches the list.
  */
 export function useDeferredEnhancement(
   containerRef: RefObject<HTMLElement | null>,
@@ -23,22 +24,43 @@ export function useDeferredEnhancement(
     let pointerBusy = false;
     let frame: number | undefined;
     let fallbackFrame: ReturnType<typeof setTimeout> | undefined;
+    let popupObserver: MutationObserver | undefined;
     const abort = new AbortController();
+    const stopPopupObserver = () => {
+      popupObserver?.disconnect();
+      popupObserver = undefined;
+    };
 
     const attempt = () => {
       if (cancelled) return;
       const element = containerRef.current;
       const focused = document.activeElement;
+      const popupOpen = Boolean(element?.querySelector("[data-popup-open]"));
       const busy =
-        pointerBusy || Boolean(element && focused && element.contains(focused));
+        pointerBusy ||
+        popupOpen ||
+        Boolean(element && focused && element.contains(focused));
       if (busy) {
         if (!retrying) {
           retrying = true;
           const retry = () => {
+            if (!retrying) return;
             retrying = false;
+            stopPopupObserver();
             // Let the focus or pointer target actually move before re-checking.
             window.setTimeout(attempt, 0);
           };
+          if (popupOpen && element) {
+            popupObserver = new MutationObserver(() => {
+              if (!element.querySelector("[data-popup-open]")) retry();
+            });
+            popupObserver.observe(element, {
+              attributes: true,
+              attributeFilter: ["data-popup-open"],
+              childList: true,
+              subtree: true,
+            });
+          }
           element?.addEventListener(
             "focusout",
             () => window.setTimeout(retry, 0),
@@ -49,6 +71,7 @@ export function useDeferredEnhancement(
         }
         return;
       }
+      stopPopupObserver();
       setAllow(true);
     };
 
@@ -91,6 +114,7 @@ export function useDeferredEnhancement(
     return () => {
       cancelled = true;
       abort.abort();
+      stopPopupObserver();
       if (frame !== undefined) cancelAnimationFrame(frame);
       if (fallbackFrame !== undefined) clearTimeout(fallbackFrame);
       document.removeEventListener("pointerdown", onPointerDown, true);
