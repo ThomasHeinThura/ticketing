@@ -11,6 +11,7 @@ import {
   type ScopeTarget,
 } from "@taskdesk/permissions";
 import type { Context } from "hono";
+import type { Executor } from "../database/executor";
 import { resolveIdentity } from "../permissions/resolve-identity";
 import { policyRegistry } from "../policy-registry";
 import {
@@ -131,6 +132,7 @@ export function evaluateProjectRead(
 export async function resolveCallerIdentity(
   c: Context,
   userId: string,
+  executor?: Executor,
 ): Promise<ResolvedIdentity | null> {
   const apiKey = c.get("apiKey") as
     | ({
@@ -143,25 +145,28 @@ export async function resolveCallerIdentity(
     | { impersonatedBy?: string | null }
     | null
     | undefined;
-  return resolveIdentity({
-    userId,
-    credential: apiKey
-      ? apiKey.isMcp
-        ? "mcp_key"
-        : "api_key"
-      : session?.impersonatedBy
-        ? "impersonation"
-        : "session",
-    ...(apiKey
-      ? {
-          apiKey: {
-            enabled: apiKey.enabled === true,
-            ownerUserId: apiKey.userId ?? "",
-            capabilities: apiKeyCapabilitySubset(apiKey),
-          },
-        }
-      : {}),
-  });
+  return resolveIdentity(
+    {
+      userId,
+      credential: apiKey
+        ? apiKey.isMcp
+          ? "mcp_key"
+          : "api_key"
+        : session?.impersonatedBy
+          ? "impersonation"
+          : "session",
+      ...(apiKey
+        ? {
+            apiKey: {
+              enabled: apiKey.enabled === true,
+              ownerUserId: apiKey.userId ?? "",
+              capabilities: apiKeyCapabilitySubset(apiKey),
+            },
+          }
+        : {}),
+    },
+    executor,
+  );
 }
 
 /** Evaluate the registered project/work-item read policy against live persisted facts. */
