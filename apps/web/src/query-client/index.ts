@@ -1,5 +1,6 @@
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 import { onUnauthorized } from "@taskdesk/libs";
+import { getApiUrl } from "@/fetchers/get-api-url";
 import {
   HttpError,
   handleUnauthorized,
@@ -12,14 +13,99 @@ import { SETTINGS_HISTORY_KEY } from "./settings-history-key";
 
 configureNotifyScheduler();
 
+const activeSessionRotations = new Set<Promise<unknown>>();
+
+export async function runSessionRotation<T>(fn: () => Promise<T>): Promise<T> {
+  const rotation = fn();
+  activeSessionRotations.add(rotation);
+  try {
+    return await rotation;
+  } finally {
+    activeSessionRotations.delete(rotation);
+  }
+}
+
 // Many fetchers throw a plain Error for a 401, and mutations have no 401 handling, so every
 // 401 path funnels here: one redirect, never from the sign-in page (that would loop).
+const signInPath = /^\/(auth\/)?sign-in(\/|$)/;
 let signInRedirectStarted = false;
-function redirectToSignIn() {
+let unauthorizedCheck: Promise<void> | null = null;
+let activeQueryClient: QueryClient | null = null;
+
+// A hung rotation request must never suppress real 401 redirects forever, so the wait
+// for in-flight rotations is bounded; afterwards the probe decides on its own.
+const ROTATION_WAIT_LIMIT_MS = 10_000;
+
+async function checkSessionBeforeRedirect(client: QueryClient | null) {
+  try {
+    const rotationDeadline = Date.now() + ROTATION_WAIT_LIMIT_MS;
+    while (activeSessionRotations.size > 0) {
+      const remaining = rotationDeadline - Date.now();
+      if (remaining <= 0) break;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          Promise.allSettled([...activeSessionRotations]),
+          new Promise((resolve) => {
+            timer = setTimeout(resolve, remaining);
+          }),
+        ]);
+      } finally {
+        if (timer !== undefined) clearTimeout(timer);
+      }
+    }
+
+    let hasSession = false;
+    try {
+      const response = await fetch(getApiUrl("auth/get-session"), {
+        credentials: "include",
+        cache: "no-store",
+        signal: AbortSignal.timeout?.(3_000),
+      });
+      const data: {
+        user?: { id?: string };
+        session?: { userId?: string };
+      } | null = response.ok ? await response.json() : null;
+      hasSession = Boolean(data?.session);
+      if (hasSession) {
+        // A live session only excuses the 401 when it belongs to the person this tab was
+        // already serving: MFA and password rotations keep user.id, while a different id
+        // means the tab's own session really is gone (or was never this person's).
+        const cachedUserId = activeQueryClient?.getQueryData<{
+          user?: { id?: string };
+        }>(["agent-auth", "session"])?.user?.id;
+        if (cachedUserId) {
+          hasSession =
+            (data?.user?.id ?? data?.session?.userId) === cachedUserId;
+        }
+      }
+    } catch {
+      hasSession = false;
+    }
+    if (hasSession) return;
+
+    if (!signInRedirectStarted && !signInPath.test(window.location.pathname)) {
+      signInRedirectStarted = true;
+      // The session really is gone, so any cached portal identity in this client is stale
+      // too; a live rotated session above neither clears nor redirects.
+      client?.removeQueries({ queryKey: portalSessionQueryKey });
+      handleUnauthorized();
+    }
+  } finally {
+    unauthorizedCheck = null;
+  }
+}
+
+function redirectToSignIn(client: QueryClient | null = activeQueryClient) {
   if (signInRedirectStarted) return;
-  if (/^\/(auth\/)?sign-in(\/|$)/.test(window.location.pathname)) return;
-  signInRedirectStarted = true;
-  handleUnauthorized();
+  if (signInPath.test(window.location.pathname)) return;
+  if (import.meta.env.MODE === "portal") {
+    signInRedirectStarted = true;
+    handleUnauthorized();
+    return;
+  }
+  if (!unauthorizedCheck)
+    unauthorizedCheck = checkSessionBeforeRedirect(client);
 }
 // The portal keeps its own query-level handling below; only agent routes watch every response.
 if (import.meta.env.MODE !== "portal") onUnauthorized(redirectToSignIn);
@@ -176,8 +262,17 @@ export function createQueryClient() {
       },
       onError: (error, query) => {
         if (isUnauthorizedError(error)) {
-          client.removeQueries({ queryKey: portalSessionQueryKey });
-          handleUnauthorized();
+          // Portal queries keep their own immediate handling in every mode: the portal build
+          // only has portal queries, and tests run them in MODE=test with the same client.
+          if (
+            import.meta.env.MODE === "portal" ||
+            query.queryKey[0] === "portal"
+          ) {
+            client.removeQueries({ queryKey: portalSessionQueryKey });
+            handleUnauthorized();
+          } else {
+            redirectToSignIn(client);
+          }
           return;
         }
         historyHooks.onRefusal?.(client, query, error);
@@ -207,7 +302,7 @@ export function createQueryClient() {
       },
       onError: (error) => {
         if (isUnauthorizedError(error)) {
-          redirectToSignIn();
+          redirectToSignIn(client);
           return;
         }
         captureCacheError(error, "mutation");
@@ -228,5 +323,6 @@ export function createQueryClient() {
 }
 
 const queryClient = createQueryClient();
+activeQueryClient = queryClient;
 
 export default queryClient;

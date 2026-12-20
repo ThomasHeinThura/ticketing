@@ -143,6 +143,7 @@ afterEach(() => {
   cleanup();
   focusManager.setFocused(undefined);
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 describe("work list fallback polling", () => {
@@ -648,6 +649,12 @@ describe("work list fallback polling", () => {
   it("uses the production cache's session removal and unauthorized redirect on a polling 401", async () => {
     productionClient.clear();
     mocks.unauthorized.mockClear();
+    // The verified 401 path probes get-session before redirecting; a real fetch would never
+    // flush under fake timers, so answer it with the same refusal a dead session gets.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(null, { status: 401 })),
+    );
     productionClient.setQueryData(portalSessionQueryKey, { person: "cached" });
     mocks.list.mockRejectedValue(new HttpError(401, "signed out"));
     const view = setup("unavailable", false, { client: productionClient });

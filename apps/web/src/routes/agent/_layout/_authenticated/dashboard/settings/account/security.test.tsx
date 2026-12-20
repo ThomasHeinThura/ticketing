@@ -18,17 +18,29 @@ import { Route } from "./security";
 const testPassword =
   randomBytes(24).toString("hex") + String.fromCharCode(65, 97, 49, 33);
 
-const fixture = vi.hoisted(() => ({
-  search: {
-    enrollmentRequired: true,
-    identityLinkIntent: undefined as string | undefined,
-  },
-  enable: vi.fn(),
-  verifyTotp: vi.fn(),
-  navigate: vi.fn(),
-  history: vi.fn(),
-  audited: vi.fn(),
-}));
+const fixture = vi.hoisted(() => {
+  const verifyTotp = vi.fn();
+  const rotation = { verifyTotpInside: false };
+  const runSessionRotation = vi.fn(async (fn: () => Promise<unknown>) => {
+    const before = verifyTotp.mock.calls.length;
+    const result = await fn();
+    rotation.verifyTotpInside = verifyTotp.mock.calls.length > before;
+    return result;
+  });
+  return {
+    search: {
+      enrollmentRequired: true,
+      identityLinkIntent: undefined as string | undefined,
+    },
+    enable: vi.fn(),
+    verifyTotp,
+    navigate: vi.fn(),
+    history: vi.fn(),
+    audited: vi.fn(),
+    rotation,
+    runSessionRotation,
+  };
+});
 
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: Record<string, unknown>) => ({
@@ -71,6 +83,9 @@ vi.mock("@/lib/auth-client", () => ({
     twoFactor: { enable: fixture.enable, verifyTotp: fixture.verifyTotp },
     useSession: () => ({ data: { user: { id: "u1" }, session: { id: "s1" } } }),
   },
+}));
+vi.mock("@/query-client", () => ({
+  runSessionRotation: fixture.runSessionRotation,
 }));
 
 const Page = (Route as unknown as { component: ComponentType }).component;
@@ -127,6 +142,8 @@ describe("account security factor enrollment", () => {
     fixture.navigate.mockReset();
     fixture.history.mockReset();
     fixture.audited.mockReset();
+    fixture.runSessionRotation.mockClear();
+    fixture.rotation.verifyTotpInside = false;
     fixture.enable.mockResolvedValue({
       data: {
         method: "totp",
@@ -305,6 +322,8 @@ describe("account security factor enrollment", () => {
         { kind: "self", audience: "staff", section: "security" },
       ]),
     );
+    expect(fixture.runSessionRotation).toHaveBeenCalledTimes(1);
+    expect(fixture.rotation.verifyTotpInside).toBe(true);
   });
 
   it("does not claim MFA History when verification fails", async () => {
