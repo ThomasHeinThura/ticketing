@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createPersonalApiKey } from "../../apps/api/src/api-key/service";
 import db, { schema } from "../../apps/api/src/database";
 import { apiKeyExtensionTable } from "../../apps/api/src/database/schema";
+import { mcpToolInvocationTable } from "../../apps/api/src/database/schema-mcp-telemetry";
 import { createApp } from "../../apps/api/src/index";
 import { issueAuthCode } from "../../apps/api/src/mcp-oauth/code";
 import { mcpResourceUrl } from "../../apps/api/src/mcp-oauth/config";
@@ -133,6 +134,11 @@ async function expectLegacyProjectUpdateToolsHidden(input: {
       idempotencyKey: `${input.keyPrefix}-prerequisite-create`,
       title: "Refused prerequisite",
       ownerSide: "us",
+    },
+    create_project_document_link: {
+      idempotencyKey: `${input.keyPrefix}-document-link-create`,
+      url: "https://docs.example.test/refused.pdf",
+      title: "Refused document link",
     },
     update_project_prerequisite: {
       idempotencyKey: `${input.keyPrefix}-prerequisite-update`,
@@ -1122,7 +1128,7 @@ describe("remote MCP endpoint", () => {
     ]);
     await db
       .update(schema.oauthGrantTable)
-      .set({ toolCatalogVersion: CURRENT_MCP_TOOL_CATALOG_VERSION - 1 })
+      .set({ toolCatalogVersion: 4 })
       .where(eq(schema.oauthGrantTable.id, priorGrant.grantId));
     const args = {
       projectId: world.project.id,
@@ -1238,6 +1244,208 @@ describe("remote MCP endpoint", () => {
         .from(schema.prerequisiteTable)
         .where(eq(schema.prerequisiteTable.projectId, world.project.id)),
     ).toHaveLength(1);
+  });
+
+  it("creates document links only with current consent and authority and replays one row", async () => {
+    const world = await setupWorld();
+    const { app } = createApp();
+    const person = await personOf(world.admin.user.id);
+    const writer = await connect(app, person, [
+      "project:read",
+      "project:update",
+    ]);
+    const reader = await connect(app, person, ["project:read"]);
+    const priorGrant = await connect(app, person, [
+      "project:read",
+      "project:update",
+    ]);
+    await db
+      .update(schema.oauthGrantTable)
+      .set({ toolCatalogVersion: 5 })
+      .where(eq(schema.oauthGrantTable.id, priorGrant.grantId));
+    const args = {
+      projectId: world.project.id,
+      idempotencyKey: "mcp-document-link-create",
+      url: "https://docs.example.test/contract.pdf",
+      title: "Signed contract",
+      kind: "contract",
+      description: "Board-approved copy",
+      customerVisible: false,
+    };
+    for (const token of [reader.access_token, priorGrant.access_token]) {
+      expect(await listToolNames(app, token)).not.toContain(
+        "create_project_document_link",
+      );
+      expect(
+        JSON.stringify(
+          await callTool(app, token, "create_project_document_link", args),
+        ),
+      ).toMatch(/not found|unknown tool/i);
+    }
+    expect(await listToolNames(app, writer.access_token)).toContain(
+      "create_project_document_link",
+    );
+
+    const limited = await connect(
+      app,
+      await personOf(world.readerLead.user.id),
+      ["project:read", "project:update"],
+    );
+    const denied = await callTool(
+      app,
+      limited.access_token,
+      "create_project_document_link",
+      { ...args, idempotencyKey: "mcp-document-link-denied" },
+    );
+    expect(denied.result?.isError).toBe(true);
+    expect(
+      await db
+        .select()
+        .from(schema.documentLinkTable)
+        .where(eq(schema.documentLinkTable.projectId, world.project.id)),
+    ).toHaveLength(0);
+
+    const foreign = await setupWorld();
+    expect(
+      (
+        await callTool(
+          app,
+          writer.access_token,
+          "create_project_document_link",
+          {
+            ...args,
+            projectId: foreign.project.id,
+            idempotencyKey: "mcp-document-link-foreign",
+          },
+        )
+      ).result?.isError,
+    ).toBe(true);
+    expect(
+      await db
+        .select()
+        .from(schema.documentLinkTable)
+        .where(eq(schema.documentLinkTable.projectId, foreign.project.id)),
+    ).toHaveLength(0);
+
+    const linkAudits = () =>
+      db
+        .select({
+          action: schema.auditLogTable.action,
+          actorType: schema.auditLogTable.actorType,
+          apiKeyId: schema.auditLogTable.apiKeyId,
+          entityType: schema.auditLogTable.entityType,
+          entityId: schema.auditLogTable.entityId,
+          before: schema.auditLogTable.before,
+          after: schema.auditLogTable.after,
+        })
+        .from(schema.auditLogTable)
+        .where(eq(schema.auditLogTable.action, "document_link.created"))
+        .orderBy(asc(schema.auditLogTable.seq));
+    expect(await linkAudits()).toHaveLength(0);
+    const create = () =>
+      callTool(app, writer.access_token, "create_project_document_link", args);
+    const firstResult = (await create()).result;
+    const firstWire = JSON.parse(
+      firstResult?.content[0]?.text ?? "null",
+    ) as Record<string, unknown>;
+    expect(firstWire.title).toEqual({
+      untrusted_content: { data: args.title, source: "customer" },
+    });
+    expect(firstWire.url).toEqual({
+      untrusted_content: { data: args.url, source: "customer" },
+    });
+    expect(firstWire.description).toEqual({
+      untrusted_content: { data: args.description, source: "customer" },
+    });
+    const first = toolJson(firstResult) as { id: string };
+    expect(first).toMatchObject({
+      projectId: world.project.id,
+      url: args.url,
+      title: args.title,
+      kind: "contract",
+      description: args.description,
+      customerVisible: false,
+    });
+    const afterCreate = await linkAudits();
+    expect(afterCreate).toHaveLength(1);
+    expect(afterCreate[0]).toMatchObject({
+      action: "document_link.created",
+      actorType: "api_key",
+      entityType: "document_link",
+      entityId: first.id,
+      before: null,
+      after: { kind: "contract", customerVisible: false },
+    });
+    const auditAfter = JSON.stringify(afterCreate[0]?.after);
+    expect(auditAfter).not.toContain(args.title);
+    expect(auditAfter).not.toContain(args.url);
+    expect(auditAfter).not.toContain(args.description);
+
+    const invocations = await db
+      .select()
+      .from(mcpToolInvocationTable)
+      .where(
+        eq(mcpToolInvocationTable.toolName, "create_project_document_link"),
+      );
+    expect(invocations.filter((row) => row.outcome === "success")).toHaveLength(
+      1,
+    );
+    for (const row of invocations) expect(row.source).toBe("server");
+
+    expect(toolJson((await create()).result)).toEqual(first);
+    expect(
+      await db
+        .select()
+        .from(schema.documentLinkTable)
+        .where(eq(schema.documentLinkTable.projectId, world.project.id)),
+    ).toHaveLength(1);
+    expect(await linkAudits()).toHaveLength(1);
+  });
+
+  it("rolls back create_project_document_link with its audit when saving its replay fails", async () => {
+    const world = await setupWorld();
+    const { app } = createApp();
+    const writer = await connect(app, await personOf(world.admin.user.id), [
+      "project:update",
+    ]);
+    const args = {
+      projectId: world.project.id,
+      idempotencyKey: "test-write-storage-failure",
+      url: "https://docs.example.test/atomic.pdf",
+      title: "Atomic document",
+    };
+    const rows = () =>
+      db
+        .select()
+        .from(schema.documentLinkTable)
+        .where(eq(schema.documentLinkTable.projectId, world.project.id));
+    const audits = () =>
+      db
+        .select()
+        .from(schema.auditLogTable)
+        .where(eq(schema.auditLogTable.action, "document_link.created"));
+    const priorRows = await rows();
+    const priorAudits = await audits();
+    const write = () =>
+      callTool(app, writer.access_token, "create_project_document_link", args);
+    const failed = await withWriteReplayFailure(write);
+    expect(failed.result?.isError).toBe(true);
+    expect(await rows()).toEqual(priorRows);
+    expect(await audits()).toEqual(priorAudits);
+
+    const retried = await write();
+    expect(toolJson(retried.result)).toMatchObject({
+      projectId: world.project.id,
+      url: args.url,
+      title: args.title,
+      kind: "other",
+      description: null,
+      customerVisible: false,
+    });
+    const replay = await write();
+    expect(toolJson(replay.result)).toEqual(toolJson(retried.result));
+    expect(await rows()).toHaveLength(priorRows.length + 1);
+    expect(await audits()).toHaveLength(priorAudits.length + 1);
   });
 
   it("restricts prerequisite updates by consent, authority and target and replays safely", async () => {

@@ -20,7 +20,8 @@ type LiveGrantKey = {
  * `allowsLegacyProjectUpdate` is deliberately separate from that canonical closure. It gates
  * the legacy project-update routes exposed as `update_project_summary`,
  * `update_project_health`, `create_milestone`, `update_milestone`,
- * `create_project_prerequisite` and `update_project_prerequisite`. Those retained routes
+ * `create_project_prerequisite`, `update_project_prerequisite` and
+ * `create_project_document_link`. Those retained routes
  * additionally require the key's stored scope to contain literal `project:update` and the
  * caller's workspace membership role to satisfy the legacy `project:update` statements in a
  * workspace where they also hold workspace-scope `project:update` authority. A project-scope
