@@ -622,6 +622,36 @@ function assertWindow(startsAt: Date, endsAt: Date | null) {
 
 const unique = (ids: readonly string[]) => [...new Set(ids)];
 
+/** Read-only replay recheck of create-time target eligibility, using live project reach. */
+export async function validateCreateAnnouncementTargets(
+  input: {
+    workspaceId: string;
+    audience: AnnouncementAudience;
+    organisationIds: readonly string[];
+    projectIds: readonly string[];
+  },
+  reach: AnnouncementReach,
+) {
+  const targets = {
+    organisationIds:
+      input.audience === "organisations" ? unique(input.organisationIds) : [],
+    projectIds: input.audience === "projects" ? unique(input.projectIds) : [],
+  };
+  await assertTargets(
+    db,
+    input.workspaceId,
+    input.audience,
+    targets,
+    targets,
+    reach.live,
+  );
+  if (
+    input.audience === "workspace" &&
+    !(await reachesEveryCustomer(db, input.workspaceId, reach.live))
+  )
+    throw unprocessable(EVERY_CUSTOMER);
+}
+
 export async function createAnnouncement(
   input: {
     workspaceId: string;

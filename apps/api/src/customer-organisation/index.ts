@@ -4,7 +4,6 @@ import db from "../database";
 import {
   type OrganisationProfile,
   organisationProfileResponseSchema,
-  profileFieldsSchema,
 } from "../instance/organisation-lifecycle";
 import { getActiveStaffPerson } from "../instance/users/repository";
 import {
@@ -18,6 +17,17 @@ import { normaliseTraceId } from "../permissions/shadow-middleware";
 import { requireSessionOnly } from "../utils/require-session-only";
 import { requireWorkspaceCapability } from "../utils/require-workspace-capability";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
+import {
+  revalidateCreateCustomerOrganisationReplay,
+  revalidatePatchCustomerOrganisationReplay,
+  revalidateSuspendCustomerOrganisationReplay,
+  revalidateUnsuspendCustomerOrganisationReplay,
+} from "./replay";
+import {
+  createCustomerOrganisationBody,
+  customerOrganisationStatusBody,
+  patchCustomerOrganisationBody,
+} from "./schema";
 import { readOrganisationManagerSettings } from "./settings.repository";
 import {
   readOrganisationManagementFacts,
@@ -48,19 +58,6 @@ async function noStoreHeader(c: Context, next: Next) {
   c.header("Cache-Control", "no-store");
   await next();
 }
-
-const allowedFields = profileFieldsSchema.pick({
-  name: true,
-  key: true,
-  defaultCustomerVisibility: true,
-});
-const createBody = allowedFields.strict();
-const etagField = z.string().min(1).max(128);
-const patchBody = allowedFields
-  .partial()
-  .extend({ expectedProfileEtag: etagField })
-  .strict();
-const statusBody = z.object({ expectedProfileEtag: etagField }).strict();
 
 const workspaceParam = z.object({ workspaceId: z.string().min(1).max(128) });
 const organisationParam = workspaceParam.extend({
@@ -159,12 +156,18 @@ const createOrganisationRoute = createRoute({
   operationId: "createWorkspaceCustomerOrganisation",
   tags: [tag],
   summary: "Create a customer organisation owned by this workspace",
-  middleware: [noStoreHeader, ...manage] as const,
+  middleware: [
+    noStoreHeader,
+    ...manage,
+    revalidateCreateCustomerOrganisationReplay,
+  ] as const,
   request: {
     params: workspaceParam,
     body: {
       required: true,
-      content: { "application/json": { schema: createBody } },
+      content: {
+        "application/json": { schema: createCustomerOrganisationBody },
+      },
     },
   },
   responses: {
@@ -180,12 +183,18 @@ const patchRoute = createRoute({
   operationId: "updateWorkspaceCustomerOrganisation",
   tags: [tag],
   summary: "Edit a customer organisation this workspace created",
-  middleware: [noStoreHeader, ...manage] as const,
+  middleware: [
+    noStoreHeader,
+    ...manage,
+    revalidatePatchCustomerOrganisationReplay,
+  ] as const,
   request: {
     params: organisationParam,
     body: {
       required: true,
-      content: { "application/json": { schema: patchBody } },
+      content: {
+        "application/json": { schema: patchCustomerOrganisationBody },
+      },
     },
   },
   responses: {
@@ -201,12 +210,20 @@ function statusRoute(action: "suspend" | "unsuspend") {
     operationId: `${action}WorkspaceCustomerOrganisation`,
     tags: [tag],
     summary: `${action === "suspend" ? "Suspend" : "Unsuspend"} a customer organisation this workspace created`,
-    middleware: [noStoreHeader, ...manage] as const,
+    middleware: [
+      noStoreHeader,
+      ...manage,
+      action === "suspend"
+        ? revalidateSuspendCustomerOrganisationReplay
+        : revalidateUnsuspendCustomerOrganisationReplay,
+    ] as const,
     request: {
       params: organisationParam,
       body: {
         required: true,
-        content: { "application/json": { schema: statusBody } },
+        content: {
+          "application/json": { schema: customerOrganisationStatusBody },
+        },
       },
     },
     responses: {

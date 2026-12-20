@@ -35,6 +35,48 @@ export async function isPersonForUser(personId: string, userId: string) {
   return person !== undefined;
 }
 
+export type TeamMemberCandidateLookup = {
+  person:
+    | {
+        id: string;
+        side: string;
+        active: boolean;
+        userId: string | null;
+      }
+    | undefined;
+  isWorkspaceMember: boolean;
+};
+
+/** Scoped lookup behind the TM-2 member-eligibility rule, shared by add and replay. */
+export async function findTeamMemberCandidate(
+  executor: Executor,
+  workspaceId: string,
+  personId: string,
+): Promise<TeamMemberCandidateLookup> {
+  const [person] = await executor
+    .select({
+      id: personTable.id,
+      side: personTable.side,
+      active: personTable.active,
+      userId: personTable.userId,
+    })
+    .from(personTable)
+    .where(eq(personTable.id, personId))
+    .limit(1);
+  if (!person?.userId) return { person, isWorkspaceMember: false };
+  const [member] = await executor
+    .select({ id: workspaceUserTable.id })
+    .from(workspaceUserTable)
+    .where(
+      and(
+        eq(workspaceUserTable.workspaceId, workspaceId),
+        eq(workspaceUserTable.userId, person.userId),
+      ),
+    )
+    .limit(1);
+  return { person, isWorkspaceMember: member !== undefined };
+}
+
 export type TeamMemberRow = {
   personId: string;
   userId: string;
@@ -367,32 +409,13 @@ export async function addMember(
         )
         .for("update");
       if (!team) return undefined;
-      const [person] = await tx
-        .select({
-          id: personTable.id,
-          side: personTable.side,
-          active: personTable.active,
-          userId: personTable.userId,
-        })
-        .from(personTable)
-        .where(eq(personTable.id, input.personId))
-        .limit(1);
+      const { person, isWorkspaceMember } = await findTeamMemberCandidate(
+        tx,
+        workspaceId,
+        input.personId,
+      );
       if (person?.userId && person.userId === actor.userId) {
         throw new HTTPException(403, { message: "team_self_add_forbidden" });
-      }
-      let isWorkspaceMember = false;
-      if (person?.userId) {
-        const [member] = await tx
-          .select({ id: workspaceUserTable.id })
-          .from(workspaceUserTable)
-          .where(
-            and(
-              eq(workspaceUserTable.workspaceId, workspaceId),
-              eq(workspaceUserTable.userId, person.userId),
-            ),
-          )
-          .limit(1);
-        isWorkspaceMember = member !== undefined;
       }
       const refusal = memberRefusal(person, isWorkspaceMember);
       if (refusal || !person?.userId)

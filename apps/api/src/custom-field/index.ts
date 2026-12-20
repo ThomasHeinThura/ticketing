@@ -24,6 +24,13 @@ import { workspaceAccess } from "../utils/workspace-access-middleware";
 import { CUSTOM_FIELD_DELETION_ROUTE } from "./deletion-target";
 import { FIELD_COUNT_WARNING_THRESHOLD } from "./logic";
 import {
+  revalidateCreateCustomFieldReplay,
+  revalidateCustomFieldVisibilityReplay,
+  revalidateReorderCustomFieldsReplay,
+  revalidateRestoreCustomFieldReplay,
+  revalidateUpdateCustomFieldReplay,
+} from "./replay";
+import {
   type CustomFieldActor,
   createField,
   dependentFieldKeys,
@@ -116,7 +123,11 @@ const createRouteDef = createRoute({
   operationId: "createCustomField",
   tags: ["Custom fields"],
   summary: "Create a custom field",
-  middleware: [workspaceAccess.fromBody(), ...manage] as const,
+  middleware: [
+    workspaceAccess.fromBody(),
+    ...manage,
+    revalidateCreateCustomFieldReplay,
+  ] as const,
   request: {
     body: {
       required: true,
@@ -136,7 +147,11 @@ const reorderRoute = createRoute({
   operationId: "reorderCustomFields",
   tags: ["Custom fields"],
   summary: "Reorder fields and move them between sections",
-  middleware: [workspaceAccess.fromBody(), ...manage] as const,
+  middleware: [
+    workspaceAccess.fromBody(),
+    ...manage,
+    revalidateReorderCustomFieldsReplay,
+  ] as const,
   request: {
     body: {
       required: true,
@@ -157,7 +172,11 @@ const updateRouteDef = createRoute({
   summary: "Edit a custom field",
   description:
     "Name, section, options, default, help text, customer visibility and the visibility condition. A format change is refused (CF-9); removing an option in use is refused (CF-7).",
-  middleware: [fieldReach, ...manage] as const,
+  middleware: [
+    fieldReach,
+    ...manage,
+    revalidateUpdateCustomFieldReplay,
+  ] as const,
   request: {
     params: idParam,
     body: {
@@ -199,7 +218,11 @@ const restoreRoute = createRoute({
   operationId: "restoreCustomField",
   tags: ["Custom fields"],
   summary: "Restore a deleted custom field",
-  middleware: [fieldReach, ...manage] as const,
+  middleware: [
+    fieldReach,
+    ...manage,
+    revalidateRestoreCustomFieldReplay,
+  ] as const,
   request: { params: idParam },
   responses: {
     200: jsonResponse("Restored field", customFieldSchema),
@@ -216,7 +239,11 @@ const visibilityRoute = createRoute({
   summary: "Set per-type visibility and requiredness",
   description:
     "Replaces the types x (hidden / visible / required) grid for this field (CF-2).",
-  middleware: [fieldReach, ...manage] as const,
+  middleware: [
+    fieldReach,
+    ...manage,
+    revalidateCustomFieldVisibilityReplay,
+  ] as const,
   request: {
     params: idParam,
     body: {

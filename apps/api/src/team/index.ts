@@ -26,6 +26,12 @@ import type { GovernanceActor } from "./audit";
 import { TEAM_DELETION_ROUTE } from "./deletion-target";
 import { rosterEditAllowed } from "./logic";
 import {
+  revalidateAddTeamMemberReplay,
+  revalidateCreateTeamReplay,
+  revalidateUpdateTeamMemberReplay,
+  revalidateUpdateTeamReplay,
+} from "./replay";
+import {
   addMember,
   createTeam,
   deletionBlockers,
@@ -169,7 +175,11 @@ const createRouteDef = createRoute({
   operationId: "createTeam",
   tags: ["Teams"],
   summary: "Create a team",
-  middleware: [workspaceAccess.fromBody(), ...manageSettings] as const,
+  middleware: [
+    workspaceAccess.fromBody(),
+    ...manageSettings,
+    revalidateCreateTeamReplay,
+  ] as const,
   request: {
     body: {
       required: true,
@@ -207,7 +217,11 @@ const updateRouteDef = createRoute({
   summary: "Rename a team, set capacity or the CAB flag",
   description:
     "At most one team per workspace may be the CAB team (TM-5); a second designation is a 409.",
-  middleware: [teamReach, ...manageSettings] as const,
+  middleware: [
+    teamReach,
+    ...manageSettings,
+    revalidateUpdateTeamReplay,
+  ] as const,
   request: {
     params: teamIdParam,
     body: {
@@ -252,7 +266,12 @@ const addMemberRoute = createRoute({
   summary: "Add a staff member to a team",
   description:
     "workspace:manage_settings, or a lead of this team. Customer-side people and self-adds are refused (TM-2, TM-3).",
-  middleware: [teamReach, forbidSelfAdd, requireRosterEdit] as const,
+  middleware: [
+    teamReach,
+    forbidSelfAdd,
+    requireRosterEdit,
+    revalidateAddTeamMemberReplay,
+  ] as const,
   request: {
     params: teamIdParam,
     body: {
@@ -276,7 +295,11 @@ const updateMemberRoute = createRoute({
   operationId: "updateTeamMember",
   tags: ["Teams"],
   summary: "Set a member's lead flag or allocation",
-  middleware: [teamReach, requireRosterEdit] as const,
+  middleware: [
+    teamReach,
+    requireRosterEdit,
+    revalidateUpdateTeamMemberReplay,
+  ] as const,
   request: {
     params: teamMemberParam,
     body: {

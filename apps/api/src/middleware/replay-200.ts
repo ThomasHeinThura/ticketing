@@ -1,5 +1,9 @@
 import type { Context, MiddlewareHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
+import { z } from "../openapi";
+
+/** Serialized timestamp shape in a parked response: strict RFC 3339, offsets allowed. */
+export const replayTimestamp = z.string().datetime({ offset: true });
 
 /** Fail closed when a parked 200 body cannot be tied back to its request. */
 export function replayResultUnavailable(message: string): never {
@@ -54,12 +58,19 @@ export function sameJson(left: unknown, right: unknown): boolean {
 export function revalidateIdempotent200(
   unavailable: () => never,
   validate: (c: Context, receipt: unknown) => void | Promise<void>,
+  expectedStatus: 200 | 201 = 200,
 ): MiddlewareHandler {
   return async (c, next) => {
     await next();
-    if (c.res.status !== 200 || !c.res.headers.has("idempotent-replayed"))
+    if (
+      !c.res.headers.has("idempotent-replayed") ||
+      c.res.status < 200 ||
+      c.res.status >= 300 ||
+      c.res.status === 202
+    )
       return;
     try {
+      if (c.res.status !== expectedStatus) unavailable();
       let receipt: unknown;
       try {
         receipt = await c.res.clone().json();
@@ -72,6 +83,27 @@ export function revalidateIdempotent200(
       throw error;
     }
   };
+}
+
+/** Compare a serialized response timestamp with the live row's Date value. */
+export function timestampEqual(serialized: string, value: Date): boolean {
+  const at = new Date(serialized).getTime();
+  return Number.isFinite(at) && at === value.getTime();
+}
+
+/** Strictly parse a parked response body, failing closed when its shape drifted. */
+export function parseReplayReceipt<T>(
+  schema: {
+    safeParse(
+      value: unknown,
+    ): { success: true; data: T } | { success: false; error?: unknown };
+  },
+  value: unknown,
+  unavailable: () => never,
+): T {
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) unavailable();
+  return parsed.data;
 }
 
 function declaresJsonBody(c: Context): boolean {

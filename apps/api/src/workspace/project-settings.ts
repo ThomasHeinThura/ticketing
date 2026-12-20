@@ -53,6 +53,12 @@ import {
   softDeleteStateTemplateRow,
 } from "./project-settings.repository";
 import {
+  revalidateCreateWorkspaceStateTemplateReplay,
+  revalidateDeleteWorkspaceStateTemplateReplay,
+  revalidateUpdateWorkspaceProjectSettingsReplay,
+  revalidateUpdateWorkspaceStateTemplateReplay,
+} from "./project-settings-replay";
+import {
   createWorkspaceStateTemplateBodySchema,
   deleteWorkspaceStateTemplateQuerySchema,
   deleteWorkspaceStateTemplateResponseSchema,
@@ -279,6 +285,7 @@ const updateProjectSettingsRoute = createRoute({
     workspaceAccess.fromParam("workspaceId"),
     requireSessionOnly(),
     requireWorkspaceCapability("workspace:manage_settings"),
+    revalidateUpdateWorkspaceProjectSettingsReplay,
   ] as const,
   request: {
     params: workspaceParam,
@@ -340,6 +347,7 @@ const createStateTemplateRoute = createRoute({
     workspaceAccess.fromParam("workspaceId"),
     requireSessionOnly(),
     requireWorkspaceCapability("workspace:manage_settings"),
+    revalidateCreateWorkspaceStateTemplateReplay,
   ] as const,
   request: {
     params: workspaceParam,
@@ -377,6 +385,7 @@ const updateStateTemplateRoute = createRoute({
     requireSessionOnly(),
     requireWorkspaceCapability("workspace:manage_settings"),
     requireReachFilteredList,
+    revalidateUpdateWorkspaceStateTemplateReplay,
   ] as const,
   request: {
     params: stateTemplateParam,
@@ -418,6 +427,7 @@ const deleteStateTemplateRoute = createRoute({
     requireSessionOnly(),
     requireWorkspaceCapability("workspace:manage_settings"),
     requireReachFilteredList,
+    revalidateDeleteWorkspaceStateTemplateReplay,
   ] as const,
   request: {
     params: stateTemplateParam,

@@ -18,6 +18,10 @@ import { CANNED_RESPONSE_DELETION_ROUTE } from "./canned-response-deletion-targe
 import createCannedResponse from "./controllers/create-canned-response";
 import listCannedResponses from "./controllers/list-canned-responses";
 import updateCannedResponse from "./controllers/update-canned-response";
+import {
+  revalidateCreateCannedResponseReplay,
+  revalidateUpdateCannedResponseReplay,
+} from "./replay";
 import { listCannedResponsesForManagement } from "./repository";
 import {
   requireCannedResponseListReach,
@@ -83,6 +87,7 @@ const createCannedResponseRoute = createRoute({
   middleware: [
     workspaceAccess.fromBody("workspaceId"),
     requireWorkspaceCapability("workspace:manage_settings"),
+    revalidateCreateCannedResponseReplay,
   ] as const,
   request: {
     body: {
@@ -107,6 +112,7 @@ const updateCannedResponseRoute = createRoute({
   middleware: [
     requireCannedResponseReach(),
     requireWorkspaceCapability("workspace:manage_settings"),
+    revalidateUpdateCannedResponseReplay,
   ] as const,
   request: {
     params: cannedResponseIdParam,
