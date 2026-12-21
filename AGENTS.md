@@ -33,9 +33,9 @@ The assigned worker fixes bugs, adjusts implementation, corrects stale docs and 
 | Coordinator | Antigravity | Fleet coordination |
 | Middle | Devin `swe-2-1-medium` (free default), Terra (`gpt-6-terra`), Claude Sonnet, Gemini 4 Hydrogen | Implementation, tests, routine checks, low-risk reviews, search |
 | Mechanical | Devin `swe-2-1-low` (or `swe-2-1-low-priority`) | Mechanical edits, baselines, cleanup, simple doc sync |
-| High | Antigravity high-tier, Devin Opus, GPT Sol (escalation-only), Gemini Argon | Planning, audits, architecture, risky changes, independent review |
+| High | Codex Sol (`gpt-6.2-sol`, `--effort high`), Devin Opus (`claude-opus-5-5-high`), Antigravity high-tier | Planning, audits, architecture, risky changes, independent review |
 
-Use the tier, not a vendor: any high-tier model may review work written by any other model, never its own.
+Every independent review must use a different model from both the implementer and the coordinator — never its own model.
 
 A reviewer never reviews its own work. Subagents edit only explicitly disjoint paths, one owner per file ([agent-work](docs/agent-work.md)); they never commit, push, merge, deploy, add dependencies or delete data. A subagent's "passed" is evidence to inspect, not acceptance.
 
@@ -44,8 +44,9 @@ A reviewer never reviews its own work. Subagents edit only explicitly disjoint p
 These override older fleet notes in docs and memory.
 
 - **Coordination.** Antigravity coordinates the fleet.
-- **Models.** Devin builds, tests, and updates docs on free `swe-2-1-medium` by default. `swe-2-1-medium-priority` is the paid priority lane ($0.5/1M in, $0.05/1M cached, $2.5/1M out) and is used only when Thomas explicitly requests it. `swe-2-1-low` (or `swe-2-1-low-priority` if requested) handles mechanical edits, baselines, cleanup, and simple doc sync. `swe-2-1-max` is retired as too slow. Codex Sol is dropped from routine loops to avoid the $20 quota burn, GPT Sol is escalation-only, and Claude CLI Opus is currently unavailable. Claude subagents, where used, run on Sonnet only. At most three heavy workers at a time.
-- **Reviews.** Use an independent high-tier review only when needed: Antigravity high-tier or Devin Opus, with GPT Sol reserved for escalation. The reviewer never reviews its own work. At most two review rounds block merge on High or Medium findings; log Low findings. If a round does not clearly shrink the findings, stop and hold a council instead of spending another round.
+- **Models.** Devin builds, tests, and updates docs on free `swe-2-1-medium` by default (`swe-2-1-medium-priority` is paid and used only if Thomas explicitly requests it; `swe-2-1-low` handles mechanical edits, baselines, cleanup, and simple doc sync; `swe-2-1-max` is retired). Codex `gpt-6.2-sol` (`--effort high`) is the primary independent reviewer across the two configured Codex accounts on this Orca host; Devin Opus (`claude-opus-5-5-high`) is the fallback reviewer if both Codex accounts hit limits. Claude CLI Opus is unavailable; Claude subagents, where used, run on Sonnet only. At most three heavy workers at a time.
+- **Reviews.** Every independent review uses a different model from both the author and the coordinator (never own-model review): (1) Codex `gpt-6.2-sol` (`--effort high`) on the active Codex account via Orca; (2) if that account hits a quota/rate limit, switch to the second Codex account (`orca account list --agent codex` / `orca account select --agent codex --account <id|system>`) and rerun `gpt-6.2-sol` (`--effort high`); (3) if both Codex accounts hit limits, use Devin Opus (`claude-opus-5-5-high`). At most two review rounds block merge on High or Medium findings; log Low findings. If a round does not clearly shrink the findings, stop and hold a council instead of spending another round.
+- **PR batching.** Group closely related fixes and slices (such as multi-route hardening tracks like `#1469` or documentation updates) into one coherent PR instead of splitting into many small PRs that multiply 40+ CI jobs and release builds. Keep only genuinely unrelated or high-risk changes (e.g., DB migrations, auth/permission semantics, distinct features) in separate PRs.
 - **Skills.** Every task uses the matching skill, ponytail (smallest complete change; push back on scope the need does not justify) and humanizer for prose.
 - **Environments.** Local SIT is the coordinator's job: test builds of `main` there with no signed-image gate. Thomas tests signed images on UAT only, after all planned work is finished. UAT gets signed images only.
 - **Housekeeping.** Remove worktrees and branches only when merged or their PR is closed; list and keep anything with unique work.

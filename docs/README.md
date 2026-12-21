@@ -1,6 +1,6 @@
 # TaskDesk: current direction
 
-**20 December 2026:** P0–P6 and `v2.0.0-rc.1` through `v2.0.0-rc.5` are published pre-releases. Signed `4659eae46` is the verified 16 Dec baseline on Technexus UAT and Production. `main` is at `694496a2a` with `#1494`–`#1510` merged; signed `694496a2a` is verified on Local SIT 1. Per Thomas's direction, Technexus UAT is held until the remaining train merges and passes full code, audit, and browser verification on Local SIT 1. Start with [AGENTS.md](../AGENTS.md), [handover](handover.md), [roadmap](roadmap.md) and [status](status.md).
+**21 December 2026:** P0–P6 are complete, and `v2.0.0-rc.1` through `v2.0.0-rc.5` are published pre-releases. Signed `4659eae46` is the verified 16 Dec baseline on Technexus UAT and Production. `main` is at `983a788b3` (the post-`4659eae46` release train merged through `#1524`; docs PR `#1514` and Dependabot PRs `#1519`–`#1523` remain open). Signed `983a788b3` (digest `sha256:5726171b5bb63278eadc6700d177a372f82d0923dc0c8d17b3b63c7e1cbb699d`) is verified on Local SIT 1 (`101/101` smoke, `11/11` journeys, `133/133` permissions, `4,656` clean sweep cells, `9/9` targeted browser checks, read-only `k6` laptop baseline). Technexus UAT and Production remain held pending Thomas's separate explicit approvals (and explicit timing approval if deploying to UAT before Dependabot triage and GA prep finish). Start with [AGENTS.md](../AGENTS.md), [handover](handover.md), [roadmap](roadmap.md) and [status](status.md).
 
 | Read | Purpose |
 | --- | --- |

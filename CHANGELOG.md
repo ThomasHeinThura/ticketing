@@ -11,6 +11,7 @@ follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- MCP Wave 2 project tools (`#1518`, migration `0265`): exposed the remaining 20 project, stakeholder, member, state, ownership, reorder, and archive tools with atomic bounded idempotency receipts and a 50-project limit per API or MCP key reorder.
 - MCP prerequisite updates (`#1496`, migration `0262`): authorized clients can update prerequisites with revision checks and an audit trail. The web app refreshes the current prerequisite after a revision conflict.
 - MCP prerequisite creation (`#1499`, migration `0263`): authorized clients can create project prerequisites with durable replay.
 - MCP project document links (`#1505`, migration `0264`): authorized clients can create project document links with durable replay.
@@ -28,6 +29,8 @@ follows [Semantic Versioning](https://semver.org/).
 - Archived Stage 3A verification reports (`#901`, `#903`, `#910`) under `docs/archive/reports/` and refreshed stale markdown guides and operational docs (`#1457`).
 
 ### Fixed
+- Server clock consistency, dependency floors, flake fix, and bundle headroom (`#1511`): `MilestonesPanel` and `ContractDialog` now use the server clock when available, `pnpm-workspace.yaml` overrides raise minimum `semver` versions (`>=6.3.2 <7` and `>=7.8.6 <8`, resolved to `6.3.2` and `7.8.6`, Dependabot `#58`), the `motion-rules.spec.ts` skeleton flake is fixed, and `agent-work-list` bundle headroom is restored.
+- Session check before `401` redirect after rotation (`#1512`): checks the active session after token/MFA/password rotation before clearing the cache or redirecting to sign-in.
 - Concurrent My work tabs share a CSRF token during first load (`#1494`).
 - Project menus stay open while the deferred sortable enhancement upgrades them (`#1506`).
 - Portal application provider tests wait for translations before rendering (`#1503`).
@@ -42,7 +45,9 @@ follows [Semantic Versioning](https://semver.org/).
 - Leaving or being removed from a workspace now revokes the departing person's self-issued direct project grants in that workspace, matching the existing `project_creator` grant cleanup.
 
 ### Security
-- Import record and link retries check current authority and destination bindings before returning a saved response (`#1495`). The remaining replay routes are tracked in `#1469`.
+- Release-train audit hardening (`#1524`): closed all 9 Medium and 4 Low findings from the independent release-train audit (`4659eae46..6a22afaea`), covering live replay authority (`user-preference`, `intake`, `time-tracking`, `imports/engine`, `service-management` CAB templates, `work-item` create/update, relations), atomic in-transaction idempotency receipts, Unicode/IDN webhook redaction, fixed `15_000 ms` migration `lock_timeout`, fail-closed `deploy.sh`/`restore.sh` upgrade recovery, and strict three-way session-probe classification.
+- Remaining `#1469` parked idempotent replay revalidation (`#1513`, closes `#1469`): revalidates live authority, reach, and receipt consistency across the remaining `#1469` route families.
+- Import record and link retries check current authority and destination bindings before returning a saved response (`#1495`).
 - Retrying import creation checks current workspace authority and verifies the saved run before returning its receipt (`#1498`).
 - Import engine replay hardening now covers source creation (`#1500`), run creation (`#1501`), mapping edits (`#1504`), and pause/resume retries (`#1509`), with pause and resume replays returning the saved receipt without repeating the write; oversized source creation responses are preserved as bounded replay receipts (`#1502`).
 - Work-item relation creation receipts revalidate current reach, authority, and endpoint bindings before replay (`#1508`).
