@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  waitFor,
+} from "@testing-library/react";
 import { type Editor, Extension } from "@tiptap/core";
 import TaskItem from "@tiptap/extension-task-item";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -35,12 +41,25 @@ afterEach(async () => {
   cleanup();
   await Promise.all(trackedEditors.values());
   trackedEditors.clear();
+  mocks.canUpdateTasks = true;
+  mocks.translations.editorAriaLabel = null;
+  mocks.updateTaskDescription.mockReset();
 });
 
-const mocks = vi.hoisted(() => ({
-  t: (key: string) => key,
-  tasks: new Map<string, { id: string; description: string }>(),
-}));
+const mocks = vi.hoisted(() => {
+  const translations = { editorAriaLabel: null as string | null };
+  return {
+    t: (key: string) =>
+      key === "tasksExtra:detail.editor.ariaLabel" &&
+      translations.editorAriaLabel
+        ? translations.editorAriaLabel
+        : key,
+    translations,
+    canUpdateTasks: true,
+    updateTaskDescription: vi.fn(),
+    tasks: new Map<string, { id: string; description: string }>(),
+  };
+});
 
 // Only the extensions that pull in browser-only machinery are replaced, and
 // they are replaced with real (inert) Tiptap extensions rather than plain
@@ -84,10 +103,14 @@ vi.mock("@/hooks/queries/task/use-get-task", () => ({
   },
 }));
 vi.mock("@/hooks/mutations/task/use-update-task-description", () => ({
-  useUpdateTaskDescription: () => ({ mutateAsync: vi.fn() }),
+  useUpdateTaskDescription: () => ({
+    mutateAsync: mocks.updateTaskDescription,
+  }),
 }));
 vi.mock("@/hooks/use-workspace-permission", () => ({
-  useWorkspacePermission: () => ({ canUpdateTasks: () => true }),
+  useWorkspacePermission: () => ({
+    canUpdateTasks: () => mocks.canUpdateTasks,
+  }),
 }));
 vi.mock("@/lib/toast", () => ({
   toast: {
@@ -113,6 +136,123 @@ vi.mock("@/lib/shiki-highlighter", () => ({
 }));
 
 describe("TaskDescription", () => {
+  it("keeps editable and read-only ProseMirror semantics accessible across permission toggles", async () => {
+    const ui = () => (
+      <TaskDescription
+        taskId="semantic-task"
+        task={{ description: "semantic description" }}
+      />
+    );
+    const { container, rerender } = render(ui());
+
+    const proseMirror = await waitFor(() => {
+      const element = container.querySelector<HTMLElement>(".ProseMirror");
+      expect(element).not.toBeNull();
+      return element as HTMLElement;
+    });
+    expect(proseMirror).toHaveAttribute("role", "textbox");
+    expect(proseMirror).toHaveAttribute("aria-multiline", "true");
+    expect(proseMirror).toHaveAttribute(
+      "aria-label",
+      "tasksExtra:detail.editor.ariaLabel",
+    );
+
+    mocks.canUpdateTasks = false;
+    await act(async () => {
+      rerender(ui());
+    });
+    await waitFor(() =>
+      expect(proseMirror).toHaveAttribute("role", "presentation"),
+    );
+    expect(proseMirror).not.toHaveAttribute("aria-label");
+    expect(proseMirror).not.toHaveAttribute("aria-multiline");
+    for (const attribute of Array.from(proseMirror.attributes)) {
+      expect(attribute.value).not.toBe("undefined");
+    }
+
+    mocks.canUpdateTasks = true;
+    await act(async () => {
+      rerender(ui());
+    });
+    await waitFor(() => expect(proseMirror).toHaveAttribute("role", "textbox"));
+    expect(proseMirror).toHaveAttribute("aria-multiline", "true");
+    expect(proseMirror).toHaveAttribute(
+      "aria-label",
+      "tasksExtra:detail.editor.ariaLabel",
+    );
+  });
+
+  it("refreshes editability and labels without autosaving non-canonical Markdown", async () => {
+    const taskId = "legacy-markdown-attribute-task";
+    const task = { id: taskId, description: "* legacy bullet" };
+    mocks.tasks.set(taskId, task);
+    const ui = () => (
+      <TaskDescription
+        taskId={taskId}
+        task={{ description: task.description }}
+      />
+    );
+    const { container, rerender } = render(ui());
+
+    const proseMirror = await waitFor(() => {
+      const element = container.querySelector<HTMLElement>(".ProseMirror");
+      expect(element).not.toBeNull();
+      return element as HTMLElement;
+    });
+    await waitFor(() =>
+      expect(container.textContent).toContain("legacy bullet"),
+    );
+    await act(async () => {
+      await new Promise((resolve) => {
+        requestAnimationFrame(() => resolve(undefined));
+      });
+    });
+    expect(proseMirror).toHaveAttribute("role", "textbox");
+    expect(proseMirror).toHaveAttribute("aria-multiline", "true");
+    expect(proseMirror).toHaveAttribute(
+      "aria-label",
+      "tasksExtra:detail.editor.ariaLabel",
+    );
+    mocks.updateTaskDescription.mockClear();
+
+    mocks.canUpdateTasks = false;
+    await act(async () => {
+      rerender(ui());
+    });
+    await waitFor(() =>
+      expect(proseMirror).toHaveAttribute("role", "presentation"),
+    );
+    expect(proseMirror).not.toHaveAttribute("aria-label");
+    expect(proseMirror).not.toHaveAttribute("aria-multiline");
+
+    mocks.canUpdateTasks = true;
+    await act(async () => {
+      rerender(ui());
+    });
+    await waitFor(() => expect(proseMirror).toHaveAttribute("role", "textbox"));
+    expect(proseMirror).toHaveAttribute("aria-multiline", "true");
+    expect(proseMirror).toHaveAttribute(
+      "aria-label",
+      "tasksExtra:detail.editor.ariaLabel",
+    );
+
+    mocks.translations.editorAriaLabel = "Localized description editor";
+    await act(async () => {
+      rerender(ui());
+    });
+    await waitFor(() =>
+      expect(proseMirror).toHaveAttribute(
+        "aria-label",
+        "Localized description editor",
+      ),
+    );
+    expect(proseMirror).toHaveAttribute("role", "textbox");
+    expect(proseMirror).toHaveAttribute("aria-multiline", "true");
+
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    expect(mocks.updateTaskDescription).not.toHaveBeenCalled();
+  });
+
   it("renders the parent description when navigating from a subtask (#1580)", async () => {
     mocks.tasks.set("child-task", {
       id: "child-task",

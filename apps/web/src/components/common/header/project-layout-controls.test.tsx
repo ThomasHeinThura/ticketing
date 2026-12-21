@@ -730,12 +730,11 @@ describe("ProjectLayoutControls tab strip overflow", () => {
     const strip = screen.getByLabelText(
       translate("navigation:projectViews.workItems"),
     );
-    // jsdom reorders the calc() terms, so each term is checked on its own.
+    // jsdom reorders calc() terms and combines same-unit lengths, so each canonical term is checked on its own.
     const minWidth = strip.parentElement?.style.minWidth ?? "";
     expect(minWidth).toMatch(/^calc\(/);
-    expect(minWidth).toContain("120px");
+    expect(minWidth).toContain("122px");
     expect(minWidth).toContain("3rem");
-    expect(minWidth).toContain("2px");
     // The "More" menu sits beside the slot, so its room is never taken from the strip.
     expect(strip.parentElement?.contains(more)).toBe(false);
   });

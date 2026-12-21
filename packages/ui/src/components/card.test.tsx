@@ -99,7 +99,7 @@ describe("Card", () => {
       expect(getComputedStyle(link).scale).toBe("none");
       expect(
         getComputedStyle(link).getPropertyValue("--tw-duration").trim(),
-      ).toBe("var(--duration-fast)");
+      ).toBe(".12s");
       expect(
         getComputedStyle(link).getPropertyValue("--press-scale").trim(),
       ).toMatch(/^0?\.98$/);
@@ -107,9 +107,7 @@ describe("Card", () => {
       // Keyboard Enter and Space activate instant press feedback and release in 0 ms.
       fireEvent.keyDown(link, { key: "Enter" });
       expect(link).toHaveAttribute("data-pressed", "");
-      expect(getComputedStyle(link).scale).toMatch(
-        /^var\(--press-scale,\s*0?\.97\)$/,
-      );
+      expect(getComputedStyle(link).scale).toMatch(/^0?\.98$/);
       expect(
         getComputedStyle(link).getPropertyValue("--tw-duration").trim(),
       ).toMatch(/^0m?s$/);

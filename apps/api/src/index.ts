@@ -123,6 +123,7 @@ import {
 import metricsTokenRotation from "./instance/observability/metrics-token-rotation";
 import {
   beginObservedRequest,
+  isTrustedHttpRoute,
   logServerError,
   logTaskDesk,
   observeRequest,
@@ -208,6 +209,7 @@ import {
   strictPolicyWitness,
 } from "./permissions/shadow-context";
 import {
+  attributedRoutesToClassify,
   declareCatchAllMiddleware,
   normaliseTraceId,
   runNextWithPolicyShadow,
@@ -1176,13 +1178,31 @@ export function createApp(
       await next();
     } finally {
       release();
-      const routePath = c.req.routePath;
+      const witness = strictPolicyWitness(c);
       let registeredRoute: string | undefined;
-      if (routePath) {
-        try {
-          registeredRoute = normaliseRouteKey(`${c.req.method} ${routePath}`);
-        } catch {
-          registeredRoute = undefined;
+      if (witness?.route && isTrustedHttpRoute(witness.route)) {
+        registeredRoute = witness.route;
+      } else {
+        for (const candidate of attributedRoutesToClassify(c)) {
+          if (
+            candidate.method !== c.req.method &&
+            candidate.method !== "ALL" &&
+            !(c.req.method === "HEAD" && candidate.method === "GET")
+          ) {
+            continue;
+          }
+          const method =
+            candidate.method === "ALL" ? c.req.method : candidate.method;
+          let key: string | undefined;
+          try {
+            key = normaliseRouteKey(`${method} ${candidate.path}`);
+          } catch {
+            key = undefined;
+          }
+          if (key && isTrustedHttpRoute(key)) {
+            registeredRoute = key;
+            break;
+          }
         }
       }
       observeRequest({
@@ -1191,7 +1211,7 @@ export function createApp(
         status: c.res.status,
         durationMs: Math.max(0, performance.now() - startedAt),
         requestId,
-        strictPolicyWitness: strictPolicyWitness(c) ?? undefined,
+        strictPolicyWitness: witness ?? undefined,
       });
     }
   };

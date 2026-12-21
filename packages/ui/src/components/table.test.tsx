@@ -168,16 +168,14 @@ describe("Table", () => {
       expect(getComputedStyle(clickableRow).scale).toBe("none");
       expect(
         getComputedStyle(clickableRow).getPropertyValue("--tw-duration").trim(),
-      ).toBe("var(--duration-fast)");
+      ).toBe(".12s");
       expect(
         getComputedStyle(clickableRow).getPropertyValue("--press-scale").trim(),
       ).toMatch(/^0?\.99$/);
 
       fireEvent.keyDown(clickableRow, { key: "Enter" });
       expect(clickableRow).toHaveAttribute("data-pressed", "");
-      expect(getComputedStyle(clickableRow).scale).toMatch(
-        /^var\(--press-scale,\s*0?\.97\)$/,
-      );
+      expect(getComputedStyle(clickableRow).scale).toMatch(/^0?\.99$/);
       expect(
         getComputedStyle(clickableRow).getPropertyValue("--tw-duration").trim(),
       ).toMatch(/^0m?s$/);

@@ -295,9 +295,7 @@ describe("Sidebar", () => {
 
       fireEvent.keyDown(menuButton, { key: "Enter" });
       expect(menuButton).toHaveAttribute("data-pressed", "");
-      expect(getComputedStyle(menuButton).scale).toMatch(
-        /^var\(--press-scale,\s*0?\.97\)$/,
-      );
+      expect(getComputedStyle(menuButton).scale).toMatch(/^0?\.985$/);
       expect(
         getComputedStyle(menuButton).getPropertyValue("--tw-duration").trim(),
       ).toMatch(/^0m?s$/);
@@ -311,9 +309,7 @@ describe("Sidebar", () => {
 
       fireEvent.keyDown(subButton, { key: " " });
       expect(subButton).toHaveAttribute("data-pressed", "");
-      expect(getComputedStyle(subButton).scale).toMatch(
-        /^var\(--press-scale,\s*0?\.97\)$/,
-      );
+      expect(getComputedStyle(subButton).scale).toMatch(/^0?\.985$/);
       fireEvent.blur(subButton);
       expect(subButton).not.toHaveAttribute("data-pressed");
 

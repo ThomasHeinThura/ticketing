@@ -1175,8 +1175,10 @@ describe("ProjectsPage personal ordering (#1476)", () => {
     await waitFor(() =>
       expect(screen.getByTestId("projects-search")).toHaveFocus(),
     );
-    expect(document.body.textContent).toContain(
-      translate("common:a11y.dnd.cancelled", { item: alpha.name }),
+    await waitFor(() =>
+      expect(document.body.textContent).toContain(
+        translate("common:a11y.dnd.cancelled", { item: alpha.name }),
+      ),
     );
   });
 
@@ -1200,8 +1202,10 @@ describe("ProjectsPage personal ordering (#1476)", () => {
 
     await screen.findByText(translate("workspace:projects.emptyTitle"));
     await waitFor(() => expect(document.activeElement).not.toBe(document.body));
-    expect(document.body.textContent).toContain(
-      translate("common:a11y.dnd.cancelled", { item: alpha.name }),
+    await waitFor(() =>
+      expect(document.body.textContent).toContain(
+        translate("common:a11y.dnd.cancelled", { item: alpha.name }),
+      ),
     );
   });
 

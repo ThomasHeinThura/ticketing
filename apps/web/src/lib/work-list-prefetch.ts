@@ -99,6 +99,12 @@ export function prefetchWorkListData(
               search.dir,
               pageParam,
             ),
+          getNextPageParam: (last, _pages, _lastParam, pageParams) =>
+            last.hasMore &&
+            last.nextCursor &&
+            !pageParams.includes(last.nextCursor)
+              ? last.nextCursor
+              : undefined,
         }),
       );
     await Promise.all(reads);

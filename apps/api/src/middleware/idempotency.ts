@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Context, Next } from "hono";
 import { HTTPException } from "hono/http-exception";
+import { routePath } from "hono/route";
 import { idempotencyBodyLimit } from "./body-limits";
 
 /**
@@ -346,7 +347,7 @@ export function idempotencyKeyMiddleware(
     if (body === null)
       return c.json({ message: "Request body too large" }, 413);
     const scope: IdempotencyScope = { ...actor, key };
-    const route = `${c.req.method.toUpperCase()} ${c.req.routePath || url.pathname}`;
+    const route = `${c.req.method.toUpperCase()} ${routePath(c) || url.pathname}`;
     const reservation = await options.store.reserve({
       ...scope,
       token: newToken(),

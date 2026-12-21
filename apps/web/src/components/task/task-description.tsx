@@ -319,6 +319,8 @@ function TaskDescription({ taskId, task: providedTask }: TaskDescriptionProps) {
   const canEdit = canUpdateTasks();
   const canEditRef = useRef(canEdit);
   canEditRef.current = canEdit;
+  const editorAriaLabel = t("tasksExtra:detail.editor.ariaLabel");
+  const editorAriaLabelRef = useRef(editorAriaLabel);
 
   const editorShellRef = useRef<HTMLDivElement | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
@@ -666,8 +668,19 @@ function TaskDescription({ taskId, task: providedTask }: TaskDescriptionProps) {
         TableCell,
       ],
       editorProps: {
-        attributes: {
-          class: "taskdesk-tiptap-prose",
+        attributes: (): Record<string, string> => {
+          if (!canEditRef.current) {
+            return {
+              class: "taskdesk-tiptap-prose",
+              role: "presentation",
+            };
+          }
+          return {
+            class: "taskdesk-tiptap-prose",
+            role: "textbox",
+            "aria-multiline": "true",
+            "aria-label": editorAriaLabelRef.current,
+          };
         },
         handlePaste: (view, event) => {
           const pastedFiles = Array.from(event.clipboardData?.files || []);
@@ -844,9 +857,10 @@ function TaskDescription({ taskId, task: providedTask }: TaskDescriptionProps) {
   // menus, paste handlers, and toolbar buttons all become no-ops because
   // the editor refuses content mutations.
   useEffect(() => {
+    editorAriaLabelRef.current = editorAriaLabel;
     if (!editor) return;
-    editor.setEditable(canEdit);
-  }, [editor, canEdit]);
+    editor.setEditable(canEdit, false);
+  }, [editor, canEdit, editorAriaLabel]);
 
   useEffect(() => {
     if (!editor || typeof document === "undefined") return;

@@ -282,7 +282,11 @@ describe("assertRouteIsClassified against the real createApp()", () => {
     mockAuthenticatedSession(member.user);
 
     const { app } = createApp();
-    app.mount("/api", async () => new Response("should never be reached"));
+    const { mount } = await import("hono/mount");
+    app.all(
+      "/api/*",
+      mount(async () => new Response("should never be reached")),
+    );
 
     const response = await app.request("/api/__test_f5_d3_anything__");
 

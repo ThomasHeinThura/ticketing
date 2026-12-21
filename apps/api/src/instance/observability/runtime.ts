@@ -100,6 +100,10 @@ export function applyRuntimeLogLevels(value: unknown): void {
   logger.setLogLevels(value);
 }
 
+export function isTrustedHttpRoute(route: string): boolean {
+  return trustedRoutes.has(route as RegisteredHttpRoute);
+}
+
 export function observeRequest(input: {
   method: string;
   route?: string;

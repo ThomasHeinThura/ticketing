@@ -11,6 +11,7 @@ import {
   type ScopeTarget,
 } from "@taskdesk/permissions";
 import type { Context } from "hono";
+import { routePath as honoRoutePath } from "hono/route";
 import type { Executor } from "../database/executor";
 import { resolveIdentity } from "../permissions/resolve-identity";
 import { policyRegistry } from "../policy-registry";
@@ -175,7 +176,7 @@ export async function projectReadDecision(
   userId: string,
   facts: ProjectReachFacts & { readonly workItemId?: string },
 ): Promise<ProjectReadDecision> {
-  const routePath = c.req.routePath;
+  const routePath = honoRoutePath(c);
   if (!routePath) return null;
 
   let routeKey: string;

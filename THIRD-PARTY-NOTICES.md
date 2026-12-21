@@ -112,10 +112,10 @@ licence risk that has to be removed rather than documented.
 
 | Package | Version | Licence | Use |
 | --- | --- | --- | --- |
-| `ws` | 8.23.1 | MIT | WebSocket server owned directly by `apps/api` |
+| `ws` | 8.23.4 | MIT | WebSocket server owned directly by `apps/api` |
 | `@types/ws` | 8.18.2 | MIT | Development-only TypeScript declarations for `ws` |
-| `@hono/node-server` | 2.1.6 | MIT | Existing runtime dependency; 13 Nov security patches for request paths and WebSocket upgrades |
-| `hono` | 4.13.16 | MIT | Existing runtime dependency; 13 Nov security patches for routing, form validation, CSRF and CSS |
+| `@hono/node-server` | 2.1.13 | MIT | Existing runtime dependency; 13 Nov security patches for request paths and WebSocket upgrades |
+| `hono` | 5.0.3 | MIT | Existing runtime dependency, upgraded to 5.x for GHSA-4g8q-x826-x59j, GHSA-j3r2-rrfw-mq2r, the serveStatic `..` check and `__proto__` param rejection; licence unchanged (MIT) |
 
 The incompatible `@hono/node-ws` package is removed. Existing transitive `ip-address` and
 `fast-uri` floors are also raised for production advisory fixes; their verified licenses
@@ -151,7 +151,7 @@ holidays). Approved by Thomas on 23 October 2026 (decision log: holiday dataset,
 
 ## Mermaid rendering security update
 
-Mermaid 12.4.0 declares KaTeX `^0.18.0` and resolves to **0.18.2** (MIT; <https://github.com/KaTeX/KaTeX>), which contains the fix for GHSA-238p-pmpm-9mq7, so the earlier scoped package override is no longer needed. No library source or interface is copied. Mermaid strict mode and the existing SVG sanitizer remain enabled.
+Mermaid is upgraded to **13.0.0** (MIT, unchanged; <https://github.com/mermaid-js/mermaid>). Mermaid 13 no longer depends on KaTeX at all — `katex` is absent from the dependency graph — so the GHSA-238p-pmpm-9mq7 exposure is removed with the dependency. No library source or interface is copied. Mermaid strict mode and the existing SVG sanitizer remain enabled, and Mermaid 13 renders flowchart labels as SVG `<text>` with zero `<foreignObject>` elements (verified unmocked, December 2026).
 
 ## PDF rendering dependency
 

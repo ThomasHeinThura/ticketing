@@ -83,19 +83,25 @@ afterEach(() => {
 });
 
 describe("MermaidBlock shared render lifecycle", () => {
-  it("CA-11a: initialises Mermaid with strict security and the pinned dagre classic layout", async () => {
+  it("CA-11a: initialises Mermaid 13 with strict security and the pinned dagre layout", async () => {
     mountEditor([diagram("init options")]);
     await vi.waitFor(() => expect(mocks.initialize).toHaveBeenCalled());
 
     expect(mocks.initialize).toHaveBeenCalledWith(
       expect.objectContaining({
         securityLevel: "strict",
-        htmlLabels: false,
         layout: "dagre",
-        look: "classic",
-        flowchart: { htmlLabels: false },
       }),
     );
+    // Mermaid 13 removed the htmlLabels/flowchart.htmlLabels config keys;
+    // labels now always render as SVG text (verified unmocked: zero foreignObject).
+    const initConfig = mocks.initialize.mock.calls[0]?.[0] as Record<
+      string,
+      unknown
+    >;
+    expect(initConfig).not.toHaveProperty("look");
+    expect(initConfig).not.toHaveProperty("htmlLabels");
+    expect(initConfig).not.toHaveProperty("flowchart");
   });
 
   it("notifies a second editor that joins an in-flight render", async () => {

@@ -13,6 +13,7 @@ import {
   ROUTE_SURFACES,
 } from "@taskdesk/permissions";
 import { Hono } from "hono";
+import { mount } from "hono/mount";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   loadApiApp,
@@ -310,7 +311,7 @@ describe("opaque mounts do not vanish from coverage", () => {
 
     const root = new Hono();
     root.get("/health", (c) => c.json({ status: "ok" }));
-    root.mount("/legacy", mounted.fetch);
+    root.all("/legacy/*", mount(mounted.fetch));
 
     return root;
   }
