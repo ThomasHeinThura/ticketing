@@ -342,6 +342,25 @@ describe("envelope projection", () => {
     expect(pickSafeWebhookDisplayName("ops+alert!@sub.example.com")).toBeNull();
     expect(pickSafeWebhookDisplayName("ALEX@EXAMPLE.COM")).toBeNull();
     expect(pickSafeWebhookDisplayName("Alex x@example.com")).toBeNull();
+    for (const mailbox of [
+      "josé@example.com",
+      "မောင်@example.com",
+      "user@münchen.de",
+      "user@例え.jp",
+      "user@exämple.com",
+      "user@exa\u0308mple.com",
+      "user@例え。jp",
+      "Contact user@example.com: urgent",
+      "Contact user@example.com!",
+      "Alex <josé@example.com>",
+      "Alex (user@münchen.de)",
+      "user@example.com.",
+    ]) {
+      expect(pickSafeWebhookDisplayName(mailbox)).toBeNull();
+    }
+    for (const safeName of ["Alice @ Eng", "Team A", "O'Connor"]) {
+      expect(pickSafeWebhookDisplayName(safeName)).toBe(safeName);
+    }
     expect(
       pickSafeWebhookDisplayName("sign-in@example.com", "sign-in@example.com"),
     ).toBeNull();
@@ -363,6 +382,73 @@ describe("envelope projection", () => {
       pickSafeWebhookDisplayName("sign-in@example.com", "Alice Smith"),
     ).toBe("Alice Smith");
     expect(pickSafeWebhookDisplayName(" ", "")).toBeNull();
+  });
+
+  it("rejects supplementary-plane IDN domains and trailing IDN dot separators", () => {
+    // A supplementary-plane Unicode letter in an internationalised domain is a
+    // surrogate pair in UTF-16; the scan must not truncate halfway through it.
+    for (const mailbox of [
+      "user@𐐀.com",
+      "user@𐐀𐐨.com",
+      "user@ex𐐀ample.com",
+      "Alex <user@𐐀.com>",
+      "user@example.com。",
+      "user@example.com．",
+      "user@example.com｡",
+      "user@例え.jp。",
+      "user@例え。jp。",
+      "user@example.com..",
+      "user@example.com.。。",
+    ]) {
+      expect(pickSafeWebhookDisplayName(mailbox)).toBeNull();
+    }
+    // Fallback candidates take the same guard.
+    expect(pickSafeWebhookDisplayName(null, "user@𐐀.com")).toBeNull();
+    expect(pickSafeWebhookDisplayName(null, "user@example.com。")).toBeNull();
+    expect(pickSafeWebhookDisplayName("user@𐐀.com", "Alice Smith")).toBe(
+      "Alice Smith",
+    );
+    // Benign names, including supplementary-plane letters without any
+    // mailbox shape, keep passing through untouched.
+    for (const safeName of [
+      "Alice 𐐀 Smith",
+      "Ops @ Team",
+      "user@𐐀",
+      "user@𐐀.",
+    ]) {
+      expect(pickSafeWebhookDisplayName(safeName)).toBe(safeName);
+    }
+  });
+
+  it("never projects a supplementary-plane or trailing-separator mailbox through the actor fallback", () => {
+    for (const mailbox of ["user@𐐀.com", "user@example.com。"]) {
+      const projected = projectWebhookEnvelope(
+        {
+          ...baseEnvelope,
+          actor: { type: "person", id: "p1", name: "TaskDesk actor" },
+        },
+        { ...context, actorName: mailbox },
+      );
+      if (projected.kind !== "deliver") throw new Error("expected delivery");
+      expect(projected.body.actor).toEqual({
+        id: "p1",
+        name: "TaskDesk actor",
+      });
+    }
+    for (const mailbox of ["user@𐐀.com", "user@example.com。"]) {
+      const projected = projectWebhookEnvelope(
+        {
+          ...baseEnvelope,
+          actor: { type: "person", id: "p1", name: mailbox },
+        },
+        { ...context, actorName: "Thomas Hein Thura" },
+      );
+      if (projected.kind !== "deliver") throw new Error("expected delivery");
+      expect(projected.body.actor).toEqual({
+        id: "p1",
+        name: "Thomas Hein Thura",
+      });
+    }
   });
 
   it("never emits a mailbox-shaped actor or assignee name", () => {
@@ -458,6 +544,23 @@ describe("envelope projection", () => {
     );
     if (resolved.kind !== "deliver") throw new Error("expected delivery");
     expect(resolved.body.actor).toEqual({ id: "p1", name: "Directory Name" });
+
+    for (const fallbackName of ["josé@example.com", "user@münchen.de"]) {
+      const unsafeFallback = projectWebhookEnvelope(
+        {
+          ...baseEnvelope,
+          actor: { type: "person", id: "p1", name: "TaskDesk actor" },
+        },
+        { ...context, actorName: fallbackName },
+      );
+      if (unsafeFallback.kind !== "deliver")
+        throw new Error("expected delivery");
+      expect(unsafeFallback.body.actor).toEqual({
+        id: "p1",
+        name: "TaskDesk actor",
+      });
+      expect(JSON.stringify(unsafeFallback.body)).not.toContain(fallbackName);
+    }
   });
 
   it("delivers work_item.commented only when visibility is explicitly public", () => {

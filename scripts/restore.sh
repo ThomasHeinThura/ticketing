@@ -206,6 +206,7 @@ STAGING_DB="${POSTGRES_DB:0:35}_restore_staging_$$"
 RECOVERY_DB="${POSTGRES_DB:0:35}_restore_recovery_$$"
 STAGING_ACTIVE=0
 PROMOTED=0
+TASKDESK_WAS_RUNNING=0
 UNDO_DIR=".restore-undo-$$"
 UNDO_FILE="$UNDO_DIR/attachments.tar"
 cleanup_staging_db() {
@@ -213,7 +214,11 @@ cleanup_staging_db() {
     dc exec -T postgres psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres \
       -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$STAGING_DB' AND pid <> pg_backend_pid();" \
       -c "DROP DATABASE IF EXISTS \"$STAGING_DB\";" >/dev/null 2>&1 || true
-    dc up -d --wait taskdesk || printf 'xx Could not restart taskdesk after staging failure\n' >&2
+    if [ "$TASKDESK_WAS_RUNNING" -eq 1 ]; then
+      dc start taskdesk || printf 'xx Could not restart taskdesk after staging failure\n' >&2
+    else
+      printf 'xx Staging failed; taskdesk was already stopped and remains stopped\n' >&2
+    fi
   fi
   if [ "$PROMOTED" -eq 1 ]; then
     printf 'xx Restore incomplete; recovery database: %s; attachment undo archive in volume %s: %s\n' "$RECOVERY_DB" "$DATA_VOLUME" "$UNDO_FILE" >&2
@@ -222,6 +227,9 @@ cleanup_staging_db() {
 trap cleanup_staging_db EXIT
 
 printf '==> Step 1: Stopping taskdesk container (leaving PostgreSQL running)\n'
+if [ -n "$(dc ps --status running -q taskdesk 2>/dev/null || true)" ]; then
+  TASKDESK_WAS_RUNNING=1
+fi
 dc stop taskdesk
 
 printf '==> Step 2: Restoring PostgreSQL dump into staging database (%s)\n' "$STAGING_DB"

@@ -51,38 +51,87 @@ export function sameJson(left: unknown, right: unknown): boolean {
 }
 
 /**
- * Run a route-specific receipt check after the terminal step. The strict terminal wrapper has
- * already served the parked response by then, so removing the marker before throwing keeps a
- * denial or an unavailable receipt from being mistaken for a successful replay.
+ * The one shared post-terminal replay-revalidation core (L3). The strict terminal wrapper has
+ * already served the parked response when this runs, so removing the marker before throwing
+ * keeps a denial or an unavailable receipt from being mistaken for a successful replay.
+ *
+ * Both public wrappers are configured instances of this core:
+ * - `revalidateIdempotent200` fails closed on a wrong status or an unparseable receipt body
+ *   and never revalidates a `202` (pending-action responses are not replay evidence);
+ * - `revalidateParked200Replay` (`./replay-revalidation.ts`) revalidates exact `200` replays
+ *   only and passes `undefined` to the validator when the body no longer parses, leaving the
+ *   fail-closed decision to the route's strict receipt parser.
  */
-export function revalidateIdempotent200(
-  unavailable: () => never,
-  validate: (c: Context, receipt: unknown) => void | Promise<void>,
-  expectedStatus: 200 | 201 = 200,
-): MiddlewareHandler {
+export function replayRevalidationCore(input: {
+  unavailable: () => never;
+  validate: (c: Context, receipt: unknown) => void | Promise<void>;
+  expectedStatus: 200 | 201;
+  onStatusMismatch: "unavailable" | "skip";
+  onParseFailure: "unavailable" | "undefined";
+  skipStatuses?: readonly number[];
+}): MiddlewareHandler {
   return async (c, next) => {
     await next();
     if (
       !c.res.headers.has("idempotent-replayed") ||
       c.res.status < 200 ||
       c.res.status >= 300 ||
-      c.res.status === 202
+      input.skipStatuses?.includes(c.res.status) === true
     )
       return;
     try {
-      if (c.res.status !== expectedStatus) unavailable();
+      if (c.res.status !== input.expectedStatus) {
+        if (input.onStatusMismatch === "skip") return;
+        input.unavailable();
+      }
       let receipt: unknown;
       try {
         receipt = await c.res.clone().json();
       } catch {
-        unavailable();
+        if (input.onParseFailure === "unavailable") input.unavailable();
+        receipt = undefined;
       }
-      await validate(c, receipt);
+      await input.validate(c, receipt);
     } catch (error) {
       c.header("idempotent-replayed");
       throw error;
     }
   };
+}
+
+/**
+ * Run a route-specific receipt check after the terminal step, failing closed when the parked
+ * response is not the expected status or no longer parses as JSON.
+ */
+export function revalidateIdempotent200(
+  unavailable: () => never,
+  validate: (c: Context, receipt: unknown) => void | Promise<void>,
+  expectedStatus: 200 | 201 = 200,
+): MiddlewareHandler {
+  return replayRevalidationCore({
+    unavailable,
+    validate,
+    expectedStatus,
+    onStatusMismatch: "unavailable",
+    onParseFailure: "unavailable",
+    skipStatuses: [202],
+  });
+}
+
+/**
+ * Replace the parked response with a re-projected body after revalidation (for example when
+ * rate visibility or project reach narrowed since the original write). The replay marker is
+ * preserved; the parked response's byte count is cleared both on the copied headers and on
+ * the context, so the rewritten body is never truncated or over-read.
+ */
+export function replaceReplayedResponse(c: Context, body: unknown): void {
+  const headers = new Headers(c.res.headers);
+  headers.delete("content-length");
+  c.header("Content-Length", undefined);
+  c.res = new Response(JSON.stringify(body), {
+    status: c.res.status,
+    headers,
+  });
 }
 
 /** Compare a serialized response timestamp with the live row's Date value. */

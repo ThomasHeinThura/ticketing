@@ -3,6 +3,8 @@ import { HTTPException } from "hono/http-exception";
 import { appendAuditLog } from "../../audit/audit-writer";
 import db from "../../database";
 import { documentLinkTable } from "../../database/schema";
+import type { IdempotentWriteReservation } from "../../middleware/idempotency";
+import { completeIdempotentWrite } from "../../middleware/idempotency.repository";
 import { requireActiveProject } from "../require-active-project";
 import type { AddDocumentLinkInput } from "./add-document-link";
 import type { DocumentLinkActor } from "./document-link-audit";
@@ -20,6 +22,7 @@ async function updateDocumentLink(
   workspaceId: string,
   input: UpdateDocumentLinkInput,
   actor: DocumentLinkActor,
+  reservation?: IdempotentWriteReservation,
 ) {
   return db.transaction(async (tx) => {
     await requireActiveProject(projectId, workspaceId, { tx, lock: "share" });
@@ -54,7 +57,10 @@ async function updateDocumentLink(
       next.customerVisible = input.customerVisible;
 
     const changedFields = Object.keys(next);
-    if (changedFields.length === 0) return current;
+    if (changedFields.length === 0) {
+      await completeIdempotentWrite(tx, reservation, current);
+      return current;
+    }
 
     const [updated] = await tx
       .update(documentLinkTable)
@@ -80,6 +86,7 @@ async function updateDocumentLink(
         changedFields,
       },
     });
+    await completeIdempotentWrite(tx, reservation, updated);
     return updated;
   });
 }

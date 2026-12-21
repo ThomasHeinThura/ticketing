@@ -3,6 +3,8 @@ import { HTTPException } from "hono/http-exception";
 import { appendAuditLog } from "../../audit/audit-writer";
 import db from "../../database";
 import { personTable, teamMemberTable, teamTable } from "../../database/schema";
+import type { IdempotentWriteReservation } from "../../middleware/idempotency";
+import { completeIdempotentWrite } from "../../middleware/idempotency.repository";
 import { invalidateNativeAuthorization } from "../../ws";
 import {
   checkReparent,
@@ -47,6 +49,7 @@ async function updateProjectOwnership(input: {
   ownerTeamId?: string | null;
   actorId: string;
   actorType: "person" | "api_key";
+  reservation?: IdempotentWriteReservation;
 }) {
   const { projectId, workspaceId, parentId, ownerTeamId } = input;
   const result = await db.transaction(async (tx) => {
@@ -60,7 +63,10 @@ async function updateProjectOwnership(input: {
       parentId !== undefined && project.parentId !== parentId;
     const teamChanged =
       ownerTeamId !== undefined && project.ownerTeamId !== ownerTeamId;
-    if (!parentChanged && !teamChanged) return { project, changed: false };
+    if (!parentChanged && !teamChanged) {
+      await completeIdempotentWrite(tx, input.reservation, project);
+      return { project, changed: false };
+    }
 
     if (parentChanged && parentId !== null) {
       const parent = await findLiveProject(tx, workspaceId, parentId);
@@ -142,6 +148,7 @@ async function updateProjectOwnership(input: {
           : {}),
       },
     });
+    await completeIdempotentWrite(tx, input.reservation, updated);
     return { project: updated, changed: true };
   });
 

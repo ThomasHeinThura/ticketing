@@ -1,3 +1,5 @@
+import { domainToASCII } from "node:url";
+
 /**
  * The webhook envelope (`feature-contracts-p4.md` "Envelope"): a projection of the internal
  * `events.md` envelope. `causationId`, `depth` and `originAutomationId` are internal and never
@@ -109,16 +111,6 @@ function nonEmptyText(value: unknown): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
-function isAsciiDomainCharacterCode(code: number): boolean {
-  return (
-    (code >= 0x30 && code <= 0x39) ||
-    (code >= 0x41 && code <= 0x5a) ||
-    (code >= 0x61 && code <= 0x7a) ||
-    code === 0x2d ||
-    code === 0x2e
-  );
-}
-
 function isLowerAsciiAlphanumericCode(code: number): boolean {
   return (code >= 0x30 && code <= 0x39) || (code >= 0x61 && code <= 0x7a);
 }
@@ -136,11 +128,25 @@ function isValidEmailDomainLabel(label: string): boolean {
   return true;
 }
 
+function isDomainDotSeparatorCode(code: number): boolean {
+  // ASCII dot plus the IDN label separators U+3002, U+FF0E and U+FF61, all in
+  // the basic multilingual plane, so UTF-16 code units suffice here.
+  return code === 0x2e || code === 0x3002 || code === 0xff0e || code === 0xff61;
+}
+
 function isValidEmailDomainCandidate(value: string): boolean {
   let end = value.length;
-  while (end > 0 && value.charCodeAt(end - 1) === 0x2e) end -= 1;
-  if (end === 0 || end > 253) return false;
-  const labels = value.slice(0, end).toLowerCase().split(".");
+  while (end > 0 && isDomainDotSeparatorCode(value.charCodeAt(end - 1)))
+    end -= 1;
+  if (end === 0) return false;
+  let ascii = domainToASCII(value.slice(0, end)).toLowerCase();
+  // `domainToASCII` maps the IDN dot separators onto ASCII dots, so a terminal
+  // separator can survive conversion as a trailing empty label; trim once more.
+  let asciiEnd = ascii.length;
+  while (asciiEnd > 0 && ascii.charCodeAt(asciiEnd - 1) === 0x2e) asciiEnd -= 1;
+  ascii = ascii.slice(0, asciiEnd);
+  if (ascii.length === 0 || ascii.length > 253) return false;
+  const labels = ascii.split(".");
   if (labels.length < 2) return false;
   for (const label of labels) {
     if (!isValidEmailDomainLabel(label)) return false;
@@ -148,22 +154,38 @@ function isValidEmailDomainCandidate(value: string): boolean {
   return true;
 }
 
+const whitespaceOrControl = /[\s\p{Cc}\p{Cf}]/u;
+const domainTokenCharacter = /^[\p{L}\p{N}\p{M}。．｡.-]$/u;
+
 function containsEmailAddress(text: string): boolean {
-  for (let index = 0; index < text.length; index += 1) {
-    if (text[index] !== "@" || index === 0 || index === text.length - 1) {
+  const normalized = text.normalize("NFC");
+  for (let index = 0; index < normalized.length; index += 1) {
+    if (
+      normalized[index] !== "@" ||
+      index === 0 ||
+      index === normalized.length - 1
+    ) {
       continue;
     }
-    const previous = text.charCodeAt(index - 1);
-    if (previous <= 0x20 || previous >= 0x7f || previous === 0x40) continue;
+    const previous = normalized[index - 1];
+    if (
+      previous === undefined ||
+      previous === "@" ||
+      whitespaceOrControl.test(previous)
+    )
+      continue;
 
     let end = index + 1;
-    while (
-      end < text.length &&
-      isAsciiDomainCharacterCode(text.charCodeAt(end))
-    ) {
-      end += 1;
+    while (end < normalized.length) {
+      const codePoint = normalized.codePointAt(end);
+      if (codePoint === undefined) break;
+      // Scan by full Unicode code point: a supplementary-plane letter in an
+      // internationalised domain is a surrogate pair in UTF-16, and indexing
+      // by code unit would otherwise stop the domain scan halfway through it.
+      if (!domainTokenCharacter.test(String.fromCodePoint(codePoint))) break;
+      end += codePoint > 0xffff ? 2 : 1;
     }
-    const candidateDomain = text.slice(index + 1, end);
+    const candidateDomain = normalized.slice(index + 1, end);
     index = end - 1;
     if (isValidEmailDomainCandidate(candidateDomain)) return true;
   }

@@ -128,15 +128,8 @@ export async function revalidateImportRunControlReplay(
   receipt: unknown,
   operation: ImportRunControlOperation,
 ) {
-  const body = runControlReceiptSchema.safeParse(receipt);
   const runId = z.string().min(1).safeParse(c.req.param("id"));
-  if (
-    !body.success ||
-    !runId.success ||
-    body.data.id !== runId.data ||
-    !consistentControlReceipt(body.data, operation)
-  )
-    unavailable();
+  if (!runId.success) unavailable();
 
   const actor = importActor(c);
   await db.transaction(async (tx) => {
@@ -146,13 +139,17 @@ export async function revalidateImportRunControlReplay(
       actor,
       `POST /api/imports/{id}/${operation}`,
     );
-    const run = await loadEngineRunControlReplayRun(
-      tx,
-      body.data.id,
-      body.data.workspaceId,
-    );
-    if (!run) unavailable();
-    if (!run.projectId || !run.sourceConnectionId) unavailable();
+    const run = await loadEngineRunControlReplayRun(tx, runId.data);
+    if (!run?.projectId || !run.sourceConnectionId)
+      throw new HTTPException(404, { message: "Import run not found" });
+
+    const body = runControlReceiptSchema.safeParse(receipt);
+    if (
+      !body.success ||
+      body.data.id !== runId.data ||
+      !consistentControlReceipt(body.data, operation)
+    )
+      unavailable();
     if (
       run.workspaceId !== body.data.workspaceId ||
       run.projectId !== body.data.projectId ||

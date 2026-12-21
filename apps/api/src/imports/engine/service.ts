@@ -72,8 +72,6 @@ import {
   staffPeopleInWorkspaceOrganisation,
 } from "./store";
 
-export { redactSourceConfig };
-
 export type ImportRunApprovalRequest = (
   tx: Transaction,
   input: {

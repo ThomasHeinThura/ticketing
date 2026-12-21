@@ -6,6 +6,7 @@ import {
   projectTable,
   stateTable,
   workflowTransitionTable,
+  workItemKeyAliasTable,
   workItemTable,
 } from "../database/schema";
 
@@ -27,6 +28,40 @@ export async function findWorkItemReplayRow(
     )
     .limit(1);
   return row ?? null;
+}
+
+/** Read the current row by its stable id, for a create replay whose key and project may both
+ * have changed in a later move. */
+export async function findWorkItemReplayRowById(
+  id: string,
+  workspaceId: string,
+): Promise<WorkItemReplayRow | null> {
+  const [row] = await db
+    .select()
+    .from(workItemTable)
+    .where(
+      and(eq(workItemTable.id, id), eq(workItemTable.workspaceId, workspaceId)),
+    )
+    .limit(1);
+  return row ?? null;
+}
+
+/** Whether `oldKey` is a persisted move alias of the stable work-item id. */
+export async function workItemKeyAliasExistsForReplay(
+  oldKey: string,
+  workItemId: string,
+): Promise<boolean> {
+  const [row] = await db
+    .select({ workItemId: workItemKeyAliasTable.workItemId })
+    .from(workItemKeyAliasTable)
+    .where(
+      and(
+        eq(workItemKeyAliasTable.oldKey, oldKey),
+        eq(workItemKeyAliasTable.workItemId, workItemId),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
 }
 
 /** Read a proposed parent only when it is still an active row in the same workspace. */
@@ -54,6 +89,7 @@ export async function findStateTemplateIdForReplay(
 export type WorkItemProjectReplayState = {
   archivedAt: Date | null;
   deletedAt: Date | null;
+  organisationId: string | null;
 };
 
 /** Containing-project freeze state for replay's live-resource checks. */
@@ -65,6 +101,7 @@ export async function findWorkItemProjectReplayState(
     .select({
       archivedAt: projectTable.archivedAt,
       deletedAt: projectTable.deletedAt,
+      organisationId: projectTable.organisationId,
     })
     .from(projectTable)
     .where(

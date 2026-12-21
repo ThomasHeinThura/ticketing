@@ -29,6 +29,10 @@ import { IMPORT_SOURCE_BODY_LIMIT_BYTES } from "./body-limit";
 import { mappingBodySchema } from "./mapping-input";
 import { revalidateImportMappingReplay } from "./mapping-replay";
 import { revalidateImportRunControlReplay } from "./run-control-replay";
+import {
+  type ImportRunOperation,
+  revalidateImportRunOperationReplay,
+} from "./run-ops-replay";
 import { revalidateCreateEngineRunReplay } from "./run-replay";
 import {
   createEngineRun,
@@ -72,6 +76,29 @@ function requireIdempotencyKey(c: Context) {
     })
   )
     throw new HTTPException(400, { message: "Idempotency-Key is required" });
+}
+
+function revalidateRunOperation202(operation: ImportRunOperation) {
+  return async (c: Context, next: () => Promise<void>) => {
+    await next();
+    if (c.res.status === 202 && c.res.headers.has("idempotent-replayed")) {
+      try {
+        await requireCurrentInstanceAdmin(
+          c,
+          "POST",
+          `/api/imports/{id}/${operation === "dry_run" ? "dry-run-all" : operation}`,
+        );
+        const replay = await c.res
+          .clone()
+          .json()
+          .catch(() => undefined);
+        await revalidateImportRunOperationReplay(c, replay, operation);
+      } catch (error) {
+        c.header("idempotent-replayed");
+        throw error;
+      }
+    }
+  };
 }
 
 const sourceBody = z
@@ -243,6 +270,7 @@ const discoverRoute = createRoute({
   path: "/imports/{id}/discover",
   operationId: "discoverImportSource",
   tags: ["Imports"],
+  middleware: [revalidateRunOperation202("discover")],
   summary: "Start discovering the source and proposing a mapping",
   description:
     "Returns 202 at once. Discovery runs in the background: poll GET /imports/{id}/engine for its `job` (progress, then `completed` or a fixed `failure` code) and read the result from GET /imports/{id}/mapping. A request while discovery is running returns its state and never starts a second read.",
@@ -312,6 +340,7 @@ const dryRunAllRoute = createRoute({
   path: "/imports/{id}/dry-run-all",
   operationId: "dryRunImportRun",
   tags: ["Imports"],
+  middleware: [revalidateRunOperation202("dry_run")],
   summary: "Start the whole-run dry run",
   description:
     "Returns 202 at once. The dry run reads the source in the background and resumes from a checkpoint after a restart: poll GET /imports/{id}/engine for its `job`, then read the report from GET /imports/{id}/dry-run-all. A run paused mid-execution returns to the dry-run stage through this call (its approval is cleared; committed records are kept and skipped). A request while a dry run is running returns its state and never starts a second read.",
@@ -341,6 +370,7 @@ const executeRoute = createRoute({
   path: "/imports/{id}/execute",
   operationId: "executeImportRun",
   tags: ["Imports"],
+  middleware: [revalidateRunOperation202("execute")],
   summary: "Execute a dry-run-approved import run",
   request: {
     params: importRunIdParams,

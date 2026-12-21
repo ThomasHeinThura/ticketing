@@ -11,6 +11,7 @@ import {
   loadRelationReplayEndpoints,
   loadRelationReplayRow,
 } from "./replay.repository";
+import { findEndpoint } from "./repository";
 import { createRelationBody, relationTypes } from "./schema";
 import type { RelationAuthorizer } from "./service";
 
@@ -47,40 +48,40 @@ export async function revalidateCreateWorkItemRelationReplay(
   accessFor: (tx: Transaction) => Promise<{ authorize: RelationAuthorizer }>,
 ) {
   const input = createRelationBody.safeParse(await c.req.json());
-  const body = createRelationReceiptSchema.safeParse(receipt);
   const sourceKey = z.string().min(1).safeParse(key);
-  if (!input.success || !body.success || !sourceKey.success) unavailable();
-  if (body.data.type !== input.data.type) unavailable();
+  if (!input.success || !sourceKey.success) unavailable();
 
   const workspaceId = c.get("workspaceId") as string;
   await db.transaction(async (tx) => {
-    // Approved relation mutation lock order (`loadRelationDeletionTarget` and the
-    // create/delete write paths): every endpoint first, then projects in id order,
-    // and the relation row's immutable tuple last. Locking the relation row before
-    // the endpoints inverts the order the removal approval flow locks them in.
+    // Target-first precedence: the requested endpoints are resolved from the
+    // request keys within this workspace before the parked receipt is examined,
+    // so a missing or purged request target keeps the fresh write's ordinary 404
+    // even when the stored receipt is malformed or inconsistent. The unlocked key
+    // lookup only resolves the requested IDs; the rows are then locked in the
+    // approved endpoint -> project -> relation order and judged for liveness
+    // before receipt parsing, exactly as a fresh write would judge its targets.
+    const requestedSource = await findEndpoint(key, workspaceId, tx);
+    const requestedTarget = await findEndpoint(
+      input.data.targetKey,
+      workspaceId,
+      tx,
+    );
+    if (!requestedSource || !requestedTarget)
+      throw new HTTPException(404, { message: "Work item not found" });
+
     const endpoints = await loadRelationReplayEndpoints(tx, [
-      body.data.sourceId,
-      body.data.targetId,
+      requestedSource.id,
+      requestedTarget.id,
     ]);
-    const source = endpoints.find(
-      (endpoint) => endpoint.id === body.data.sourceId,
+    const lockedSource = endpoints.find(
+      (endpoint) => endpoint.id === requestedSource.id,
     );
-    const target = endpoints.find(
-      (endpoint) => endpoint.id === body.data.targetId,
+    const lockedTarget = endpoints.find(
+      (endpoint) => endpoint.id === requestedTarget.id,
     );
-    if (!source || !target) unavailable();
-
-    // A `relates` write can return the pre-existing row in either direction
-    // (`findExisting` matches symmetrically); directed types always insert and
-    // return the exact requested direction.
-    const exact = source.key === key && target.key === input.data.targetKey;
-    const flipped =
-      input.data.type === "relates" &&
-      source.key === input.data.targetKey &&
-      target.key === key;
-    if (!exact && !flipped) unavailable();
-
-    for (const endpoint of [source, target]) {
+    if (!lockedSource || !lockedTarget)
+      throw new HTTPException(404, { message: "Work item not found" });
+    for (const endpoint of [lockedSource, lockedTarget]) {
       assertWorkItemStillLive(endpoint);
       if (endpoint.workspaceId !== workspaceId)
         throw new HTTPException(404, { message: "Work item not found" });
@@ -89,6 +90,33 @@ export async function revalidateCreateWorkItemRelationReplay(
       ...new Set(endpoints.map((endpoint) => endpoint.projectId)),
     ].sort())
       await assertProjectStillLive(tx, projectId);
+
+    const body = createRelationReceiptSchema.safeParse(receipt);
+    if (!body.success) unavailable();
+    if (body.data.type !== input.data.type) unavailable();
+
+    // A `relates` write can return the pre-existing row in either direction
+    // (`findExisting` matches symmetrically); directed types always insert and
+    // return the exact requested direction. A receipt naming any other endpoint
+    // is inconsistent with the live requested pair and fails closed here rather
+    // than locking arbitrary receipt-controlled rows out of order.
+    if (lockedSource.key !== key || lockedTarget.key !== input.data.targetKey)
+      unavailable();
+    const exact =
+      body.data.sourceId === lockedSource.id &&
+      body.data.targetId === lockedTarget.id;
+    const flipped =
+      input.data.type === "relates" &&
+      body.data.sourceId === lockedTarget.id &&
+      body.data.targetId === lockedSource.id;
+    if (!exact && !flipped) unavailable();
+    const source = endpoints.find(
+      (endpoint) => endpoint.id === body.data.sourceId,
+    );
+    const target = endpoints.find(
+      (endpoint) => endpoint.id === body.data.targetId,
+    );
+    if (!source || !target) unavailable();
 
     const row = await loadRelationReplayRow(tx, body.data.id);
     if (!row) unavailable();

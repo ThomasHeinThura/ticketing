@@ -126,9 +126,11 @@ import { resolveWorkItemProjectAuthority } from "./project-authority";
 import {
   revalidateArchiveWorkItemReplay,
   revalidateAssignWorkItemReplay,
+  revalidateCreateWorkItemReplay,
   revalidateRestoreWorkItemReplay,
   revalidateSetWorkItemParentReplay,
   revalidateTransitionWorkItemReplay,
+  revalidateUpdateWorkItemReplay,
 } from "./replay";
 import { listProjectRequesterCandidates } from "./requester";
 import { requireCommentReach } from "./require-comment-reach";
@@ -490,6 +492,7 @@ const createWorkItemRoute = createRoute({
     "Create a work item in a project. The key is `{project.slug}-{number}`, assigned " +
     "atomically. The initial state is the project's own default state.",
   middleware: [
+    revalidateParked200Replay(revalidateCreateWorkItemReplay),
     workspaceAccess.fromProject("projectId", {
       requireProjectReach: true,
       deferApiKeyCapability: true,
@@ -870,6 +873,7 @@ const updateWorkItemRoute = createRoute({
     "Changing `priority` additionally requires `work_item:set_priority` " +
     "(`docs/01-architecture/rbac.md`) -- `work_item:update` alone is not enough.",
   middleware: [
+    revalidateParked200Replay(revalidateUpdateWorkItemReplay),
     requireWorkItemReach("key", { deferApiKeyCapability: true }),
     requireWorkspaceCapability("work_item:update"),
   ] as const,
@@ -893,7 +897,8 @@ const updateWorkItemRoute = createRoute({
     ),
     404: errorResponse("Work item not found"),
     409: jsonResponse(
-      "Version mismatch: the work item has changed since If-Match was read",
+      "Version mismatch with structured asserted and current versions; an unavailable " +
+        "idempotent replay instead returns a plain-text 409 error body",
       workItemVersionConflictSchema,
     ),
   },
