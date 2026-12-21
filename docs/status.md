@@ -1,6 +1,6 @@
 # Current status
 
-**Current (21 Dec 2026).** `main` is at `febfd34a0` after merging `#1514` (`1f4a48be5`, docs sync) and `#1525` (`febfd34a0`, consolidated Dependabot triage closing `#1519`–`#1523` with 11 held pins). This `v2.0.0` GA-prep PR updates the default image tags from `v2.0.0-rc.1` to `v2.0.0` (`compose.yml`, `deploy/.env.example`, `scripts/deploy.sh`) and clears `scripts/ci/openapi-approved-breaks.json` to `[]` for stable `v2.0.0+` contract enforcement.
+**Current (21 Dec 2026).** `main` is at `33a633357` after merging `#1514` (`1f4a48be5`, docs sync), `#1525` (`febfd34a0`, consolidated Dependabot triage closing `#1519`–`#1523` with 11 held pins), and `#1527` (`33a633357`, `v2.0.0` default image tags across `compose.yml`, `deploy/.env.example`, and `scripts/deploy.sh`, and cleared `scripts/ci/openapi-approved-breaks.json` to `[]` for stable `v2.0.0+` contract enforcement).
 
 `#626` is **closed** (`2026-12-21T11:03:09Z`): Thomas signed off on PG2, PG4, WCAG 2.2 AA (`T-1`), and Technexus UAT verification, and deferred the three dedicated-hardware `k6` capacity load tests (`1,000` work-item creations/min, `100,000`-item SLA scan, `500` concurrent WebSocket connections across `>= 100` distinct accounts) to `#1526` (`perf: run dedicated-hardware k6 capacity load tests (post-v2.0.0)`), the sole remaining open issue.
 
@@ -11,9 +11,8 @@ Signed `febfd34a0` (`release.yml` run `50750799494`, digest `sha256:e1c6c552f661
 Earlier release-train highlights (`4659eae46..febfd34a0`): `#1512` (`10220cb9c`, rotation-aware `401` session check), `#1511` (`6ff8a95fe`, server clock, `semver` floors, `motion-rules.spec.ts` flake fix, bundle headroom), `#1518` (`08506e790`, 20 Wave 2 MCP project tools + migration `0265`), `#1513` (`6a22afaea`, remaining `#1469` replay revalidation), `#1524` (`983a788b3`, release-train audit hardening including `15_000 ms` migration `lock_timeout` and fail-closed `deploy.sh`/`restore.sh`), `#1514` (`1f4a48be5`, docs sync), and `#1525` (`febfd34a0`, Dependabot triage).
 
 **Next, in order:**
-1. Merge this `v2.0.0` GA-prep PR (merge commit so `release.yml` validates PR-head required checks).
-2. Dispatch `release.yml` for version `2.0.0`, verify the published signed digest and release archive, and cut over Production. Production deployment requires Thomas's separate explicit approval (granted 21 Dec 2026 for `v2.0.0` GA release and a zero-write-gap Production cutover following a verified pre-upgrade backup and isolated restore drill).
-3. Track post-`v2.0.0` dedicated-hardware capacity tests under `#1526`.
+1. Dispatch `release.yml` for version `2.0.0` from the clean `main` merge commit, verify the published signed digest and release archive, and cut over Production. Production deployment requires Thomas's separate explicit approval (granted 21 Dec 2026 for `v2.0.0` GA release and a zero-write-gap Production cutover following a verified pre-upgrade backup and isolated restore drill).
+2. Track post-`v2.0.0` dedicated-hardware capacity tests under `#1526`.
 
 ---
 
