@@ -88,7 +88,7 @@ describe("Tabs", () => {
         indicator = synth;
       }
 
-      expect(getComputedStyle(indicator).transitionDuration).toBe("200ms");
+      expect(getComputedStyle(indicator).transitionDuration).toBe("0.2s");
 
       reducedStyle.textContent = reducedMotionRules(motionCss);
       document.head.appendChild(reducedStyle);
@@ -139,9 +139,7 @@ describe("Tabs", () => {
 
       fireEvent.keyDown(tabTwo, { key: "Enter" });
       expect(tabTwo).toHaveAttribute("data-pressed", "");
-      expect(getComputedStyle(tabTwo).scale).toMatch(
-        /^var\(--press-scale,\s*0?\.97\)$/,
-      );
+      expect(getComputedStyle(tabTwo).scale).toMatch(/^0?\.98$/);
       expect(
         getComputedStyle(tabTwo).getPropertyValue("--tw-duration").trim(),
       ).toMatch(/^0m?s$/);

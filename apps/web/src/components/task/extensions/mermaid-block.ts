@@ -119,12 +119,9 @@ async function renderMermaid(code: string, dark: boolean) {
       startOnLoad: false,
       securityLevel: "strict",
       theme,
-      // Pin the Mermaid 11 layout and look so a major upgrade cannot change existing diagrams.
+      // Mermaid 13 honors strict security and the pinned dagre layout; it no longer has a look setting.
       layout: "dagre",
-      look: "classic",
       fontFamily: "inherit",
-      htmlLabels: false,
-      flowchart: { htmlLabels: false },
     });
     initializedTheme = theme;
   }

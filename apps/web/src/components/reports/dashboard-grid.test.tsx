@@ -59,7 +59,7 @@ describe("dashboard grid columns (A-21)", () => {
     render(<Probe />);
     expect(screen.getByText("stacked")).toBeTruthy();
     expect(screen.getByTestId("grid").style.gridTemplateColumns).toBe(
-      "minmax(0, 1fr)",
+      "minmax(0px, 1fr)",
     );
   });
 

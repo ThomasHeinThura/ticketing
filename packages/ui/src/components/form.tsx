@@ -13,7 +13,7 @@ import { cn } from "../lib/cn";
 import { Slot } from "../lib/slot";
 import { Label } from "./label";
 
-const Form = FormProvider;
+const Form: typeof FormProvider = FormProvider;
 
 type FormFieldContextValue<
   TFieldValues extends FieldValues = FieldValues,

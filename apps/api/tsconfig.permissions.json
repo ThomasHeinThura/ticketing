@@ -6,7 +6,9 @@
     "paths": {
       "@taskdesk/permissions": ["../../packages/permissions/src/index.ts"],
       "vitest": ["./node_modules/vitest"],
-      "hono": ["./node_modules/hono"]
+      "hono": ["./node_modules/hono"],
+      "hono/mount": ["./node_modules/hono/dist/middleware/mount/index.d.ts"],
+      "hono/http-exception": ["./node_modules/hono/dist/http-exception.d.ts"]
     }
   },
   "include": ["../../tests/permissions/**/*.ts", "src/policy-registry.ts"]

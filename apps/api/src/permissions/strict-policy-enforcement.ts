@@ -24,6 +24,7 @@ import {
 import { and, eq } from "drizzle-orm";
 import type { Context, Next } from "hono";
 import { HTTPException } from "hono/http-exception";
+import { matchedRoutes } from "hono/route";
 import { findAssetWorkspaceScope } from "../asset/repository";
 import { hasElevatedEnforcementClassification } from "../auth/elevated-enforcement";
 import db, { schema } from "../database";
@@ -744,7 +745,7 @@ export function resolveRegisteredRoutePolicy(
 ) {
   const exactRegisteredMatch = registeredRoute?.terminalHandler
     ? (
-        c.req.matchedRoutes as Array<{
+        matchedRoutes(c) as Array<{
           handler?: unknown;
           method: string;
           path: string;

@@ -5,6 +5,7 @@ import {
   normaliseRouteKey,
 } from "@taskdesk/permissions";
 import type { Context } from "hono";
+import { matchedRoutes } from "hono/route";
 import { capabilitiesSatisfyLegacyStatements } from "../permissions/legacy-statements";
 import { serviceKeyCapabilities } from "../permissions/service-principal";
 import { policyRegistry } from "../policy-registry";
@@ -98,7 +99,7 @@ export function serviceKeySatisfiesStatements(
  */
 export function registeredPolicyOfRequest(c: Context) {
   const keys = new Set<string>();
-  for (const matched of c.req.matchedRoutes) {
+  for (const matched of matchedRoutes(c)) {
     if (matched.method.toUpperCase() !== c.req.method.toUpperCase()) continue;
     try {
       const key = normaliseRouteKey(`${matched.method} ${matched.path}`);

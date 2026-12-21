@@ -48,7 +48,7 @@ overrides:
                                   # that peer range even though nothing here imports sharp.
   socket.io-parser: '>=4.2.7'
   undici: '>=7.30.1 <8'
-  ws: '>=8.23.0'                    # GHSA-37g9-w4hg-h9qr
+  ws: '>=8.23.3 <9'               # GHSA-37g9-w4hg-h9qr; floor raised to the consolidated patch target
   yaml: '>=2.8.3'
   '@babel/core': '>=7.29.6 <8'
 
@@ -64,21 +64,21 @@ overrides:
   # ── entries #19 raises above the inherited floor, reconciled explicitly ──
   # Each existed here already; #19 set a HIGHER bound. The higher bound wins, and the
   # superseded value is recorded so the change is reviewable rather than silent.
-  '@hono/node-server': 2.1.6      # 13 Nov: minimum fixed patch, pinned for this upgrade.
+  '@hono/node-server': 2.1.13     # minimum fixed patch line, kept exact for the Hono upgrade.
                                   # The built-in WebSocket helper is provided by 2.x;
                                   # removed @hono/node-ws has an incompatible peer range.
-  better-auth: 1.7.10             # was 1.6.30 (and 1.6.25 before that). SECURITY PIN:
+  better-auth: 1.7.30             # was 1.7.10. SECURITY PIN:
                                   # closes the critical OAuth-state-as-magic-link sign-in,
                                   # GHSA-r4xp-prcw-77qf (oauth-proxy) and GHSA-q84f-53jg-9ppm
-                                  # (device approval), all patched >=1.7.7. 1.7.10 is the
-                                  # newest 1.7.x about two weeks old on 2026-10-28.
+                                  # (device approval), all patched >=1.7.7. 1.7.30 is the
+                                  # consolidated Dependabot target.
                                   # History of the 1.6.30 entry: exact 1.6.25
                                   # violates @better-auth/api-key@1.6.26's peer ^1.6.26,
                                   # yielding a second better-auth copy and 7 TS errors.
-                                  # better-call 1.3.7 below is its partner pin.
+                                  # better-call below is its partner pin.
   effect: ^3.22.1                 # was '>=3.20.0'
-  esbuild: ^0.28.1                # was 0.28.1 — caret admits patch fixes only
-  hono: 4.13.16                   # 13 Nov: minimum fixed patch, pinned for this upgrade.
+  esbuild: ^0.28.2                # was ^0.28.1 — caret admits patch fixes only
+  hono: 5.0.3                     # SECURITY PIN: consolidated target closing the Hono 4.x advisories.
   ip-address: ^10.7.4             # patched production advisory floor; MIT, Node >=12
   js-yaml: ^4.3.1                 # was '>=4.2.0 <5' — same major bound, higher floor
   lodash: ^4.18.0                 # was 4.18.0
@@ -108,23 +108,41 @@ overrides:
                                   # behavior around overrides + auto-installed optional
                                   # peers, not one pnpm documents -- re-verify this after any
                                   # pnpm upgrade rather than trusting it holds.
-  better-call: 1.4.2              # partner pin for better-auth 1.7.10 (was 1.3.7 for 1.6.30)
-  '@better-auth/api-key': 1.7.10  # one copy across apps/api and apps/web; peer ^better-auth
+  better-call: 1.4.6              # exact dependency of better-auth 1.7.30; satisfies @better-auth/core peer ~1.4.5
+  '@better-auth/api-key': 1.7.30  # one copy across apps/api and apps/web; peer ^better-auth
   deepmerge-ts: ^8.0.0
   fast-uri: ^3.1.9                # patched production advisory floor; BSD-3-Clause
   mysql2: ^3.23.1
   nanoid: ^3.3.18                 # caret-bounded: '>=' let pnpm jump 3.x -> 6.x, which
                                   # took the audit from 11 findings to 51 with a CRITICAL.
   # ── 2026-10-21 (raised 2026-12-16) ──
-  vite: '>=8.2.5 <8.3'            # SECURITY PIN: closes GHSA-p4f5-76q4-ffq7 (critical dev-server
+  vite: '>=8.4.4 <8.5'            # SECURITY PIN: closes GHSA-p4f5-76q4-ffq7 (critical dev-server
                                   # RCE, vite >=8.2.0 <8.2.5) plus earlier launch-editor bypass
-                                  # (<=8.2.3). Dev/build only, bounded to 8.2.x; agent and portal
+                                  # (<=8.2.3). Dev/build only, bounded to 8.4.x; agent and portal
                                   # builds re-verified against bundle size and purity gates.
   # ── 2026-12-09 ──
   mongodb: '>=7.8.0 <8'           # SECURITY PIN: closes GHSA-qmhq-mh7j-xr7c (critical) and
                                   # GHSA-77w5-j825-v4qm (high) on unused better-auth optional
                                   # peer mongodb (<7.8.0). Bounded to 7.x to match better-auth
                                   # peer range (^6.0.0 || ^7.0.0).
+  # ── deps-triage holds 2026-12-21 ──
+  # Held from Dependabot #1519: the @base-ui/react, react/react-dom and
+  # tailwind-merge bumps together added ~12 KB gzip to the agent-work-list initial
+  # route graph (356.8 KB vs the 346.5 KB local ceiling) and pushed portal over
+  # 200 KB. react-dom 19.3.x accounts for most of it (~9 KB). i18next 27.2.13+
+  # added ~0.6 KB gzip to portal's initial bundle in the final bisect; holding
+  # mainline's resolved 27.2.10 restores portal headroom. lucide-react is held at
+  # mainline's resolved 1.29.0 because 1.94 was flagged for initial-bundle weight
+  # and G8 pixel-drift risk; @base-ui/react 1.9+ was likewise flagged for layout
+  # drift. Exact pins because the original caret ranges would re-resolve to the
+  # culprits on the next install.
+  '@base-ui/react': 1.7.0           # HELD: bundle-size regression (see note above)
+  i18next: 27.2.10                  # HELD: mainline-resolved version; 27.2.13+ costs portal ~0.6 KB gzip
+  'lucide-react': 1.29.0            # HELD at mainline's resolved version; 1.94 adds initial-bundle weight and G8 pixel-drift risk
+  react: 19.2.8                     # HELD: react-dom 19.3.x adds ~9 KB gzip to initial bundles
+  'react-dom': 19.2.8               # HELD: partner pin for react 19.2.8
+  tailwind-merge: 3.6.0             # HELD: bundle-size regression (see note above)
+
   # ── 2026-12-20 ──
   "semver@>=6.0.0 <6.3.2": '>=6.3.2 <7'
   "semver@>=7.0.0 <7.8.6": '>=7.8.6 <8'

@@ -52,6 +52,7 @@ import {
 } from "@taskdesk/permissions";
 import { and, eq } from "drizzle-orm";
 import type { Context, Next } from "hono";
+import { matchedRoutes } from "hono/route";
 import db, { schema } from "../database";
 import {
   policyRegistry,
@@ -149,7 +150,7 @@ async function writeErrorRecord(args: {
  * dispatches the FIRST such match while `at(-1)` returns the LAST — `PUT /api/project/
  * reorder`, `GET /api/invitation/pending` and `GET /api/ws/user` were all attributed to
  * another route's bucket, and their own keys never got a tally row (readable as "no
- * traffic" rather than "never measured"). `c.req.routePath` was tried as the primary
+ * traffic" rather than "never measured"). `routePath(c)` was tried as the primary
  * signal and REJECTED — for `GET /api/ws/user` it reported `/api/ws/:projectId` (the
  * param form) while `matchedRoutes` listed `GET /api/ws/user` first, and Opus's own probe
  * established Hono dispatches the first match. Instrumented evidence, not theory:
@@ -171,7 +172,7 @@ async function writeErrorRecord(args: {
  * could be mistaken for infrastructure that doesn't need its own classification):
  *
  * `assertRouteIsClassified` (the guard) runs FROM INSIDE the auth guard's own middleware
- * body, so `c.req.matchedRoutes` always includes at least the guard's own entry, plus
+ * body, so `matchedRoutes(c)` always includes at least the guard's own entry, plus
  * request metrics, host routing, CORS, the `/api` body limit, compression and origin-selected static serving — none of these is a feature route, and none should ever need
  * a policy-registry entry of its own. Something has to tell "real feature route" apart
  * from "reviewed infrastructure middleware" — B1/B3/F4 each tried a different PREDICTION
@@ -244,7 +245,7 @@ export type AttributedRoute = {
  */
 export function attributedRoutesToClassify(c: Context): AttributedRoute[] {
   const result: AttributedRoute[] = [];
-  for (const r of c.req.matchedRoutes) {
+  for (const r of matchedRoutes(c)) {
     if (declaredCatchAllHandlers.has(r.handler)) {
       continue;
     }
@@ -274,7 +275,7 @@ export function attributedRoutesToClassify(c: Context): AttributedRoute[] {
  * be swallowed into the same `null` as an unmatched request) can tell them apart.
  */
 export function attributedMatchedRoute(c: Context): AttributedRoute | null {
-  const matched = c.req.matchedRoutes.find(
+  const matched = matchedRoutes(c).find(
     (r) => !declaredCatchAllHandlers.has(r.handler),
   );
   return matched ? { method: matched.method, path: matched.path } : null;

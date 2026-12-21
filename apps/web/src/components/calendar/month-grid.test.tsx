@@ -159,7 +159,7 @@ describe("MonthGrid week and day ranges (VW-25)", () => {
     expect(
       container.querySelector<HTMLElement>("[data-calendar-week]")?.style
         .gridTemplateColumns,
-    ).toBe("repeat(7, minmax(0, 1fr))");
+    ).toBe("repeat(7, minmax(0px, 1fr))");
     expect(
       screen.getByRole("button", { name: /Plan rollout|calendar/ }),
     ).toBeTruthy();
@@ -178,7 +178,7 @@ describe("MonthGrid week and day ranges (VW-25)", () => {
     expect(
       container.querySelector<HTMLElement>("[data-calendar-week]")?.style
         .gridTemplateColumns,
-    ).toBe("repeat(1, minmax(0, 1fr))");
+    ).toBe("repeat(1, minmax(0px, 1fr))");
     expect(
       screen.getByRole("button", { name: /Plan rollout|calendar/ }),
     ).toBeTruthy();

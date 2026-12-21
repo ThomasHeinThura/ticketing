@@ -242,7 +242,13 @@ export default function WorkItemColumnResizeHandle({
         };
         escapeListener.current = onDocumentKeyDown;
         document.addEventListener("keydown", onDocumentKeyDown, true);
-        event.currentTarget.setPointerCapture?.(event.pointerId);
+        try {
+          event.currentTarget.setPointerCapture?.(event.pointerId);
+        } catch {
+          // If capture fails, move/up/cancel events will not reliably reach this
+          // handle; aborting avoids leaving the table locked in an active resize.
+          cancel(resize.originalWidth);
+        }
       }}
       onPointerMove={(event) => {
         const resize = active.current;

@@ -1,6 +1,25 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WorkItemColumnResizeHandle from "./work-item-column-resize-handle";
+
+const originalSetPointerCapture = Element.prototype.setPointerCapture;
+const originalReleasePointerCapture = Element.prototype.releasePointerCapture;
+let setPointerCaptureSpy: ReturnType<typeof vi.fn>;
+let releasePointerCaptureSpy: ReturnType<typeof vi.fn>;
+
+beforeEach(() => {
+  setPointerCaptureSpy = vi.fn();
+  releasePointerCaptureSpy = vi.fn();
+  Element.prototype.setPointerCapture =
+    setPointerCaptureSpy as typeof Element.prototype.setPointerCapture;
+  Element.prototype.releasePointerCapture =
+    releasePointerCaptureSpy as typeof Element.prototype.releasePointerCapture;
+});
+
+afterEach(() => {
+  Element.prototype.setPointerCapture = originalSetPointerCapture;
+  Element.prototype.releasePointerCapture = originalReleasePointerCapture;
+});
 
 function mount(
   overrides: Partial<Parameters<typeof WorkItemColumnResizeHandle>[0]> = {},
@@ -58,6 +77,7 @@ describe("WorkItemColumnResizeHandle", () => {
       button: 0,
       clientX: 100,
     });
+    expect(setPointerCaptureSpy).toHaveBeenCalledWith(7);
     fireEvent.pointerMove(handle, {
       pointerId: 7,
       clientX: 145,
@@ -281,6 +301,43 @@ describe("WorkItemColumnResizeHandle", () => {
     // Once cancelled, keyboard resize on Progress works again.
     fireEvent.keyDown(progress, { key: "ArrowRight" });
     expect(progressCallbacks.onCommit).toHaveBeenCalledWith(148, 140);
+  });
+
+  it("aborts and cleans up when pointer capture cannot be established", () => {
+    const removeEventListenerSpy = vi.spyOn(document, "removeEventListener");
+    setPointerCaptureSpy.mockImplementationOnce(() => {
+      throw new DOMException("Pointer is not active", "NotFoundError");
+    });
+    const { handle, onCommit, onCancel, onPreview } = mount();
+
+    fireEvent.pointerDown(handle, {
+      pointerId: 21,
+      button: 0,
+      clientX: 100,
+    });
+
+    expect(handle).toHaveAttribute("aria-valuenow", "120");
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onCancel).toHaveBeenCalledWith(120);
+    expect(onCommit).not.toHaveBeenCalled();
+    expect(releasePointerCaptureSpy).toHaveBeenCalledWith(21);
+    expect(removeEventListenerSpy).toHaveBeenCalledWith(
+      "keydown",
+      expect.any(Function),
+      true,
+    );
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(onCancel).toHaveBeenCalledTimes(1);
+
+    fireEvent.pointerDown(handle, {
+      pointerId: 22,
+      button: 0,
+      clientX: 100,
+    });
+    fireEvent.pointerMove(handle, { pointerId: 22, clientX: 140 });
+    expect(setPointerCaptureSpy).toHaveBeenLastCalledWith(22);
+    expect(onPreview).toHaveBeenLastCalledWith(160);
   });
 
   it("ignores synchronous lostpointercapture fired during releasePointerCapture on commit and cancel", () => {

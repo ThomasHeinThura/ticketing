@@ -17,6 +17,15 @@ installJSDOMLayoutStubs(
   globalThis as unknown as Parameters<typeof installJSDOMLayoutStubs>[0],
 );
 
+// jsdom 31 rewrote Blob internals and no longer exposes the `_buffer` property
+// that vitest's jsdom-compat `URL.createObjectURL` shim reads, so the shim throws
+// for every jsdom File/Blob. Browsers always implement these APIs; replace the
+// broken shim with a faithful stub so staged-attachment previews behave like
+// they do in a real browser.
+let objectUrlSequence = 0;
+URL.createObjectURL = () => `blob:jsdom-test-${objectUrlSequence++}`;
+URL.revokeObjectURL = () => {};
+
 // Same notification ordering as production (see query-client/notify-scheduler).
 configureNotifyScheduler();
 

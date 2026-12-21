@@ -20,6 +20,12 @@
 			"hono": [
 				"./node_modules/hono"
 			],
+			"hono/mount": [
+				"./node_modules/hono/dist/middleware/mount/index.d.ts"
+			],
+			"hono/http-exception": [
+				"./node_modules/hono/dist/http-exception.d.ts"
+			],
 			"hono/*": [
 				"./node_modules/hono/dist/types/*"
 			],

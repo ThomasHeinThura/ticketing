@@ -1,5 +1,6 @@
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
+import { routePath } from "hono/route";
 import { CONNECT_FAILURE_REASONS } from "../imports/engine/adapter";
 import { ImportConnectError } from "../imports/engine/connect-error";
 import { ensurePolicyRequestId } from "../permissions/shadow-context";
@@ -42,7 +43,7 @@ export function handleServerError(
   log({
     requestId,
     method: c.req.method,
-    route: c.req.routePath,
+    route: routePath(c),
     status,
     errorClass,
     stack,

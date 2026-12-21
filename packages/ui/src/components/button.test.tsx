@@ -30,14 +30,12 @@ describe("Button", () => {
       expect(getComputedStyle(button).scale).toBe("none");
       expect(
         getComputedStyle(button).getPropertyValue("--tw-duration").trim(),
-      ).toBe("var(--duration-button-release)");
+      ).toBe(".16s");
 
       fireEvent.keyDown(button, { key: "Enter" });
       expect(button).toHaveAttribute("data-pressed", "");
       expect(button).toHaveAttribute("data-keyboard-press", "");
-      expect(getComputedStyle(button).scale).toMatch(
-        /^var\(--press-scale,\s*0?\.97\)$/,
-      );
+      expect(getComputedStyle(button).scale).toMatch(/^0?\.97$/);
       expect(
         getComputedStyle(button).getPropertyValue("--tw-duration").trim(),
       ).toMatch(/^0m?s$/);
@@ -55,7 +53,7 @@ describe("Button", () => {
       expect(button).not.toHaveAttribute("data-keyboard-press");
       expect(
         getComputedStyle(button).getPropertyValue("--tw-duration").trim(),
-      ).toBe("var(--duration-button-release)");
+      ).toBe(".16s");
 
       fireEvent.keyDown(button, { key: " " });
       expect(button).toHaveAttribute("data-pressed", "");
