@@ -147,7 +147,7 @@ holidays). Approved by Thomas on 23 October 2026 (decision log: holiday dataset,
 
 ## P1 virtualization dependency
 
-`@tanstack/react-virtual` 3.15.4 and its `@tanstack/virtual-core` dependency are MIT-licensed TanStack Virtual packages (Copyright 2021-present Tanner Linsley), sourced from <https://github.com/TanStack/virtual>. Installed as dependencies; no implementation source is copied. Thomas approved the v3 dependency on 25 October 2026 for scrolling calculations while preserving Kaneo components. Exact resolved versions remain in `pnpm-lock.yaml`.
+`@tanstack/react-virtual` 3.14.22 and its `@tanstack/virtual-core` dependency are MIT-licensed TanStack Virtual packages (Copyright 2021-present Tanner Linsley), sourced from <https://github.com/TanStack/virtual>. Installed as dependencies; no implementation source is copied. Thomas approved the v3 dependency on 25 October 2026 for scrolling calculations while preserving Kaneo components. Exact resolved versions remain in `pnpm-lock.yaml`.
 
 ## Mermaid rendering security update
 

@@ -304,6 +304,8 @@ export default function CommentEditor({
   const { t } = useTranslation();
   const resolvedPlaceholder =
     placeholder ?? t("activity:comment.leavePlaceholder");
+  const editorAriaLabel =
+    ariaLabel ?? t("activity:comment.editor.ariaCommentEditor");
   const { data: activeWorkspace } = useActiveWorkspace();
   const { data: workspaceUsers } = useGetActiveWorkspaceUsers(
     activeWorkspace?.id ?? "",
@@ -346,6 +348,10 @@ export default function CommentEditor({
   onCancelShortcutRef.current = onCancelShortcut;
   const readOnlyRef = useRef(readOnly);
   readOnlyRef.current = readOnly;
+  const disabledRef = useRef(disabled);
+  disabledRef.current = disabled;
+  const proseClassNameRef = useRef(proseClassName);
+  const editorAriaLabelRef = useRef(editorAriaLabel);
   // Ctrl/⌘+Shift+V asks for plain text; the next paste then skips Markdown parsing.
   const plainPasteRef = useRef(false);
   const slashMenuId = useId();
@@ -854,11 +860,24 @@ export default function CommentEditor({
         TableCell,
       ],
       editorProps: {
-        attributes: {
-          class: cn(
-            proseClassName || "taskdesk-comment-editor-prose",
-            readOnly && "taskdesk-comment-editor-prose-readonly",
-          ),
+        attributes: (): Record<string, string> => {
+          const className = cn(
+            proseClassNameRef.current || "taskdesk-comment-editor-prose",
+            readOnlyRef.current && "taskdesk-comment-editor-prose-readonly",
+          );
+          if (readOnlyRef.current) {
+            return {
+              class: className,
+              role: "presentation",
+            };
+          }
+          return {
+            class: className,
+            role: "textbox",
+            "aria-multiline": "true",
+            "aria-label": editorAriaLabelRef.current,
+            ...(disabledRef.current ? { "aria-disabled": "true" } : {}),
+          };
         },
         handlePaste: (view, event) => {
           const plainPaste = plainPasteRef.current;
@@ -1394,9 +1413,11 @@ export default function CommentEditor({
   }, [editor, updateSlashMenu]);
 
   useEffect(() => {
+    proseClassNameRef.current = proseClassName;
+    editorAriaLabelRef.current = editorAriaLabel;
     if (!isLiveEditor(editor)) return;
-    editor.setEditable(!readOnly && !disabled);
-  }, [disabled, editor, readOnly]);
+    editor.setEditable(!readOnly && !disabled, false);
+  }, [disabled, editor, editorAriaLabel, proseClassName, readOnly]);
 
   const slashMenuOpen = Boolean(slashMenu) && !readOnly && !disabled;
   const activeSlashCommand = slashMenu

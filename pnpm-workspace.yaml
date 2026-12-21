@@ -142,6 +142,8 @@ overrides:
   react: 19.2.8                     # HELD: react-dom 19.3.x adds ~9 KB gzip to initial bundles
   'react-dom': 19.2.8               # HELD: partner pin for react 19.2.8
   tailwind-merge: 3.6.0             # HELD: bundle-size regression (see note above)
+  '@tanstack/react-virtual': 3.14.22 # HELD: 3.15.4/virtual-core 3.22.2 loses the G11 board-drag
+                                    # 50 -> 51 column window (board-item-51 unmounts after the drop)
 
   # ── 2026-12-20 ──
   "semver@>=6.0.0 <6.3.2": '>=6.3.2 <7'

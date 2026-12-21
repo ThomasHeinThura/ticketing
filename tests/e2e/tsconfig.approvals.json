@@ -7,8 +7,31 @@
       "@taskdesk/domain": ["../../packages/domain/src/index.ts"],
       "@playwright/test": ["../../apps/web/node_modules/@playwright/test"],
       "vitest": ["../../apps/api/node_modules/vitest"],
-      "hono": ["../../apps/api/node_modules/hono"],
-      "hono/*": ["../../apps/api/node_modules/hono/dist/types/*"],
+      "hono": ["../../apps/api/node_modules/hono/dist/index"],
+      "hono/body-limit": [
+        "../../apps/api/node_modules/hono/dist/middleware/body-limit/index"
+      ],
+      "hono/compress": [
+        "../../apps/api/node_modules/hono/dist/middleware/compress/index"
+      ],
+      "hono/cookie": [
+        "../../apps/api/node_modules/hono/dist/helper/cookie/index"
+      ],
+      "hono/cors": [
+        "../../apps/api/node_modules/hono/dist/middleware/cors/index"
+      ],
+      "hono/http-exception": [
+        "../../apps/api/node_modules/hono/dist/http-exception"
+      ],
+      "hono/mount": [
+        "../../apps/api/node_modules/hono/dist/middleware/mount/index"
+      ],
+      "hono/route": [
+        "../../apps/api/node_modules/hono/dist/helper/route/index"
+      ],
+      "hono/ws": [
+        "../../apps/api/node_modules/hono/dist/helper/websocket/index"
+      ],
       "drizzle-orm": ["../../apps/api/node_modules/drizzle-orm"],
       "drizzle-orm/*": ["../../apps/api/node_modules/drizzle-orm/*"],
       "pg": ["../../apps/api/node_modules/@types/pg"],

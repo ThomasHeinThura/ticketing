@@ -146,6 +146,169 @@ describe("CommentEditor lifecycle", () => {
     ).toContain("updated");
   });
 
+  it("refreshes accessibility and prose attributes without emitting content updates", async () => {
+    const onChange = vi.fn();
+    const onDocumentChange = vi.fn();
+    const onContentChange = vi.fn();
+    type EditorProps = {
+      ariaLabel: string;
+      proseClassName: string;
+      disabled: boolean;
+      readOnly: boolean;
+    };
+    const initialProps: EditorProps = {
+      ariaLabel: "Comment composer",
+      proseClassName: "custom-prose-a",
+      disabled: false,
+      readOnly: false,
+    };
+    const ui = (props: EditorProps) => (
+      <CommentEditor
+        value="attribute refresh body"
+        ariaLabel={props.ariaLabel}
+        proseClassName={props.proseClassName}
+        disabled={props.disabled}
+        readOnly={props.readOnly}
+        onChange={onChange}
+        onDocumentChange={onDocumentChange}
+        onContentChange={onContentChange}
+        showQuickAttachButton={false}
+      />
+    );
+    const { container, rerender, unmount } = render(ui(initialProps));
+
+    const proseMirror = await waitFor(() => {
+      const element = container.querySelector<HTMLElement>(".ProseMirror");
+      expect(element).not.toBeNull();
+      return element as HTMLElement;
+    });
+    await waitFor(() => expect(proseMirror).toHaveAttribute("role", "textbox"));
+    onChange.mockClear();
+    onDocumentChange.mockClear();
+    onContentChange.mockClear();
+    const expectNoContentCallbacks = () => {
+      expect(onChange).not.toHaveBeenCalled();
+      expect(onDocumentChange).not.toHaveBeenCalled();
+      expect(onContentChange).not.toHaveBeenCalled();
+    };
+
+    await act(async () => {
+      rerender(ui({ ...initialProps, ariaLabel: "Renamed composer" }));
+    });
+    await waitFor(() =>
+      expect(proseMirror).toHaveAttribute("aria-label", "Renamed composer"),
+    );
+    expect(proseMirror).toHaveAttribute("role", "textbox");
+    expect(proseMirror).toHaveAttribute("aria-multiline", "true");
+    expect(proseMirror).not.toHaveAttribute("aria-disabled");
+    expectNoContentCallbacks();
+
+    await act(async () => {
+      rerender(
+        ui({
+          ...initialProps,
+          ariaLabel: "Renamed composer",
+          proseClassName: "custom-prose-b",
+        }),
+      );
+    });
+    await waitFor(() => expect(proseMirror).toHaveClass("custom-prose-b"));
+    expect(proseMirror).not.toHaveClass("custom-prose-a");
+    expect(proseMirror).toHaveAttribute("role", "textbox");
+    expect(proseMirror).toHaveAttribute("aria-multiline", "true");
+    expect(proseMirror).toHaveAttribute("aria-label", "Renamed composer");
+    expectNoContentCallbacks();
+
+    const labelledProps = {
+      ...initialProps,
+      ariaLabel: "Renamed composer",
+      proseClassName: "custom-prose-b",
+    };
+    await act(async () => {
+      rerender(ui({ ...labelledProps, disabled: true }));
+    });
+    await waitFor(() =>
+      expect(proseMirror).toHaveAttribute("aria-disabled", "true"),
+    );
+    expect(proseMirror).toHaveAttribute("contenteditable", "false");
+    expect(proseMirror).toHaveAttribute("role", "textbox");
+    expect(proseMirror).toHaveAttribute("aria-multiline", "true");
+    expect(proseMirror).toHaveAttribute("aria-label", "Renamed composer");
+    expectNoContentCallbacks();
+
+    await act(async () => {
+      rerender(ui(labelledProps));
+    });
+    await waitFor(() =>
+      expect(proseMirror).not.toHaveAttribute("aria-disabled"),
+    );
+    expect(proseMirror).toHaveAttribute("contenteditable", "true");
+    expect(proseMirror).toHaveAttribute("role", "textbox");
+    expectNoContentCallbacks();
+
+    await act(async () => {
+      rerender(ui({ ...labelledProps, readOnly: true }));
+    });
+    await waitFor(() =>
+      expect(proseMirror).toHaveAttribute("role", "presentation"),
+    );
+    expect(proseMirror).not.toHaveAttribute("aria-label");
+    expect(proseMirror).not.toHaveAttribute("aria-multiline");
+    expect(proseMirror).not.toHaveAttribute("aria-disabled");
+    expect(proseMirror).toHaveClass("taskdesk-comment-editor-prose-readonly");
+    expectNoContentCallbacks();
+
+    await act(async () => {
+      rerender(ui(labelledProps));
+    });
+    await waitFor(() => expect(proseMirror).toHaveAttribute("role", "textbox"));
+    expect(proseMirror).toHaveAttribute("aria-multiline", "true");
+    expect(proseMirror).toHaveAttribute("aria-label", "Renamed composer");
+    expect(proseMirror).toHaveClass("custom-prose-b");
+    expect(proseMirror).not.toHaveClass(
+      "taskdesk-comment-editor-prose-readonly",
+    );
+    expectNoContentCallbacks();
+    unmount();
+  });
+
+  it("keeps editable and read-only ProseMirror semantics accessible across readOnly toggles", async () => {
+    const ui = (readOnly: boolean) => (
+      <CommentEditor
+        value="semantic body"
+        readOnly={readOnly}
+        ariaLabel="Comment composer"
+        showQuickAttachButton={false}
+      />
+    );
+    const { container, rerender, unmount } = render(ui(false));
+
+    const proseMirror = await waitFor(() => {
+      const element = container.querySelector<HTMLElement>(".ProseMirror");
+      expect(element).not.toBeNull();
+      return element as HTMLElement;
+    });
+    expect(proseMirror).toHaveAttribute("role", "textbox");
+    expect(proseMirror).toHaveAttribute("aria-multiline", "true");
+    expect(proseMirror).toHaveAttribute("aria-label", "Comment composer");
+
+    rerender(ui(true));
+    await waitFor(() =>
+      expect(proseMirror).toHaveAttribute("role", "presentation"),
+    );
+    expect(proseMirror).not.toHaveAttribute("aria-label");
+    expect(proseMirror).not.toHaveAttribute("aria-multiline");
+    for (const attribute of Array.from(proseMirror.attributes)) {
+      expect(attribute.value).not.toBe("undefined");
+    }
+
+    rerender(ui(false));
+    await waitFor(() => expect(proseMirror).toHaveAttribute("role", "textbox"));
+    expect(proseMirror).toHaveAttribute("aria-multiline", "true");
+    expect(proseMirror).toHaveAttribute("aria-label", "Comment composer");
+    unmount();
+  });
+
   it("keeps the programmatic file picker out of the tab order and the accessibility tree", async () => {
     const { container, unmount } = render(
       <CommentEditor value="" showQuickAttachButton={false} />,

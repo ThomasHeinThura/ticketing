@@ -6,9 +6,15 @@
     "paths": {
       "@taskdesk/permissions": ["../../packages/permissions/src/index.ts"],
       "vitest": ["./node_modules/vitest"],
-      "hono": ["./node_modules/hono"],
-      "hono/mount": ["./node_modules/hono/dist/middleware/mount/index.d.ts"],
-      "hono/http-exception": ["./node_modules/hono/dist/http-exception.d.ts"]
+      "hono": ["./node_modules/hono/dist/index"],
+      "hono/body-limit": ["./node_modules/hono/dist/middleware/body-limit/index"],
+      "hono/compress": ["./node_modules/hono/dist/middleware/compress/index"],
+      "hono/cookie": ["./node_modules/hono/dist/helper/cookie/index"],
+      "hono/cors": ["./node_modules/hono/dist/middleware/cors/index"],
+      "hono/http-exception": ["./node_modules/hono/dist/http-exception"],
+      "hono/mount": ["./node_modules/hono/dist/middleware/mount/index"],
+      "hono/route": ["./node_modules/hono/dist/helper/route/index"],
+      "hono/ws": ["./node_modules/hono/dist/helper/websocket/index"]
     }
   },
   "include": ["../../tests/permissions/**/*.ts", "src/policy-registry.ts"]
