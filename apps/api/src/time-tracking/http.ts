@@ -25,7 +25,8 @@ import {
   trackingFeatureReachable,
   trackingProjectInWorkspace,
 } from "./feature";
-import { getEntry, getEntryScope } from "./repository";
+import { costMinor } from "./logic";
+import { type EntryRow, getEntry, getEntryScope } from "./repository";
 
 export async function identityOf(c: Context): Promise<ResolvedIdentity> {
   const apiKey = c.get("apiKey");
@@ -120,6 +121,26 @@ export async function canSeeRates(c: Context, projectId?: string) {
   if (projectId === undefined) return holds(c, "time_entry:manage_rates");
   return holdsAtProject(
     await identityOf(c),
+    "time_entry:manage_rates",
+    workspaceId,
+    projectId,
+  );
+}
+
+/**
+ * Project-scoped rate visibility for a caller whose identity is already resolved. Replayed
+ * receipts use this directly because the historical project they describe can differ from the
+ * entry's current project; fresh reads keep going through `canSeeRates` above.
+ */
+export async function canSeeRatesAtProject(
+  identity: ResolvedIdentity,
+  workspaceId: string,
+  projectId: string,
+) {
+  if (!(await trackingFeatureEnabled(COST_TRACKING_FEATURE_KEY, workspaceId)))
+    return false;
+  return holdsAtProject(
+    identity,
     "time_entry:manage_rates",
     workspaceId,
     projectId,
@@ -254,4 +275,34 @@ export async function holdsAtProject(
     workspaceId,
     ancestorProjectIds,
   });
+}
+
+/**
+ * The wire shape of one entry row: rate and cost fields exist only for callers holding
+ * `time_entry:manage_rates` with cost tracking on (TC-11). Shared by the routes and the replay
+ * revalidators so a re-projected replay strips exactly the same fields a fresh read would.
+ */
+export function entryDto<Row extends EntryRow>(
+  row: Row,
+  showRates: boolean,
+): Omit<Row, "rateMinor" | "currency"> & {
+  rate?: {
+    rateMinor: number | null;
+    currency: string | null;
+    costMinor: number | null;
+  };
+} {
+  const { rateMinor, currency, ...rest } = row;
+  return {
+    ...rest,
+    ...(showRates
+      ? {
+          rate: {
+            rateMinor,
+            currency,
+            costMinor: costMinor(row.minutes, rateMinor),
+          },
+        }
+      : {}),
+  };
 }

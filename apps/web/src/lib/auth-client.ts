@@ -1,11 +1,6 @@
-import { apiKeyClient } from "@better-auth/api-key/client";
 import {
-  adminClient,
-  deviceAuthorizationClient,
   emailOTPClient,
   inferAdditionalFields,
-  lastLoginMethodClient,
-  magicLinkClient,
   twoFactorClient,
 } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
@@ -28,14 +23,9 @@ export const authClient = createAuthClient({
   baseURL: getBaseURL(),
   basePath: "/api/auth",
   plugins: [
-    lastLoginMethodClient(),
-    magicLinkClient(),
     emailOTPClient(),
     // better-auth 1.7 made generic OAuth a first-class social provider and removed
     // genericOAuthClient(): the "custom" provider signs in via signIn.social({ provider }).
-    deviceAuthorizationClient(),
-    apiKeyClient(),
-    adminClient(),
     twoFactorClient({ twoFactorPage: "/auth/two-factor" }),
     inferAdditionalFields({
       user: {
@@ -43,6 +33,11 @@ export const authClient = createAuthClient({
           type: "string",
           required: false,
           input: true,
+        },
+        role: {
+          type: "string",
+          required: false,
+          input: false,
         },
       },
     }),

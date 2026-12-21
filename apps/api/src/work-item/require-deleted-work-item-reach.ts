@@ -2,6 +2,7 @@ import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import type { Context, Next } from "hono";
 import { HTTPException } from "hono/http-exception";
 import db, { schema } from "../database";
+import { hasParkedIdempotentReplay } from "../middleware/idempotency";
 import { policyShadowEnabled } from "../permissions/shadow-config";
 import {
   markShadowLegacyAuthorizationUnknown,
@@ -23,7 +24,10 @@ import { validateWorkspaceAccess } from "../utils/validate-workspace-access";
  * Recovery-only lookup. Ordinary work-item routes continue to use
  * `requireWorkItemReach`, which rejects both archived and deleted rows.
  */
-export function requireDeletedWorkItemReach(idKey = "key") {
+export function requireDeletedWorkItemReach(
+  idKey = "key",
+  options: { allowRestoredForParkedReplay?: true } = {},
+) {
   const middleware = async (c: Context, next: Next) => {
     markShadowLegacyAuthorizationUnknown(c);
     const userId = c.get("userId");
@@ -53,7 +57,10 @@ export function requireDeletedWorkItemReach(idKey = "key") {
       .where(
         and(
           eq(schema.workItemTable.key, key),
-          isNotNull(schema.workItemTable.deletedAt),
+          options.allowRestoredForParkedReplay === true &&
+            hasParkedIdempotentReplay(c)
+            ? undefined
+            : isNotNull(schema.workItemTable.deletedAt),
           isNull(schema.projectTable.deletedAt),
           isNull(schema.projectTable.archivedAt),
         ),

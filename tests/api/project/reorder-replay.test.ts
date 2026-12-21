@@ -1,10 +1,24 @@
 import { type ResolvedIdentity, reaches } from "@taskdesk/permissions";
-import { describe, expect, it } from "vitest";
+import { Hono } from "hono";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  requireProjectReorderOnReplay,
   revalidateProjectReorderReplay,
   validateProjectReorderReplayReceipt,
 } from "../../../apps/api/src/project/reorder-replay";
 import type { ListReach } from "../../../apps/api/src/utils/reach-filtered-list";
+
+const mocks = vi.hoisted(() => ({
+  listLiveWorkspaceProjectsInOrder: vi.fn(),
+}));
+
+vi.mock("../../../apps/api/src/project/reorder.repository", () => ({
+  listLiveWorkspaceProjectsInOrder: mocks.listLiveWorkspaceProjectsInOrder,
+}));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
 
 const workspaceId = "workspace-1";
 
@@ -424,5 +438,142 @@ describe("revalidateProjectReorderReplay", () => {
         rows.slice(1),
       ),
     ).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("hydrates a bounded receipt with current live rows without reapplying the old order", async () => {
+    const full = identity({
+      second: ["project:read"],
+      first: ["project:read"],
+    });
+    const liveRows = [replayRow("second", 7), replayRow("first", 8)];
+    mocks.listLiveWorkspaceProjectsInOrder.mockResolvedValue(liveRows);
+
+    const hydrated = await revalidateProjectReorderReplay(
+      reachFor(full, [projectFact("second"), projectFact("first")]),
+      workspaceId,
+      submitted,
+      {
+        __kind: "project_reorder_replay",
+        workspaceId,
+        requestedOrder: ["second", "first"],
+      },
+    );
+
+    expect(hydrated.map((row) => row.id)).toEqual(["second", "first"]);
+    expect(hydrated.map((row) => row.position)).toEqual([7, 8]);
+    expect(mocks.listLiveWorkspaceProjectsInOrder).toHaveBeenCalledWith(
+      expect.anything(),
+      workspaceId,
+      expect.arrayContaining(["second", "first"]),
+    );
+  });
+
+  it("returns 404 when a submitted project is soft-deleted between reach and bounded hydration", async () => {
+    const full = identity({
+      second: ["project:read"],
+      first: ["project:read"],
+    });
+    mocks.listLiveWorkspaceProjectsInOrder.mockResolvedValue([
+      replayRow("first", 0),
+    ]);
+
+    await expect(
+      revalidateProjectReorderReplay(
+        reachFor(full, [projectFact("second"), projectFact("first")]),
+        workspaceId,
+        submitted,
+        {
+          __kind: "project_reorder_replay",
+          workspaceId,
+          requestedOrder: ["second", "first"],
+        },
+      ),
+    ).rejects.toMatchObject({ status: 404, message: "Project not found" });
+  });
+
+  it.each([
+    ["corrupt JSON", undefined],
+    [
+      "a bounded receipt for another workspace",
+      {
+        __kind: "project_reorder_replay",
+        workspaceId: "workspace-2",
+        requestedOrder: ["second", "first"],
+      },
+    ],
+    [
+      "a bounded receipt whose requested order drifted",
+      {
+        __kind: "project_reorder_replay",
+        workspaceId,
+        requestedOrder: ["first", "second"],
+      },
+    ],
+  ])("fails closed for %s", async (_label, stored) => {
+    const full = identity({
+      second: ["project:read"],
+      first: ["project:read"],
+    });
+
+    await expect(
+      revalidateProjectReorderReplay(
+        reachFor(full, [projectFact("second"), projectFact("first")]),
+        workspaceId,
+        submitted,
+        stored,
+      ),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(mocks.listLiveWorkspaceProjectsInOrder).not.toHaveBeenCalled();
+  });
+});
+
+describe("requireProjectReorderOnReplay response replacement", () => {
+  it("clears a stale short Content-Length when hydrating a bounded reorder replay", async () => {
+    const liveRows = [replayRow("second", 7), replayRow("first", 8)];
+    mocks.listLiveWorkspaceProjectsInOrder.mockResolvedValue(liveRows);
+    const stored = {
+      __kind: "project_reorder_replay",
+      workspaceId,
+      requestedOrder: ["second", "first"],
+    };
+    const router = new Hono<{
+      Variables: { workspaceId: string; listReach: ListReach };
+    }>();
+    router.use("*", async (c, next) => {
+      c.set("workspaceId", workspaceId);
+      c.set("listReach", {
+        reachableProjectIds: async () => ["second", "first"],
+        reaches: async () => true,
+        can: async () => true,
+      } as unknown as ListReach);
+      await next();
+    });
+    router.post(
+      "/api/projects/reorder",
+      requireProjectReorderOnReplay,
+      async () =>
+        new Response(JSON.stringify(stored), {
+          status: 200,
+          headers: {
+            "content-type": "application/json",
+            "idempotent-replayed": "true",
+            "content-length": "1",
+          },
+        }),
+    );
+
+    const response = await router.request(
+      "http://localhost/api/projects/reorder",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ projects: submitted }),
+      },
+    );
+    const text = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-length")).not.toBe("1");
+    expect(text).toBe(JSON.stringify(liveRows));
   });
 });

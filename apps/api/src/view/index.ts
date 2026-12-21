@@ -37,6 +37,10 @@ import {
   savedViewQueryFilter,
 } from "./query-reach";
 import {
+  revalidateCreateViewReplay,
+  revalidateUpdateViewReplay,
+} from "./replay";
+import {
   findSavedViewById,
   listShareableViewTeamsForWorkspace,
   lockSavedViewByIdInTransaction,
@@ -149,6 +153,7 @@ const createViewRoute = createRoute({
     workspaceAccess.fromBody(),
     requireWorkspaceCapability("saved_view:create"),
     requireReachContext,
+    revalidateCreateViewReplay,
   ] as const,
   request: {
     body: {
@@ -203,6 +208,7 @@ const updateViewRoute = createRoute({
     workspaceAccess.fromSavedView(),
     requireSavedViewQueryReach,
     requireSavedViewEditAccess(),
+    revalidateUpdateViewReplay,
   ] as const,
   request: {
     params: savedViewIdParam,

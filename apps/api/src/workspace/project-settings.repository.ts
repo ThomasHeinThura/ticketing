@@ -1,6 +1,94 @@
 import { and, asc, count, eq, inArray, isNull, sql } from "drizzle-orm";
-import { schema } from "../database";
+import db, { schema } from "../database";
 import type { Transaction } from "../database/executor";
+
+export type ReplayWorkspaceProjectSettings = {
+  workspaceId: string;
+  defaultSlaPolicyId: string | null;
+  defaultServiceCalendarId: string | null;
+  enabledStateTemplateIds: string[];
+  version: number;
+};
+
+/** Current project-settings row and enabled template ids, in the response's key/id order. */
+export async function readReplayWorkspaceProjectSettings(
+  workspaceId: string,
+): Promise<ReplayWorkspaceProjectSettings | undefined> {
+  const [workspace] = await db
+    .select({
+      id: schema.workspaceTable.id,
+      defaultSlaPolicyId: schema.workspaceTable.defaultSlaPolicyId,
+      defaultServiceCalendarId: schema.workspaceTable.defaultServiceCalendarId,
+      projectSettingsVersion: schema.workspaceTable.projectSettingsVersion,
+    })
+    .from(schema.workspaceTable)
+    .where(eq(schema.workspaceTable.id, workspaceId))
+    .limit(1);
+  if (!workspace) return undefined;
+  const templates = await db
+    .select({ id: schema.stateTemplateTable.id })
+    .from(schema.stateTemplateTable)
+    .where(
+      and(
+        eq(schema.stateTemplateTable.workspaceId, workspaceId),
+        isNull(schema.stateTemplateTable.archivedAt),
+        isNull(schema.stateTemplateTable.deletedAt),
+      ),
+    )
+    .orderBy(
+      asc(schema.stateTemplateTable.key),
+      asc(schema.stateTemplateTable.id),
+    );
+  return {
+    workspaceId: workspace.id,
+    defaultSlaPolicyId: workspace.defaultSlaPolicyId,
+    defaultServiceCalendarId: workspace.defaultServiceCalendarId,
+    enabledStateTemplateIds: templates.map((row) => row.id),
+    version: workspace.projectSettingsVersion,
+  };
+}
+
+export type ReplayWorkspaceStateTemplate = {
+  id: string;
+  key: string;
+  name: string;
+  group: "backlog" | "unstarted" | "started" | "completed" | "cancelled";
+  enabled: boolean;
+  deletedAt: Date | null;
+};
+
+/** Current state-template facts for replay validation, including the soft-delete marker. */
+export async function findReplayWorkspaceStateTemplate(
+  workspaceId: string,
+  stateTemplateId: string,
+): Promise<ReplayWorkspaceStateTemplate | undefined> {
+  const [row] = await db
+    .select({
+      id: schema.stateTemplateTable.id,
+      key: schema.stateTemplateTable.key,
+      name: schema.stateTemplateTable.name,
+      group: schema.stateTemplateTable.group,
+      archivedAt: schema.stateTemplateTable.archivedAt,
+      deletedAt: schema.stateTemplateTable.deletedAt,
+    })
+    .from(schema.stateTemplateTable)
+    .where(
+      and(
+        eq(schema.stateTemplateTable.id, stateTemplateId),
+        eq(schema.stateTemplateTable.workspaceId, workspaceId),
+      ),
+    )
+    .limit(1);
+  if (!row) return undefined;
+  return {
+    id: row.id,
+    key: row.key,
+    name: row.name,
+    group: row.group as ReplayWorkspaceStateTemplate["group"],
+    enabled: row.archivedAt === null,
+    deletedAt: row.deletedAt,
+  };
+}
 
 export async function lockWorkspaceStateTemplate(
   tx: Transaction,

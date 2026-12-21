@@ -1,6 +1,12 @@
+import { isCapabilityPolicy } from "@taskdesk/permissions";
 import type { Context } from "hono";
+import { HTTPException } from "hono/http-exception";
+import { requireCurrentInstanceAdmin } from "../instance/require-instance-admin";
 import { takeIdempotentReplay } from "../middleware/idempotency";
-import { enforceRegisteredPolicy } from "./strict-policy-enforcement";
+import {
+  enforceRegisteredPolicy,
+  resolveRegisteredRoutePolicy,
+} from "./strict-policy-enforcement";
 
 type Registration = (...args: unknown[]) => unknown;
 type RouteHandler = (c: unknown, next: () => Promise<void>) => unknown;
@@ -28,6 +34,34 @@ const directMethods = [
   "all",
 ] as const;
 
+async function requireAdminForInstanceScopedReplay(
+  c: Context,
+  route: RegisteredRoute,
+): Promise<void> {
+  const resolved = resolveRegisteredRoutePolicy(c, route);
+  if (!resolved?.entry) {
+    throw new HTTPException(500, { message: "Internal Server Error" });
+  }
+  const { entry, matched } = resolved;
+  if (
+    entry.kind !== "capability" ||
+    !isCapabilityPolicy(entry.policy) ||
+    entry.policy.scope !== "instance"
+  ) {
+    return;
+  }
+  if (
+    matched.method !== "GET" &&
+    matched.method !== "PATCH" &&
+    matched.method !== "POST" &&
+    matched.method !== "PUT" &&
+    matched.method !== "DELETE"
+  ) {
+    throw new HTTPException(500, { message: "Internal Server Error" });
+  }
+  await requireCurrentInstanceAdmin(c, matched.method, matched.path);
+}
+
 function withStrictTerminal(
   handlers: unknown[],
   enforce: Enforcer,
@@ -49,6 +83,12 @@ function withStrictTerminal(
       async () => {
         const replay = takeIdempotentReplay(c as Context);
         if (!replay) return endpoint(c, next) as never;
+        if (replay.status >= 200 && replay.status <= 299) {
+          await requireAdminForInstanceScopedReplay(c as Context, {
+            ...route,
+            terminalHandler: wrapped,
+          });
+        }
         if (replay.status !== 202 && replay.status !== 200)
           return replay as never;
         const { revalidatePendingActionIdempotentReplay } = await import(

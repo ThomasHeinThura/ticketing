@@ -1,5 +1,6 @@
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 import { onUnauthorized } from "@taskdesk/libs";
+import { getApiUrl } from "@/fetchers/get-api-url";
 import {
   HttpError,
   handleUnauthorized,
@@ -12,14 +13,163 @@ import { SETTINGS_HISTORY_KEY } from "./settings-history-key";
 
 configureNotifyScheduler();
 
+const activeSessionRotations = new Set<Promise<unknown>>();
+
+export async function runSessionRotation<T>(fn: () => Promise<T>): Promise<T> {
+  const rotation = fn();
+  activeSessionRotations.add(rotation);
+  try {
+    return await rotation;
+  } finally {
+    activeSessionRotations.delete(rotation);
+  }
+}
+
 // Many fetchers throw a plain Error for a 401, and mutations have no 401 handling, so every
 // 401 path funnels here: one redirect, never from the sign-in page (that would loop).
+const signInPath = /^\/(auth\/)?sign-in(\/|$)/;
 let signInRedirectStarted = false;
-function redirectToSignIn() {
+let unauthorizedCheck: Promise<void> | null = null;
+let activeQueryClient: QueryClient | null = null;
+
+// A hung rotation request must never suppress real 401 redirects forever, so the wait
+// for in-flight rotations is bounded; afterwards the probe decides on its own.
+const ROTATION_WAIT_LIMIT_MS = 10_000;
+
+type SessionProbeOutcome =
+  | "confirmed_valid"
+  | "confirmed_absent"
+  | "inconclusive";
+
+const SESSION_PROBE_RETRY_DELAY_MS = 250;
+
+async function probeSessionOutcome(): Promise<SessionProbeOutcome> {
+  let response: Response;
+  try {
+    response = await fetch(getApiUrl("auth/get-session"), {
+      credentials: "include",
+      cache: "no-store",
+      signal: AbortSignal.timeout?.(3_000),
+    });
+  } catch {
+    return "inconclusive";
+  }
+  if (response.status === 401 || response.status === 403)
+    return "confirmed_absent";
+  if (!response.ok) return "inconclusive";
+
+  let data: unknown;
+  try {
+    data = await response.json();
+  } catch {
+    return "inconclusive";
+  }
+
+  // Strict classification of a 200 probe body: only a recognized null-session
+  // answer or a valid session carrying a different identity confirms absence.
+  // Any other parseable-but-unexpected shape (a missing or non-object `session`,
+  // or a session object without a user id) is inconclusive, so a malformed or
+  // partial success body can never eject the user.
+  if (data === null) return "confirmed_absent";
+  if (typeof data !== "object" || Array.isArray(data)) return "inconclusive";
+  const record = data as {
+    user?: { id?: unknown } | null;
+    session?: { userId?: unknown } | null;
+  };
+  const user =
+    record.user !== null &&
+    typeof record.user === "object" &&
+    !Array.isArray(record.user)
+      ? record.user
+      : undefined;
+  const usableId = (value: unknown): value is string =>
+    typeof value === "string" && value.trim().length > 0;
+  const userIdPresent = user !== undefined && Object.hasOwn(user, "id");
+  const userId = userIdPresent ? user.id : undefined;
+  if (userIdPresent && !usableId(userId)) return "inconclusive";
+  if (Object.hasOwn(record, "session") && record.session === null)
+    return "confirmed_absent";
+  const session = record.session;
+  if (session === null || typeof session !== "object" || Array.isArray(session))
+    return "inconclusive";
+
+  // A live session only excuses the 401 when it belongs to the person this tab was
+  // already serving: MFA and password rotations keep user.id, while a different id
+  // means the tab's own session really is gone (or was never this person's).
+  // Identity evidence is accepted only when every provided id is a usable non-empty
+  // string and the two spellings of the same identity do not disagree.
+  const sessionUserIdPresent = Object.hasOwn(session, "userId");
+  const sessionUserId = sessionUserIdPresent ? session.userId : undefined;
+  if (
+    (sessionUserIdPresent && !usableId(sessionUserId)) ||
+    (userIdPresent && sessionUserIdPresent && userId !== sessionUserId)
+  )
+    return "inconclusive";
+  const probeUserId = userIdPresent ? userId : sessionUserId;
+  // Require a usable identity even in a cold tab so an identity-free payload
+  // like `{"session":{}}` triggers the inconclusive retry instead of passing.
+  if (!usableId(probeUserId)) return "inconclusive";
+  const cachedUserId = activeQueryClient?.getQueryData<{
+    user?: { id?: string };
+  }>(["agent-auth", "session"])?.user?.id;
+  if (!cachedUserId) return "confirmed_valid";
+  return probeUserId === cachedUserId ? "confirmed_valid" : "confirmed_absent";
+}
+
+function waitForSessionProbeRetry() {
+  return new Promise<void>((resolve) => {
+    setTimeout(resolve, SESSION_PROBE_RETRY_DELAY_MS);
+  });
+}
+
+async function checkSessionBeforeRedirect(client: QueryClient | null) {
+  try {
+    const rotationDeadline = Date.now() + ROTATION_WAIT_LIMIT_MS;
+    while (activeSessionRotations.size > 0) {
+      const remaining = rotationDeadline - Date.now();
+      if (remaining <= 0) break;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          Promise.allSettled([...activeSessionRotations]),
+          new Promise((resolve) => {
+            timer = setTimeout(resolve, remaining);
+          }),
+        ]);
+      } finally {
+        if (timer !== undefined) clearTimeout(timer);
+      }
+    }
+
+    let outcome = await probeSessionOutcome();
+    if (outcome === "inconclusive") {
+      await waitForSessionProbeRetry();
+      outcome = await probeSessionOutcome();
+    }
+    if (outcome !== "confirmed_absent") return;
+
+    if (!signInRedirectStarted && !signInPath.test(window.location.pathname)) {
+      signInRedirectStarted = true;
+      // The session really is gone, so any cached portal identity in this client is stale
+      // too; a live rotated session above neither clears nor redirects.
+      client?.removeQueries({ queryKey: portalSessionQueryKey });
+      handleUnauthorized();
+    }
+  } finally {
+    unauthorizedCheck = null;
+  }
+}
+
+function redirectToSignIn(client: QueryClient | null = activeQueryClient) {
   if (signInRedirectStarted) return;
-  if (/^\/(auth\/)?sign-in(\/|$)/.test(window.location.pathname)) return;
-  signInRedirectStarted = true;
-  handleUnauthorized();
+  if (signInPath.test(window.location.pathname)) return;
+  if (import.meta.env.MODE === "portal") {
+    signInRedirectStarted = true;
+    handleUnauthorized();
+    return;
+  }
+  if (!unauthorizedCheck)
+    unauthorizedCheck = checkSessionBeforeRedirect(client);
 }
 // The portal keeps its own query-level handling below; only agent routes watch every response.
 if (import.meta.env.MODE !== "portal") onUnauthorized(redirectToSignIn);
@@ -176,8 +326,17 @@ export function createQueryClient() {
       },
       onError: (error, query) => {
         if (isUnauthorizedError(error)) {
-          client.removeQueries({ queryKey: portalSessionQueryKey });
-          handleUnauthorized();
+          // Portal queries keep their own immediate handling in every mode: the portal build
+          // only has portal queries, and tests run them in MODE=test with the same client.
+          if (
+            import.meta.env.MODE === "portal" ||
+            query.queryKey[0] === "portal"
+          ) {
+            client.removeQueries({ queryKey: portalSessionQueryKey });
+            handleUnauthorized();
+          } else {
+            redirectToSignIn(client);
+          }
           return;
         }
         historyHooks.onRefusal?.(client, query, error);
@@ -207,7 +366,7 @@ export function createQueryClient() {
       },
       onError: (error) => {
         if (isUnauthorizedError(error)) {
-          redirectToSignIn();
+          redirectToSignIn(client);
           return;
         }
         captureCacheError(error, "mutation");
@@ -228,5 +387,6 @@ export function createQueryClient() {
 }
 
 const queryClient = createQueryClient();
+activeQueryClient = queryClient;
 
 export default queryClient;

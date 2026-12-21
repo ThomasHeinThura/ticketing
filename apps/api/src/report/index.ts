@@ -83,6 +83,10 @@ import {
 import { type ReportWindow, resolveWindow } from "./logic";
 import { reportOrganisations } from "./organisations";
 import { REPORTS, reportByKey } from "./registry";
+import {
+  revalidateCreateDashboardReplay,
+  revalidateUpdateDashboardReplay,
+} from "./replay";
 import { drillOf } from "./reports/drill-extra";
 import {
   dashboardDetailSchema,
@@ -432,6 +436,7 @@ const createDashboardRoute = createRoute({
     staffOnly,
     workspaceAccess.fromBody(),
     ...read.slice(1),
+    revalidateCreateDashboardReplay,
   ] as const,
   request: {
     body: {
@@ -472,7 +477,12 @@ const updateDashboardRoute = createRoute({
   summary: "Rename a dashboard or save its layout",
   description:
     "One atomic save of the whole layout guarded by `version`; a stale version is a 409. A personal dashboard is the owner's; a workspace dashboard needs workspace:manage_settings.",
-  middleware: [staffOnly, dashboardReach, ...read.slice(1)] as const,
+  middleware: [
+    staffOnly,
+    dashboardReach,
+    ...read.slice(1),
+    revalidateUpdateDashboardReplay,
+  ] as const,
   request: {
     params: dashboardIdParam,
     body: {
@@ -618,7 +628,7 @@ function dashboardDto(
   };
 }
 
-async function detail(
+export async function detail(
   c: Parameters<typeof actorOf>[0],
   row: NonNullable<DashboardRowLike>,
   personId: string,
@@ -651,7 +661,7 @@ async function detail(
 }
 
 /** Widget metadata can itself name a project or saved view the reader no longer reaches. */
-async function visibleWidgets<
+export async function visibleWidgets<
   T extends { filters?: Record<string, unknown>; savedViewId?: string | null },
 >(
   c: Parameters<typeof actorOf>[0],
@@ -790,7 +800,7 @@ async function requireReportScope(
 }
 
 /** A widget must name a real report, or a saved view the caller may see and that is a chart. */
-async function checkWidgets(
+export async function checkWidgets(
   widgets: Array<{
     reportKey?: string | null | undefined;
     savedViewId?: string | null | undefined;

@@ -26,6 +26,12 @@ import { validateWorkspaceAccess } from "../utils/validate-workspace-access";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
 import { ANNOUNCEMENT_DELETION_ROUTE } from "./deletion-target";
 import {
+  revalidateCreateAnnouncementReplay,
+  revalidatePublishAnnouncementReplay,
+  revalidateUnpublishAnnouncementReplay,
+  revalidateUpdateAnnouncementReplay,
+} from "./replay";
+import {
   type AnnouncementReach,
   AnnouncementVersionConflictError,
   announcementAudienceOptions,
@@ -149,6 +155,7 @@ const createAnnouncementRoute = createRoute({
     workspaceAccess.fromBody(),
     ...manage,
     requireReachContext,
+    revalidateCreateAnnouncementReplay,
   ] as const,
   request: {
     body: {
@@ -190,7 +197,12 @@ const updateAnnouncementRoute = createRoute({
   summary: "Update an announcement",
   description:
     "Editing a published announcement needs project reach to every customer it addresses; drafts need reach to one target.",
-  middleware: [announcementReach, ...manage, requireReachContext] as const,
+  middleware: [
+    announcementReach,
+    ...manage,
+    requireReachContext,
+    revalidateUpdateAnnouncementReplay,
+  ] as const,
   request: {
     params: announcementIdParam,
     body: {
@@ -217,7 +229,12 @@ const publishRoute = createRoute({
   summary: "Publish an announcement to the customer portal",
   description:
     "Publishing a workspace-wide announcement needs project reach to every live customer project of the workspace.",
-  middleware: [announcementReach, ...manage, requireReachContext] as const,
+  middleware: [
+    announcementReach,
+    ...manage,
+    requireReachContext,
+    revalidatePublishAnnouncementReplay,
+  ] as const,
   request: {
     params: announcementIdParam,
     body: {
@@ -244,7 +261,12 @@ const unpublishRoute = createRoute({
   summary: "Withdraw an announcement from the customer portal",
   description:
     "Withdrawing a published announcement needs project reach to every customer it addresses.",
-  middleware: [announcementReach, ...manage, requireReachContext] as const,
+  middleware: [
+    announcementReach,
+    ...manage,
+    requireReachContext,
+    revalidateUnpublishAnnouncementReplay,
+  ] as const,
   request: {
     params: announcementIdParam,
     body: {

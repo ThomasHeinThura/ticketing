@@ -11,12 +11,19 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock(
   "../../../../apps/api/src/permissions/strict-policy-enforcement",
-  () => ({
-    enforceRegisteredPolicy: async (
-      _context: unknown,
-      next: () => Promise<unknown>,
-    ) => next(),
-  }),
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import("../../../../apps/api/src/permissions/strict-policy-enforcement")
+      >();
+    return {
+      ...actual,
+      enforceRegisteredPolicy: async (
+        _context: unknown,
+        next: () => Promise<unknown>,
+      ) => next(),
+    };
+  },
 );
 vi.mock("../../../../apps/api/src/instance/require-instance-admin", () => ({
   requireCurrentInstanceAdmin: mocks.requireAdmin,
@@ -148,8 +155,14 @@ describe("POST /api/import-sources/{id}/runs parked replay wiring", () => {
     expect(mocks.revalidateReplay).toHaveBeenCalledOnce();
     expect(mocks.revalidateReplay.mock.calls[0]?.[1]).toBe("source-1");
     expect(mocks.revalidateReplay.mock.calls[0]?.[2]).toEqual(receipt);
-    expect(mocks.requireAdmin).toHaveBeenCalledTimes(2);
-    expect(mocks.events).toEqual(["admin", "create", "admin", "revalidate"]);
+    expect(mocks.requireAdmin).toHaveBeenCalledTimes(3);
+    expect(mocks.events).toEqual([
+      "admin",
+      "create",
+      "admin",
+      "admin",
+      "revalidate",
+    ]);
   });
 
   it("does not serve the parked receipt when replay revalidation refuses it", async () => {

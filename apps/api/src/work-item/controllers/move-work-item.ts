@@ -1,5 +1,4 @@
 import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
-import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { recordCycleRemovalsOnMove } from "../../agile/cycle.repository";
 import { appendAuditLog } from "../../audit/audit-writer";
@@ -24,13 +23,8 @@ import { lockRankPartition } from "../../scheduler/position-rebalance";
 import { markApprovedOnMove } from "../../service-management/change-repository";
 import { serviceCatalogueEnabled } from "../../service-management/common";
 import { evaluateBudgetThresholds } from "../../time-tracking/budget-notify";
-import { callerReach } from "../../utils/caller-reach";
 import { isRaiseException } from "../../utils/is-raise-exception";
 import { isUniqueViolation } from "../../utils/is-unique-violation";
-import {
-  assertCallerHasCapability,
-  capabilityCredential,
-} from "../../utils/require-workspace-capability";
 import {
   type ActivityActorType,
   type NewActivityInput,
@@ -42,6 +36,7 @@ import {
 } from "../assert-work-item-live";
 import { resolveAssigneeEligibility } from "../assignee-eligibility";
 import { WORK_ITEM_HIERARCHY_LOCK_NAMESPACE } from "../hierarchy-lock";
+import type { AuthorisedMoveTarget } from "../move-authorisation";
 import {
   checkMoveSize,
   collectSubtree,
@@ -68,70 +63,6 @@ export type MoveWorkItemInput = {
   actorId: string;
   actorType: ActivityActorType;
 };
-
-export type AuthorisedMoveTarget = {
-  id: string;
-  workspaceId: string;
-  organisationId: string | null;
-};
-
-/**
- * Decides whether the caller may move work INTO `targetProjectId` (`RH-12`: reach and capability
- * on BOTH projects; the source side is decided by `requireWorkItemReach` +
- * `requireWorkspaceCapability("work_item:update")` on the route).
- *
- * Answers, in order:
- * - a missing, deleted, archived, other-workspace or unreachable target is one and the same 404
- *   ("Target project not found"), so the route is no oracle for another tenant's or a hidden
- *   project's existence;
- * - a reachable target where the caller lacks `work_item:create` or `work_item:update` is 403;
- * - an API key must also hold the capability in its stored scope.
- */
-export async function authoriseMoveTarget(
-  c: Context,
-  userId: string,
-  workspaceId: string,
-  targetProjectId: string,
-): Promise<AuthorisedMoveTarget> {
-  const [project] = await db
-    .select({
-      id: projectTable.id,
-      workspaceId: projectTable.workspaceId,
-      organisationId: projectTable.organisationId,
-    })
-    .from(projectTable)
-    .where(
-      and(
-        eq(projectTable.id, targetProjectId),
-        eq(projectTable.workspaceId, workspaceId),
-        isNull(projectTable.deletedAt),
-        isNull(projectTable.archivedAt),
-      ),
-    )
-    .limit(1);
-  const notFound = new HTTPException(404, {
-    message: "Target project not found",
-  });
-  if (!project) throw notFound;
-  const reach = await callerReach(c, userId);
-  const reachRow = {
-    projectId: project.id,
-    workspaceId: project.workspaceId,
-    organisationId: project.organisationId,
-  };
-  if (!(await reach.reaches(reachRow))) throw notFound;
-  for (const capability of ["work_item:create", "work_item:update"] as const) {
-    if (!(await reach.can(capability, reachRow)))
-      throw new HTTPException(403, { message: "Insufficient permissions" });
-    await assertCallerHasCapability(
-      workspaceId,
-      userId,
-      capability,
-      capabilityCredential(c.get("apiKey")),
-    );
-  }
-  return project;
-}
 
 /**
  * `POST /api/v2/work-items/{key}/move` (`RH-12`): moves a work item (and, by choice, its whole

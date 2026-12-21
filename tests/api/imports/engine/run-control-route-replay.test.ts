@@ -13,12 +13,19 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock(
   "../../../../apps/api/src/permissions/strict-policy-enforcement",
-  () => ({
-    enforceRegisteredPolicy: async (
-      _context: unknown,
-      next: () => Promise<unknown>,
-    ) => next(),
-  }),
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import("../../../../apps/api/src/permissions/strict-policy-enforcement")
+      >();
+    return {
+      ...actual,
+      enforceRegisteredPolicy: async (
+        _context: unknown,
+        next: () => Promise<unknown>,
+      ) => next(),
+    };
+  },
 );
 vi.mock("../../../../apps/api/src/instance/require-instance-admin", () => ({
   requireCurrentInstanceAdmin: mocks.requireAdmin,
@@ -138,7 +145,13 @@ describe("POST /api/imports/{id}/pause parked replay wiring", () => {
     expect(mocks.revalidateReplay).toHaveBeenCalledOnce();
     expect(mocks.revalidateReplay.mock.calls[0]?.[1]).toEqual(receipt);
     expect(mocks.revalidateReplay.mock.calls[0]?.[2]).toBe("pause");
-    expect(mocks.events).toEqual(["admin", "pause", "admin", "revalidate"]);
+    expect(mocks.events).toEqual([
+      "admin",
+      "pause",
+      "admin",
+      "admin",
+      "revalidate",
+    ]);
     expect(mocks.kickImportRun).not.toHaveBeenCalled();
   });
 
@@ -171,7 +184,13 @@ describe("POST /api/imports/{id}/resume parked replay wiring", () => {
     expect(mocks.revalidateReplay).toHaveBeenCalledOnce();
     expect(mocks.revalidateReplay.mock.calls[0]?.[1]).toEqual(expected);
     expect(mocks.revalidateReplay.mock.calls[0]?.[2]).toBe("resume");
-    expect(mocks.events).toEqual(["admin", "resume", "admin", "revalidate"]);
+    expect(mocks.events).toEqual([
+      "admin",
+      "resume",
+      "admin",
+      "admin",
+      "revalidate",
+    ]);
     expect(mocks.kickImportRun).not.toHaveBeenCalled();
   });
 

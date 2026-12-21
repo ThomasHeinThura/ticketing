@@ -227,7 +227,7 @@ export const CAPABILITY_GROUP_KEYS: Readonly<Record<string, string>> = {
   Projects: "portal:projects.title",
   "Work items": "godModeOrganisations:quotaMaxWorkItems",
   Comments: "navigation:search.groups.comment",
-  Attachments: "workItems:create.attachments.heading",
+  Attachments: "workItemsExtra:create.attachments.heading",
   "Labels & fields": "roles:capabilityCatalog.groups.labels_fields",
   Views: "navigation:keyboardShortcuts.categories.views",
   "Service desk": "roles:capabilityCatalog.groups.service_desk",

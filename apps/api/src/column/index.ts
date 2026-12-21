@@ -17,6 +17,11 @@ import createColumn from "./controllers/create-column";
 import getColumns from "./controllers/get-columns";
 import reorderColumns from "./controllers/reorder-columns";
 import updateColumn from "./controllers/update-column";
+import {
+  revalidateCreateColumnReplay,
+  revalidateReorderColumnsReplay,
+  revalidateUpdateColumnReplay,
+} from "./replay";
 import { columnListSchema, columnSchema } from "./response";
 import {
   columnParam,
@@ -55,6 +60,7 @@ const createColumnRoute = createRoute({
   middleware: [
     workspaceAccess.fromProject("projectId", { requireProjectReach: true }),
     requireWorkspacePermission({ project: ["update"] }),
+    revalidateCreateColumnReplay,
   ] as const,
   request: {
     params: projectIdParam,
@@ -86,6 +92,7 @@ const reorderColumnsRoute = createRoute({
   middleware: [
     workspaceAccess.fromProject("projectId", { requireProjectReach: true }),
     requireWorkspacePermission({ project: ["update"] }),
+    revalidateReorderColumnsReplay,
   ] as const,
   request: {
     params: projectIdParam,
@@ -116,6 +123,7 @@ const updateColumnRoute = createRoute({
   middleware: [
     workspaceAccess.fromColumn("id", { requireProjectReach: true }),
     requireWorkspacePermission({ project: ["update"] }),
+    revalidateUpdateColumnReplay,
   ] as const,
   request: {
     params: columnParam,

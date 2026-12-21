@@ -2,6 +2,7 @@ import type { Context, Next } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { runWithStepUp, stepUpTokenHeader } from "../auth/step-up-spend";
 import db from "../database";
+import { revalidateParked200Replay } from "../middleware/replay-revalidation";
 import {
   apiRouter,
   type BaseVariables,
@@ -35,6 +36,7 @@ import {
   CabTemplateError,
   cabTemplateStatus,
 } from "./cab-template";
+import { revalidateApplyCabTemplateReplay } from "./cab-template-replay";
 import {
   changeCalendar,
   createFreeze,
@@ -674,6 +676,7 @@ const applyCabTemplateRoute = createRoute({
     "a new workflow and adopts Approved into the named projects. Never applied automatically. " +
     "Refused (409) while a project that has not adopted Approved still holds open change items.",
   middleware: [
+    revalidateParked200Replay(revalidateApplyCabTemplateReplay),
     workspaceAccess.fromBody(),
     requireWorkspaceCapability("workflow:manage"),
   ] as const,
@@ -1092,8 +1095,19 @@ const router = apiRouter<BaseVariables & { workspaceId: string }>()
   })
   .openapi(cabTemplateStatusRoute, async (c) => {
     const { workspaceId } = c.req.valid("query");
+    const session = c.get("session") as {
+      impersonatedBy?: string | null;
+    } | null;
+    const identity = await resolveRequestIdentity({
+      userId: c.get("userId"),
+      apiKey: c.get("apiKey"),
+      impersonatedBy: session?.impersonatedBy,
+    });
+    if (!identity) throw new HTTPException(403, { message: "Forbidden" });
     return c.json(
-      cabTemplateStatusSchema.parse(await cabTemplateStatus(workspaceId)),
+      cabTemplateStatusSchema.parse(
+        await cabTemplateStatus(workspaceId, identity),
+      ),
       200,
     );
   })

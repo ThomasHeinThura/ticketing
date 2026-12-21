@@ -219,11 +219,8 @@ export async function revalidateImportMappingReplay(
   receipt: unknown,
 ) {
   const input = mappingBodySchema.safeParse(await c.req.json());
-  const body = mappingReplayReceiptSchema.safeParse(receipt);
   const runId = z.string().min(1).safeParse(c.req.param("id"));
-  if (!input.success || !body.success || !runId.success) unavailable();
-  if (body.data.runId !== runId.data) unavailable();
-  if (!receiptIsInternallyConsistent(input.data, body.data)) unavailable();
+  if (!input.success || !runId.success) unavailable();
 
   const actor = importActor(c);
   await db.transaction(async (tx) => {
@@ -232,8 +229,15 @@ export async function revalidateImportMappingReplay(
       actor,
       "POST /api/imports/{id}/mapping",
     );
-    const run = await loadEngineMappingReplayRun(tx, body.data.runId);
-    if (!run?.projectId || !run.sourceConnectionId) unavailable();
+    const run = await loadEngineMappingReplayRun(tx, runId.data);
+    if (!run?.projectId || !run.sourceConnectionId)
+      throw new HTTPException(404, { message: "Import run not found" });
+
+    const body = mappingReplayReceiptSchema.safeParse(receipt);
+    if (!body.success) unavailable();
+    if (body.data.runId !== runId.data) unavailable();
+    if (!receiptIsInternallyConsistent(input.data, body.data)) unavailable();
+
     await requireImportProjectCapability(
       tx,
       actor,

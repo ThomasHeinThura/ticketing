@@ -14,15 +14,26 @@ vi.mock(
 vi.mock("../../../apps/api/src/database", () => ({
   default: {
     transaction: async (fn: (tx: object) => Promise<unknown>) => {
+      const stateRow = {
+        id: "s1",
+        stateTemplateId: "tpl-1",
+        name: "Triage",
+        group: "unstarted",
+        position: 0,
+        isDefault: true,
+      };
       const results = [
         [{ id: "w1" }],
         [{ id: "p1", stateSetMode: "override" }],
         [{ id: "s1", position: 0, isDefault: true }],
+        [{ id: "p1" }],
+        [stateRow],
       ];
       const select = () => {
         const rows = results.shift() ?? [];
         const builder = {
           from: () => builder,
+          innerJoin: () => builder,
           where: () => builder,
           for: () => builder,
           limit: async () => rows,
@@ -51,7 +62,19 @@ describe("project state attribution", () => {
         actorType: "person",
       },
     );
-    expect(result).toEqual({ id: "s1" });
+    expect(result).toEqual({
+      id: "s1",
+      states: [
+        {
+          id: "s1",
+          stateTemplateId: "tpl-1",
+          name: "Triage",
+          group: "unstarted",
+          position: 0,
+          isDefault: true,
+        },
+      ],
+    });
     expect(update).not.toHaveBeenCalled();
     expect(append).not.toHaveBeenCalled();
   });

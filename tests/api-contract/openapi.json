@@ -14780,6 +14780,16 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "API and MCP keys can reorder at most 50 projects per call",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         }
       }
@@ -15126,6 +15136,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "The saved project replay result is unavailable",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         }
       }
@@ -15184,6 +15204,16 @@
           },
           "404": {
             "description": "Project doesn't exist or doesn't belong to the specified workspace",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The saved project replay result is unavailable",
             "content": {
               "text/plain": {
                 "schema": {
@@ -16735,6 +16765,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "The project is archived, or the saved stakeholder replay result is unavailable",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         }
       }
@@ -17192,6 +17232,16 @@
           },
           "404": {
             "description": "Project or document link not found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Replayed document link receipt is unavailable",
             "content": {
               "text/plain": {
                 "schema": {
@@ -18517,7 +18567,7 @@
             }
           },
           "409": {
-            "description": "The person already holds a direct roster row, or the project is archived",
+            "description": "The person already holds a direct roster row, the project is archived, or the saved roster replay result is unavailable",
             "content": {
               "text/plain": {
                 "schema": {
@@ -19129,6 +19179,16 @@
               }
             }
           },
+          "409": {
+            "description": "The saved roster replay result is unavailable",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Person or default role not eligible",
             "content": {
@@ -19564,7 +19624,7 @@
             }
           },
           "409": {
-            "description": "The project is archived",
+            "description": "The project is archived, or the saved roster replay result is unavailable",
             "content": {
               "text/plain": {
                 "schema": {
@@ -19757,7 +19817,7 @@
             }
           },
           "409": {
-            "description": "inherited_membership (remove at the parent) or managed_membership",
+            "description": "inherited_membership (remove at the parent), managed_membership, or the saved roster replay result is unavailable",
             "content": {
               "text/plain": {
                 "schema": {
@@ -21411,6 +21471,16 @@
           },
           "404": {
             "description": "Task or destination project not found or out of reach",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Move replay result unavailable",
             "content": {
               "text/plain": {
                 "schema": {
@@ -39024,7 +39094,7 @@
             }
           },
           "409": {
-            "description": "workflow_state_template_deleted, workflow_version_scheduled_transition, workflow_version_strands_work_items, or workflow_publish_conflict",
+            "description": "workflow_state_template_deleted, workflow_version_scheduled_transition, workflow_version_strands_work_items, workflow_publish_conflict, or workflow_publish_replay_result_unavailable",
             "content": {
               "text/plain": {
                 "schema": {
@@ -43522,7 +43592,7 @@
             }
           },
           "409": {
-            "description": "Version mismatch: the work item has changed since If-Match was read",
+            "description": "Version mismatch with structured asserted and current versions; an unavailable idempotent replay instead returns a plain-text 409 error body",
             "content": {
               "application/json": {
                 "schema": {
@@ -45681,7 +45751,7 @@
             }
           },
           "409": {
-            "description": "Version mismatch, or a concurrent change to the item, target or hierarchy",
+            "description": "Version mismatch, a concurrent change to the item, target or hierarchy, or an unavailable move replay receipt",
             "content": {
               "application/json": {
                 "schema": {
@@ -55915,6 +55985,16 @@
               }
             }
           },
+          "409": {
+            "description": "Approval replay result unavailable",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Approval request violates the approval contract",
             "content": {
@@ -56467,7 +56547,7 @@
             }
           },
           "409": {
-            "description": "Approval is no longer pending",
+            "description": "Approval is no longer pending or its replay receipt is unavailable",
             "content": {
               "text/plain": {
                 "schema": {
@@ -56663,7 +56743,7 @@
             }
           },
           "409": {
-            "description": "Approval is no longer pending",
+            "description": "Approval is no longer pending or its replay receipt is unavailable",
             "content": {
               "text/plain": {
                 "schema": {
@@ -64280,7 +64360,7 @@
             "description": "Missing or invalid credentials"
           },
           "409": {
-            "description": "Submission is no longer open",
+            "description": "Submission is no longer open or its accept replay receipt is unavailable",
             "content": {
               "text/plain": {
                 "schema": {
@@ -64417,7 +64497,7 @@
             }
           },
           "409": {
-            "description": "Submission is no longer open",
+            "description": "Submission is no longer open or its duplicate replay receipt is unavailable",
             "content": {
               "text/plain": {
                 "schema": {
@@ -103766,6 +103846,26 @@
                       "create_project_prerequisite",
                       "update_project_prerequisite",
                       "create_project_document_link",
+                      "update_project_document_link",
+                      "delete_project_document_link",
+                      "delete_project_prerequisite",
+                      "delete_milestone",
+                      "add_project_stakeholder",
+                      "update_project_stakeholder",
+                      "stand_down_project_stakeholder",
+                      "archive_project",
+                      "unarchive_project",
+                      "restore_project",
+                      "reorder_projects",
+                      "list_project_state_templates",
+                      "create_project_state",
+                      "update_project_state",
+                      "archive_project_state",
+                      "preview_project_ownership",
+                      "update_project_ownership",
+                      "add_project_member",
+                      "update_project_member",
+                      "remove_project_member",
                       "search_work_items",
                       "get_work_item",
                       "get_work_item_activity",

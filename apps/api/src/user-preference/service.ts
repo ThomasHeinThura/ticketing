@@ -88,7 +88,7 @@ type WorkspaceProjectListSettings = {
   readonly revision: string;
 };
 
-function unavailableProjectListNamespace() {
+export function unavailableProjectListNamespace() {
   return new HTTPException(404, { message: "Not found" });
 }
 
@@ -111,14 +111,14 @@ function parseWorkspaceProjectListWriteBody(body: unknown) {
   return parsed.data;
 }
 
-function projectListPreferenceIds(value: ProjectListPreferenceValue) {
+export function projectListPreferenceIds(value: ProjectListPreferenceValue) {
   return [...value.pinnedIds, ...value.order];
 }
 
 /** Live active reachable project ids in one workspace. The SQL reach predicate already carries
  * the same organization, ancestor, workspace-role and owner-team rules used by `GET /api/project`,
  * so repeating those loads in JavaScript would only add reads without changing the result. */
-async function reachableWorkspaceProjectIds(
+export async function reachableWorkspaceProjectIds(
   identity: Identity,
   workspaceId: string,
   projectIds: readonly string[],
@@ -136,7 +136,7 @@ async function reachableWorkspaceProjectIds(
 
 /** Defensive stored-row projection. Stale or temporarily unreachable ids stay stored but are
  * never served, and an invalid stored value is indistinguishable from the empty state. */
-function projectWorkspaceProjectListValue(
+export function projectWorkspaceProjectListValue(
   storedValue: unknown,
   reachableProjectIds: ReadonlySet<string>,
 ): WorkspaceProjectListSettings {

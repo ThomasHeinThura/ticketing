@@ -149,11 +149,7 @@ describe("import run control replay authority", () => {
       mocks.actor,
       "POST /api/imports/{id}/pause",
     );
-    expect(mocks.loadRun).toHaveBeenCalledExactlyOnceWith(
-      mocks.tx,
-      "run-1",
-      "workspace-1",
-    );
+    expect(mocks.loadRun).toHaveBeenCalledExactlyOnceWith(mocks.tx, "run-1");
     expect(mocks.requireProjectCapability).toHaveBeenCalledExactlyOnceWith(
       mocks.tx,
       mocks.actor,
@@ -249,7 +245,7 @@ describe("import run control replay authority", () => {
         revalidateImportRunControlReplay(context(), body, "pause"),
       );
     }
-    expect(mocks.transaction).not.toHaveBeenCalled();
+    expect(mocks.requireProjectCapability).not.toHaveBeenCalled();
   });
 
   it("refuses action post-state mismatches in both directions", async () => {
@@ -263,7 +259,7 @@ describe("import run control replay authority", () => {
         "pause",
       ),
     );
-    expect(mocks.transaction).not.toHaveBeenCalled();
+    expect(mocks.requireProjectCapability).not.toHaveBeenCalled();
   });
 
   it("preserves producer-valid running no-op receipts outside the executing phase", async () => {
@@ -283,7 +279,6 @@ describe("import run control replay authority", () => {
   it("fails closed when immutable current-row facts differ or the version regresses", async () => {
     const receipt = receiptFixture();
     for (const row of [
-      null,
       { ...rowFixture(), projectId: "project-2" },
       { ...rowFixture(), pluginId: "import.csv" },
       { ...rowFixture(), sourceRef: "other-source" },
@@ -299,6 +294,15 @@ describe("import run control replay authority", () => {
     expectNoWrites();
   });
 
+  it("returns the ordinary 404 when the path-addressed run is missing before receipt checks", async () => {
+    mocks.loadRun.mockResolvedValue(null);
+    await expect(
+      revalidateImportRunControlReplay(context(), "malformed", "pause"),
+    ).rejects.toMatchObject({ status: 404, message: "Import run not found" });
+    expect(mocks.requireProjectCapability).not.toHaveBeenCalled();
+    expectNoWrites();
+  });
+
   it("propagates current authority denials instead of converting them into a receipt", async () => {
     mocks.requireProjectCapability.mockRejectedValue(
       new HTTPException(404, { message: "Import run not found" }),
@@ -309,7 +313,7 @@ describe("import run control replay authority", () => {
     expectNoWrites();
   });
 
-  it("loads the current run scoped by workspace through a shared lock with a bounded projection", async () => {
+  it("loads the current run by id through a shared lock with a bounded projection", async () => {
     const repository = await vi.importActual<
       typeof import("../../../../apps/api/src/imports/engine/run-control-replay.repository")
     >("../../../../apps/api/src/imports/engine/run-control-replay.repository");
@@ -321,11 +325,7 @@ describe("import run control replay authority", () => {
     const select = vi.fn((_selection: Record<string, unknown>) => ({ from }));
 
     await expect(
-      repository.loadEngineRunControlReplayRun(
-        { select } as never,
-        "run-1",
-        "workspace-1",
-      ),
+      repository.loadEngineRunControlReplayRun({ select } as never, "run-1"),
     ).resolves.toEqual(rowFixture());
     expect(Object.keys(select.mock.calls[0]?.[0] ?? {})).toEqual([
       "id",

@@ -132,6 +132,25 @@ import {
 } from "./project-deletion-target";
 import { requireProjectReorderOnReplay } from "./reorder-replay";
 import {
+  revalidateAddProjectMemberReplay,
+  revalidateAddStakeholderReplay,
+  revalidateArchiveProjectReplay,
+  revalidateArchiveProjectStateReplay,
+  revalidateCreateProjectStateReplay,
+  revalidateGrantProjectCustomerReplay,
+  revalidateJoinProjectReplay,
+  revalidateProjectOwnershipReplay,
+  revalidateRemoveProjectMemberReplay,
+  revalidateRestoreProjectReplay,
+  revalidateRevokeProjectCustomerReplay,
+  revalidateStandDownStakeholderReplay,
+  revalidateUnarchiveProjectReplay,
+  revalidateUpdateDocumentLinkReplay,
+  revalidateUpdateProjectMemberReplay,
+  revalidateUpdateProjectStateReplay,
+  revalidateUpdateStakeholderReplay,
+} from "./replay";
+import {
   findCurrentSlugByClaim,
   findDocumentLinkByProjectAndId,
   findProjectHealth,
@@ -417,6 +436,9 @@ const reorderProjectsRoute = createRoute({
     ),
     404: errorResponse("A project is missing or out of reach"),
     409: errorResponse("The saved project ordering result is unavailable"),
+    422: errorResponse(
+      "API and MCP keys can reorder at most 50 projects per call",
+    ),
   },
 });
 
@@ -664,6 +686,7 @@ const archiveProjectRoute = createRoute({
   middleware: [
     workspaceAccess.fromProject("id", { requireProjectReach: true }),
     requireWorkspacePermission({ project: ["update"] }),
+    revalidateArchiveProjectReplay,
   ] as const,
   request: { params: projectParam },
   responses: {
@@ -673,6 +696,7 @@ const archiveProjectRoute = createRoute({
     404: errorResponse(
       "Project doesn't exist or doesn't belong to the specified workspace",
     ),
+    409: errorResponse("The saved project replay result is unavailable"),
   },
 });
 
@@ -686,6 +710,7 @@ const unarchiveProjectRoute = createRoute({
   middleware: [
     workspaceAccess.fromProject("id", { requireProjectReach: true }),
     requireWorkspacePermission({ project: ["update"] }),
+    revalidateUnarchiveProjectReplay,
   ] as const,
   request: { params: projectParam },
   responses: {
@@ -695,6 +720,7 @@ const unarchiveProjectRoute = createRoute({
     404: errorResponse(
       "Project doesn't exist or doesn't belong to the specified workspace",
     ),
+    409: errorResponse("The saved project replay result is unavailable"),
   },
 });
 
@@ -711,6 +737,7 @@ const restoreProjectRoute = createRoute({
   middleware: [
     workspaceAccess.fromProject("id", { requireProjectReach: true }),
     requireWorkspacePermission({ project: ["update"] }),
+    revalidateRestoreProjectReplay,
   ] as const,
   request: { params: projectParam },
   responses: {
@@ -1148,6 +1175,7 @@ const addStakeholderRoute = createRoute({
       deferApiKeyCapability: true,
     }),
     requireWorkspacePermission({ project: ["update"] }),
+    revalidateAddStakeholderReplay,
   ] as const,
   request: {
     params: projectParam,
@@ -1161,6 +1189,9 @@ const addStakeholderRoute = createRoute({
     400: errorResponse("Invalid body"),
     403: errorResponse("Missing project:update permission"),
     404: errorResponse("Project or person not found"),
+    409: errorResponse(
+      "The project is archived, or the saved stakeholder replay result is unavailable",
+    ),
   },
 });
 
@@ -1176,6 +1207,7 @@ const updateStakeholderRoute = createRoute({
       deferApiKeyCapability: true,
     }),
     requireWorkspacePermission({ project: ["update"] }),
+    revalidateUpdateStakeholderReplay,
   ] as const,
   request: {
     params: stakeholderParam,
@@ -1206,6 +1238,7 @@ const standDownStakeholderRoute = createRoute({
       deferApiKeyCapability: true,
     }),
     requireWorkspacePermission({ project: ["update"] }),
+    revalidateStandDownStakeholderReplay,
   ] as const,
   request: { params: stakeholderParam },
   responses: {
@@ -1316,6 +1349,7 @@ const updateDocumentLinkRoute = createRoute({
       deferApiKeyCapability: true,
     }),
     requireWorkspacePermission({ project: ["update"] }),
+    revalidateUpdateDocumentLinkReplay,
   ] as const,
   request: {
     params: documentLinkParam,
@@ -1329,6 +1363,7 @@ const updateDocumentLinkRoute = createRoute({
     400: errorResponse("Invalid body"),
     403: errorResponse("Missing project:update permission"),
     404: errorResponse("Project or document link not found"),
+    409: errorResponse("Replayed document link receipt is unavailable"),
   },
 });
 
@@ -1628,6 +1663,8 @@ const project = apiRouter<
       workspaceId,
       projects,
       reachable,
+      idempotentWriteReservation(c),
+      { enforceKeyBulkLimit: Boolean(c.get("apiKey")) },
     );
     return c.json(reordered, 200);
   })
@@ -1965,7 +2002,12 @@ const project = apiRouter<
     const { id } = c.req.valid("param");
     const workspaceId = c.get("workspaceId");
     const body = c.req.valid("json");
-    const created = await addStakeholderCtrl(id, workspaceId, body);
+    const created = await addStakeholderCtrl(
+      id,
+      workspaceId,
+      body,
+      idempotentWriteReservation(c),
+    );
     return c.json(created, 200);
   })
   .openapi(updateStakeholderRoute, async (c) => {
@@ -1977,6 +2019,7 @@ const project = apiRouter<
       stakeholderId,
       workspaceId,
       body,
+      idempotentWriteReservation(c),
     );
     return c.json(updated, 200);
   })
@@ -1987,6 +2030,7 @@ const project = apiRouter<
       id,
       stakeholderId,
       workspaceId,
+      idempotentWriteReservation(c),
     );
     return c.json(updated, 200);
   })
@@ -2017,6 +2061,7 @@ const project = apiRouter<
       c.get("workspaceId"),
       c.req.valid("json"),
       documentLinkActorOf(c),
+      idempotentWriteReservation(c),
     );
     return c.json(updated, 200);
   })
@@ -2068,6 +2113,7 @@ const createProjectStateRoute = createRoute({
     "Returns the project's active states. Needs project:manage_settings.",
   middleware: [
     workspaceAccess.fromProject("projectId", { requireProjectReach: true }),
+    revalidateCreateProjectStateReplay,
   ] as const,
   request: {
     params: z.object({ projectId: z.string() }),
@@ -2100,6 +2146,7 @@ const updateProjectStateRoute = createRoute({
     "Returns the project's active states. Needs project:manage_settings.",
   middleware: [
     workspaceAccess.fromProject("projectId", { requireProjectReach: true }),
+    revalidateUpdateProjectStateReplay,
   ] as const,
   request: {
     params: projectStateParam,
@@ -2132,6 +2179,7 @@ const archiveProjectStateRoute = createRoute({
     "Returns the project's remaining active states. Needs project:manage_settings.",
   middleware: [
     workspaceAccess.fromProject("projectId", { requireProjectReach: true }),
+    revalidateArchiveProjectStateReplay,
   ] as const,
   request: {
     params: projectStateParam,
@@ -2165,6 +2213,7 @@ const updateProjectOwnershipRoute = createRoute({
     "A reach change: audited as project.reach_changed.",
   middleware: [
     workspaceAccess.fromProject("projectId", { requireProjectReach: true }),
+    revalidateProjectOwnershipReplay,
   ] as const,
   request: {
     params: z.object({ projectId: z.string() }),
@@ -2222,6 +2271,7 @@ const grantProjectCustomerRoute = createRoute({
   middleware: [
     requireSessionOnly(),
     workspaceAccess.fromProject("projectId", { requireProjectReach: true }),
+    revalidateGrantProjectCustomerReplay,
   ] as const,
   request: { params: projectMemberParam },
   responses: {
@@ -2236,6 +2286,11 @@ const revokeProjectCustomerRoute = createRoute({
   method: "delete",
   operationId: "revokeProjectCustomerAccess",
   summary: "Revoke customer project access",
+  middleware: [
+    requireSessionOnly(),
+    workspaceAccess.fromProject("projectId", { requireProjectReach: true }),
+    revalidateRevokeProjectCustomerReplay,
+  ] as const,
 });
 
 const listProjectMembersRoute = createRoute({
@@ -2359,6 +2414,7 @@ const joinProjectRoute = createRoute({
       await next();
     },
     workspaceAccess.fromProject("projectId", { requireProjectReach: true }),
+    revalidateJoinProjectReplay,
   ] as const,
   request: { params: z.object({ projectId: z.string() }) },
   responses: {
@@ -2368,6 +2424,7 @@ const joinProjectRoute = createRoute({
       "Only workspace owner, admin or manager sessions may join",
     ),
     404: errorResponse("Project not found or out of reach"),
+    409: errorResponse("The saved roster replay result is unavailable"),
     422: errorResponse("Person or default role not eligible"),
   },
 });
@@ -2385,6 +2442,7 @@ const addProjectMemberRoute = createRoute({
     "project:manage_members.",
   middleware: [
     workspaceAccess.fromProject("projectId", { requireProjectReach: true }),
+    revalidateAddProjectMemberReplay,
   ] as const,
   request: {
     params: z.object({ projectId: z.string() }),
@@ -2401,7 +2459,7 @@ const addProjectMemberRoute = createRoute({
     ),
     404: errorResponse("Project or person not found, or project out of reach"),
     409: errorResponse(
-      "The person already holds a direct roster row, or the project is archived",
+      "The person already holds a direct roster row, the project is archived, or the saved roster replay result is unavailable",
     ),
     422: errorResponse("Person not eligible, or role not found"),
   },
@@ -2418,6 +2476,7 @@ const updateProjectMemberRoute = createRoute({
     "child row that overrides the inherited role. Needs project:manage_members.",
   middleware: [
     workspaceAccess.fromProject("projectId", { requireProjectReach: true }),
+    revalidateUpdateProjectMemberReplay,
   ] as const,
   request: {
     params: projectMemberParam,
@@ -2433,7 +2492,9 @@ const updateProjectMemberRoute = createRoute({
       "Missing project:manage_members, or a role above the caller's rank",
     ),
     404: errorResponse("Project or member not found, or project out of reach"),
-    409: errorResponse("The project is archived"),
+    409: errorResponse(
+      "The project is archived, or the saved roster replay result is unavailable",
+    ),
     422: errorResponse("Person not eligible, or role not found"),
   },
 });
@@ -2451,6 +2512,7 @@ const removeProjectMemberRoute = createRoute({
     "brings the inherited role back. Needs project:manage_members.",
   middleware: [
     workspaceAccess.fromProject("projectId", { requireProjectReach: true }),
+    revalidateRemoveProjectMemberReplay,
   ] as const,
   request: { params: projectMemberParam },
   responses: {
@@ -2460,7 +2522,7 @@ const removeProjectMemberRoute = createRoute({
     ),
     404: errorResponse("Project or member not found, or project out of reach"),
     409: errorResponse(
-      "inherited_membership (remove at the parent) or managed_membership",
+      "inherited_membership (remove at the parent), managed_membership, or the saved roster replay result is unavailable",
     ),
   },
 });
@@ -2518,37 +2580,37 @@ export const projectStates = apiRouter<
     const { projectId } = c.req.valid("param");
     const { stateTemplateId } = c.req.valid("json");
     const workspaceId = c.get("workspaceId");
-    await createProjectState(
+    const created = await createProjectState(
       projectId,
       workspaceId,
       stateTemplateId,
       requestAuditActor(c),
     );
-    return c.json(await listProjectStatesCtrl(projectId, workspaceId), 200);
+    return c.json(created.states, 200);
   })
   .openapi(updateProjectStateRoute, async (c) => {
     const { projectId, stateId } = c.req.valid("param");
     const body = c.req.valid("json");
     const workspaceId = c.get("workspaceId");
-    await updateProjectState(
+    const updated = await updateProjectState(
       projectId,
       workspaceId,
       stateId,
       body,
       requestAuditActor(c),
     );
-    return c.json(await listProjectStatesCtrl(projectId, workspaceId), 200);
+    return c.json(updated.states, 200);
   })
   .openapi(archiveProjectStateRoute, async (c) => {
     const { projectId, stateId } = c.req.valid("param");
     const workspaceId = c.get("workspaceId");
-    await archiveProjectState(
+    const archived = await archiveProjectState(
       projectId,
       workspaceId,
       stateId,
       requestAuditActor(c),
     );
-    return c.json(await listProjectStatesCtrl(projectId, workspaceId), 200);
+    return c.json(archived.states, 200);
   })
   .openapi(listProjectMembersRoute, async (c) => {
     const { projectId } = c.req.valid("param");
@@ -2612,6 +2674,7 @@ export const projectStates = apiRouter<
         { personId: identity.personId, roleKey: "project-member" },
         actor,
         { selfJoin: true },
+        idempotentWriteReservation(c),
       ),
       200,
     );
@@ -2621,7 +2684,16 @@ export const projectStates = apiRouter<
     const body = c.req.valid("json");
     const scope = { projectId, workspaceId: c.get("workspaceId") };
     const actor = await resolveRosterActor(c, scope);
-    return c.json(await addProjectMember(scope, body, actor), 200);
+    return c.json(
+      await addProjectMember(
+        scope,
+        body,
+        actor,
+        {},
+        idempotentWriteReservation(c),
+      ),
+      200,
+    );
   })
   .openapi(listProjectCustomersRoute, async (c) =>
     c.json(await listProjectCustomers(c.req.valid("param").projectId), 200),
@@ -2664,7 +2736,12 @@ export const projectStates = apiRouter<
     const scope = { projectId, workspaceId: c.get("workspaceId") };
     const actor = await resolveRosterActor(c, scope);
     return c.json(
-      await updateProjectMemberRole(scope, { personId, roleKey }, actor),
+      await updateProjectMemberRole(
+        scope,
+        { personId, roleKey },
+        actor,
+        idempotentWriteReservation(c),
+      ),
       200,
     );
   })
@@ -2672,7 +2749,15 @@ export const projectStates = apiRouter<
     const { projectId, personId } = c.req.valid("param");
     const scope = { projectId, workspaceId: c.get("workspaceId") };
     const actor = await resolveRosterActor(c, scope);
-    return c.json(await removeProjectMember(scope, { personId }, actor), 200);
+    return c.json(
+      await removeProjectMember(
+        scope,
+        { personId },
+        actor,
+        idempotentWriteReservation(c),
+      ),
+      200,
+    );
   })
   .openapi(previewProjectOwnershipRoute, async (c) => {
     const { projectId } = c.req.valid("param");
@@ -2712,6 +2797,7 @@ export const projectStates = apiRouter<
       ...(ownerTeamId === undefined ? {} : { ownerTeamId }),
       actorId: userId,
       actorType: c.get("apiKey") ? "api_key" : "person",
+      reservation: idempotentWriteReservation(c),
     });
     return c.json(updated, 200);
   });

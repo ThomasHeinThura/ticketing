@@ -2,6 +2,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import type { Context, Next } from "hono";
 import { HTTPException } from "hono/http-exception";
 import db, { schema } from "../database";
+import { hasParkedIdempotentReplay } from "../middleware/idempotency";
 import { policyShadowEnabled } from "../permissions/shadow-config";
 import {
   markShadowLegacyAuthorizationUnknown,
@@ -88,6 +89,19 @@ export type WorkItemReachOptions =
       readonly deferCapability?: boolean;
       /** Allow archived rows only for explicitly opted-in read-only GET routes. */
       readonly allowArchivedForRead?: true;
+      /**
+       * Resolve an old-key alias only while a replay is already parked for this exact keyed
+       * request. The strict terminal step still consumes that replay before the handler, so this
+       * never makes a first write follow an alias; it only lets a move route's post-terminal
+       * receipt revalidator see the current row before answering the parked response.
+       */
+      readonly resolveAliasForParkedReplay?: true;
+      /**
+       * Allow an archived row only while this exact keyed write already has a parked
+       * replay. First executions still see the ordinary active-row 404; the replay
+       * revalidator then decides whether the archived receipt is still exact.
+       */
+      readonly allowArchivedForParkedReplay?: true;
     }
   | {
       readonly requireProjectReach: false;
@@ -96,6 +110,8 @@ export type WorkItemReachOptions =
       readonly deferApiKeyCapability?: never;
       readonly deferCapability?: never;
       readonly allowArchivedForRead?: never;
+      readonly resolveAliasForParkedReplay?: never;
+      readonly allowArchivedForParkedReplay?: never;
     };
 
 export { WORK_ITEM_REACH_MARK, type WorkItemReachMark };
@@ -201,7 +217,9 @@ export function requireWorkItemReach(
           and(
             eq(schema.workItemTable.key, lookupKey),
             isNull(schema.workItemTable.deletedAt),
-            options.allowArchivedForRead
+            options.allowArchivedForRead ||
+              (options.allowArchivedForParkedReplay === true &&
+                hasParkedIdempotentReplay(c))
               ? undefined
               : isNull(schema.workItemTable.archivedAt),
             isNull(schema.projectTable.deletedAt),
@@ -215,9 +233,18 @@ export function requireWorkItemReach(
     // current key and answers a permanent redirect, but only AFTER every reach and capability
     // check below ran against the real, current row: an alias never grants access, and a caller
     // who cannot reach the moved item gets the same 404 as for any unknown key. Writes never
-    // follow an alias, so an old key can never mutate the item by accident.
+    // follow an alias, so an old key can never mutate the item by accident. The single opt-in
+    // exception is a write route with a replay ALREADY parked for this exact keyed request: the
+    // strict terminal step consumes that replay instead of the handler, and the write still
+    // receives no redirect.
     let redirectToKey: string | undefined;
-    if (!workItem && (c.req.method === "GET" || c.req.method === "HEAD")) {
+    const parkedReplayAlias =
+      options.resolveAliasForParkedReplay === true &&
+      hasParkedIdempotentReplay(c);
+    if (
+      !workItem &&
+      (c.req.method === "GET" || c.req.method === "HEAD" || parkedReplayAlias)
+    ) {
       const [alias] = await db
         .select({ currentKey: schema.workItemTable.key })
         .from(schema.workItemKeyAliasTable)
@@ -328,7 +355,10 @@ export function requireWorkItemReach(
     }
 
     setShadowLegacyAuthorization(c, "allowed");
-    if (redirectToKey !== undefined) {
+    if (
+      redirectToKey !== undefined &&
+      (c.req.method === "GET" || c.req.method === "HEAD")
+    ) {
       const url = new URL(c.req.url);
       const oldSegment = encodeURIComponent(key);
       url.pathname = url.pathname

@@ -45,6 +45,11 @@ import unassignLabelFromTask from "./controllers/unassign-label-from-task";
 import updateLabel from "./controllers/update-label";
 import { LABEL_DELETION_ROUTE } from "./label-deletion-target";
 import { projectLabelRoutes } from "./project-routes";
+import {
+  revalidateAttachLabelReplay,
+  revalidateCreateLabelReplay,
+  revalidateUpdateLabelReplay,
+} from "./replay";
 import { labelListSchema, labelSchema } from "./response";
 import {
   attachLabelBody,
@@ -111,6 +116,7 @@ const createLabelRoute = createRoute({
     workspaceAccess.fromBody(),
     requireBodyTaskReach(),
     requireWorkspacePermission({ label: ["create"] }),
+    revalidateCreateLabelReplay,
   ] as const,
   request: {
     body: {
@@ -165,6 +171,7 @@ const attachLabelToTaskRoute = createRoute({
     requireLabelRowTaskReach(),
     requireBodyTaskReach(),
     requireWorkspacePermission({ label: ["update"] }),
+    revalidateAttachLabelReplay,
   ] as const,
   request: {
     params: labelParam,
@@ -219,6 +226,7 @@ const updateLabelRoute = createRoute({
     workspaceAccess.fromLabel(),
     requireLabelRowTaskReach(),
     requireWorkspacePermission({ label: ["update"] }),
+    revalidateUpdateLabelReplay,
   ] as const,
   request: {
     params: labelParam,

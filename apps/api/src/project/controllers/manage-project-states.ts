@@ -36,6 +36,7 @@ import {
   moveStateToPosition,
   templateHasOutboundTransition,
 } from "../state-guard";
+import listProjectStates from "./list-project-states";
 
 type Executor = Pick<typeof db, "select" | "insert" | "update" | "execute">;
 type AuditActor = Pick<
@@ -342,11 +343,17 @@ export async function createProjectState(
         ],
       },
     });
-    return { created, auditFailed };
+    const states = await listProjectStates(
+      projectId,
+      workspaceId,
+      undefined,
+      tx,
+    );
+    return { created, auditFailed, states };
   });
   if (result.auditFailed)
     await notifyCurrentInstanceAdminsOfAuditFailure("mutation");
-  return result.created;
+  return { ...result.created, states: result.states };
 }
 
 /** Re-order and/or re-nominate the default among a project's active states (PR-17). */
@@ -439,11 +446,17 @@ export async function updateProjectState(
           after: { stateId, changedFields },
         })
       : false;
-    return { auditFailed };
+    const states = await listProjectStates(
+      projectId,
+      workspaceId,
+      undefined,
+      tx,
+    );
+    return { auditFailed, states };
   });
   if (result.auditFailed)
     await notifyCurrentInstanceAdminsOfAuditFailure("mutation");
-  return { id: stateId };
+  return { id: stateId, states: result.states };
 }
 
 /** Archive (remove) one of a project's concrete states (PR-17, ADR 0011).
@@ -526,9 +539,15 @@ export async function archiveProjectState(
         ],
       },
     });
-    return { auditFailed };
+    const states = await listProjectStates(
+      projectId,
+      workspaceId,
+      undefined,
+      tx,
+    );
+    return { auditFailed, states };
   });
   if (result.auditFailed)
     await notifyCurrentInstanceAdminsOfAuditFailure("mutation");
-  return { id: stateId };
+  return { id: stateId, states: result.states };
 }

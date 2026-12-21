@@ -21,8 +21,9 @@ import { idempotencyBodyLimit } from "./body-limits";
  *   (draft-ietf-httpapi-idempotency-key-header: a reused key with a different payload is 422).
  * - Same actor + same key while the first request is still running → `409
  *   idempotency_key_in_flight`.
- * - Every `2xx` JSON response is stored, except secret-bearing routes (see `isSecretBearingRoute`) and
- *   read-style POSTs (see `isReadOnlyPostRoute`). Any other outcome releases the key, so a retry
+ * - Every `2xx` JSON response is stored, except secret-bearing routes (see `isSecretBearingRoute`),
+ *   read-style POSTs (see `isReadOnlyPostRoute`) and non-replayable probe/action POSTs (see
+ *   `isNonReplayablePostRoute`). Any other outcome releases the key, so a retry
  *   runs again (and meets, for example, `409 pending_approval`).
  * - Keys are scoped per actor (API key id for key requests, user id otherwise), so one
  *   caller can never replay another caller's response. Stored responses live 24 hours; an
@@ -36,6 +37,9 @@ const SECRET_BEARING_ROUTES: readonly RegExp[] = [
   /\/metrics-token\/rotate$/,
   /^\/api\/auth(\/|$)/,
   /^\/api\/me\/(api-keys?|mfa|totp|backup)/,
+  /^\/api\/me\/identity-links\/[^/]+\/start$/,
+  /^\/api\/me\/security\/password$/,
+  /^\/api\/instance\/users\/[^/]+\/impersonate$/,
   /^\/api\/workspaces\/[^/]+\/api-keys/,
   /^\/api\/instance\/mcp\/oauth-clients(\/|$)/,
   /^\/api\/task\/image-upload\//,
@@ -79,6 +83,24 @@ export function isReadOnlyPostRoute(pathname: string, search = ""): boolean {
     /^\/api\/workflows\/[^/]+\/versions\/[^/]+\/publish$/.test(pathname) &&
     new URLSearchParams(search).get("dryRun") === "true"
   );
+}
+
+/**
+ * Probe and action POSTs whose live side effect must run for every keyed retry rather than
+ * being answered from a stored response. These are not read-only routes, so they stay out of
+ * `READ_ONLY_POST_ROUTES`; they bypass the same store entirely.
+ */
+const NON_REPLAYABLE_POST_ROUTES: readonly RegExp[] = [
+  /^\/api\/me\/identity-links\/intents\/[^/]+\/confirm$/,
+  /^\/api\/instance\/storage\/(s3-draft\/)?test$/,
+  /^\/api\/instance\/notification-providers\/email\/test$/,
+  /^\/api\/webhooks\/[^/]+\/test$/,
+  /^\/api\/instance\/deliveries\/[^/]+\/requeue$/,
+  /^\/api\/webhooks\/deliveries\/[^/]+\/redeliver$/,
+];
+
+export function isNonReplayablePostRoute(pathname: string): boolean {
+  return NON_REPLAYABLE_POST_ROUTES.some((pattern) => pattern.test(pathname));
 }
 
 /**
@@ -267,6 +289,11 @@ export function idempotentWriteReservation(
   return c.get(WRITE_RESERVATION_KEY) as IdempotentWriteReservation | undefined;
 }
 
+/** Whether a replay is currently parked for the strict terminal step, without consuming it. */
+export function hasParkedIdempotentReplay(c: Context): boolean {
+  return typeof c.get(REPLAY_CONTEXT_KEY) === "function";
+}
+
 /** Returns (once) the replay parked by a `deferReplay` middleware; the route's terminal step serves it instead of the handler. */
 export function takeIdempotentReplay(c: Context): Response | undefined {
   const replay = c.get(REPLAY_CONTEXT_KEY) as (() => Response) | undefined;
@@ -295,13 +322,14 @@ export function idempotencyKeyMiddleware(
     if (key === undefined) return next();
     if (!KEY_PATTERN.test(key))
       throw new HTTPException(400, { message: "idempotency_key_invalid" });
-    // Before the store: excluded read-only and secret-bearing routes never reserve or replay,
-    // even a response stored earlier. Use Hono's decoded `c.req.path` so percent-encoded
-    // segments cannot bypass route exclusions.
+    // Before the store: excluded read-only, non-replayable and secret-bearing routes never
+    // reserve or replay, even a response stored earlier. Use Hono's decoded `c.req.path` so
+    // percent-encoded segments cannot bypass route exclusions.
     const requestUrl = new URL(c.req.url);
     if (
       isSecretBearingRoute(c.req.path) ||
-      isReadOnlyPostRoute(c.req.path, requestUrl.search)
+      isReadOnlyPostRoute(c.req.path, requestUrl.search) ||
+      isNonReplayablePostRoute(c.req.path)
     )
       return next();
     const actor = idempotencyActor(c);
@@ -372,6 +400,7 @@ export function idempotencyKeyMiddleware(
       response.status > 299 ||
       isSecretBearingRoute(c.req.path) ||
       isReadOnlyPostRoute(c.req.path, url.search) ||
+      isNonReplayablePostRoute(c.req.path) ||
       !contentType.toLowerCase().startsWith("application/json")
     ) {
       await release();

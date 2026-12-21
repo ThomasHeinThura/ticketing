@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { extractDescription, parseWorkItemDetailRow } from "./detail";
 import type { WorkItem, WorkItemDetail } from "./index";
-import {
-  extractDescription,
-  parseWorkItemDetailRow,
-  parseWorkItemRow,
-} from "./index";
+import { parseWorkItemRow } from "./index";
 
 function makeItem(overrides: Partial<WorkItem> = {}): WorkItem {
   return {

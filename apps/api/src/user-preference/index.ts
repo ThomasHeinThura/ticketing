@@ -3,6 +3,7 @@ import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { auditRequestContext } from "../audit/request-context";
+import { revalidateParked200Replay } from "../middleware/replay-revalidation";
 import type { BaseVariables } from "../openapi";
 import {
   apiRouter,
@@ -14,6 +15,7 @@ import { resolveRequestIdentity } from "../permissions/resolve-request-identity"
 import { setShadowLegacyAuthorization } from "../permissions/shadow-context";
 import { requireSessionOnly } from "../utils/require-session-only";
 import { privateNoStoreCacheControl } from "./cache-control";
+import { revalidatePatchWorkspaceProjectListReplay } from "./replay";
 import { settingsSchema, workspaceProjectListSettingsSchema } from "./response";
 import {
   patchSettingsBody,
@@ -122,6 +124,7 @@ const patchWorkspaceProjectListRoute = createRoute({
   description:
     "Atomically replaces the caller's project-list preference for a workspace where they are a current staff member. `{value: null}` clears only the caller's own row, including after workspace access is lost; without a reachable workspace the empty state (`PROJECT_LIST_NULL_REVISION`) is the basis for revision comparison. A supplied stale revision is 409. Browser session only; API keys, MCP keys and impersonation are refused.",
   middleware: [
+    revalidateParked200Replay(revalidatePatchWorkspaceProjectListReplay),
     privateNoStoreCacheControl,
     requireSessionOnly(),
     bodyLimit({

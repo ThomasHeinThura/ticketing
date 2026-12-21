@@ -1,4 +1,5 @@
 import { HTTPException } from "hono/http-exception";
+import { utf8StoredJsonForm } from "../middleware/replay-200";
 import { z } from "../openapi";
 import type { createDocumentLinkBody } from "./schema";
 
@@ -35,9 +36,8 @@ export function unavailableCreatedDocumentLinkReplay(): never {
  * accepted creation replays instead of failing closed. Creation itself is untouched: the
  * same driver encoding has always decided what is persisted.
  */
-function utf8StoredForm(value: string): string {
-  return Buffer.from(value, "utf8").toString("utf8");
-}
+const utf8StoredForm = (value: string): string =>
+  utf8StoredJsonForm(value) as string;
 
 export function createdDocumentLinkReceiptMatches(
   input: z.infer<typeof createDocumentLinkBody>,

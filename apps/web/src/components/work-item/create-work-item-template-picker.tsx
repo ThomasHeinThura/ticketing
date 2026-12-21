@@ -49,7 +49,7 @@ export default function CreateWorkItemTemplatePicker({
         <Button
           type="button"
           variant="ghost"
-          aria-label={t("workItems:create.fieldTemplate")}
+          aria-label={t("workItemsExtra:create.fieldTemplate")}
           className={cn(
             CREATE_TASK_PROPERTY_BUTTON_CLASS,
             selected ? "bg-accent/30 text-foreground" : "text-muted-foreground",
@@ -59,7 +59,7 @@ export default function CreateWorkItemTemplatePicker({
         >
           <LayoutTemplate className="w-3.5 h-3.5" />
           <span>
-            {selected?.name ?? t("workItems:create.templatePlaceholder")}
+            {selected?.name ?? t("workItemsExtra:create.templatePlaceholder")}
           </span>
         </Button>
       </PopoverTrigger>
@@ -75,7 +75,7 @@ export default function CreateWorkItemTemplatePicker({
             }}
           >
             <span className="text-sm truncate">
-              {t("workItems:create.templateNone")}
+              {t("workItemsExtra:create.templateNone")}
             </span>
             {selectedId === null ? (
               <Check className="ml-auto h-4 w-4 shrink-0" />

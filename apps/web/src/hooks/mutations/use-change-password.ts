@@ -1,6 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { useRef } from "react";
 import { authClient } from "@/lib/auth-client";
+import { runSessionRotation } from "@/query-client";
 
 type ChangePasswordRequest = {
   currentPassword: string;
@@ -15,11 +16,13 @@ function useChangePassword() {
       if (!pending.current) throw new Error("No password change pending");
       const { currentPassword, newPassword, revokeOtherSessions } =
         pending.current;
-      const { error } = await authClient.changePassword({
-        currentPassword,
-        newPassword,
-        revokeOtherSessions,
-      });
+      const { error } = await runSessionRotation(() =>
+        authClient.changePassword({
+          currentPassword,
+          newPassword,
+          revokeOtherSessions,
+        }),
+      );
 
       if (error) {
         throw new Error(error.code || "UNKNOWN");

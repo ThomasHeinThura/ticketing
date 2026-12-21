@@ -23,6 +23,7 @@ import { isServicePrincipalId } from "../permissions/service-principal";
 import { auditIfRegistered, type GovernanceActor } from "../team/audit";
 import { syncFlexibleDefaultWorkflowInTransaction } from "../utils/seed-default-workflow";
 import { hasCompleteWorkflowProjectReach } from "../workflow/repository";
+import { listReachableLiveProjectIds } from "./cab-template.repository";
 
 /**
  * `CH-2` CAB workflow: new workspaces seed this guarded default during workspace creation;
@@ -365,8 +366,17 @@ export async function applyCabTemplate(
         ),
       )
       .orderBy(asc(projectTable.id));
-    const liveIds = new Set(liveProjects.map((row) => row.id));
-    if (requested.some((id) => !liveIds.has(id)))
+    // Requested adoption targets are indistinguishable unless the caller currently reaches
+    // them: absent, archived, deleted and merely unreachable ids all receive the same 404.
+    // The 403 `workflow_project_access_required` is reserved for the separate workspace-level
+    // source-workflow authority check below. Reach is evaluated before the requested ids are
+    // checked, so the application never answers through the caller's missing access.
+    const reachableIds = await listReachableLiveProjectIds(
+      identity,
+      workspaceId,
+      tx,
+    );
+    if (requested.some((id) => !reachableIds.has(id)))
       throw new CabTemplateError(404, "project_not_found");
 
     const changeTypes = await tx
@@ -493,7 +503,13 @@ export async function applyCabTemplate(
       adoptedProjectIds.push(projectId);
     }
 
+    // Stranding detection runs on the COMPLETE unadopted set -- a change the caller cannot
+    // see must never be stranded silently. Disclosure is the only thing reach filters: the
+    // response and the error payload below list only projects inside the caller's reach.
     const unadopted = liveProjects.filter((row) => !hasApproved.has(row.id));
+    const unadoptedVisible = unadopted.filter((row) =>
+      reachableIds.has(row.id),
+    );
     if (!alreadyApplied && unadopted.length > 0) {
       const stranded = await tx
         .selectDistinct({ projectId: workItemTable.projectId })
@@ -524,7 +540,7 @@ export async function applyCabTemplate(
         throw new CabTemplateError(
           409,
           "projects_would_strand_changes",
-          unadopted.filter((row) => ids.has(row.id)),
+          unadoptedVisible.filter((row) => ids.has(row.id)),
         );
       }
     }
@@ -551,7 +567,7 @@ export async function applyCabTemplate(
       approvedStateTemplateId: approvedId,
       changeTypeIds: changeTypes.map((row) => row.id),
       adoptedProjectIds,
-      unadoptedProjects: unadopted,
+      unadoptedProjects: unadoptedVisible,
     };
   });
 }
@@ -567,6 +583,7 @@ export type CabTemplateStatus = {
 
 export async function cabTemplateStatus(
   workspaceId: string,
+  identity: ResolvedIdentity,
 ): Promise<CabTemplateStatus> {
   const [workflow] = await db
     .select({ id: workflowTable.id })
@@ -614,6 +631,10 @@ export async function cabTemplateStatus(
           ),
         )
     : [];
+  const adoptedProjectIds = adopted.map((row) => row.projectId);
+  const reachableIds = adoptedProjectIds.length
+    ? await listReachableLiveProjectIds(identity, workspaceId)
+    : new Set<string>();
   return {
     applied:
       workflow !== undefined &&
@@ -621,7 +642,7 @@ export async function cabTemplateStatus(
       changeTypes.every((row) => row.workflowId === workflow.id),
     workflowId: workflow?.id ?? null,
     approvedStateTemplateId: approved?.id ?? null,
-    adoptedProjectIds: adopted.map((row) => row.projectId),
+    adoptedProjectIds: adoptedProjectIds.filter((id) => reachableIds.has(id)),
     changeTypeCount: changeTypes.length,
   };
 }

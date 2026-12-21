@@ -35,6 +35,17 @@ const LEGACY_PROJECT_UPDATE_TOOLS = new Set([
   "create_project_prerequisite",
   "update_project_prerequisite",
   "create_project_document_link",
+  "update_project_document_link",
+  "delete_project_document_link",
+  "delete_project_prerequisite",
+  "delete_milestone",
+  "add_project_stakeholder",
+  "update_project_stakeholder",
+  "stand_down_project_stakeholder",
+  "archive_project",
+  "unarchive_project",
+  "restore_project",
+  "reorder_projects",
 ]);
 const BEARER = /^Bearer\s+(\S+)$/iu;
 

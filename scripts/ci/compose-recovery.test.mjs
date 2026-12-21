@@ -79,6 +79,7 @@ if [[ "$*" == *'_restore_staging_'* && "$*" == *'RENAME TO "taskdesk"'* ]] && [ 
 fi
 case "$*" in
   *'ps -a -q taskdesk'*) printf '%s\\n' "$RECOVERY_TEST_CONTAINER" ;;
+  *'ps --status running -q taskdesk'*) [ "\${RECOVERY_TEST_TASKDESK_RUNNING:-1}" = 1 ] && printf '%s\\n' "$RECOVERY_TEST_CONTAINER" || true ;;
   *'exec -T taskdesk node'*) [[ "\${RECOVERY_TEST_PROBE_FAIL:-0}" != 1 ]] || exit 1 ;;
   *pg_dump*) printf 'database archive' ;;
   *'pg_restore --list'*) cat >/dev/null; printf '1; archive entry\\n' ;;
@@ -352,7 +353,8 @@ test("restore.sh restores into staging DB first and leaves live DB intact when p
     assert.match(failed.calls, /pg_restore .* -d taskdesk_restore_staging_/);
     assert.doesNotMatch(failed.calls, /DROP DATABASE IF EXISTS "taskdesk"/);
     assert.doesNotMatch(failed.calls, /RENAME TO "taskdesk"/);
-    assert.match(failed.calls, /up -d --wait taskdesk/);
+    assert.match(failed.calls, /start taskdesk/);
+    assert.doesNotMatch(failed.calls, /up -d --wait taskdesk/);
     assert.match(
       failed.calls,
       /DROP DATABASE IF EXISTS "taskdesk_restore_staging_/,
@@ -376,10 +378,12 @@ test("restore.sh keeps the .env image until the database is replaced, then start
       { RECOVERY_TEST_PG_RESTORE_FAIL: "1" },
     );
     assert.notEqual(failed.status, 0);
-    const restarts = imageCalls(f).filter((l) =>
-      l.includes("up -d --wait taskdesk"),
-    );
+    const restarts = imageCalls(f).filter((l) => l.includes("start taskdesk"));
     assert.ok(restarts.length > 0);
+    assert.equal(
+      imageCalls(f).some((l) => l.includes("up -d --wait taskdesk")),
+      false,
+    );
     for (const line of restarts) assert.match(line, /^unset\|/);
 
     const ok = fixture();

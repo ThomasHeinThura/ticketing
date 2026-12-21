@@ -516,6 +516,10 @@ describe("MCP prompt injection (MC-15, MC-17, MC-18, PA-10)", () => {
     ).toEqual(
       [
         "/api/comments/cm-1",
+        "/api/project/p-1/document-links/document-link",
+        "/api/project/p-1/milestones/milestone",
+        "/api/project/p-1/prerequisites/prerequisite",
+        "/api/projects/p-1/members/person",
         "/api/work-items/PROJ-1",
         "/api/work-items/PROJ-1/relations/rel-1",
       ].sort(),

@@ -11,10 +11,11 @@ async function listProjectStates(
   projectId: string,
   workspaceId: string,
   options?: { includeArchived?: boolean },
+  executor: Pick<typeof db, "select"> = db,
 ) {
   // #187: a soft-deleted project is treated as gone everywhere in ordinary use, so it is a
   // 404 here rather than an empty list that would read as "a project with no states".
-  const [project] = await db
+  const [project] = await executor
     .select({ id: projectTable.id })
     .from(projectTable)
     .where(
@@ -29,7 +30,7 @@ async function listProjectStates(
     throw new HTTPException(404, { message: "Project not found" });
   }
 
-  const rows = await db
+  const rows = await executor
     .select({
       id: stateTable.id,
       stateTemplateId: stateTable.stateTemplateId,
