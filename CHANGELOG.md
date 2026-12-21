@@ -10,6 +10,10 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-21
+
+[Release notes](https://github.com/ThomasHeinThura/ticketing/releases/tag/v2.0.0)
+
 ### Added
 - MCP Wave 2 project tools (`#1518`, migration `0265`): exposed the remaining 20 project, stakeholder, member, state, ownership, reorder, and archive tools with atomic bounded idempotency receipts and a 50-project limit per API or MCP key reorder.
 - MCP prerequisite updates (`#1496`, migration `0262`): authorized clients can update prerequisites with revision checks and an audit trail. The web app refreshes the current prerequisite after a revision conflict.
@@ -24,6 +28,8 @@ follows [Semantic Versioning](https://semver.org/).
 - Outbound webhook display context (`#1481`, closes `#1475`): webhook and automation `call_webhook` payloads can include `priority`, `stateName`, `assigneeName`, and transition `fromStateName`/`toStateName`.
 
 ### Changed
+- Consolidated dependency updates (`#1525`, closing `#1519`–`#1523`): upgraded Hono 5, Mermaid 13, jsdom 31, `@hookform/resolvers` 7, and safe minor/patch packages while holding 11 packages (`@playwright/test 1.63.0`, `@biomejs/biome 2.5.7`, `react 19.2.8`, `react-dom 19.2.8`, `@base-ui/react 1.7.0`, `tailwind-merge 3.6.0`, `lucide-react 1.29.0`, `i18next 27.2.10`, `axe-core 4.13.0`, `pdfjs-dist 6.4.299`, `@tanstack/react-virtual 3.14.22`) to protect bundle, G11, accessibility, and visual budgets. Added Hono 5 request-metric route attribution and dynamic read-only TipTap 3.35.3 accessibility attributes without synthetic autosave updates.
+- Stable `v2.0.0` release defaults: updated default image tags in `compose.yml`, `deploy/.env.example`, and `scripts/deploy.sh` from `v2.0.0-rc.1` to `v2.0.0`, and cleared `scripts/ci/openapi-approved-breaks.json` to `[]` for stable `v2.0.0+` contract enforcement.
 - Action feedback and navigation resizing (`#1456`): reconciled pending progress indicators for email verification, clipboard copy, and pending-approval controls while preserving explicit privileged confirmations, added segmented OTP retry guards, and made the desktop Agent sidebar and Projects table columns resizable with keyboard support and local persistence.
 - Refined V2 project views and settings, added the release version/revision badge with changelog link in the sidebar, and optimized work-item assignment paint performance (`#1458`, `#1460`).
 - Archived Stage 3A verification reports (`#901`, `#903`, `#910`) under `docs/archive/reports/` and refreshed stale markdown guides and operational docs (`#1457`).
@@ -66,10 +72,7 @@ Entries from here on follow this shape, oldest section at the bottom:
 ### Changed
 ### Fixed
 ### Security
-- Security-relevant fixes are called out here explicitly, even when the commit message
-  that generated the entry didn't say "security" — see
-  the security model.
--->
+- Retained release history entries remain unchanged below. -->
 
 ## [2.0.0-rc.5] - 2026-12-12
 
