@@ -1,15 +1,14 @@
 # Roadmap — linear backlog
 
-**Current (18 Dec 2026).** `v2.0.0-rc.1` through `v2.0.0-rc.5` (`52d17ac5e`) are published. Signed `4659eae46` (`sha256:bdf962f0dbed80c376f2064d7a69fab31927cf03dee074b7247d700850f77c14`) is the verified 16 Dec baseline on Local SIT, Technexus UAT, and Production (`#1455` and `#1459` closed).
+**Current (21 Dec 2026).** `v2.0.0-rc.5` (`52d17ac5e`) is the last published pre-release. Signed `4659eae46` (digest `sha256:bdf962f0dbed80c376f2064d7a69fab31927cf03dee074b7247d700850f77c14`) remains the verified Technexus UAT and Production baseline from 16 Dec.
 
-`main` is at `3faa781c2` with the post-`4659eae46` train merged: `#1468`, `#1467`, `#1479` (closing `#1462`), `#1481` (closing `#1475`), `#1483` (closing `#1465`), `#1488` (closing `#1487`), `#1470` (closing `#1474`), `#1492` (closing `#1491`), and `#1490` (closing `#1476`). That train has not been deployed to Technexus UAT or Production. Final `release.yml` signed-image verification on Local SIT 1 is the immediate outstanding check. Technexus UAT signed-image testing follows the remaining planned work unless Thomas explicitly approves different timing; both Technexus UAT and Production deployments require Thomas's explicit approval.
+`main` is at `983a788b3` (the post-`4659eae46` release train merged through `#1524`; docs PR `#1514` and Dependabot PRs `#1519`–`#1523` remain open), including rotation-aware 401 session checks (`#1512`), server clock consistency, Dependabot `#58` `semver`, the `motion-rules.spec.ts` flake fix, and bundle headroom (`#1511`), the remaining 20 Wave 2 MCP project tools with migration `0265` (`#1518`), parked replay revalidation across all `#1469` route families (`#1513`), and consolidated release-train audit hardening (`#1524`). Local SIT 1 runs signed `983a788b3` (digest `sha256:5726171b5bb63278eadc6700d177a372f82d0923dc0c8d17b3b63c7e1cbb699d`, `release.yml` run `50705091072`; `cosign verify` and SLSA attestation passed) and passed the quiet release suite (`101/101` smoke, `11/11` journeys, `133/133` permissions, `4,656` clean sweep cells), `9/9` targeted browser captures, and the read-only `k6` laptop baseline.
 
 **Next, in order:**
-1. Verify the signed `3faa781c2` image on Local SIT 1.
-2. Complete MCP Wave 2 (the `feat/mcp-role-coverage` follow-up) and the parked `200` idempotent-replay follow-up `#1469` on remaining multi-target unsafe routes.
-3. After the remaining planned work is finished, deploy and test the final signed release image on Technexus UAT with Thomas's explicit approval; he may explicitly approve a different UAT timing.
-4. Update default `TASKDESK_IMAGE_TAG` pins (`compose.yml`, `deploy/.env.example`, `scripts/deploy.sh`) from `v2.0.0-rc.1` to the target release tag, and clear `scripts/ci/openapi-approved-breaks.json` before publishing the first non-prerelease `v2.0.0` GitHub Release.
-5. Record evidence for each remaining `#626` GA stage-gate check (PG2–PG6, k6, full E2E, restore verification, and screen sign-off), close `#626` under the prior decision, and deploy `v2.0.0` to Production only with Thomas's explicit Production approval.
+1. Merge this docs sync (`#1514`) and triage the five open Dependabot PRs (`#1519`–`#1523`) with Thomas's approval.
+2. Bring forward the already-prepared `v2.0.0` GA tag pins and cleared `scripts/ci/openapi-approved-breaks.json` from `chore/v2-ga-release-prep` (`8ed1c0232`) when ready for GA.
+3. Under `AGENTS.md`, deploy the signed release image to Technexus UAT after all planned work finishes and Thomas approves the deployment. Deploying the earlier signed `983a788b3` candidate to UAT ahead of steps 1 and 2 requires Thomas's explicit approval of both the deployment and that earlier timing.
+4. Verify on Technexus UAT and complete the remaining `#626` GA gates before tagging `v2.0.0`: manual PG2 screen reader, PG4 fresh eyes, WCAG 2.2 AA (`T-1`), and dedicated-hardware capacity tests (`1,000` work-item creations/min, `100,000`-item SLA scan, and `500` concurrent WebSocket connections across at least `100` distinct user accounts). `#626` stays open until every required check has recorded evidence. Production deployment requires Thomas's separate explicit approval.
 
 **Direction (Thomas, 28 Oct 2026):** phases ended after P6. P0–P6 are implemented, independently AI-reviewed and accepted by Thomas (27 Oct, with open lows) and merged to `main` (28 Oct). All further work is one ordered backlog of fixes, bugs and features, worked top to bottom under [AGENTS.md](../AGENTS.md). Original Kaneo (`42bb8011`) stays the interface; real persisted data only; status counts come from the requirement index and evidence, never invented percentages. Progress is shown in the [report](archive/reports/report.html) and [status](status.md).
 
@@ -18,6 +17,8 @@ The requirement index holds `673` rows: `671` `partial_local_evidence` and `2` `
 ---
 
 ## History (superseded; the section above wins)
+
+**18 Dec 2026.** `main` was at `3faa781c2` with the post-`4659eae46` train merged through `#1490`. Signed `4659eae46` was the verified 16 Dec baseline on Local SIT, Technexus UAT, and Production. Final signed-image verification of `3faa781c2` on Local SIT 1 was still outstanding, and Technexus UAT deployment still required Thomas's explicit approval.
 
 **10 Dec 2026.** `origin/main` was ready for **`v2.0.0-rc.1`** after merging `#1425` (post-Entra-SSO active-workspace activation), `#1426` (finalized guides with 15 red-box screenshots and Thomas's formal all-screens sign-off), `#1427` (zero-config Remote MCP OAuth Dynamic Client Registration + God Mode **Connect AI clients** guide card), `#1428` (raising OAuth `redirect_uris` cap to 20), and `#1429` (`v2.0.0-rc.1` default image tag + Perplexity default DCR redirect hosts migration `0245`). On UAT, SMTP email delivery, Entra SSO (newly invited staff + existing-account security linking), all agent/portal screens, and zero-config OAuth MCP across **ChatGPT**, **Perplexity**, and **Antigravity** are verified live (`87` users, `9` workspaces, `72` projects, `2,717` work items preserved). `pnpm audit --prod` reports `0` known vulnerabilities.
 

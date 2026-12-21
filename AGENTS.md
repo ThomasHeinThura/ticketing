@@ -11,14 +11,14 @@ Phases ended after P6. All P0–P6 features are implemented, independently AI-re
 3. **Build** a complete, visible, integrated slice: API + UI + persistence + permissions + i18n + tests. No half-wired UI, no mock data in the app.
 4. **Test in the order below** (code → feature → design → browser). Fix and repeat until all pass.
 5. **Open a PR** from a feature branch (`feat/…`, `fix/…`) with the template filled in, real check output and browser evidence. GitHub CI is a required gate again: all required checks must be green; never weaken, skip or exempt a gate.
-6. **Review.** Low-risk changes: self-review against this file plus one Terra review. High-risk changes (auth, permissions, tenant isolation, migrations, money/time data, security headers, import, deletion, MCP/API keys, performance budgets): one independent **Sol high-effort** review that did not write the code, given a neutral packet (requirement, diff, test output, browser evidence). Fix high/medium findings and re-review, up to six rounds (see "Fleet rules").
+6. **Review.** Follow the review route and round limits in "Fleet rules". High-risk changes (auth, permissions, tenant isolation, migrations, money/time data, security headers, import, deletion, MCP/API keys, performance budgets) need an independent high-tier review by a model that did not write the code, given a neutral packet (requirement, diff, test output, browser evidence).
 7. **Merge only with Thomas's approval**, then the release workflow builds, scans, signs and publishes the image. Update [status](docs/status.md), the backlog row and the report, close the issue with evidence.
 
 Never call an item done without tests, browser evidence and green CI. Blocked items are reported as blocked, never marked done.
 
 ## Your authority
 
-Codex fixes bugs, adjusts implementation, corrects stale docs and chooses designs on its own judgment, guided by the product rules below, the contracts in `docs/technical/` and recorded decisions in [design-and-decisions](docs/technical/design-and-decisions.md). When a recorded decision or contract looks wrong, explain why in the PR and fix the code if the contract allows it; if the fix needs the contract itself to change, ask.
+The assigned worker fixes bugs, adjusts implementation, corrects stale docs and chooses designs on its own judgment, guided by the product rules below, the contracts in `docs/technical/` and recorded decisions in [design-and-decisions](docs/technical/design-and-decisions.md). When a recorded decision or contract looks wrong, explain why in the PR and fix the code if the contract allows it; if the fix needs the contract itself to change, ask.
 
 **Ask Thomas first** (and wait) before:
 - adding any dependency — except official `@tiptap/*` extensions for the Pages/markdown editor, which are pre-approved and must be logged in `THIRD-PARTY-NOTICES.md`;
@@ -26,23 +26,27 @@ Codex fixes bugs, adjusts implementation, corrects stale docs and chooses design
 - merging to `main`, deploying to Technexus, or any production action;
 - deleting or rewriting customer data, or anything irreversible.
 
-## Models and roles (Thomas, 28 Oct; Gemini added 29 Oct)
+## Models and roles (Thomas, 28 Oct; Gemini added 29 Oct; updated 20 Dec)
 
 | Tier | Models | Use for |
 | --- | --- | --- |
-| Middle | Terra (`gpt-6-terra`), Claude Sonnet, Gemini 4 Hydrogen | Implementation, tests, routine checks, low-risk reviews, search |
-| High | Sol (`gpt-6-sol`, `reasoning_effort: "high"`), Claude Opus, Gemini Argon | Planning, audits, architecture, risky changes, independent review |
+| Coordinator | Antigravity | Fleet coordination |
+| Middle | Devin `swe-2-1-medium` (free default), Terra (`gpt-6-terra`), Claude Sonnet, Gemini 4 Hydrogen | Implementation, tests, routine checks, low-risk reviews, search |
+| Mechanical | Devin `swe-2-1-low` (or `swe-2-1-low-priority`) | Mechanical edits, baselines, cleanup, simple doc sync |
+| High | Codex Sol (`gpt-6.2-sol`, `--effort high`), Devin Opus (`claude-opus-5-5-high`), Antigravity high-tier | Planning, audits, architecture, risky changes, independent review |
 
-Use the tier, not a vendor: any high-tier model may review work written by any other model, never its own.
+Every independent review must use a different model from both the implementer and the coordinator — never its own model.
 
 A reviewer never reviews its own work. Subagents edit only explicitly disjoint paths, one owner per file ([agent-work](docs/agent-work.md)); they never commit, push, merge, deploy, add dependencies or delete data. A subagent's "passed" is evidence to inspect, not acceptance.
 
-## Fleet rules (Thomas, 20 Nov 2026)
+## Fleet rules (Thomas, 20 Nov 2026; updated 20 Dec 2026)
 
 These override older fleet notes in docs and memory.
 
-- **Models.** Claude subagents run on **Sonnet only, never Opus**. Codex workers run through Orca (`orca orchestration worker-start --agent codex --model <id> --effort <level>`): `gpt-6.1-terra` builds and tests, `gpt-6.1-luna` does mechanical work (docs, baselines, cleanup), `gpt-6.2-sol` (high) reviews, plans risky changes and votes in councils. Second high-tier independent review and council runs through Antigravity (`--agent antigravity --model claude-opus-5-5 --effort high`). At most three heavy workers at a time.
-- **Reviews.** Up to six rounds per PR. Every round must clearly shrink the findings; if one does not, stop and hold a council (Sol, a Sonnet subagent and the coordinator) instead of spending another round. Do not spend rounds or tokens for nothing.
+- **Coordination.** Antigravity coordinates the fleet.
+- **Models.** Devin builds, tests, and updates docs on free `swe-2-1-medium` by default (`swe-2-1-medium-priority` is paid and used only if Thomas explicitly requests it; `swe-2-1-low` handles mechanical edits, baselines, cleanup, and simple doc sync; `swe-2-1-max` is retired). Codex `gpt-6.2-sol` (`--effort high`) is the primary independent reviewer across the two configured Codex accounts on this Orca host; Devin Opus (`claude-opus-5-5-high`) is the fallback reviewer if both Codex accounts hit limits. Claude CLI Opus is unavailable; Claude subagents, where used, run on Sonnet only. At most three heavy workers at a time.
+- **Reviews.** Every independent review uses a different model from both the author and the coordinator (never own-model review): (1) Codex `gpt-6.2-sol` (`--effort high`) on the active Codex account via Orca; (2) if that account hits a quota/rate limit, switch to the second Codex account (`orca account list --agent codex` / `orca account select --agent codex --account <id|system>`) and rerun `gpt-6.2-sol` (`--effort high`); (3) if both Codex accounts hit limits, use Devin Opus (`claude-opus-5-5-high`). At most two review rounds block merge on High or Medium findings; log Low findings. If a round does not clearly shrink the findings, stop and hold a council instead of spending another round.
+- **PR batching.** Group closely related fixes and slices (such as multi-route hardening tracks like `#1469` or documentation updates) into one coherent PR instead of splitting into many small PRs that multiply 40+ CI jobs and release builds. Keep only genuinely unrelated or high-risk changes (e.g., DB migrations, auth/permission semantics, distinct features) in separate PRs.
 - **Skills.** Every task uses the matching skill, ponytail (smallest complete change; push back on scope the need does not justify) and humanizer for prose.
 - **Environments.** Local SIT is the coordinator's job: test builds of `main` there with no signed-image gate. Thomas tests signed images on UAT only, after all planned work is finished. UAT gets signed images only.
 - **Housekeeping.** Remove worktrees and branches only when merged or their PR is closed; list and keep anything with unique work.
