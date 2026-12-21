@@ -78,9 +78,3 @@ export async function liveKeyToolAccess(key: LiveGrantKey): Promise<{
 
   return { capabilities: held, allowsLegacyProjectUpdate };
 }
-
-export async function liveKeyCapabilities(
-  key: LiveGrantKey,
-): Promise<Set<string>> {
-  return (await liveKeyToolAccess(key)).capabilities;
-}

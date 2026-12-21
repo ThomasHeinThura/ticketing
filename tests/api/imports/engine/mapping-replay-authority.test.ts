@@ -291,7 +291,7 @@ describe("import mapping replay authority", () => {
         receiptFixture(entries),
       ),
     );
-    expect(mocks.transaction).not.toHaveBeenCalled();
+    expect(mocks.loadProfile).not.toHaveBeenCalled();
   });
 
   it("fails closed when the current version still matches but its entries differ", async () => {
@@ -344,7 +344,7 @@ describe("import mapping replay authority", () => {
         revalidateImportMappingReplay(context(inputFixture()), body),
       );
     }
-    expect(mocks.transaction).not.toHaveBeenCalled();
+    expect(mocks.loadProfile).not.toHaveBeenCalled();
   });
 
   it("uses the final duplicate edit when checking the receipt's post-state", async () => {
@@ -390,9 +390,9 @@ describe("import mapping replay authority", () => {
     const input = inputFixture();
     const receipt = receiptFixture();
     mocks.loadRun.mockResolvedValue(null);
-    await expectUnavailable(
+    await expect(
       revalidateImportMappingReplay(context(input), receipt),
-    );
+    ).rejects.toMatchObject({ status: 404, message: "Import run not found" });
 
     for (const profile of [
       null,

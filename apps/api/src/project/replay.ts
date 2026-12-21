@@ -14,6 +14,7 @@ import {
   sameJson,
   utf8StoredForm,
 } from "../middleware/replay-200";
+import { revalidateParked200Replay } from "../middleware/replay-revalidation";
 import { z } from "../openapi";
 import { resolveCallerIdentity } from "../utils/has-project-reach";
 import {
@@ -100,9 +101,7 @@ async function validateProjectRow(
     unavailableProjectReplay();
   if (
     (expected === "archived" && receipt.archivedAt === null) ||
-    ((expected === "active" || expected === "restored") &&
-      receipt.archivedAt !== null &&
-      expected === "active") ||
+    (expected === "active" && receipt.archivedAt !== null) ||
     (expected === "restored" &&
       (receipt.deletedAt !== null || receipt.purgeAfter !== null))
   )
@@ -233,6 +232,10 @@ const replayedDocumentLink = z.strictObject({
 
 async function validateUpdateDocumentLink(c: Context, value: unknown) {
   const { projectId } = await requireMutableProject(c);
+  const documentLinkId = c.req.param("documentLinkId") ?? "";
+  const live = await findDocumentLinkReplayRow(projectId, documentLinkId);
+  if (!live)
+    throw new HTTPException(404, { message: "Document link not found" });
   const input = await parseReplayBody(
     c,
     updateDocumentLinkBody,
@@ -245,7 +248,7 @@ async function validateUpdateDocumentLink(c: Context, value: unknown) {
   );
   if (
     receipt.projectId !== projectId ||
-    receipt.id !== (c.req.param("documentLinkId") ?? "") ||
+    receipt.id !== documentLinkId ||
     (input.url !== undefined && receipt.url !== utf8StoredForm(input.url)) ||
     (input.title !== undefined &&
       receipt.title !== utf8StoredForm(input.title)) ||
@@ -259,8 +262,7 @@ async function validateUpdateDocumentLink(c: Context, value: unknown) {
       receipt.customerVisible !== input.customerVisible)
   )
     unavailableProjectReplay();
-  const live = await findDocumentLinkReplayRow(projectId, receipt.id);
-  if (!live || !sameJson(serialized(live), receipt)) unavailableProjectReplay();
+  if (!sameJson(serialized(live), receipt)) unavailableProjectReplay();
 }
 
 const replayedProjectState = z.strictObject({
@@ -895,8 +897,14 @@ export const revalidateStandDownStakeholderReplay = revalidateIdempotent200(
   unavailableProjectReplay,
   validateStandDownStakeholder,
 );
-export const revalidateUpdateDocumentLinkReplay = revalidateIdempotent200(
-  unavailableProjectReplay,
+// The document-link validator is target-first: it resolves the live document link
+// before examining the receipt, so a missing link keeps the ordinary 404 even when
+// the parked body no longer parses. `revalidateParked200Replay` (unlike
+// `revalidateIdempotent200`) passes an unparseable body through as `undefined`
+// instead of failing closed first, which is what lets that target-first order
+// decide; a present link with a malformed receipt still fails closed with 409 in
+// the strict receipt parser.
+export const revalidateUpdateDocumentLinkReplay = revalidateParked200Replay(
   validateUpdateDocumentLink,
 );
 export const revalidateCreateProjectStateReplay = revalidateIdempotent200(

@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   transaction: vi.fn(),
   loadRow: vi.fn(),
   loadEndpoints: vi.fn(),
+  findEndpoint: vi.fn(),
   assertProjectStillLive: vi.fn(),
   accessFor: vi.fn(),
   authorize: vi.fn(),
@@ -28,6 +29,9 @@ vi.mock("../../../apps/api/src/database", async (original) => {
 vi.mock("../../../apps/api/src/work-item-relation/replay.repository", () => ({
   loadRelationReplayRow: mocks.loadRow,
   loadRelationReplayEndpoints: mocks.loadEndpoints,
+}));
+vi.mock("../../../apps/api/src/work-item-relation/repository", () => ({
+  findEndpoint: mocks.findEndpoint,
 }));
 vi.mock(
   "../../../apps/api/src/work-item/assert-work-item-live",
@@ -121,6 +125,16 @@ beforeEach(() => {
     mocks.order.push("loadEndpoints");
     return endpoints;
   });
+  mocks.findEndpoint.mockImplementation(
+    async (key: string, workspaceId: string) => {
+      mocks.order.push("findEndpoint");
+      const endpoint = endpoints.find(
+        (candidate) =>
+          candidate.key === key && candidate.workspaceId === workspaceId,
+      );
+      return endpoint ?? undefined;
+    },
+  );
 });
 
 describe("create work item relation replay authority", () => {
@@ -231,10 +245,14 @@ describe("create work item relation replay authority", () => {
         mocks.accessFor,
       ),
     );
-    expect(mocks.transaction).not.toHaveBeenCalled();
+    // The requested endpoints are locked and judged live before the malformed
+    // receipt is rejected, so the endpoint lock/read order matches a fresh write.
+    expect(mocks.loadEndpoints).toHaveBeenCalledTimes(2);
+    expect(mocks.loadRow).not.toHaveBeenCalled();
+    expect(mocks.authorize).not.toHaveBeenCalled();
   });
 
-  it("fails closed before any transaction when the relation type no longer matches", async () => {
+  it("fails closed before any authorization when the relation type no longer matches", async () => {
     const { input, receipt } = fixture();
     await expectUnavailable(
       revalidateCreateWorkItemRelationReplay(
@@ -244,28 +262,93 @@ describe("create work item relation replay authority", () => {
         mocks.accessFor,
       ),
     );
-    expect(mocks.transaction).not.toHaveBeenCalled();
+    expect(mocks.loadEndpoints).toHaveBeenCalledTimes(1);
+    expect(mocks.loadRow).not.toHaveBeenCalled();
+    expect(mocks.authorize).not.toHaveBeenCalled();
   });
 
-  it("fails closed without authorizing when a key no longer binds to the receipt", async () => {
-    const { input, receipt } = fixture();
-    // Key-to-id binding is only decidable once the endpoint rows are loaded, so
-    // these mismatches are refused inside the transaction -- still before any
-    // authorization passes and without a single write.
-    for (const mismatch of [{ ...input, targetKey: "PROJ-9" }]) {
+  it("returns the ordinary 404 when a requested endpoint key is missing, before receipt consistency", async () => {
+    const { input } = fixture();
+    // Target-first precedence: a missing or purged request target keeps the
+    // fresh write's 404 even when the parked receipt is malformed, and the
+    // receipt is never examined.
+    for (const malformed of [undefined, "not json", { broken: true }]) {
+      await expect(
+        revalidateCreateWorkItemRelationReplay(
+          context({ ...input, targetKey: "PROJ-9" }),
+          "PROJ-1",
+          malformed,
+          mocks.accessFor,
+        ),
+      ).rejects.toMatchObject({ status: 404, message: "Work item not found" });
+      await expect(
+        revalidateCreateWorkItemRelationReplay(
+          context(input),
+          "PROJ-9",
+          malformed,
+          mocks.accessFor,
+        ),
+      ).rejects.toMatchObject({ status: 404, message: "Work item not found" });
+    }
+    expect(mocks.loadEndpoints).not.toHaveBeenCalled();
+    expect(mocks.authorize).not.toHaveBeenCalled();
+  });
+
+  it("returns 409 for a malformed receipt when the requested endpoints are live", async () => {
+    const { input } = fixture();
+    for (const malformed of [
+      undefined,
+      "not json",
+      { broken: true },
+      { ...fixture().receipt, extra: true },
+    ]) {
       await expectUnavailable(
         revalidateCreateWorkItemRelationReplay(
-          context(mismatch),
+          context(input),
           "PROJ-1",
-          receipt,
+          malformed,
           mocks.accessFor,
         ),
       );
     }
+    expect(mocks.authorize).not.toHaveBeenCalled();
+  });
+
+  it("fails closed without authorizing when a key no longer binds to the receipt", async () => {
+    const { input, receipt } = fixture();
+    // Both keys still resolve to live endpoints, but the receipt's direction no
+    // longer binds to them (for example after a rekey): the receipt cannot be
+    // confirmed and fails closed before any authorization passes.
+    mocks.findEndpoint.mockImplementation(
+      async (key: string, workspaceId: string) => {
+        if (workspaceId !== "workspace-1") return undefined;
+        if (key === "PROJ-1") return { id: "item-1", key: "PROJ-1" };
+        if (key === "PROJ-2") return { id: "item-2", key: "PROJ-2" };
+        return undefined;
+      },
+    );
+    mocks.loadEndpoints.mockResolvedValue([
+      {
+        id: "item-1",
+        key: "PROJ-1",
+        projectId: "project-1",
+        workspaceId: "workspace-1",
+        deletedAt: null,
+        archivedAt: null,
+      },
+      {
+        id: "item-2",
+        key: "PROJ-3",
+        projectId: "project-1",
+        workspaceId: "workspace-1",
+        deletedAt: null,
+        archivedAt: null,
+      },
+    ]);
     await expectUnavailable(
       revalidateCreateWorkItemRelationReplay(
         context(input),
-        "PROJ-9",
+        "PROJ-1",
         receipt,
         mocks.accessFor,
       ),
@@ -297,7 +380,7 @@ describe("create work item relation replay authority", () => {
     }
   });
 
-  it("fails closed when the current relation row or an endpoint row is missing", async () => {
+  it("fails closed when the current relation row is missing and returns 404 for a missing endpoint", async () => {
     const { input, receipt, endpoints } = fixture();
     mocks.loadRow.mockResolvedValue(null);
     await expectUnavailable(
@@ -313,14 +396,14 @@ describe("create work item relation replay authority", () => {
       return fixture().row;
     });
     mocks.loadEndpoints.mockResolvedValue([endpoints[0]]);
-    await expectUnavailable(
+    await expect(
       revalidateCreateWorkItemRelationReplay(
         context(input),
         "PROJ-1",
         receipt,
         mocks.accessFor,
       ),
-    );
+    ).rejects.toMatchObject({ status: 404, message: "Work item not found" });
     expect(mocks.authorize).not.toHaveBeenCalled();
   });
 
@@ -385,6 +468,51 @@ describe("create work item relation replay authority", () => {
     expect(mocks.authorize).not.toHaveBeenCalled();
   });
 
+  it("returns the project liveness 404 before rejecting a malformed receipt", async () => {
+    const { input } = fixture();
+    mocks.assertProjectStillLive.mockRejectedValue(
+      new HTTPException(404, { message: "Work item not found" }),
+    );
+    await expect(
+      revalidateCreateWorkItemRelationReplay(
+        context(input),
+        "PROJ-1",
+        { broken: true },
+        mocks.accessFor,
+      ),
+    ).rejects.toMatchObject({ status: 404, message: "Work item not found" });
+    expect(mocks.loadEndpoints).toHaveBeenCalledTimes(1);
+    expect(mocks.assertProjectStillLive).toHaveBeenCalledTimes(1);
+    expect(mocks.loadRow).not.toHaveBeenCalled();
+    expect(mocks.authorize).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["soft-deleted", { deletedAt: new Date() }],
+    ["archived", { archivedAt: new Date() }],
+  ])(
+    "returns 404 for a %s requested endpoint before rejecting a malformed receipt",
+    async (_label, poison) => {
+      const { input, endpoints } = fixture();
+      mocks.loadEndpoints.mockResolvedValue([
+        endpoints[0],
+        { ...endpoints[1], ...poison },
+      ]);
+      await expect(
+        revalidateCreateWorkItemRelationReplay(
+          context(input),
+          "PROJ-1",
+          { broken: true },
+          mocks.accessFor,
+        ),
+      ).rejects.toMatchObject({ status: 404, message: "Work item not found" });
+      expect(mocks.loadEndpoints).toHaveBeenCalledTimes(1);
+      expect(mocks.assertProjectStillLive).not.toHaveBeenCalled();
+      expect(mocks.loadRow).not.toHaveBeenCalled();
+      expect(mocks.authorize).not.toHaveBeenCalled();
+    },
+  );
+
   it("rejects receipts with extra keys or rewritten shapes", async () => {
     const { input, receipt } = fixture();
     const rewritten = [
@@ -403,7 +531,9 @@ describe("create work item relation replay authority", () => {
         ),
       );
     }
-    expect(mocks.transaction).not.toHaveBeenCalled();
+    expect(mocks.loadEndpoints).toHaveBeenCalledTimes(4);
+    expect(mocks.loadRow).not.toHaveBeenCalled();
+    expect(mocks.authorize).not.toHaveBeenCalled();
   });
 
   it("loads the current relation and endpoints through shared row locks", async () => {

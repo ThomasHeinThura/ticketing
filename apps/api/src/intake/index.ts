@@ -71,6 +71,7 @@ import { PORTAL_CUSTOMER_STATUSES } from "./portal-status";
 import {
   revalidateAcceptSubmissionReplay,
   revalidateDuplicateSubmissionReplay,
+  revalidatePortalBacklogRankReplay,
 } from "./replay";
 import {
   acceptSubmission,
@@ -1037,7 +1038,10 @@ const portalBacklogRankRoute = createRoute({
   path: "/portal/requests/rank",
   tags: ["Portal submissions"],
   summary: "Reorder a visible item within its organisation backlog partition",
-  middleware: [portalOrganisation] as const,
+  middleware: [
+    revalidateParked200Replay(revalidatePortalBacklogRankReplay),
+    portalOrganisation,
+  ] as const,
   request: {
     body: {
       required: true,

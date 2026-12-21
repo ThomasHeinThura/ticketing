@@ -2,6 +2,8 @@ import { and, eq, isNull } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db, { schema } from "../database";
 import { cycleTable, moduleTable } from "../database/schema-p5-agile";
+import { revalidateIdempotent200 } from "../middleware/replay-200";
+import { revalidateParked200Replay } from "../middleware/replay-revalidation";
 import {
   apiRouter,
   type BaseVariables,
@@ -32,6 +34,7 @@ import {
 import {
   actorOf,
   canSeeRates,
+  entryDto,
   entryReach,
   holds,
   identityOf,
@@ -40,7 +43,14 @@ import {
   requireEntryCapability,
   requireTimeTracking,
 } from "./http";
-import { costMinor, TIMER_CAP_MINUTES } from "./logic";
+import { TIMER_CAP_MINUTES } from "./logic";
+import {
+  revalidateCreateEntryReplay,
+  revalidateTimerStartReplay,
+  revalidateTimerStopReplay,
+  revalidateUpdateEntryReplay,
+  unavailableTimeEntryReplay,
+} from "./replay";
 import {
   backdateLimitDays,
   callerClock,
@@ -48,7 +58,6 @@ import {
   createBudget,
   createEntry,
   createRate,
-  type EntryRow,
   getEntriesByIds,
   getEntry,
   getTimer,
@@ -102,22 +111,6 @@ import {
 
 type Vars = BaseVariables & { workspaceId: string };
 
-function entryDto(row: EntryRow, showRates: boolean) {
-  const { rateMinor, currency, ...rest } = row;
-  return {
-    ...rest,
-    ...(showRates
-      ? {
-          rate: {
-            rateMinor,
-            currency,
-            costMinor: costMinor(row.minutes, rateMinor),
-          },
-        }
-      : {}),
-  };
-}
-
 const withTracking = [requireTimeTracking] as const;
 
 const listEntriesRoute = createRoute({
@@ -151,6 +144,11 @@ const createEntryRoute = createRoute({
   description:
     "TC-1..TC-4: integer minutes on a date, a required activity, billable defaulting from the project. A date more than the workspace backdating limit in the past needs time_entry:log_backdated; a future date is refused. The hourly rate effective on the entry's date is captured on the row.",
   middleware: [
+    revalidateIdempotent200(
+      unavailableTimeEntryReplay,
+      revalidateCreateEntryReplay,
+      201,
+    ),
     workspaceAccess.fromBody(),
     requireWorkspaceCapability("time_entry:create"),
     ...withTracking,
@@ -179,6 +177,7 @@ const updateEntryRoute = createRoute({
   description:
     "Own entries need time_entry:update_own; anyone else's need time_entry:update_any. The captured rate stays with the entry unless its date or project changes.",
   middleware: [
+    revalidateParked200Replay(revalidateUpdateEntryReplay),
     entryReach,
     requireEntryCapability("time_entry:update_any", "time_entry:update_own"),
     ...withTracking,
@@ -252,6 +251,7 @@ const timerStartRoute = createRoute({
   summary: "Start the caller's timer",
   description: "One running timer per person; a second start is a 409.",
   middleware: [
+    revalidateParked200Replay(revalidateTimerStartReplay),
     workspaceAccess.fromBody(),
     requireWorkspaceCapability("time_entry:create"),
     ...withTracking,
@@ -278,6 +278,7 @@ const timerStopRoute = createRoute({
   description:
     "Records the elapsed time as entries. The server cuts the span at local midnight using the profile timezone, then the instance timezone, then UTC, and captures the rate effective on each piece's date. A span over 12 hours is capped and flagged for review.",
   middleware: [
+    revalidateParked200Replay(revalidateTimerStopReplay),
     workspaceAccess.fromBody(),
     requireWorkspaceCapability("time_entry:create"),
     ...withTracking,

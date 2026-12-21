@@ -36,6 +36,92 @@ let activeQueryClient: QueryClient | null = null;
 // for in-flight rotations is bounded; afterwards the probe decides on its own.
 const ROTATION_WAIT_LIMIT_MS = 10_000;
 
+type SessionProbeOutcome =
+  | "confirmed_valid"
+  | "confirmed_absent"
+  | "inconclusive";
+
+const SESSION_PROBE_RETRY_DELAY_MS = 250;
+
+async function probeSessionOutcome(): Promise<SessionProbeOutcome> {
+  let response: Response;
+  try {
+    response = await fetch(getApiUrl("auth/get-session"), {
+      credentials: "include",
+      cache: "no-store",
+      signal: AbortSignal.timeout?.(3_000),
+    });
+  } catch {
+    return "inconclusive";
+  }
+  if (response.status === 401 || response.status === 403)
+    return "confirmed_absent";
+  if (!response.ok) return "inconclusive";
+
+  let data: unknown;
+  try {
+    data = await response.json();
+  } catch {
+    return "inconclusive";
+  }
+
+  // Strict classification of a 200 probe body: only a recognized null-session
+  // answer or a valid session carrying a different identity confirms absence.
+  // Any other parseable-but-unexpected shape (a missing or non-object `session`,
+  // or a session object without a user id) is inconclusive, so a malformed or
+  // partial success body can never eject the user.
+  if (data === null) return "confirmed_absent";
+  if (typeof data !== "object" || Array.isArray(data)) return "inconclusive";
+  const record = data as {
+    user?: { id?: unknown } | null;
+    session?: { userId?: unknown } | null;
+  };
+  const user =
+    record.user !== null &&
+    typeof record.user === "object" &&
+    !Array.isArray(record.user)
+      ? record.user
+      : undefined;
+  const usableId = (value: unknown): value is string =>
+    typeof value === "string" && value.trim().length > 0;
+  const userIdPresent = user !== undefined && Object.hasOwn(user, "id");
+  const userId = userIdPresent ? user.id : undefined;
+  if (userIdPresent && !usableId(userId)) return "inconclusive";
+  if (Object.hasOwn(record, "session") && record.session === null)
+    return "confirmed_absent";
+  const session = record.session;
+  if (session === null || typeof session !== "object" || Array.isArray(session))
+    return "inconclusive";
+
+  // A live session only excuses the 401 when it belongs to the person this tab was
+  // already serving: MFA and password rotations keep user.id, while a different id
+  // means the tab's own session really is gone (or was never this person's).
+  // Identity evidence is accepted only when every provided id is a usable non-empty
+  // string and the two spellings of the same identity do not disagree.
+  const sessionUserIdPresent = Object.hasOwn(session, "userId");
+  const sessionUserId = sessionUserIdPresent ? session.userId : undefined;
+  if (
+    (sessionUserIdPresent && !usableId(sessionUserId)) ||
+    (userIdPresent && sessionUserIdPresent && userId !== sessionUserId)
+  )
+    return "inconclusive";
+  const probeUserId = userIdPresent ? userId : sessionUserId;
+  // Require a usable identity even in a cold tab so an identity-free payload
+  // like `{"session":{}}` triggers the inconclusive retry instead of passing.
+  if (!usableId(probeUserId)) return "inconclusive";
+  const cachedUserId = activeQueryClient?.getQueryData<{
+    user?: { id?: string };
+  }>(["agent-auth", "session"])?.user?.id;
+  if (!cachedUserId) return "confirmed_valid";
+  return probeUserId === cachedUserId ? "confirmed_valid" : "confirmed_absent";
+}
+
+function waitForSessionProbeRetry() {
+  return new Promise<void>((resolve) => {
+    setTimeout(resolve, SESSION_PROBE_RETRY_DELAY_MS);
+  });
+}
+
 async function checkSessionBeforeRedirect(client: QueryClient | null) {
   try {
     const rotationDeadline = Date.now() + ROTATION_WAIT_LIMIT_MS;
@@ -55,34 +141,12 @@ async function checkSessionBeforeRedirect(client: QueryClient | null) {
       }
     }
 
-    let hasSession = false;
-    try {
-      const response = await fetch(getApiUrl("auth/get-session"), {
-        credentials: "include",
-        cache: "no-store",
-        signal: AbortSignal.timeout?.(3_000),
-      });
-      const data: {
-        user?: { id?: string };
-        session?: { userId?: string };
-      } | null = response.ok ? await response.json() : null;
-      hasSession = Boolean(data?.session);
-      if (hasSession) {
-        // A live session only excuses the 401 when it belongs to the person this tab was
-        // already serving: MFA and password rotations keep user.id, while a different id
-        // means the tab's own session really is gone (or was never this person's).
-        const cachedUserId = activeQueryClient?.getQueryData<{
-          user?: { id?: string };
-        }>(["agent-auth", "session"])?.user?.id;
-        if (cachedUserId) {
-          hasSession =
-            (data?.user?.id ?? data?.session?.userId) === cachedUserId;
-        }
-      }
-    } catch {
-      hasSession = false;
+    let outcome = await probeSessionOutcome();
+    if (outcome === "inconclusive") {
+      await waitForSessionProbeRetry();
+      outcome = await probeSessionOutcome();
     }
-    if (hasSession) return;
+    if (outcome !== "confirmed_absent") return;
 
     if (!signInRedirectStarted && !signInPath.test(window.location.pathname)) {
       signInRedirectStarted = true;

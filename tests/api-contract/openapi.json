@@ -17239,6 +17239,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Replayed document link receipt is unavailable",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         }
       },
@@ -43582,7 +43592,7 @@
             }
           },
           "409": {
-            "description": "Version mismatch: the work item has changed since If-Match was read",
+            "description": "Version mismatch with structured asserted and current versions; an unavailable idempotent replay instead returns a plain-text 409 error body",
             "content": {
               "application/json": {
                 "schema": {

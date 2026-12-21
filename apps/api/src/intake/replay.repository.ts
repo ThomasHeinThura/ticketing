@@ -1,5 +1,5 @@
 import { parseSubmissionReference } from "@taskdesk/domain";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull, type SQLWrapper } from "drizzle-orm";
 import db, { schema } from "../database";
 
 export type SubmissionReplayRow = {
@@ -121,4 +121,99 @@ export async function loadDuplicateTargetProject(
     )
     .limit(1);
   return target;
+}
+
+export type PortalBacklogRankTarget = {
+  id: string;
+  workspaceId: string;
+  projectId: string;
+  stateId: string;
+};
+
+export type PortalBacklogVisibleItem = PortalBacklogRankTarget & {
+  key: string;
+  position: string;
+  version: number;
+};
+
+/**
+ * Read-only replay evidence for `POST /portal/requests/rank` (no `.for("update")` locks): the
+ * target anchor exactly as the live write first resolves it -- key lookup inside the caller's
+ * visible, portal-enabled backlog reach.
+ */
+export async function loadPortalBacklogRankTarget(
+  reach: SQLWrapper,
+  key: string,
+): Promise<PortalBacklogRankTarget | undefined> {
+  const [row] = await db
+    .select({
+      id: schema.workItemTable.id,
+      workspaceId: schema.workItemTable.workspaceId,
+      projectId: schema.workItemTable.projectId,
+      stateId: schema.workItemTable.stateId,
+    })
+    .from(schema.workItemTable)
+    .innerJoin(
+      schema.projectTable,
+      eq(schema.projectTable.id, schema.workItemTable.projectId),
+    )
+    .innerJoin(
+      schema.submissionTable,
+      eq(schema.submissionTable.workItemId, schema.workItemTable.id),
+    )
+    .where(and(eq(schema.workItemTable.key, key), reach))
+    .limit(1);
+  return row;
+}
+
+/**
+ * The visible backlog item replay revalidates, under the same audience, backlog-group and
+ * live-row rules the write's `findReachableBacklogItem` applies -- but without its row lock.
+ */
+export async function loadVisiblePortalBacklogItem(
+  reach: SQLWrapper,
+  id: string,
+): Promise<PortalBacklogVisibleItem | undefined> {
+  const [row] = await db
+    .select({
+      id: schema.workItemTable.id,
+      key: schema.workItemTable.key,
+      workspaceId: schema.workItemTable.workspaceId,
+      projectId: schema.workItemTable.projectId,
+      stateId: schema.workItemTable.stateId,
+      position: schema.workItemTable.position,
+      version: schema.workItemTable.version,
+    })
+    .from(schema.workItemTable)
+    .innerJoin(
+      schema.projectTable,
+      eq(schema.projectTable.id, schema.workItemTable.projectId),
+    )
+    .innerJoin(
+      schema.stateTable,
+      eq(schema.stateTable.id, schema.workItemTable.stateId),
+    )
+    .innerJoin(
+      schema.stateTemplateTable,
+      eq(schema.stateTemplateTable.id, schema.stateTable.stateTemplateId),
+    )
+    .innerJoin(
+      schema.submissionTable,
+      eq(schema.submissionTable.workItemId, schema.workItemTable.id),
+    )
+    .where(
+      and(
+        eq(schema.workItemTable.id, id),
+        reach,
+        eq(schema.stateTemplateTable.group, "backlog"),
+        isNull(schema.workItemTable.deletedAt),
+        isNull(schema.workItemTable.archivedAt),
+        isNull(schema.projectTable.archivedAt),
+        isNull(schema.projectTable.deletedAt),
+        isNull(schema.stateTable.archivedAt),
+        isNull(schema.stateTemplateTable.archivedAt),
+      ),
+    )
+    .limit(1);
+  return row;
 }

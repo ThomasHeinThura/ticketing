@@ -192,7 +192,7 @@ function privateWorkItemVisible(viewer: PortalViewer) {
 }
 
 /** CP-16 audience intersection for an accepted work item and its linked submission. */
-function portalBacklogReach(viewer: PortalViewer) {
+export function portalBacklogReach(viewer: PortalViewer) {
   return and(
     eq(projectTable.organisationId, viewer.organisationId),
     customerProjectAccessExists(
@@ -267,7 +267,7 @@ async function enabledBacklogWorkspaceIds(viewer: PortalViewer) {
   );
 }
 
-async function requireBacklogWorkspaceEnabled(workspaceId: string) {
+export async function requireBacklogWorkspaceEnabled(workspaceId: string) {
   const [[instance], [workspace]] = await Promise.all([
     db
       .select({

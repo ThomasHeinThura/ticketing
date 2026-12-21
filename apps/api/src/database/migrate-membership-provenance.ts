@@ -2,12 +2,13 @@ import { lstat, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createId } from "@paralleldrive/cuid2";
 import { readMigrationFiles } from "drizzle-orm/migrator";
+import { NodePgSession } from "drizzle-orm/node-postgres";
 import type { Pool, PoolClient } from "pg";
 import {
   classifyLegacyMemberships,
   validateOwnerApprovedReconciliation,
 } from "../identity/membership-provenance-preflight";
-import type { DatabaseInstance } from "./index";
+import { type DatabaseInstance, MIGRATION_LOCK_TIMEOUT_MS } from "./index";
 
 export const MEMBERSHIP_PROVENANCE_CUTOVER_TAG = "0090_unique_the_stranger";
 const CUTOVER_END_TAG = "0093_mature_exodus";
@@ -24,14 +25,7 @@ type Journal = {
 };
 
 type DrizzleMigrationInternals = {
-  dialect: {
-    migrate(
-      migrations: ReturnType<typeof readMigrationFiles>,
-      session: unknown,
-      config: { migrationsFolder: string },
-    ): Promise<void>;
-  };
-  session: unknown;
+  dialect: ConstructorParameters<typeof NodePgSession>[1];
 };
 
 function reconciliationPathFromArgs(args: readonly string[]) {
@@ -57,7 +51,15 @@ export async function migrateWithMembershipProvenanceCutover(options: {
   args?: readonly string[];
 }) {
   const lockClient = await options.pool.connect();
+  let lockClientPriorValue: string | undefined;
   try {
+    const prior = await lockClient.query<{ value: string }>(
+      "select current_setting('lock_timeout') as value",
+    );
+    lockClientPriorValue = prior.rows[0]?.value;
+    await lockClient.query(
+      `SET lock_timeout = '${MIGRATION_LOCK_TIMEOUT_MS}ms'`,
+    );
     await lockClient.query(
       "select pg_advisory_lock(hashtextextended('taskdesk:migrations', 0))",
     );
@@ -68,8 +70,51 @@ export async function migrateWithMembershipProvenanceCutover(options: {
         "select pg_advisory_unlock(hashtextextended('taskdesk:migrations', 0))",
       );
     } finally {
+      if (lockClientPriorValue !== undefined) {
+        try {
+          await lockClient.query(
+            "select set_config('lock_timeout', $1, false)",
+            [lockClientPriorValue],
+          );
+        } catch {}
+      }
       lockClient.release();
     }
+  }
+}
+
+async function migrateBatchWithBoundedLockTimeout(options: {
+  runner: DrizzleMigrationInternals;
+  pool: Pool;
+  migrations: ReturnType<typeof readMigrationFiles>;
+  config: { migrationsFolder: string };
+}) {
+  const client = await options.pool.connect();
+  let priorValue: string | undefined;
+  try {
+    const prior = await client.query<{ value: string }>(
+      "select current_setting('lock_timeout') as value",
+    );
+    priorValue = prior.rows[0]?.value;
+    await client.query(`SET lock_timeout = '${MIGRATION_LOCK_TIMEOUT_MS}ms'`);
+    const session = new NodePgSession<
+      Record<string, never>,
+      Record<string, never>
+    >(client, options.runner.dialect, undefined);
+    await options.runner.dialect.migrate(
+      options.migrations,
+      session,
+      options.config,
+    );
+  } finally {
+    if (priorValue !== undefined) {
+      try {
+        await client.query("select set_config('lock_timeout', $1, false)", [
+          priorValue,
+        ]);
+      } catch {}
+    }
+    client.release();
   }
 }
 
@@ -81,7 +126,7 @@ async function executeMigrationsWithMembershipCutover(options: {
 }) {
   const { database, pool, migrationsFolder } = options;
   // Drizzle's public `migrate()` does not expose a hook between journal entries.
-  // This narrow cast reaches the same dialect/session used by that public wrapper so
+  // This narrow cast reaches the same dialect used by that public wrapper so
   // earlier/later migrations retain the installed Drizzle implementation.
   const runner = database as unknown as DrizzleMigrationInternals;
   const journal = JSON.parse(
@@ -107,16 +152,20 @@ async function executeMigrationsWithMembershipCutover(options: {
   }
 
   const config = { migrationsFolder };
-  await runner.dialect.migrate(
-    migrations.slice(0, cutoverIndex),
-    runner.session,
+  await migrateBatchWithBoundedLockTimeout({
+    runner,
+    pool,
+    migrations: migrations.slice(0, cutoverIndex),
     config,
-  );
+  });
 
   const client = await pool.connect();
   let clientReleased = false;
   try {
     await client.query("BEGIN");
+    await client.query(
+      `SET LOCAL lock_timeout = '${MIGRATION_LOCK_TIMEOUT_MS}ms'`,
+    );
     await client.query(
       "LOCK TABLE public.organisation IN ACCESS EXCLUSIVE MODE",
     );
@@ -137,11 +186,12 @@ async function executeMigrationsWithMembershipCutover(options: {
       await client.query("COMMIT");
       client.release();
       clientReleased = true;
-      await runner.dialect.migrate(
-        migrations.slice(cutoverEndIndex + 1),
-        runner.session,
+      await migrateBatchWithBoundedLockTimeout({
+        runner,
+        pool,
+        migrations: migrations.slice(cutoverEndIndex + 1),
         config,
-      );
+      });
       return;
     }
     if (
@@ -246,11 +296,12 @@ async function executeMigrationsWithMembershipCutover(options: {
     if (!clientReleased) client.release();
   }
 
-  await runner.dialect.migrate(
-    migrations.slice(cutoverEndIndex + 1),
-    runner.session,
+  await migrateBatchWithBoundedLockTimeout({
+    runner,
+    pool,
+    migrations: migrations.slice(cutoverEndIndex + 1),
     config,
-  );
+  });
 }
 
 type LegacyInventory = ReturnType<typeof classifyLegacyMemberships>;

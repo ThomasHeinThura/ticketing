@@ -1,4 +1,5 @@
 import type { Context, MiddlewareHandler } from "hono";
+import { replayRevalidationCore } from "./replay-200";
 
 /**
  * Post-processes a parked idempotent `200` after the route's guards and strict terminal step.
@@ -18,23 +19,17 @@ export type Parked200ReplayRevalidator = (
 export function revalidateParked200Replay(
   revalidate: Parked200ReplayRevalidator,
 ): MiddlewareHandler {
-  return async (c, next) => {
-    await next();
-    if (c.res.status !== 200 || !c.res.headers.has("idempotent-replayed"))
-      return;
-
-    try {
-      const receipt = await c.res
-        .clone()
-        .json()
-        .catch(() => undefined);
-      await revalidate(c, receipt);
-    } catch (error) {
-      // Hono keeps the current response's headers when replacing `c.res` through the error
-      // handler. Removing the marker by name keeps even a malformed-receipt refusal from
-      // looking like a successful replay.
-      c.header("idempotent-replayed");
-      throw error;
-    }
-  };
+  // Thin wrapper over the shared core in `./replay-200.ts` (L3): exact `200` only, and a body
+  // that no longer parses reaches the validator as `undefined`, where the route's strict
+  // receipt parser fails closed. The core strips the replay marker before any throw escapes,
+  // so even a malformed-receipt refusal never looks like a successful replay.
+  return replayRevalidationCore({
+    unavailable: () => {
+      throw new Error("parked 200 revalidation has no unavailable path");
+    },
+    validate: revalidate,
+    expectedStatus: 200,
+    onStatusMismatch: "skip",
+    onParseFailure: "undefined",
+  });
 }

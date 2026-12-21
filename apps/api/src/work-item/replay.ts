@@ -1,3 +1,4 @@
+import { can, reaches } from "@taskdesk/permissions";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import db from "../database";
@@ -10,6 +11,15 @@ import {
 } from "../middleware/replay-200";
 import { z } from "../openapi";
 import { resolveRequestIdentity } from "../permissions/resolve-request-identity";
+import {
+  loadProjectAncestorIdsFor,
+  loadProjectOwnerTeamIdFor,
+} from "../project/hierarchy.repository";
+import { hasProjectReadCapability } from "../utils/has-project-reach";
+import {
+  assertCallerHasCapability,
+  capabilityCredential,
+} from "../utils/require-workspace-capability";
 import { resolveAssigneeEligibility } from "./assignee-eligibility";
 import { replayedWorkItemRow } from "./move-replay";
 import { resolveWorkItemProjectAuthority } from "./project-authority";
@@ -19,13 +29,17 @@ import {
   findStateTemplateIdForReplay,
   findWorkItemProjectReplayState,
   findWorkItemReplayRow,
+  findWorkItemReplayRowById,
   listWorkItemActorRoleIdsForReplay,
   type WorkItemReplayRow,
+  workItemKeyAliasExistsForReplay,
 } from "./replay.repository";
 import {
   assignWorkItemBody,
+  createWorkItemBody,
   setWorkItemParentBody,
   transitionWorkItemBody,
+  updateWorkItemBody,
 } from "./schema";
 
 function unavailableWorkItemParentReplay(): never {
@@ -42,6 +56,12 @@ function unavailableWorkItemArchiveReplay(): never {
 }
 function unavailableWorkItemRestoreReplay(): never {
   replayResultUnavailable("work_item_restore_replay_result_unavailable");
+}
+function unavailableWorkItemCreateReplay(): never {
+  replayResultUnavailable("work_item_create_replay_result_unavailable");
+}
+function unavailableWorkItemUpdateReplay(): never {
+  replayResultUnavailable("work_item_update_replay_result_unavailable");
 }
 
 async function parseBody<T>(
@@ -70,6 +90,14 @@ function replayScope(c: Context, unavailable: () => never) {
   const userId = c.get("userId") as string | undefined;
   if (!key || !workspaceId || !userId) unavailable();
   return { key, workspaceId, userId };
+}
+
+function replayCreateScope(c: Context, unavailable: () => never) {
+  const projectId = c.req.param("projectId");
+  const workspaceId = c.get("workspaceId") as string | undefined;
+  const userId = c.get("userId") as string | undefined;
+  if (!projectId || !workspaceId || !userId) unavailable();
+  return { projectId, workspaceId, userId };
 }
 
 function nullableTimestampEqual(
@@ -144,7 +172,7 @@ export async function revalidateSetWorkItemParentReplay(
   c: Context,
   replay: unknown,
 ): Promise<void> {
-  const unavailable = unavailableWorkItemParentReplay;
+  const unavailable: () => never = unavailableWorkItemParentReplay;
   const { key, workspaceId } = replayScope(c, unavailable);
   const body = await parseBody(c, setWorkItemParentBody, unavailable);
   const row = await findWorkItemReplayRow(key, workspaceId);
@@ -173,7 +201,7 @@ export async function revalidateAssignWorkItemReplay(
   c: Context,
   replay: unknown,
 ): Promise<void> {
-  const unavailable = unavailableWorkItemAssignReplay;
+  const unavailable: () => never = unavailableWorkItemAssignReplay;
   const { key, workspaceId, userId } = replayScope(c, unavailable);
   const body = await parseBody(c, assignWorkItemBody, unavailable);
   const workItemId = requiredReplayValue(
@@ -251,7 +279,7 @@ export async function revalidateTransitionWorkItemReplay(
   c: Context,
   replay: unknown,
 ): Promise<void> {
-  const unavailable = unavailableWorkItemTransitionReplay;
+  const unavailable: () => never = unavailableWorkItemTransitionReplay;
   const { key, workspaceId, userId } = replayScope(c, unavailable);
   const body = await parseBody(c, transitionWorkItemBody, unavailable);
 
@@ -313,7 +341,7 @@ export async function revalidateArchiveWorkItemReplay(
   c: Context,
   replay: unknown,
 ): Promise<void> {
-  const unavailable = unavailableWorkItemArchiveReplay;
+  const unavailable: () => never = unavailableWorkItemArchiveReplay;
   const { key, workspaceId } = replayScope(c, unavailable);
   const row = await findWorkItemReplayRow(key, workspaceId);
   if (!row || row.deletedAt !== null)
@@ -331,7 +359,7 @@ export async function revalidateRestoreWorkItemReplay(
   c: Context,
   replay: unknown,
 ): Promise<void> {
-  const unavailable = unavailableWorkItemRestoreReplay;
+  const unavailable: () => never = unavailableWorkItemRestoreReplay;
   const { key, workspaceId } = replayScope(c, unavailable);
   const row = await findWorkItemReplayRow(key, workspaceId);
   if (!row) throw new HTTPException(404, { message: "Work item not found" });
@@ -342,4 +370,173 @@ export async function revalidateRestoreWorkItemReplay(
   // A row deleted again after the restore remains an intentional replay conflict,
   // while a wholly missing row is the ordinary missing-resource 404 above.
   if (receipt.deletedAt !== null) unavailableWorkItemRestoreReplay();
+}
+
+/**
+ * Re-prove the create write's authority on a parked `POST /projects/{projectId}/work-items`
+ * replay. The receipt is the full created row; the item is re-resolved by its stable `id`
+ * because a later move may have changed both its project and key. Read reach is evaluated in
+ * the item's CURRENT project (and an unreachable move is the same 404 as deletion), while
+ * create and initial-field authority are evaluated in the ORIGINAL project named by the
+ * receipt/path, exactly the project the fresh write was authorised against. A rekeyed ordinary
+ * move is recognised through its persisted old-key alias rather than mistaken for receipt drift.
+ */
+export async function revalidateCreateWorkItemReplay(
+  c: Context,
+  replay: unknown,
+): Promise<void> {
+  const unavailable: () => never = unavailableWorkItemCreateReplay;
+  const { projectId, workspaceId, userId } = replayCreateScope(c, unavailable);
+  const body = await parseBody(c, createWorkItemBody, unavailable);
+  const receipt = parseReplayReceipt(replayedWorkItemRow, replay, unavailable);
+  if (receipt.projectId !== projectId || receipt.workspaceId !== workspaceId)
+    unavailable();
+
+  const row = await findWorkItemReplayRowById(receipt.id, workspaceId);
+  if (!row || row.deletedAt !== null)
+    throw new HTTPException(404, { message: "Work item not found" });
+  const project = await findWorkItemProjectReplayState(
+    row.projectId,
+    workspaceId,
+  );
+  if (!project || project.archivedAt !== null || project.deletedAt !== null)
+    throw new HTTPException(404, { message: "Work item not found" });
+
+  const session = c.get("session") as {
+    impersonatedBy?: string | null;
+  } | null;
+  const identity = await resolveRequestIdentity({
+    userId,
+    apiKey: c.get("apiKey"),
+    impersonatedBy: session?.impersonatedBy,
+  });
+  if (!identity) throw new HTTPException(403, { message: "Forbidden" });
+
+  // Read disclosure is decided where the item lives NOW. This deliberately runs before key
+  // consistency: an ordinary move into a project the caller cannot reach is a 404, never a
+  // receipt conflict that would disclose the move's existence.
+  const currentAncestorProjectIds = await loadProjectAncestorIdsFor(
+    c,
+    db,
+    identity,
+    workspaceId,
+    row.projectId,
+  );
+  const currentOwnerTeamId = await loadProjectOwnerTeamIdFor(
+    db,
+    identity,
+    workspaceId,
+    row.projectId,
+  );
+  const currentReadFacts = {
+    projectId: row.projectId,
+    workspaceId,
+    organisationId: project.organisationId,
+    ancestorProjectIds: currentAncestorProjectIds,
+    ownerTeamId: currentOwnerTeamId,
+    workItemId: row.id,
+  };
+  if (identity.side !== "staff" || !reaches(identity, currentReadFacts))
+    throw new HTTPException(404, { message: "Work item not found" });
+  if (
+    !hasProjectReadCapability(
+      identity,
+      "work_item:read",
+      "work_item",
+      currentReadFacts,
+    )
+  )
+    throw new HTTPException(403, { message: "Insufficient permissions" });
+
+  if (
+    row.key !== receipt.key &&
+    !(await workItemKeyAliasExistsForReplay(receipt.key, row.id))
+  )
+    unavailable();
+
+  // Create authority and initial-field authority belong to the project the write originally
+  // targeted, even when the item has since moved. The path and receipt were bound to that
+  // project above; a caller whose role was narrowed there must face the same 403 the write
+  // would produce today.
+  const originalAncestorProjectIds =
+    row.projectId === projectId
+      ? currentAncestorProjectIds
+      : await loadProjectAncestorIdsFor(
+          c,
+          db,
+          identity,
+          workspaceId,
+          projectId,
+        );
+  const originalTarget = {
+    projectId,
+    workItemProjectId: projectId,
+    workspaceId,
+    ancestorProjectIds: originalAncestorProjectIds,
+  };
+  if (!can(identity, "work_item:create", "project", originalTarget))
+    throw new HTTPException(403, { message: "Insufficient permissions" });
+  if (
+    (body.startDate !== undefined ||
+      body.dueDate !== undefined ||
+      body.labelIds !== undefined ||
+      body.requesterId !== undefined ||
+      body.customerVisibility !== undefined) &&
+    !can(identity, "work_item:update", "work_item", originalTarget)
+  )
+    throw new HTTPException(403, {
+      message:
+        "Initial dates, labels, requester and customer visibility require work item update permission",
+    });
+  if (
+    body.priority !== undefined &&
+    !can(identity, "work_item:set_priority", "work_item", originalTarget)
+  )
+    throw new HTTPException(403, {
+      message: "Initial priority requires work item priority permission",
+    });
+  if (
+    body.assigneeId !== undefined &&
+    !can(identity, "work_item:assign", "work_item", originalTarget) &&
+    !(
+      identity.personId === body.assigneeId &&
+      can(identity, "work_item:update", "work_item", originalTarget)
+    )
+  )
+    throw new HTTPException(403, {
+      message: "Insufficient assignment permissions",
+    });
+}
+
+/**
+ * Re-prove a parked `PATCH /work-items/{key}` replay: the receipt must bind to the same live
+ * row, and a body that set `priority` re-faces the exact field-level gate the fresh PATCH
+ * applies (`assertCallerHasCapability`, the same resolution, so the two cannot drift).
+ */
+export async function revalidateUpdateWorkItemReplay(
+  c: Context,
+  replay: unknown,
+): Promise<void> {
+  const unavailable: () => never = unavailableWorkItemUpdateReplay;
+  const { key, workspaceId, userId } = replayScope(c, unavailable);
+  const body = await parseBody(c, updateWorkItemBody, unavailable);
+  const row = await findWorkItemReplayRow(key, workspaceId);
+  if (!row || row.deletedAt !== null)
+    throw new HTTPException(404, { message: "Work item not found" });
+  await requireLiveContainingProject(row, workspaceId);
+  if (body.priority !== undefined) {
+    await assertCallerHasCapability(
+      workspaceId,
+      userId,
+      "work_item:set_priority",
+      capabilityCredential(c.get("apiKey")),
+    );
+  }
+  const receipt = parseReplayReceipt(replayedWorkItemRow, replay, unavailable);
+  if (
+    receipt.id !== row.id ||
+    receipt.key !== key ||
+    receipt.workspaceId !== workspaceId
+  )
+    unavailable();
 }

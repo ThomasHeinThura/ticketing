@@ -1,14 +1,25 @@
+import { and } from "drizzle-orm";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
+import { schema } from "../database";
+import { customerPortalCondition } from "../feature-flag/enforce";
 import { z } from "../openapi";
 import { listReachOf } from "../utils/reach-filtered-list";
+import {
+  portalBacklogReach,
+  rankPortalBacklogBodySchema,
+  requireBacklogWorkspaceEnabled,
+} from "./portal-backlog";
 import {
   type AcceptedCreationPayload,
   loadAcceptDestinationProject,
   loadAcceptedCreationPayload,
   loadDuplicateTargetProject,
+  loadPortalBacklogRankTarget,
   loadSubmissionReplayRow,
+  loadVisiblePortalBacklogItem,
 } from "./replay.repository";
+import { loadPortalViewer, portalIdentity } from "./repository";
 import { acceptBody, duplicateBody } from "./schema";
 
 const replayedSubmissionWorkItem = z.strictObject({
@@ -200,4 +211,81 @@ export async function revalidateDuplicateSubmissionReplay(
     workspaceId: target.projectWorkspaceId,
     organisationId: target.projectOrganisationId,
   });
+}
+
+const replayedPortalBacklogRank = z.strictObject({
+  key: z.string(),
+  position: z.string(),
+  version: z.number().int(),
+});
+
+function hiddenBacklogItem(): never {
+  throw new HTTPException(404, { message: "Backlog item not found" });
+}
+
+/**
+ * Read-only revalidation of a parked portal backlog rank replay. The write resolved the target
+ * and both neighbours inside the customer's visible, portal-enabled backlog partition; the
+ * replay re-proves exactly that visibility live, so a customer whose project access, portal
+ * flag or request participation narrowed since the write gets the ordinary 404 rather than a
+ * parked response that confirms the item ever existed. The position/version pair must still be
+ * the row's own current values: a later re-rank makes the receipt unprovable (409), never a
+ * stale answer.
+ */
+export async function revalidatePortalBacklogRankReplay(
+  c: Context,
+  replay: unknown,
+): Promise<void> {
+  const unavailable: () => never = unavailableIntakeReplay;
+  const body = rankPortalBacklogBodySchema.safeParse(await c.req.json());
+  if (!body.success) unavailable();
+  const input = body.data;
+
+  const identity = await portalIdentity(c.get("userId") as string);
+  const viewer = await loadPortalViewer(identity.personId);
+  const portalOn = await customerPortalCondition(
+    schema.workItemTable.workspaceId,
+    schema.workItemTable.projectId,
+  );
+  const reachCombined = and(portalBacklogReach(viewer), portalOn);
+  if (!reachCombined) unavailable();
+  const reach = reachCombined;
+
+  const anchor = await loadPortalBacklogRankTarget(reach, input.key);
+  if (!anchor) hiddenBacklogItem();
+  await requireBacklogWorkspaceEnabled(anchor.workspaceId);
+
+  const target = await loadVisiblePortalBacklogItem(reach, anchor.id);
+  if (!target) hiddenBacklogItem();
+  if (
+    target.key !== input.key ||
+    target.projectId !== anchor.projectId ||
+    target.stateId !== anchor.stateId
+  )
+    hiddenBacklogItem();
+
+  const neighbourIds = [input.beforeId, input.afterId].filter(
+    (id): id is string => Boolean(id),
+  );
+  for (const id of neighbourIds) {
+    if (id === target.id) unavailable();
+    const neighbour = await loadVisiblePortalBacklogItem(reach, id);
+    if (!neighbour) hiddenBacklogItem();
+    if (
+      neighbour.projectId !== target.projectId ||
+      neighbour.stateId !== target.stateId ||
+      neighbour.workspaceId !== target.workspaceId
+    )
+      hiddenBacklogItem();
+  }
+
+  const receipt = replayedPortalBacklogRank.safeParse(replay);
+  if (!receipt.success) unavailable();
+  const receiptData = receipt.data;
+  if (
+    receiptData.key !== target.key ||
+    receiptData.position !== String(target.position) ||
+    receiptData.version !== target.version
+  )
+    unavailable();
 }

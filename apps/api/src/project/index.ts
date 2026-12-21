@@ -1363,6 +1363,7 @@ const updateDocumentLinkRoute = createRoute({
     400: errorResponse("Invalid body"),
     403: errorResponse("Missing project:update permission"),
     404: errorResponse("Project or document link not found"),
+    409: errorResponse("Replayed document link receipt is unavailable"),
   },
 });
 
@@ -2018,6 +2019,7 @@ const project = apiRouter<
       stakeholderId,
       workspaceId,
       body,
+      idempotentWriteReservation(c),
     );
     return c.json(updated, 200);
   })
@@ -2028,6 +2030,7 @@ const project = apiRouter<
       id,
       stakeholderId,
       workspaceId,
+      idempotentWriteReservation(c),
     );
     return c.json(updated, 200);
   })
@@ -2058,6 +2061,7 @@ const project = apiRouter<
       c.get("workspaceId"),
       c.req.valid("json"),
       documentLinkActorOf(c),
+      idempotentWriteReservation(c),
     );
     return c.json(updated, 200);
   })
@@ -2793,6 +2797,7 @@ export const projectStates = apiRouter<
       ...(ownerTeamId === undefined ? {} : { ownerTeamId }),
       actorId: userId,
       actorType: c.get("apiKey") ? "api_key" : "person",
+      reservation: idempotentWriteReservation(c),
     });
     return c.json(updated, 200);
   });

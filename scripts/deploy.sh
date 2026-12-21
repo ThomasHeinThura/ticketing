@@ -252,7 +252,7 @@ image_migrations() {
 }
 # SQL of the image's migrations whose `when` is newer than $1, each under a "### <tag>" line.
 image_migrations_after() {
-  image_sh 'awk -v m="$1" '"'"'/"when"/ { w = $2 + 0 } /"tag"/ { t = $2; gsub(/[",]/, "", t); if (w > m + 0) print t }'"'"' apps/api/drizzle/meta/_journal.json | while read -r t; do echo "### $t"; cat "apps/api/drizzle/$t.sql"; echo; done' sh "$1"
+  image_sh 'set -eu; tags="$(awk -v m="$1" '"'"'/"when"/ { w = $2 + 0 } /"tag"/ { t = $2; gsub(/[",]/, "", t); if (w > m + 0) print t }'"'"' apps/api/drizzle/meta/_journal.json)"; for t in $tags; do echo "### $t"; cat "apps/api/drizzle/$t.sql"; echo; done' sh "$1"
 }
 # Newest migration timestamp in a backup's dump, read from its ledger rows without restoring it.
 # Prints nothing when the ledger rows cannot be read or the COPY block is cut short.
@@ -724,24 +724,33 @@ case "$MODE" in
     # new image's migrations (and any grant changes) apply before the new
     # `taskdesk` container starts.
     ROLLBACK_OVERLAY_FLAG="--target ${TARGET}"
-    [ "$OVERLAY_SET" -eq 0 ] || ROLLBACK_OVERLAY_FLAG="--overlay ${OVERLAY}"
+    if [ "$OVERLAY_SET" -ne 0 ]; then
+      printf -v QUOTED_OVERLAY '%q' "$OVERLAY"
+      ROLLBACK_OVERLAY_FLAG="--overlay ${QUOTED_OVERLAY}"
+    fi
     if [ -n "$CURRENT" ] && [[ "$CURRENT_TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]; then
       CURRENT_DIGEST="${CURRENT##*@}"
       warn "rollback command: scripts/deploy.sh rollback ${CURRENT_DIGEST} ${CURRENT_TAG} ${ROLLBACK_OVERLAY_FLAG}"
     else
       warn "previous digest or signed tag unavailable; identify both before rollback"
     fi
-    applied="$(applied_migrations || true)"
-    if [[ "$applied" =~ ^[0-9]+$ ]]; then
-      destructive="$(image_migrations_after "$applied" | report_destructive_sql || true)"
-      if [ -n "$destructive" ]; then
-        warn "the new image has migrations that look destructive; a rollback cannot undo them:"
-        printf '%s\n' "$destructive" >&2
-        warn "make sure the backup above is good; rollback will then need --restore-from <backup>"
+    applied=""
+    if applied="$(applied_migrations)" && [[ "$applied" =~ ^[0-9]+$ ]]; then
+      if pending_migrations="$(image_migrations_after "$applied")"; then
+        destructive="$(printf '%s\n' "$pending_migrations" | report_destructive_sql || true)"
+        if [ -n "$destructive" ]; then
+          warn "the new image has migrations that look destructive; a rollback cannot undo them:"
+          printf '%s\n' "$destructive" >&2
+          warn "make sure the backup above is good; rollback will then need --restore-from <backup>"
+        fi
+      else
+        warn "could not inspect pending migrations; destructive-migration check skipped"
       fi
     else
       warn "could not read the applied migration count; destructive-migration check skipped"
     fi
+    warn "stopping taskdesk briefly before schema migration so live traffic does not wait on migration locks"
+    dc stop taskdesk
     say "running migrations for the new image"
     # issue #296, D1 (independent Opus 5.5 delta review of PR #308, BLOCKING):
     # `dc up -d --wait migrate` aimed at a one-shot service returned exit 1 even
@@ -756,7 +765,33 @@ case "$MODE" in
     # the role/grant bootstrap actually succeeded — and `--rm` removes the
     # container afterward so a later `dc run --rm migrate` is never blocked by a
     # stale one of the same name.
-    dc run --rm migrate
+    migrate_status=0
+    dc run --rm migrate || migrate_status=$?
+    if [ "$migrate_status" -ne 0 ]; then
+      # Fail closed: migrate runs standalone pre-ledger compatibility changes
+      # before Drizzle's ledger, so deploy.sh cannot prove the database or grant
+      # state was untouched. Always keep the old taskdesk container stopped.
+      warn "migration failed while taskdesk was stopped; schema, data, or grant state cannot be proved unchanged, so taskdesk remains STOPPED"
+      if [ -n "$CURRENT" ] && [[ "$CURRENT_TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]; then
+        CURRENT_DIGEST="${CURRENT##*@}"
+        prev_rollback_args="${CURRENT_DIGEST} ${CURRENT_TAG}"
+      else
+        prev_rollback_args="<previous-digest> <signed-tag>"
+      fi
+      if [ "$OVERLAY_SET" -ne 0 ]; then
+        if [ -n "$CURRENT" ] && [[ "$CURRENT_TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]; then
+          prev_tag_arg="${CURRENT_TAG}"
+          prev_digest_arg="${CURRENT_DIGEST}"
+        else
+          prev_tag_arg="<prev-tag>"
+          prev_digest_arg="<prev-digest>"
+        fi
+        warn "recovery: --restore-from only supports --target (not --overlay), and scripts/restore.sh cannot consume a custom overlay. Keep taskdesk stopped and follow the deployment-specific restore procedure for this custom overlay using the verified pre-upgrade backup and verified previous image (${prev_tag_arg}, ${prev_digest_arg}), then finish with: scripts/deploy.sh rollback ${prev_rollback_args} ${ROLLBACK_OVERLAY_FLAG}"
+      else
+        warn "recovery: restore the verified pre-upgrade backup with scripts/deploy.sh rollback ${prev_rollback_args} ${ROLLBACK_OVERLAY_FLAG} --restore-from <backup>"
+      fi
+      exit "$migrate_status"
+    fi
     # Plain Compose does not do health-gated replacement: on a single-replica
     # stack `up -d` stops the old container, then starts the new one. Expect a
     # short outage. --wait makes a failed start loud rather than silent.
@@ -768,7 +803,10 @@ case "$MODE" in
     probe_api
     persist_image_selection "${TASKDESK_IMAGE_TAG:-v2.0.0-rc.1}" "$TASKDESK_IMAGE_DIGEST"
     ROLLBACK_OVERLAY_FLAG="--target ${TARGET}"
-    [ "$OVERLAY_SET" -eq 0 ] || ROLLBACK_OVERLAY_FLAG="--overlay ${OVERLAY}"
+    if [ "$OVERLAY_SET" -ne 0 ]; then
+      printf -v QUOTED_OVERLAY '%q' "$OVERLAY"
+      ROLLBACK_OVERLAY_FLAG="--overlay ${QUOTED_OVERLAY}"
+    fi
     if [ -n "$CURRENT" ] && [[ "$CURRENT_TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]; then
       CURRENT_DIGEST="${CURRENT##*@}"
       ok "upgraded. Roll back with: scripts/deploy.sh rollback ${CURRENT_DIGEST} ${CURRENT_TAG} ${ROLLBACK_OVERLAY_FLAG}"

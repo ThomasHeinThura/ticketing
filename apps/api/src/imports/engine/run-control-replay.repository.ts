@@ -1,11 +1,10 @@
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import type { Transaction } from "../../database/executor";
 import { importRunTable } from "../../database/schema-imports";
 
 export async function loadEngineRunControlReplayRun(
   tx: Transaction,
   runId: string,
-  workspaceId: string,
 ) {
   const [run] = await tx
     .select({
@@ -19,12 +18,7 @@ export async function loadEngineRunControlReplayRun(
       createdAt: importRunTable.createdAt,
     })
     .from(importRunTable)
-    .where(
-      and(
-        eq(importRunTable.id, runId),
-        eq(importRunTable.workspaceId, workspaceId),
-      ),
-    )
+    .where(eq(importRunTable.id, runId))
     .for("share")
     .limit(1);
   return run ?? null;
