@@ -14,14 +14,17 @@ const mocks = vi.hoisted(() => ({
   save: vi.fn(),
   saveComment: vi.fn(),
   saveTeamNotification: vi.fn(),
-  selector: {
-    eventKind: "work_item.mentioned",
-    channel: "notify.email",
-    scope: "global",
-    scopeId: null as string | null,
-  },
+  selector: null as {
+    eventKind: string;
+    channel: string;
+    scope: string;
+    scopeId: string | null;
+    enabled?: boolean;
+    digest?: "off" | "hourly" | "daily";
+  } | null,
   invalidate: vi.fn(),
   mentionEnabled: true,
+  apiFetch: vi.fn(),
 }));
 vi.mock("react-i18next", async () => {
   const { default: english } = await import("@i18n/en-US.json");
@@ -81,6 +84,9 @@ vi.mock(
     }),
   }),
 );
+vi.mock("@taskdesk/libs", () => ({
+  apiFetch: mocks.apiFetch,
+}));
 vi.mock(
   "@/fetchers/notification-preferences/canonical-mention-preference",
   () => ({
@@ -129,19 +135,49 @@ beforeEach(() => {
   mocks.saveComment.mockReset().mockResolvedValue({});
   mocks.saveTeamNotification.mockReset().mockResolvedValue({});
   mocks.invalidate.mockReset().mockResolvedValue(undefined);
+  mocks.apiFetch.mockReset().mockResolvedValue(
+    new Response("{}", {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    }),
+  );
   mocks.mentionEnabled = true;
-  mocks.selector.scope = "global";
-  mocks.selector.scopeId = null;
+  mocks.selector = null;
 });
+
+function givenHandoff(
+  eventKind = "work_item.mentioned",
+  overrides: Partial<NonNullable<typeof mocks.selector>> = {},
+) {
+  mocks.selector = {
+    eventKind,
+    channel: "notify.email",
+    scope: "global",
+    scopeId: null,
+    ...overrides,
+  };
+}
+function expectForcedColorsFocus(element: Element | null) {
+  expect(element).toHaveClass(
+    "outline-hidden",
+    "-outline-offset-2",
+    "ring-2",
+    "ring-inset",
+    "ring-ring",
+  );
+  expect(element).not.toHaveClass("outline-none");
+}
+
 describe("email preference landing", () => {
   it("focuses the exact selector but never saves merely by opening it", () => {
+    givenHandoff();
     render(<CanonicalMentionPreference />);
     expect(
       screen.getByRole("switch", { name: "mention.enabled" }),
     ).toBeChecked();
     expect(screen.getByRole("button", { name: "mention.save" })).toBeDisabled();
     expect(mocks.save).not.toHaveBeenCalled();
-    expect(document.activeElement).toHaveClass("ring-ring");
+    expectForcedColorsFocus(document.activeElement);
   });
   it("requires an explicit change and save", async () => {
     render(<CanonicalMentionPreference />);
@@ -241,13 +277,122 @@ describe("email preference landing", () => {
       }),
     );
   });
-  it("never translates an unsupported scoped link into a scoped mutation", () => {
-    mocks.selector.scope = "project";
-    mocks.selector.scopeId = "private-project";
+  it("renders and saves a verified global assignment handoff", async () => {
+    givenHandoff("work_item.assigned", { enabled: true });
     render(<CanonicalMentionPreference />);
-    expect(screen.getByText("mention.unsupported")).toBeInTheDocument();
+    expectForcedColorsFocus(document.activeElement);
+    const switchControl = screen.getByRole("switch", {
+      name: "settings:notificationsPage.eventTaskAssignments",
+    });
+    expect(switchControl).toBeChecked();
+    fireEvent.click(switchControl);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "settings:notificationsPage.saveChanges",
+      }),
+    );
+    await waitFor(() => expect(mocks.apiFetch).toHaveBeenCalledTimes(1));
+    const [, init] = mocks.apiFetch.mock.calls[0] as unknown as [
+      string,
+      { body: string },
+    ];
+    expect(JSON.parse(init.body)).toEqual({
+      canonicalPreference: {
+        eventKind: "work_item.assigned",
+        channel: "notify.email",
+        scope: "global",
+        scopeId: null,
+        enabled: false,
+        digest: "off",
+        useHandoff: true,
+      },
+    });
+  });
+
+  it.each(["work_item.unassigned", "sla.breached"])(
+    "renders and saves a verified %s handoff with the explicit flag",
+    async (eventKind) => {
+      givenHandoff(eventKind, { enabled: true, digest: "off" });
+      render(<CanonicalMentionPreference />);
+      expectForcedColorsFocus(document.activeElement);
+      const switchControl = screen.getByRole("switch", {
+        name: `emailEvent.${eventKind}.enabled`,
+      });
+      expect(switchControl).toBeChecked();
+      fireEvent.click(switchControl);
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "settings:notificationsPage.saveChanges",
+        }),
+      );
+      await waitFor(() => expect(mocks.apiFetch).toHaveBeenCalledTimes(1));
+      const [, init] = mocks.apiFetch.mock.calls[0] as unknown as [
+        string,
+        { body: string },
+      ];
+      expect(JSON.parse(init.body)).toEqual({
+        canonicalPreference: {
+          eventKind,
+          channel: "notify.email",
+          scope: "global",
+          scopeId: null,
+          enabled: false,
+          digest: "off",
+          useHandoff: true,
+        },
+      });
+    },
+  );
+
+  it("keeps an ordinary global comments save free of useHandoff with an ambient assignment handoff", async () => {
+    givenHandoff("work_item.assigned", { enabled: true });
+    render(<CanonicalMentionPreference />);
+    fireEvent.click(screen.getByRole("switch", { name: "comment.enabled" }));
+    fireEvent.click(screen.getByRole("button", { name: "comment.save" }));
+    await waitFor(() =>
+      expect(mocks.saveComment).toHaveBeenCalledWith({
+        enabled: true,
+        digest: "off",
+      }),
+    );
+    expect(mocks.apiFetch).not.toHaveBeenCalled();
+  });
+
+  it("saves a verified project-scoped mention against that exact selector", async () => {
+    givenHandoff("work_item.mentioned", {
+      scope: "project",
+      scopeId: "private-project",
+      enabled: false,
+    });
+    render(<CanonicalMentionPreference />);
+    expect(screen.queryByText("mention.unsupported")).toBeNull();
+    expectForcedColorsFocus(document.activeElement);
+    const switchControl = screen.getByRole("switch", {
+      name: "mention.enabled",
+    });
+    expect(switchControl).not.toBeChecked();
+    fireEvent.click(switchControl);
+    expect(mocks.apiFetch).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "mention.save" }));
+    await waitFor(() => expect(mocks.apiFetch).toHaveBeenCalledTimes(1));
+    const [url, init] = mocks.apiFetch.mock.calls[0] as unknown as [
+      string,
+      { method: string; body: string },
+    ];
+    expect(url).toContain("/notification-preferences");
+    expect(init.method).toBe("PUT");
+    expect(JSON.parse(init.body)).toEqual({
+      canonicalPreference: {
+        eventKind: "work_item.mentioned",
+        channel: "notify.email",
+        scope: "project",
+        scopeId: "private-project",
+        enabled: true,
+        digest: "off",
+        useHandoff: true,
+      },
+    });
     expect(mocks.save).not.toHaveBeenCalled();
-    expect(document.activeElement).not.toHaveClass("ring-ring");
   });
 });
 

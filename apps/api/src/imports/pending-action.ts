@@ -8,6 +8,7 @@ import { resolvePendingActionCredentialIdentity } from "../pending-action/requir
 import type { PendingActionTransaction } from "../pending-action/service";
 import { createPendingActionInTransaction } from "../pending-action/service";
 import { confirmPendingActionStepUp } from "../pending-action/step-up-gate";
+import { WORK_ITEM_HIERARCHY_LOCK_NAMESPACE } from "../work-item/hierarchy-lock";
 import type { ImportActor } from "./access";
 import {
   importOrigin,
@@ -35,6 +36,7 @@ import {
   type ImportApprovalRequest,
   publishCommittedImport,
 } from "./service";
+import { lockProjectHierarchy } from "./writer/relations.repository";
 
 export const requestImportChunkApproval: ImportApprovalRequest = async (
   tx,
@@ -114,6 +116,7 @@ export async function approveImportChunk(input: {
         userId: input.userId,
         traceId: input.traceId,
         baseSupplied: { typedCount: target.binding.recordCount },
+        deferConsumedAudit: true,
       });
     },
     summaryResult: (result) => ({
@@ -210,6 +213,14 @@ async function executeApprovedChunk(
     impersonatedBy: null,
   };
   await requireImportInstanceAdmin(tx, actor, row.routeKey);
+  // Re-entrant under approveClickDeletion (evaluateImportChunkAccess already holds it before
+  // project FOR SHARE and step-up audit); kept here if executeApprovedChunk is called directly.
+  if (binding.operation === "records")
+    await lockProjectHierarchy(
+      tx,
+      WORK_ITEM_HIERARCHY_LOCK_NAMESPACE,
+      run.projectId,
+    );
   await requireImportProjectCapability(
     tx,
     actor,

@@ -6638,6 +6638,41 @@
 			"secrets_encryption": {
 				"description": "Whether every stored secret is under the current encryption key. When it is, the previous key can be removed.",
 				"name": "Encryption key rotation"
+			},
+			"immediate_delivery": {
+				"name": "Веднаш испорака",
+				"description": "Стари нерешени пораки надвор од дигест или повторени деградирани извршувања на исцедување на outbox.",
+				"diagnosis": "Проверете ги исходите на исцедувањето, конечните причини за подобност и конфигурацијата на добавувачот. Нормалните одложувања во тивки часови се исклучени.",
+				"action": "Отвори задачи"
+			},
+			"stale_import": {
+				"name": "Заглавен увоз",
+				"description": "Тековен увоз нема видлив напредок по дваесет и четири часа.",
+				"diagnosis": "Споредете ги бројачите на преглед, внесени записи и машина пред да дејствувате. Мониторот никогаш не завршува извршување автоматски."
+			},
+			"route_attribution": {
+				"name": "Атрибуција на рути",
+				"description": "На регистрираните API успеси им недостасува атрибуција или непознатите API успеси го надминуваат калибрираниот праг на шум.",
+				"diagnosis": "Проверете го редоследот на middleware и регистарот на рути. Службувањето на статика, shell и preflight се пријавува одделно.",
+				"action": "Отвори набљудливост"
+			},
+			"http_ws_burst": {
+				"name": "HTTP и realtime грешки",
+				"description": "Серверските грешки или неуспешните WebSocket надградби останаа над прагот два прозорци.",
+				"diagnosis": "Поделете по доверлив шаблон на рута и конечна фаза на надградба. Обичните GET, намерните одбивања и затворањата по лимит се одделни.",
+				"action": "Отвори набљудливост"
+			},
+			"exception_fingerprint": {
+				"name": "Повторуван исклучок",
+				"description": "Истиот исчистен отпечаток на грешка се повтори во рок од пет минути.",
+				"diagnosis": "Користете го фиксното правило и бројот на настанот од операторскиот дневник. Суровите стекови, патеки и детали за закупецот намерно отсутнуваат.",
+				"action": "Отвори набљудливост"
+			},
+			"monitor_gc": {
+				"name": "Монитор и чистење",
+				"description": "Примерокувачот на аномалии пропуштил прозорци или чистењето прилози е постојано задоцнето или неуспешно.",
+				"diagnosis": "Проверете ја свежината на задачите и исходите од чистењето. Непознато значи дека собирачот не може да даде доказ и никогаш не затвора инцидент.",
+				"action": "Отвори задачи"
 			}
 		},
 		"details": {
@@ -6652,11 +6687,39 @@
 			"safeToRemovePreviousKey": "Safe to remove the previous key",
 			"secretsPendingRekey": "Secrets awaiting rekey",
 			"secretsTotal": "Secrets stored",
-			"expiredInvitationDeliveryEnvelopes": "Expired invitation deliveries"
+			"expiredInvitationDeliveryEnvelopes": "Expired invitation deliveries",
+			"agedDeliveriesPending": "Стари испораки во чекање",
+			"oldestPendingAgeSeconds": "Старост на најстарата во чекање (с)",
+			"destinationUnresolvedCount": "Нерешени дестинации",
+			"consecutiveDegradedDrainRuns": "Низа деградирани исцедувања",
+			"pendingCount": "Број во чекање",
+			"oldestAgeSeconds": "Најстара старост (с)",
+			"consecutiveSamples": "Последователни примероци",
+			"staleCount": "Заглавени увози",
+			"previewCount": "Преглед",
+			"committedCount": "Внесени записи",
+			"engineCount": "Машина",
+			"unknownApiSuccesses": "Непознати API успеси",
+			"unknownApiSuccessRatePercent": "Стапка непознати API (%)",
+			"registeredUnattributedSuccesses": "Регистрирани без атрибуција",
+			"serverErrors": "Серверски грешки",
+			"serverErrorRatePercent": "Стапка серверски грешки (%)",
+			"failedWebSocketUpgrades": "Неуспешни надградби",
+			"webSocketFailureRatePercent": "Стапка неуспешни надградби (%)",
+			"webSocketUpgradeAttempts": "Обиди за надградба",
+			"maxFingerprintCount": "Највисок број отпечатоци",
+			"activeFingerprintGroups": "Групи отпечатоци",
+			"overflowFingerprintCount": "Отпечатоци на прелевање",
+			"monitorSampleAgeSeconds": "Старост на примерок (с)",
+			"cleanupFailed": "Чистењето не успеа",
+			"cleanupOverdue": "Чистењето задоцнето",
+			"cleanupSuccessAgeSeconds": "Старост на последното чистење (с)",
+			"suppressedEvents": "Потиснати настани на операторот"
 		},
 		"loadFailed": "The health checks could not be loaded.",
 		"no": "no",
 		"overall": "Overall",
+		"processLocalScope": "Детекторите на аномалии ги користат подвижните прозорци на овој API-процес со ограничени споделени читања од базата на податоци.",
 		"refresh": "Refresh",
 		"retry": "Retry",
 		"states": {

@@ -11,6 +11,7 @@ import {
   apikeyTable,
   webhookTable,
 } from "../database/schema";
+import { budgetTable } from "../database/schema-p5-time";
 import type { DbTransaction } from "../events/outbox";
 import { findLinkedRequestOwnerPersonIds } from "./customer-request-scope";
 import { isSupportedNotificationResourceEvent } from "./resource-contract";
@@ -32,9 +33,12 @@ export type CurrentNotificationResource = {
 };
 
 export type NativeNotificationResourceRequest = {
-  resourceType: "work_item" | "comment" | "webhook";
+  resourceType: "work_item" | "comment" | "webhook" | "project";
   resourceId: string;
   eventKind: string;
+  /** Exact tenant and budget bindings for `budget.threshold_reached` project resources. */
+  workspaceId?: string;
+  budgetId?: string;
 };
 
 type ResourceRow = {
@@ -63,6 +67,14 @@ function visiblePeople(
 
 function resourceKey(resourceType: string, resourceId: string) {
   return `${resourceType}\u0000${resourceId}`;
+}
+
+/** Budget inbox facts are keyed by the exact project and budget binding, never by project alone. */
+export function notificationBudgetResourceKey(
+  projectId: string,
+  budgetId: string,
+) {
+  return `${resourceKey("project", projectId)}\u0000${budgetId}`;
 }
 
 /** Batch-load current native inbox resource facts: one item query, one comment query,
@@ -100,6 +112,20 @@ export async function findCurrentNotificationResources(
         .filter((request) => request.resourceType === "webhook")
         .map(({ resourceId }) => resourceId),
     ),
+  ];
+  const budgetRequests = valid.filter(
+    (request) =>
+      request.resourceType === "project" &&
+      typeof request.workspaceId === "string" &&
+      request.workspaceId.length > 0 &&
+      typeof request.budgetId === "string" &&
+      request.budgetId.length > 0,
+  );
+  const projectIds = [
+    ...new Set(budgetRequests.map(({ resourceId }) => resourceId)),
+  ];
+  const budgetIds = [
+    ...new Set(budgetRequests.map(({ budgetId }) => budgetId as string)),
   ];
   const workItems: ResourceRow[] = workItemIds.length
     ? await tx
@@ -211,6 +237,43 @@ export async function findCurrentNotificationResources(
           ),
         )
     : [];
+  const budgets = budgetIds.length
+    ? await tx
+        .select({
+          budgetId: budgetTable.id,
+          id: schema.projectTable.id,
+          workspaceId: schema.projectTable.workspaceId,
+          organisationId: schema.projectTable.organisationId,
+          ownerPersonId: schema.projectTable.managerId,
+        })
+        .from(budgetTable)
+        .innerJoin(
+          schema.projectTable,
+          and(
+            eq(schema.projectTable.id, budgetTable.projectId),
+            eq(schema.projectTable.workspaceId, budgetTable.workspaceId),
+          ),
+        )
+        .innerJoin(
+          schema.workspaceTable,
+          eq(schema.workspaceTable.id, schema.projectTable.workspaceId),
+        )
+        .where(
+          and(
+            inArray(budgetTable.id, budgetIds),
+            inArray(schema.projectTable.id, projectIds),
+            isNull(schema.projectTable.deletedAt),
+            isNull(schema.workspaceTable.deletedAt),
+            currentProjectReachPredicate(
+              identity,
+              schema.projectTable.id,
+              schema.projectTable.workspaceId,
+              schema.projectTable.organisationId,
+              tx,
+            ),
+          ),
+        )
+    : [];
   const privateWorkItemIds = [
     ...new Set([
       ...workItems
@@ -299,6 +362,28 @@ export async function findCurrentNotificationResources(
       ownerPersonId: row.ownerPersonId,
     });
   }
+  for (const request of budgetRequests) {
+    const row = budgets.find(
+      (budget) =>
+        budget.budgetId === request.budgetId &&
+        budget.id === request.resourceId &&
+        budget.workspaceId === request.workspaceId,
+    );
+    if (!row) continue;
+    facts.set(
+      notificationBudgetResourceKey(row.id, request.budgetId as string),
+      {
+        workspaceId: row.workspaceId,
+        projectId: row.id,
+        organisationId: row.organisationId,
+        visibleToPersonIds: null,
+        customerVisible: false,
+        staffUrl: `/dashboard/settings/projects/${encodeURIComponent(row.id)}/budget`,
+        portalUrl: null,
+        ownerPersonId: row.ownerPersonId,
+      },
+    );
+  }
   return facts;
 }
 
@@ -362,6 +447,8 @@ export async function findCurrentNotificationResource(
     resourceId: string | null;
     eventKind: string;
     canonicalWorkItem?: { id?: string; key?: string };
+    /** Exact budget row binding required for `budget.threshold_reached`. */
+    budgetId?: string;
     /** The delivery's own workspace: an approval is only read inside it (0120 anchor). */
     workspaceId?: string;
   },
@@ -458,6 +545,53 @@ export async function findCurrentNotificationResource(
           portalUrl: row.visibility === "public" ? resource.portalUrl : null,
         }
       : null;
+  }
+
+  if (
+    input.resourceType === "project" &&
+    input.workspaceId &&
+    input.budgetId &&
+    isSupportedNotificationResourceEvent(input.resourceType, input.eventKind)
+  ) {
+    const result = await tx.execute(sql`
+      SELECT p.id, p.workspace_id AS "workspaceId", p.organisation_id AS "organisationId",
+             p.manager_id AS "ownerPersonId", b.project_id AS "budgetProjectId"
+        FROM budget b
+        JOIN project p ON p.id = b.project_id AND p.workspace_id = b.workspace_id
+        JOIN workspace w ON w.id = p.workspace_id
+       WHERE b.id = ${input.budgetId}
+         AND b.workspace_id = ${input.workspaceId}
+         AND b.project_id = ${input.resourceId}
+         AND p.id = ${input.resourceId}
+         AND p.workspace_id = ${input.workspaceId}
+         AND p.deleted_at IS NULL
+         AND w.deleted_at IS NULL
+       LIMIT 1
+    `);
+    const project = rows<{
+      id: string;
+      workspaceId: string;
+      organisationId: string | null;
+      ownerPersonId: string | null;
+      budgetProjectId: string;
+    }>(result)[0];
+    if (
+      !project ||
+      project.id !== input.resourceId ||
+      project.workspaceId !== input.workspaceId ||
+      project.budgetProjectId !== input.resourceId
+    )
+      return null;
+    return {
+      workspaceId: project.workspaceId,
+      projectId: project.id,
+      organisationId: project.organisationId,
+      visibleToPersonIds: null,
+      customerVisible: false,
+      staffUrl: `/dashboard/settings/projects/${encodeURIComponent(project.id)}/budget`,
+      portalUrl: null,
+      ownerPersonId: project.ownerPersonId,
+    };
   }
 
   if (

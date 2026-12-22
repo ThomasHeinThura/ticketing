@@ -19,7 +19,7 @@ describe("staff canonical email preferences", () => {
     });
   });
 
-  it("keeps mentions immediate and does not widen the staff event enum", () => {
+  it("keeps mentions immediate while admitting the assignment handoff selector shape", () => {
     expect(
       canonicalPreferenceWriteSchema.safeParse({
         eventKind: "work_item.mentioned",
@@ -33,6 +33,16 @@ describe("staff canonical email preferences", () => {
     expect(
       canonicalPreferenceWriteSchema.safeParse({
         eventKind: "work_item.assigned",
+        channel: "notify.email",
+        scope: "global",
+        scopeId: null,
+        enabled: true,
+        digest: "off",
+      }).success,
+    ).toBe(true);
+    expect(
+      canonicalPreferenceWriteSchema.safeParse({
+        eventKind: "unknown.event",
         channel: "notify.email",
         scope: "global",
         scopeId: null,

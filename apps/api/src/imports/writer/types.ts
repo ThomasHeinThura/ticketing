@@ -11,6 +11,7 @@ export const IMPORT_LOSS_CODES = [
   "assignee_not_eligible",
   "state_unmapped",
   "timestamp_invalid",
+  "date_pair_invalid",
   "parent_cycle_broken",
   "parent_unavailable",
   "parent_depth_exceeded",
@@ -52,6 +53,21 @@ export type ImportLoss = {
 };
 
 export const MAX_REPORTED_LOSSES = 1000;
+export const IMPORT_LOSS_INSERT_BATCH_SIZE = 1000;
+
+/** Bounded insertion batches: no call into the loss-index writer can hit its 20,000-row guard. */
+export function importLossInsertBatches(
+  losses: readonly ImportLoss[],
+  batchSize = IMPORT_LOSS_INSERT_BATCH_SIZE,
+): ImportLoss[][] {
+  const bounded = Number.isFinite(batchSize)
+    ? Math.max(1, Math.trunc(batchSize))
+    : IMPORT_LOSS_INSERT_BATCH_SIZE;
+  const batches: ImportLoss[][] = [];
+  for (let offset = 0; offset < losses.length; offset += bounded)
+    batches.push(losses.slice(offset, offset + bounded));
+  return batches;
+}
 
 export function isImportLossCode(value: unknown): value is ImportLossCode {
   return (IMPORT_LOSS_CODES as readonly string[]).includes(value as string);

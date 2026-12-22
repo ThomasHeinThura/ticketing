@@ -6613,6 +6613,41 @@
 			"secrets_encryption": {
 				"description": "Whether every stored secret is under the current encryption key. When it is, the previous key can be removed.",
 				"name": "Encryption key rotation"
+			},
+			"immediate_delivery": {
+				"name": "即时投递",
+				"description": "长期未解决的非摘要邮件或反复出现降级的发件箱排空运行。",
+				"diagnosis": "检查排空结果、有限的资格原因和提供商配置。正常的免打扰时段推迟已排除。",
+				"action": "打开任务"
+			},
+			"stale_import": {
+				"name": "停滞的导入",
+				"description": "正在运行的导入在二十四小时后没有可见进展。",
+				"diagnosis": "采取行动前，比较预览、已提交记录和引擎计数。监视器绝不会自动完成运行。"
+			},
+			"route_attribution": {
+				"name": "路由归因",
+				"description": "已注册的 API 成功缺少归因，或未知 API 成功超过校准的噪声底线。",
+				"diagnosis": "检查中间件顺序和路由清单。静态、外壳和预检服务单独报告。",
+				"action": "打开可观测性"
+			},
+			"http_ws_burst": {
+				"name": "HTTP 和实时错误",
+				"description": "服务器错误或失败的 WebSocket 升级连续两个窗口超过阈值。",
+				"diagnosis": "按可信路由模板和有限升级阶段拆分。普通 GET、故意拒绝和限制关闭是分开的。",
+				"action": "打开可观测性"
+			},
+			"exception_fingerprint": {
+				"name": "重复异常",
+				"description": "相同的脱敏错误指纹在五分钟内重复出现。",
+				"diagnosis": "使用操作员日志事件的固定规则和计数。原始堆栈、路径和租户详情被有意省略。",
+				"action": "打开可观测性"
+			},
+			"monitor_gc": {
+				"name": "监视器与清理",
+				"description": "异常采样器错过了窗口，或附件清理反复逾期或失败。",
+				"diagnosis": "检查任务的新鲜度和清理结果。未知意味着收集器无法提供证据，且绝不会解除事件。",
+				"action": "打开任务"
 			}
 		},
 		"details": {
@@ -6627,11 +6662,39 @@
 			"safeToRemovePreviousKey": "Safe to remove the previous key",
 			"secretsPendingRekey": "Secrets awaiting rekey",
 			"secretsTotal": "Secrets stored",
-			"expiredInvitationDeliveryEnvelopes": "Expired invitation deliveries"
+			"expiredInvitationDeliveryEnvelopes": "Expired invitation deliveries",
+			"agedDeliveriesPending": "滞留的待投递",
+			"oldestPendingAgeSeconds": "最久待处理时长（秒）",
+			"destinationUnresolvedCount": "未解决的目标",
+			"consecutiveDegradedDrainRuns": "降级排空连续次数",
+			"pendingCount": "待处理数量",
+			"oldestAgeSeconds": "最久时长（秒）",
+			"consecutiveSamples": "连续采样",
+			"staleCount": "停滞的导入",
+			"previewCount": "预览",
+			"committedCount": "已提交记录",
+			"engineCount": "引擎",
+			"unknownApiSuccesses": "未知 API 成功",
+			"unknownApiSuccessRatePercent": "未知 API 比率（%）",
+			"registeredUnattributedSuccesses": "已注册未归因",
+			"serverErrors": "服务器错误",
+			"serverErrorRatePercent": "服务器错误率（%）",
+			"failedWebSocketUpgrades": "失败的升级",
+			"webSocketFailureRatePercent": "升级失败率（%）",
+			"webSocketUpgradeAttempts": "升级尝试",
+			"maxFingerprintCount": "最高指纹计数",
+			"activeFingerprintGroups": "指纹组",
+			"overflowFingerprintCount": "溢出指纹",
+			"monitorSampleAgeSeconds": "采样时长（秒）",
+			"cleanupFailed": "清理失败",
+			"cleanupOverdue": "清理逾期",
+			"cleanupSuccessAgeSeconds": "上次清理时长（秒）",
+			"suppressedEvents": "被抑制的操作员事件"
 		},
 		"loadFailed": "The health checks could not be loaded.",
 		"no": "no",
 		"overall": "Overall",
+		"processLocalScope": "异常检测器使用此 API 进程的滚动窗口,并对共享数据库的读取次数设有上限。",
 		"refresh": "Refresh",
 		"retry": "Retry",
 		"states": {

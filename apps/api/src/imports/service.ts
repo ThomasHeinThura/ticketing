@@ -30,6 +30,11 @@ import {
   prepareWorkItemCreation,
   withCreationTransaction,
 } from "../work-item/create-preparation";
+import { WORK_ITEM_HIERARCHY_LOCK_NAMESPACE } from "../work-item/hierarchy-lock";
+import {
+  workItemDatePairIsInvalid,
+  workItemDatePairValidationMessage,
+} from "../work-item/schema";
 import {
   type ImportActor,
   importActor,
@@ -46,6 +51,17 @@ import {
 import { loadImportCreateReplayRun } from "./create-replay.repository";
 import { engineAttachmentAuth } from "./engine/attachment-auth";
 import {
+  completeRecordsImportRun,
+  countPendingAttachmentLedgers,
+  findDeferredImportProvenance,
+  findUnresolvedFinishChunk,
+  importRunLossTotals,
+  listImportCollisionSourceLinks,
+  listNormalizedTitleTargetRows,
+  lockImportRunById,
+  shareImportRunById,
+} from "./finish.repository";
+import {
   publishImportedWorkItemUpdate,
   updateImportedWorkItemInTransaction,
 } from "./reconcile";
@@ -56,9 +72,12 @@ import {
 import {
   createImportRunBody,
   executeImportBody,
+  finishImportRunBody,
   type ImportRecord,
   type ImportRunRequest,
+  importItemDatePairIsInvalid,
   importRecordsSchema,
+  normalizeImportTitleForCollision,
 } from "./schema";
 import {
   createImportWriterContext,
@@ -67,6 +86,7 @@ import {
   type ImportAttachmentJob,
   type ImportLoss,
   importAttachmentJobKey,
+  importLossInsertBatches,
   isImportLossCode,
   listPendingImportAttachmentJobs,
   MAX_ATTACHMENT_ATTEMPTS,
@@ -80,6 +100,7 @@ import {
   tallyLosses,
   writeImportedRecordExtras,
 } from "./writer";
+import { lockProjectHierarchy } from "./writer/relations.repository";
 
 const RUN = schema.importRunTable;
 const CHUNK = schema.importChunkTable;
@@ -286,7 +307,10 @@ async function assertProfile(tx: Transaction, request: ImportRunRequest) {
 
 async function profileVersionStillMatches(
   tx: Transaction,
-  run: typeof RUN.$inferSelect,
+  run: Pick<
+    typeof RUN.$inferSelect,
+    "profileId" | "workspaceId" | "pluginId" | "sourceRef" | "stats"
+  >,
 ) {
   if (!run.profileId) return run.profileId === null;
   const [profile] = await tx
@@ -454,7 +478,25 @@ export async function revalidateCreateImportRunReplay(
   });
 }
 
-function safeRun(run: typeof RUN.$inferSelect) {
+type RunReceiptRow = Pick<
+  typeof RUN.$inferSelect,
+  | "id"
+  | "workspaceId"
+  | "projectId"
+  | "pluginId"
+  | "sourceRef"
+  | "profileId"
+  | "state"
+  | "stats"
+  | "log"
+  | "version"
+  | "nextCursor"
+  | "lastCommittedChunk"
+  | "createdAt"
+  | "updatedAt"
+>;
+
+function safeRun(run: RunReceiptRow) {
   return {
     id: run.id,
     workspaceId: run.workspaceId,
@@ -539,6 +581,7 @@ function safeLog(value: { code: string; at: string; chunkId?: string }[]) {
     "chunk_committed",
     "chunk_rejected",
     "approval_requested",
+    "run_finished",
     "target_project_purged",
   ]);
   return value
@@ -752,6 +795,10 @@ export async function classifyImportRecords(
   const rows: ClassifiedRow[] = [];
   for (const record of records) {
     const base = { sourceType: record.sourceType, sourceId: record.sourceId };
+    if (importItemDatePairIsInvalid(record.item)) {
+      rows.push({ ...base, outcome: "reject", code: "invalid_date_pair" });
+      continue;
+    }
     try {
       await prepareWorkItemCreation(tx, {
         workspaceId: run.workspaceId,
@@ -804,6 +851,18 @@ export async function classifyImportRecords(
       });
       continue;
     }
+    const mergedStartDate =
+      record.item.startDate !== undefined
+        ? record.item.startDate
+        : current.row.startDate;
+    const mergedDueDate =
+      record.item.dueDate !== undefined
+        ? record.item.dueDate
+        : current.row.dueDate;
+    if (workItemDatePairIsInvalid(mergedStartDate, mergedDueDate)) {
+      rows.push({ ...base, outcome: "reject", code: "invalid_date_pair" });
+      continue;
+    }
     if (
       record.item.assigneeId !== undefined &&
       record.item.assigneeId !== current.row.assigneeId
@@ -824,6 +883,86 @@ export async function classifyImportRecords(
     });
   }
   return rows;
+}
+
+type ImportTitleCollisionWarning = {
+  code: "title_collision";
+  severity: "info";
+  normalizedTitle: string;
+  sourceRefs: Array<{ sourceType: string; sourceId: string }>;
+  importedRecordCount: number;
+  existingTargetCount: number;
+};
+
+/**
+ * Informational preview warning only. Titles are not identity in TaskDesk: recurring source groups
+ * legitimately repeat a title under distinct source ids, so collision detection never changes the
+ * row outcome and never blocks a write.
+ */
+async function detectImportTitleCollisions(
+  tx: Transaction,
+  run: ClassifyRun,
+  records: ImportRecord[],
+): Promise<ImportTitleCollisionWarning[]> {
+  const byNormalized = new Map<string, ImportRecord[]>();
+  for (const record of records) {
+    const normalized = normalizeImportTitleForCollision(record.item.title);
+    if (!normalized) continue;
+    byNormalized.set(normalized, [
+      ...(byNormalized.get(normalized) ?? []),
+      record,
+    ]);
+  }
+  if (!byNormalized.size) return [];
+
+  const sourceIds = [...new Set(records.map((record) => record.sourceId))];
+  const linkRows = await listImportCollisionSourceLinks(tx, {
+    workspaceId: run.workspaceId,
+    pluginId: run.pluginId,
+    sourceRef: run.sourceRef,
+    sourceIds,
+  });
+  const ownTarget = new Map(
+    linkRows.map((row) => [
+      JSON.stringify([row.sourceType, row.sourceId]),
+      row.targetId,
+    ]),
+  );
+
+  const normalizedKeys = [...byNormalized.keys()];
+  const existingRows = await listNormalizedTitleTargetRows(
+    tx,
+    run.projectId,
+    normalizedKeys,
+  );
+
+  const warnings: ImportTitleCollisionWarning[] = [];
+  for (const [normalized, group] of byNormalized) {
+    const sourceRefs = group.map((record) => ({
+      sourceType: record.sourceType,
+      sourceId: record.sourceId,
+    }));
+    const ownTargetIds = new Set(
+      group.map((record) =>
+        ownTarget.get(JSON.stringify([record.sourceType, record.sourceId])),
+      ),
+    );
+    const existingTargetCount = existingRows.filter(
+      (row) =>
+        normalizeImportTitleForCollision(row.title) === normalized &&
+        !ownTargetIds.has(row.id),
+    ).length;
+    if (group.length > 1 || existingTargetCount > 0)
+      warnings.push({
+        code: "title_collision",
+        severity: "info",
+        normalizedTitle: normalized.slice(0, 200),
+        sourceRefs,
+        importedRecordCount: group.length,
+        existingTargetCount,
+      });
+  }
+  return warnings;
 }
 
 /**
@@ -852,6 +991,7 @@ export async function stageImportChunk(
   const normalized = canonicalRecords(input.records);
   const digest = importChunkDigest(run, input.chunkId, input.records);
   const plan = await planImportRecords(tx, run, input.records, rows);
+  const warnings = await detectImportTitleCollisions(tx, run, input.records);
   const report = {
     runId: run.id,
     chunkId: input.chunkId,
@@ -861,6 +1001,7 @@ export async function stageImportChunk(
     rejectionCodes: safeRejectionCodes(null, rows),
     plan,
     rows,
+    ...(warnings.length ? { warnings } : {}),
   };
   const sequence =
     (
@@ -1126,6 +1267,7 @@ function safeRejectionCodes(
 ): Record<string, number> {
   const allowed = new Set([
     "unsupported_authorship_or_timestamp",
+    "invalid_date_pair",
     "invalid_target_record",
     "target_not_available",
     "target_permission_denied",
@@ -1167,6 +1309,7 @@ const committedRowSchema = z
       (row.targetId === undefined &&
         row.key === undefined &&
         [
+          "invalid_date_pair",
           "invalid_target_record",
           "target_not_available",
           "target_permission_denied",
@@ -1491,6 +1634,229 @@ export async function revalidateImportRecordsReplay(
   });
 }
 
+/**
+ * Explicit terminal operation for a caller-driven records stream. Completion is never inferred
+ * from inactivity, a single chunk or a zero-loss report: the operator finishes the stream at the
+ * version it last wrote. Every lifecycle precondition is checked under the run lock before the
+ * first mutation; unfinished attachment recovery stays with its worker/endpoint and rejects finish.
+ * There is no separate completedAt column on import_run; as with engine finalisation, `state`,
+ * `version` and `updatedAt` are the terminal receipt.
+ */
+export async function finishRecordsImportRun(
+  c: Context,
+  runId: string,
+  input: { expectedVersion: number },
+) {
+  const actor = importActor(c);
+  const outcome = await db.transaction(async (tx) => {
+    await lockInstanceAdminSerialization(tx);
+    await requireImportInstanceAdmin(
+      tx,
+      actor,
+      "POST /api/imports/{id}/finish",
+    );
+    const origin = await importOrigin(tx, actor);
+    const locked = await lockImportRunById(tx, runId);
+    if (!locked?.projectId)
+      throw new HTTPException(404, { message: "Import run not found" });
+    assertRetainedChunkRun(locked);
+    if (locked.pluginId !== "import.mcp")
+      throw new HTTPException(409, {
+        message: "Import run is not a records import",
+      });
+    // Match native move-work-item.ts lock order: take the project hierarchy advisory lock
+    // before requireImportProjectCapability takes FOR SHARE on the project row.
+    await lockProjectHierarchy(
+      tx,
+      WORK_ITEM_HIERARCHY_LOCK_NAMESPACE,
+      locked.projectId,
+    );
+    await requireImportProjectCapability(
+      tx,
+      actor,
+      locked.workspaceId,
+      locked.projectId,
+      "work_item:create",
+    );
+    if (locked.state !== "running")
+      throw new HTTPException(409, { message: "Import run is not running" });
+    if (locked.version !== input.expectedVersion)
+      throw new HTTPException(409, { message: "Import run version conflict" });
+    if (!(await profileVersionStillMatches(tx, locked)))
+      throw new HTTPException(409, { message: "Mapping profile changed" });
+
+    const unresolvedChunk = await findUnresolvedFinishChunk(tx, locked.id);
+    if (unresolvedChunk)
+      throw new HTTPException(409, {
+        message: "Import run has an active preview or pending approval",
+      });
+    if ((await countPendingAttachmentLedgers(tx, locked.id)) > 0)
+      throw new HTTPException(409, {
+        message: "Import attachment recovery is still active",
+      });
+
+    const writer = await createImportWriterContext(tx, {
+      id: locked.id,
+      workspaceId: locked.workspaceId,
+      projectId: locked.projectId,
+      pluginId: locked.pluginId,
+      sourceRef: locked.sourceRef,
+    });
+    const flushDeferredLosses = async (losses: readonly ImportLoss[]) => {
+      for (const batch of importLossInsertBatches(losses))
+        await insertImportLossRows(
+          tx,
+          {
+            workspaceId: locked.workspaceId,
+            importRunId: locked.id,
+            importChunkId: null,
+          },
+          batch,
+        );
+    };
+    for (let pass = 0; pass < 500; pass += 1) {
+      const step = await resolveDeferredImportLinks(writer, {
+        finalize: true,
+        onLosses: flushDeferredLosses,
+      });
+      if (step.processed === 0) break;
+    }
+    const stillDeferred = await findDeferredImportProvenance(tx, {
+      workspaceId: locked.workspaceId,
+      pluginId: locked.pluginId,
+      sourceRef: locked.sourceRef,
+      importRunId: locked.id,
+      projectId: locked.projectId,
+    });
+    if (stillDeferred)
+      throw new HTTPException(409, {
+        message: "Import run has unresolved deferred writes",
+      });
+
+    const lossTotals = await importRunLossTotals(tx, locked.id);
+    const now = new Date();
+    const log = [
+      ...locked.log,
+      { code: "run_finished", at: now.toISOString() },
+    ].slice(-100);
+    const finished = await completeRecordsImportRun(tx, {
+      runId: locked.id,
+      expectedVersion: input.expectedVersion,
+      version: locked.version + 1,
+      log,
+      now,
+    });
+    if (!finished)
+      throw new HTTPException(409, { message: "Import run version conflict" });
+    const stats = finished.stats;
+    const auditFailure = await appendImportAudit(tx, {
+      actorId: actor.userId,
+      actorType: actor.actorType,
+      apiKeyId: actor.apiKeyId,
+      workspaceId: finished.workspaceId,
+      projectId: finished.projectId,
+      action: "import.run",
+      entityType: "import_run",
+      entityId: finished.id,
+      before: null,
+      after: {
+        operation: "completed",
+        runId: finished.id,
+        counts: {
+          created: stats.created ?? 0,
+          updated: stats.updated ?? 0,
+          skipped: stats.skipped ?? 0,
+          rejected: stats.rejected ?? 0,
+          processed: stats.processed ?? 0,
+        },
+        lossCounts: lossTotals,
+        ...(origin ? { origin } : {}),
+      },
+    });
+    return { run: finished, auditFailure };
+  });
+  await reportImportAuditWriteFailure(
+    outcome.auditFailure,
+    `import-finish:${runId}:${input.expectedVersion}`,
+  );
+  return safeRun(outcome.run);
+}
+
+const finishRunReceiptSchema = z
+  .object({
+    id: z.string().min(1),
+    workspaceId: z.string().min(1),
+    projectId: z.string().min(1),
+    pluginId: z.literal("import.mcp"),
+    sourceRef: z.string().min(1),
+    profileId: z.string().min(1).nullable(),
+    state: z.literal("completed"),
+    stats: z.record(z.string(), z.number().int().nonnegative().safe()),
+    log: z.array(
+      z
+        .object({
+          code: z.string(),
+          at: z.string().datetime(),
+          chunkId: z.string().optional(),
+        })
+        .strict(),
+    ),
+    version: z.number().int().positive().safe(),
+    nextCursor: z.string().nullable(),
+    lastCommittedChunk: z.number().int().min(-1),
+    createdAt: z.string().datetime(),
+    updatedAt: z.string().datetime(),
+  })
+  .strict();
+
+function finishReplayUnavailable(): never {
+  throw new HTTPException(409, {
+    message: "Import retry result is unavailable",
+  });
+}
+
+export async function revalidateFinishImportRunReplay(
+  c: Context,
+  receipt: unknown,
+) {
+  const input = finishImportRunBody.safeParse(await c.req.json());
+  const body = finishRunReceiptSchema.safeParse(receipt);
+  if (!input.success || !body.success || body.data.id !== c.req.param("id"))
+    finishReplayUnavailable();
+  if (body.data.version !== input.data.expectedVersion + 1)
+    finishReplayUnavailable();
+  const actor = importActor(c);
+  await db.transaction(async (tx) => {
+    await requireImportInstanceAdmin(
+      tx,
+      actor,
+      "POST /api/imports/{id}/finish",
+    );
+    const run = await shareImportRunById(tx, body.data.id);
+    if (!run?.projectId) finishReplayUnavailable();
+    if (
+      run.state !== "completed" ||
+      run.workspaceId !== body.data.workspaceId ||
+      run.projectId !== body.data.projectId ||
+      run.pluginId !== body.data.pluginId ||
+      run.sourceRef !== body.data.sourceRef ||
+      run.profileId !== body.data.profileId ||
+      run.sourceConnectionId !== null ||
+      run.version !== body.data.version ||
+      run.createdAt.toISOString() !== body.data.createdAt ||
+      run.updatedAt.toISOString() !== body.data.updatedAt
+    )
+      finishReplayUnavailable();
+    await requireImportProjectCapability(
+      tx,
+      actor,
+      run.workspaceId,
+      run.projectId,
+      "work_item:create",
+    );
+  });
+}
+
 export async function commitImportChunk(
   tx: Transaction,
   input: {
@@ -1517,9 +1883,9 @@ export async function commitImportChunk(
   const { actor } = input;
   if (!input.approvedLarge && !input.skipAdminSerialization)
     await lockInstanceAdminSerialization(tx);
-  await requireImportInstanceAdmin(tx, actor, "POST /api/imports/{id}/records");
   if (input.records.length > 50 && !input.approvedLarge)
     await lockPendingActionLifecycle(tx);
+  await requireImportInstanceAdmin(tx, actor, "POST /api/imports/{id}/records");
   const origin = await importOrigin(tx, actor);
   const [run] = await tx
     .select()
@@ -1529,6 +1895,14 @@ export async function commitImportChunk(
     .limit(1);
   if (!run?.projectId)
     throw new HTTPException(404, { message: "Import run not found" });
+  // Match native move-work-item.ts lock order: take the project hierarchy advisory lock
+  // before requireImportProjectCapability takes FOR SHARE on the project row (and before
+  // any work_item row lock/write inside the record loop).
+  await lockProjectHierarchy(
+    tx,
+    WORK_ITEM_HIERARCHY_LOCK_NAMESPACE,
+    run.projectId,
+  );
   await requireImportProjectCapability(
     tx,
     actor,
@@ -1536,6 +1910,8 @@ export async function commitImportChunk(
     run.projectId,
     "work_item:create",
   );
+  if (run.state !== "running")
+    throw new HTTPException(409, { message: "Import run is not writable" });
   const submittedDigest = importChunkDigest(run, input.chunkId, input.records);
   const [chunk] = await tx
     .select()
@@ -1831,6 +2207,15 @@ export async function commitImportChunk(
       });
       continue;
     }
+    if (importItemDatePairIsInvalid(record.item)) {
+      rows.push({
+        sourceType: record.sourceType,
+        sourceId: record.sourceId,
+        outcome: "reject",
+        code: "invalid_date_pair",
+      });
+      continue;
+    }
     const [existingLink] = await tx
       .select()
       .from(LINK)
@@ -1895,16 +2280,38 @@ export async function commitImportChunk(
         run.projectId,
         "work_item:update",
       );
-      const updated = await updateImportedWorkItemInTransaction(tx, {
-        workspaceId: run.workspaceId,
-        projectId: run.projectId,
-        targetId: existingLink.targetId,
-        actorId: actor.userId,
-        actorType: actor.actorType,
-        apiKeyId: actor.apiKeyId,
-        origin,
-        item: record.item,
-      });
+      let updated: import("./reconcile").ImportUpdateResult;
+      try {
+        updated = await updateImportedWorkItemInTransaction(tx, {
+          workspaceId: run.workspaceId,
+          projectId: run.projectId,
+          targetId: existingLink.targetId,
+          actorId: actor.userId,
+          actorType: actor.actorType,
+          apiKeyId: actor.apiKeyId,
+          origin,
+          item: record.item,
+        });
+      } catch (error) {
+        const datePairMessages = new Set([
+          workItemDatePairValidationMessage("startDate"),
+          workItemDatePairValidationMessage("dueDate"),
+        ]);
+        if (
+          error instanceof HTTPException &&
+          error.status === 422 &&
+          datePairMessages.has(error.message)
+        ) {
+          rows.push({
+            sourceType: record.sourceType,
+            sourceId: record.sourceId,
+            outcome: "reject",
+            code: "invalid_date_pair",
+          });
+          continue;
+        }
+        throw error;
+      }
       updateResults.push(updated);
       const content = await readWorkItemContentHash(tx, {
         workspaceId: run.workspaceId,
@@ -1992,8 +2399,37 @@ export async function commitImportChunk(
       outcome: "create",
     });
   }
+  // Index record-loop losses before deferred resolution clears any moved-source deferrals,
+  // and stream every deferred loss straight into import_loss even past MAX_REPORTED_LOSSES.
+  for (const batch of importLossInsertBatches(writer.losses))
+    await insertImportLossRows(
+      tx,
+      {
+        workspaceId: run.workspaceId,
+        importRunId: run.id,
+        importChunkId: chunk.id,
+      },
+      batch,
+    );
   // Targets that arrived in a later chunk than their parent or relation: retry now.
-  await resolveDeferredImportLinks(writer);
+  await resolveDeferredImportLinks(writer, {
+    onLosses: async (deferredLosses) => {
+      for (const loss of deferredLosses) {
+        if (writer.losses.length < MAX_REPORTED_LOSSES)
+          writer.losses.push(loss);
+      }
+      for (const batch of importLossInsertBatches(deferredLosses))
+        await insertImportLossRows(
+          tx,
+          {
+            workspaceId: run.workspaceId,
+            importRunId: run.id,
+            importChunkId: chunk.id,
+          },
+          batch,
+        );
+    },
+  });
   const losses = writer.losses.slice(0, MAX_REPORTED_LOSSES);
   const lossCounts = tallyLosses(losses);
 

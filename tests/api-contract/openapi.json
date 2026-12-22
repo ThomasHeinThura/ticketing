@@ -32104,7 +32104,25 @@
                           "work_item.mentioned",
                           "work_item.commented",
                           "automation.notification_sent",
-                          "report.export_ready"
+                          "report.export_ready",
+                          "work_item.assigned",
+                          "work_item.unassigned",
+                          "work_item.transitioned",
+                          "work_item.escalated",
+                          "work_item.due_soon",
+                          "work_item.overdue",
+                          "sla.at_risk",
+                          "sla.breached",
+                          "submission.replied",
+                          "submission.accepted",
+                          "submission.declined",
+                          "approval.requested",
+                          "approval.decided",
+                          "approval.expiring",
+                          "approval.expired",
+                          "approval.withdrawn",
+                          "webhook.auto_disabled",
+                          "budget.threshold_reached"
                         ]
                       },
                       "channel": {
@@ -32116,11 +32134,16 @@
                       "scope": {
                         "type": "string",
                         "enum": [
-                          "global"
+                          "global",
+                          "workspace",
+                          "project"
                         ]
                       },
                       "scopeId": {
-                        "type": "null"
+                        "type": [
+                          "string",
+                          "null"
+                        ]
                       },
                       "enabled": {
                         "type": "boolean"
@@ -32132,6 +32155,9 @@
                           "hourly",
                           "daily"
                         ]
+                      },
+                      "useHandoff": {
+                        "type": "boolean"
                       }
                     },
                     "required": [
@@ -72711,13 +72737,26 @@
                       ],
                       "minLength": 1,
                       "maxLength": 128
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "digest": {
+                      "type": "string",
+                      "enum": [
+                        "off",
+                        "hourly",
+                        "daily"
+                      ]
                     }
                   },
                   "required": [
                     "eventKind",
                     "channel",
                     "scope",
-                    "scopeId"
+                    "scopeId",
+                    "enabled",
+                    "digest"
                   ],
                   "additionalProperties": false
                 }
@@ -72770,13 +72809,26 @@
                       ],
                       "minLength": 1,
                       "maxLength": 128
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "digest": {
+                      "type": "string",
+                      "enum": [
+                        "off",
+                        "hourly",
+                        "daily"
+                      ]
                     }
                   },
                   "required": [
                     "eventKind",
                     "channel",
                     "scope",
-                    "scopeId"
+                    "scopeId",
+                    "enabled",
+                    "digest"
                   ],
                   "additionalProperties": false
                 }
@@ -72920,11 +72972,16 @@
                   "scope": {
                     "type": "string",
                     "enum": [
-                      "global"
+                      "global",
+                      "workspace",
+                      "project"
                     ]
                   },
                   "scopeId": {
-                    "type": "null"
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "enabled": {
                     "type": "boolean"
@@ -72936,6 +72993,9 @@
                       "hourly",
                       "daily"
                     ]
+                  },
+                  "useHandoff": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -73276,11 +73336,16 @@
                   "scope": {
                     "type": "string",
                     "enum": [
-                      "global"
+                      "global",
+                      "workspace",
+                      "project"
                     ]
                   },
                   "scopeId": {
-                    "type": "null"
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "enabled": {
                     "type": "boolean"
@@ -73292,6 +73357,9 @@
                       "hourly",
                       "daily"
                     ]
+                  },
+                  "useHandoff": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -100619,6 +100687,248 @@
           },
           "409": {
             "description": "Import preview changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/imports/{id}/finish": {
+      "post": {
+        "operationId": "finishImportRun",
+        "tags": [
+          "Imports"
+        ],
+        "summary": "Finish a records import run",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expectedVersion": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0
+                  }
+                },
+                "required": [
+                  "expectedVersion"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Finished import run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "workspaceId": {
+                      "type": "string"
+                    },
+                    "projectId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "pluginId": {
+                      "type": "string",
+                      "enum": [
+                        "import.csv",
+                        "import.jira",
+                        "import.jsm",
+                        "import.azure-devops",
+                        "import.plane",
+                        "import.planner",
+                        "import.power-apps",
+                        "import.mcp",
+                        "import.bundle"
+                      ]
+                    },
+                    "sourceRef": {
+                      "type": "string"
+                    },
+                    "profileId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "queued",
+                        "running",
+                        "paused",
+                        "completed",
+                        "failed"
+                      ]
+                    },
+                    "stats": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    },
+                    "log": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "chunkId": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "at"
+                        ]
+                      }
+                    },
+                    "version": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "lastCommittedChunk": {
+                      "type": "integer",
+                      "minimum": -1
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "workspaceId",
+                    "projectId",
+                    "pluginId",
+                    "sourceRef",
+                    "profileId",
+                    "state",
+                    "stats",
+                    "log",
+                    "version",
+                    "nextCursor",
+                    "lastCommittedChunk",
+                    "createdAt",
+                    "updatedAt"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid finish request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials"
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Import run not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Import run cannot be finished",
             "content": {
               "application/json": {
                 "schema": {

@@ -23,6 +23,7 @@ export const importPolicies = {
   "GET /api/imports/{id}/report": instanceAdmin,
   "POST /api/imports/{id}/dry-run": instanceAdmin,
   "POST /api/imports/{id}/records": instanceAdmin,
+  "POST /api/imports/{id}/finish": instanceAdmin,
   "POST /api/imports/{id}/links": instanceAdmin,
   "GET /api/imports/{id}/links": instanceAdmin,
   // P6 import engine (engine/routes.ts): same instance-admin authority; services re-check reach.

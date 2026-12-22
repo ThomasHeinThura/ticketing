@@ -36,6 +36,7 @@ import {
   readImportChunkBinding,
   readImportRunBinding,
 } from "../imports/pending-action-contract";
+import { lockProjectHierarchy } from "../imports/writer/relations.repository";
 import {
   HARD_PURGE_TARGET_TYPES,
   type HardPurgeTargetType,
@@ -51,6 +52,7 @@ import {
   apiKeyCapabilitySubset,
   apiKeyScopeFromStoredPermissions,
 } from "../utils/require-api-key-permission-scope";
+import { WORK_ITEM_HIERARCHY_LOCK_NAMESPACE } from "../work-item/hierarchy-lock";
 import { evaluateAttachmentDeletionAccess } from "./attachment-deletion-target";
 import {
   BULK_WORK_ITEM_ASSIGN_ROUTE,
@@ -122,6 +124,8 @@ export async function evaluateActionRequiredAccess(
     existingPendingAction?: boolean;
     /** Use nonlocking target/credential reads for a read-only DTO projection. */
     readOnly?: boolean;
+    /** Opt-in: acquire the records project hierarchy advisory lock before project FOR SHARE. */
+    lockRecordsHierarchy?: boolean;
   } = {},
 ): Promise<RequiredAccessDecision> {
   const route = policyRegistry.get(input.routeKey);
@@ -208,6 +212,7 @@ export async function evaluateActionRequiredAccess(
       identity,
       capabilityPolicy,
       options.readOnly === true,
+      options.lockRecordsHierarchy === true && options.readOnly !== true,
     );
 
   if (
@@ -327,6 +332,7 @@ async function evaluateImportChunkAccess(
   identity: ResolvedIdentity,
   capabilityPolicy: CapabilityPolicy | undefined,
   readOnly: boolean,
+  lockRecordsHierarchy: boolean,
 ): Promise<RequiredAccessDecision> {
   const binding = readImportChunkBinding(
     input.targetVersions,
@@ -405,6 +411,16 @@ async function evaluateImportChunkAccess(
   ).limit(1);
   if (!chunk || chunk.report.operation !== binding.binding.operation)
     return { allowed: false, failure: "target_version", status: 409 };
+  // Match native move-work-item.ts order (HIER -> project -> work_item -> audit): acquire the
+  // hierarchy advisory lock only for opt-in approval execution, never inside multi-row
+  // invalidation loops or links-only approvals.
+  if (lockRecordsHierarchy && binding.binding.operation === "records") {
+    await lockProjectHierarchy(
+      tx,
+      WORK_ITEM_HIERARCHY_LOCK_NAMESPACE,
+      run.projectId,
+    );
+  }
   return evaluateImportProjectAccess(
     tx,
     identity,

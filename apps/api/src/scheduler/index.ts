@@ -13,6 +13,7 @@ import {
   startJobRunWorker,
 } from "../instance/jobs/runtime";
 import { logTaskDesk } from "../instance/observability/runtime";
+import { recordOutboxDrainJobSignal } from "../instance/observability/signal-windows";
 import type { ServingRole } from "../runtime-role";
 import {
   cleanupPendingAttachments,
@@ -89,6 +90,31 @@ export function setSchedulerShutdownTimeoutForTest(timeoutMs: number): void {
 
 type JobOutcome = { degraded?: boolean };
 
+function jobOutcomeOf(result: unknown): "ok" | "degraded" {
+  return (result as JobOutcome | null | undefined)?.degraded === true
+    ? "degraded"
+    : "ok";
+}
+
+function recordOutboxDrainOutcome(result: "ok" | "degraded" | "failed"): void {
+  recordOutboxDrainJobSignal({ at: Date.now(), result });
+}
+
+function withOutboxDrainOutcomeRecording<T extends () => Promise<unknown>>(
+  handler: T,
+): T {
+  return (async () => {
+    try {
+      const result = await handler();
+      recordOutboxDrainOutcome(jobOutcomeOf(result));
+      return result;
+    } catch (error) {
+      recordOutboxDrainOutcome("failed");
+      throw error;
+    }
+  }) as T;
+}
+
 function safeJobTraceId(name: string): string | undefined {
   return /^[A-Za-z0-9._:-]{1,128}$/.test(name) ? name : undefined;
 }
@@ -103,9 +129,9 @@ function withCheckIn<T>(name: string, fn: () => Promise<T>) {
     const run = (async () => {
       try {
         const result = await runScheduledJobWithHistory(name, fn);
-        const degraded = Boolean(
-          (result as JobOutcome | null | undefined)?.degraded,
-        );
+        const outcome = jobOutcomeOf(result);
+        const degraded = outcome === "degraded";
+        if (name === "outbox-drain") recordOutboxDrainOutcome(outcome);
         if (degraded) {
           logTaskDesk({
             module: "jobs",
@@ -117,6 +143,7 @@ function withCheckIn<T>(name: string, fn: () => Promise<T>) {
           console.warn(`Cron job ${name} completed with handled failures`);
         }
       } catch (error) {
+        if (name === "outbox-drain") recordOutboxDrainOutcome("failed");
         logTaskDesk({
           module: "jobs",
           message: "jobs.failure",
@@ -337,13 +364,16 @@ export function initializeScheduler(role: ServingRole = "all"): void {
     runtimeJobEnabled.set(definition.name, false);
   }
   if (role !== "web") {
-    stopManualWorker = startJobRunWorker(
-      (name) =>
-        registeredDefinitions.find(
-          (definition) =>
-            definition.name === name && definition.manualRunAllowed !== false,
-        )?.handler,
-    );
+    stopManualWorker = startJobRunWorker((name) => {
+      const handler = registeredDefinitions.find(
+        (definition) =>
+          definition.name === name && definition.manualRunAllowed !== false,
+      )?.handler;
+      if (!handler) return undefined;
+      return name === "outbox-drain"
+        ? withOutboxDrainOutcomeRecording(handler)
+        : handler;
+    });
   }
   void refreshRegisteredJobConfiguration();
   configurationPoll = setInterval(() => {

@@ -194,6 +194,30 @@ const workItemDateTime = z
   )
   .transform((value) => new Date(value));
 
+/**
+ * Lifecycle date-pair invariant, shared by every writer. Either endpoint may be absent or
+ * explicitly cleared; equality is valid. Callers that patch only one endpoint must merge the
+ * submitted value with the locked row before invoking this predicate.
+ */
+export function workItemDatePairIsInvalid(
+  startDate: Date | null | undefined,
+  dueDate: Date | null | undefined,
+): boolean {
+  return (
+    startDate instanceof Date &&
+    dueDate instanceof Date &&
+    startDate.getTime() > dueDate.getTime()
+  );
+}
+
+export function workItemDatePairValidationMessage(
+  field: "startDate" | "dueDate",
+): string {
+  return field === "startDate"
+    ? "startDate: must be earlier than or equal to dueDate"
+    : "dueDate: must be later than or equal to startDate";
+}
+
 // Initial optional fields share the canonical edit validators; creation is atomic.
 export const createWorkItemBody = z.object({
   // `WI-1`: every work item has exactly one type, required on create. T4 (independent

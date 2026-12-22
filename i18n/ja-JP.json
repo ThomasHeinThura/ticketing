@@ -6613,6 +6613,41 @@
 			"secrets_encryption": {
 				"description": "Whether every stored secret is under the current encryption key. When it is, the previous key can be removed.",
 				"name": "Encryption key rotation"
+			},
+			"immediate_delivery": {
+				"name": "即時配信",
+				"description": "長期間未解決のダイジェスト外メール、または繰り返される劣化したoutboxドレイン実行。",
+				"diagnosis": "ドレイン結果、有限な適格性理由、プロバイダー構成を確認してください。通常のクワイエットアワーによる延期は除外されています。",
+				"action": "ジョブを開く"
+			},
+			"stale_import": {
+				"name": "停滞したインポート",
+				"description": "実行中のインポートが24時間経っても目に見える進捗がありません。",
+				"diagnosis": "対処前にプレビュー、コミット済みレコード、エンジンのカウントを比較してください。モニターが実行を自動的に完了することはありません。"
+			},
+			"route_attribution": {
+				"name": "ルート属性付け",
+				"description": "登録済みAPI成功に属性付けがないか、未知のAPI成功が校正済みノイズフロアを超えています。",
+				"diagnosis": "ミドルウェアの順序とルート一覧を確認してください。静的ファイル、シェル、プリフライトの配信は別に報告されます。",
+				"action": "オブザーバビリティを開く"
+			},
+			"http_ws_burst": {
+				"name": "HTTPとリアルタイムのエラー",
+				"description": "サーバーエラーまたは失敗したWebSocketアップグレードが2ウィンドウ連続でしきい値を超えました。",
+				"diagnosis": "信頼されたルートテンプレートと有限のアップグレード段階で分割してください。通常のGET、意図的な拒否、制限クローズは別です。",
+				"action": "オブザーバビリティを開く"
+			},
+			"exception_fingerprint": {
+				"name": "繰り返される例外",
+				"description": "同じサニタイズ済みエラーフィンガープリントが5分以内に繰り返されました。",
+				"diagnosis": "オペレーターログイベントの固定ルールとカウントを使用してください。生のスタック、パス、テナント詳細は意図的に含まれていません。",
+				"action": "オブザーバビリティを開く"
+			},
+			"monitor_gc": {
+				"name": "モニターとクリーンアップ",
+				"description": "異常サンプラーがウィンドウを逃したか、添付ファイルのクリーンアップが繰り返し遅延または失敗しています。",
+				"diagnosis": "ジョブの鮮度とクリーンアップ結果を確認してください。不明はコレクターが証拠を提供できず、インシデントを解消しないことを意味します。",
+				"action": "ジョブを開く"
 			}
 		},
 		"details": {
@@ -6627,11 +6662,39 @@
 			"safeToRemovePreviousKey": "Safe to remove the previous key",
 			"secretsPendingRekey": "Secrets awaiting rekey",
 			"secretsTotal": "Secrets stored",
-			"expiredInvitationDeliveryEnvelopes": "Expired invitation deliveries"
+			"expiredInvitationDeliveryEnvelopes": "Expired invitation deliveries",
+			"agedDeliveriesPending": "経過した保留中の配信",
+			"oldestPendingAgeSeconds": "最古の保留時間（秒）",
+			"destinationUnresolvedCount": "未解決の宛先",
+			"consecutiveDegradedDrainRuns": "劣化ドレインの連続回数",
+			"pendingCount": "保留数",
+			"oldestAgeSeconds": "最古の経過時間（秒）",
+			"consecutiveSamples": "連続サンプル",
+			"staleCount": "停滞インポート",
+			"previewCount": "プレビュー",
+			"committedCount": "コミット済みレコード",
+			"engineCount": "エンジン",
+			"unknownApiSuccesses": "未知のAPI成功",
+			"unknownApiSuccessRatePercent": "未知のAPI率（%）",
+			"registeredUnattributedSuccesses": "属性付けなしの登録済み",
+			"serverErrors": "サーバーエラー",
+			"serverErrorRatePercent": "サーバーエラー率（%）",
+			"failedWebSocketUpgrades": "失敗したアップグレード",
+			"webSocketFailureRatePercent": "アップグレード失敗率（%）",
+			"webSocketUpgradeAttempts": "アップグレード試行",
+			"maxFingerprintCount": "最大フィンガープリント数",
+			"activeFingerprintGroups": "フィンガープリントグループ",
+			"overflowFingerprintCount": "オーバーフローフィンガープリント",
+			"monitorSampleAgeSeconds": "サンプル経過時間（秒）",
+			"cleanupFailed": "クリーンアップ失敗",
+			"cleanupOverdue": "クリーンアップ遅延",
+			"cleanupSuccessAgeSeconds": "最終クリーンアップ経過時間（秒）",
+			"suppressedEvents": "抑制されたオペレーターイベント"
 		},
 		"loadFailed": "The health checks could not be loaded.",
 		"no": "no",
 		"overall": "Overall",
+		"processLocalScope": "異常検出器はこのAPIプロセスのローリングウィンドウを使用し、共有データベースへの読み取りは上限付きです。",
 		"refresh": "Refresh",
 		"retry": "Retry",
 		"states": {

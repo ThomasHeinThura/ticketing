@@ -28,6 +28,58 @@ export type WorkItemRealtimeStatus =
 /** The server's close for a person's connection limit (native-work-item-realtime.ts). */
 const CONNECTION_LIMIT_CLOSE_CODE = 1008;
 const CONNECTION_LIMIT_CLOSE_REASON = "connection limit";
+export const NATIVE_WS_MAX_RECONNECT_ATTEMPTS = 8;
+const NATIVE_WS_PASSIVE_RECONNECT_INTERVAL_MS = 60_000;
+const OPAQUE_CLOSE_SESSION_REFRESH_THRESHOLD = 3;
+const SESSION_EXPIRY_CLOSE_REASONS = new Set([
+  "session expired",
+  "authorization unavailable",
+]);
+
+function isSessionExpiryClose(event?: CloseEvent): boolean {
+  return SESSION_EXPIRY_CLOSE_REASONS.has((event?.reason ?? "").toLowerCase());
+}
+
+function isTransientSessionError(error: { status?: number }): boolean {
+  const status = error.status;
+  return (
+    status === undefined ||
+    status === 0 ||
+    status === 408 ||
+    status === 429 ||
+    status >= 500
+  );
+}
+
+type SessionCheckOutcome =
+  | "confirmed_valid"
+  | "confirmed_absent"
+  | "inconclusive";
+
+async function checkSessionOutcome(
+  expectedUserId: string,
+): Promise<SessionCheckOutcome> {
+  try {
+    const getSession = authClient.getSession as
+      | (() => Promise<{
+          data?: { user?: { id?: string } } | null;
+          error?: { status?: number } | null;
+        }>)
+      | undefined;
+    if (!getSession) return "inconclusive";
+    const { data, error } = await getSession();
+    if (error) {
+      return isTransientSessionError(error)
+        ? "inconclusive"
+        : "confirmed_absent";
+    }
+    return data?.user?.id === expectedUserId
+      ? "confirmed_valid"
+      : "confirmed_absent";
+  } catch {
+    return "inconclusive";
+  }
+}
 
 /**
  * Whether a reconnect should refresh this work-item query. A request the server
@@ -137,6 +189,15 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
     // changed while disconnected; the first open refreshes only reads served from an old cache.
     let hasDisconnected = false;
     let isDisposed = false;
+    let pausedForRecovery = false;
+    let pausedForAuthentication = false;
+    let stoppedForConnectionLimit = false;
+    let opaqueCloseCount = 0;
+    let sessionRefreshAttempted = false;
+    let sessionCheckInFlight = false;
+    let sessionCheckGeneration = 0;
+    let lastSessionCheckOutcome: SessionCheckOutcome | "pending" | null = null;
+    const expectedUserId = session.user.id;
     let socket: WebSocket | null = null;
     let invalidationTimer: ReturnType<typeof setTimeout> | null = null;
     const pendingInvalidations = new Map<string, readonly unknown[]>();
@@ -234,18 +295,105 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
       return queryKeys;
     }
 
+    function clearReconnectTimeout() {
+      if (retryTimerRef.current) {
+        clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
+    }
+
+    function pauseForAuthentication() {
+      pausedForAuthentication = true;
+      pausedForRecovery = false;
+      clearReconnectTimeout();
+    }
+
+    function checkSessionForAuthPause() {
+      if (sessionCheckInFlight) return;
+      sessionCheckInFlight = true;
+      const generation = ++sessionCheckGeneration;
+      lastSessionCheckOutcome = "pending";
+      void checkSessionOutcome(expectedUserId)
+        .then((outcome) => {
+          if (generation !== sessionCheckGeneration) return;
+          lastSessionCheckOutcome = outcome;
+          if (!isDisposed && outcome === "confirmed_absent")
+            pauseForAuthentication();
+        })
+        .finally(() => {
+          if (generation === sessionCheckGeneration)
+            sessionCheckInFlight = false;
+        });
+    }
+
+    function schedulePassiveRetry() {
+      clearReconnectTimeout();
+      retryTimerRef.current = setTimeout(() => {
+        if (navigator.onLine === false) {
+          schedulePassiveRetry();
+          return;
+        }
+        resumeAfterRecovery();
+      }, NATIVE_WS_PASSIVE_RECONNECT_INTERVAL_MS);
+    }
+
+    function pauseForRecovery() {
+      if (isDisposed || pausedForAuthentication || stoppedForConnectionLimit)
+        return;
+      pausedForRecovery = true;
+      schedulePassiveRetry();
+    }
+
+    function resumeAfterRecovery() {
+      if (
+        isDisposed ||
+        pausedForAuthentication ||
+        stoppedForConnectionLimit ||
+        !pausedForRecovery ||
+        navigator.onLine === false
+      )
+        return;
+      if (
+        lastSessionCheckOutcome === "inconclusive" ||
+        lastSessionCheckOutcome === "pending"
+      ) {
+        sessionRefreshAttempted = false;
+        if (lastSessionCheckOutcome === "pending") {
+          sessionCheckGeneration += 1;
+          sessionCheckInFlight = false;
+        }
+      }
+      pausedForRecovery = false;
+      retriesRef.current = 0;
+      connect();
+    }
+
+    function resumeWhenVisible() {
+      if (document.visibilityState === "visible") resumeAfterRecovery();
+    }
+
     function connect() {
-      if (isDisposed) return;
+      if (
+        isDisposed ||
+        pausedForRecovery ||
+        pausedForAuthentication ||
+        stoppedForConnectionLimit
+      )
+        return;
       const processedEventInvalidations = new Map<string, Set<string>>();
       const unacknowledgedTopics = new Set(selectedTopics);
       const nextSocket = new WebSocket(realtimeUrl());
       socket = nextSocket;
       socketRef.current = nextSocket;
+      let opened = false;
       if (!hasOutage) setStatus("connecting");
 
       nextSocket.onopen = () => {
         if (isDisposed || socketRef.current !== nextSocket) return;
+        opened = true;
         retriesRef.current = 0;
+        opaqueCloseCount = 0;
+        sessionRefreshAttempted = false;
         for (const topic of selectedTopics) {
           nextSocket.send(JSON.stringify({ type: "subscribe", topic }));
         }
@@ -341,8 +489,32 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
         if (
           event?.code === CONNECTION_LIMIT_CLOSE_CODE &&
           event?.reason === CONNECTION_LIMIT_CLOSE_REASON
-        )
+        ) {
+          stoppedForConnectionLimit = true;
+          clearReconnectTimeout();
           return;
+        }
+        if (isSessionExpiryClose(event)) {
+          checkSessionForAuthPause();
+        }
+        if (!opened) {
+          opaqueCloseCount += 1;
+          if (
+            opaqueCloseCount >= OPAQUE_CLOSE_SESSION_REFRESH_THRESHOLD &&
+            !sessionRefreshAttempted
+          ) {
+            sessionRefreshAttempted = true;
+            checkSessionForAuthPause();
+          }
+        }
+        if (pausedForAuthentication) return;
+        if (
+          retriesRef.current >= NATIVE_WS_MAX_RECONNECT_ATTEMPTS ||
+          navigator.onLine === false
+        ) {
+          pauseForRecovery();
+          return;
+        }
         const ceiling = Math.min(30_000, 1_000 * 2 ** retriesRef.current);
         retriesRef.current += 1;
         const delay = Math.floor(ceiling * (0.5 + Math.random() * 0.5));
@@ -350,9 +522,15 @@ export function useNativeWorkItemRealtime(topics: readonly string[]) {
       };
     }
 
+    window.addEventListener("online", resumeAfterRecovery);
+    window.addEventListener("focus", resumeAfterRecovery);
+    document.addEventListener("visibilitychange", resumeWhenVisible);
     connect();
     return () => {
       isDisposed = true;
+      window.removeEventListener("online", resumeAfterRecovery);
+      window.removeEventListener("focus", resumeAfterRecovery);
+      document.removeEventListener("visibilitychange", resumeWhenVisible);
       const disconnectedAt = Date.now();
       for (const topic of selectedTopics) {
         const remaining = (coverage.open.get(topic) ?? 1) - 1;

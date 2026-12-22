@@ -45,11 +45,17 @@ export async function confirmPendingActionStepUp(
     userId: string;
     traceId?: string;
     baseSupplied: Record<string, unknown>;
+    /**
+     * Defer `auth.step_up_consumed` until after execution acquires later project/work-item locks,
+     * keeping the global audit-chain lock at the end of the lock order within the same transaction.
+     */
+    deferConsumedAudit?: boolean;
   },
 ): Promise<{
   supplied: Record<string, unknown>;
   stepUpTokenId?: string;
   denied?: "step_up_required" | "step_up_expired";
+  recordConsumedAudit?: () => Promise<void>;
 }> {
   if (!(await isPendingActionStepUpRequired(params.row, tx))) {
     return {
@@ -76,15 +82,18 @@ export async function confirmPendingActionStepUp(
       denied: params.stepUpToken ? "step_up_expired" : "step_up_required",
     };
   }
-  await appendPendingActionStepUpAudit(tx, {
-    action: "auth.step_up_consumed",
-    actorId: params.userId,
-    personId: params.requesterPersonId,
-    pendingActionId: params.row.id,
-    traceId: params.traceId,
-  });
+  const recordConsumedAudit = () =>
+    appendPendingActionStepUpAudit(tx, {
+      action: "auth.step_up_consumed",
+      actorId: params.userId,
+      personId: params.requesterPersonId,
+      pendingActionId: params.row.id,
+      traceId: params.traceId,
+    });
+  if (!params.deferConsumedAudit) await recordConsumedAudit();
   return {
     supplied: { ...params.baseSupplied, stepUp: true },
     stepUpTokenId: proof.id,
+    ...(params.deferConsumedAudit ? { recordConsumedAudit } : {}),
   };
 }

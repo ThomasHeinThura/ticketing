@@ -6613,6 +6613,41 @@
 			"secrets_encryption": {
 				"description": "Whether every stored secret is under the current encryption key. When it is, the previous key can be removed.",
 				"name": "Encryption key rotation"
+			},
+			"immediate_delivery": {
+				"name": "Pengiriman segera",
+				"description": "Email non-ringkasan lama yang belum terselesaikan atau proses drain outbox terdegradasi berulang.",
+				"diagnosis": "Periksa hasil drain, alasan kelayakan terbatas, dan konfigurasi penyedia. Penundaan jam tenang normal dikecualikan.",
+				"action": "Buka pekerjaan"
+			},
+			"stale_import": {
+				"name": "Impor terhenti",
+				"description": "Impor yang berjalan tidak menunjukkan kemajuan terlihat setelah dua puluh empat jam.",
+				"diagnosis": "Bandingkan jumlah pratinjau, rekaman terkomit, dan mesin sebelum bertindak. Monitor tidak pernah menyelesaikan proses secara otomatis."
+			},
+			"route_attribution": {
+				"name": "Atribusi rute",
+				"description": "Keberhasilan API terdaftar tidak memiliki atribusi, atau keberhasilan API tidak dikenal melebihi ambang derau terkalibrasi.",
+				"diagnosis": "Periksa urutan middleware dan inventaris rute. Penyajian statis, shell, dan preflight dilaporkan terpisah.",
+				"action": "Buka observabilitas"
+			},
+			"http_ws_burst": {
+				"name": "Kesalahan HTTP dan realtime",
+				"description": "Kesalahan server atau upgrade WebSocket yang gagal bertahan di atas ambang selama dua jendela.",
+				"diagnosis": "Pisahkan berdasarkan templat rute tepercaya dan tahap upgrade terbatas. GET biasa, penolakan disengaja, dan penutupan batas adalah terpisah.",
+				"action": "Buka observabilitas"
+			},
+			"exception_fingerprint": {
+				"name": "Pengecualian berulang",
+				"description": "Sidik jari kesalahan tersanitasi yang sama berulang dalam lima menit.",
+				"diagnosis": "Gunakan aturan tetap dan jumlah peristiwa log operator. Stack mentah, jalur, dan detail penyewa sengaja tidak disertakan.",
+				"action": "Buka observabilitas"
+			},
+			"monitor_gc": {
+				"name": "Monitor dan pembersihan",
+				"description": "Pengambil sampel anomali melewatkan jendela atau pembersihan lampiran berulang kali terlambat atau gagal.",
+				"diagnosis": "Periksa kesegaran pekerjaan dan hasil pembersihan. Tidak dikenal berarti kolektor tidak dapat memberikan bukti dan tidak pernah menutup insiden.",
+				"action": "Buka pekerjaan"
 			}
 		},
 		"details": {
@@ -6627,11 +6662,39 @@
 			"safeToRemovePreviousKey": "Safe to remove the previous key",
 			"secretsPendingRekey": "Secrets awaiting rekey",
 			"secretsTotal": "Secrets stored",
-			"expiredInvitationDeliveryEnvelopes": "Expired invitation deliveries"
+			"expiredInvitationDeliveryEnvelopes": "Expired invitation deliveries",
+			"agedDeliveriesPending": "Pengiriman tertunda lama",
+			"oldestPendingAgeSeconds": "Usia tertunda tertua (dtk)",
+			"destinationUnresolvedCount": "Tujuan belum terselesaikan",
+			"consecutiveDegradedDrainRuns": "Rentetan drain terdegradasi",
+			"pendingCount": "Jumlah tertunda",
+			"oldestAgeSeconds": "Usia tertua (dtk)",
+			"consecutiveSamples": "Sampel berurutan",
+			"staleCount": "Impor terhenti",
+			"previewCount": "Pratinjau",
+			"committedCount": "Rekaman terkomit",
+			"engineCount": "Mesin",
+			"unknownApiSuccesses": "Keberhasilan API tidak dikenal",
+			"unknownApiSuccessRatePercent": "Tingkat API tidak dikenal (%)",
+			"registeredUnattributedSuccesses": "Terdaftar tanpa atribusi",
+			"serverErrors": "Kesalahan server",
+			"serverErrorRatePercent": "Tingkat kesalahan server (%)",
+			"failedWebSocketUpgrades": "Upgrade gagal",
+			"webSocketFailureRatePercent": "Tingkat kegagalan upgrade (%)",
+			"webSocketUpgradeAttempts": "Percobaan upgrade",
+			"maxFingerprintCount": "Jumlah sidik jari tertinggi",
+			"activeFingerprintGroups": "Grup sidik jari",
+			"overflowFingerprintCount": "Sidik jari overflow",
+			"monitorSampleAgeSeconds": "Usia sampel (dtk)",
+			"cleanupFailed": "Pembersihan gagal",
+			"cleanupOverdue": "Pembersihan terlambat",
+			"cleanupSuccessAgeSeconds": "Usia pembersihan terakhir (dtk)",
+			"suppressedEvents": "Peristiwa operator tertekan"
 		},
 		"loadFailed": "The health checks could not be loaded.",
 		"no": "no",
 		"overall": "Overall",
+		"processLocalScope": "Detektor anomali menggunakan jendela bergulir proses API ini dengan pembacaan basis data bersama yang terbatas.",
 		"refresh": "Refresh",
 		"retry": "Retry",
 		"states": {

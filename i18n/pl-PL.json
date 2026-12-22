@@ -6694,6 +6694,41 @@
 			"secrets_encryption": {
 				"description": "Whether every stored secret is under the current encryption key. When it is, the previous key can be removed.",
 				"name": "Encryption key rotation"
+			},
+			"immediate_delivery": {
+				"name": "Doręczenie natychmiastowe",
+				"description": "Stare nierozwiązane wiadomości e-mail spoza digestu lub powtarzane zdegradowane uruchomienia drenażu skrzynki nadawczej.",
+				"diagnosis": "Sprawdź wyniki drenażu, skończone przyczyny kwalifikowalności i konfigurację dostawcy. Normalne odroczenia w godzinach ciszy są wykluczone.",
+				"action": "Otwórz zadania"
+			},
+			"stale_import": {
+				"name": "Zatrzymany import",
+				"description": "Trwający import nie wykazuje widocznego postępu po dwudziestu czterech godzinach.",
+				"diagnosis": "Przed działaniem porównaj liczniki podglądu, zatwierdzonych rekordów i silnika. Monitor nigdy nie kończy uruchomienia automatycznie."
+			},
+			"route_attribution": {
+				"name": "Atrybucja tras",
+				"description": "Zarejestrowanym sukcesom API brakuje atrybucji lub nieznane sukcesy API przekraczają skalibrowany próg szumu.",
+				"diagnosis": "Sprawdź kolejność middleware i inwentarz tras. Obsługa plików statycznych, powłoki i preflight jest raportowana osobno.",
+				"action": "Otwórz obserwowalność"
+			},
+			"http_ws_burst": {
+				"name": "Błędy HTTP i czasu rzeczywistego",
+				"description": "Błędy serwera lub nieudane uaktualnienia WebSocket utrzymywały się powyżej progu przez dwa okna.",
+				"diagnosis": "Podziel według zaufanego szablonu trasy i skończonego etapu uaktualnienia. Zwykłe żądania GET, celowe odmowy i zamknięcia limitu są osobne.",
+				"action": "Otwórz obserwowalność"
+			},
+			"exception_fingerprint": {
+				"name": "Powtarzający się wyjątek",
+				"description": "Ten sam oczyszczony odcisk błędu powtórzył się w ciągu pięciu minut.",
+				"diagnosis": "Użyj stałej reguły i licznika zdarzenia dziennika operatora. Surowe stosy, ścieżki i szczegóły najemcy są celowo nieobecne.",
+				"action": "Otwórz obserwowalność"
+			},
+			"monitor_gc": {
+				"name": "Monitor i czyszczenie",
+				"description": "Próbkownik anomalii pominął okna lub czyszczenie załączników jest powtarzalnie zaległe albo nieudane.",
+				"diagnosis": "Sprawdź świeżość zadań i wyniki czyszczenia. Nieznany oznacza, że kolektor nie może dostarczyć dowodów i nigdy nie zamyka incydentu.",
+				"action": "Otwórz zadania"
 			}
 		},
 		"details": {
@@ -6708,11 +6743,39 @@
 			"safeToRemovePreviousKey": "Safe to remove the previous key",
 			"secretsPendingRekey": "Secrets awaiting rekey",
 			"secretsTotal": "Secrets stored",
-			"expiredInvitationDeliveryEnvelopes": "Expired invitation deliveries"
+			"expiredInvitationDeliveryEnvelopes": "Expired invitation deliveries",
+			"agedDeliveriesPending": "Stare oczekujące doręczenia",
+			"oldestPendingAgeSeconds": "Wiek najstarszego oczekującego (s)",
+			"destinationUnresolvedCount": "Nierozwiązane miejsca docelowe",
+			"consecutiveDegradedDrainRuns": "Seria zdegradowanych drenaży",
+			"pendingCount": "Liczba oczekujących",
+			"oldestAgeSeconds": "Najstarszy wiek (s)",
+			"consecutiveSamples": "Kolejne próbki",
+			"staleCount": "Zatrzymane importy",
+			"previewCount": "Podgląd",
+			"committedCount": "Zatwierdzone rekordy",
+			"engineCount": "Silnik",
+			"unknownApiSuccesses": "Nieznane sukcesy API",
+			"unknownApiSuccessRatePercent": "Wskaźnik nieznanych API (%)",
+			"registeredUnattributedSuccesses": "Zarejestrowane bez atrybucji",
+			"serverErrors": "Błędy serwera",
+			"serverErrorRatePercent": "Wskaźnik błędów serwera (%)",
+			"failedWebSocketUpgrades": "Nieudane uaktualnienia",
+			"webSocketFailureRatePercent": "Wskaźnik nieudanych uaktualnień (%)",
+			"webSocketUpgradeAttempts": "Próby uaktualnienia",
+			"maxFingerprintCount": "Najwyższy licznik odcisków",
+			"activeFingerprintGroups": "Grupy odcisków",
+			"overflowFingerprintCount": "Odciski przepełnienia",
+			"monitorSampleAgeSeconds": "Wiek próbki (s)",
+			"cleanupFailed": "Czyszczenie nieudane",
+			"cleanupOverdue": "Czyszczenie zaległe",
+			"cleanupSuccessAgeSeconds": "Wiek ostatniego czyszczenia (s)",
+			"suppressedEvents": "Stłumione zdarzenia operatora"
 		},
 		"loadFailed": "The health checks could not be loaded.",
 		"no": "no",
 		"overall": "Overall",
+		"processLocalScope": "Detektory anomalii korzystają z przesuwnych okien tego procesu API z ograniczonymi współdzielonymi odczytami bazy danych.",
 		"refresh": "Refresh",
 		"retry": "Retry",
 		"states": {

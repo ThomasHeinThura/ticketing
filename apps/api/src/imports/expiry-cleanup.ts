@@ -47,27 +47,53 @@ function scrubExpiredChunkRows(): SQL {
     UPDATE ${importChunkTable} AS chunk
     SET input_payload = NULL,
         report = jsonb_set(
-          jsonb_set(chunk.report, '{rows}', '[]'::jsonb, true),
-          '{rejectionCodes}',
-          CASE
-            WHEN jsonb_typeof(chunk.report -> 'rejectionCodes') = 'object'
-              THEN chunk.report -> 'rejectionCodes'
-            ELSE '{}'::jsonb
-          END || (
-            SELECT COALESCE(jsonb_object_agg(code_counts.code, to_jsonb(code_counts.total)), '{}'::jsonb)
-            FROM (
-              SELECT entry.value ->> 'code' AS code, count(*)::integer AS total
-              FROM jsonb_array_elements(
-                CASE
-                  WHEN jsonb_typeof(chunk.report -> 'rows') = 'array'
-                    THEN chunk.report -> 'rows'
-                  ELSE '[]'::jsonb
-                END
-              ) AS entry(value)
-              WHERE entry.value ->> 'code' IN (${rejectionCodes})
-              GROUP BY entry.value ->> 'code'
-            ) AS code_counts
+          jsonb_set(
+            jsonb_set(chunk.report, '{rows}', '[]'::jsonb, true),
+            '{rejectionCodes}',
+            CASE
+              WHEN jsonb_typeof(chunk.report -> 'rejectionCodes') = 'object'
+                THEN chunk.report -> 'rejectionCodes'
+              ELSE '{}'::jsonb
+            END || (
+              SELECT COALESCE(jsonb_object_agg(code_counts.code, to_jsonb(code_counts.total)), '{}'::jsonb)
+              FROM (
+                SELECT entry.value ->> 'code' AS code, count(*)::integer AS total
+                FROM jsonb_array_elements(
+                  CASE
+                    WHEN jsonb_typeof(chunk.report -> 'rows') = 'array'
+                      THEN chunk.report -> 'rows'
+                    ELSE '[]'::jsonb
+                  END
+                ) AS entry(value)
+                WHERE entry.value ->> 'code' IN (${rejectionCodes})
+                GROUP BY entry.value ->> 'code'
+              ) AS code_counts
+            ),
+            true
           ),
+          '{warnings}',
+          CASE
+            WHEN jsonb_typeof(chunk.report -> 'warnings') = 'array'
+              THEN COALESCE(
+                (
+                  SELECT jsonb_agg(
+                    jsonb_strip_nulls(
+                      jsonb_build_object(
+                        'code', warning.value -> 'code',
+                        'severity', warning.value -> 'severity',
+                        'importedRecordCount', warning.value -> 'importedRecordCount',
+                        'existingTargetCount', warning.value -> 'existingTargetCount'
+                      )
+                    )
+                    ORDER BY warning.ordinality
+                  )
+                  FROM jsonb_array_elements(chunk.report -> 'warnings') WITH ORDINALITY
+                    AS warning(value, ordinality)
+                ),
+                '[]'::jsonb
+              )
+            ELSE '[]'::jsonb
+          END,
           true
         )
     FROM locked_chunks AS locked
@@ -116,6 +142,20 @@ export function expiredImportChunkCleanupQuery(
               END
             ) > 0
           )
+          OR (
+            EXISTS (
+              SELECT 1
+              FROM jsonb_array_elements(
+                CASE
+                  WHEN jsonb_typeof(chunk.report -> 'warnings') = 'array'
+                    THEN chunk.report -> 'warnings'
+                  ELSE '[]'::jsonb
+                END
+              ) AS warning_element(value)
+              WHERE warning_element.value ? 'normalizedTitle'
+                OR warning_element.value ? 'sourceRefs'
+            )
+          )
         )
       ORDER BY chunk.expires_at, chunk.import_run_id, chunk.id
       LIMIT ${limit}
@@ -162,6 +202,20 @@ export function expiredImportChunkCleanupQuery(
               END
             ) > 0
           )
+          OR (
+            EXISTS (
+              SELECT 1
+              FROM jsonb_array_elements(
+                CASE
+                  WHEN jsonb_typeof(chunk.report -> 'warnings') = 'array'
+                    THEN chunk.report -> 'warnings'
+                  ELSE '[]'::jsonb
+                END
+              ) AS warning_element(value)
+              WHERE warning_element.value ? 'normalizedTitle'
+                OR warning_element.value ? 'sourceRefs'
+            )
+          )
         )
       ORDER BY chunk.expires_at, chunk.import_run_id, chunk.id
       FOR UPDATE OF chunk SKIP LOCKED
@@ -197,6 +251,18 @@ export function expiredPendingImportChunkCleanupQuery(
               ELSE '[]'::jsonb
             END
           ) > 0
+          OR EXISTS (
+            SELECT 1
+            FROM jsonb_array_elements(
+              CASE
+                WHEN jsonb_typeof(chunk.report -> 'warnings') = 'array'
+                  THEN chunk.report -> 'warnings'
+                ELSE '[]'::jsonb
+              END
+            ) AS warning_element(value)
+            WHERE warning_element.value ? 'normalizedTitle'
+              OR warning_element.value ? 'sourceRefs'
+          )
         )
         AND (
           chunk.pending_action_id IS NULL
@@ -271,6 +337,18 @@ export function expiredPendingImportChunkCleanupQuery(
               ELSE '[]'::jsonb
             END
           ) > 0
+          OR EXISTS (
+            SELECT 1
+            FROM jsonb_array_elements(
+              CASE
+                WHEN jsonb_typeof(chunk.report -> 'warnings') = 'array'
+                  THEN chunk.report -> 'warnings'
+                ELSE '[]'::jsonb
+              END
+            ) AS warning_element(value)
+            WHERE warning_element.value ? 'normalizedTitle'
+              OR warning_element.value ? 'sourceRefs'
+          )
         )
       ORDER BY chunk.expires_at, chunk.import_run_id, chunk.id
       FOR UPDATE OF chunk SKIP LOCKED

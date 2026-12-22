@@ -112,7 +112,9 @@ overrides:
   '@better-auth/api-key': 1.7.30  # one copy across apps/api and apps/web; peer ^better-auth
   deepmerge-ts: ^8.0.0
   fast-uri: ^3.1.9                # patched production advisory floor; BSD-3-Clause
-  mysql2: ^3.23.1
+  mysql2: '>=3.25.0 <4'           # SECURITY PIN: closes GHSA-f763-mv98-7rv9 (mysql2 <=3.24.6 SQLi)
+  domutils: '>=4.1.0 <5'          # SECURITY PIN: closes GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr, GHSA-qx47-vpjg-465w, GHSA-f3vc-4w2g-4762, GHSA-5pwf-qwq7-cwxj, GHSA-pvqx-4ghw-x6gp (domutils <=4.0.2)
+  es-toolkit: '>=1.53.1 <2'       # SECURITY PIN: closes GHSA-mc5p-3gj7-h877 (es-toolkit <1.53.1 compat template injection, commitlint devDep)
   nanoid: ^3.3.18                 # caret-bounded: '>=' let pnpm jump 3.x -> 6.x, which
                                   # took the audit from 11 findings to 51 with a CRITICAL.
   # ── 2026-10-21 (raised 2026-12-16) ──

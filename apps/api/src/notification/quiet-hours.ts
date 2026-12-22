@@ -62,6 +62,58 @@ export function localMinutes(at: Date, timeZone: string): number {
   return (hour % 24) * 60 + minute;
 }
 
+function insideQuietWindow(minutes: number, start: number, end: number) {
+  return start < end
+    ? minutes >= start && minutes < end
+    : minutes >= start || minutes < end;
+}
+
+function offsetMinutesAt(instantMs: number, timeZone: string): number {
+  const local = localMinutes(new Date(instantMs), timeZone);
+  const date = new Date(instantMs);
+  const utc = date.getUTCHours() * 60 + date.getUTCMinutes();
+  return signedMinuteDelta(utc, local);
+}
+
+/**
+ * First minute boundary at which the wall-clock quiet predicate is false. Normal non-DST calls
+ * resolve in O(1) by comparing the UTC offset at the start instant against the direct end
+ * candidate; when an offset transition lies inside that interval (spring-forward gap or autumn
+ * fall-back fold, e.g. 01:59 EDT -> 01:00 EST leaving 01:30-02:30 before 02:30 occurs), scan
+ * minute by minute so the exact first non-quiet instant is returned.
+ */
+export function quietHoursExitAt(
+  now: Date,
+  timeZone: string,
+  start: number,
+  end: number,
+): Date {
+  const minuteMs = 60_000;
+  let instant = Math.ceil(now.getTime() / minuteMs) * minuteMs;
+  const current = localMinutes(new Date(instant), timeZone);
+  if (!insideQuietWindow(current, start, end)) return new Date(instant);
+  const delta = (((end - current) % 1440) + 1440) % 1440 || 1440;
+  const candidate = instant + delta * minuteMs;
+  if (
+    offsetMinutesAt(instant, timeZone) ===
+      offsetMinutesAt(candidate, timeZone) &&
+    localMinutes(new Date(candidate), timeZone) === end
+  ) {
+    return new Date(candidate);
+  }
+  const limit = instant + 50 * 60 * minuteMs;
+  while (instant <= limit) {
+    if (
+      !insideQuietWindow(localMinutes(new Date(instant), timeZone), start, end)
+    )
+      return new Date(instant);
+    instant += minuteMs;
+  }
+  // Unreachable for a valid window shorter than twenty-four hours; fail closed by using the
+  // next end occurrence rather than allowing external delivery inside configured quiet hours.
+  return nextLocalOccurrence(now, timeZone, end);
+}
+
 function signedMinuteDelta(from: number, to: number): number {
   let delta = (((to - from) % 1440) + 1440) % 1440;
   if (delta > 720) delta -= 1440;
@@ -91,6 +143,28 @@ export function nextLocalOccurrence(
     if (delta === 0) break;
     candidate += delta * minuteMs;
   }
+  if (localMinutes(new Date(candidate), timeZone) === targetMinutes) {
+    while (candidate <= now.getTime()) candidate += 24 * 60 * minuteMs;
+    return new Date(candidate);
+  }
+
+  // A spring-forward gap has no instant whose wall clock is the target (for example
+  // 02:30 in America/New_York). Walk forward only on this rare non-convergent path and
+  // stop at the first real minute after the jump that crosses the target wall time.
+  let previous = localMinutes(new Date(floored), timeZone);
+  for (
+    let instant = floored + minuteMs;
+    instant <= floored + 36 * 60 * minuteMs;
+    instant += minuteMs
+  ) {
+    const current = localMinutes(new Date(instant), timeZone);
+    if (current === targetMinutes) return new Date(instant);
+    const jumped = (current - previous + 1440) % 1440;
+    const targetAfterPrevious = (targetMinutes - previous + 1440) % 1440;
+    if (jumped > 1 && targetAfterPrevious > 0 && targetAfterPrevious < jumped)
+      return new Date(instant);
+    previous = current;
+  }
   while (candidate <= now.getTime()) candidate += 24 * 60 * minuteMs;
   return new Date(candidate);
 }
@@ -115,10 +189,6 @@ export function evaluateQuietHours(
   } catch {
     return { kind: "unresolved" };
   }
-  const inside =
-    start < end
-      ? minutes >= start && minutes < end
-      : minutes >= start || minutes < end;
-  if (!inside) return { kind: "allowed" };
-  return { kind: "quiet", until: nextLocalOccurrence(now, timeZone, end) };
+  if (!insideQuietWindow(minutes, start, end)) return { kind: "allowed" };
+  return { kind: "quiet", until: quietHoursExitAt(now, timeZone, start, end) };
 }

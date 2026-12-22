@@ -345,6 +345,8 @@ export function toRecord(
   const parent = str(issue.parent);
   const start = isoDate(issue.start_date);
   const due = isoDate(issue.target_date);
+  if (start && due && new Date(start).getTime() > new Date(due).getTime())
+    addLoss("date_pair_invalid");
   const created = isoDate(issue.created_at);
   const updated = isoDate(issue.updated_at);
   const resolved = isoDate(issue.completed_at);

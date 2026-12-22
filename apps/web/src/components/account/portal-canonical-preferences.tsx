@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { apiFetch } from "@taskdesk/libs";
 import {
   Alert,
   AlertDescription,
@@ -25,18 +26,89 @@ import {
   useDelayedPending,
 } from "@taskdesk/ui";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { getApiUrl } from "@/fetchers/get-api-url";
 import {
   getPortalCanonicalPreferences,
   getPortalEmailLinkHandoff,
   getPortalQuietHours,
   type PortalCanonicalPreference,
+  type PortalPreferenceSelector,
   savePortalCanonicalPreference,
   savePortalQuietHours,
 } from "@/fetchers/notification-preferences/portal-canonical-preference";
+import { HttpError } from "@/lib/http-error";
 import { usePortalTranslation } from "@/lib/i18n/portal-translation";
 import { consumeNotificationPreferenceHandoffAttempted } from "@/lib/notification-preference-handoff";
 import { portalRouteBuilders } from "@/lib/portal-route-builders";
 import { QuietHoursForm } from "./quiet-hours-preference";
+
+type ExactScope = "global" | "workspace" | "project";
+type ExactPreferenceTarget = {
+  scope: ExactScope;
+  scopeId: string | null;
+};
+type HandoffState = {
+  enabled?: boolean;
+  digest?: "off" | "hourly" | "daily";
+};
+
+function validExactScope(
+  selector: PortalPreferenceSelector | null | undefined,
+) {
+  return Boolean(
+    selector &&
+      ((selector.scope === "global" && selector.scopeId === null) ||
+        ((selector.scope === "workspace" || selector.scope === "project") &&
+          typeof selector.scopeId === "string" &&
+          selector.scopeId.length > 0)),
+  );
+}
+function handoffState(
+  selector: PortalPreferenceSelector | null | undefined,
+): HandoffState {
+  const value = selector as
+    | (PortalPreferenceSelector & { enabled?: unknown; digest?: unknown })
+    | null
+    | undefined;
+  return {
+    enabled: typeof value?.enabled === "boolean" ? value.enabled : undefined,
+    digest:
+      value?.digest === "off" ||
+      value?.digest === "hourly" ||
+      value?.digest === "daily"
+        ? value.digest
+        : undefined,
+  };
+}
+async function saveExactPortalPreference(input: {
+  eventKind: PortalCanonicalPreference["eventKind"];
+  target: ExactPreferenceTarget;
+  enabled: boolean;
+  digest: PortalCanonicalPreference["digest"];
+}) {
+  const response = await apiFetch(
+    getApiUrl("/portal/notification-preferences/canonical"),
+    {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        eventKind: input.eventKind,
+        channel: "notify.email",
+        scope: input.target.scope,
+        scopeId: input.target.scopeId,
+        enabled: input.enabled,
+        digest: input.digest,
+        useHandoff: true,
+      }),
+    },
+  );
+  if (!response.ok)
+    throw new HttpError(
+      response.status,
+      "Unable to save notification preferences",
+    );
+  return response.json();
+}
 
 const PREFERENCE_CARDS = [
   { eventKind: "work_item.mentioned", kind: "mention", urgent: true },
@@ -77,8 +149,7 @@ export function PortalCanonicalPreferencesPage({
     selector &&
       PREFERENCE_CARDS.some((card) => card.eventKind === selector.eventKind) &&
       selector.channel === "notify.email" &&
-      selector.scope === "global" &&
-      selector.scopeId === null,
+      validExactScope(selector),
   );
   const targets = useRef<Record<string, HTMLDivElement | null>>({});
   const complete = PREFERENCE_CARDS.every((card) =>
@@ -174,6 +245,26 @@ export function PortalCanonicalPreferencesPage({
               (row) => row.eventKind === definition.eventKind,
             );
             if (!preference) return null;
+            const exactSelector =
+              supported && selector?.eventKind === definition.eventKind
+                ? selector
+                : null;
+            const state = handoffState(exactSelector);
+            const exactTarget: ExactPreferenceTarget | undefined =
+              exactSelector && validExactScope(exactSelector)
+                ? {
+                    scope: exactSelector.scope as ExactScope,
+                    scopeId: exactSelector.scopeId,
+                  }
+                : undefined;
+            const editablePreference =
+              exactSelector && exactTarget
+                ? {
+                    ...preference,
+                    enabled: state.enabled ?? preference.enabled,
+                    digest: state.digest ?? preference.digest,
+                  }
+                : preference;
             return (
               <div
                 key={`${portalUserId}:${definition.eventKind}`}
@@ -184,12 +275,14 @@ export function PortalCanonicalPreferencesPage({
                 tabIndex={-1}
                 className={
                   supported && selector?.eventKind === definition.eventKind
-                    ? "rounded-lg ring-2 ring-ring"
+                    ? "rounded-2xl ring-2 ring-ring"
                     : undefined
                 }
               >
                 <PreferenceCard
-                  preference={preference}
+                  key={`${exactTarget?.scope ?? "global"}:${exactTarget?.scopeId ?? ""}`}
+                  preference={editablePreference}
+                  exactTarget={exactTarget}
                   kind={definition.kind}
                   urgent={definition.urgent}
                   portalUserId={portalUserId}
@@ -274,11 +367,13 @@ function PortalQuietHoursPreference({
 
 function PreferenceCard({
   preference,
+  exactTarget,
   kind,
   urgent,
   portalUserId,
 }: {
   preference: PortalCanonicalPreference;
+  exactTarget?: ExactPreferenceTarget;
   kind: (typeof PREFERENCE_CARDS)[number]["kind"];
   urgent: boolean;
   portalUserId: string;
@@ -289,8 +384,14 @@ function PreferenceCard({
   const [digest, setDigest] = useState(preference.digest);
   const [saved, setSaved] = useState(false);
   const mutation = useMutation({
-    mutationFn: (input: Parameters<typeof savePortalCanonicalPreference>[0]) =>
-      savePortalCanonicalPreference(input),
+    mutationFn: (input: {
+      eventKind: PortalCanonicalPreference["eventKind"];
+      enabled: boolean;
+      digest: PortalCanonicalPreference["digest"];
+    }) =>
+      exactTarget
+        ? saveExactPortalPreference({ ...input, target: exactTarget })
+        : savePortalCanonicalPreference(input),
     meta: {
       audits: {
         targets: () => [
@@ -404,6 +505,13 @@ function PreferenceCard({
                       "portal",
                       portalUserId,
                       "canonical-notification-preferences",
+                    ],
+                  });
+                  await queryClient.invalidateQueries({
+                    queryKey: [
+                      "portal",
+                      portalUserId,
+                      "notification-preference-handoff",
                     ],
                   });
                   setSaved(true);

@@ -2,6 +2,12 @@ import pino, { type DestinationStream, type Logger } from "pino";
 import {
   AUDIT_FAILURE_OPERATIONS,
   type AuditFailureOperation,
+  HTTP_ATTRIBUTION_CLASSES,
+  type HttpAttributionClass,
+  OPERATOR_ANOMALY_EVENTS,
+  OPERATOR_ANOMALY_RULES,
+  type OperatorAnomalyEvent,
+  type OperatorAnomalyRule,
   type RegisteredHttpRoute,
   registeredRouteKey,
   UNMATCHED_ROUTE,
@@ -31,6 +37,9 @@ export const LOG_MESSAGES = [
   "realtime.failure",
   "observability.config_refresh_failure",
   "observability.listener_bind_failure",
+  "operator.anomaly.opened",
+  "operator.anomaly.escalated",
+  "operator.anomaly.resolved",
 ] as const;
 export type LogMessage = (typeof LOG_MESSAGES)[number];
 
@@ -76,6 +85,11 @@ export interface TaskDeskLogEvent {
     | "OTHER";
   frames?: string[];
   errorClass?: "HTTPException" | "Error" | "TypeError" | "RangeError" | "Other";
+  attributionClass?: HttpAttributionClass;
+  operatorRule?: OperatorAnomalyRule;
+  operatorEvent?: OperatorAnomalyEvent;
+  anomalyCount?: number;
+  oldestAgeSeconds?: number;
 }
 
 export interface TaskDeskLogger {
@@ -100,6 +114,11 @@ const allowedEventKeys = new Set([
   "method",
   "errorClass",
   "frames",
+  "attributionClass",
+  "operatorRule",
+  "operatorEvent",
+  "anomalyCount",
+  "oldestAgeSeconds",
 ]);
 const validModules = new Set<string>(OBSERVABILITY_MODULES);
 const validAuditOperations = new Set<string>(AUDIT_FAILURE_OPERATIONS);
@@ -107,6 +126,9 @@ const validMessages = new Set<string>(LOG_MESSAGES);
 const validLevels = new Set<string>(LOG_LEVELS);
 const validResults = new Set<string>(LOG_RESULTS);
 const validStatusClasses = new Set<string>(HTTP_STATUS_CLASSES);
+const validAttributionClasses = new Set<string>(HTTP_ATTRIBUTION_CLASSES);
+const validOperatorRules = new Set<string>(OPERATOR_ANOMALY_RULES);
+const validOperatorEvents = new Set<string>(OPERATOR_ANOMALY_EVENTS);
 const safeTraceId = /^[A-Za-z0-9._:-]{1,128}$/;
 
 function isRegisteredRoute(value: unknown): value is RegisteredHttpRoute {
@@ -196,6 +218,47 @@ function validateEvent(
       input.status < 500 ||
       input.status > 599)
   )
+    throw new TypeError("Invalid structured log event");
+  const operatorMessage =
+    typeof message === "string" && message.startsWith("operator.anomaly.");
+  if (
+    input.attributionClass !== undefined &&
+    (message !== "http.request" ||
+      typeof input.attributionClass !== "string" ||
+      !validAttributionClasses.has(input.attributionClass))
+  )
+    throw new TypeError("Invalid structured log event");
+  if (
+    input.operatorRule !== undefined &&
+    (!operatorMessage ||
+      typeof input.operatorRule !== "string" ||
+      !validOperatorRules.has(input.operatorRule))
+  )
+    throw new TypeError("Invalid structured log event");
+  if (
+    input.operatorEvent !== undefined &&
+    (!operatorMessage ||
+      typeof input.operatorEvent !== "string" ||
+      !validOperatorEvents.has(input.operatorEvent) ||
+      message !== `operator.anomaly.${input.operatorEvent}`)
+  )
+    throw new TypeError("Invalid structured log event");
+  if (
+    operatorMessage &&
+    (input.operatorRule === undefined || input.operatorEvent === undefined)
+  )
+    throw new TypeError("Invalid structured log event");
+  for (const value of [input.anomalyCount, input.oldestAgeSeconds]) {
+    if (
+      value !== undefined &&
+      (!operatorMessage ||
+        typeof value !== "number" ||
+        !Number.isFinite(value) ||
+        value < 0)
+    )
+      throw new TypeError("Invalid structured log event");
+  }
+  if (input.anomalyCount !== undefined && !Number.isInteger(input.anomalyCount))
     throw new TypeError("Invalid structured log event");
   if (
     input.errorClass !== undefined &&
@@ -334,6 +397,19 @@ function validateEvent(
   if (input.status !== undefined) safeEvent.status = input.status as number;
   if (input.errorClass !== undefined)
     safeEvent.errorClass = input.errorClass as TaskDeskLogEvent["errorClass"];
+  if (input.attributionClass !== undefined)
+    safeEvent.attributionClass =
+      input.attributionClass as TaskDeskLogEvent["attributionClass"];
+  if (input.operatorRule !== undefined)
+    safeEvent.operatorRule =
+      input.operatorRule as TaskDeskLogEvent["operatorRule"];
+  if (input.operatorEvent !== undefined)
+    safeEvent.operatorEvent =
+      input.operatorEvent as TaskDeskLogEvent["operatorEvent"];
+  if (input.anomalyCount !== undefined)
+    safeEvent.anomalyCount = input.anomalyCount as number;
+  if (input.oldestAgeSeconds !== undefined)
+    safeEvent.oldestAgeSeconds = input.oldestAgeSeconds as number;
   if (traceId !== undefined) safeEvent.traceId = traceId as string;
   if (result !== undefined) safeEvent.result = result as LogResult;
   if (statusClass !== undefined)
@@ -482,6 +558,16 @@ export function createTaskDeskLogger(
       if (safeEvent.status !== undefined) fields.status = safeEvent.status;
       if (safeEvent.errorClass !== undefined)
         fields.errorClass = safeEvent.errorClass;
+      if (safeEvent.attributionClass !== undefined)
+        fields.attributionClass = safeEvent.attributionClass;
+      if (safeEvent.operatorRule !== undefined)
+        fields.operatorRule = safeEvent.operatorRule;
+      if (safeEvent.operatorEvent !== undefined)
+        fields.operatorEvent = safeEvent.operatorEvent;
+      if (safeEvent.anomalyCount !== undefined)
+        fields.anomalyCount = safeEvent.anomalyCount;
+      if (safeEvent.oldestAgeSeconds !== undefined)
+        fields.oldestAgeSeconds = safeEvent.oldestAgeSeconds;
       if (safeEvent.traceId !== undefined) fields.traceId = safeEvent.traceId;
       if (safeEvent.result !== undefined) fields.result = safeEvent.result;
       if (safeEvent.statusClass !== undefined)

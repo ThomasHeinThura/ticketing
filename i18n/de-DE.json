@@ -6638,6 +6638,41 @@
 			"secrets_encryption": {
 				"description": "Whether every stored secret is under the current encryption key. When it is, the previous key can be removed.",
 				"name": "Encryption key rotation"
+			},
+			"immediate_delivery": {
+				"name": "Sofortige Zustellung",
+				"description": "Gealterte unerledigte Nicht-Digest-E-Mails oder wiederholt degradierte Outbox-Drain-Läufe.",
+				"diagnosis": "Prüfen Sie Drain-Ergebnisse, endliche Zulässigkeitsgründe und die Anbieterkonfiguration. Normale Verschiebungen während Ruhezeiten sind ausgeschlossen.",
+				"action": "Jobs öffnen"
+			},
+			"stale_import": {
+				"name": "Festgefahrener Import",
+				"description": "Ein laufender Import zeigt nach vierundzwanzig Stunden keinen sichtbaren Fortschritt.",
+				"diagnosis": "Vergleichen Sie vor dem Handeln die Zähler für Vorschau, übernommene Datensätze und Engine. Der Monitor schließt einen Lauf niemals automatisch ab."
+			},
+			"route_attribution": {
+				"name": "Routenzuordnung",
+				"description": "Registrierten API-Erfolgen fehlt die Zuordnung, oder unbekannte API-Erfolge überschreiten die kalibrierte Rauschgrenze.",
+				"diagnosis": "Prüfen Sie die Middleware-Reihenfolge und das Routeninventar. Statik-, Shell- und Preflight-Auslieferung werden separat ausgewiesen.",
+				"action": "Beobachtbarkeit öffnen"
+			},
+			"http_ws_burst": {
+				"name": "HTTP- und Echtzeitfehler",
+				"description": "Serverfehler oder fehlgeschlagene WebSocket-Upgrades lagen zwei Zeitfenster lang über dem Schwellenwert.",
+				"diagnosis": "Nach vertrauenswürdiger Routenvorlage und endlicher Upgrade-Stufe aufschlüsseln. Normale GETs, bewusste Ablehnungen und Limit-Schließungen sind getrennt.",
+				"action": "Beobachtbarkeit öffnen"
+			},
+			"exception_fingerprint": {
+				"name": "Wiederholte Ausnahme",
+				"description": "Derselbe bereinigte Fehlerfingerabdruck wiederholte sich innerhalb von fünf Minuten.",
+				"diagnosis": "Verwenden Sie die feste Regel und Anzahl des Operator-Log-Ereignisses. Rohe Stacks, Pfade und Mandantendetails fehlen absichtlich.",
+				"action": "Beobachtbarkeit öffnen"
+			},
+			"monitor_gc": {
+				"name": "Monitor und Bereinigung",
+				"description": "Der Anomalie-Sampler hat Fenster verpasst oder die Anhangsbereinigung ist wiederholt überfällig oder schlägt fehl.",
+				"diagnosis": "Prüfen Sie Job-Aktualität und Bereinigungsergebnisse. Unbekannt bedeutet, dass der Kollektor keine Belege liefern kann und einen Vorfall niemals abschließt.",
+				"action": "Jobs öffnen"
 			}
 		},
 		"details": {
@@ -6652,11 +6687,39 @@
 			"safeToRemovePreviousKey": "Safe to remove the previous key",
 			"secretsPendingRekey": "Secrets awaiting rekey",
 			"secretsTotal": "Secrets stored",
-			"expiredInvitationDeliveryEnvelopes": "Expired invitation deliveries"
+			"expiredInvitationDeliveryEnvelopes": "Expired invitation deliveries",
+			"agedDeliveriesPending": "Gealterte ausstehende Zustellungen",
+			"oldestPendingAgeSeconds": "Ältestes ausstehendes Alter (s)",
+			"destinationUnresolvedCount": "Ungelöste Ziele",
+			"consecutiveDegradedDrainRuns": "Degradierte Drain-Serie",
+			"pendingCount": "Ausstehende Anzahl",
+			"oldestAgeSeconds": "Ältestes Alter (s)",
+			"consecutiveSamples": "Aufeinanderfolgende Stichproben",
+			"staleCount": "Festgefahrene Importe",
+			"previewCount": "Vorschau",
+			"committedCount": "Übernommene Datensätze",
+			"engineCount": "Engine",
+			"unknownApiSuccesses": "Unbekannte API-Erfolge",
+			"unknownApiSuccessRatePercent": "Unbekannte API-Rate (%)",
+			"registeredUnattributedSuccesses": "Registriert ohne Zuordnung",
+			"serverErrors": "Serverfehler",
+			"serverErrorRatePercent": "Serverfehlerrate (%)",
+			"failedWebSocketUpgrades": "Fehlgeschlagene Upgrades",
+			"webSocketFailureRatePercent": "Upgrade-Fehlerrate (%)",
+			"webSocketUpgradeAttempts": "Upgrade-Versuche",
+			"maxFingerprintCount": "Höchste Fingerabdruckanzahl",
+			"activeFingerprintGroups": "Fingerabdruckgruppen",
+			"overflowFingerprintCount": "Überlauf-Fingerabdrücke",
+			"monitorSampleAgeSeconds": "Stichprobenalter (s)",
+			"cleanupFailed": "Bereinigung fehlgeschlagen",
+			"cleanupOverdue": "Bereinigung überfällig",
+			"cleanupSuccessAgeSeconds": "Letztes Bereinigungsalter (s)",
+			"suppressedEvents": "Unterdrückte Operator-Ereignisse"
 		},
 		"loadFailed": "The health checks could not be loaded.",
 		"no": "no",
 		"overall": "Overall",
+		"processLocalScope": "Die Anomalieerkennung verwendet die rollierenden Zeitfenster dieses API-Prozesses mit begrenzten gemeinsamen Datenbanklesezugriffen.",
 		"refresh": "Refresh",
 		"retry": "Retry",
 		"states": {

@@ -8,9 +8,11 @@ import {
 import {
   type AuditFailureOperation,
   createTaskDeskMetrics,
+  type HttpAttributionClass,
   type RegisteredHttpRoute,
   registeredRouteKey,
   UNMATCHED_ROUTE,
+  type WsUpgradeReason,
 } from "../../observability/metrics.js";
 import {
   createMetricsListener,
@@ -20,7 +22,17 @@ import { serverErrorFrames } from "../../observability/server-error-frames.js";
 import { defaultLogLevels } from "../../observability/settings.js";
 import { policyRegistry } from "../../policy-registry";
 import { createObservabilityConfigRefresher } from "./config-refresh-version";
+import { recordExceptionFingerprint } from "./exception-fingerprints";
+import {
+  createOperatorAnomalyMonitor,
+  type OperatorAnomalyCheck,
+} from "./operator-monitor";
+import { createOperatorAnomalyStore } from "./operator-monitor.repository";
 import { parseLogLevels } from "./settings";
+import {
+  recordHttpSignal,
+  recordWebSocketUpgradeSignal,
+} from "./signal-windows";
 
 const routeSourceEntries = policyRegistry.entries.flatMap(
   ({ routeKey, source }): Array<readonly [RegisteredHttpRoute, string]> => {
@@ -51,6 +63,41 @@ let refreshController:
   | ReturnType<typeof createObservabilityConfigRefresher>
   | undefined;
 
+const operatorAnomalyEventMessages = {
+  opened: "operator.anomaly.opened",
+  escalated: "operator.anomaly.escalated",
+  resolved: "operator.anomaly.resolved",
+} as const;
+const operatorAnomalyMonitor = createOperatorAnomalyMonitor({
+  store: createOperatorAnomalyStore(),
+  emit(input) {
+    metrics.recordOperatorAnomalyEvent(input.rule, input.event);
+    logger.log({
+      module: "jobs",
+      message: operatorAnomalyEventMessages[input.event],
+      level: input.event === "resolved" ? "info" : "error",
+      result:
+        input.event === "resolved"
+          ? "ok"
+          : input.event === "opened"
+            ? "failed"
+            : "degraded",
+      operatorRule: input.rule,
+      operatorEvent: input.event,
+      ...(input.count !== null ? { anomalyCount: input.count } : {}),
+      ...(input.oldestAgeSeconds !== null
+        ? { oldestAgeSeconds: input.oldestAgeSeconds }
+        : {}),
+    });
+  },
+  setGauge(rule, state) {
+    metrics.setOperatorAnomalyState(rule, state);
+  },
+  onSinkFailure() {
+    metrics.recordOperatorAnomalySinkFailure();
+  },
+});
+
 export function logTaskDesk(event: TaskDeskLogEvent): void {
   logger.log(event);
 }
@@ -72,6 +119,12 @@ export function logServerError(input: {
   } catch {
     /* An unregistered route is never emitted. */
   }
+  recordExceptionFingerprint({
+    at: Date.now(),
+    errorClass: input.errorClass ?? "Other",
+    route,
+    ...(input.stack !== undefined ? { stack: input.stack } : {}),
+  });
   logger.log({
     module: "http",
     message: "http.server_error",
@@ -104,20 +157,76 @@ export function isTrustedHttpRoute(route: string): boolean {
   return trustedRoutes.has(route as RegisteredHttpRoute);
 }
 
+function isApiRequestPath(path: string): boolean {
+  return path === "/api" || path.startsWith("/api/");
+}
+
+function looksLikeStaticAssetPath(path: string): boolean {
+  const lastSegment = path.slice(path.lastIndexOf("/") + 1);
+  return (
+    path.startsWith("/assets/") || /\.[A-Za-z0-9]{1,12}$/u.test(lastSegment)
+  );
+}
+
+/**
+ * Separates reviewed non-API serving infrastructure from route registration. This
+ * value is a closed serving class only; it is never derived from a raw URL and never
+ * used to decide which route policy applies.
+ */
+export function classifyHttpAttribution(input: {
+  method: string;
+  path: string;
+  status: number;
+  route?: string;
+  corsPreflight?: boolean;
+  matchedRouteCount: number;
+  appOrigin?: "agent" | "portal" | "unknown";
+}): HttpAttributionClass {
+  if (input.corsPreflight === true) return "cors_preflight";
+  if (
+    input.route &&
+    trustedRoutes.has(input.route as (typeof routeKeys)[number])
+  ) {
+    return "registered";
+  }
+  if (input.matchedRouteCount > 0) return "registered_unattributed";
+  if (isApiRequestPath(input.path)) return "unknown_api";
+  if (
+    (input.method === "GET" || input.method === "HEAD") &&
+    (input.appOrigin === "agent" || input.appOrigin === "portal")
+  ) {
+    if (looksLikeStaticAssetPath(input.path)) {
+      return input.status < 400 ? "static_asset" : "unknown_non_api";
+    }
+    return "spa_fallback";
+  }
+  return "unknown_non_api";
+}
+
 export function observeRequest(input: {
   method: string;
+  path: string;
   route?: string;
   status: number;
   durationMs: number;
   requestId: string;
+  corsPreflight?: boolean;
+  matchedRouteCount: number;
+  appOrigin?: "agent" | "portal" | "unknown";
+  /** Explicit marker set at the exact serving branch; wins over path/status inference. */
+  attributionClass?: HttpAttributionClass;
   strictPolicyWitness?: TaskDeskLogEvent["strictPolicyWitness"];
 }): void {
+  const attributionClass =
+    input.attributionClass ?? classifyHttpAttribution(input);
   metrics.recordHttpRequest({
     method: input.method,
     registeredRoute: input.route,
     statusCode: input.status,
     durationSeconds: input.durationMs / 1000,
+    attributionClass,
   });
+  recordHttpSignal({ at: Date.now(), status: input.status, attributionClass });
   const level =
     input.status >= 500 ? "error" : input.status >= 400 ? "warn" : "info";
   const route =
@@ -132,6 +241,7 @@ export function observeRequest(input: {
       `${Math.floor(input.status / 100)}xx` as TaskDeskLogEvent["statusClass"],
     durationMs: input.durationMs,
     route: input.strictPolicyWitness?.route ?? route,
+    attributionClass,
     traceId: input.requestId,
     ...(input.strictPolicyWitness
       ? { strictPolicyWitness: input.strictPolicyWitness }
@@ -141,6 +251,70 @@ export function observeRequest(input: {
 
 export function beginObservedRequest(): () => void {
   return metrics.beginHttpRequest();
+}
+
+/**
+ * Forward one anonymous CSP report endpoint outcome/media/size observation into the
+ * fixed-label metric families. The caller's process-local diagnostic counters stay
+ * the bounded retention surface; these counters carry the same closed labels and no
+ * report payload, caller identity or header value.
+ */
+export function recordCspReportOutcomeMetric(
+  outcome: Parameters<typeof metrics.recordCspReportOutcome>[0],
+): void {
+  metrics.recordCspReportOutcome(outcome);
+}
+
+export function recordCspReportMediaMetric(
+  mediaClass: Parameters<typeof metrics.recordCspReportMedia>[0],
+): void {
+  metrics.recordCspReportMedia(mediaClass);
+}
+
+export function recordCspReportSizeMetric(
+  bucket: Parameters<typeof metrics.recordCspReportSize>[0],
+): void {
+  metrics.recordCspReportSize(bucket);
+}
+
+export function recordWebSocketUpgradeAttempt(): void {
+  metrics.recordWebSocketUpgradeEvent("attempt", "none");
+  recordWebSocketUpgradeSignal({
+    at: Date.now(),
+    failed: false,
+    attempted: true,
+  });
+}
+
+export function recordWebSocketUpgradeAccepted(): void {
+  metrics.recordWebSocketUpgradeEvent("accepted", "none");
+}
+
+export function recordWebSocketUpgradeRejection(reason: WsUpgradeReason): void {
+  if (reason === "none" || reason === "limit") {
+    throw new TypeError("Invalid WebSocket upgrade rejection reason");
+  }
+  metrics.recordWebSocketUpgradeEvent("rejected", reason);
+  if (reason !== "not_upgrade") {
+    recordWebSocketUpgradeSignal({
+      at: Date.now(),
+      failed: true,
+      attempted: false,
+    });
+  }
+}
+
+export function recordWebSocketConnectionLimitClose(): void {
+  metrics.recordWebSocketUpgradeEvent("connection_close", "limit");
+  recordWebSocketUpgradeSignal({
+    at: Date.now(),
+    failed: true,
+    attempted: false,
+  });
+}
+
+export function readOperatorAnomalyChecks(): OperatorAnomalyCheck[] {
+  return operatorAnomalyMonitor.checks();
 }
 
 export function recordAuthReload(
@@ -243,9 +417,11 @@ export async function startObservabilityRuntime(
     void refreshController?.refresh();
   }, 5_000);
   refreshTimer.unref();
+  operatorAnomalyMonitor.start();
 }
 
 export async function stopObservabilityRuntime(): Promise<void> {
+  operatorAnomalyMonitor.stop();
   if (refreshTimer) clearInterval(refreshTimer);
   refreshTimer = undefined;
   refreshController?.stop();

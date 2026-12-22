@@ -1360,6 +1360,12 @@ export const instanceSettingTable = pgTable(
     notificationRetentionDays: integer("notification_retention_days")
       .notNull()
       .default(90),
+    // Optional rollout watermark (migration 0266) separating pre-parity pending immediate-email
+    // rows from newly created rows without relying on process start or an extra env var.
+    immediateEmailParityCutoffAt: timestamp(
+      "immediate_email_parity_cutoff_at",
+      { mode: "date", withTimezone: true },
+    ),
     // Transport/header policy: fresh installs enforce; instances created before 0237 keep the stored value.
     cspMode: text("csp_mode").notNull().default("enforce"),
     // CP-22/26: shared lifetime and customer creation/resend limits, configured at runtime.

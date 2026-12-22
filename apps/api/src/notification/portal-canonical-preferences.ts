@@ -1,9 +1,9 @@
 import { eq, sql } from "drizzle-orm";
+import { getCookie } from "hono/cookie";
 import { HTTPException } from "hono/http-exception";
 import { requestAuditActor } from "../audit/controllers/audit-read-common";
 import {
   appendPersonalNotificationAudit,
-  type NotificationCategory,
   notifyPersonalNotificationAuditFailure,
 } from "../audit/notification-settings";
 import { portalForHost } from "../auth";
@@ -22,6 +22,9 @@ import {
 } from "../openapi";
 import { resolveIdentity } from "../permissions/resolve-identity";
 import { requireSessionOnly } from "../utils/require-session-only";
+import { saveExactEmailPreference } from "./canonical-preferences";
+import { IMMEDIATE_ONLY_EMAIL_EVENT_KINDS } from "./email-event-contract";
+import { PREFERENCE_HANDOFF_COOKIE } from "./preference-handoff";
 import { defaultExternalPreference } from "./preferences";
 
 const CUSTOMER_EVENTS = [
@@ -37,7 +40,7 @@ const CUSTOMER_EVENTS = [
 ] as const;
 type CustomerEvent = (typeof CUSTOMER_EVENTS)[number];
 const immediateOnly = (kind: string) =>
-  kind === "work_item.mentioned" || kind === "approval.expiring";
+  IMMEDIATE_ONLY_EMAIL_EVENT_KINDS.has(kind);
 
 const preferenceBaseSchema = z
   .object({
@@ -49,12 +52,46 @@ const preferenceBaseSchema = z
     digest: z.enum(["off", "hourly", "daily"]),
   })
   .strict();
-const preferenceSchema = preferenceBaseSchema.refine(
-  (value) => !immediateOnly(value.eventKind) || value.digest === "off",
-  {
-    message: "Urgent events are sent immediately and cannot be digested",
-  },
-);
+const preferenceWriteSchema = z
+  .object({
+    eventKind: z.enum(CUSTOMER_EVENTS),
+    channel: z.literal("notify.email"),
+    scope: z.enum(["global", "workspace", "project"]),
+    scopeId: z.string().nullable(),
+    enabled: z.boolean(),
+    digest: z.enum(["off", "hourly", "daily"]),
+    /** Explicit opt-in to the verified email-link handoff; ambient cookies are ignored otherwise. */
+    useHandoff: z.boolean().optional(),
+  })
+  .strict()
+  .superRefine((value, ctx) => {
+    if (value.scope === "global" && value.scopeId !== null) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["scopeId"],
+        message: "Global email preferences must use null scopeId",
+      });
+    }
+    if (
+      value.scope !== "global" &&
+      (value.scopeId === null ||
+        value.scopeId.length < 1 ||
+        value.scopeId.length > 128)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["scopeId"],
+        message: "Scoped email preferences require scopeId",
+      });
+    }
+    if (immediateOnly(value.eventKind) && value.digest !== "off") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["digest"],
+        message: "Urgent events are sent immediately and cannot be digested",
+      });
+    }
+  });
 const responseSchema = preferenceBaseSchema
   .extend({
     source: z.enum(["default", "global"]),
@@ -67,7 +104,7 @@ const responseSchema = preferenceBaseSchema
   );
 const responseListSchema = z.array(responseSchema);
 
-async function customerPersonId(
+async function customerIdentity(
   userId: string,
   host: string | undefined,
   sessionValue: unknown,
@@ -78,7 +115,7 @@ async function customerPersonId(
   const identity = await resolveIdentity({ userId, credential: "session" });
   if (identity?.side !== "customer")
     throw new HTTPException(404, { message: "Not found" });
-  return identity.personId;
+  return identity;
 }
 
 async function getPreferences(personId: string) {
@@ -137,7 +174,9 @@ const putRoute = createRoute({
   request: {
     body: {
       required: true,
-      content: { "application/json": { schema: preferenceSchema } },
+      content: {
+        "application/json": { schema: preferenceWriteSchema },
+      },
     },
   },
   responses: {
@@ -213,13 +252,13 @@ function portalEmailPreferenceRoutes(prefix: "Portal" | "PortalCanonical") {
         operationId: `get${prefix}NotificationPreferences`,
       }),
       async (c) => {
-        const personId = await customerPersonId(
+        const identity = await customerIdentity(
           c.get("userId"),
           c.req.header("host"),
           c.get("session"),
         );
         c.header("Cache-Control", "no-store");
-        return c.json(await getPreferences(personId), 200);
+        return c.json(await getPreferences(identity.personId), 200);
       },
     )
     .openapi(
@@ -228,51 +267,42 @@ function portalEmailPreferenceRoutes(prefix: "Portal" | "PortalCanonical") {
         operationId: `update${prefix}NotificationPreference`,
       }),
       async (c) => {
-        const personId = await customerPersonId(
+        const identity = await customerIdentity(
           c.get("userId"),
           c.req.header("host"),
           c.get("session"),
         );
-        const value = preferenceSchema.parse(c.req.valid("json"));
-        const failed = await db.transaction(async (tx) => {
-          const [person] = await tx
-            .select({ id: personTable.id })
-            .from(personTable)
-            .where(eq(personTable.id, personId))
-            .for("update")
-            .limit(1);
-          if (!person)
-            throw new HTTPException(404, { message: "Person not found" });
-          const prior =
-            await tx.execute(sql`SELECT enabled, digest FROM notification_preference
-            WHERE person_id = ${personId} AND event_kind = ${value.eventKind}
-            AND channel = 'notify.email' AND scope = 'global' AND scope_id IS NULL`);
-          const previous = prior.rows[0] as
-            | { enabled: boolean; digest: string }
-            | undefined;
-          const categories: NotificationCategory[] = [];
-          if (
-            (previous?.enabled ??
-              defaultExternalPreference(value.eventKind, "notify.email")
-                .enabled) !== value.enabled
-          )
-            categories.push("delivery");
-          if ((previous?.digest ?? "off") !== value.digest)
-            categories.push("digest");
-          await tx.execute(sql`INSERT INTO notification_preference
-            (person_id, scope, scope_id, channel, event_kind, enabled, digest)
-            VALUES (${personId}, 'global', NULL, 'notify.email', ${value.eventKind}, ${value.enabled}, ${value.digest})
-            ON CONFLICT (person_id, scope, scope_id, channel, event_kind)
-            DO UPDATE SET enabled = EXCLUDED.enabled, digest = EXCLUDED.digest`);
-          return appendPersonalNotificationAudit(
-            tx,
-            { personId, actor: requestAuditActor(c) },
-            categories,
-          );
+        const value = preferenceWriteSchema.parse(c.req.valid("json"));
+        const handoffHandle =
+          value.useHandoff === true
+            ? getCookie(c, PREFERENCE_HANDOFF_COOKIE)
+            : undefined;
+        await saveExactEmailPreference({
+          identity,
+          selector: {
+            eventKind: value.eventKind,
+            channel: value.channel,
+            scope: value.scope,
+            scopeId: value.scopeId,
+          },
+          enabled: value.enabled,
+          digest: value.digest,
+          audit: {
+            personId: identity.personId,
+            actor: requestAuditActor(c),
+          },
+          useHandoff: value.useHandoff === true,
+          ...(value.useHandoff === true && handoffHandle
+            ? {
+                handoff: {
+                  handle: handoffHandle,
+                  audience: "customer" as const,
+                },
+              }
+            : {}),
         });
-        await notifyPersonalNotificationAuditFailure(failed);
         c.header("Cache-Control", "no-store");
-        return c.json(await getPreferences(personId), 200);
+        return c.json(await getPreferences(identity.personId), 200);
       },
     );
 }
@@ -282,16 +312,16 @@ export const portalNotificationPreferences =
 
 export const portalCanonicalPreferences = apiRouter()
   .openapi(quietHoursGetRoute, async (c) => {
-    const personId = await customerPersonId(
+    const identity = await customerIdentity(
       c.get("userId"),
       c.req.header("host"),
       c.get("session"),
     );
     c.header("Cache-Control", "no-store");
-    return c.json(await readQuietHours(personId), 200);
+    return c.json(await readQuietHours(identity.personId), 200);
   })
   .openapi(quietHoursPutRoute, async (c) => {
-    const personId = await customerPersonId(
+    const identity = await customerIdentity(
       c.get("userId"),
       c.req.header("host"),
       c.get("session"),
@@ -307,7 +337,7 @@ export const portalCanonicalPreferences = apiRouter()
           timezone: personTable.quietHoursTimezone,
         })
         .from(personTable)
-        .where(eq(personTable.id, personId))
+        .where(eq(personTable.id, identity.personId))
         .for("update")
         .limit(1);
       if (!before)
@@ -324,16 +354,16 @@ export const portalCanonicalPreferences = apiRouter()
           quietHoursEnd: quietHours?.end ?? null,
           quietHoursTimezone: quietHours?.timezone ?? null,
         })
-        .where(eq(personTable.id, personId));
+        .where(eq(personTable.id, identity.personId));
       return appendPersonalNotificationAudit(
         tx,
-        { personId, actor: requestAuditActor(c) },
+        { personId: identity.personId, actor: requestAuditActor(c) },
         ["quietHours"],
       );
     });
     await notifyPersonalNotificationAuditFailure(failed);
     c.header("Cache-Control", "no-store");
-    return c.json(await readQuietHours(personId), 200);
+    return c.json(await readQuietHours(identity.personId), 200);
   })
   .route("/", portalEmailPreferenceRoutes("PortalCanonical"));
 

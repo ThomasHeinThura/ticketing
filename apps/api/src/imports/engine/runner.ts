@@ -30,6 +30,7 @@ import {
   withJobLease,
 } from "../../scheduler/leader-lock";
 import { withCreationTransaction } from "../../work-item/create-preparation";
+import { WORK_ITEM_HIERARCHY_LOCK_NAMESPACE } from "../../work-item/hierarchy-lock";
 import {
   type ImportActor,
   requireImportInstanceAdmin,
@@ -52,6 +53,7 @@ import {
   resolveDeferredImportLinks,
   touchSeenImportSources,
 } from "../writer";
+import { lockProjectHierarchy } from "../writer/relations.repository";
 import { getImportAdapter, type SourcePage } from "./adapter";
 import { loadResolveContext } from "./context";
 import { deriveChunkId } from "./derive";
@@ -166,6 +168,8 @@ export type RunnerOptions = {
   duringFinalize?: (tx: Transaction) => Promise<void>;
   /** Test seam: awaited right after a chunk transaction returned, so a test can fail an "uncertain" commit. */
   afterCommit?: () => Promise<void>;
+  /** Test seam: awaited right after the shared authority check and before a write transaction starts. */
+  beforeWriteTx?: (stage: "chunk" | "finalize") => Promise<void>;
   /** Test seam: awaited at the start of each pending-publish drain ("select") and before each chunk's clear. */
   duringDrain?: (stage: "select" | "clear", chunkId?: string) => Promise<void>;
   /** Test seam: awaited before each run reload, so a test can fail the reload itself. */
@@ -317,7 +321,11 @@ function writesFor(run: EngineRun) {
  * fail-closed stop with its own reason. Takes no lock: callers that need a consistent read of an
  * administrator change in flight wrap it in `recheckAuthorityUnderSharedLock`.
  */
-async function assertAuthority(tx: Transaction, run: EngineRun) {
+async function assertAuthority(
+  tx: Transaction,
+  run: EngineRun,
+  options: { lockHierarchyBeforeProject?: boolean } = {},
+) {
   const actor = await loadRunActor(tx, run);
   if (!actor) throw new EngineStop("authority_lost");
   try {
@@ -325,6 +333,14 @@ async function assertAuthority(tx: Transaction, run: EngineRun) {
   } catch (error) {
     if (error instanceof HTTPException) throw new EngineStop("authority_lost");
     throw error;
+  }
+  // Keep global lock order: credential (apikey) -> hierarchy advisory lock -> project FOR SHARE.
+  if (options.lockHierarchyBeforeProject) {
+    await lockProjectHierarchy(
+      tx,
+      WORK_ITEM_HIERARCHY_LOCK_NAMESPACE,
+      run.projectId,
+    );
   }
   try {
     await requireImportProjectCapability(
@@ -358,6 +374,8 @@ async function recheckAuthorityUnderSharedLock(runId: string) {
       .where(eq(RUN.id, runId))
       .for("share")
       .limit(1);
+    if (!row || row.state !== "running" || row.enginePhase !== "executing")
+      return;
     await assertAuthority(tx, asEngineRun(row));
   });
 }
@@ -504,7 +522,9 @@ async function chunkTransaction(
   )
     throw new EngineStop("approved_count_exceeded");
 
-  const actor = await assertAuthority(tx, run);
+  const actor = await assertAuthority(tx, run, {
+    lockHierarchyBeforeProject: true,
+  });
 
   const decisions = await decidePage(tx, run, actor, input.resolved);
   // The approval covers the writes the approved dry run saw. A self-approved run (<= 50 writes)
@@ -676,6 +696,7 @@ async function finalizeRun(
       await resumePendingImportAttachments(runId);
       await reconcileImportLossIndex(runId);
       await recheckAuthorityUnderSharedLock(runId);
+      await options.beforeWriteTx?.("finalize");
       outcome = await withCreationTransaction(async (tx) => {
         const [locked] = await tx
           .select()
@@ -693,7 +714,9 @@ async function finalizeRun(
         const mapping = await loadMapping(tx, run, "share");
         const bound = bindingFailure(run, mapping.version);
         if (bound) throw new EngineStop(bound);
-        const actor = await assertAuthority(tx, run);
+        const actor = await assertAuthority(tx, run, {
+          lockHierarchyBeforeProject: true,
+        });
         const writer = await createImportWriterContext(tx, run);
         for (let pass = 0; pass < 500; pass += 1) {
           const step = await resolveDeferredImportLinks(writer, {
@@ -937,6 +960,7 @@ export async function runImportRun(
     let outcome: ChunkOutcome;
     try {
       await recheckAuthorityUnderSharedLock(run.id);
+      await options.beforeWriteTx?.("chunk");
       outcome = await withCreationTransaction(async (tx) => {
         unpublished.current = null;
         const done = await chunkTransaction(tx, {

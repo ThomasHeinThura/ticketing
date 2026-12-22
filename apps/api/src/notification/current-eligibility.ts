@@ -11,6 +11,10 @@ import {
   resolveTermForm,
 } from "../terminology/service";
 import {
+  COST_TRACKING_FEATURE_KEY,
+  trackingFeatureEnabled,
+} from "../time-tracking/feature";
+import {
   projectAncestryFor,
   projectOwnerTeamFor,
 } from "../utils/project-ancestry";
@@ -177,6 +181,13 @@ function canonicalBinding(
     typeof payload.ref === "string"
   )
     return { payload, projectId };
+  if (
+    delivery.resourceType === "project" &&
+    isSupportedNotificationResourceEvent("project", delivery.eventKind) &&
+    typeof payload.budgetId === "string" &&
+    projectId === delivery.resourceId
+  )
+    return { payload, projectId };
   return null;
 }
 
@@ -216,6 +227,9 @@ export async function evaluateCurrentNotificationReachAndPreference(
     resourceId: delivery.resourceId,
     eventKind: delivery.eventKind,
     workspaceId: delivery.workspaceId,
+    ...(typeof binding.payload.budgetId === "string"
+      ? { budgetId: binding.payload.budgetId }
+      : {}),
     canonicalWorkItem: {
       ...(binding.workItemId ? { id: binding.workItemId } : {}),
       ...(binding.workItemKey ? { key: binding.workItemKey } : {}),
@@ -296,6 +310,57 @@ export async function evaluateCurrentNotificationReachAndPreference(
       }))
     )
       return { kind: "suppress", reason: "reach_lost" };
+  } else if (delivery.resourceType === "project") {
+    if (
+      delivery.eventKind !== "budget.threshold_reached" ||
+      identity.side !== "staff" ||
+      resource.projectId === null ||
+      resource.ownerPersonId !== identity.personId
+    )
+      return { kind: "suppress", reason: "project_manager_changed" };
+    if (
+      !(await trackingFeatureEnabled(
+        COST_TRACKING_FEATURE_KEY,
+        resource.workspaceId,
+        resource.projectId,
+        tx,
+      ))
+    )
+      return { kind: "suppress", reason: "cost_tracking_disabled" };
+    const ancestorProjectIds = await projectAncestryFor(
+      tx,
+      identity,
+      resource.workspaceId,
+      resource.projectId,
+    );
+    const ownerTeamId = await projectOwnerTeamFor(
+      tx,
+      identity,
+      resource.workspaceId,
+      resource.projectId,
+    );
+    if (
+      !reaches(identity, {
+        projectId: resource.projectId,
+        workspaceId: resource.workspaceId,
+        organisationId: resource.organisationId,
+        ancestorProjectIds,
+        ownerTeamId: ownerTeamId ?? null,
+        visibleToPersonIds: null,
+      })
+    )
+      return { kind: "suppress", reason: "reach_lost" };
+    if (
+      !can(identity, "budget:read", "project", {
+        projectId: resource.projectId,
+        workspaceId: resource.workspaceId,
+        ancestorProjectIds,
+      }) ||
+      !can(identity, "time_entry:manage_rates", "workspace", {
+        workspaceId: resource.workspaceId,
+      })
+    )
+      return { kind: "suppress", reason: "read_authority_lost" };
   } else {
     if (resource.projectId === null)
       return { kind: "suppress", reason: "resource_unavailable" };
@@ -408,7 +473,6 @@ export async function evaluateCurrentNotificationReachAndPreference(
   });
   if (!preference.enabled)
     return { kind: "suppress", reason: "channel_disabled" };
-
   if (!QUIET_HOURS_EXEMPT_EVENT_KINDS.has(delivery.eventKind)) {
     const quiet = evaluateQuietHours(
       {

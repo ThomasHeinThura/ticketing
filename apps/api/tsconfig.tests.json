@@ -11,6 +11,9 @@
 			"@taskdesk/domain": [
 				"../../packages/domain/src/index.ts"
 			],
+			"@taskdesk/email": [
+				"../../packages/email/src/index.tsx"
+			],
 			"vitest": [
 				"./node_modules/vitest"
 			],

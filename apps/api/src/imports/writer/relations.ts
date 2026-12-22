@@ -1,17 +1,28 @@
 import { validateReparent } from "@taskdesk/domain";
-import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { schema } from "../../database";
 import type { Transaction } from "../../database/executor";
 import { ancestorChain, descendantDepth } from "../../work-item/hierarchy";
 import { WORK_ITEM_HIERARCHY_LOCK_NAMESPACE } from "../../work-item/hierarchy-lock";
 import type { ImportRecord, ImportRelation } from "../schema";
 import type { DeferredLinks } from "./provenance";
-import { type ImportWriterContext, recordLoss } from "./types";
+import {
+  listDeferredImportProvenanceRows,
+  lockLiveWorkItemInProject,
+  lockProjectHierarchy,
+  setImportedWorkItemParentInProject,
+  updateDeferredImportProvenanceLinks,
+} from "./relations.repository";
+import {
+  IMPORT_LOSS_INSERT_BATCH_SIZE,
+  type ImportLoss,
+  type ImportWriterContext,
+  recordLoss,
+} from "./types";
 
 const WORK_ITEM = schema.workItemTable;
 const RELATION = schema.workItemRelationTable;
 const RECORD_LINK = schema.importRecordLinkTable;
-const PROVENANCE = schema.importProvenanceTable;
 const MAX_ANCESTOR_WALK = 1000;
 
 /** Live work item imported from this source identity (ledger lookup), scoped to the workspace. */
@@ -122,7 +133,13 @@ export async function applyImportedParent(
       schema.workItemTypeTable,
       eq(schema.workItemTypeTable.id, WORK_ITEM.typeId),
     )
-    .where(eq(WORK_ITEM.id, input.workItemId))
+    .where(
+      and(
+        eq(WORK_ITEM.id, input.workItemId),
+        eq(WORK_ITEM.projectId, ctx.projectId),
+        isNull(WORK_ITEM.deletedAt),
+      ),
+    )
     .limit(1);
   if (!current) return "unavailable";
   if (current.parentId !== null) return "kept";
@@ -137,22 +154,22 @@ export async function applyImportedParent(
   );
   if (!validation.ok)
     return validation.reason === "max_depth" ? "depth" : "cycle";
+  let sourceUnavailable = false;
   try {
     await ctx.tx.transaction(async (savepoint) => {
-      await savepoint
-        .update(WORK_ITEM)
-        .set({
+      sourceUnavailable = !(await setImportedWorkItemParentInProject(
+        savepoint,
+        {
+          workItemId: input.workItemId,
+          projectId: ctx.projectId,
           parentId: target.id,
-          version: sql`${WORK_ITEM.version} + 1`,
-        })
-        .where(
-          and(eq(WORK_ITEM.id, input.workItemId), isNull(WORK_ITEM.parentId)),
-        );
+        },
+      ));
     });
   } catch {
     return "cycle"; // the trigger refused: report rather than fail the chunk
   }
-  return "set";
+  return sourceUnavailable ? "unavailable" : "set";
 }
 
 type RelationOutcome = "created" | "exists" | "pending" | "invalid";
@@ -160,6 +177,7 @@ type RelationOutcome = "created" | "exists" | "pending" | "invalid";
 export async function applyImportedRelation(
   ctx: ImportWriterContext,
   input: { workItemId: string; relation: ImportRelation },
+  options: { finalize?: boolean } = {},
 ): Promise<RelationOutcome> {
   const target = await resolveImportedWorkItem(ctx.tx, {
     workspaceId: ctx.workspaceId,
@@ -168,6 +186,20 @@ export async function applyImportedRelation(
     sourceType: input.relation.target.sourceType,
     sourceId: input.relation.target.sourceId,
   });
+  if (!target && !options.finalize) return "pending";
+  await lockProjectHierarchy(
+    ctx.tx,
+    WORK_ITEM_HIERARCHY_LOCK_NAMESPACE,
+    ctx.projectId,
+  );
+  if (
+    !(await lockLiveWorkItemInProject(ctx.tx, {
+      workspaceId: ctx.workspaceId,
+      projectId: ctx.projectId,
+      workItemId: input.workItemId,
+    }))
+  )
+    return "invalid";
   if (!target) return "pending";
   if (target.id === input.workItemId) return "invalid";
   try {
@@ -262,26 +294,41 @@ const MAX_DEFERRED_ROWS = 2000;
  */
 export async function resolveDeferredImportLinks(
   ctx: Omit<ImportWriterContext, "tx"> & { tx: Transaction },
-  options: { finalize?: boolean } = {},
+  options: {
+    finalize?: boolean;
+    onLosses?: (losses: readonly ImportLoss[]) => Promise<void>;
+  } = {},
 ): Promise<{ resolved: number; remaining: number; processed: number }> {
-  const rows = await ctx.tx
-    .select({
-      id: PROVENANCE.id,
-      workItemId: PROVENANCE.workItemId,
-      externalId: PROVENANCE.externalId,
-      deferred: PROVENANCE.deferredLinks,
-    })
-    .from(PROVENANCE)
-    .where(
-      and(
-        eq(PROVENANCE.workspaceId, ctx.workspaceId),
-        eq(PROVENANCE.pluginId, ctx.pluginId),
-        eq(PROVENANCE.system, ctx.system),
-        eq(PROVENANCE.entityType, "work_item"),
-        isNotNull(PROVENANCE.deferredLinks),
-      ),
-    )
-    .limit(MAX_DEFERRED_ROWS);
+  const rows = await listDeferredImportProvenanceRows(
+    ctx.tx,
+    {
+      workspaceId: ctx.workspaceId,
+      pluginId: ctx.pluginId,
+      system: ctx.system,
+      runId: ctx.runId,
+      projectId: ctx.projectId,
+    },
+    MAX_DEFERRED_ROWS,
+  );
+  const lossBuffer: ImportLoss[] = [];
+  const resolutionCtx = { ...ctx, losses: lossBuffer };
+  const flushLosses = async () => {
+    if (!lossBuffer.length) return;
+    const batch = lossBuffer.splice(0, lossBuffer.length);
+    if (options.onLosses) await options.onLosses(batch);
+    else ctx.losses.push(...batch);
+  };
+  const recordDeferredLoss = async (loss: ImportLoss) => {
+    recordLoss(resolutionCtx, loss);
+    if (lossBuffer.length >= IMPORT_LOSS_INSERT_BATCH_SIZE) await flushLosses();
+  };
+  if (rows.length > 0) {
+    await lockProjectHierarchy(
+      ctx.tx,
+      WORK_ITEM_HIERARCHY_LOCK_NAMESPACE,
+      ctx.projectId,
+    );
+  }
   let resolved = 0;
   let remaining = 0;
   for (const row of rows) {
@@ -291,14 +338,14 @@ export async function resolveDeferredImportLinks(
     const sourceId = deferred.self?.sourceId ?? row.externalId;
     const next: DeferredLinks = {};
     if (deferred.parent) {
-      const outcome = await applyImportedParent(ctx, {
+      const outcome = await applyImportedParent(resolutionCtx, {
         workItemId: row.workItemId,
         ref: deferred.parent,
       });
       const label = `${deferred.parent.sourceType}:${deferred.parent.sourceId}`;
       if (outcome === "pending") {
         if (options.finalize)
-          recordLoss(ctx, {
+          await recordDeferredLoss({
             code: "parent_unavailable",
             sourceType,
             sourceId,
@@ -308,7 +355,7 @@ export async function resolveDeferredImportLinks(
         else next.parent = deferred.parent;
       } else if (outcome === "set") resolved += 1;
       else if (outcome !== "kept")
-        recordLoss(ctx, {
+        await recordDeferredLoss({
           code: PARENT_LOSS_CODE[outcome],
           sourceType,
           sourceId,
@@ -318,14 +365,18 @@ export async function resolveDeferredImportLinks(
       else resolved += 1;
     }
     for (const relation of deferred.relations ?? []) {
-      const outcome = await applyImportedRelation(ctx, {
-        workItemId: row.workItemId,
-        relation,
-      });
+      const outcome = await applyImportedRelation(
+        resolutionCtx,
+        {
+          workItemId: row.workItemId,
+          relation,
+        },
+        { finalize: options.finalize },
+      );
       const label = `${relation.target.sourceType}:${relation.target.sourceId}`;
       if (outcome === "pending") {
         if (options.finalize)
-          recordLoss(ctx, {
+          await recordDeferredLoss({
             code: "relation_target_unavailable",
             sourceType,
             sourceId,
@@ -334,7 +385,7 @@ export async function resolveDeferredImportLinks(
           });
         else next.relations = [...(next.relations ?? []), relation];
       } else if (outcome === "invalid")
-        recordLoss(ctx, {
+        await recordDeferredLoss({
           code: "relation_invalid",
           sourceType,
           sourceId,
@@ -348,10 +399,14 @@ export async function resolveDeferredImportLinks(
       remaining += 1;
       next.self = deferred.self;
     }
-    await ctx.tx
-      .update(PROVENANCE)
-      .set({ deferredLinks: keep ? next : null, updatedAt: ctx.now })
-      .where(eq(PROVENANCE.id, row.id));
+    await updateDeferredImportProvenanceLinks(ctx.tx, {
+      id: row.id,
+      runId: ctx.runId,
+      projectId: ctx.projectId,
+      deferredLinks: keep ? next : null,
+      updatedAt: ctx.now,
+    });
   }
+  await flushLosses();
   return { resolved, remaining, processed: rows.length };
 }

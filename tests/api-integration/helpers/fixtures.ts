@@ -5,7 +5,7 @@ import {
   type DefaultRoleName,
   defaultRolePayloads,
 } from "@taskdesk/permissions";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import db, { schema } from "../../../apps/api/src/database";
 import { DEFAULT_PROJECT_COLUMNS } from "../../../apps/api/src/project/controllers/create-project";
 import {
@@ -27,10 +27,9 @@ export type SeededMemberContext = {
  * bootstrap and identity-denial behavior must construct those states explicitly.
  */
 export async function prepareAuthenticatedApiFixture(userId: string) {
-  await db
-    .insert(schema.instanceSettingTable)
-    .values({ id: "singleton", setupCompletedAt: new Date() })
-    .onConflictDoNothing({ target: schema.instanceSettingTable.id });
+  await db.execute(
+    sql`INSERT INTO "instance_setting" ("id", "setup_completed_at") VALUES ('singleton', ${new Date().toISOString()}::timestamp) ON CONFLICT ("id") DO NOTHING`,
+  );
   await ensureStaffPersonForUser(userId);
 }
 

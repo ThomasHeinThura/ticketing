@@ -8,13 +8,28 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const getNotificationsMock = vi.fn();
+const mocks = vi.hoisted(() => ({
+  useSession: vi.fn((): { data: { user: { id: string } } | null } => ({
+    data: { user: { id: "person-1" } },
+  })),
+  getSession: vi.fn(
+    async (): Promise<{
+      data: { user: { id: string } } | null;
+      error: { status?: number } | null;
+    }> => ({
+      data: { user: { id: "person-1" } },
+      error: null,
+    }),
+  ),
+}));
 vi.mock("@/fetchers/notification/get-notifications", () => ({
   default: (...args: unknown[]) => getNotificationsMock(...args),
 }));
 vi.mock("@taskdesk/libs", () => ({ windowId: "test-window-id" }));
 vi.mock("@/lib/auth-client", () => ({
   authClient: {
-    useSession: () => ({ data: { user: { id: "person-1" } } }),
+    useSession: mocks.useSession,
+    getSession: mocks.getSession,
   },
 }));
 
@@ -27,7 +42,7 @@ class MockWebSocket {
   readyState = 0;
   onopen: (() => void) | null = null;
   onmessage: ((event: MessageEvent) => void) | null = null;
-  onclose: (() => void) | null = null;
+  onclose: ((event?: CloseEvent) => void) | null = null;
 
   constructor(_url: string) {
     MockWebSocket.instances.push(this);
@@ -35,9 +50,9 @@ class MockWebSocket {
 
   send() {}
 
-  close() {
+  close(event?: CloseEvent) {
     this.readyState = 3;
-    this.onclose?.();
+    this.onclose?.(event);
   }
 
   open() {
@@ -61,6 +76,13 @@ function wrapperFor(client: QueryClient) {
 beforeEach(() => {
   vi.stubGlobal("WebSocket", MockWebSocket);
   MockWebSocket.instances = [];
+  mocks.useSession.mockReset();
+  mocks.useSession.mockReturnValue({ data: { user: { id: "person-1" } } });
+  mocks.getSession.mockReset();
+  mocks.getSession.mockResolvedValue({
+    data: { user: { id: "person-1" } },
+    error: null,
+  });
 });
 
 afterEach(() => {
@@ -71,10 +93,11 @@ afterEach(() => {
 });
 
 describe("useUserWebSocket inbox refresh", () => {
-  it("keeps retrying with capped jitter and stops after unmount", () => {
+  it("bounds capped-jitter retries, then recovers passively and resyncs while signed in", () => {
     vi.useFakeTimers();
     vi.spyOn(Math, "random").mockReturnValue(0);
     const client = new QueryClient();
+    const invalidateSpy = vi.spyOn(client, "invalidateQueries");
     function Socket() {
       useUserWebSocket();
       return null;
@@ -88,9 +111,141 @@ describe("useUserWebSocket inbox refresh", () => {
       act(() => vi.advanceTimersByTime(1));
       expect(MockWebSocket.instances).toHaveLength(count + 1);
     }
+    act(() => MockWebSocket.instances.at(-1)?.close());
+    act(() => vi.advanceTimersByTime(15_000));
+    expect(MockWebSocket.instances).toHaveLength(9);
+    act(() => MockWebSocket.instances.at(-1)?.close());
+    act(() => vi.advanceTimersByTime(59_999));
+    expect(MockWebSocket.instances).toHaveLength(9);
+
+    act(() => vi.advanceTimersByTime(1));
+    expect(MockWebSocket.instances).toHaveLength(10);
+    invalidateSpy.mockClear();
+    act(() => MockWebSocket.instances.at(-1)?.open());
+    expect(invalidateSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ queryKey: ["notifications"] }),
+    );
     view.unmount();
+    const count = MockWebSocket.instances.length;
     act(() => vi.advanceTimersByTime(60_000));
-    expect(MockWebSocket.instances).toHaveLength(8);
+    expect(MockWebSocket.instances).toHaveLength(count);
+  });
+
+  it("stops reconnecting after the server's explicit connection-limit close", () => {
+    vi.useFakeTimers();
+    const client = new QueryClient();
+    function Socket() {
+      useUserWebSocket();
+      return null;
+    }
+    render(<Socket />, { wrapper: wrapperFor(client) });
+    act(() =>
+      MockWebSocket.instances[0]?.close({
+        code: 1008,
+        reason: "connection limit",
+      } as CloseEvent),
+    );
+    act(() => vi.advanceTimersByTime(120_000));
+    expect(MockWebSocket.instances).toHaveLength(1);
+    act(() => window.dispatchEvent(new Event("online")));
+    act(() => vi.advanceTimersByTime(120_000));
+    expect(MockWebSocket.instances).toHaveLength(1);
+  });
+
+  it("pauses retries cleanly when a session-expiry close confirms signed out", async () => {
+    vi.useFakeTimers();
+    mocks.getSession.mockResolvedValue({ data: null, error: null });
+    const client = new QueryClient();
+    function Socket() {
+      useUserWebSocket();
+      return null;
+    }
+    render(<Socket />, { wrapper: wrapperFor(client) });
+    const socket = MockWebSocket.instances[0];
+    if (!socket) throw new Error("Expected the user socket");
+    act(() => socket.open());
+    act(() =>
+      socket.close({
+        code: 1008,
+        reason: "session expired",
+      } as CloseEvent),
+    );
+    await act(async () => {});
+    act(() => vi.advanceTimersByTime(180_000));
+    expect(MockWebSocket.instances).toHaveLength(1);
+    act(() => window.dispatchEvent(new Event("online")));
+    act(() => window.dispatchEvent(new Event("focus")));
+    expect(MockWebSocket.instances).toHaveLength(1);
+  });
+
+  it("does not connect while signed out, then starts when a session arrives", () => {
+    vi.useFakeTimers();
+    mocks.useSession.mockReturnValue({ data: null });
+    const client = new QueryClient();
+    function Socket() {
+      useUserWebSocket();
+      return null;
+    }
+    const view = render(<Socket />, { wrapper: wrapperFor(client) });
+    act(() => vi.advanceTimersByTime(30_000));
+    expect(MockWebSocket.instances).toHaveLength(0);
+
+    mocks.useSession.mockReturnValue({ data: { user: { id: "person-1" } } });
+    view.rerender(<Socket />);
+    expect(MockWebSocket.instances).toHaveLength(1);
+  });
+
+  it("refreshes the session once after repeated opaque pre-open failures", () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    const client = new QueryClient();
+    function Socket() {
+      useUserWebSocket();
+      return null;
+    }
+    render(<Socket />, { wrapper: wrapperFor(client) });
+    for (const delay of [500, 1_000, 2_000, 4_000]) {
+      act(() => MockWebSocket.instances.at(-1)?.close());
+      act(() => vi.advanceTimersByTime(delay));
+    }
+    expect(mocks.getSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("rechecks an inconclusive session refresh after passive recovery and pauses when expired", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    mocks.getSession
+      .mockImplementationOnce(async () => ({
+        data: null,
+        error: { status: 500 },
+      }))
+      .mockResolvedValue({ data: null, error: null });
+    const client = new QueryClient();
+    function Socket() {
+      useUserWebSocket();
+      return null;
+    }
+    render(<Socket />, { wrapper: wrapperFor(client) });
+    for (const delay of [500, 1_000, 2_000, 4_000, 8_000, 15_000, 15_000]) {
+      act(() => MockWebSocket.instances.at(-1)?.close());
+      act(() => vi.advanceTimersByTime(delay));
+    }
+    act(() => MockWebSocket.instances.at(-1)?.close());
+    act(() => vi.advanceTimersByTime(15_000));
+    act(() => MockWebSocket.instances.at(-1)?.close());
+    expect(mocks.getSession).toHaveBeenCalledTimes(1);
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(MockWebSocket.instances).toHaveLength(10);
+
+    for (const delay of [500, 1_000]) {
+      act(() => MockWebSocket.instances.at(-1)?.close());
+      act(() => vi.advanceTimersByTime(delay));
+    }
+    act(() => MockWebSocket.instances.at(-1)?.close());
+    expect(mocks.getSession).toHaveBeenCalledTimes(2);
+    await act(async () => {});
+    act(() => vi.advanceTimersByTime(180_000));
+    expect(MockWebSocket.instances).toHaveLength(12);
   });
   it("NO-16: reads the inbox once per load, refreshing it only on a reconnect or a new notification", async () => {
     const client = new QueryClient({

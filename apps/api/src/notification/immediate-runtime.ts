@@ -7,7 +7,13 @@ import type { DbTransaction } from "../events/outbox";
 import { z } from "../openapi";
 import { evaluateCurrentNotificationReachAndPreference } from "./current-eligibility";
 import { NotificationProviderOutcomeAmbiguous } from "./delivery-errors";
+import {
+  isImmediateEmailResourceEvent,
+  isInAppOnlyResourceEvent,
+  NEWLY_ENABLED_IMMEDIATE_EMAIL_EVENT_KINDS,
+} from "./email-event-contract";
 import { configuredMentionChannels } from "./fanout.repository";
+import { isHistoricalImmediateEmailDelivery } from "./immediate-runtime.repository";
 import { legacyTaskNotificationRuntime } from "./legacy-task-runtime";
 import type {
   NotificationEligibility,
@@ -28,38 +34,32 @@ async function emailDestination(tx: DbTransaction, personId: string) {
     | undefined;
   return row && z.email().safeParse(row.email).success ? row : null;
 }
-/**
- * Resource/event pairs this runtime emails immediately. Comments and mentions; the IQ-12/IQ-15
- * submission reply and decline (`P2R1-05`); the AP-21/AP-13 approval lifecycle (`P2R1-04`).
- * Every pair is re-checked by `evaluateCurrentNotificationReachAndPreference`.
- */
-const IMMEDIATE_EMAIL_EVENTS: Record<string, readonly string[] | undefined> = {
-  comment: ["work_item.mentioned", "work_item.commented"],
-  work_item: ["work_item.mentioned", "work_item.transitioned"],
-  submission: [
-    "submission.replied",
-    "submission.accepted",
-    "submission.declined",
-  ],
-  approval: [
-    "approval.requested",
-    "approval.expiring",
-    "approval.withdrawn",
-    "approval.expired",
-    "approval.decided",
-  ],
-};
+
 async function current(
   tx: DbTransaction,
   delivery: ClaimedNotificationDelivery,
 ): Promise<NotificationEligibility> {
+  if (delivery.channel !== "notify.email")
+    return { kind: "suppress", reason: "unsupported_immediate_channel" };
   if (
-    delivery.channel !== "notify.email" ||
-    !IMMEDIATE_EMAIL_EVENTS[delivery.resourceType ?? ""]?.includes(
-      delivery.eventKind,
-    )
+    delivery.resourceType &&
+    isInAppOnlyResourceEvent(delivery.resourceType, delivery.eventKind)
   )
-    return { kind: "unresolved", reason: "destination_unresolved" };
+    return { kind: "suppress", reason: "in_app_only_event" };
+  if (
+    !delivery.resourceType ||
+    !isImmediateEmailResourceEvent(delivery.resourceType, delivery.eventKind)
+  )
+    return { kind: "suppress", reason: "unsupported_immediate_email_event" };
+  if (
+    NEWLY_ENABLED_IMMEDIATE_EMAIL_EVENT_KINDS.has(delivery.eventKind) &&
+    (await isHistoricalImmediateEmailDelivery(tx, delivery.id))
+  )
+    return {
+      kind: "defer",
+      until: new Date(Date.now() + 60_000),
+      reason: "historical_backlog_held",
+    };
   if (!(await configuredMentionChannels(tx)).includes("notify.email"))
     return {
       kind: "defer",
@@ -83,10 +83,6 @@ async function current(
     destination.side !==
     (eligibility.projection.audience === "agent" ? "staff" : "customer")
   )
-    return { kind: "unresolved", reason: "destination_unresolved" };
-  // The first settings journey edits global mention preferences only. Scoped
-  // candidates retain their row and wait for the corresponding settings surface.
-  if ((await selector(tx, delivery)).scope !== "global")
     return { kind: "unresolved", reason: "destination_unresolved" };
   return eligibility;
 }

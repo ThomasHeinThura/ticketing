@@ -444,6 +444,16 @@ describe("canonical tool set", () => {
               outcome: "create",
             },
           ],
+          warnings: [
+            {
+              code: "title_collision",
+              severity: "info",
+              importedRecordCount: 1,
+              existingTargetCount: 2,
+              normalizedTitle: "Imported item",
+              sourceRefs: ["tracker:team-a:ISSUE-1"],
+            },
+          ],
         };
       return {};
     });
@@ -499,6 +509,12 @@ describe("canonical tool set", () => {
       expectedVersion: 1,
       records: importRecords,
     });
+    expect(result.warnings).toHaveLength(1);
+    expect(result.warnings?.[0]).toMatchObject({
+      importedRecordCount: 1,
+      existingTargetCount: 2,
+    });
+    expect(JSON.stringify(result.warnings?.[0])).toContain("title_collision");
     expect(result.nextStep).toContain("exact same records");
   });
 
@@ -548,6 +564,59 @@ describe("canonical tool set", () => {
         .get("bulk_create_work_items")
         ?.config.inputSchema?.parse({ ...executeArgs, confirm: true }),
     ).toThrow();
+  });
+
+  it("finishes a records run explicitly with the returned version", async () => {
+    const { call, calls, tools } = harness(() => ({
+      id: "run-1",
+      state: "completed",
+      version: 4,
+      stats: { created: 3, updated: 0, skipped: 0, rejected: 0 },
+    }));
+    const finishArgs = {
+      action: "finish",
+      idempotencyKey: FIXTURE_ID,
+      runId: "run-1",
+      expectedVersion: 3,
+    };
+    const result = JSON_RESULT(
+      await call("bulk_create_work_items", finishArgs),
+    );
+
+    expect(result).toMatchObject({
+      action: "finish",
+      status: "completed",
+    });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.path).toBe("/api/imports/run-1/finish");
+    expect(calls[0]?.init?.method).toBe("POST");
+    expect(headerOf(calls[0]?.init, "Idempotency-Key")).toMatch(
+      /^mcp-import-[a-f0-9]{64}$/u,
+    );
+    expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({
+      expectedVersion: 3,
+    });
+    expect(() =>
+      tools
+        .get("bulk_create_work_items")
+        ?.config.inputSchema?.parse({ ...finishArgs, records: importRecords }),
+    ).toThrow();
+    expect(() =>
+      tools
+        .get("bulk_create_work_items")
+        ?.config.inputSchema?.parse({ ...finishArgs, confirm: true }),
+    ).toThrow();
+  });
+
+  it("finish requires the server to confirm completion", async () => {
+    const { call } = harness(() => ({ id: "run-1", state: "running" }));
+    const result = await call("bulk_create_work_items", {
+      action: "finish",
+      idempotencyKey: FIXTURE_ID,
+      runId: "run-1",
+      expectedVersion: 3,
+    });
+    expect(result.isError).toBe(true);
   });
 
   it("IM-12: creates import links with the required key and pages links through the canonical route", async () => {

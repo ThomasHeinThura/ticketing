@@ -128,6 +128,10 @@ import {
   logTaskDesk,
   observeRequest,
   recordAuditWriteFailure,
+  recordWebSocketConnectionLimitClose,
+  recordWebSocketUpgradeAccepted,
+  recordWebSocketUpgradeAttempt,
+  recordWebSocketUpgradeRejection,
   startObservabilityRuntime,
   stopObservabilityRuntime,
 } from "./instance/observability/runtime";
@@ -186,6 +190,10 @@ import notificationPreferences from "./notification-preferences";
 import notificationProvider from "./notification-provider";
 import { installRuntimeSmtpResolver } from "./notification-provider/runtime";
 import oauth from "./oauth";
+import type {
+  HttpAttributionClass,
+  WsUpgradeReason,
+} from "./observability/metrics";
 import { handleServerError } from "./observability/server-error-handler";
 import { createRoute, errorResponse, jsonResponse, z } from "./openapi";
 import pages from "./pages";
@@ -382,6 +390,10 @@ type AppVariables = {
     appPublicOrigin?: string;
     /** Set on the portal host while `feature.customer_portal` is not on (P3-R2-03, P4R2-L1). */
     portalFeatureState?: PortalFeatureOffState;
+    /** Explicit serving-class marker set at the exact static/SPA serving branch. */
+    httpAttributionClass?: HttpAttributionClass;
+    /** Explicit WebSocket rejection reason set at the exact rejection branch. */
+    wsUpgradeRejectionReason?: WsUpgradeReason;
   };
 };
 
@@ -392,6 +404,8 @@ type ApiVariables = {
     userId: string;
     userEmail: string;
     apiKey?: ApiKey;
+    /** Explicit WebSocket rejection reason set at the exact rejection branch. */
+    wsUpgradeRejectionReason?: WsUpgradeReason;
   };
 };
 
@@ -831,6 +845,10 @@ function resolveStaticRoots(options: {
   };
 }
 
+function isWebSocketEndpointPath(path: string): boolean {
+  return path === "/api/ws" || path.startsWith("/api/ws/");
+}
+
 function denyByHost(c: Context<AppVariables>) {
   if (isApiRequestPath(c.req.path)) {
     return c.req.method === "HEAD"
@@ -905,9 +923,12 @@ function registerStaticServing(
     const server = servers[surface];
     const portalOff =
       surface === "portal" ? c.get("portalFeatureState") : undefined;
-    if (!server && portalOff)
+    if (!server && portalOff) {
+      c.set("httpAttributionClass", "unknown_non_api");
       return portalFeatureOffResponse(c.req.path, portalOff);
+    }
     if (!server) {
+      c.set("httpAttributionClass", "unknown_non_api");
       return c.req.method === "HEAD"
         ? c.body(null, 503, { "content-type": "application/json" })
         : c.json({ message: "Service Unavailable" }, 503);
@@ -946,6 +967,7 @@ function registerStaticServing(
           ? await serveNoncedHtml(assetResponse, nonce)
           : assetResponse;
       // "/" is served here as the directory index: mark it like the SPA fallback below.
+      c.set("httpAttributionClass", isHtml ? "spa_fallback" : "static_asset");
       if (surface === "portal" && isHtml) {
         const offState = portalOff ?? (await customerPortalDocumentState(c));
         if (offState) return markPortalShell(htmlResponse, offState);
@@ -953,7 +975,16 @@ function registerStaticServing(
       return htmlResponse;
     }
     const serveNoncedIndex = async () => {
-      const response = await serveIndex(c, next);
+      let indexMissing = false;
+      const response = await serveIndex(c, async () => {
+        indexMissing = true;
+        await next();
+      });
+      if (indexMissing) {
+        c.set("httpAttributionClass", "unknown_non_api");
+        return response;
+      }
+      c.set("httpAttributionClass", "spa_fallback");
       const nonce = cspNonceForContext(c);
       const shell = nonce
         ? await serveNoncedHtml(response ?? c.res, nonce)
@@ -1180,10 +1211,11 @@ export function createApp(
       release();
       const witness = strictPolicyWitness(c);
       let registeredRoute: string | undefined;
+      const attributedCandidates = attributedRoutesToClassify(c);
       if (witness?.route && isTrustedHttpRoute(witness.route)) {
         registeredRoute = witness.route;
       } else {
-        for (const candidate of attributedRoutesToClassify(c)) {
+        for (const candidate of attributedCandidates) {
           if (
             candidate.method !== c.req.method &&
             candidate.method !== "ALL" &&
@@ -1205,12 +1237,40 @@ export function createApp(
           }
         }
       }
+      const upgradeHeader = c.req.header("upgrade")?.toLowerCase();
+      const connectionHeader = c.req.header("connection")?.toLowerCase() ?? "";
+      const isWebSocketUpgrade =
+        upgradeHeader === "websocket" && connectionHeader.includes("upgrade");
+      if (c.req.method === "GET" && isWebSocketEndpointPath(c.req.path)) {
+        if (!isWebSocketUpgrade) {
+          recordWebSocketUpgradeRejection("not_upgrade");
+        } else {
+          recordWebSocketUpgradeAttempt();
+          const explicitReason = c.get("wsUpgradeRejectionReason");
+          if (c.res.status === 401) {
+            recordWebSocketUpgradeRejection(
+              explicitReason ?? "unauthenticated",
+            );
+          } else if (c.res.status === 403) {
+            recordWebSocketUpgradeRejection(explicitReason ?? "forbidden");
+          } else if (c.res.status === 404) {
+            recordWebSocketUpgradeRejection(explicitReason ?? "host_mismatch");
+          }
+        }
+      }
       observeRequest({
         method: c.req.method,
+        path: c.req.path,
         route: registeredRoute,
         status: c.res.status,
         durationMs: Math.max(0, performance.now() - startedAt),
         requestId,
+        corsPreflight:
+          c.req.method === "OPTIONS" &&
+          c.req.header("access-control-request-method") !== undefined,
+        matchedRouteCount: attributedCandidates.length,
+        appOrigin: c.get("appOrigin"),
+        attributionClass: c.get("httpAttributionClass"),
         strictPolicyWitness: witness ?? undefined,
       });
     }
@@ -2324,18 +2384,35 @@ export function createApp(
     // uninvoked arrow function, or authenticateApiRequest never runs and every
     // request through this guard succeeds unauthenticated.
     try {
-      if (c.req.path === "/api/ws" || c.req.path.startsWith("/api/ws/")) {
+      const isSocketPath =
+        c.req.path === "/api/ws" || c.req.path.startsWith("/api/ws/");
+      if (isSocketPath) {
         const hostResult = checkWebSocketOrigin({
           host: c.req.header("Host") ?? null,
           origin: null,
           sessionPortal: null,
           hasSession: false,
         });
-        if (!hostResult.allowed)
+        if (!hostResult.allowed) {
+          c.set("wsUpgradeRejectionReason", "host_mismatch");
           throw new HTTPException(403, { message: "Forbidden" });
+        }
       }
       await authenticateApiRequest(c);
-      await enforceLocalFactorEnrollment(c);
+      try {
+        await enforceLocalFactorEnrollment(c);
+      } catch (error) {
+        // The local-factor refusal runs before the origin policy below, so it must
+        // carry its own finite rejection reason rather than borrow the origin one.
+        if (
+          isSocketPath &&
+          error instanceof HTTPException &&
+          error.status === 403
+        ) {
+          c.set("wsUpgradeRejectionReason", "local_factor_required");
+        }
+        throw error;
+      }
       const csrfResponse = await csrfProtectionMiddleware()(c, async () => {});
       if (csrfResponse instanceof Response) return csrfResponse;
       const customerHost = portalForHost(c.req.header("host")) === "customer";
@@ -2694,8 +2771,10 @@ export function createApp(
         sessionPortal: null,
         hasSession: false,
       });
-      if (!hostResult.allowed)
+      if (!hostResult.allowed) {
+        c.set("wsUpgradeRejectionReason", "host_mismatch");
         throw new HTTPException(403, { message: "Forbidden" });
+      }
       try {
         await authenticateApiRequest(c);
         await enforceLocalFactorEnrollment(c);
@@ -2717,8 +2796,10 @@ export function createApp(
         )?.portal,
         hasSession: c.get("session") !== null,
       });
-      if (!originResult.allowed)
+      if (!originResult.allowed) {
+        c.set("wsUpgradeRejectionReason", "origin_mismatch");
         throw new HTTPException(originResult.status, { message: "Forbidden" });
+      }
 
       const readCredential = () => {
         const apiKey = c.get("apiKey") as ApiKey | undefined;
@@ -2757,6 +2838,8 @@ export function createApp(
             },
             validWindowId(c.req.query("windowId")),
           );
+          if (nativeConnection) recordWebSocketUpgradeAccepted();
+          else recordWebSocketConnectionLimitClose();
         },
         onMessage(event, ws) {
           const raw =
@@ -2807,6 +2890,7 @@ export function createApp(
         hasSession: c.get("session") !== null,
       });
       if (!originResult.allowed) {
+        c.set("wsUpgradeRejectionReason", "origin_mismatch");
         throw new HTTPException(originResult.status, { message: "Forbidden" });
       }
 
@@ -2836,7 +2920,10 @@ export function createApp(
               }
             });
             if (!conn) {
+              recordWebSocketConnectionLimitClose();
               ws.close(1008, "Too many connections");
+            } else {
+              recordWebSocketUpgradeAccepted();
             }
           }
         },
@@ -2934,10 +3021,12 @@ export function createApp(
             );
             // #748: the same per-person cap the native socket enforces.
             if (!opened) {
+              recordWebSocketConnectionLimitClose();
               ws.close(1008, "connection limit");
               return;
             }
             conn = opened;
+            recordWebSocketUpgradeAccepted();
           }
         },
         onMessage(evt) {

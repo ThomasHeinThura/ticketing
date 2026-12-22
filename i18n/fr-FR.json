@@ -6666,6 +6666,41 @@
 			"secrets_encryption": {
 				"description": "Whether every stored secret is under the current encryption key. When it is, the previous key can be removed.",
 				"name": "Encryption key rotation"
+			},
+			"immediate_delivery": {
+				"name": "Remise immédiate",
+				"description": "E-mails hors résumé anciens non résolus ou exécutions de vidange de la boîte d'envoi dégradées à répétition.",
+				"diagnosis": "Inspectez les résultats de vidange, les motifs finis d'éligibilité et la configuration du fournisseur. Les reports normaux dus aux heures creuses sont exclus.",
+				"action": "Ouvrir les tâches"
+			},
+			"stale_import": {
+				"name": "Import bloqué",
+				"description": "Un import en cours n'affiche aucune progression visible après vingt-quatre heures.",
+				"diagnosis": "Comparez les compteurs d'aperçu, d'enregistrements validés et de moteur avant d'agir. Le moniteur ne termine jamais une exécution automatiquement."
+			},
+			"route_attribution": {
+				"name": "Attribution des routes",
+				"description": "Il manque l'attribution à des succès d'API enregistrés, ou les succès d'API inconnus dépassent le seuil de bruit calibré.",
+				"diagnosis": "Vérifiez l'ordre des middlewares et l'inventaire des routes. La diffusion des fichiers statiques, de l'enveloppe et des préflights est comptabilisée séparément.",
+				"action": "Ouvrir l'observabilité"
+			},
+			"http_ws_burst": {
+				"name": "Erreurs HTTP et temps réel",
+				"description": "Les erreurs serveur ou les upgrades WebSocket échoués sont restés au-dessus du seuil pendant deux fenêtres.",
+				"diagnosis": "Ventilez par gabarit de route de confiance et étape d'upgrade finie. Les GET ordinaires, les refus délibérés et les fermetures de limite sont distincts.",
+				"action": "Ouvrir l'observabilité"
+			},
+			"exception_fingerprint": {
+				"name": "Exception répétée",
+				"description": "La même empreinte d'erreur assainie s'est répétée en cinq minutes.",
+				"diagnosis": "Utilisez la règle fixe et le compteur de l'événement de journal opérateur. Les piles, chemins et détails de locataire bruts sont volontairement absents.",
+				"action": "Ouvrir l'observabilité"
+			},
+			"monitor_gc": {
+				"name": "Moniteur et nettoyage",
+				"description": "L'échantillonneur d'anomalies a manqué des fenêtres ou le nettoyage des pièces jointes est en retard ou en échec à répétition.",
+				"diagnosis": "Inspectez la fraîcheur des tâches et les résultats du nettoyage. Inconnu signifie que le collecteur ne peut fournir aucune preuve et ne clôt jamais un incident.",
+				"action": "Ouvrir les tâches"
 			}
 		},
 		"details": {
@@ -6680,11 +6715,39 @@
 			"safeToRemovePreviousKey": "Safe to remove the previous key",
 			"secretsPendingRekey": "Secrets awaiting rekey",
 			"secretsTotal": "Secrets stored",
-			"expiredInvitationDeliveryEnvelopes": "Expired invitation deliveries"
+			"expiredInvitationDeliveryEnvelopes": "Expired invitation deliveries",
+			"agedDeliveriesPending": "Remises en attente anciennes",
+			"oldestPendingAgeSeconds": "Âge de la plus ancienne en attente (s)",
+			"destinationUnresolvedCount": "Destinations non résolues",
+			"consecutiveDegradedDrainRuns": "Série de vidanges dégradées",
+			"pendingCount": "Nombre en attente",
+			"oldestAgeSeconds": "Âge maximal (s)",
+			"consecutiveSamples": "Échantillons consécutifs",
+			"staleCount": "Imports bloqués",
+			"previewCount": "Aperçu",
+			"committedCount": "Enregistrements validés",
+			"engineCount": "Moteur",
+			"unknownApiSuccesses": "Succès d'API inconnus",
+			"unknownApiSuccessRatePercent": "Taux d'API inconnue (%)",
+			"registeredUnattributedSuccesses": "Enregistrés sans attribution",
+			"serverErrors": "Erreurs serveur",
+			"serverErrorRatePercent": "Taux d'erreurs serveur (%)",
+			"failedWebSocketUpgrades": "Upgrades échoués",
+			"webSocketFailureRatePercent": "Taux d'échec des upgrades (%)",
+			"webSocketUpgradeAttempts": "Tentatives d'upgrade",
+			"maxFingerprintCount": "Compteur maximal d'empreintes",
+			"activeFingerprintGroups": "Groupes d'empreintes",
+			"overflowFingerprintCount": "Empreintes de débordement",
+			"monitorSampleAgeSeconds": "Âge de l'échantillon (s)",
+			"cleanupFailed": "Nettoyage échoué",
+			"cleanupOverdue": "Nettoyage en retard",
+			"cleanupSuccessAgeSeconds": "Âge du dernier nettoyage (s)",
+			"suppressedEvents": "Événements opérateur supprimés"
 		},
 		"loadFailed": "The health checks could not be loaded.",
 		"no": "no",
 		"overall": "Overall",
+		"processLocalScope": "Les détecteurs d'anomalies utilisent les fenêtres glissantes de ce processus d'API avec des lectures bornées de la base de données partagée.",
 		"refresh": "Refresh",
 		"retry": "Retry",
 		"states": {

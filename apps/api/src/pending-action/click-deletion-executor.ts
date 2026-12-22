@@ -180,6 +180,7 @@ export async function approveClickDeletion<Result>(
       supplied: Record<string, unknown>;
       stepUpTokenId?: string;
       denied?: "step_up_required" | "step_up_expired";
+      recordConsumedAudit?: () => Promise<void>;
     }>;
     summaryResult?: (result: Result) => unknown;
     /** Extra serialization fence that must precede the pending-action lifecycle lock. */
@@ -201,6 +202,7 @@ export async function approveClickDeletion<Result>(
     supplied: Record<string, unknown>;
     stepUpTokenId?: string;
     denied?: "step_up_required" | "step_up_expired";
+    recordConsumedAudit?: () => Promise<void>;
   } = { supplied: { click: true } };
   const transact = () =>
     db.transaction(async (tx) => {
@@ -248,7 +250,9 @@ export async function approveClickDeletion<Result>(
           eq(schema.userTable.id, schema.personTable.userId),
         )
         .where(eq(schema.personTable.id, input.requesterPersonId))
-        .for("update")
+        // FOR SHARE blocks concurrent person/user updates and deletes (deactivation/banning)
+        // while staying compatible with FK FOR KEY SHARE checks from concurrent writers.
+        .for("share")
         .limit(1);
       const [session] = await tx
         .select({ id: schema.sessionTable.id })
@@ -388,12 +392,17 @@ export async function approveClickDeletion<Result>(
       // Original API-key ceiling and current human session must independently permit every stored target.
       const originalAccess = await evaluateActionRequiredAccess(tx, row, {
         existingPendingAction: true,
+        lockRecordsHierarchy: true,
       });
-      const sessionAccess = await evaluateActionRequiredAccess(tx, {
-        ...row,
-        credentialType: "session",
-        credentialId: session.id,
-      });
+      const sessionAccess = await evaluateActionRequiredAccess(
+        tx,
+        {
+          ...row,
+          credentialType: "session",
+          credentialId: session.id,
+        },
+        { lockRecordsHierarchy: true },
+      );
       const refused = !originalAccess.allowed
         ? originalAccess
         : !sessionAccess.allowed
@@ -421,6 +430,7 @@ export async function approveClickDeletion<Result>(
         confirmation = await executor.confirm(tx, row, input);
       if (confirmation.denied) return row;
       executionResult = await executor.execute(tx, row, input);
+      await confirmation.recordConsumedAudit?.();
       return transition("executed");
     });
   const result = executor.retryGrantClosure

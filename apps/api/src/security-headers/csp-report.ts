@@ -5,6 +5,11 @@ import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { clientIpForContext } from "../api-key/enforce";
 import db, { schema } from "../database";
+import {
+  recordCspReportMediaMetric,
+  recordCspReportOutcomeMetric,
+  recordCspReportSizeMetric,
+} from "../instance/observability/runtime";
 import { apiRouter, createRoute, errorResponse, z } from "../openapi";
 import { resolveAuthSecret } from "../utils/require-auth-secret";
 
@@ -16,28 +21,91 @@ const MAX_DIAGNOSTIC_COUNT = 2_147_483_647;
 export type CspReportOutcome =
   | "accepted"
   | "invalid"
+  | "unsupported_media"
   | "too_large"
   | "rate_limited"
   | "limiter_unavailable";
+export type CspReportMediaClass =
+  | "csp_report"
+  | "reports_json"
+  | "json"
+  | "unsupported";
+export type CspReportSizeBucket =
+  | "le_1kib"
+  | "le_4kib"
+  | "le_16kib"
+  | "over_16kib"
+  | "unknown";
 
 const diagnosticCounts: Record<CspReportOutcome, number> = {
   accepted: 0,
   invalid: 0,
+  unsupported_media: 0,
   too_large: 0,
   rate_limited: 0,
   limiter_unavailable: 0,
 };
+const diagnosticMediaCounts: Record<CspReportMediaClass, number> = {
+  csp_report: 0,
+  reports_json: 0,
+  json: 0,
+  unsupported: 0,
+};
+const diagnosticSizeCounts: Record<CspReportSizeBucket, number> = {
+  le_1kib: 0,
+  le_4kib: 0,
+  le_16kib: 0,
+  over_16kib: 0,
+  unknown: 0,
+};
+
+function incrementBounded(counts: Record<string, number>, key: string) {
+  counts[key] = Math.min(MAX_DIAGNOSTIC_COUNT, (counts[key] ?? 0) + 1);
+}
 
 function recordOutcome(outcome: CspReportOutcome) {
-  diagnosticCounts[outcome] = Math.min(
-    MAX_DIAGNOSTIC_COUNT,
-    diagnosticCounts[outcome] + 1,
-  );
+  incrementBounded(diagnosticCounts, outcome);
+  recordCspReportOutcomeMetric(outcome);
+}
+
+function mediaClassFor(contentType: string | undefined): CspReportMediaClass {
+  if (contentType === "application/csp-report") return "csp_report";
+  if (contentType === "application/reports+json") return "reports_json";
+  if (contentType === "application/json") return "json";
+  return "unsupported";
+}
+
+function sizeBucketFor(contentLength: string | undefined): CspReportSizeBucket {
+  if (contentLength === undefined || !/^[0-9]{1,10}$/u.test(contentLength)) {
+    return "unknown";
+  }
+  const bytes = Number(contentLength);
+  if (!Number.isSafeInteger(bytes)) return "unknown";
+  if (bytes <= 1024) return "le_1kib";
+  if (bytes <= 4 * 1024) return "le_4kib";
+  if (bytes <= CSP_REPORT_MAX_BODY_BYTES) return "le_16kib";
+  return "over_16kib";
+}
+
+function diagnosticMiddleware(): MiddlewareHandler {
+  return async (context: Context, next: Next) => {
+    const mediaClass = mediaClassFor(supportedContentType(context));
+    const sizeBucket = sizeBucketFor(context.req.header("content-length"));
+    incrementBounded(diagnosticMediaCounts, mediaClass);
+    incrementBounded(diagnosticSizeCounts, sizeBucket);
+    recordCspReportMediaMetric(mediaClass);
+    recordCspReportSizeMetric(sizeBucket);
+    await next();
+  };
 }
 
 /** Closed, process-local counters; report contents and caller identities are never retained. */
 export function readCspReportDiagnosticCounters() {
-  return { ...diagnosticCounts };
+  return {
+    ...diagnosticCounts,
+    media: { ...diagnosticMediaCounts },
+    sizes: { ...diagnosticSizeCounts },
+  };
 }
 
 const reportScalar = z.union([
@@ -186,9 +254,16 @@ function rateLimitMiddleware(): MiddlewareHandler {
       context.header("Retry-After", String(decision.retryAfterSeconds));
       throw new HTTPException(429, { message: "Too many requests" });
     }
-    await next();
-    if (context.res.status === 400 || context.res.status === 415)
-      recordOutcome("invalid");
+    try {
+      await next();
+    } catch (error) {
+      if (error instanceof HTTPException && error.status === 400) {
+        recordOutcome("invalid");
+      }
+      throw error;
+    }
+    if (context.res.status === 400) recordOutcome("invalid");
+    if (context.res.status === 415) recordOutcome("unsupported_media");
   };
 }
 
@@ -229,6 +304,7 @@ const reportRoute = createRoute({
     "Accepts legacy CSP and Reporting API JSON reports. The server retains only bounded diagnostic outcome counters; submitted report fields are discarded.",
   security: [],
   middleware: [
+    diagnosticMiddleware(),
     bodyLimit({
       maxSize: CSP_REPORT_MAX_BODY_BYTES,
       onError: (context) => {

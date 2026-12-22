@@ -24,6 +24,7 @@ import {
   apikeyTable,
   commentTable,
   notificationTable,
+  outboxTable,
   personTable,
   projectTable,
   requestTypeTable,
@@ -68,6 +69,7 @@ import {
   findCurrentNotificationResources,
   findCurrentOwnedApiKeyAutoDisableIds,
   type NativeNotificationResourceRequest,
+  notificationBudgetResourceKey,
 } from "./repository";
 import {
   canReadSubmissionNotification,
@@ -91,7 +93,13 @@ type NotificationCandidate = Pick<
   | "createdAt"
   | "updatedAt"
 >;
-type PolicyCandidate = NotificationCandidate & { eventKind: string | null };
+type PolicyCandidate = NotificationCandidate & {
+  eventKind: string | null;
+  /** Exact tenant, project and budget bindings copied from the event envelope. */
+  scopeWorkspaceId: string | null;
+  scopeProjectId: string | null;
+  budgetId: string | null;
+};
 export interface MaterializedNotificationRow {
   id: NotificationRow["id"];
   userId: NotificationRow["userId"];
@@ -396,22 +404,41 @@ async function resolveInboxIdentity(
   );
 }
 
-function nativeRequests(rows: readonly NotificationCandidate[]) {
-  return rows.flatMap((row): NativeNotificationResourceRequest[] =>
-    (row.resourceType === "work_item" ||
+export function nativeNotificationResourceRequests(
+  rows: readonly PolicyCandidate[],
+) {
+  return rows.flatMap((row): NativeNotificationResourceRequest[] => {
+    if (!row.resourceId || !row.kind) return [];
+    if (
+      row.resourceType === "work_item" ||
       row.resourceType === "comment" ||
-      row.resourceType === "webhook") &&
-    row.resourceId &&
-    row.kind
-      ? [
-          {
-            resourceType: row.resourceType,
-            resourceId: row.resourceId,
-            eventKind: row.kind,
-          },
-        ]
-      : [],
-  );
+      row.resourceType === "webhook"
+    )
+      return [
+        {
+          resourceType: row.resourceType,
+          resourceId: row.resourceId,
+          eventKind: row.kind,
+        },
+      ];
+    if (
+      row.resourceType === "project" &&
+      row.kind === "budget.threshold_reached" &&
+      row.scopeWorkspaceId &&
+      row.scopeProjectId === row.resourceId &&
+      row.budgetId
+    )
+      return [
+        {
+          resourceType: "project",
+          resourceId: row.resourceId,
+          eventKind: row.kind,
+          workspaceId: row.scopeWorkspaceId,
+          budgetId: row.budgetId,
+        },
+      ];
+    return [];
+  });
 }
 
 function canReadInstanceAlerts(identity: ResolvedIdentity | null) {
@@ -427,10 +454,11 @@ async function readableNativeRows(
   identity: ResolvedIdentity | null,
 ) {
   if (!identity) return [];
+  const resourceRequests = nativeNotificationResourceRequests(rows);
   const resources = await findCurrentNotificationResources(
     tx,
     identity,
-    nativeRequests(rows),
+    resourceRequests,
   );
   // PR-2/PR-3: reach and read authority follow each resource project's ancestor chain.
   const ancestorsByProject = new Map<string, string[]>();
@@ -464,6 +492,31 @@ async function readableNativeRows(
         ),
       );
   }
+  // TC-18: `budget.threshold_reached` rows point at a project. Reach and the two capabilities
+  // the budget view itself needs are re-evaluated per page, so a manager who lost either since
+  // the notice stops seeing it.
+  const costTrackingByProject = new Map<string, boolean>();
+  for (const request of resourceRequests) {
+    if (request.resourceType !== "project" || !request.budgetId) continue;
+    const resource = resources.get(
+      notificationBudgetResourceKey(request.resourceId, request.budgetId),
+    );
+    if (!resource?.projectId) continue;
+    const trackingKey = `${resource.workspaceId}\u0000${resource.projectId}`;
+    // R7-06: the recipient resolver also requires cost tracking; a notice stops showing when
+    // the feature has been switched off since.
+    if (!costTrackingByProject.has(trackingKey))
+      costTrackingByProject.set(
+        trackingKey,
+        await trackingFeatureEnabled(
+          COST_TRACKING_FEATURE_KEY,
+          resource.workspaceId,
+          resource.projectId,
+          tx,
+        ),
+      );
+  }
+
   const workspaceRows = rows.filter(
     (row) =>
       row.resourceType === "workspace" &&
@@ -493,65 +546,6 @@ async function readableNativeRows(
         )
     : [];
   const workspaceFacts = new Map(currentWorkspaces.map((row) => [row.id, row]));
-  // TC-18: `budget.threshold_reached` rows point at a project. Reach and the two capabilities
-  // the budget view itself needs are re-evaluated per page, so a manager who lost either since
-  // the notice stops seeing it.
-  const budgetProjectIds = [
-    ...new Set(
-      rows
-        .filter(
-          (row) =>
-            row.resourceType === "project" &&
-            row.kind === "budget.threshold_reached" &&
-            row.resourceId,
-        )
-        .map((row) => row.resourceId as string),
-    ),
-  ];
-  const budgetProjectFacts = new Map<
-    string,
-    {
-      workspaceId: string;
-      ancestorProjectIds: string[];
-      costTrackingOn: boolean;
-    }
-  >();
-  if (budgetProjectIds.length) {
-    const reachableProjects = await tx
-      .select({ id: projectTable.id, workspaceId: projectTable.workspaceId })
-      .from(projectTable)
-      .where(
-        and(
-          inArray(projectTable.id, budgetProjectIds),
-          isNull(projectTable.deletedAt),
-          currentProjectReachPredicate(
-            identity,
-            projectTable.id,
-            projectTable.workspaceId,
-            projectTable.organisationId,
-            tx,
-          ),
-        ),
-      );
-    for (const project of reachableProjects)
-      budgetProjectFacts.set(project.id, {
-        workspaceId: project.workspaceId,
-        ancestorProjectIds: await projectAncestryFor(
-          tx,
-          identity,
-          project.workspaceId,
-          project.id,
-        ),
-        // R7-06: the recipient resolver also requires cost tracking; a notice stops showing when
-        // the feature has been switched off since.
-        costTrackingOn: await trackingFeatureEnabled(
-          COST_TRACKING_FEATURE_KEY,
-          project.workspaceId,
-          project.id,
-          tx,
-        ),
-      });
-  }
   // IQ-12: `submission.replied` rows point at a submission, not a work item. Facts are loaded
   // once per page; the verdict is per row below.
   const submissionIds = [
@@ -612,18 +606,33 @@ async function readableNativeRows(
       ].includes(row.type);
     }
     if (row.resourceType === "project") {
-      const project = budgetProjectFacts.get(row.resourceId);
+      if (
+        row.kind !== "budget.threshold_reached" ||
+        !row.budgetId ||
+        !row.scopeWorkspaceId ||
+        row.scopeProjectId !== row.resourceId
+      )
+        return false;
+      const resource = resources.get(
+        notificationBudgetResourceKey(row.resourceId, row.budgetId),
+      );
+      if (
+        !resource?.projectId ||
+        resource.projectId !== row.resourceId ||
+        resource.workspaceId !== row.scopeWorkspaceId
+      )
+        return false;
+      const trackingKey = `${resource.workspaceId}\u0000${resource.projectId}`;
       return Boolean(
-        project?.costTrackingOn &&
-          row.kind === "budget.threshold_reached" &&
+        costTrackingByProject.get(trackingKey) &&
           row.personId === identity.personId &&
           can(identity, "budget:read", "project", {
-            projectId: row.resourceId,
-            workspaceId: project.workspaceId,
-            ancestorProjectIds: project.ancestorProjectIds,
+            projectId: resource.projectId,
+            workspaceId: resource.workspaceId,
+            ancestorProjectIds: ancestorsByProject.get(resource.projectId),
           }) &&
           can(identity, "time_entry:manage_rates", "workspace", {
-            workspaceId: project.workspaceId,
+            workspaceId: resource.workspaceId,
           }),
       );
     }
@@ -788,6 +797,15 @@ async function selectCandidatePage(
         eventId: notificationTable.eventId,
         kind: notificationTable.kind,
         eventKind: sql<string | null>`${notificationTable.eventData}->>'kind'`,
+        scopeWorkspaceId: sql<
+          string | null
+        >`${outboxTable.payload}->'scope'->>'workspaceId'`,
+        scopeProjectId: sql<
+          string | null
+        >`${outboxTable.payload}->'scope'->>'projectId'`,
+        budgetId: sql<
+          string | null
+        >`${outboxTable.payload}->'payload'->>'budgetId'`,
         readAt: notificationTable.readAt,
         createdAt: notificationTable.createdAt,
         updatedAt: notificationTable.updatedAt,
@@ -796,6 +814,7 @@ async function selectCandidatePage(
       workspaceId: workspaceTable.id,
     })
     .from(notificationTable)
+    .leftJoin(outboxTable, eq(notificationTable.eventId, outboxTable.eventId))
     .leftJoin(
       taskTable,
       and(
@@ -1313,11 +1332,21 @@ export async function markOwnReadableNotificationRead(
           eventKind: sql<
             string | null
           >`${notificationTable.eventData}->>'kind'`,
+          scopeWorkspaceId: sql<
+            string | null
+          >`${outboxTable.payload}->'scope'->>'workspaceId'`,
+          scopeProjectId: sql<
+            string | null
+          >`${outboxTable.payload}->'scope'->>'projectId'`,
+          budgetId: sql<
+            string | null
+          >`${outboxTable.payload}->'payload'->>'budgetId'`,
           createdAt: notificationTable.createdAt,
           updatedAt: notificationTable.updatedAt,
         },
       })
       .from(notificationTable)
+      .leftJoin(outboxTable, eq(notificationTable.eventId, outboxTable.eventId))
       .where(
         and(
           eq(notificationTable.id, id),
