@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { Capability } from "@taskdesk/permissions";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import {
   READ_ONLY_KEY_CAPABILITIES,
   writeCapabilitiesOf,
@@ -38,10 +38,9 @@ export async function enableRemoteMcp(
     mcpOauthAbsoluteSec: number;
   }> = {},
 ) {
-  await db
-    .insert(schema.instanceSettingTable)
-    .values({ id: "singleton", setupCompletedAt: new Date() })
-    .onConflictDoNothing();
+  await db.execute(
+    sql`INSERT INTO "instance_setting" ("id", "setup_completed_at") VALUES ('singleton', ${new Date().toISOString()}::timestamp) ON CONFLICT ("id") DO NOTHING`,
+  );
   await db
     .update(schema.instanceSettingTable)
     .set({ mcpRemoteEnabled: true, ...overrides });
