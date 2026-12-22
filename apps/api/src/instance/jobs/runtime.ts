@@ -324,18 +324,35 @@ async function markRunLeaseLost(id: string, runnerId: string) {
   `);
 }
 
+type JobRunCompletionOutcome = "ok" | "degraded" | "failed";
+
+function completionOutcomeOfResult(
+  jobName: string,
+  result: unknown,
+): "ok" | "degraded" {
+  if (jobName !== "outbox-drain") return "ok";
+  return typeof result === "object" &&
+    result !== null &&
+    (result as { degraded?: unknown }).degraded === true
+    ? "degraded"
+    : "ok";
+}
+
+export { completionOutcomeOfResult as jobCompletionOutcomeForTest };
+
 async function finishRun(input: {
   id: string;
   runnerId: string;
-  state: "succeeded" | "failed";
+  outcome: JobRunCompletionOutcome;
   durationMs: number;
-  errorCode: "handler_failed" | null;
 }) {
+  const state = input.outcome === "ok" ? "succeeded" : "failed";
+  const errorCode = input.outcome === "ok" ? null : "handler_failed";
   await db.execute(sql`
     UPDATE instance_job_run
-       SET state = ${input.state}, finished_at = clock_timestamp(),
+       SET state = ${state}, finished_at = clock_timestamp(),
            runner_id = NULL, run_lease_expires_at = NULL,
-           duration_ms = ${input.durationMs}, error_code = ${input.errorCode}
+           duration_ms = ${input.durationMs}, error_code = ${errorCode}
      WHERE id = ${input.id} AND state = 'running' AND runner_id = ${input.runnerId}
        AND run_lease_expires_at > clock_timestamp()
   `);
@@ -498,13 +515,12 @@ async function startClaimedManualRun(
       await finishRun({
         id: run.id,
         runnerId,
-        state: "failed",
+        outcome: "failed",
         durationMs: 0,
-        errorCode: "handler_failed",
       });
       return;
     }
-    await withJobExecutionReservation(
+    const result = await withJobExecutionReservation(
       {
         jobName: run.name,
         runId: run.id,
@@ -522,9 +538,8 @@ async function startClaimedManualRun(
       await finishRun({
         id: run.id,
         runnerId,
-        state: "succeeded",
+        outcome: completionOutcomeOfResult(run.name, result),
         durationMs: Math.max(0, Math.round(performance.now() - started)),
-        errorCode: null,
       });
   } catch (error) {
     await heartbeat.stop();
@@ -534,9 +549,8 @@ async function startClaimedManualRun(
       await finishRun({
         id: run.id,
         runnerId,
-        state: "failed",
+        outcome: "failed",
         durationMs: Math.max(0, Math.round(performance.now() - started)),
-        errorCode: "handler_failed",
       });
     }
   } finally {
@@ -675,9 +689,8 @@ export async function runScheduledJobWithHistory<T>(
       await finishRun({
         id: runId,
         runnerId,
-        state: "failed",
+        outcome: "failed",
         durationMs: Math.max(0, Math.round(performance.now() - started)),
-        errorCode: "handler_failed",
       }).catch(() => undefined);
     }
     throw error;
@@ -693,9 +706,8 @@ export async function runScheduledJobWithHistory<T>(
     await finishRun({
       id: runId,
       runnerId,
-      state: "succeeded",
+      outcome: completionOutcomeOfResult(name, result),
       durationMs: Math.max(0, Math.round(performance.now() - started)),
-      errorCode: null,
     }).catch(() => undefined);
   return result;
 }

@@ -52,6 +52,11 @@ export type ImportLinkEntry = {
   sourceHash?: string;
 };
 
+function assertRunningForImportLinkWrite(run: { state: string }) {
+  if (run.state !== "running")
+    throw new HTTPException(409, { message: "Import run is not running" });
+}
+
 export async function lockRun(
   tx: Transaction,
   actor: ReturnType<typeof importActor>,
@@ -315,6 +320,7 @@ export async function commitApprovedImportLinks(
     origin: "mcp" | undefined;
   },
 ) {
+  assertRunningForImportLinkWrite(input.run);
   const applied = await applyImportLinks(
     tx,
     input.actor,
@@ -416,6 +422,7 @@ export async function createImportLinks(
           message: "Import run is no longer writable",
         });
       if (entries.length <= 50) {
+        assertRunningForImportLinkWrite(run);
         const applied = await applyImportLinks(tx, actor, run, entries, origin);
         return {
           kind: "committed" as const,
@@ -459,6 +466,7 @@ export async function createImportLinks(
           existingChunk.state === "pending_approval" &&
           existingChunk.pendingActionId
         ) {
+          assertRunningForImportLinkWrite(run);
           const [pending] = await tx
             .select({
               state: schema.pendingActionTable.state,
@@ -535,6 +543,7 @@ export async function createImportLinks(
           message: "Import link chunk is no longer active",
         });
       }
+      assertRunningForImportLinkWrite(run);
       const [activePreview] = await tx
         .select({ id: CHUNK.id })
         .from(CHUNK)

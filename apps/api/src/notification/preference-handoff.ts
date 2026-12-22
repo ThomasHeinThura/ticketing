@@ -15,6 +15,7 @@ import {
 import { resolveIdentity } from "../permissions/resolve-identity";
 import { requirePublicCookieSessionCsrf } from "../utils/csrf-protection";
 import { requireSessionOnly } from "../utils/require-session-only";
+import { IMMEDIATE_ONLY_EMAIL_EVENT_KINDS } from "./email-event-contract";
 import {
   createPreferenceHandoff,
   readPreferenceHandoff,
@@ -24,13 +25,20 @@ import {
   preferenceSelectorSchema,
   verifyNotificationPreferenceLink,
 } from "./preference-link";
+import { readExactEmailPreferenceState } from "./preference-state.repository";
+import { defaultExternalPreference } from "./preferences";
 
-const COOKIE = "__Host-tdk_notification_preference_handoff";
+export const PREFERENCE_HANDOFF_COOKIE =
+  "__Host-tdk_notification_preference_handoff";
 function audienceOrigin(audience: "agent" | "customer") {
   return audience === "agent"
     ? getConfiguredAgentOrigin()
     : getConfiguredCustomerOrigin();
 }
+const handoffSelectorResponseSchema = preferenceSelectorSchema.extend({
+  enabled: z.boolean(),
+  digest: z.enum(["off", "hourly", "daily"]),
+});
 /** Mounted before authentication; the signed token authorizes only this bounded selector exchange. */
 export function publicPreferenceHandoff(audience: "agent" | "customer") {
   return apiRouter().openapi(
@@ -86,7 +94,7 @@ export function publicPreferenceHandoff(audience: "agent" | "customer") {
       );
       if (claims) {
         const handle = await createPreferenceHandoff(claims);
-        setCookie(c, COOKIE, handle, {
+        setCookie(c, PREFERENCE_HANDOFF_COOKIE, handle, {
           httpOnly: true,
           secure: true,
           sameSite: "Lax",
@@ -114,7 +122,7 @@ export function authenticatedPreferenceHandoff(audience: "agent" | "customer") {
       responses: {
         200: jsonResponse(
           "Verified preference selector",
-          preferenceSelectorSchema,
+          handoffSelectorResponseSchema,
         ),
       },
     }),
@@ -135,12 +143,32 @@ export function authenticatedPreferenceHandoff(audience: "agent" | "customer") {
       )
         throw new HTTPException(404, { message: "Not found" });
       const selector = await readPreferenceHandoff(
-        getCookie(c, COOKIE) ?? "",
+        getCookie(c, PREFERENCE_HANDOFF_COOKIE) ?? "",
         audience,
-        identity.personId,
+        identity,
       );
       if (!selector) throw new HTTPException(404, { message: "Not found" });
-      return c.json(selector, 200);
+      const stored = await readExactEmailPreferenceState(
+        identity.personId,
+        selector,
+      );
+      const fallback = defaultExternalPreference(
+        selector.eventKind,
+        "notify.email",
+      );
+      return c.json(
+        {
+          ...selector,
+          enabled: stored?.enabled ?? fallback.enabled,
+          digest: IMMEDIATE_ONLY_EMAIL_EVENT_KINDS.has(selector.eventKind)
+            ? ("off" as const)
+            : ((stored?.digest ?? fallback.digest) as
+                | "off"
+                | "hourly"
+                | "daily"),
+        },
+        200,
+      );
     },
   );
 }

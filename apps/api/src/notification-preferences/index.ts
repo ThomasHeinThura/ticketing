@@ -1,9 +1,11 @@
+import { getCookie } from "hono/cookie";
 import { HTTPException } from "hono/http-exception";
 import { staffNotificationAuditContext } from "../audit/notification-settings";
 import {
   getCanonicalPreferences,
   saveCanonicalPreference,
 } from "../notification/canonical-preferences";
+import { PREFERENCE_HANDOFF_COOKIE } from "../notification/preference-handoff";
 import {
   apiRouter,
   createRoute,
@@ -134,12 +136,20 @@ const notificationPreferences = apiRouter()
         message:
           "Save canonical preferences, quiet hours and legacy preferences separately",
       });
-    if (canonicalPreference)
+    if (canonicalPreference) {
+      const handoffHandle =
+        canonicalPreference.useHandoff === true
+          ? getCookie(c, PREFERENCE_HANDOFF_COOKIE)
+          : undefined;
       await saveCanonicalPreference(
         c.get("userId"),
         canonicalPreference,
         audit,
+        handoffHandle
+          ? { handle: handoffHandle, audience: "agent" as const }
+          : undefined,
       );
+    }
     if (quietHours !== undefined)
       await saveQuietHours(c.get("userId"), quietHours, audit);
     const preferences =

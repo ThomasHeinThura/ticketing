@@ -4,6 +4,21 @@ import { getApiUrl } from "../get-api-url";
 
 export type HealthState = "ok" | "degraded" | "failing" | "unknown";
 
+export const OPERATOR_ANOMALY_RULES = [
+  "immediate_delivery",
+  "stale_import",
+  "route_attribution",
+  "http_ws_burst",
+  "exception_fingerprint",
+  "monitor_gc",
+] as const;
+
+export type OperatorAnomalyRule = (typeof OPERATOR_ANOMALY_RULES)[number];
+
+export function isOperatorAnomalyRule(key: string): key is OperatorAnomalyRule {
+  return (OPERATOR_ANOMALY_RULES as readonly string[]).includes(key);
+}
+
 export type HealthCheck = {
   key: string;
   state: HealthState;

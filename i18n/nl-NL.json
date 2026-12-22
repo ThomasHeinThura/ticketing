@@ -6638,6 +6638,41 @@
 			"secrets_encryption": {
 				"description": "Whether every stored secret is under the current encryption key. When it is, the previous key can be removed.",
 				"name": "Encryption key rotation"
+			},
+			"immediate_delivery": {
+				"name": "Onmiddellijke aflevering",
+				"description": "Verouderde onopgeloste niet-digest e-mail of herhaaldelijk gedegradeerde outbox-drainruns.",
+				"diagnosis": "Inspecteer drainresultaten, eindige geschiktheidsredenen en providerconfiguratie. Normale uitstel tijdens stille uren is uitgesloten.",
+				"action": "Jobs openen"
+			},
+			"stale_import": {
+				"name": "Vastgelopen import",
+				"description": "Een lopende import toont na vierentwintig uur geen zichtbare voortgang.",
+				"diagnosis": "Vergelijk de aantallen van preview, vastgelegde records en engine voordat u handelt. De monitor voltooit een run nooit automatisch."
+			},
+			"route_attribution": {
+				"name": "Routetoewijzing",
+				"description": "Geregistreerde API-successen missen toewijzing, of onbekende API-successen overschrijden de gekalibreerde ruisdrempel.",
+				"diagnosis": "Controleer de middlewarevolgorde en de route-inventaris. Statische-, shell- en preflight-levering wordt apart gerapporteerd.",
+				"action": "Observeerbaarheid openen"
+			},
+			"http_ws_burst": {
+				"name": "HTTP- en realtimefouten",
+				"description": "Serverfouten of mislukte WebSocket-upgrades bleven twee vensters boven de drempel.",
+				"diagnosis": "Splits op vertrouwde routesjabloon en eindige upgradefase. Gewone GETs, bewuste weigeringen en limiet-sluitingen zijn apart.",
+				"action": "Observeerbaarheid openen"
+			},
+			"exception_fingerprint": {
+				"name": "Herhaalde uitzondering",
+				"description": "Dezelfde opgeschoonde foutvingerafdruk herhaalde zich binnen vijf minuten.",
+				"diagnosis": "Gebruik de vaste regel en het aantal van de operatorloggebeurtenis. Ruwe stacks, paden en tenantdetails ontbreken bewust.",
+				"action": "Observeerbaarheid openen"
+			},
+			"monitor_gc": {
+				"name": "Monitor en opschoning",
+				"description": "De anomalie-sampler heeft vensters gemist of de bijlagenopschoning is herhaaldelijk achterstallig of mislukt.",
+				"diagnosis": "Inspecteer jobversheid en opschoningsresultaten. Onbekend betekent dat de collector geen bewijs kan leveren en een incident nooit sluit.",
+				"action": "Jobs openen"
 			}
 		},
 		"details": {
@@ -6652,11 +6687,39 @@
 			"safeToRemovePreviousKey": "Safe to remove the previous key",
 			"secretsPendingRekey": "Secrets awaiting rekey",
 			"secretsTotal": "Secrets stored",
-			"expiredInvitationDeliveryEnvelopes": "Expired invitation deliveries"
+			"expiredInvitationDeliveryEnvelopes": "Expired invitation deliveries",
+			"agedDeliveriesPending": "Verouderde openstaande afleveringen",
+			"oldestPendingAgeSeconds": "Oudste openstaande leeftijd (s)",
+			"destinationUnresolvedCount": "Onopgeloste bestemmingen",
+			"consecutiveDegradedDrainRuns": "Gedegradeerde drainreeks",
+			"pendingCount": "Aantal openstaand",
+			"oldestAgeSeconds": "Oudste leeftijd (s)",
+			"consecutiveSamples": "Opeenvolgende samples",
+			"staleCount": "Vastgelopen imports",
+			"previewCount": "Preview",
+			"committedCount": "Vastgelegde records",
+			"engineCount": "Engine",
+			"unknownApiSuccesses": "Onbekende API-successen",
+			"unknownApiSuccessRatePercent": "Onbekend API-percentage (%)",
+			"registeredUnattributedSuccesses": "Geregistreerd zonder toewijzing",
+			"serverErrors": "Serverfouten",
+			"serverErrorRatePercent": "Serverfoutpercentage (%)",
+			"failedWebSocketUpgrades": "Mislukte upgrades",
+			"webSocketFailureRatePercent": "Upgrade-foutpercentage (%)",
+			"webSocketUpgradeAttempts": "Upgrade-pogingen",
+			"maxFingerprintCount": "Hoogste vingerafdrukaantal",
+			"activeFingerprintGroups": "Vingerafdruk groepen",
+			"overflowFingerprintCount": "Overflow-vingerafdrukken",
+			"monitorSampleAgeSeconds": "Sample-leeftijd (s)",
+			"cleanupFailed": "Opschoning mislukt",
+			"cleanupOverdue": "Opschoning achterstallig",
+			"cleanupSuccessAgeSeconds": "Leeftijd laatste opschoning (s)",
+			"suppressedEvents": "Onderdrukte operatorgebeurtenissen"
 		},
 		"loadFailed": "The health checks could not be loaded.",
 		"no": "no",
 		"overall": "Overall",
+		"processLocalScope": "Anomaliedetectoren gebruiken de voortschrijdende vensters van dit API-proces met begrensde gedeelde databaselezingen.",
 		"refresh": "Refresh",
 		"retry": "Retry",
 		"states": {

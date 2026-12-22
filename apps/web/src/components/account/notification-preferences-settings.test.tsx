@@ -286,7 +286,7 @@ describe("NotificationPreferencesSettings", () => {
     expect(block).toBeTruthy();
   });
 
-  it("highlights the export preference when the email's preference link opened the page", async () => {
+  it("highlights the export preference and forwards useHandoff when the email's preference link opened the page", async () => {
     canonical.handoff.mockResolvedValue({
       eventKind: "report.export_ready",
       channel: "notify.email",
@@ -301,5 +301,22 @@ describe("NotificationPreferencesSettings", () => {
           .className.includes("ring-2"),
       ).toBe(true),
     );
+    fireEvent.click(
+      screen.getByRole("switch", {
+        name: "settings:notificationsPage.reportExportEmail",
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "settings:notificationsPage.reportExportSave",
+      }),
+    );
+    await waitFor(() =>
+      expect(canonical.saveReportExport).toHaveBeenCalledTimes(1),
+    );
+    expect(canonical.saveReportExport.mock.calls[0]?.[0]).toEqual({
+      enabled: false,
+      useHandoff: true,
+    });
   });
 });

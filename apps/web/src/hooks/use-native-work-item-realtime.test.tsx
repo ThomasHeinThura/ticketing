@@ -18,7 +18,18 @@ import type { WorkItemsResult } from "@/fetchers/work-item/get-work-items";
 import type { WorkItemRealtimeStatus } from "@/hooks/use-native-work-item-realtime";
 
 const mocks = vi.hoisted(() => ({
-  useSession: vi.fn(() => ({ data: { user: { id: "person-1" } } })),
+  useSession: vi.fn((): { data: { user: { id: string } } | null } => ({
+    data: { user: { id: "person-1" } },
+  })),
+  getSession: vi.fn(
+    async (): Promise<{
+      data: { user: { id: string } } | null;
+      error: { status?: number } | null;
+    }> => ({
+      data: { user: { id: "person-1" } },
+      error: null,
+    }),
+  ),
   getWorkItems: vi.fn(),
   getWorkItem: vi.fn(),
   getActivity: vi.fn(),
@@ -27,7 +38,10 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/auth-client", () => ({
-  authClient: { useSession: mocks.useSession },
+  authClient: {
+    useSession: mocks.useSession,
+    getSession: mocks.getSession,
+  },
 }));
 vi.mock("@/fetchers/work-item/get-work-items", () => ({
   default: mocks.getWorkItems,
@@ -258,6 +272,13 @@ function wrapperFor(client: QueryClient) {
 beforeEach(() => {
   vi.stubGlobal("WebSocket", MockWebSocket);
   MockWebSocket.instances = [];
+  mocks.useSession.mockReset();
+  mocks.useSession.mockReturnValue({ data: { user: { id: "person-1" } } });
+  mocks.getSession.mockReset();
+  mocks.getSession.mockResolvedValue({
+    data: { user: { id: "person-1" } },
+    error: null,
+  });
   mocks.getWorkItems.mockReset();
   mocks.state = { listVersion: 1, detailVersion: 1, activityVersion: 1 };
   mocks.getWorkItems.mockImplementation(async (projectId: string) => ({
@@ -1578,6 +1599,129 @@ describe("work-item list realtime composition", () => {
     await new Promise((resolve) => setTimeout(resolve, 1_100));
     expect(MockWebSocket.instances).toHaveLength(1);
     expect(result.current.status).toBe("unavailable");
+    act(() => window.dispatchEvent(new Event("online")));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(MockWebSocket.instances).toHaveLength(1);
+  });
+
+  it("bounds reconnect attempts, then recovers passively and resyncs while signed in", () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    const client = new QueryClient();
+    const invalidateSpy = vi.spyOn(client, "invalidateQueries");
+    renderHook(() => useNativeWorkItemRealtime(["project:project-1"]), {
+      wrapper: wrapperFor(client),
+    });
+    for (const delay of [500, 1_000, 2_000, 4_000, 8_000, 15_000, 15_000]) {
+      act(() => MockWebSocket.instances.at(-1)?.close());
+      const count = MockWebSocket.instances.length;
+      act(() => vi.advanceTimersByTime(delay));
+      expect(MockWebSocket.instances).toHaveLength(count + 1);
+    }
+    act(() => MockWebSocket.instances.at(-1)?.close());
+    act(() => vi.advanceTimersByTime(15_000));
+    expect(MockWebSocket.instances).toHaveLength(9);
+    act(() => MockWebSocket.instances.at(-1)?.close());
+    act(() => vi.advanceTimersByTime(59_999));
+    expect(MockWebSocket.instances).toHaveLength(9);
+
+    act(() => vi.advanceTimersByTime(1));
+    expect(MockWebSocket.instances).toHaveLength(10);
+    invalidateSpy.mockClear();
+    act(() => MockWebSocket.instances.at(-1)?.open());
+    expect(invalidateSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ queryKey: ["work-items"] }),
+    );
+  });
+
+  it("pauses retries cleanly when a session-expiry close confirms signed out", async () => {
+    vi.useFakeTimers();
+    mocks.getSession.mockResolvedValue({ data: null, error: null });
+    const client = new QueryClient();
+    renderHook(() => useNativeWorkItemRealtime(["project:project-1"]), {
+      wrapper: wrapperFor(client),
+    });
+    const socket = MockWebSocket.instances[0];
+    if (!socket) throw new Error("Expected the native socket");
+    act(() => socket.open());
+    act(() => {
+      socket.readyState = 3;
+      (
+        socket.onclose as
+          | ((event: { code: number; reason: string }) => void)
+          | null
+      )?.({ code: 1008, reason: "session expired" });
+    });
+    await act(async () => {});
+    act(() => vi.advanceTimersByTime(180_000));
+    expect(MockWebSocket.instances).toHaveLength(1);
+    act(() => window.dispatchEvent(new Event("online")));
+    act(() => window.dispatchEvent(new Event("focus")));
+    expect(MockWebSocket.instances).toHaveLength(1);
+  });
+
+  it("pauses while signed out and starts when a session arrives", () => {
+    mocks.useSession.mockReturnValue({ data: null });
+    const client = new QueryClient();
+    const view = renderHook(
+      () => useNativeWorkItemRealtime(["project:project-1"]),
+      { wrapper: wrapperFor(client) },
+    );
+    expect(MockWebSocket.instances).toHaveLength(0);
+    expect(view.result.current.status).toBe("idle");
+
+    mocks.useSession.mockReturnValue({ data: { user: { id: "person-1" } } });
+    view.rerender();
+    expect(MockWebSocket.instances).toHaveLength(1);
+  });
+
+  it("refreshes the session once after repeated opaque pre-open failures", () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    const client = new QueryClient();
+    renderHook(() => useNativeWorkItemRealtime(["project:project-1"]), {
+      wrapper: wrapperFor(client),
+    });
+    for (const delay of [500, 1_000, 2_000, 4_000]) {
+      act(() => MockWebSocket.instances.at(-1)?.close());
+      act(() => vi.advanceTimersByTime(delay));
+    }
+    expect(mocks.getSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("rechecks an inconclusive session refresh after passive recovery and pauses when expired", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    mocks.getSession
+      .mockImplementationOnce(async () => ({
+        data: null,
+        error: { status: 500 },
+      }))
+      .mockResolvedValue({ data: null, error: null });
+    const client = new QueryClient();
+    renderHook(() => useNativeWorkItemRealtime(["project:project-1"]), {
+      wrapper: wrapperFor(client),
+    });
+    for (const delay of [500, 1_000, 2_000, 4_000, 8_000, 15_000, 15_000]) {
+      act(() => MockWebSocket.instances.at(-1)?.close());
+      act(() => vi.advanceTimersByTime(delay));
+    }
+    act(() => MockWebSocket.instances.at(-1)?.close());
+    act(() => vi.advanceTimersByTime(15_000));
+    act(() => MockWebSocket.instances.at(-1)?.close());
+    expect(mocks.getSession).toHaveBeenCalledTimes(1);
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(MockWebSocket.instances).toHaveLength(10);
+
+    for (const delay of [500, 1_000]) {
+      act(() => MockWebSocket.instances.at(-1)?.close());
+      act(() => vi.advanceTimersByTime(delay));
+    }
+    act(() => MockWebSocket.instances.at(-1)?.close());
+    expect(mocks.getSession).toHaveBeenCalledTimes(2);
+    await act(async () => {});
+    act(() => vi.advanceTimersByTime(180_000));
+    expect(MockWebSocket.instances).toHaveLength(12);
   });
 
   it.each(["first-connect", "reconnect"] as const)(

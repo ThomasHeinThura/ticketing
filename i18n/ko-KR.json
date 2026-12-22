@@ -6613,6 +6613,41 @@
 			"secrets_encryption": {
 				"description": "Whether every stored secret is under the current encryption key. When it is, the previous key can be removed.",
 				"name": "Encryption key rotation"
+			},
+			"immediate_delivery": {
+				"name": "즉시 전달",
+				"description": "오래된 미해결 비다이제스트 이메일 또는 반복되는 성능 저하 outbox 드레인 실행.",
+				"diagnosis": "드레인 결과, 유한한 적격성 사유, 공급자 구성을 확인하세요. 일반적인 조용한 시간대 지연은 제외됩니다.",
+				"action": "작업 열기"
+			},
+			"stale_import": {
+				"name": "멈춘 가져오기",
+				"description": "실행 중인 가져오기가 24시간이 지나도 눈에 보이는 진행이 없습니다.",
+				"diagnosis": "조치 전에 미리 보기, 커밋된 레코드, 엔진 수를 비교하세요. 모니터는 실행을 자동으로 완료하지 않습니다."
+			},
+			"route_attribution": {
+				"name": "경로 귀속",
+				"description": "등록된 API 성공에 귀속이 없거나 알 수 없는 API 성공이 보정된 노이즈 기준을 초과합니다.",
+				"diagnosis": "미들웨어 순서와 경로 목록을 확인하세요. 정적, 셸, 프리플라이트 제공은 별도로 보고됩니다.",
+				"action": "관측성 열기"
+			},
+			"http_ws_burst": {
+				"name": "HTTP 및 실시간 오류",
+				"description": "서버 오류 또는 실패한 WebSocket 업그레이드가 두 윈도우 동안 임계값을 초과했습니다.",
+				"diagnosis": "신뢰할 수 있는 경로 템플릿과 유한한 업그레이드 단계별로 나누세요. 일반 GET, 의도적 거부, 제한 종료는 별개입니다.",
+				"action": "관측성 열기"
+			},
+			"exception_fingerprint": {
+				"name": "반복된 예외",
+				"description": "동일한 정제된 오류 지문이 5분 이내에 반복되었습니다.",
+				"diagnosis": "운영자 로그 이벤트의 고정 규칙과 횟수를 사용하세요. 원시 스택, 경로, 테넌트 세부 정보는 의도적으로 제외됩니다.",
+				"action": "관측성 열기"
+			},
+			"monitor_gc": {
+				"name": "모니터 및 정리",
+				"description": "이상 샘플러가 윈도우를 놓쳤거나 첨부 파일 정리가 반복적으로 지연되거나 실패합니다.",
+				"diagnosis": "작업의 최신 상태와 정리 결과를 확인하세요. 알 수 없음은 수집기가 증거를 제공할 수 없으며 인시던트를 해소하지 않음을 의미합니다.",
+				"action": "작업 열기"
 			}
 		},
 		"details": {
@@ -6627,11 +6662,39 @@
 			"safeToRemovePreviousKey": "Safe to remove the previous key",
 			"secretsPendingRekey": "Secrets awaiting rekey",
 			"secretsTotal": "Secrets stored",
-			"expiredInvitationDeliveryEnvelopes": "Expired invitation deliveries"
+			"expiredInvitationDeliveryEnvelopes": "Expired invitation deliveries",
+			"agedDeliveriesPending": "오래된 대기 중 전달",
+			"oldestPendingAgeSeconds": "가장 오래된 대기 시간(초)",
+			"destinationUnresolvedCount": "미해결 대상",
+			"consecutiveDegradedDrainRuns": "성능 저하 드레인 연속",
+			"pendingCount": "대기 수",
+			"oldestAgeSeconds": "가장 오래된 시간(초)",
+			"consecutiveSamples": "연속 샘플",
+			"staleCount": "멈춘 가져오기",
+			"previewCount": "미리 보기",
+			"committedCount": "커밋된 레코드",
+			"engineCount": "엔진",
+			"unknownApiSuccesses": "알 수 없는 API 성공",
+			"unknownApiSuccessRatePercent": "알 수 없는 API 비율(%)",
+			"registeredUnattributedSuccesses": "귀속 없는 등록됨",
+			"serverErrors": "서버 오류",
+			"serverErrorRatePercent": "서버 오류율(%)",
+			"failedWebSocketUpgrades": "실패한 업그레이드",
+			"webSocketFailureRatePercent": "업그레이드 실패율(%)",
+			"webSocketUpgradeAttempts": "업그레이드 시도",
+			"maxFingerprintCount": "최고 지문 수",
+			"activeFingerprintGroups": "지문 그룹",
+			"overflowFingerprintCount": "오버플로 지문",
+			"monitorSampleAgeSeconds": "샘플 시간(초)",
+			"cleanupFailed": "정리 실패",
+			"cleanupOverdue": "정리 지연",
+			"cleanupSuccessAgeSeconds": "마지막 정리 시간(초)",
+			"suppressedEvents": "억제된 운영자 이벤트"
 		},
 		"loadFailed": "The health checks could not be loaded.",
 		"no": "no",
 		"overall": "Overall",
+		"processLocalScope": "이상 감지기는 이 API 프로세스의 롤링 윈도를 사용하며 공유 데이터베이스 읽기는 제한되어 있습니다.",
 		"refresh": "Refresh",
 		"retry": "Retry",
 		"states": {

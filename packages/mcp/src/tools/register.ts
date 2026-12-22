@@ -377,6 +377,15 @@ const bulkExecuteSchema = z
   })
   .strict();
 
+const bulkFinishSchema = z
+  .object({
+    action: z.literal("finish"),
+    idempotencyKey: idempotencyKeySchema,
+    runId: nonEmptyString.max(128),
+    expectedVersion: z.number().int().positive().safe(),
+  })
+  .strict();
+
 const importLinkSchema = z
   .object({
     sourceType: nonEmptyString.max(80),
@@ -1983,10 +1992,11 @@ export function registerTools(
   registerTool(
     "bulk_create_work_items",
     {
-      description: `Create work items through the canonical import run and chunk API (POST /api/imports, /dry-run, then /records; needs instance:admin and project work_item:create). ${IMPORT_WRITE_NOTICE} This tool has two explicit actions. First call action "preview" with workspaceId, projectId, sourceRef, and records. Review the row outcomes. To write, call action "execute" with the returned runId, chunkId, runVersion as expectedVersion, previewDigest, and the exact same records. Each POST has a deterministic idempotency key derived from your required idempotencyKey. A chunk holds at most 500 records. More than 50 records returns a pending human approval request; this tool cannot approve it and has no confirm flag. Record schema v2 members (comments, attachments, relations, custom fields, history, parent, state, authorship and source timestamps) are optional; a record without them behaves exactly as before, and anything the writer cannot persist is reported as a loss.`,
+      description: `Create work items through the canonical import run and chunk API (POST /api/imports, /dry-run, then /records; needs instance:admin and project work_item:create). ${IMPORT_WRITE_NOTICE} This tool has three explicit actions. First call action "preview" with workspaceId, projectId, sourceRef, and records. Review the row outcomes. To write, call action "execute" with the returned runId, chunkId, runVersion as expectedVersion, previewDigest, and the exact same records. Each POST has a deterministic idempotency key derived from your required idempotencyKey. A chunk holds at most 500 records. After your final chunk, call action "finish" with the runId and the run version returned by your last execute as expectedVersion: finish is the explicit terminal operation that closes the records run; a run is never treated as complete without it. More than 50 records returns a pending human approval request; this tool cannot approve it and has no confirm flag. Record schema v2 members (comments, attachments, relations, custom fields, history, parent, state, authorship and source timestamps) are optional; a record without them behaves exactly as before, and anything the writer cannot persist is reported as a loss.`,
       inputSchema: z.discriminatedUnion("action", [
         bulkPreviewSchema,
         bulkExecuteSchema,
+        bulkFinishSchema,
       ]),
     },
     async (args) =>
@@ -2050,9 +2060,37 @@ export function registerTools(
             expiresAt: preview.expiresAt ?? null,
             counts: preview.counts ?? null,
             rows: preview.rows ?? [],
+            warnings: preview.warnings ?? [],
             nextStep:
               "Review all preview rows. To execute, call bulk_create_work_items with action=execute, this runId/chunkId, runVersion copied to expectedVersion, this previewDigest, and the exact same records. No work items have been written yet.",
           };
+        }
+
+        if (args.action === "finish") {
+          const finished = await client.json<unknown>(
+            `/api/imports/${enc(args.runId)}/finish`,
+            writeInit(
+              "POST",
+              scopedIdempotencyKey(args.idempotencyKey, "finish-run"),
+              { expectedVersion: args.expectedVersion },
+            ),
+          );
+          if (!isRecord(finished) || finished.state !== "completed")
+            throw new Error(
+              "TaskDesk did not confirm the import run finished. Check the import run before retrying.",
+            );
+          return compact(
+            {
+              action: "finish",
+              status: "completed",
+              runId: finished.id ?? args.runId,
+              runVersion: finished.version ?? null,
+              counts: finished.stats ?? null,
+              nextStep:
+                "The import run is finished. Further chunks for this run will be rejected; create a new run for more records.",
+            },
+            false,
+          );
         }
 
         const result = await client.json<unknown>(

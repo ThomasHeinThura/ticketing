@@ -6666,6 +6666,41 @@
 			"secrets_encryption": {
 				"description": "Whether every stored secret is under the current encryption key. When it is, the previous key can be removed.",
 				"name": "Encryption key rotation"
+			},
+			"immediate_delivery": {
+				"name": "Consegna immediata",
+				"description": "E-mail non di riepilogo vecchie e irrisolte oppure esecuzioni di drenaggio della casella di uscita degradate ripetute.",
+				"diagnosis": "Ispeziona i risultati del drenaggio, i motivi di idoneità finiti e la configurazione del provider. I rinvii normali per le ore di quiete sono esclusi.",
+				"action": "Apri job"
+			},
+			"stale_import": {
+				"name": "Importazione bloccata",
+				"description": "Un'importazione in corso non mostra progressi visibili dopo ventiquattro ore.",
+				"diagnosis": "Confronta i conteggi di anteprima, record committati e motore prima di agire. Il monitor non completa mai automaticamente un'esecuzione."
+			},
+			"route_attribution": {
+				"name": "Attribuzione delle rotte",
+				"description": "Ai successi API registrati manca l'attribuzione, oppure i successi API sconosciuti superano la soglia di rumore calibrata.",
+				"diagnosis": "Controlla l'ordine dei middleware e l'inventario delle rotte. L'erogazione di file statici, shell e preflight è riportata separatamente.",
+				"action": "Apri osservabilità"
+			},
+			"http_ws_burst": {
+				"name": "Errori HTTP e realtime",
+				"description": "Errori del server o upgrade WebSocket falliti sono rimasti sopra la soglia per due finestre.",
+				"diagnosis": "Suddividi per modello di rotta attendibile e fase di upgrade finita. GET ordinari, rifiuti deliberati e chiusure per limite sono separati.",
+				"action": "Apri osservabilità"
+			},
+			"exception_fingerprint": {
+				"name": "Eccezione ripetuta",
+				"description": "La stessa impronta di errore sanificata si è ripetuta entro cinque minuti.",
+				"diagnosis": "Usa la regola fissa e il conteggio dell'evento di log operatore. Stack, percorsi e dettagli del tenant grezzi sono intenzionalmente assenti.",
+				"action": "Apri osservabilità"
+			},
+			"monitor_gc": {
+				"name": "Monitor e pulizia",
+				"description": "Il campionatore di anomalie ha perso finestre oppure la pulizia degli allegati è ripetutamente in ritardo o in errore.",
+				"diagnosis": "Ispeziona la freschezza dei job e i risultati della pulizia. Sconosciuto significa che il collettore non può fornire evidenze e non chiude mai un incidente.",
+				"action": "Apri job"
 			}
 		},
 		"details": {
@@ -6680,11 +6715,39 @@
 			"safeToRemovePreviousKey": "Safe to remove the previous key",
 			"secretsPendingRekey": "Secrets awaiting rekey",
 			"secretsTotal": "Secrets stored",
-			"expiredInvitationDeliveryEnvelopes": "Expired invitation deliveries"
+			"expiredInvitationDeliveryEnvelopes": "Expired invitation deliveries",
+			"agedDeliveriesPending": "Consegne in sospeso invecchiate",
+			"oldestPendingAgeSeconds": "Età della più vecchia in sospeso (s)",
+			"destinationUnresolvedCount": "Destinazioni irrisolte",
+			"consecutiveDegradedDrainRuns": "Serie di drenaggi degradati",
+			"pendingCount": "Conteggio in sospeso",
+			"oldestAgeSeconds": "Età massima (s)",
+			"consecutiveSamples": "Campioni consecutivi",
+			"staleCount": "Importazioni bloccate",
+			"previewCount": "Anteprima",
+			"committedCount": "Record committati",
+			"engineCount": "Motore",
+			"unknownApiSuccesses": "Successi API sconosciuti",
+			"unknownApiSuccessRatePercent": "Tasso API sconosciuta (%)",
+			"registeredUnattributedSuccesses": "Registrati senza attribuzione",
+			"serverErrors": "Errori del server",
+			"serverErrorRatePercent": "Tasso di errori del server (%)",
+			"failedWebSocketUpgrades": "Upgrade falliti",
+			"webSocketFailureRatePercent": "Tasso di fallimento upgrade (%)",
+			"webSocketUpgradeAttempts": "Tentativi di upgrade",
+			"maxFingerprintCount": "Conteggio massimo di impronte",
+			"activeFingerprintGroups": "Gruppi di impronte",
+			"overflowFingerprintCount": "Impronte di overflow",
+			"monitorSampleAgeSeconds": "Età del campione (s)",
+			"cleanupFailed": "Pulizia fallita",
+			"cleanupOverdue": "Pulizia in ritardo",
+			"cleanupSuccessAgeSeconds": "Età dell'ultima pulizia (s)",
+			"suppressedEvents": "Eventi operatore soppressi"
 		},
 		"loadFailed": "The health checks could not be loaded.",
 		"no": "no",
 		"overall": "Overall",
+		"processLocalScope": "I rilevatori di anomalie usano le finestre mobili di questo processo API con letture limitate del database condiviso.",
 		"refresh": "Refresh",
 		"retry": "Retry",
 		"states": {

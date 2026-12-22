@@ -6694,6 +6694,41 @@
 			"secrets_encryption": {
 				"description": "Whether every stored secret is under the current encryption key. When it is, the previous key can be removed.",
 				"name": "Encryption key rotation"
+			},
+			"immediate_delivery": {
+				"name": "Негайне доставлення",
+				"description": "Старі невирішені листи поза дайджестом або повторні деградовані запуски дренажу вихідних.",
+				"diagnosis": "Перевірте результати дренажу, скінченні причини придатності та конфігурацію провайдера. Звичайні відтермінування в тихі години виключені.",
+				"action": "Відкрити завдання"
+			},
+			"stale_import": {
+				"name": "Застряглий імпорт",
+				"description": "Виконуваний імпорт не має видимого прогресу після двадцяти чотирьох годин.",
+				"diagnosis": "Перед дією порівняйте лічильники попереднього перегляду, зафіксованих записів і рушія. Монітор ніколи не завершує запуск автоматично."
+			},
+			"route_attribution": {
+				"name": "Атрибуція маршрутів",
+				"description": "Зареєстрованим успіхам API бракує атрибуції або невідомі успіхи API перевищують калібрований поріг шуму.",
+				"diagnosis": "Перевірте порядок middleware і реєстр маршрутів. Роздача статики, оболонки та preflight звітується окремо.",
+				"action": "Відкрити спостережуваність"
+			},
+			"http_ws_burst": {
+				"name": "Помилки HTTP і реального часу",
+				"description": "Помилки сервера або невдалі оновлення WebSocket трималися вище порогу два вікна.",
+				"diagnosis": "Поділіть за довіреним шаблоном маршруту та скінченною стадією оновлення. Звичайні GET, навмисні відмови й закриття за лімітом окремі.",
+				"action": "Відкрити спостережуваність"
+			},
+			"exception_fingerprint": {
+				"name": "Повторюваний виняток",
+				"description": "Той самий очищений відбиток помилки повторився протягом п'яти хвилин.",
+				"diagnosis": "Використовуйте фіксоване правило й лічильник події журналу оператора. Сирі стеки, шляхи та дані орендаря навмисно відсутні.",
+				"action": "Відкрити спостережуваність"
+			},
+			"monitor_gc": {
+				"name": "Монітор і очищення",
+				"description": "Семплер аномалій пропустив вікна або очищення вкладень повторно прострочене чи завершується помилкою.",
+				"diagnosis": "Перевірте свіжість завдань і результати очищення. «Невідомо» означає, що колектор не може надати докази і ніколи не закриває інцидент.",
+				"action": "Відкрити завдання"
 			}
 		},
 		"details": {
@@ -6708,11 +6743,39 @@
 			"safeToRemovePreviousKey": "Safe to remove the previous key",
 			"secretsPendingRekey": "Secrets awaiting rekey",
 			"secretsTotal": "Secrets stored",
-			"expiredInvitationDeliveryEnvelopes": "Expired invitation deliveries"
+			"expiredInvitationDeliveryEnvelopes": "Expired invitation deliveries",
+			"agedDeliveriesPending": "Старі очікуючі доставлення",
+			"oldestPendingAgeSeconds": "Вік найстарішого очікуючого (с)",
+			"destinationUnresolvedCount": "Невирішені призначення",
+			"consecutiveDegradedDrainRuns": "Серія деградованих дренажів",
+			"pendingCount": "Кількість очікуючих",
+			"oldestAgeSeconds": "Найстаріший вік (с)",
+			"consecutiveSamples": "Послідовні заміри",
+			"staleCount": "Застряглі імпорти",
+			"previewCount": "Попередній перегляд",
+			"committedCount": "Зафіксовані записи",
+			"engineCount": "Рушій",
+			"unknownApiSuccesses": "Невідомі успіхи API",
+			"unknownApiSuccessRatePercent": "Частка невідомих API (%)",
+			"registeredUnattributedSuccesses": "Зареєстровані без атрибуції",
+			"serverErrors": "Помилки сервера",
+			"serverErrorRatePercent": "Частка помилок сервера (%)",
+			"failedWebSocketUpgrades": "Невдалі оновлення",
+			"webSocketFailureRatePercent": "Частка невдалих оновлень (%)",
+			"webSocketUpgradeAttempts": "Спроби оновлення",
+			"maxFingerprintCount": "Найбільший лічильник відбитків",
+			"activeFingerprintGroups": "Групи відбитків",
+			"overflowFingerprintCount": "Відбитки переповнення",
+			"monitorSampleAgeSeconds": "Вік заміру (с)",
+			"cleanupFailed": "Очищення не вдалося",
+			"cleanupOverdue": "Очищення прострочене",
+			"cleanupSuccessAgeSeconds": "Вік останнього очищення (с)",
+			"suppressedEvents": "Пригнічені події оператора"
 		},
 		"loadFailed": "The health checks could not be loaded.",
 		"no": "no",
 		"overall": "Overall",
+		"processLocalScope": "Детектори аномалій використовують ковзні вікна цього процесу API з обмеженими спільними читаннями бази даних.",
 		"refresh": "Refresh",
 		"retry": "Retry",
 		"states": {

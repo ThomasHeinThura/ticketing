@@ -7,7 +7,13 @@ import type { DbTransaction } from "../events/outbox";
 import { z } from "../openapi";
 import { evaluateCurrentNotificationReachAndPreference } from "./current-eligibility";
 import { NotificationProviderOutcomeAmbiguous } from "./delivery-errors";
+import {
+  isImmediateEmailResourceEvent,
+  isInAppOnlyResourceEvent,
+  NEWLY_ENABLED_IMMEDIATE_EMAIL_EVENT_KINDS,
+} from "./email-event-contract";
 import { configuredMentionChannels } from "./fanout.repository";
+import { notificationDeliveryCreatedBefore } from "./immediate-runtime.repository";
 import { legacyTaskNotificationRuntime } from "./legacy-task-runtime";
 import type {
   NotificationEligibility,
@@ -18,6 +24,7 @@ import {
   signNotificationPreferenceLink,
 } from "./preference-link";
 import { resolveNotificationPreference } from "./preferences";
+import { parseStrictIso8601Instant } from "./strict-instant";
 
 async function emailDestination(tx: DbTransaction, personId: string) {
   const result =
@@ -28,38 +35,66 @@ async function emailDestination(tx: DbTransaction, personId: string) {
     | undefined;
   return row && z.email().safeParse(row.email).success ? row : null;
 }
+const INVALID_CUTOFF_WARNING =
+  "TASKDESK_IMMEDIATE_EMAIL_CUTOFF_AT is invalid; historical immediate-email cutoff disabled";
+const invalidCutoffWarnings = new Set<string>();
+
 /**
- * Resource/event pairs this runtime emails immediately. Comments and mentions; the IQ-12/IQ-15
- * submission reply and decline (`P2R1-05`); the AP-21/AP-13 approval lifecycle (`P2R1-04`).
- * Every pair is re-checked by `evaluateCurrentNotificationReachAndPreference`.
+ * Optional rollout activation boundary for the pre-fix immediate-email backlog. The value
+ * must be an ISO-8601 instant with an explicit zone (`Z` or `±HH:MM`). Without a valid
+ * value the fence is disabled: process start is deliberately never substituted, because a
+ * replacement worker must not treat valid post-rollout deferred mail as historical.
  */
-const IMMEDIATE_EMAIL_EVENTS: Record<string, readonly string[] | undefined> = {
-  comment: ["work_item.mentioned", "work_item.commented"],
-  work_item: ["work_item.mentioned", "work_item.transitioned"],
-  submission: [
-    "submission.replied",
-    "submission.accepted",
-    "submission.declined",
-  ],
-  approval: [
-    "approval.requested",
-    "approval.expiring",
-    "approval.withdrawn",
-    "approval.expired",
-    "approval.decided",
-  ],
-};
+export function immediateEmailCutoffAt(
+  env: NodeJS.ProcessEnv = process.env,
+): Date | null {
+  const configured = env.TASKDESK_IMMEDIATE_EMAIL_CUTOFF_AT;
+  if (!configured) return null;
+  const parsed = parseStrictIso8601Instant(configured);
+  if (!parsed) {
+    if (!invalidCutoffWarnings.has(configured)) {
+      invalidCutoffWarnings.add(configured);
+      console.warn(INVALID_CUTOFF_WARNING);
+    }
+    return null;
+  }
+  return parsed;
+}
+
+async function isHistoricalImmediateEmailDelivery(
+  tx: DbTransaction,
+  delivery: ClaimedNotificationDelivery,
+): Promise<boolean> {
+  const cutoff = immediateEmailCutoffAt();
+  if (!cutoff) return false;
+  return notificationDeliveryCreatedBefore(tx, delivery.id, cutoff);
+}
+
 async function current(
   tx: DbTransaction,
   delivery: ClaimedNotificationDelivery,
 ): Promise<NotificationEligibility> {
+  if (delivery.channel !== "notify.email")
+    return { kind: "suppress", reason: "unsupported_immediate_channel" };
   if (
-    delivery.channel !== "notify.email" ||
-    !IMMEDIATE_EMAIL_EVENTS[delivery.resourceType ?? ""]?.includes(
-      delivery.eventKind,
-    )
+    delivery.resourceType &&
+    isInAppOnlyResourceEvent(delivery.resourceType, delivery.eventKind)
   )
-    return { kind: "unresolved", reason: "destination_unresolved" };
+    return { kind: "suppress", reason: "in_app_only_event" };
+  if (
+    !delivery.resourceType ||
+    !isImmediateEmailResourceEvent(delivery.resourceType, delivery.eventKind)
+  )
+    return { kind: "suppress", reason: "unsupported_immediate_email_event" };
+  if (
+    NEWLY_ENABLED_IMMEDIATE_EMAIL_EVENT_KINDS.has(delivery.eventKind) &&
+    (await isHistoricalImmediateEmailDelivery(tx, delivery))
+  )
+    return {
+      kind: "defer",
+      until: new Date(Date.now() + 60_000),
+      reason: "historical_backlog_held",
+    };
   if (!(await configuredMentionChannels(tx)).includes("notify.email"))
     return {
       kind: "defer",
@@ -83,10 +118,6 @@ async function current(
     destination.side !==
     (eligibility.projection.audience === "agent" ? "staff" : "customer")
   )
-    return { kind: "unresolved", reason: "destination_unresolved" };
-  // The first settings journey edits global mention preferences only. Scoped
-  // candidates retain their row and wait for the corresponding settings surface.
-  if ((await selector(tx, delivery)).scope !== "global")
     return { kind: "unresolved", reason: "destination_unresolved" };
   return eligibility;
 }

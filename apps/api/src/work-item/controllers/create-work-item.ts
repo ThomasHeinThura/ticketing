@@ -26,6 +26,10 @@ import {
 import { assertCustomerShareable } from "../customer-visibility";
 import { publishWorkItemHint, recordWorkItemEvent } from "../native-event";
 import { assertProjectCustomerRequester } from "../requester";
+import {
+  workItemDatePairIsInvalid,
+  workItemDatePairValidationMessage,
+} from "../schema";
 import { claimWorkItemNumber } from "./claim-work-item-number";
 
 /**
@@ -119,6 +123,11 @@ export async function createWorkItemInTransaction(
   if (input.authorization && input.authorization.userId !== actorId)
     throw new HTTPException(403, {
       message: "Actor does not match authorization context",
+    });
+
+  if (workItemDatePairIsInvalid(input.startDate, input.dueDate))
+    throw new HTTPException(422, {
+      message: workItemDatePairValidationMessage("startDate"),
     });
 
   const source = input.eventSource ?? eventSourceFor(actorType);

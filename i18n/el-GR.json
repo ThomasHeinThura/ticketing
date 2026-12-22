@@ -6638,6 +6638,41 @@
 			"secrets_encryption": {
 				"description": "Whether every stored secret is under the current encryption key. When it is, the previous key can be removed.",
 				"name": "Encryption key rotation"
+			},
+			"immediate_delivery": {
+				"name": "Άμεση παράδοση",
+				"description": "Παλαιά ανεπίλυτα email εκτός σύνοψης ή επαναλαμβανόμενες υποβαθμισμένες εκτελέσεις αποστράγγισης outbox.",
+				"diagnosis": "Επιθεωρήστε τα αποτελέσματα αποστράγγισης, τους πεπερασμένους λόγους επιλεξιμότητας και τη διαμόρφωση παρόχου. Οι κανονικές αναβολές ωρών ησυχίας εξαιρούνται.",
+				"action": "Άνοιγμα εργασιών"
+			},
+			"stale_import": {
+				"name": "Στάσιμη εισαγωγή",
+				"description": "Μια εισαγωγή σε εξέλιξη δεν δείχνει ορατή πρόοδο μετά από είκοσι τέσσερις ώρες.",
+				"diagnosis": "Συγκρίνετε τους μετρητές προεπισκόπησης, καταχωρημένων εγγραφών και μηχανής πριν ενεργήσετε. Η οθόνη παρακολούθησης δεν ολοκληρώνει ποτέ μια εκτέλεση αυτόματα."
+			},
+			"route_attribution": {
+				"name": "Απόδοση διαδρομών",
+				"description": "Σε καταχωρημένες επιτυχίες API λείπει η απόδοση ή οι άγνωστες επιτυχίες API υπερβαίνουν το βαθμονομημένο κατώφλι θορύβου.",
+				"diagnosis": "Ελέγξτε τη σειρά middleware και το απόθεμα διαδρομών. Η εξυπηρέτηση στατικών, shell και preflight αναφέρεται ξεχωριστά.",
+				"action": "Άνοιγμα παρατηρησιμότητας"
+			},
+			"http_ws_burst": {
+				"name": "Σφάλματα HTTP και πραγματικού χρόνου",
+				"description": "Σφάλματα διακομιστή ή αποτυχημένες αναβαθμίσεις WebSocket παρέμειναν πάνω από το κατώφλι για δύο παράθυρα.",
+				"diagnosis": "Διαχωρίστε κατά αξιόπιστο πρότυπο διαδρομής και πεπερασμένο στάδιο αναβάθμισης. Τα συνηθισμένα GET, οι σκόπιμες αρνήσεις και τα κλεισίματα ορίου είναι ξεχωριστά.",
+				"action": "Άνοιγμα παρατηρησιμότητας"
+			},
+			"exception_fingerprint": {
+				"name": "Επαναλαμβανόμενη εξαίρεση",
+				"description": "Το ίδιο απολυμασμένο αποτύπωμα σφάλματος επαναλήφθηκε μέσα σε πέντε λεπτά.",
+				"diagnosis": "Χρησιμοποιήστε τον σταθερό κανόνα και τον μετρητή του συμβάντος καταγραφής χειριστή. Οι ακατέργαστες στοίβες, διαδρομές και λεπτομέρειες μισθωτή απουσιάζουν σκόπιμα.",
+				"action": "Άνοιγμα παρατηρησιμότητας"
+			},
+			"monitor_gc": {
+				"name": "Παρακολούθηση και εκκαθάριση",
+				"description": "Ο δειγματολήπτης ανωμαλιών έχασε παράθυρα ή η εκκαθάριση συνημμένων είναι επανειλημμένα καθυστερημένη ή αποτυγχάνει.",
+				"diagnosis": "Επιθεωρήστε τη φρεσκάδα εργασιών και τα αποτελέσματα εκκαθάρισης. Άγνωστο σημαίνει ότι ο συλλέκτης δεν μπορεί να παράσχει αποδείξεις και δεν κλείνει ποτέ ένα περιστατικό.",
+				"action": "Άνοιγμα εργασιών"
 			}
 		},
 		"details": {
@@ -6652,11 +6687,39 @@
 			"safeToRemovePreviousKey": "Safe to remove the previous key",
 			"secretsPendingRekey": "Secrets awaiting rekey",
 			"secretsTotal": "Secrets stored",
-			"expiredInvitationDeliveryEnvelopes": "Expired invitation deliveries"
+			"expiredInvitationDeliveryEnvelopes": "Expired invitation deliveries",
+			"agedDeliveriesPending": "Παλαιές εκκρεμείς παραδόσεις",
+			"oldestPendingAgeSeconds": "Ηλικία παλαιότερης εκκρεμούς (δ)",
+			"destinationUnresolvedCount": "Ανεπίλυτοι προορισμοί",
+			"consecutiveDegradedDrainRuns": "Σειρά υποβαθμισμένων αποστραγγίσεων",
+			"pendingCount": "Αριθμός εκκρεμών",
+			"oldestAgeSeconds": "Μέγιστη ηλικία (δ)",
+			"consecutiveSamples": "Διαδοχικά δείγματα",
+			"staleCount": "Στάσιμες εισαγωγές",
+			"previewCount": "Προεπισκόπηση",
+			"committedCount": "Καταχωρημένες εγγραφές",
+			"engineCount": "Μηχανή",
+			"unknownApiSuccesses": "Άγνωστες επιτυχίες API",
+			"unknownApiSuccessRatePercent": "Ποσοστό άγνωστου API (%)",
+			"registeredUnattributedSuccesses": "Καταχωρημένες χωρίς απόδοση",
+			"serverErrors": "Σφάλματα διακομιστή",
+			"serverErrorRatePercent": "Ποσοστό σφαλμάτων διακομιστή (%)",
+			"failedWebSocketUpgrades": "Αποτυχημένες αναβαθμίσεις",
+			"webSocketFailureRatePercent": "Ποσοστό αποτυχίας αναβάθμισης (%)",
+			"webSocketUpgradeAttempts": "Προσπάθειες αναβάθμισης",
+			"maxFingerprintCount": "Μέγιστος αριθμός αποτυπωμάτων",
+			"activeFingerprintGroups": "Ομάδες αποτυπωμάτων",
+			"overflowFingerprintCount": "Αποτυπώματα υπερχείλισης",
+			"monitorSampleAgeSeconds": "Ηλικία δείγματος (δ)",
+			"cleanupFailed": "Εκκαθάριση απέτυχε",
+			"cleanupOverdue": "Εκκαθάριση καθυστερημένη",
+			"cleanupSuccessAgeSeconds": "Ηλικία τελευταίας εκκαθάρισης (δ)",
+			"suppressedEvents": "Κατασταλμένα συμβάντα χειριστή"
 		},
 		"loadFailed": "The health checks could not be loaded.",
 		"no": "no",
 		"overall": "Overall",
+		"processLocalScope": "Οι ανιχνευτές ανωμαλιών χρησιμοποιούν τα κυλιόμενα παράθυρα αυτής της διεργασίας API με περιορισμένες κοινές αναγνώσεις της βάσης δεδομένων.",
 		"refresh": "Refresh",
 		"retry": "Retry",
 		"states": {

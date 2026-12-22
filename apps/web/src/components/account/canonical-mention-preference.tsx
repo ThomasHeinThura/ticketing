@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { apiFetch } from "@taskdesk/libs";
 import {
   Alert,
   AlertDescription,
@@ -22,16 +23,147 @@ import {
 } from "@taskdesk/ui";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { getApiUrl } from "@/fetchers/get-api-url";
 import {
   getEmailLinkHandoff,
   type CanonicalMentionPreference as Preference,
+  type PreferenceSelector,
   saveCommentEmailPreference,
   saveMentionEmailPreference,
   saveTeamNotificationEmailPreference,
 } from "@/fetchers/notification-preferences/canonical-mention-preference";
 import useGetNotificationPreferences from "@/hooks/queries/notification-preferences/use-get-notification-preferences";
+import { HttpError } from "@/lib/http-error";
 
-type PreferenceKind = "mention" | "comment" | "teamNotification";
+type PreferenceKind = "mention" | "comment" | "teamNotification" | "assignment";
+type ExactScope = "global" | "workspace" | "project";
+type DigestCadence = "off" | "hourly" | "daily";
+type EditablePreference = {
+  eventKind: string;
+  enabled: boolean;
+  digest: DigestCadence;
+  scope: ExactScope;
+  scopeId: string | null;
+  useHandoff?: boolean;
+};
+const STAFF_HANDOFF_EVENT_KINDS: ReadonlySet<string> = new Set([
+  "work_item.mentioned",
+  "work_item.commented",
+  "automation.notification_sent",
+  "report.export_ready",
+  "work_item.assigned",
+  "work_item.unassigned",
+  "work_item.transitioned",
+  "work_item.escalated",
+  "work_item.due_soon",
+  "work_item.overdue",
+  "sla.at_risk",
+  "sla.breached",
+  "submission.replied",
+  "submission.accepted",
+  "submission.declined",
+  "approval.requested",
+  "approval.decided",
+  "approval.expiring",
+  "approval.expired",
+  "approval.withdrawn",
+  "webhook.auto_disabled",
+  "budget.threshold_reached",
+]);
+const IMMEDIATE_ONLY_HANDOFF_EVENT_KINDS: ReadonlySet<string> = new Set([
+  "work_item.mentioned",
+  "approval.expiring",
+  "sla.breached",
+  "report.export_ready",
+]);
+
+function eventKindFallbackLabel(eventKind: string) {
+  const words = eventKind
+    .replaceAll(".", " ")
+    .replaceAll("_", " ")
+    .split(" ")
+    .filter(Boolean);
+  return words.length
+    ? `${words[0][0]?.toUpperCase() ?? ""}${words[0]?.slice(1) ?? ""} ${words.slice(1).join(" ")}`
+    : eventKind;
+}
+
+type PreferenceCopy = {
+  enabled: string;
+  digest: string;
+  cadence: Record<"off" | "hourly" | "daily", string>;
+  save: string;
+  saved: string;
+  saveFailed: string;
+};
+
+function handoffState(selector: PreferenceSelector | null | undefined): {
+  enabled?: boolean;
+  digest?: DigestCadence;
+} {
+  const value = selector as
+    | (PreferenceSelector & { enabled?: unknown; digest?: unknown })
+    | null
+    | undefined;
+  const digest = value?.digest;
+  return {
+    enabled: typeof value?.enabled === "boolean" ? value.enabled : undefined,
+    digest:
+      digest === "off" || digest === "hourly" || digest === "daily"
+        ? digest
+        : undefined,
+  };
+}
+function validExactScope(selector: PreferenceSelector | null | undefined) {
+  return Boolean(
+    selector &&
+      ((selector.scope === "global" && selector.scopeId === null) ||
+        ((selector.scope === "workspace" || selector.scope === "project") &&
+          typeof selector.scopeId === "string" &&
+          selector.scopeId.length > 0)),
+  );
+}
+function editablePreference(
+  base: Preference,
+  selector: PreferenceSelector | null | undefined,
+): EditablePreference {
+  const state = handoffState(selector);
+  const exact = selector?.eventKind === base.eventKind;
+  return {
+    eventKind: base.eventKind,
+    enabled: exact ? (state.enabled ?? base.enabled) : base.enabled,
+    digest: exact ? (state.digest ?? base.digest) : base.digest,
+    scope:
+      exact && validExactScope(selector)
+        ? (selector.scope as ExactScope)
+        : "global",
+    scopeId: exact && validExactScope(selector) ? selector.scopeId : null,
+    useHandoff: exact,
+  };
+}
+async function saveExactEmailPreference(
+  preference: EditablePreference,
+  input: { enabled: boolean; digest: "off" | "hourly" | "daily" },
+) {
+  const response = await apiFetch(getApiUrl("/notification-preferences"), {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      canonicalPreference: {
+        eventKind: preference.eventKind,
+        channel: "notify.email",
+        scope: preference.scope,
+        scopeId: preference.scopeId,
+        enabled: input.enabled,
+        digest: input.digest,
+        useHandoff: true,
+      },
+    }),
+  });
+  if (!response.ok)
+    throw new HttpError(response.status, "Unable to save email preference");
+  return response.json();
+}
 
 export function CanonicalMentionPreference() {
   const { t } = useTranslation("notificationProvider");
@@ -42,6 +174,7 @@ export function CanonicalMentionPreference() {
       mention: null,
       comment: null,
       teamNotification: null,
+      assignment: null,
     },
   );
   const [announcement, setAnnouncement] = useState<{
@@ -63,15 +196,18 @@ export function CanonicalMentionPreference() {
   const mentionTarget = useRef<HTMLDivElement>(null);
   const commentTarget = useRef<HTMLDivElement>(null);
   const teamNotificationTarget = useRef<HTMLDivElement>(null);
+  const handoffOnlyTarget = useRef<HTMLDivElement>(null);
   const selector = handoff.data;
   const supportedHandoff = Boolean(
     selector &&
-      (selector.eventKind === "work_item.mentioned" ||
-        selector.eventKind === "work_item.commented" ||
-        selector.eventKind === "automation.notification_sent") &&
+      STAFF_HANDOFF_EVENT_KINDS.has(selector.eventKind) &&
       selector.channel === "notify.email" &&
-      selector.scope === "global" &&
-      selector.scopeId === null,
+      validExactScope(selector) &&
+      !(
+        selector.eventKind === "report.export_ready" &&
+        selector.scope === "global" &&
+        selector.scopeId === null
+      ),
   );
   useEffect(() => {
     if (supportedHandoff && !preferences.isLoading) {
@@ -80,7 +216,9 @@ export function CanonicalMentionPreference() {
           ? commentTarget.current
           : selector?.eventKind === "automation.notification_sent"
             ? teamNotificationTarget.current
-            : mentionTarget.current;
+            : selector?.eventKind === "work_item.mentioned"
+              ? mentionTarget.current
+              : handoffOnlyTarget.current;
       target?.focus({ preventScroll: true });
       target?.scrollIntoView?.({ block: "center" });
     }
@@ -107,6 +245,65 @@ export function CanonicalMentionPreference() {
         row.scope === "global" &&
         row.scopeId === null,
     );
+  const exactSelector = supportedHandoff ? selector : null;
+  const editableMentionPreference = preference
+    ? editablePreference(preference, exactSelector)
+    : null;
+  const editableCommentPreference = commentPreference
+    ? editablePreference(commentPreference, exactSelector)
+    : null;
+  const editableTeamNotificationPreference = teamNotificationPreference
+    ? editablePreference(teamNotificationPreference, exactSelector)
+    : null;
+  const handoffOnlyState = handoffState(exactSelector);
+  const handoffOnlyPreference =
+    exactSelector &&
+    exactSelector.eventKind !== "work_item.mentioned" &&
+    exactSelector.eventKind !== "work_item.commented" &&
+    exactSelector.eventKind !== "automation.notification_sent"
+      ? {
+          eventKind: exactSelector.eventKind,
+          enabled: handoffOnlyState.enabled ?? true,
+          digest: handoffOnlyState.digest ?? ("off" as const),
+          scope: exactSelector.scope as ExactScope,
+          scopeId: exactSelector.scopeId,
+          useHandoff: true,
+        }
+      : null;
+  const handoffOnlyKind = exactSelector?.eventKind ?? "";
+  const handoffOnlyLabel = eventKindFallbackLabel(handoffOnlyKind);
+  const handoffOnlyCopy: PreferenceCopy =
+    handoffOnlyKind === "work_item.assigned"
+      ? {
+          enabled: t("settings:notificationsPage.eventTaskAssignments"),
+          digest: t("comment.digest"),
+          cadence: {
+            off: t("comment.digestCadence.off"),
+            hourly: t("comment.digestCadence.hourly"),
+            daily: t("comment.digestCadence.daily"),
+          },
+          save: t("settings:notificationsPage.saveChanges"),
+          saved: t("settings:notificationsPage.toastPreferencesSaved"),
+          saveFailed: t(
+            "settings:notificationsPage.toastPreferencesSaveFailed",
+          ),
+        }
+      : {
+          enabled: t(`emailEvent.${handoffOnlyKind}.enabled`, {
+            defaultValue: `Email for ${handoffOnlyLabel}`,
+          }),
+          digest: t("comment.digest"),
+          cadence: {
+            off: t("comment.digestCadence.off"),
+            hourly: t("comment.digestCadence.hourly"),
+            daily: t("comment.digestCadence.daily"),
+          },
+          save: t("settings:notificationsPage.saveChanges"),
+          saved: t("settings:notificationsPage.toastPreferencesSaved"),
+          saveFailed: t(
+            "settings:notificationsPage.toastPreferencesSaveFailed",
+          ),
+        };
   return (
     <div className="space-y-4">
       <LoadingStatus
@@ -125,6 +322,42 @@ export function CanonicalMentionPreference() {
       <span className="sr-only" role="status" aria-atomic="true">
         {announcement?.message ?? ""}
       </span>
+      {handoffOnlyPreference ? (
+        <div
+          ref={handoffOnlyTarget}
+          tabIndex={-1}
+          className="rounded-lg ring-2 ring-ring"
+        >
+          <Card>
+            <CardHeader className="p-4">
+              <CardTitle>
+                {handoffOnlyKind === "work_item.assigned"
+                  ? t("settings:notificationsPage.eventTaskAssignments")
+                  : t(`emailEvent.${handoffOnlyKind}.title`, {
+                      defaultValue: `${handoffOnlyLabel} emails`,
+                    })}
+              </CardTitle>
+              <CardDescription>
+                {handoffOnlyKind === "work_item.assigned"
+                  ? t("settings:notificationsPage.eventPreferencesDescription")
+                  : t(`emailEvent.${handoffOnlyKind}.description`, {
+                      defaultValue: `Choose how ${handoffOnlyLabel} email is delivered.`,
+                    })}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <MentionEmailForm
+                key={`${handoffOnlyPreference.scope}:${handoffOnlyPreference.scopeId ?? ""}:${handoffOnlyPreference.enabled}:${handoffOnlyPreference.digest}`}
+                preference={handoffOnlyPreference}
+                kind="assignment"
+                notice={notices.assignment}
+                onNotice={(message) => updateNotice("assignment", message)}
+                copyOverride={handoffOnlyCopy}
+              />
+            </CardContent>
+          </Card>
+        </div>
+      ) : null}
       <div
         ref={mentionTarget}
         tabIndex={-1}
@@ -165,7 +398,7 @@ export function CanonicalMentionPreference() {
                   visibility: placeholderVisible ? "visible" : "hidden",
                 }}
               />
-            ) : preferences.isError || !preference ? (
+            ) : preferences.isError || !editableMentionPreference ? (
               <Alert variant="error">
                 <AlertDescription>{t("mention.unavailable")}</AlertDescription>
                 <Button
@@ -177,8 +410,8 @@ export function CanonicalMentionPreference() {
               </Alert>
             ) : (
               <MentionEmailForm
-                key={`${preference.source}:${preference.enabled}:${preference.digest}`}
-                preference={preference}
+                key={`${editableMentionPreference.scope}:${editableMentionPreference.scopeId ?? ""}:${editableMentionPreference.enabled}:${editableMentionPreference.digest}`}
+                preference={editableMentionPreference}
                 kind="mention"
                 notice={notices.mention}
                 onNotice={(message) => updateNotice("mention", message)}
@@ -215,14 +448,14 @@ export function CanonicalMentionPreference() {
                   visibility: placeholderVisible ? "visible" : "hidden",
                 }}
               />
-            ) : preferences.isError || !teamNotificationPreference ? (
+            ) : preferences.isError || !editableTeamNotificationPreference ? (
               <Alert variant="error">
                 <AlertDescription>{t("mention.unavailable")}</AlertDescription>
               </Alert>
             ) : (
               <MentionEmailForm
-                key={`${teamNotificationPreference.source}:${teamNotificationPreference.enabled}:${teamNotificationPreference.digest}`}
-                preference={teamNotificationPreference}
+                key={`${editableTeamNotificationPreference.scope}:${editableTeamNotificationPreference.scopeId ?? ""}:${editableTeamNotificationPreference.enabled}:${editableTeamNotificationPreference.digest}`}
+                preference={editableTeamNotificationPreference}
                 kind="teamNotification"
                 notice={notices.teamNotification}
                 onNotice={(message) =>
@@ -258,14 +491,14 @@ export function CanonicalMentionPreference() {
                   visibility: placeholderVisible ? "visible" : "hidden",
                 }}
               />
-            ) : preferences.isError || !commentPreference ? (
+            ) : preferences.isError || !editableCommentPreference ? (
               <Alert variant="error">
                 <AlertDescription>{t("mention.unavailable")}</AlertDescription>
               </Alert>
             ) : (
               <MentionEmailForm
-                key={`${commentPreference.source}:${commentPreference.enabled}:${commentPreference.digest}`}
-                preference={commentPreference}
+                key={`${editableCommentPreference.scope}:${editableCommentPreference.scopeId ?? ""}:${editableCommentPreference.enabled}:${editableCommentPreference.digest}`}
+                preference={editableCommentPreference}
                 kind="comment"
                 notice={notices.comment}
                 onNotice={(message) => updateNotice("comment", message)}
@@ -282,25 +515,49 @@ function MentionEmailForm({
   kind,
   notice,
   onNotice,
+  copyOverride,
 }: {
-  preference: Preference;
+  preference: EditablePreference;
   kind: PreferenceKind;
   notice: string | null;
   onNotice: (message: string | null) => void;
+  copyOverride?: PreferenceCopy;
 }) {
   const { t } = useTranslation("notificationProvider");
   const queryClient = useQueryClient();
   const [enabled, setEnabled] = useState(preference.enabled);
   const [digest, setDigest] = useState(preference.digest);
-  const savePreference =
-    preference.eventKind === "work_item.commented"
+  const copy = copyOverride ?? {
+    enabled: t(`${kind}.enabled`),
+    digest: t(`${kind}.digest`),
+    cadence: {
+      off: t(`${kind}.digestCadence.off`),
+      hourly: t(`${kind}.digestCadence.hourly`),
+      daily: t(`${kind}.digestCadence.daily`),
+    },
+    save: t(`${kind}.save`),
+    saved: t(`${kind}.saved`),
+    saveFailed: t(`${kind}.saveFailed`),
+  };
+  const exactSave = (input: {
+    enabled: boolean;
+    digest: "off" | "hourly" | "daily";
+  }) => saveExactEmailPreference(preference, input);
+  const digestEditable = !IMMEDIATE_ONLY_HANDOFF_EVENT_KINDS.has(
+    preference.eventKind,
+  );
+  const savePreference = preference.useHandoff
+    ? exactSave
+    : preference.eventKind === "work_item.commented"
       ? saveCommentEmailPreference
       : preference.eventKind === "automation.notification_sent"
         ? saveTeamNotificationEmailPreference
         : saveMentionEmailPreference;
   const mutation = useMutation({
-    mutationFn: (input: Parameters<typeof savePreference>[0]) =>
-      savePreference(input),
+    mutationFn: (input: {
+      enabled: boolean;
+      digest: "off" | "hourly" | "daily";
+    }) => savePreference(input),
     meta: {
       audits: {
         targets: () => [
@@ -322,7 +579,7 @@ function MentionEmailForm({
               await queryClient.invalidateQueries({
                 queryKey: ["notification-preferences"],
               });
-              onNotice(t(`${kind}.saved`));
+              onNotice(copy.saved);
             },
           },
         );
@@ -338,11 +595,11 @@ function MentionEmailForm({
             onNotice(null);
           }}
         />
-        <Label htmlFor={`${kind}-email-enabled`}>{t(`${kind}.enabled`)}</Label>
+        <Label htmlFor={`${kind}-email-enabled`}>{copy.enabled}</Label>
       </div>
-      {kind !== "mention" ? (
+      {digestEditable ? (
         <div className="space-y-2">
-          <Label htmlFor={`${kind}-email-digest`}>{t(`${kind}.digest`)}</Label>
+          <Label htmlFor={`${kind}-email-digest`}>{copy.digest}</Label>
           <Select
             value={digest}
             onValueChange={(value) => {
@@ -354,32 +611,26 @@ function MentionEmailForm({
             disabled={mutation.isPending || !enabled}
           >
             <SelectTrigger id={`${kind}-email-digest`}>
-              <SelectValue>{t(`${kind}.digestCadence.${digest}`)}</SelectValue>
+              <SelectValue>{copy.cadence[digest]}</SelectValue>
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="off">
-                {t(`${kind}.digestCadence.off`)}
-              </SelectItem>
-              <SelectItem value="hourly">
-                {t(`${kind}.digestCadence.hourly`)}
-              </SelectItem>
-              <SelectItem value="daily">
-                {t(`${kind}.digestCadence.daily`)}
-              </SelectItem>
+              <SelectItem value="off">{copy.cadence.off}</SelectItem>
+              <SelectItem value="hourly">{copy.cadence.hourly}</SelectItem>
+              <SelectItem value="daily">{copy.cadence.daily}</SelectItem>
             </SelectContent>
           </Select>
         </div>
-      ) : (
+      ) : kind === "mention" ? (
         <p className="text-sm text-muted-foreground">
           {t("mention.urgentBypass")}
         </p>
-      )}
+      ) : null}
       <p className="text-sm text-muted-foreground">
         {t("mention.providerRequired")}
       </p>
       {mutation.isError && (
         <p role="alert" className="text-sm text-destructive">
-          {t(`${kind}.saveFailed`)}
+          {copy.saveFailed}
         </p>
       )}
       {notice && <p className="text-sm">{notice}</p>}
@@ -396,7 +647,7 @@ function MentionEmailForm({
           digest === preference.digest
         }
       >
-        {t(`${kind}.save`)}
+        {copy.save}
       </SaveButton>
     </form>
   );

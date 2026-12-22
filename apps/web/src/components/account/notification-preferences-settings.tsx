@@ -582,7 +582,12 @@ function ReportExportEmailPreference() {
           savedLabel={t("common:actions.saved")}
           workingLabel={t("common:actions.saving")}
           announceSuccess={false}
-          onClick={() => mutation.mutate({ enabled: current })}
+          onClick={() =>
+            mutation.mutate({
+              enabled: current,
+              ...(linked ? { useHandoff: true } : {}),
+            })
+          }
           type="button"
         >
           {t("settings:notificationsPage.reportExportSave")}

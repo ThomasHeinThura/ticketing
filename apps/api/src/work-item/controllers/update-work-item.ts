@@ -27,6 +27,10 @@ import { assertCustomerShareable } from "../customer-visibility";
 import { replaceWorkItemLabels } from "../labels-repository";
 import { publishWorkItemHint, recordWorkItemEvent } from "../native-event";
 import { assertProjectCustomerRequester } from "../requester";
+import {
+  workItemDatePairIsInvalid,
+  workItemDatePairValidationMessage,
+} from "../schema";
 
 /** A `custom_field` change names its field by key, since `field` is the fixed CA-7 name. */
 function customFieldKey(row: NewActivityInput): { key?: string } {
@@ -202,6 +206,20 @@ export async function updateWorkItem(
       if (locked.version !== assertedVersion) {
         throw new WorkItemVersionConflictError(assertedVersion, locked.version);
       }
+
+      // Validate the final pair under the row lock. `undefined` means this PATCH leaves the
+      // endpoint untouched; explicit `null` clears it. Either endpoint may be null and equality
+      // is valid, but a crossing pair is a field-specific semantic 422 before any write.
+      const mergedStartDate =
+        input.startDate !== undefined ? input.startDate : locked.startDate;
+      const mergedDueDate =
+        input.dueDate !== undefined ? input.dueDate : locked.dueDate;
+      if (workItemDatePairIsInvalid(mergedStartDate, mergedDueDate))
+        throw new HTTPException(422, {
+          message: workItemDatePairValidationMessage(
+            input.startDate !== undefined ? "startDate" : "dueDate",
+          ),
+        });
 
       // A-03: validated under the row lock, against the item's own project.
       if (input.requesterId !== undefined && input.requesterId !== null)

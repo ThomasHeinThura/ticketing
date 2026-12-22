@@ -18,6 +18,7 @@ import {
   createImportRunBody,
   dryRunImportBody,
   executeImportBody,
+  finishImportRunBody,
   importRunIdParams,
   linkImportBody,
   listImportLinksQuery,
@@ -27,11 +28,13 @@ import {
   commitImportChunkRoute,
   createImportRun,
   dryRunImport,
+  finishRecordsImportRun,
   getImportReport,
   getImportRun,
   type ImportApprovalRequest,
   listImportRuns,
   revalidateCreateImportRunReplay,
+  revalidateFinishImportRunReplay,
   revalidateImportRecordsReplay,
 } from "./service";
 
@@ -191,6 +194,40 @@ const recordsRoute = createRoute({
     409: jsonResponse("Import preview changed", error),
   },
 });
+const finishRoute = createRoute({
+  method: "post",
+  path: "/imports/{id}/finish",
+  operationId: "finishImportRun",
+  tags: ["Imports"],
+  summary: "Finish a records import run",
+  middleware: [
+    async (c, next) => {
+      await next();
+      if (c.res.status === 200 && c.res.headers.has("idempotent-replayed")) {
+        await requireCurrentInstanceAdmin(
+          c,
+          "POST",
+          "/api/imports/{id}/finish",
+        );
+        await revalidateFinishImportRunReplay(c, await c.res.clone().json());
+      }
+    },
+  ] as const,
+  request: {
+    params: importRunIdParams,
+    body: {
+      required: true,
+      content: { "application/json": { schema: finishImportRunBody } },
+    },
+  },
+  responses: {
+    200: jsonResponse("Finished import run", run),
+    400: jsonResponse("Invalid finish request", error),
+    403: jsonResponse("Forbidden", error),
+    404: jsonResponse("Import run not found", error),
+    409: jsonResponse("Import run cannot be finished", error),
+  },
+});
 const createLinksRoute = createRoute({
   method: "post",
   path: "/imports/{id}/links",
@@ -307,6 +344,19 @@ export function createImportRouter(options: {
       if ("kind" in result && result.kind === "pending_approval")
         return c.json(result, 202);
       return c.json(result, 200);
+    })
+    .openapi(finishRoute, async (c) => {
+      await requireCurrentInstanceAdmin(c, "POST", "/api/imports/{id}/finish");
+      requireIdempotencyKey(c);
+      setShadowLegacyAuthorization(c, "allowed");
+      return c.json(
+        await finishRecordsImportRun(
+          c,
+          c.req.valid("param").id,
+          c.req.valid("json"),
+        ),
+        200,
+      );
     })
     .openapi(createLinksRoute, async (c) => {
       await requireCurrentInstanceAdmin(c, "POST", "/api/imports/{id}/links");

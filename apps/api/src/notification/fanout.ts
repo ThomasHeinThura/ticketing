@@ -13,6 +13,7 @@ import {
 } from "../terminology/service";
 import { notificationDedupeKey } from "./delivery-primitives";
 import { attachDigestWindow } from "./digest-writer";
+import { IMMEDIATE_ONLY_EMAIL_EVENT_KINDS } from "./email-event-contract";
 import {
   insertEventInboxRow,
   insertPendingDelivery,
@@ -84,12 +85,6 @@ const RESOURCE_TYPES = new Set([
   "identity_connection",
   "instance",
   "person",
-]);
-
-const URGENT_EVENT_KINDS = new Set([
-  "sla.breached",
-  "approval.expiring",
-  "work_item.mentioned",
 ]);
 
 /**
@@ -185,7 +180,7 @@ export async function materializeNotificationFanout(
       });
       if (!preference.enabled) continue;
       let digestId: string | null = null;
-      const cadence = URGENT_EVENT_KINDS.has(event.kind)
+      const cadence = IMMEDIATE_ONLY_EMAIL_EVENT_KINDS.has(event.kind)
         ? "off"
         : preference.digest;
       if (cadence !== "off") {

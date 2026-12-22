@@ -17,6 +17,10 @@ import {
   publishWorkItemHint,
   recordWorkItemEvent,
 } from "../work-item/native-event";
+import {
+  workItemDatePairIsInvalid,
+  workItemDatePairValidationMessage,
+} from "../work-item/schema";
 import type { ImportItem } from "./schema";
 
 export type ImportUpdateResult = {
@@ -62,6 +66,19 @@ export async function updateImportedWorkItemInTransaction(
   if (!locked)
     throw new HTTPException(409, {
       message: "Linked target is no longer available",
+    });
+
+  const mergedStartDate =
+    input.item.startDate !== undefined
+      ? input.item.startDate
+      : locked.startDate;
+  const mergedDueDate =
+    input.item.dueDate !== undefined ? input.item.dueDate : locked.dueDate;
+  if (workItemDatePairIsInvalid(mergedStartDate, mergedDueDate))
+    throw new HTTPException(422, {
+      message: workItemDatePairValidationMessage(
+        input.item.startDate !== undefined ? "startDate" : "dueDate",
+      ),
     });
 
   if (

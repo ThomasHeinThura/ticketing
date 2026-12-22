@@ -7,6 +7,7 @@ import {
   getEmailLinkHandoff,
   saveCommentEmailPreference,
   saveMentionEmailPreference,
+  saveReportExportEmailPreference,
   saveTeamNotificationEmailPreference,
 } from "./canonical-mention-preference";
 
@@ -81,6 +82,40 @@ describe("exact email preference", () => {
         scopeId: null,
         enabled: true,
         digest: "daily",
+      },
+    });
+  });
+  it("omits useHandoff for ordinary report export saves and forwards it for handoff saves", async () => {
+    fetch
+      .mockResolvedValueOnce(Response.json({}))
+      .mockResolvedValueOnce(Response.json({}));
+    await saveReportExportEmailPreference({ enabled: false });
+    await saveReportExportEmailPreference({ enabled: false, useHandoff: true });
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({
+      canonicalPreference: {
+        eventKind: "report.export_ready",
+        channel: "notify.email",
+        scope: "global",
+        scopeId: null,
+        enabled: false,
+        digest: "off",
+      },
+    });
+    expect(
+      Object.hasOwn(
+        JSON.parse(fetch.mock.calls[0][1].body).canonicalPreference,
+        "useHandoff",
+      ),
+    ).toBe(false);
+    expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({
+      canonicalPreference: {
+        eventKind: "report.export_ready",
+        channel: "notify.email",
+        scope: "global",
+        scopeId: null,
+        enabled: false,
+        digest: "off",
+        useHandoff: true,
       },
     });
   });

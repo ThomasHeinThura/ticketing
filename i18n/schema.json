@@ -30524,6 +30524,9 @@
 				"overall": {
 					"type": "string"
 				},
+				"processLocalScope": {
+					"type": "string"
+				},
 				"unavailable": {
 					"type": "string"
 				},
@@ -30606,9 +30609,130 @@
 								}
 							},
 							"required": ["name", "description"]
+						},
+						"immediate_delivery": {
+							"type": "object",
+							"additionalProperties": false,
+							"properties": {
+								"name": {
+									"type": "string"
+								},
+								"description": {
+									"type": "string"
+								},
+								"diagnosis": {
+									"type": "string"
+								},
+								"action": {
+									"type": "string"
+								}
+							},
+							"required": ["name", "description", "diagnosis", "action"]
+						},
+						"stale_import": {
+							"type": "object",
+							"additionalProperties": false,
+							"properties": {
+								"name": {
+									"type": "string"
+								},
+								"description": {
+									"type": "string"
+								},
+								"diagnosis": {
+									"type": "string"
+								}
+							},
+							"required": ["name", "description", "diagnosis"]
+						},
+						"route_attribution": {
+							"type": "object",
+							"additionalProperties": false,
+							"properties": {
+								"name": {
+									"type": "string"
+								},
+								"description": {
+									"type": "string"
+								},
+								"diagnosis": {
+									"type": "string"
+								},
+								"action": {
+									"type": "string"
+								}
+							},
+							"required": ["name", "description", "diagnosis", "action"]
+						},
+						"http_ws_burst": {
+							"type": "object",
+							"additionalProperties": false,
+							"properties": {
+								"name": {
+									"type": "string"
+								},
+								"description": {
+									"type": "string"
+								},
+								"diagnosis": {
+									"type": "string"
+								},
+								"action": {
+									"type": "string"
+								}
+							},
+							"required": ["name", "description", "diagnosis", "action"]
+						},
+						"exception_fingerprint": {
+							"type": "object",
+							"additionalProperties": false,
+							"properties": {
+								"name": {
+									"type": "string"
+								},
+								"description": {
+									"type": "string"
+								},
+								"diagnosis": {
+									"type": "string"
+								},
+								"action": {
+									"type": "string"
+								}
+							},
+							"required": ["name", "description", "diagnosis", "action"]
+						},
+						"monitor_gc": {
+							"type": "object",
+							"additionalProperties": false,
+							"properties": {
+								"name": {
+									"type": "string"
+								},
+								"description": {
+									"type": "string"
+								},
+								"diagnosis": {
+									"type": "string"
+								},
+								"action": {
+									"type": "string"
+								}
+							},
+							"required": ["name", "description", "diagnosis", "action"]
 						}
 					},
-					"required": ["database", "secrets_encryption", "outbox"]
+					"required": [
+						"database",
+						"secrets_encryption",
+						"outbox",
+						"immediate_delivery",
+						"stale_import",
+						"route_attribution",
+						"http_ws_burst",
+						"exception_fingerprint",
+						"monitor_gc"
+					]
 				},
 				"details": {
 					"type": "object",
@@ -30649,6 +30773,87 @@
 						},
 						"expiredInvitationDeliveryEnvelopes": {
 							"type": "string"
+						},
+						"agedDeliveriesPending": {
+							"type": "string"
+						},
+						"oldestPendingAgeSeconds": {
+							"type": "string"
+						},
+						"destinationUnresolvedCount": {
+							"type": "string"
+						},
+						"consecutiveDegradedDrainRuns": {
+							"type": "string"
+						},
+						"pendingCount": {
+							"type": "string"
+						},
+						"oldestAgeSeconds": {
+							"type": "string"
+						},
+						"consecutiveSamples": {
+							"type": "string"
+						},
+						"staleCount": {
+							"type": "string"
+						},
+						"previewCount": {
+							"type": "string"
+						},
+						"committedCount": {
+							"type": "string"
+						},
+						"engineCount": {
+							"type": "string"
+						},
+						"unknownApiSuccesses": {
+							"type": "string"
+						},
+						"unknownApiSuccessRatePercent": {
+							"type": "string"
+						},
+						"registeredUnattributedSuccesses": {
+							"type": "string"
+						},
+						"serverErrors": {
+							"type": "string"
+						},
+						"serverErrorRatePercent": {
+							"type": "string"
+						},
+						"failedWebSocketUpgrades": {
+							"type": "string"
+						},
+						"webSocketFailureRatePercent": {
+							"type": "string"
+						},
+						"webSocketUpgradeAttempts": {
+							"type": "string"
+						},
+						"maxFingerprintCount": {
+							"type": "string"
+						},
+						"activeFingerprintGroups": {
+							"type": "string"
+						},
+						"overflowFingerprintCount": {
+							"type": "string"
+						},
+						"monitorSampleAgeSeconds": {
+							"type": "string"
+						},
+						"cleanupFailed": {
+							"type": "string"
+						},
+						"cleanupOverdue": {
+							"type": "string"
+						},
+						"cleanupSuccessAgeSeconds": {
+							"type": "string"
+						},
+						"suppressedEvents": {
+							"type": "string"
 						}
 					},
 					"required": [
@@ -30663,7 +30868,34 @@
 						"outboxPending",
 						"deliveriesDead",
 						"deliveriesPending",
-						"expiredInvitationDeliveryEnvelopes"
+						"expiredInvitationDeliveryEnvelopes",
+						"agedDeliveriesPending",
+						"oldestPendingAgeSeconds",
+						"destinationUnresolvedCount",
+						"consecutiveDegradedDrainRuns",
+						"pendingCount",
+						"oldestAgeSeconds",
+						"consecutiveSamples",
+						"staleCount",
+						"previewCount",
+						"committedCount",
+						"engineCount",
+						"unknownApiSuccesses",
+						"unknownApiSuccessRatePercent",
+						"registeredUnattributedSuccesses",
+						"serverErrors",
+						"serverErrorRatePercent",
+						"failedWebSocketUpgrades",
+						"webSocketFailureRatePercent",
+						"webSocketUpgradeAttempts",
+						"maxFingerprintCount",
+						"activeFingerprintGroups",
+						"overflowFingerprintCount",
+						"monitorSampleAgeSeconds",
+						"cleanupFailed",
+						"cleanupOverdue",
+						"cleanupSuccessAgeSeconds",
+						"suppressedEvents"
 					]
 				},
 				"rotateSecrets": {
@@ -30999,6 +31231,7 @@
 			"required": [
 				"title",
 				"overall",
+				"processLocalScope",
 				"unavailable",
 				"loadFailed",
 				"retry",

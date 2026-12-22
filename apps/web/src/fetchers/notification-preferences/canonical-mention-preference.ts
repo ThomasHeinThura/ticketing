@@ -49,6 +49,7 @@ async function saveCanonicalEmailPreference(
   input: {
     enabled: boolean;
     digest: CanonicalMentionPreference["digest"];
+    useHandoff?: boolean;
   },
 ) {
   const response = await apiFetch(getApiUrl("/notification-preferences"), {
@@ -62,6 +63,7 @@ async function saveCanonicalEmailPreference(
         scopeId: null,
         enabled: input.enabled,
         digest: input.digest,
+        ...(input.useHandoff ? { useHandoff: true } : {}),
       },
     }),
   });
@@ -95,9 +97,13 @@ export function saveTeamNotificationEmailPreference(input: {
 }
 
 /** RP-10 / NO-2 (P5-R3-02): the "export ready" email is sent at once, so it has no digest. */
-export function saveReportExportEmailPreference(input: { enabled: boolean }) {
+export function saveReportExportEmailPreference(input: {
+  enabled: boolean;
+  useHandoff?: boolean;
+}) {
   return saveCanonicalEmailPreference("report.export_ready", {
     enabled: input.enabled,
     digest: "off",
+    ...(input.useHandoff ? { useHandoff: true } : {}),
   });
 }

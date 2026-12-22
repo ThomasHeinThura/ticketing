@@ -29,6 +29,10 @@ import {
 } from "../labels-repository";
 import { publishWorkItemHint, recordWorkItemEvent } from "../native-event";
 import { runWithParentWriteDeadlockRetry } from "../parent-write-deadlock-retry";
+import {
+  workItemDatePairIsInvalid,
+  workItemDatePairValidationMessage,
+} from "../schema";
 import { archiveWorkItem } from "./archive-work-item";
 import {
   type AssignWorkItemInput,
@@ -196,6 +200,13 @@ async function updateBulkFields(
             next,
           );
         }
+        if (
+          op.operation === "set_due_date" &&
+          workItemDatePairIsInvalid(locked.startDate, op.dueDate)
+        )
+          throw new HTTPException(422, {
+            message: workItemDatePairValidationMessage("dueDate"),
+          });
         const values =
           op.operation === "set_priority"
             ? { priority: op.priority }

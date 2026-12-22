@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   get: vi.fn(),
   save: vi.fn(),
   handoff: vi.fn(),
+  apiFetch: vi.fn(),
   getQuiet: vi.fn(),
   saveQuiet: vi.fn(),
 }));
@@ -33,6 +34,9 @@ vi.mock("@/lib/i18n/portal-translation", () => ({
 vi.mock("react-i18next", async (original) => ({
   ...(await original<typeof import("react-i18next")>()),
   useTranslation: () => ({ t: (key: string) => key }),
+}));
+vi.mock("@taskdesk/libs", () => ({
+  apiFetch: mocks.apiFetch,
 }));
 vi.mock(
   "@/fetchers/notification-preferences/portal-canonical-preference",
@@ -101,6 +105,12 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.get.mockResolvedValue(rows());
   mocks.handoff.mockResolvedValue(null);
+  mocks.apiFetch.mockResolvedValue(
+    new Response("{}", {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    }),
+  );
   mocks.getQuiet.mockResolvedValue(null);
   mocks.save.mockImplementation(
     async (value: { eventKind: string; enabled: boolean; digest: string }) => {
@@ -251,6 +261,95 @@ describe("portal notification preferences", () => {
     await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(transition.queryByRole("alert")).toBeNull());
     await waitFor(() => expect(mocks.audited).toHaveBeenCalledOnce());
+  });
+
+  it("renders the verified project scope with its setting and saves that exact selector", async () => {
+    mocks.handoff.mockResolvedValue({
+      eventKind: "work_item.commented",
+      channel: "notify.email",
+      scope: "project",
+      scopeId: "project-1",
+      enabled: false,
+      digest: "hourly",
+    });
+    renderPage();
+    await screen.findByText("portal:account.notifications.comment.title");
+    await waitFor(() =>
+      expect(document.activeElement).toHaveAttribute(
+        "data-event-kind",
+        "work_item.commented",
+      ),
+    );
+    const comment = card("work_item.commented");
+    const switchControl = comment.getByRole("switch");
+    expect(switchControl).not.toBeChecked();
+    expect(comment.getByRole("combobox")).toHaveTextContent(
+      "portal:account.notifications.comment.digestCadence.hourly",
+    );
+    fireEvent.click(switchControl);
+    expect(mocks.apiFetch).not.toHaveBeenCalled();
+    fireEvent.click(
+      comment.getByRole("button", {
+        name: "portal:account.notifications.save",
+      }),
+    );
+    await waitFor(() => expect(mocks.apiFetch).toHaveBeenCalledTimes(1));
+    const [url, init] = mocks.apiFetch.mock.calls[0] as unknown as [
+      string,
+      { method: string; body: string },
+    ];
+    expect(url).toContain("/portal/notification-preferences/canonical");
+    expect(init.method).toBe("PUT");
+    expect(JSON.parse(init.body)).toEqual({
+      eventKind: "work_item.commented",
+      channel: "notify.email",
+      scope: "project",
+      scopeId: "project-1",
+      enabled: true,
+      digest: "hourly",
+      useHandoff: true,
+    });
+    expect(mocks.save).not.toHaveBeenCalled();
+  });
+
+  it("saves a verified global customer handoff with the explicit flag", async () => {
+    mocks.handoff.mockResolvedValue({
+      eventKind: "work_item.commented",
+      channel: "notify.email",
+      scope: "global",
+      scopeId: null,
+      enabled: false,
+      digest: "daily",
+    });
+    renderPage();
+    await screen.findByText("portal:account.notifications.comment.title");
+    const comment = card("work_item.commented");
+    const switchControl = comment.getByRole("switch");
+    expect(switchControl).not.toBeChecked();
+    expect(comment.getByRole("combobox")).toHaveTextContent(
+      "portal:account.notifications.comment.digestCadence.daily",
+    );
+    fireEvent.click(switchControl);
+    fireEvent.click(
+      comment.getByRole("button", {
+        name: "portal:account.notifications.save",
+      }),
+    );
+    await waitFor(() => expect(mocks.apiFetch).toHaveBeenCalledTimes(1));
+    const [, init] = mocks.apiFetch.mock.calls[0] as unknown as [
+      string,
+      { body: string },
+    ];
+    expect(JSON.parse(init.body)).toEqual({
+      eventKind: "work_item.commented",
+      channel: "notify.email",
+      scope: "global",
+      scopeId: null,
+      enabled: true,
+      digest: "daily",
+      useHandoff: true,
+    });
+    expect(mocks.save).not.toHaveBeenCalled();
   });
 
   it("retries loading and renders no arbitrary handoff key", async () => {

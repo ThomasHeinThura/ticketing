@@ -6750,6 +6750,41 @@
 			"secrets_encryption": {
 				"description": "Whether every stored secret is under the current encryption key. When it is, the previous key can be removed.",
 				"name": "Encryption key rotation"
+			},
+			"immediate_delivery": {
+				"name": "Немедленная доставка",
+				"description": "Старые неразрешённые письма вне дайджеста или повторные деградированные запуски очистки исходящих.",
+				"diagnosis": "Проверьте результаты очистки, конечные причины допустимости и конфигурацию провайдера. Обычные отсрочки в тихие часы исключены.",
+				"action": "Открыть задания"
+			},
+			"stale_import": {
+				"name": "Застрявший импорт",
+				"description": "У выполняющегося импорта нет видимого прогресса через двадцать четыре часа.",
+				"diagnosis": "Перед действием сравните счётчики предпросмотра, зафиксированных записей и движка. Монитор никогда не завершает запуск автоматически."
+			},
+			"route_attribution": {
+				"name": "Атрибуция маршрутов",
+				"description": "У зарегистрированных успешных ответов API нет атрибуции или неизвестные успехи API превышают калиброванный порог шума.",
+				"diagnosis": "Проверьте порядок middleware и реестр маршрутов. Раздача статики, оболочки и preflight учитывается отдельно.",
+				"action": "Открыть наблюдаемость"
+			},
+			"http_ws_burst": {
+				"name": "Ошибки HTTP и реального времени",
+				"description": "Ошибки сервера или неудачные обновления WebSocket держались выше порога два окна.",
+				"diagnosis": "Разделите по доверенному шаблону маршрута и конечной стадии обновления. Обычные GET, намеренные отказы и закрытия по лимиту учитываются отдельно.",
+				"action": "Открыть наблюдаемость"
+			},
+			"exception_fingerprint": {
+				"name": "Повторяющееся исключение",
+				"description": "Тот же очищенный отпечаток ошибки повторился в течение пяти минут.",
+				"diagnosis": "Используйте фиксированное правило и счётчик события журнала оператора. Сырые стеки, пути и данные арендатора намеренно отсутствуют.",
+				"action": "Открыть наблюдаемость"
+			},
+			"monitor_gc": {
+				"name": "Монитор и очистка",
+				"description": "Сэмплер аномалий пропустил окна или очистка вложений повторно просрочена либо завершается ошибкой.",
+				"diagnosis": "Проверьте свежесть заданий и результаты очистки. «Неизвестно» означает, что сборщик не может предоставить доказательства и никогда не закрывает инцидент.",
+				"action": "Открыть задания"
 			}
 		},
 		"details": {
@@ -6764,11 +6799,39 @@
 			"safeToRemovePreviousKey": "Safe to remove the previous key",
 			"secretsPendingRekey": "Secrets awaiting rekey",
 			"secretsTotal": "Secrets stored",
-			"expiredInvitationDeliveryEnvelopes": "Expired invitation deliveries"
+			"expiredInvitationDeliveryEnvelopes": "Expired invitation deliveries",
+			"agedDeliveriesPending": "Старые ожидающие доставки",
+			"oldestPendingAgeSeconds": "Возраст самой старой ожидающей (с)",
+			"destinationUnresolvedCount": "Неразрешённые назначения",
+			"consecutiveDegradedDrainRuns": "Серия деградированных очисток",
+			"pendingCount": "Число ожидающих",
+			"oldestAgeSeconds": "Максимальный возраст (с)",
+			"consecutiveSamples": "Последовательные замеры",
+			"staleCount": "Застрявшие импорты",
+			"previewCount": "Предпросмотр",
+			"committedCount": "Зафиксированные записи",
+			"engineCount": "Движок",
+			"unknownApiSuccesses": "Неизвестные успехи API",
+			"unknownApiSuccessRatePercent": "Доля неизвестных API (%)",
+			"registeredUnattributedSuccesses": "Зарегистрированные без атрибуции",
+			"serverErrors": "Ошибки сервера",
+			"serverErrorRatePercent": "Доля ошибок сервера (%)",
+			"failedWebSocketUpgrades": "Неудачные обновления",
+			"webSocketFailureRatePercent": "Доля неудачных обновлений (%)",
+			"webSocketUpgradeAttempts": "Попытки обновления",
+			"maxFingerprintCount": "Наибольший счётчик отпечатков",
+			"activeFingerprintGroups": "Группы отпечатков",
+			"overflowFingerprintCount": "Отпечатки переполнения",
+			"monitorSampleAgeSeconds": "Возраст замера (с)",
+			"cleanupFailed": "Очистка не удалась",
+			"cleanupOverdue": "Очистка просрочена",
+			"cleanupSuccessAgeSeconds": "Возраст последней очистки (с)",
+			"suppressedEvents": "Подавленные события оператора"
 		},
 		"loadFailed": "The health checks could not be loaded.",
 		"no": "no",
 		"overall": "Overall",
+		"processLocalScope": "Детекторы аномалий используют скользящие окна этого процесса API с ограниченными общими операциями чтения базы данных.",
 		"refresh": "Refresh",
 		"retry": "Retry",
 		"states": {

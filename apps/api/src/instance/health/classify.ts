@@ -76,11 +76,32 @@ export function classifyDeliveries(counts: {
   outboxPending: number;
   deliveriesDead: number;
   deliveriesPending: number;
+  agedDeliveriesPending?: number;
+  oldestPendingAgeSeconds?: number | null;
+  destinationUnresolvedCount?: number;
+  consecutiveDegradedDrainRuns?: number;
 }): HealthCheck {
+  const agedDeliveriesPending = counts.agedDeliveriesPending ?? 0;
+  const destinationUnresolvedCount = counts.destinationUnresolvedCount ?? 0;
+  const consecutiveDegradedDrainRuns = counts.consecutiveDegradedDrainRuns ?? 0;
+  const degraded =
+    agedDeliveriesPending > 0 ||
+    destinationUnresolvedCount > 0 ||
+    consecutiveDegradedDrainRuns > 0;
   return {
     key: "outbox",
     state:
-      counts.outboxDead > 0 || counts.deliveriesDead > 0 ? "failing" : "ok",
-    detail: { ...counts },
+      counts.outboxDead > 0 || counts.deliveriesDead > 0
+        ? "failing"
+        : degraded
+          ? "degraded"
+          : "ok",
+    detail: {
+      ...counts,
+      agedDeliveriesPending,
+      oldestPendingAgeSeconds: counts.oldestPendingAgeSeconds ?? null,
+      destinationUnresolvedCount,
+      consecutiveDegradedDrainRuns,
+    },
   };
 }

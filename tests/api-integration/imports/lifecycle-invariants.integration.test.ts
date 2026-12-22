@@ -1,0 +1,2094 @@
+/**
+ * DB-BACKED INTEGRATION TEST — DO NOT RUN against the live native PostgreSQL on port 62870
+ * (`taskdesk_browser_journey_1022_test` is Thomas's live data despite the `_test` suffix).
+ *
+ * Run this on a fresh scratch database (scratch PostgreSQL 62871 or Testcontainers) with the
+ * usual `tests/api-integration` environment; never reuse a shared or live database.
+ *
+ * Covers PR 1 lane B: startDate <= dueDate across create/update/import writers (merged-pair under
+ * row lock, omitted vs explicitly cleared null, equality valid), informational title-collision
+ * warnings at preview, explicit records-run finish lifecycle, and the workflow invariant that
+ * `completed` sets resolved_at while `cancelled` keeps it NULL.
+ */
+import { randomUUID } from "node:crypto";
+import { and, eq } from "drizzle-orm";
+import { Client } from "pg";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createPersonalApiKey } from "../../../apps/api/src/api-key/service";
+import { AUDIT_CHAIN_LOCK_KEY } from "../../../apps/api/src/audit/lock";
+import db, { schema } from "../../../apps/api/src/database";
+import { importLossTable } from "../../../apps/api/src/database/schema-imports";
+import { unregisterImportAdapter } from "../../../apps/api/src/imports/engine/adapter";
+import {
+  runImportRun,
+  setImportEngineAutoStart,
+} from "../../../apps/api/src/imports/engine/runner";
+import { clearFakeFixtures } from "../../../apps/api/src/imports/engine/test-adapter";
+import { cleanupExpiredImportChunks } from "../../../apps/api/src/imports/expiry-cleanup";
+import { setImportAttachmentDependencies } from "../../../apps/api/src/imports/writer";
+import { createApp } from "../../../apps/api/src/index";
+import { archiveWorkItem } from "../../../apps/api/src/work-item/controllers/archive-work-item";
+import setWorkItemParent from "../../../apps/api/src/work-item/controllers/set-work-item-parent";
+import { WORK_ITEM_HIERARCHY_LOCK_NAMESPACE } from "../../../apps/api/src/work-item/hierarchy-lock";
+import { withConfiguredAgentAuthority } from "../helpers/agent-authority";
+import {
+  mockAnonymousSession,
+  mockAuthenticatedSession,
+} from "../helpers/auth";
+import { resetTestDatabase } from "../helpers/database";
+import {
+  createProjectFixture,
+  createWorkspaceMember,
+  grantWorkItemProjectAccess,
+  requireRow,
+} from "../helpers/fixtures";
+import {
+  enableSecurityConfirmation,
+  seedMockedSessionForStepUp,
+} from "../helpers/step-up";
+import { ensureCreationWorkflow } from "../helpers/workflow";
+import {
+  confirmAll,
+  dryRunAndExecuteBody,
+  call as engineCall,
+  post as enginePost,
+  makeRecords,
+  registerFake,
+  setFakeFixture,
+  startRun,
+} from "./engine-helpers";
+
+type App = ReturnType<typeof createApp>["app"];
+const jsonHeaders = { "content-type": "application/json" };
+
+beforeEach(async () => {
+  await resetTestDatabase();
+  await enableSecurityConfirmation();
+});
+
+afterEach(() => {
+  setImportAttachmentDependencies(null);
+  unregisterImportAdapter("import.mcp");
+  clearFakeFixtures();
+  setImportEngineAutoStart(false);
+});
+
+async function world() {
+  const { user, workspace } = await createWorkspaceMember({ role: "owner" });
+  await db
+    .update(schema.userTable)
+    .set({ role: "admin" })
+    .where(eq(schema.userTable.id, user.id));
+  const { project } = await createProjectFixture({ workspaceId: workspace.id });
+  await grantWorkItemProjectAccess(user.id, project.id);
+  const type = requireRow(
+    await db
+      .insert(schema.workItemTypeTable)
+      .values({
+        workspaceId: workspace.id,
+        key: `lifecycle-${randomUUID()}`,
+        name: "Lifecycle task",
+        category: "delivery",
+      })
+      .returning(),
+    "type",
+  );
+  const backlogTemplate = requireRow(
+    await db
+      .insert(schema.stateTemplateTable)
+      .values({
+        workspaceId: workspace.id,
+        key: `lifecycle-backlog-${randomUUID()}`,
+        name: "Backlog",
+        group: "backlog",
+      })
+      .returning(),
+    "backlog template",
+  );
+  requireRow(
+    await db
+      .insert(schema.stateTable)
+      .values({
+        projectId: project.id,
+        stateTemplateId: backlogTemplate.id,
+        isDefault: true,
+      })
+      .returning(),
+    "backlog state",
+  );
+  await ensureCreationWorkflow({
+    workspaceId: workspace.id,
+    projectId: project.id,
+    typeId: type.id,
+  });
+  await db
+    .insert(schema.instanceFeatureFlagTable)
+    .values({ featureKey: "feature.mcp", enabled: true })
+    .onConflictDoUpdate({
+      target: schema.instanceFeatureFlagTable.featureKey,
+      set: { enabled: true },
+    });
+  const key = await createPersonalApiKey(
+    { userId: user.id },
+    {
+      name: "lifecycle integration key",
+      capabilities: [
+        "instance:admin",
+        "work_item:create",
+        "work_item:read",
+        "work_item:update",
+      ],
+      isMcp: true,
+    },
+  );
+  mockAuthenticatedSession(user);
+  return { user, workspace, project, type, key, ...createApp() };
+}
+
+function apiKeyRequest(app: App, key: string, path: string, init: RequestInit) {
+  mockAnonymousSession();
+  const headers = new Headers(init.headers);
+  headers.set("x-api-key", key);
+  const configured = withConfiguredAgentAuthority(path, { ...init, headers });
+  return app.request(configured.input, configured.init);
+}
+
+const post = (body: unknown, key = randomUUID()) =>
+  ({
+    method: "POST",
+    headers: { ...jsonHeaders, "Idempotency-Key": key },
+    body: JSON.stringify(body),
+  }) satisfies RequestInit;
+
+async function createItem(
+  app: App,
+  projectId: string,
+  typeId: string,
+  extra: Record<string, unknown> = {},
+) {
+  const response = await app.request(`/api/projects/${projectId}/work-items`, {
+    method: "POST",
+    headers: jsonHeaders,
+    body: JSON.stringify({ typeId, title: "Lifecycle item", ...extra }),
+  });
+  return response;
+}
+
+const START = "2025-03-01T00:00:00.000Z";
+const DUE = "2025-03-05T00:00:00.000Z";
+
+describe("work-item date pair validation (startDate <= dueDate)", () => {
+  it("rejects create with startDate after dueDate with a field-specific 422", async () => {
+    const { app, project, type } = await world();
+    const response = await createItem(app, project.id, type.id, {
+      startDate: DUE,
+      dueDate: START,
+    });
+    expect(response.status).toBe(422);
+    expect(await response.text()).toContain("startDate");
+  });
+
+  it("accepts equality and null endpoints on create", async () => {
+    const { app, project, type } = await world();
+    for (const extra of [
+      { startDate: START, dueDate: START },
+      { startDate: null, dueDate: DUE },
+      { startDate: START, dueDate: null },
+      { startDate: null, dueDate: null },
+    ]) {
+      const response = await createItem(app, project.id, type.id, extra);
+      expect(response.status, await response.clone().text()).toBeLessThan(300);
+    }
+  });
+
+  it("validates the merged pair under lock on update and distinguishes omitted vs cleared null", async () => {
+    const { app, project, type } = await world();
+    const created = await createItem(app, project.id, type.id, {
+      startDate: START,
+      dueDate: DUE,
+    });
+    expect(created.status).toBeLessThan(300);
+    const item = (await created.json()) as { key: string; version: number };
+
+    // Crossing patch: moving startDate past the persisted dueDate must 422.
+    const crossing = await app.request(`/api/work-items/${item.key}`, {
+      method: "PATCH",
+      headers: { ...jsonHeaders, "if-match": `"${item.version}"` },
+      body: JSON.stringify({ startDate: "2025-03-06T00:00:00.000Z" }),
+    });
+    expect(crossing.status).toBe(422);
+
+    // Omitted endpoints preserve the pair; a valid single-endpoint patch succeeds.
+    const ok = await app.request(`/api/work-items/${item.key}`, {
+      method: "PATCH",
+      headers: { ...jsonHeaders, "if-match": `"${item.version}"` },
+      body: JSON.stringify({ startDate: "2025-03-02T00:00:00.000Z" }),
+    });
+    expect(ok.status, await ok.clone().text()).toBeLessThan(300);
+    const patched = (await ok.json()) as { version: number };
+
+    // Explicit null clears dueDate; a formerly invalid startDate is then acceptable.
+    const cleared = await app.request(`/api/work-items/${item.key}`, {
+      method: "PATCH",
+      headers: { ...jsonHeaders, "if-match": `"${patched.version}"` },
+      body: JSON.stringify({ dueDate: null }),
+    });
+    expect(cleared.status, await cleared.clone().text()).toBeLessThan(300);
+    const afterClear = (await cleared.json()) as { version: number };
+    const repush = await app.request(`/api/work-items/${item.key}`, {
+      method: "PATCH",
+      headers: { ...jsonHeaders, "if-match": `"${afterClear.version}"` },
+      body: JSON.stringify({ startDate: "2025-03-06T00:00:00.000Z" }),
+    });
+    expect(repush.status, await repush.clone().text()).toBeLessThan(300);
+  });
+});
+
+describe("records import lifecycle", () => {
+  async function runFixture() {
+    const w = await world();
+    const sourceRef = `lifecycle-${randomUUID()}`;
+    const created = await apiKeyRequest(
+      w.app,
+      w.key.key,
+      "/api/imports",
+      post({
+        workspaceId: w.workspace.id,
+        projectId: w.project.id,
+        pluginId: "import.mcp",
+        sourceRef,
+      }),
+    );
+    expect(created.status, await created.clone().text()).toBe(200);
+    const run = (await created.json()) as { id: string; version: number };
+    return { ...w, run, sourceRef };
+  }
+
+  const records = (typeId: string, rows: Array<Record<string, unknown>>) =>
+    rows.map((row, index) => ({
+      sourceType: "issue",
+      sourceId: `src-${index + 1}`,
+      item: { typeId, title: `Imported ${index + 1}`, ...row },
+    }));
+
+  type RunWorld = Awaited<ReturnType<typeof runFixture>>;
+
+  const importRecord = (
+    typeId: string,
+    sourceId: string,
+    extra: Record<string, unknown> = {},
+    title = `Imported ${sourceId}`,
+  ) => ({
+    sourceType: "issue",
+    sourceId,
+    item: { typeId, title },
+    ...extra,
+  });
+
+  async function addCompatibleProject(w: RunWorld) {
+    const { project } = await createProjectFixture({
+      workspaceId: w.workspace.id,
+    });
+    await grantWorkItemProjectAccess(w.user.id, project.id);
+    const states = await db
+      .select()
+      .from(schema.stateTable)
+      .where(eq(schema.stateTable.projectId, w.project.id));
+    const defaultState = states.find((state) => state.isDefault);
+    if (!defaultState) throw new Error("default state fixture missing");
+    await db.insert(schema.stateTable).values({
+      projectId: project.id,
+      stateTemplateId: defaultState.stateTemplateId,
+      isDefault: true,
+    });
+    await ensureCreationWorkflow({
+      workspaceId: w.workspace.id,
+      projectId: project.id,
+      typeId: w.type.id,
+    });
+    return project;
+  }
+
+  async function createSiblingRun(w: RunWorld, projectId: string) {
+    const created = await apiKeyRequest(
+      w.app,
+      w.key.key,
+      "/api/imports",
+      post({
+        workspaceId: w.workspace.id,
+        projectId,
+        pluginId: "import.mcp",
+        sourceRef: w.sourceRef,
+      }),
+    );
+    expect(created.status, await created.clone().text()).toBe(200);
+    return (await created.json()) as { id: string };
+  }
+
+  async function currentRun(w: RunWorld, runId = w.run.id) {
+    const response = await apiKeyRequest(
+      w.app,
+      w.key.key,
+      `/api/imports/${runId}`,
+      { method: "GET" },
+    );
+    expect(response.status, await response.clone().text()).toBe(200);
+    return (await response.json()) as { version: number; state: string };
+  }
+
+  async function commitRecords(
+    w: RunWorld,
+    chunkId: string,
+    rows: unknown[],
+    runId = w.run.id,
+  ) {
+    const before = await currentRun(w, runId);
+    const preview = await apiKeyRequest(
+      w.app,
+      w.key.key,
+      `/api/imports/${runId}/dry-run`,
+      post({ chunkId, expectedVersion: before.version, records: rows }),
+    );
+    expect(preview.status, await preview.clone().text()).toBe(200);
+    const previewJson = (await preview.json()) as {
+      previewDigest: string;
+      runVersion: number;
+    };
+    const commit = await apiKeyRequest(
+      w.app,
+      w.key.key,
+      `/api/imports/${runId}/records`,
+      post({
+        chunkId,
+        expectedVersion: previewJson.runVersion,
+        previewDigest: previewJson.previewDigest,
+        records: rows,
+      }),
+    );
+    expect([200, 202], await commit.clone().text()).toContain(commit.status);
+    return (await commit.json()) as {
+      kind?: string;
+      runVersion: number;
+      rows?: Array<{ targetId?: string; key?: string; outcome: string }>;
+    };
+  }
+
+  async function finishRun(w: RunWorld, runId = w.run.id) {
+    const before = await currentRun(w, runId);
+    const finish = await apiKeyRequest(
+      w.app,
+      w.key.key,
+      `/api/imports/${runId}/finish`,
+      post({ expectedVersion: before.version }),
+    );
+    expect(finish.status, await finish.clone().text()).toBe(200);
+    return (await finish.json()) as { state: string; version: number };
+  }
+
+  async function insertExpiredWarningChunk(
+    w: RunWorld,
+    input: {
+      chunkId: string;
+      sequence: number;
+      expiresAt: Date;
+      warnings: unknown[];
+    },
+  ) {
+    await db.insert(schema.importChunkTable).values({
+      importRunId: w.run.id,
+      chunkId: input.chunkId,
+      sequence: input.sequence,
+      state: "previewed",
+      expectedRunVersion: 1,
+      inputDigest: "c".repeat(64),
+      inputPayload: null,
+      report: {
+        counts: {
+          created: 0,
+          updated: 0,
+          skipped: 0,
+          rejected: 0,
+          processed: 1,
+        },
+        rows: [],
+        warnings: input.warnings,
+      },
+      recordCount: 1,
+      expiresAt: input.expiresAt,
+    });
+  }
+
+  it("preview rejects invalid date pairs with invalid_date_pair without blocking valid rows", async () => {
+    const { app, key, type, run } = await runFixture();
+    const body = {
+      chunkId: "chunk-1",
+      expectedVersion: 1,
+      records: records(type.id, [
+        { startDate: DUE, dueDate: START, title: "Invalid pair" },
+        { startDate: START, dueDate: DUE, title: "Valid pair" },
+        { startDate: START, dueDate: START, title: "Equal pair" },
+      ]),
+    };
+    const preview = await apiKeyRequest(
+      app,
+      key.key,
+      `/api/imports/${run.id}/dry-run`,
+      post(body),
+    );
+    expect(preview.status, await preview.clone().text()).toBe(200);
+    const report = (await preview.json()) as {
+      rows: Array<{ outcome: string; code?: string }>;
+      previewDigest: string;
+    };
+    expect(report.rows[0]).toMatchObject({
+      outcome: "reject",
+      code: "invalid_date_pair",
+    });
+    expect(report.rows[1]?.outcome).toBe("create");
+    expect(report.rows[2]?.outcome).toBe("create");
+
+    // Commit: valid rows write, the invalid row is a reject, nothing crashes.
+    const commit = await apiKeyRequest(
+      app,
+      key.key,
+      `/api/imports/${run.id}/records`,
+      post({
+        ...body,
+        expectedVersion: 2,
+        previewDigest: report.previewDigest,
+      }),
+    );
+    expect(commit.status, await commit.clone().text()).toBe(200);
+    const committed = (await commit.json()) as {
+      rows: Array<{ outcome: string; code?: string }>;
+    };
+    expect(committed.rows[0]?.outcome).toBe("reject");
+    expect(committed.rows[1]?.outcome).toBe("create");
+  });
+
+  it("emits informational title-collision warnings at preview without changing outcomes", async () => {
+    const { app, key, type, run } = await runFixture();
+    const body = {
+      chunkId: "chunk-1",
+      expectedVersion: 1,
+      records: records(type.id, [
+        { title: "Recurring group" },
+        { title: "  recurring   GROUP " },
+        { title: "Distinct" },
+      ]),
+    };
+    // Give the two colliding rows distinct source ids (the production case).
+    const colliding = body.records[1];
+    if (!colliding) throw new Error("fixture row missing");
+    colliding.sourceId = "src-collide-2";
+    const preview = await apiKeyRequest(
+      app,
+      key.key,
+      `/api/imports/${run.id}/dry-run`,
+      post(body),
+    );
+    expect(preview.status, await preview.clone().text()).toBe(200);
+    const report = (await preview.json()) as {
+      rows: Array<{ outcome: string }>;
+      warnings?: Array<{ code: string; severity: string }>;
+    };
+    const collision = report.warnings?.find(
+      (w) => w.code === "title_collision",
+    );
+    expect(collision).toBeDefined();
+    expect(collision?.severity).toBe("info");
+    // Never blocking: every row keeps its ordinary outcome.
+    expect(report.rows.every((row) => row.outcome === "create")).toBe(true);
+  });
+
+  it("matches NFKC fullwidth and collapsed-whitespace existing titles at preview", async () => {
+    const w = await runFixture();
+    mockAuthenticatedSession(w.user);
+    const existing = await createItem(w.app, w.project.id, w.type.id, {
+      title: "Ｈｅｌｌｏ　 　Ｗｏｒｌｄ",
+    });
+    expect(existing.status, await existing.clone().text()).toBeLessThan(300);
+
+    const preview = await apiKeyRequest(
+      w.app,
+      w.key.key,
+      `/api/imports/${w.run.id}/dry-run`,
+      post({
+        chunkId: "nfkc-collision-chunk",
+        expectedVersion: 1,
+        records: [importRecord(w.type.id, "nfkc-source", {}, "hello world")],
+      }),
+    );
+    expect(preview.status, await preview.clone().text()).toBe(200);
+    const report = (await preview.json()) as {
+      warnings?: Array<{
+        code: string;
+        normalizedTitle: string;
+        existingTargetCount: number;
+      }>;
+    };
+    expect(report.warnings).toEqual([
+      expect.objectContaining({
+        code: "title_collision",
+        normalizedTitle: "hello world",
+        existingTargetCount: 1,
+      }),
+    ]);
+  });
+
+  it("matches a fullwidth title bounded by leading and trailing tabs at preview", async () => {
+    const w = await runFixture();
+    mockAuthenticatedSession(w.user);
+    const existing = await createItem(w.app, w.project.id, w.type.id, {
+      title: "\tＨｅｌｌｏ　 　Ｗｏｒｌｄ\t",
+    });
+    expect(existing.status, await existing.clone().text()).toBeLessThan(300);
+
+    const preview = await apiKeyRequest(
+      w.app,
+      w.key.key,
+      `/api/imports/${w.run.id}/dry-run`,
+      post({
+        chunkId: "tab-nfkc-collision-chunk",
+        expectedVersion: 1,
+        records: [
+          importRecord(w.type.id, "tab-nfkc-source", {}, "hello world"),
+        ],
+      }),
+    );
+    expect(preview.status, await preview.clone().text()).toBe(200);
+    const report = (await preview.json()) as {
+      warnings?: Array<{
+        code: string;
+        normalizedTitle: string;
+        existingTargetCount: number;
+      }>;
+    };
+    expect(report.warnings).toEqual([
+      expect.objectContaining({
+        code: "title_collision",
+        normalizedTitle: "hello world",
+        existingTargetCount: 1,
+      }),
+    ]);
+  });
+
+  it("finish completes the run atomically, replays by idempotency key and bars later commits", async () => {
+    const { app, key, type, run } = await runFixture();
+    const body = {
+      chunkId: "chunk-1",
+      expectedVersion: 1,
+      records: records(type.id, [{ title: "Only row" }]),
+    };
+    const preview = await apiKeyRequest(
+      app,
+      key.key,
+      `/api/imports/${run.id}/dry-run`,
+      post(body),
+    );
+    const previewJson = (await preview.json()) as { previewDigest: string };
+    const commit = await apiKeyRequest(
+      app,
+      key.key,
+      `/api/imports/${run.id}/records`,
+      post({
+        ...body,
+        expectedVersion: 2,
+        previewDigest: previewJson.previewDigest,
+      }),
+    );
+    expect(commit.status, await commit.clone().text()).toBe(200);
+    const committed = (await commit.json()) as { runVersion: number };
+
+    // Wrong expected version conflicts.
+    const conflict = await apiKeyRequest(
+      app,
+      key.key,
+      `/api/imports/${run.id}/finish`,
+      post({ expectedVersion: 1 }),
+    );
+    expect(conflict.status).toBe(409);
+
+    // Correct finish transitions to completed with a run_finished log entry.
+    const finishKey = randomUUID();
+    const finish = await apiKeyRequest(
+      app,
+      key.key,
+      `/api/imports/${run.id}/finish`,
+      post({ expectedVersion: committed.runVersion }, finishKey),
+    );
+    expect(finish.status, await finish.clone().text()).toBe(200);
+    const finished = (await finish.json()) as {
+      state: string;
+      version: number;
+      log: Array<{ code: string }>;
+    };
+    expect(finished.state).toBe("completed");
+    expect(finished.version).toBe(committed.runVersion + 1);
+    expect(finished.log.some((entry) => entry.code === "run_finished")).toBe(
+      true,
+    );
+
+    // Same idempotency key replays the identical receipt instead of re-finishing.
+    const replay = await apiKeyRequest(
+      app,
+      key.key,
+      `/api/imports/${run.id}/finish`,
+      post({ expectedVersion: committed.runVersion }, finishKey),
+    );
+    expect(replay.status, await replay.clone().text()).toBe(200);
+    expect(replay.headers.get("idempotent-replayed")).toBeTruthy();
+    const replayed = (await replay.json()) as { version: number };
+    expect(replayed.version).toBe(finished.version);
+
+    // A second chunk can never commit on a finished run.
+    const late = await apiKeyRequest(
+      app,
+      key.key,
+      `/api/imports/${run.id}/records`,
+      post({
+        chunkId: "chunk-2",
+        expectedVersion: finished.version,
+        previewDigest: "0".repeat(64),
+        records: records(type.id, [{ title: "Late row" }]),
+      }),
+    );
+    expect(late.status).toBe(409);
+
+    // Finishing twice without the replay key conflicts: the run is no longer running.
+    const refinish = await apiKeyRequest(
+      app,
+      key.key,
+      `/api/imports/${run.id}/finish`,
+      post({ expectedVersion: finished.version }),
+    );
+    expect(refinish.status).toBe(409);
+  });
+
+  it("finishing one concurrent run leaves a sibling run's deferred provenance and losses untouched", async () => {
+    const w = await runFixture();
+    const siblingProject = await addCompatibleProject(w);
+    const siblingRun = await createSiblingRun(w, siblingProject.id);
+
+    const first = await commitRecords(w, "run-a-deferred", [
+      importRecord(w.type.id, "run-a-child", {
+        parent: { sourceType: "issue", sourceId: "run-a-missing-parent" },
+      }),
+    ]);
+    const sibling = await commitRecords(
+      w,
+      "run-b-deferred",
+      [
+        importRecord(w.type.id, "run-b-child", {
+          parent: { sourceType: "issue", sourceId: "run-b-missing-parent" },
+        }),
+      ],
+      siblingRun.id,
+    );
+    const firstTarget = first.rows?.[0]?.targetId;
+    const siblingTarget = sibling.rows?.[0]?.targetId;
+    if (!firstTarget || !siblingTarget)
+      throw new Error("deferred import targets missing");
+
+    await finishRun(w, w.run.id);
+
+    const [firstProvenance] = await db
+      .select()
+      .from(schema.importProvenanceTable)
+      .where(eq(schema.importProvenanceTable.entityId, firstTarget))
+      .limit(1);
+    const [siblingProvenance] = await db
+      .select()
+      .from(schema.importProvenanceTable)
+      .where(eq(schema.importProvenanceTable.entityId, siblingTarget))
+      .limit(1);
+    expect(firstProvenance?.importRunId).toBe(w.run.id);
+    expect(firstProvenance?.deferredLinks).toBeNull();
+    expect(siblingProvenance?.importRunId).toBe(siblingRun.id);
+    expect(siblingProvenance?.projectId).toBe(siblingProject.id);
+    expect(siblingProvenance?.deferredLinks).toMatchObject({
+      parent: { sourceType: "issue", sourceId: "run-b-missing-parent" },
+    });
+    const firstLosses = await db
+      .select()
+      .from(importLossTable)
+      .where(eq(importLossTable.importRunId, w.run.id));
+    const siblingLosses = await db
+      .select()
+      .from(importLossTable)
+      .where(eq(importLossTable.importRunId, siblingRun.id));
+    expect(firstLosses.some((loss) => loss.code === "parent_unavailable")).toBe(
+      true,
+    );
+    expect(siblingLosses).toHaveLength(0);
+  });
+
+  it("finish refuses a deferred relation whose source moved to another project", async () => {
+    const w = await runFixture();
+    const sourceCommit = await commitRecords(w, "moved-source-chunk", [
+      importRecord(w.type.id, "moved-source", {
+        relations: [
+          {
+            type: "relates",
+            target: { sourceType: "issue", sourceId: "moved-target" },
+          },
+        ],
+      }),
+    ]);
+    const sourceItemId = sourceCommit.rows?.[0]?.targetId;
+    const sourceKey = sourceCommit.rows?.[0]?.key;
+    if (!sourceItemId || !sourceKey) throw new Error("moved source missing");
+    const [beforeMoveProvenance] = await db
+      .select()
+      .from(schema.importProvenanceTable)
+      .where(eq(schema.importProvenanceTable.entityId, sourceItemId))
+      .limit(1);
+    expect(beforeMoveProvenance?.deferredLinks).toMatchObject({
+      relations: [
+        {
+          type: "relates",
+          target: { sourceType: "issue", sourceId: "moved-target" },
+        },
+      ],
+    });
+
+    const destinationProject = await addCompatibleProject(w);
+    const [sourceBeforeMove] = await db
+      .select()
+      .from(schema.workItemTable)
+      .where(eq(schema.workItemTable.id, sourceItemId))
+      .limit(1);
+    if (!sourceBeforeMove) throw new Error("source work item missing");
+    const move = await apiKeyRequest(
+      w.app,
+      w.key.key,
+      `/api/v2/work-items/${sourceKey}/move`,
+      {
+        method: "POST",
+        headers: {
+          ...jsonHeaders,
+          "Idempotency-Key": randomUUID(),
+          "if-match": `"${sourceBeforeMove.version}"`,
+        },
+        body: JSON.stringify({
+          targetProjectId: destinationProject.id,
+          moveChildren: false,
+        }),
+      },
+    );
+    expect(move.status, await move.clone().text()).toBe(200);
+    const [movedSource] = await db
+      .select()
+      .from(schema.workItemTable)
+      .where(eq(schema.workItemTable.id, sourceItemId))
+      .limit(1);
+    expect(movedSource?.projectId).toBe(destinationProject.id);
+
+    const destinationRun = await createSiblingRun(w, destinationProject.id);
+    await commitRecords(
+      w,
+      "moved-target-chunk",
+      [importRecord(w.type.id, "moved-target")],
+      destinationRun.id,
+    );
+    const finished = await finishRun(w, w.run.id);
+    expect(finished.state).toBe("completed");
+
+    const relationsOnMovedItem = await db
+      .select()
+      .from(schema.workItemRelationTable)
+      .where(eq(schema.workItemRelationTable.sourceId, sourceItemId));
+    expect(relationsOnMovedItem).toHaveLength(0);
+    const [afterFinishProvenance] = await db
+      .select()
+      .from(schema.importProvenanceTable)
+      .where(eq(schema.importProvenanceTable.entityId, sourceItemId))
+      .limit(1);
+    expect(afterFinishProvenance?.importRunId).toBe(w.run.id);
+    expect(afterFinishProvenance?.deferredLinks).toBeNull();
+    const losses = await db
+      .select()
+      .from(importLossTable)
+      .where(eq(importLossTable.importRunId, w.run.id));
+    expect(losses).toEqual([
+      expect.objectContaining({
+        code: "relation_invalid",
+        sourceType: "issue",
+        sourceId: "moved-source",
+        detailCode: "relation",
+      }),
+    ]);
+  });
+
+  it("rejected finishes do not recover attachments or mutate attempts and losses", async () => {
+    const w = await runFixture();
+    const download = vi.fn(async () => ({
+      ok: false as const,
+      code: "failed" as const,
+      retryable: true,
+    }));
+    setImportAttachmentDependencies({ download });
+    await commitRecords(w, "attachment-chunk", [
+      importRecord(w.type.id, "attachment-source", {
+        attachments: [
+          {
+            sourceId: "attachment-1",
+            url: "https://files.source.example.test/attachment-1.png",
+            filename: "attachment-1.png",
+            mimeType: "image/png",
+          },
+        ],
+      }),
+    ]);
+    const target = requireRow(
+      await db
+        .select()
+        .from(schema.workItemTable)
+        .where(eq(schema.workItemTable.projectId, w.project.id))
+        .limit(1),
+      "attachment target",
+    );
+    let [attachmentChunk] = await db
+      .select()
+      .from(schema.importChunkTable)
+      .where(eq(schema.importChunkTable.chunkId, "attachment-chunk"))
+      .limit(1);
+    if (!attachmentChunk) throw new Error("attachment chunk missing");
+    const pendingJob = {
+      workspaceId: w.workspace.id,
+      organisationId: "attachment-fixture-organisation",
+      projectId: w.project.id,
+      runId: w.run.id,
+      pluginId: "import.mcp",
+      system: w.sourceRef,
+      chunkRowId: attachmentChunk.id,
+      workItemId: target.id,
+      sourceType: "issue",
+      sourceId: "attachment-source",
+      attachment: {
+        sourceId: "attachment-1",
+        url: "https://files.source.example.test/attachment-1.png",
+        filename: "attachment-1.png",
+        mimeType: "image/png",
+      },
+      uploaderPersonId: null,
+      attachmentOrganisationId: null,
+      attempts: 1,
+    };
+    await db
+      .update(schema.importChunkTable)
+      .set({
+        report: {
+          ...attachmentChunk.report,
+          pendingAttachments: [pendingJob],
+        },
+      })
+      .where(eq(schema.importChunkTable.id, attachmentChunk.id));
+
+    const approvalRows = Array.from({ length: 51 }, (_, index) =>
+      importRecord(w.type.id, `approval-${index + 1}`),
+    );
+    const approvalCommit = await commitRecords(
+      w,
+      "approval-chunk",
+      approvalRows,
+    );
+    expect(approvalCommit.kind).toBe("pending_approval");
+
+    [attachmentChunk] = await db
+      .select()
+      .from(schema.importChunkTable)
+      .where(eq(schema.importChunkTable.id, attachmentChunk.id))
+      .limit(1);
+    if (!attachmentChunk) throw new Error("attachment chunk missing");
+    const reportBefore = attachmentChunk.report;
+    const lossesBefore = await db
+      .select()
+      .from(importLossTable)
+      .where(eq(importLossTable.importRunId, w.run.id));
+    const downloadCallsBefore = download.mock.calls.length;
+    const beforeFinish = await currentRun(w);
+
+    const wrongVersion = await apiKeyRequest(
+      w.app,
+      w.key.key,
+      `/api/imports/${w.run.id}/finish`,
+      post({ expectedVersion: beforeFinish.version - 1 }),
+    );
+    expect(wrongVersion.status).toBe(409);
+    const liveApproval = await apiKeyRequest(
+      w.app,
+      w.key.key,
+      `/api/imports/${w.run.id}/finish`,
+      post({ expectedVersion: beforeFinish.version }),
+    );
+    expect(liveApproval.status).toBe(409);
+
+    const [approvalChunk] = await db
+      .select()
+      .from(schema.importChunkTable)
+      .where(eq(schema.importChunkTable.chunkId, "approval-chunk"))
+      .limit(1);
+    if (!approvalChunk?.pendingActionId)
+      throw new Error("pending approval missing");
+    await db
+      .update(schema.pendingActionTable)
+      .set({ state: "denied", decidedAt: new Date() })
+      .where(eq(schema.pendingActionTable.id, approvalChunk.pendingActionId));
+    const unresolvedAttachments = await apiKeyRequest(
+      w.app,
+      w.key.key,
+      `/api/imports/${w.run.id}/finish`,
+      post({ expectedVersion: beforeFinish.version }),
+    );
+    expect(unresolvedAttachments.status).toBe(409);
+
+    const [chunkAfter] = await db
+      .select()
+      .from(schema.importChunkTable)
+      .where(eq(schema.importChunkTable.id, attachmentChunk.id))
+      .limit(1);
+    const lossesAfter = await db
+      .select()
+      .from(importLossTable)
+      .where(eq(importLossTable.importRunId, w.run.id));
+    expect(download).toHaveBeenCalledTimes(downloadCallsBefore);
+    expect(chunkAfter?.report).toEqual(reportBefore);
+    expect(lossesAfter).toEqual(lossesBefore);
+  });
+
+  it("finish succeeds after its large-chunk approval is denied", async () => {
+    const w = await runFixture();
+    const rows = Array.from({ length: 51 }, (_, index) =>
+      importRecord(w.type.id, `denied-approval-${index + 1}`),
+    );
+    const committed = await commitRecords(w, "denied-approval-chunk", rows);
+    expect(committed.kind).toBe("pending_approval");
+    const [chunk] = await db
+      .select()
+      .from(schema.importChunkTable)
+      .where(eq(schema.importChunkTable.chunkId, "denied-approval-chunk"))
+      .limit(1);
+    if (!chunk?.pendingActionId) throw new Error("pending approval missing");
+    await db
+      .update(schema.pendingActionTable)
+      .set({ state: "denied", decidedAt: new Date() })
+      .where(eq(schema.pendingActionTable.id, chunk.pendingActionId));
+
+    const finished = await finishRun(w);
+    expect(finished.state).toBe("completed");
+  });
+
+  it("finish succeeds when its pending approval is past expiry", async () => {
+    const w = await runFixture();
+    const rows = Array.from({ length: 51 }, (_, index) =>
+      importRecord(w.type.id, `expired-approval-${index + 1}`),
+    );
+    const committed = await commitRecords(w, "expired-approval-chunk", rows);
+    expect(committed.kind).toBe("pending_approval");
+    const [chunk] = await db
+      .select()
+      .from(schema.importChunkTable)
+      .where(eq(schema.importChunkTable.chunkId, "expired-approval-chunk"))
+      .limit(1);
+    if (!chunk?.pendingActionId) throw new Error("pending approval missing");
+    await db
+      .update(schema.pendingActionTable)
+      .set({ expiresAt: new Date(Date.now() - 60_000) })
+      .where(eq(schema.pendingActionTable.id, chunk.pendingActionId));
+
+    const finished = await finishRun(w);
+    expect(finished.state).toBe("completed");
+  });
+
+  it("finish succeeds when a terminal approval link is absent from the chunk", async () => {
+    const w = await runFixture();
+    const rows = Array.from({ length: 51 }, (_, index) =>
+      importRecord(w.type.id, `absent-approval-${index + 1}`),
+    );
+    const committed = await commitRecords(w, "absent-approval-chunk", rows);
+    expect(committed.kind).toBe("pending_approval");
+    await db
+      .update(schema.importChunkTable)
+      .set({ pendingActionId: null })
+      .where(eq(schema.importChunkTable.chunkId, "absent-approval-chunk"));
+
+    const finished = await finishRun(w);
+    expect(finished.state).toBe("completed");
+  });
+
+  it("rejects direct link writes after the run has finished", async () => {
+    const w = await runFixture();
+    const committed = await commitRecords(w, "link-target-chunk", [
+      importRecord(w.type.id, "link-target"),
+    ]);
+    const targetId = committed.rows?.[0]?.targetId;
+    if (!targetId) throw new Error("link target missing");
+    await finishRun(w);
+
+    const response = await apiKeyRequest(
+      w.app,
+      w.key.key,
+      `/api/imports/${w.run.id}/links`,
+      post({
+        links: [
+          {
+            sourceType: "issue",
+            sourceId: "late-link-source",
+            targetType: "work_item",
+            targetId,
+          },
+        ],
+      }),
+    );
+    expect(response.status).toBe(409);
+
+    const approvalResponse = await apiKeyRequest(
+      w.app,
+      w.key.key,
+      `/api/imports/${w.run.id}/links`,
+      post({
+        links: Array.from({ length: 51 }, (_, index) => ({
+          sourceType: "issue",
+          sourceId: `late-approval-link-${index + 1}`,
+          targetType: "work_item",
+          targetId,
+        })),
+      }),
+    );
+    expect(approvalResponse.status).toBe(409);
+  });
+
+  it("expired preview cleanup strips identifying warning fields", async () => {
+    const w = await runFixture();
+    await insertExpiredWarningChunk(w, {
+      chunkId: "expired-warning-preview",
+      sequence: 0,
+      expiresAt: new Date(Date.now() - 60_000),
+      warnings: [
+        {
+          code: "title_collision",
+          severity: "info",
+          importedRecordCount: 1,
+          existingTargetCount: 2,
+          normalizedTitle: "private collision title",
+          sourceRefs: ["private-source-reference"],
+        },
+      ],
+    });
+
+    expect(await cleanupExpiredImportChunks()).toBe(1);
+    const [chunk] = await db
+      .select()
+      .from(schema.importChunkTable)
+      .where(eq(schema.importChunkTable.chunkId, "expired-warning-preview"))
+      .limit(1);
+    const warnings = (chunk?.report as { warnings?: unknown } | undefined)
+      ?.warnings;
+    expect(warnings).toEqual([
+      {
+        code: "title_collision",
+        severity: "info",
+        importedRecordCount: 1,
+        existingTargetCount: 2,
+      },
+    ]);
+    expect(JSON.stringify(warnings)).not.toContain("private collision title");
+    expect(JSON.stringify(warnings)).not.toContain("private-source-reference");
+  });
+
+  it("does not let scrubbed warning summaries fill a later cleanup batch", async () => {
+    const w = await runFixture();
+    const summary = {
+      code: "title_collision",
+      severity: "info",
+      importedRecordCount: 1,
+      existingTargetCount: 1,
+    };
+    await insertExpiredWarningChunk(w, {
+      chunkId: "already-scrubbed-warning-preview",
+      sequence: 0,
+      expiresAt: new Date(Date.now() - 120_000),
+      warnings: [summary],
+    });
+    await insertExpiredWarningChunk(w, {
+      chunkId: "newer-sensitive-warning-preview",
+      sequence: 1,
+      expiresAt: new Date(Date.now() - 60_000),
+      warnings: [
+        {
+          ...summary,
+          normalizedTitle: "newer private collision title",
+          sourceRefs: ["newer-private-source-reference"],
+        },
+      ],
+    });
+
+    expect(await cleanupExpiredImportChunks(1)).toBe(1);
+    const [chunk] = await db
+      .select()
+      .from(schema.importChunkTable)
+      .where(
+        eq(schema.importChunkTable.chunkId, "newer-sensitive-warning-preview"),
+      )
+      .limit(1);
+    const warnings = (chunk?.report as { warnings?: unknown } | undefined)
+      ?.warnings;
+    expect(warnings).toEqual([summary]);
+    expect(JSON.stringify(warnings)).not.toContain(
+      "newer private collision title",
+    );
+    expect(JSON.stringify(warnings)).not.toContain(
+      "newer-private-source-reference",
+    );
+  });
+
+  it("acquires the project hierarchy advisory lock before work_item row locks on records updates with relations", async () => {
+    const w = await runFixture();
+    const initial = await commitRecords(w, "lock-order-seed", [
+      importRecord(w.type.id, "lock-item-a", {}, "Item A"),
+      importRecord(w.type.id, "lock-target", {}, "Target"),
+      importRecord(w.type.id, "lock-parent", {}, "Parent"),
+    ]);
+    const itemA = initial.rows?.[0];
+    const target = initial.rows?.[1];
+    const parent = initial.rows?.[2];
+    if (!itemA?.targetId || !itemA.key || !target?.targetId || !parent?.key)
+      throw new Error("lock order fixture items missing");
+
+    const updateRecords = [
+      importRecord(
+        w.type.id,
+        "lock-item-a",
+        {
+          relations: [
+            {
+              type: "relates",
+              target: { sourceType: "issue", sourceId: "lock-target" },
+            },
+          ],
+        },
+        "Item A updated",
+      ),
+    ];
+    const before = await currentRun(w);
+    const preview = await apiKeyRequest(
+      w.app,
+      w.key.key,
+      `/api/imports/${w.run.id}/dry-run`,
+      post({
+        chunkId: "lock-order-update",
+        expectedVersion: before.version,
+        records: updateRecords,
+      }),
+    );
+    expect(preview.status, await preview.clone().text()).toBe(200);
+    const previewJson = (await preview.json()) as {
+      previewDigest: string;
+      runVersion: number;
+    };
+
+    const locker = new Client({
+      connectionString: process.env.TASKDESK_DATABASE_URL,
+    });
+    const probe = new Client({
+      connectionString: process.env.TASKDESK_DATABASE_URL,
+    });
+    await locker.connect();
+    await probe.connect();
+    try {
+      await locker.query("BEGIN");
+      await locker.query("SELECT pg_advisory_xact_lock($1, hashtext($2))", [
+        WORK_ITEM_HIERARCHY_LOCK_NAMESPACE,
+        w.project.id,
+      ]);
+
+      const commitPromise = apiKeyRequest(
+        w.app,
+        w.key.key,
+        `/api/imports/${w.run.id}/records`,
+        post({
+          chunkId: "lock-order-update",
+          expectedVersion: previewJson.runVersion,
+          previewDigest: previewJson.previewDigest,
+          records: updateRecords,
+        }),
+      );
+
+      let waiting = false;
+      for (let attempt = 0; attempt < 100; attempt += 1) {
+        const result = await probe.query<{ n: number }>(
+          "SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND classid = $1 AND NOT granted",
+          [WORK_ITEM_HIERARCHY_LOCK_NAMESPACE],
+        );
+        if ((result.rows[0]?.n ?? 0) >= 1) {
+          waiting = true;
+          break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      expect(waiting).toBe(true);
+
+      // Must succeed NOWAIT: the blocked records chunk cannot hold the project row lock
+      // or item A's row lock before acquiring the project hierarchy advisory lock.
+      const lockedProject = await locker.query<{ id: string }>(
+        "SELECT id FROM project WHERE id = $1 FOR UPDATE NOWAIT",
+        [w.project.id],
+      );
+      expect(lockedProject.rows).toEqual([{ id: w.project.id }]);
+      const lockedRow = await locker.query<{ id: string }>(
+        "SELECT id FROM work_item WHERE id = $1 FOR UPDATE NOWAIT",
+        [itemA.targetId],
+      );
+      expect(lockedRow.rows).toEqual([{ id: itemA.targetId }]);
+
+      await locker.query("COMMIT");
+      const commitRes = await commitPromise;
+      expect(commitRes.status, await commitRes.clone().text()).toBe(200);
+    } finally {
+      await locker.query("ROLLBACK").catch(() => {});
+      await locker.end();
+      await probe.end();
+    }
+
+    const [updatedItem] = await db
+      .select({ title: schema.workItemTable.title })
+      .from(schema.workItemTable)
+      .where(eq(schema.workItemTable.id, itemA.targetId))
+      .limit(1);
+    expect(updatedItem?.title).toBe("Item A updated");
+    const relations = await db
+      .select()
+      .from(schema.workItemRelationTable)
+      .where(eq(schema.workItemRelationTable.sourceId, itemA.targetId));
+    expect(relations).toEqual([
+      expect.objectContaining({
+        sourceId: itemA.targetId,
+        targetId: target.targetId,
+        type: "relates",
+      }),
+    ]);
+
+    // Overlapping native reparent + records update with relation must finish without deadlock.
+    const overlapRecords = [
+      importRecord(
+        w.type.id,
+        "lock-item-a",
+        {
+          relations: [
+            {
+              type: "relates",
+              target: { sourceType: "issue", sourceId: "lock-target" },
+            },
+          ],
+        },
+        "Item A overlapped",
+      ),
+    ];
+    const [reparentResult, overlapCommit] = await Promise.all([
+      setWorkItemParent(
+        itemA.key,
+        w.workspace.id,
+        parent.key,
+        w.user.id,
+        "person",
+      ),
+      commitRecords(w, "lock-order-overlap", overlapRecords),
+    ]);
+    expect(reparentResult.parentId).toBe(parent.targetId);
+    expect(overlapCommit.rows?.[0]?.outcome).toBe("update");
+
+    // Overlapping native move INTO w.project.id + records chunk on w.project.id must not deadlock.
+    const sourceProject = await addCompatibleProject(w);
+    mockAuthenticatedSession(w.user);
+    const createdMoveSource = await createItem(
+      w.app,
+      sourceProject.id,
+      w.type.id,
+      { title: "Incoming move item" },
+    );
+    expect(
+      createdMoveSource.status,
+      await createdMoveSource.clone().text(),
+    ).toBeLessThan(300);
+    const moveSource = (await createdMoveSource.json()) as {
+      id: string;
+      key: string;
+      version: number;
+    };
+    const moveOverlapRecords = [
+      importRecord(w.type.id, "lock-item-a", {}, "Item A after move overlap"),
+    ];
+    const beforeMoveOverlap = await currentRun(w);
+    const moveOverlapPreview = await apiKeyRequest(
+      w.app,
+      w.key.key,
+      `/api/imports/${w.run.id}/dry-run`,
+      post({
+        chunkId: "lock-order-move-overlap",
+        expectedVersion: beforeMoveOverlap.version,
+        records: moveOverlapRecords,
+      }),
+    );
+    expect(
+      moveOverlapPreview.status,
+      await moveOverlapPreview.clone().text(),
+    ).toBe(200);
+    const moveOverlapPreviewJson = (await moveOverlapPreview.json()) as {
+      previewDigest: string;
+      runVersion: number;
+    };
+    const [moveRes, moveOverlapCommit] = await Promise.all([
+      apiKeyRequest(
+        w.app,
+        w.key.key,
+        `/api/v2/work-items/${moveSource.key}/move`,
+        {
+          method: "POST",
+          headers: {
+            ...jsonHeaders,
+            "Idempotency-Key": randomUUID(),
+            "if-match": `"${moveSource.version}"`,
+          },
+          body: JSON.stringify({
+            targetProjectId: w.project.id,
+            moveChildren: false,
+          }),
+        },
+      ),
+      apiKeyRequest(
+        w.app,
+        w.key.key,
+        `/api/imports/${w.run.id}/records`,
+        post({
+          chunkId: "lock-order-move-overlap",
+          expectedVersion: moveOverlapPreviewJson.runVersion,
+          previewDigest: moveOverlapPreviewJson.previewDigest,
+          records: moveOverlapRecords,
+        }),
+      ),
+    ]);
+    expect(moveRes.status, await moveRes.clone().text()).toBe(200);
+    expect(
+      moveOverlapCommit.status,
+      await moveOverlapCommit.clone().text(),
+    ).toBe(200);
+    const [movedIntoProject] = await db
+      .select({ projectId: schema.workItemTable.projectId })
+      .from(schema.workItemTable)
+      .where(eq(schema.workItemTable.id, moveSource.id))
+      .limit(1);
+    expect(movedIntoProject?.projectId).toBe(w.project.id);
+  });
+
+  it("finish acquires the project hierarchy advisory lock before the project row lock", async () => {
+    const w = await runFixture();
+    await commitRecords(w, "finish-lock-seed", [
+      importRecord(w.type.id, "finish-lock-item"),
+    ]);
+    const before = await currentRun(w);
+
+    const locker = new Client({
+      connectionString: process.env.TASKDESK_DATABASE_URL,
+    });
+    const probe = new Client({
+      connectionString: process.env.TASKDESK_DATABASE_URL,
+    });
+    await locker.connect();
+    await probe.connect();
+    try {
+      await locker.query("BEGIN");
+      await locker.query("SELECT pg_advisory_xact_lock($1, hashtext($2))", [
+        WORK_ITEM_HIERARCHY_LOCK_NAMESPACE,
+        w.project.id,
+      ]);
+
+      const finishPromise = apiKeyRequest(
+        w.app,
+        w.key.key,
+        `/api/imports/${w.run.id}/finish`,
+        post({ expectedVersion: before.version }),
+      );
+
+      let waiting = false;
+      for (let attempt = 0; attempt < 100; attempt += 1) {
+        const result = await probe.query<{ n: number }>(
+          "SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND classid = $1 AND NOT granted",
+          [WORK_ITEM_HIERARCHY_LOCK_NAMESPACE],
+        );
+        if ((result.rows[0]?.n ?? 0) >= 1) {
+          waiting = true;
+          break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      expect(waiting).toBe(true);
+
+      const lockedProject = await locker.query<{ id: string }>(
+        "SELECT id FROM project WHERE id = $1 FOR UPDATE NOWAIT",
+        [w.project.id],
+      );
+      expect(lockedProject.rows).toEqual([{ id: w.project.id }]);
+
+      await locker.query("COMMIT");
+      const finishRes = await finishPromise;
+      expect(finishRes.status, await finishRes.clone().text()).toBe(200);
+      const finished = (await finishRes.json()) as { state: string };
+      expect(finished.state).toBe("completed");
+    } finally {
+      await locker.query("ROLLBACK").catch(() => {});
+      await locker.end();
+      await probe.end();
+    }
+  });
+
+  it("indexes all moved-source deferred relation losses beyond MAX_REPORTED_LOSSES when targets arrive in a later chunk", async () => {
+    const w = await runFixture();
+    const sourceCount = 26;
+    const targetCount = 40;
+    const targetIds = Array.from(
+      { length: targetCount },
+      (_, index) => `many-target-${index + 1}`,
+    );
+    const sourceRecords = Array.from({ length: sourceCount }, (_, index) =>
+      importRecord(w.type.id, `many-moved-${index + 1}`, {
+        relations: targetIds.map((targetId) => ({
+          type: "relates",
+          target: { sourceType: "issue", sourceId: targetId },
+        })),
+      }),
+    );
+
+    const sourceCommit = await commitRecords(
+      w,
+      "many-moved-sources",
+      sourceRecords,
+    );
+    const sourceRows = sourceCommit.rows ?? [];
+    expect(sourceRows).toHaveLength(sourceCount);
+
+    const destinationProject = await addCompatibleProject(w);
+    // apiKeyRequest switches the session mock to anonymous; restore session auth for the 26 moves
+    // so they do not trip the per-API-key 5/min bulk rate limit.
+    mockAuthenticatedSession(w.user);
+    for (const row of sourceRows) {
+      if (!row.targetId || !row.key) throw new Error("source row missing");
+      const [beforeMove] = await db
+        .select({ version: schema.workItemTable.version })
+        .from(schema.workItemTable)
+        .where(eq(schema.workItemTable.id, row.targetId))
+        .limit(1);
+      if (!beforeMove) throw new Error("source work item missing");
+      const move = await w.app.request(`/api/v2/work-items/${row.key}/move`, {
+        method: "POST",
+        headers: {
+          ...jsonHeaders,
+          "Idempotency-Key": randomUUID(),
+          "if-match": `"${beforeMove.version}"`,
+        },
+        body: JSON.stringify({
+          targetProjectId: destinationProject.id,
+          moveChildren: false,
+        }),
+      });
+      expect(move.status, await move.clone().text()).toBe(200);
+    }
+
+    // Targets arrive in an ordinary chunk on the same run: 26 * 40 = 1,040 losses (> 1,000 cap).
+    await commitRecords(
+      w,
+      "many-targets-arrive",
+      targetIds.map((targetId) => importRecord(w.type.id, targetId)),
+    );
+
+    for (const row of sourceRows) {
+      if (!row.targetId) throw new Error("source targetId missing");
+      const [prov] = await db
+        .select({ deferredLinks: schema.importProvenanceTable.deferredLinks })
+        .from(schema.importProvenanceTable)
+        .where(eq(schema.importProvenanceTable.entityId, row.targetId))
+        .limit(1);
+      expect(prov?.deferredLinks).toBeNull();
+    }
+
+    const dbLosses = await db
+      .select()
+      .from(importLossTable)
+      .where(eq(importLossTable.importRunId, w.run.id));
+    expect(dbLosses).toHaveLength(sourceCount);
+    expect(new Set(dbLosses.map((loss) => loss.sourceId)).size).toBe(
+      sourceCount,
+    );
+    expect(dbLosses.every((loss) => loss.code === "relation_invalid")).toBe(
+      true,
+    );
+
+    const [targetChunk] = await db
+      .select({ report: schema.importChunkTable.report })
+      .from(schema.importChunkTable)
+      .where(
+        and(
+          eq(schema.importChunkTable.importRunId, w.run.id),
+          eq(schema.importChunkTable.chunkId, "many-targets-arrive"),
+        ),
+      )
+      .limit(1);
+    const reportLosses = (
+      targetChunk?.report as
+        | { losses?: Array<{ sourceId: string }> }
+        | undefined
+    )?.losses;
+    expect(reportLosses).toHaveLength(1000);
+    expect(new Set(reportLosses?.map((loss) => loss.sourceId)).size).toBe(25);
+
+    const finished = await finishRun(w);
+    expect(finished.state).toBe("completed");
+    const finishAudits = await db
+      .select({ after: schema.auditLogTable.after })
+      .from(schema.auditLogTable)
+      .where(eq(schema.auditLogTable.entityId, w.run.id));
+    const completedAudit = finishAudits.find(
+      (entry) =>
+        (entry.after as { operation?: string } | null)?.operation ===
+        "completed",
+    );
+    expect(completedAudit?.after).toMatchObject({
+      operation: "completed",
+      lossCounts: { relation_invalid: sourceCount },
+    });
+  });
+
+  async function obtainPendingActionStepUpToken(
+    w: RunWorld,
+    pendingActionId: string,
+  ) {
+    await seedMockedSessionForStepUp(w.user.id, "p4-test-password");
+    const [user] = await db
+      .select()
+      .from(schema.userTable)
+      .where(eq(schema.userTable.id, w.user.id));
+    mockAuthenticatedSession({ ...(user as object), role: "admin" } as never);
+    const send = (path: string, body: unknown) => {
+      const req = withConfiguredAgentAuthority(path, {
+        method: "POST",
+        headers: jsonHeaders,
+        body: JSON.stringify(body),
+      });
+      return w.app.request(req.input, req.init);
+    };
+    const challenge = await send("/api/me/step-up/challenges", {
+      kind: "pending_action",
+      pendingActionId,
+    });
+    expect(challenge.status, await challenge.clone().text()).toBe(200);
+    const issued = (await challenge.json()) as {
+      challengeId: string;
+      nonce: string;
+    };
+    const proof = await send("/api/me/step-up", {
+      kind: "pending_action",
+      pendingActionId,
+      challengeId: issued.challengeId,
+      nonce: issued.nonce,
+      method: "password",
+      password: "p4-test-password",
+    });
+    expect(proof.status, await proof.clone().text()).toBe(200);
+    return ((await proof.json()) as { token: string }).token;
+  }
+
+  function approveRecordsPendingAction(
+    app: App,
+    pendingActionId: string,
+    token: string,
+    typedCount: string,
+  ) {
+    const req = withConfiguredAgentAuthority(
+      `/api/me/pending-actions/${pendingActionId}/approve`,
+      {
+        method: "POST",
+        headers: {
+          ...jsonHeaders,
+          "x-taskdesk-step-up-token": token,
+          "Idempotency-Key": randomUUID(),
+        },
+        body: JSON.stringify({ typedCount }),
+      },
+    );
+    return app.request(req.input, req.init);
+  }
+
+  it("records approval acquires the hierarchy lock before project FOR SHARE and step-up audit", async () => {
+    const w = await runFixture();
+    const largeRecords = Array.from({ length: 51 }, (_, index) =>
+      importRecord(w.type.id, `approved-lock-${index + 1}`),
+    );
+    const requested = await commitRecords(
+      w,
+      "approved-lock-chunk",
+      largeRecords,
+    );
+    expect(requested.kind).toBe("pending_approval");
+    const pendingActionId = (
+      requested as unknown as { pendingActionId: string }
+    ).pendingActionId;
+    expect(pendingActionId).toBeTruthy();
+
+    const stepUpToken = await obtainPendingActionStepUpToken(
+      w,
+      pendingActionId,
+    );
+    const locker = new Client({
+      connectionString: process.env.TASKDESK_DATABASE_URL,
+    });
+    const probe = new Client({
+      connectionString: process.env.TASKDESK_DATABASE_URL,
+    });
+    await locker.connect();
+    await probe.connect();
+    try {
+      await locker.query("BEGIN");
+      await locker.query("SELECT pg_advisory_xact_lock($1, hashtext($2))", [
+        WORK_ITEM_HIERARCHY_LOCK_NAMESPACE,
+        w.project.id,
+      ]);
+
+      const approvePromise = approveRecordsPendingAction(
+        w.app,
+        pendingActionId,
+        stepUpToken,
+        "51",
+      );
+
+      let waiting = false;
+      for (let attempt = 0; attempt < 100; attempt += 1) {
+        const result = await probe.query<{ n: number }>(
+          "SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND classid = $1 AND NOT granted",
+          [WORK_ITEM_HIERARCHY_LOCK_NAMESPACE],
+        );
+        if ((result.rows[0]?.n ?? 0) >= 1) {
+          waiting = true;
+          break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      expect(waiting).toBe(true);
+
+      // Must succeed NOWAIT: approval cannot hold project FOR SHARE before HIER.
+      const lockedProject = await locker.query<{ id: string }>(
+        "SELECT id FROM project WHERE id = $1 FOR UPDATE NOWAIT",
+        [w.project.id],
+      );
+      expect(lockedProject.rows).toEqual([{ id: w.project.id }]);
+
+      // Must acquire cleanly: step-up audit cannot lock the audit chain before HIER.
+      const auditLock = await locker.query<{ acquired: boolean }>(
+        "SELECT pg_try_advisory_xact_lock($1) AS acquired",
+        [AUDIT_CHAIN_LOCK_KEY],
+      );
+      expect(auditLock.rows[0]?.acquired).toBe(true);
+
+      await locker.query("COMMIT");
+      const approved = await approvePromise;
+      expect(approved.status, await approved.clone().text()).toBe(200);
+      expect(await approved.json()).toMatchObject({ state: "executed" });
+    } finally {
+      await locker.query("ROLLBACK").catch(() => {});
+      await locker.end();
+      await probe.end();
+    }
+
+    const items = await db
+      .select({ id: schema.workItemTable.id })
+      .from(schema.workItemTable)
+      .where(eq(schema.workItemTable.projectId, w.project.id));
+    expect(items).toHaveLength(51);
+  });
+
+  it("records approval defers auth.step_up_consumed until after project FOR UPDATE and runs concurrently with native archive", async () => {
+    const w = await runFixture();
+    const largeRecords = Array.from({ length: 51 }, (_, index) =>
+      importRecord(w.type.id, `archive-lock-${index + 1}`),
+    );
+    const requested = await commitRecords(
+      w,
+      "archive-lock-chunk",
+      largeRecords,
+    );
+    expect(requested.kind).toBe("pending_approval");
+    const pendingActionId = (
+      requested as unknown as { pendingActionId: string }
+    ).pendingActionId;
+    const stepUpToken = await obtainPendingActionStepUpToken(
+      w,
+      pendingActionId,
+    );
+
+    const locker = new Client({
+      connectionString: process.env.TASKDESK_DATABASE_URL,
+    });
+    const probe = new Client({
+      connectionString: process.env.TASKDESK_DATABASE_URL,
+    });
+    await locker.connect();
+    await probe.connect();
+    try {
+      await locker.query("BEGIN");
+      await locker.query("SELECT id FROM project WHERE id = $1 FOR SHARE", [
+        w.project.id,
+      ]);
+
+      const approvePromise = approveRecordsPendingAction(
+        w.app,
+        pendingActionId,
+        stepUpToken,
+        "51",
+      );
+
+      let waitingOnProjectUpgrade = false;
+      for (let attempt = 0; attempt < 100; attempt += 1) {
+        const result = await probe.query<{ n: number }>(
+          "SELECT count(*)::int AS n FROM pg_locks WHERE locktype IN ('transactionid', 'tuple') AND NOT granted AND pid <> pg_backend_pid()",
+        );
+        if ((result.rows[0]?.n ?? 0) >= 1) {
+          waitingOnProjectUpgrade = true;
+          break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      expect(waitingOnProjectUpgrade).toBe(true);
+
+      // Must acquire cleanly: auth.step_up_consumed cannot lock AUDIT_CHAIN_LOCK_KEY before
+      // prepareWorkItemCreation finishes upgrading project to FOR UPDATE.
+      const auditLock = await locker.query<{ acquired: boolean }>(
+        "SELECT pg_try_advisory_xact_lock($1) AS acquired",
+        [AUDIT_CHAIN_LOCK_KEY],
+      );
+      expect(auditLock.rows[0]?.acquired).toBe(true);
+
+      await locker.query("COMMIT");
+      const approved = await approvePromise;
+      expect(approved.status, await approved.clone().text()).toBe(200);
+      expect(await approved.json()).toMatchObject({ state: "executed" });
+    } finally {
+      await locker.query("ROLLBACK").catch(() => {});
+      await locker.end();
+      await probe.end();
+    }
+
+    const firstStepUpAudits = await db
+      .select({ action: schema.auditLogTable.action })
+      .from(schema.auditLogTable)
+      .where(
+        and(
+          eq(schema.auditLogTable.entityId, pendingActionId),
+          eq(schema.auditLogTable.action, "auth.step_up_consumed"),
+        ),
+      );
+    expect(firstStepUpAudits).toHaveLength(1);
+
+    // Concurrent native archive of a live item in the same project + step-up records approval.
+    mockAuthenticatedSession(w.user);
+    const createdLive = await createItem(w.app, w.project.id, w.type.id, {
+      title: "Archive overlap target",
+    });
+    expect(createdLive.status, await createdLive.clone().text()).toBeLessThan(
+      300,
+    );
+    const liveItem = (await createdLive.json()) as { id: string; key: string };
+
+    const overlapRecords = Array.from({ length: 51 }, (_, index) =>
+      importRecord(w.type.id, `archive-overlap-${index + 1}`),
+    );
+    const overlapRequested = await commitRecords(
+      w,
+      "archive-overlap-chunk",
+      overlapRecords,
+    );
+    expect(overlapRequested.kind).toBe("pending_approval");
+    const overlapPendingId = (
+      overlapRequested as unknown as { pendingActionId: string }
+    ).pendingActionId;
+    const overlapToken = await obtainPendingActionStepUpToken(
+      w,
+      overlapPendingId,
+    );
+
+    const [approvedOverlap] = await Promise.all([
+      approveRecordsPendingAction(w.app, overlapPendingId, overlapToken, "51"),
+      archiveWorkItem(liveItem.key, w.workspace.id, w.user.id, "person"),
+    ]);
+    expect(approvedOverlap.status, await approvedOverlap.clone().text()).toBe(
+      200,
+    );
+    expect(await approvedOverlap.json()).toMatchObject({ state: "executed" });
+    const [archivedRow] = await db
+      .select({ archivedAt: schema.workItemTable.archivedAt })
+      .from(schema.workItemTable)
+      .where(eq(schema.workItemTable.id, liveItem.id))
+      .limit(1);
+    expect(archivedRow?.archivedAt).not.toBeNull();
+    const overlapStepUpAudits = await db
+      .select({ action: schema.auditLogTable.action })
+      .from(schema.auditLogTable)
+      .where(
+        and(
+          eq(schema.auditLogTable.entityId, overlapPendingId),
+          eq(schema.auditLogTable.action, "auth.step_up_consumed"),
+        ),
+      );
+    expect(overlapStepUpAudits).toHaveLength(1);
+  });
+
+  it("engine locks apikey before hierarchy and runs concurrently with records approval on the same key and project", async () => {
+    const w = await runFixture();
+    setImportEngineAutoStart(false);
+    registerFake(50);
+
+    const prepareEngineRun = async (fixtureId: string) => {
+      setFakeFixture(fixtureId, {
+        records: makeRecords(w.type.key, 3, { prefix: fixtureId }),
+      });
+      const started = await startRun(
+        w.app,
+        { key: w.key.key, workspace: w.workspace, project: w.project },
+        fixtureId,
+      );
+      await confirmAll(
+        w.app,
+        w.key.key,
+        started.run.id,
+        started.mapping.mappingVersion,
+      );
+      const dry = await dryRunAndExecuteBody(w.app, w.key.key, started.run.id);
+      await engineCall(
+        w.app,
+        w.key.key,
+        `/api/imports/${started.run.id}/execute`,
+        enginePost(dry.body),
+        202,
+      );
+      return started.run;
+    };
+
+    const engineRun1 = await prepareEngineRun("eng-lock-1");
+    const locker = new Client({
+      connectionString: process.env.TASKDESK_DATABASE_URL,
+    });
+    const probe = new Client({
+      connectionString: process.env.TASKDESK_DATABASE_URL,
+    });
+    await locker.connect();
+    await probe.connect();
+    const stagesSeen: Array<"chunk" | "finalize"> = [];
+    const stageChecks: Array<{
+      stage: "chunk" | "finalize";
+      waitingOnKey: boolean;
+      hierarchyAcquired: boolean;
+    }> = [];
+    const activeProbes: Promise<void>[] = [];
+    try {
+      const engineOutcome1 = await runImportRun(engineRun1.id, {
+        beforeWriteTx: async (stage) => {
+          const previous = activeProbes.at(-1);
+          if (previous) await previous;
+          stagesSeen.push(stage);
+          await locker.query("BEGIN");
+          await locker.query("SELECT id FROM apikey WHERE id = $1 FOR UPDATE", [
+            w.key.id,
+          ]);
+          activeProbes.push(
+            (async () => {
+              let waitingOnKey = false;
+              for (let attempt = 0; attempt < 100; attempt += 1) {
+                const result = await probe.query<{ n: number }>(
+                  "SELECT count(*)::int AS n FROM pg_locks WHERE locktype IN ('transactionid', 'tuple') AND NOT granted AND pid <> pg_backend_pid()",
+                );
+                if ((result.rows[0]?.n ?? 0) >= 1) {
+                  waitingOnKey = true;
+                  break;
+                }
+                await new Promise((resolve) => setTimeout(resolve, 25));
+              }
+              // Must acquire cleanly: both chunk and finalize write transactions must check apikey
+              // before acquiring WORK_ITEM_HIERARCHY_LOCK_NAMESPACE.
+              const hierarchyLock = await locker.query<{ acquired: boolean }>(
+                "SELECT pg_try_advisory_xact_lock($1, hashtext($2)) AS acquired",
+                [WORK_ITEM_HIERARCHY_LOCK_NAMESPACE, w.project.id],
+              );
+              stageChecks.push({
+                stage,
+                waitingOnKey,
+                hierarchyAcquired: hierarchyLock.rows[0]?.acquired === true,
+              });
+              await locker.query("COMMIT");
+            })(),
+          );
+        },
+      });
+      await Promise.all(activeProbes);
+      expect(engineOutcome1).toMatchObject({ status: "completed" });
+      expect(stagesSeen).toEqual(["chunk", "finalize"]);
+      expect(stageChecks).toEqual([
+        { stage: "chunk", waitingOnKey: true, hierarchyAcquired: true },
+        { stage: "finalize", waitingOnKey: true, hierarchyAcquired: true },
+      ]);
+    } finally {
+      await Promise.allSettled(activeProbes);
+      await locker.query("ROLLBACK").catch(() => {});
+      await locker.end();
+      await probe.end();
+    }
+
+    // Concurrent records approval + engine execution on the same MCP key and project.
+    const largeRecords = Array.from({ length: 51 }, (_, index) =>
+      importRecord(w.type.id, `concurrent-approved-${index + 1}`),
+    );
+    const requested = await commitRecords(
+      w,
+      "concurrent-approved-chunk",
+      largeRecords,
+    );
+    expect(requested.kind).toBe("pending_approval");
+    const pendingActionId = (
+      requested as unknown as { pendingActionId: string }
+    ).pendingActionId;
+    const engineRun2 = await prepareEngineRun("eng-lock-2");
+    const stepUpToken = await obtainPendingActionStepUpToken(
+      w,
+      pendingActionId,
+    );
+
+    const [approved, engineOutcome] = await Promise.all([
+      approveRecordsPendingAction(w.app, pendingActionId, stepUpToken, "51"),
+      runImportRun(engineRun2.id),
+    ]);
+    expect(approved.status, await approved.clone().text()).toBe(200);
+    expect(await approved.json()).toMatchObject({ state: "executed" });
+    expect(engineOutcome).toMatchObject({ status: "completed" });
+  });
+});
+
+describe("workflow resolved_at invariant", () => {
+  async function makeState(
+    workspaceId: string,
+    projectId: string,
+    group: string,
+    isDefault = false,
+  ) {
+    const stateTemplate = requireRow(
+      await db
+        .insert(schema.stateTemplateTable)
+        .values({
+          workspaceId,
+          key: `inv-state-${randomUUID()}`,
+          name: group,
+          group,
+        })
+        .returning(),
+      "invariant state template",
+    );
+    const state = requireRow(
+      await db
+        .insert(schema.stateTable)
+        .values({ projectId, stateTemplateId: stateTemplate.id, isDefault })
+        .returning(),
+      "invariant state",
+    );
+    return { stateTemplate, state };
+  }
+
+  async function invariantWorld() {
+    const { user, workspace } = await createWorkspaceMember({ role: "owner" });
+    const { project } = await createProjectFixture({
+      workspaceId: workspace.id,
+    });
+    await grantWorkItemProjectAccess(user.id, project.id);
+    const backlog = await makeState(workspace.id, project.id, "backlog", true);
+    const completed = await makeState(workspace.id, project.id, "completed");
+    const cancelled = await makeState(workspace.id, project.id, "cancelled");
+    const workflow = requireRow(
+      await db
+        .insert(schema.workflowTable)
+        .values({
+          workspaceId: workspace.id,
+          key: `inv-wf-${randomUUID()}`,
+          name: "Invariant workflow",
+        })
+        .returning(),
+      "invariant workflow",
+    );
+    const version = requireRow(
+      await db
+        .insert(schema.workflowVersionTable)
+        .values({ workflowId: workflow.id, number: 1, publishedAt: new Date() })
+        .returning(),
+      "invariant workflow version",
+    );
+    await db.insert(schema.workflowTransitionTable).values(
+      [completed, cancelled].map((target) => ({
+        versionId: version.id,
+        fromStateTemplateId: backlog.stateTemplate.id,
+        toStateTemplateId: target.stateTemplate.id,
+        guards: [],
+        effects: [],
+        roleId: null,
+      })),
+    );
+    await db
+      .update(schema.workflowTable)
+      .set({ activeVersionId: version.id })
+      .where(eq(schema.workflowTable.id, workflow.id));
+    const type = requireRow(
+      await db
+        .insert(schema.workItemTypeTable)
+        .values({
+          workspaceId: workspace.id,
+          key: `inv-type-${randomUUID()}`,
+          name: "Invariant ticket",
+          category: "service",
+          workflowId: workflow.id,
+        })
+        .returning(),
+      "invariant type",
+    );
+    mockAuthenticatedSession(user);
+    return { workspace, project, type, completed, cancelled, ...createApp() };
+  }
+
+  for (const [group, expectResolved] of [
+    ["completed", true],
+    ["cancelled", false],
+  ] as const) {
+    it(`${group} ${expectResolved ? "sets" : "keeps NULL"} resolved_at`, async () => {
+      const w = await invariantWorld();
+      const target = group === "completed" ? w.completed : w.cancelled;
+      const created = await createItem(w.app, w.project.id, w.type.id, {});
+      expect(created.status, await created.clone().text()).toBeLessThan(300);
+      const item = (await created.json()) as { key: string };
+      const transition = await w.app.request(
+        `/api/work-items/${item.key}/transition`,
+        {
+          method: "POST",
+          headers: jsonHeaders,
+          body: JSON.stringify({
+            toStateTemplateId: target.stateTemplate.id,
+          }),
+        },
+      );
+      expect(transition.status, await transition.clone().text()).toBeLessThan(
+        300,
+      );
+      const row = requireRow(
+        await db
+          .select()
+          .from(schema.workItemTable)
+          .where(eq(schema.workItemTable.key, item.key))
+          .limit(1),
+        "transitioned item",
+      );
+      if (expectResolved) expect(row.resolvedAt).not.toBeNull();
+      else expect(row.resolvedAt).toBeNull();
+    });
+  }
+});

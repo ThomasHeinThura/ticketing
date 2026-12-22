@@ -6638,6 +6638,41 @@
 			"secrets_encryption": {
 				"description": "Whether every stored secret is under the current encryption key. When it is, the previous key can be removed.",
 				"name": "Encryption key rotation"
+			},
+			"immediate_delivery": {
+				"name": "Giao ngay",
+				"description": "Email không thuộc bản tin tồn đọng lâu chưa xử lý hoặc các lần chạy drain outbox suy giảm lặp lại.",
+				"diagnosis": "Kiểm tra kết quả drain, các lý do đủ điều kiện hữu hạn và cấu hình nhà cung cấp. Các lần hoãn giờ yên tĩnh thông thường được loại trừ.",
+				"action": "Mở tác vụ"
+			},
+			"stale_import": {
+				"name": "Nhập bị đình trệ",
+				"description": "Một lần nhập đang chạy không có tiến triển rõ ràng sau hai mươi bốn giờ.",
+				"diagnosis": "So sánh số lượng xem trước, bản ghi đã commit và engine trước khi hành động. Trình giám sát không bao giờ tự động hoàn tất một lần chạy."
+			},
+			"route_attribution": {
+				"name": "Ghi nhận tuyến",
+				"description": "Các lượt API đã đăng ký thành công thiếu ghi nhận, hoặc lượt API không rõ thành công vượt ngưỡng nhiễu đã hiệu chỉnh.",
+				"diagnosis": "Kiểm tra thứ tự middleware và danh mục tuyến. Phục vụ tĩnh, shell và preflight được báo cáo riêng.",
+				"action": "Mở khả năng quan sát"
+			},
+			"http_ws_burst": {
+				"name": "Lỗi HTTP và thời gian thực",
+				"description": "Lỗi máy chủ hoặc nâng cấp WebSocket thất bại duy trì trên ngưỡng trong hai cửa sổ.",
+				"diagnosis": "Chia theo mẫu tuyến tin cậy và giai đoạn nâng cấp hữu hạn. GET thông thường, từ chối cố ý và đóng do giới hạn là riêng biệt.",
+				"action": "Mở khả năng quan sát"
+			},
+			"exception_fingerprint": {
+				"name": "Ngoại lệ lặp lại",
+				"description": "Cùng một vân tay lỗi đã làm sạch lặp lại trong vòng năm phút.",
+				"diagnosis": "Dùng quy tắc cố định và số đếm của sự kiện nhật ký vận hành. Stack thô, đường dẫn và chi tiết tenant cố tình không có.",
+				"action": "Mở khả năng quan sát"
+			},
+			"monitor_gc": {
+				"name": "Giám sát và dọn dẹp",
+				"description": "Bộ lấy mẫu bất thường bỏ lỡ cửa sổ hoặc dọn dẹp tệp đính kèm liên tục quá hạn hoặc thất bại.",
+				"diagnosis": "Kiểm tra độ mới của tác vụ và kết quả dọn dẹp. Không rõ nghĩa là bộ thu thập không thể cung cấp bằng chứng và không bao giờ xóa sự cố.",
+				"action": "Mở tác vụ"
 			}
 		},
 		"details": {
@@ -6652,11 +6687,39 @@
 			"safeToRemovePreviousKey": "Safe to remove the previous key",
 			"secretsPendingRekey": "Secrets awaiting rekey",
 			"secretsTotal": "Secrets stored",
-			"expiredInvitationDeliveryEnvelopes": "Expired invitation deliveries"
+			"expiredInvitationDeliveryEnvelopes": "Expired invitation deliveries",
+			"agedDeliveriesPending": "Lượt giao chờ lâu",
+			"oldestPendingAgeSeconds": "Tuổi chờ lâu nhất (giây)",
+			"destinationUnresolvedCount": "Điểm đến chưa xử lý",
+			"consecutiveDegradedDrainRuns": "Chuỗi drain suy giảm",
+			"pendingCount": "Số đang chờ",
+			"oldestAgeSeconds": "Tuổi lâu nhất (giây)",
+			"consecutiveSamples": "Mẫu liên tiếp",
+			"staleCount": "Nhập bị đình trệ",
+			"previewCount": "Xem trước",
+			"committedCount": "Bản ghi đã commit",
+			"engineCount": "Engine",
+			"unknownApiSuccesses": "Lượt API không rõ thành công",
+			"unknownApiSuccessRatePercent": "Tỷ lệ API không rõ (%)",
+			"registeredUnattributedSuccesses": "Đã đăng ký chưa ghi nhận",
+			"serverErrors": "Lỗi máy chủ",
+			"serverErrorRatePercent": "Tỷ lệ lỗi máy chủ (%)",
+			"failedWebSocketUpgrades": "Nâng cấp thất bại",
+			"webSocketFailureRatePercent": "Tỷ lệ nâng cấp thất bại (%)",
+			"webSocketUpgradeAttempts": "Lần thử nâng cấp",
+			"maxFingerprintCount": "Số vân tay cao nhất",
+			"activeFingerprintGroups": "Nhóm vân tay",
+			"overflowFingerprintCount": "Vân tay tràn",
+			"monitorSampleAgeSeconds": "Tuổi mẫu (giây)",
+			"cleanupFailed": "Dọn dẹp thất bại",
+			"cleanupOverdue": "Dọn dẹp quá hạn",
+			"cleanupSuccessAgeSeconds": "Tuổi dọn dẹp gần nhất (giây)",
+			"suppressedEvents": "Sự kiện vận hành bị chặn"
 		},
 		"loadFailed": "The health checks could not be loaded.",
 		"no": "no",
 		"overall": "Overall",
+		"processLocalScope": "Trình phát hiện bất thường sử dụng các cửa sổ cuộn của tiến trình API này với các lượt đọc cơ sở dữ liệu dùng chung có giới hạn.",
 		"refresh": "Refresh",
 		"retry": "Retry",
 		"states": {

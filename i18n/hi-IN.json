@@ -6638,6 +6638,41 @@
 			"secrets_encryption": {
 				"description": "Whether every stored secret is under the current encryption key. When it is, the previous key can be removed.",
 				"name": "Encryption key rotation"
+			},
+			"immediate_delivery": {
+				"name": "तत्काल डिलीवरी",
+				"description": "पुराने अनसुलझे गैर-डाइजेस्ट ईमेल या बार-बार degraded आउटबॉक्स-ड्रेन रन।",
+				"diagnosis": "ड्रेन परिणामों, सीमित पात्रता कारणों और प्रदाता कॉन्फ़िगरेशन की जाँच करें। सामान्य शांत-घंटे स्थगन बाहर रखे गए हैं।",
+				"action": "कार्य खोलें"
+			},
+			"stale_import": {
+				"name": "अटका हुआ आयात",
+				"description": "चल रहे आयात में चौबीस घंटे बाद भी कोई दिखने वाली प्रगति नहीं है।",
+				"diagnosis": "कार्रवाई से पहले प्रीव्यू, कमिट किए गए रिकॉर्ड और इंजन की गिनती की तुलना करें। मॉनिटर कभी भी रन को स्वचालित रूप से पूरा नहीं करता।"
+			},
+			"route_attribution": {
+				"name": "रूट एट्रिब्यूशन",
+				"description": "पंजीकृत API सफलताओं में एट्रिब्यूशन missing है, या अज्ञात API सफलताएँ कैलिब्रेटेड शोर सीमा से अधिक हैं।",
+				"diagnosis": "मिडलवेयर क्रम और रूट सूची जाँचें। स्टैटिक, शेल और प्रीफ़्लाइट सर्विंग अलग से रिपोर्ट होती है।",
+				"action": "ऑब्ज़र्वेबिलिटी खोलें"
+			},
+			"http_ws_burst": {
+				"name": "HTTP और रीयलटाइम त्रुटियाँ",
+				"description": "सर्वर त्रुटियाँ या विफल WebSocket अपग्रेड दो विंडो तक सीमा से ऊपर रहे।",
+				"diagnosis": "विश्वसनीय रूट टेम्पलेट और सीमित अपग्रेड चरण के अनुसार विभाजित करें। सामान्य GET, जानबूझकर अस्वीकृति और लिमिट क्लोज़ अलग हैं।",
+				"action": "ऑब्ज़र्वेबिलिटी खोलें"
+			},
+			"exception_fingerprint": {
+				"name": "दोहराया अपवाद",
+				"description": "वही sanitized त्रुटि फ़िंगरप्रिंट पाँच मिनट के भीतर दोहराया गया।",
+				"diagnosis": "ऑपरेटर लॉग इवेंट के निश्चित नियम और गिनती का उपयोग करें। कच्चे स्टैक, पथ और टेनेंट विवरण जानबूझकर अनुपस्थित हैं।",
+				"action": "ऑब्ज़र्वेबिलिटी खोलें"
+			},
+			"monitor_gc": {
+				"name": "मॉनिटर और सफ़ाई",
+				"description": "एनोमली सैम्पलर ने विंडो चूकीं या अटैचमेंट सफ़ाई बार-बार overdue है या विफल हो रही है।",
+				"diagnosis": "कार्यों की ताज़गी और सफ़ाई परिणामों की जाँच करें। अज्ञात का अर्थ है कि कलेक्टर साक्ष्य नहीं दे सकता और कभी भी घटना को बंद नहीं करता।",
+				"action": "कार्य खोलें"
 			}
 		},
 		"details": {
@@ -6652,11 +6687,39 @@
 			"safeToRemovePreviousKey": "Safe to remove the previous key",
 			"secretsPendingRekey": "Secrets awaiting rekey",
 			"secretsTotal": "Secrets stored",
-			"expiredInvitationDeliveryEnvelopes": "Expired invitation deliveries"
+			"expiredInvitationDeliveryEnvelopes": "Expired invitation deliveries",
+			"agedDeliveriesPending": "पुरानी लंबित डिलीवरियाँ",
+			"oldestPendingAgeSeconds": "सबसे पुरानी लंबित आयु (से)",
+			"destinationUnresolvedCount": "अनसुलझे गंतव्य",
+			"consecutiveDegradedDrainRuns": "Degraded ड्रेन लगातार श्रृंखला",
+			"pendingCount": "लंबित गिनती",
+			"oldestAgeSeconds": "सबसे पुरानी आयु (से)",
+			"consecutiveSamples": "लगातार सैम्पल",
+			"staleCount": "अटके आयात",
+			"previewCount": "प्रीव्यू",
+			"committedCount": "कमिट किए गए रिकॉर्ड",
+			"engineCount": "इंजन",
+			"unknownApiSuccesses": "अज्ञात API सफलताएँ",
+			"unknownApiSuccessRatePercent": "अज्ञात API दर (%)",
+			"registeredUnattributedSuccesses": "बिना एट्रिब्यूशन पंजीकृत",
+			"serverErrors": "सर्वर त्रुटियाँ",
+			"serverErrorRatePercent": "सर्वर त्रुटि दर (%)",
+			"failedWebSocketUpgrades": "विफल अपग्रेड",
+			"webSocketFailureRatePercent": "अपग्रेड विफलता दर (%)",
+			"webSocketUpgradeAttempts": "अपग्रेड प्रयास",
+			"maxFingerprintCount": "सर्वाधिक फ़िंगरप्रिंट गिनती",
+			"activeFingerprintGroups": "फ़िंगरप्रिंट समूह",
+			"overflowFingerprintCount": "ओवरफ़्लो फ़िंगरप्रिंट",
+			"monitorSampleAgeSeconds": "सैम्पल आयु (से)",
+			"cleanupFailed": "सफ़ाई विफल",
+			"cleanupOverdue": "सफ़ाई overdue",
+			"cleanupSuccessAgeSeconds": "अंतिम सफ़ाई आयु (से)",
+			"suppressedEvents": "दबाए गए ऑपरेटर इवेंट"
 		},
 		"loadFailed": "The health checks could not be loaded.",
 		"no": "no",
 		"overall": "Overall",
+		"processLocalScope": "विसंगति डिटेक्टर इस API प्रक्रिया की रोलिंग विंडो का उपयोग सीमित साझा डेटाबेस रीड के साथ करते हैं।",
 		"refresh": "Refresh",
 		"retry": "Retry",
 		"states": {

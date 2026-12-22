@@ -6638,6 +6638,41 @@
 			"secrets_encryption": {
 				"description": "Whether every stored secret is under the current encryption key. When it is, the previous key can be removed.",
 				"name": "Encryption key rotation"
+			},
+			"immediate_delivery": {
+				"name": "Anında teslimat",
+				"description": "Eskiyen çözülmemiş özet dışı e-postalar veya tekrarlanan bozulmuş outbox-drain çalıştırmaları.",
+				"diagnosis": "Drain sonuçlarını, sonlu uygunluk nedenlerini ve sağlayıcı yapılandırmasını inceleyin. Normal sessiz saat ertelemeleri hariçtir.",
+				"action": "İşleri aç"
+			},
+			"stale_import": {
+				"name": "Takılmış içe aktarma",
+				"description": "Çalışan bir içe aktarma yirmi dört saat sonra görünür ilerleme göstermiyor.",
+				"diagnosis": "İşlem yapmadan önce önizleme, işlenmiş kayıt ve altyapı sayaçlarını karşılaştırın. İzleyici bir çalıştırmayı asla otomatik tamamlamaz."
+			},
+			"route_attribution": {
+				"name": "Rota atıfı",
+				"description": "Kayıtlı API başarılarında atıf eksik veya bilinmeyen API başarıları kalibre edilmiş gürültü eşiğini aşıyor.",
+				"diagnosis": "Middleware sırasını ve rota envanterini kontrol edin. Statik, shell ve preflight sunumu ayrı raporlanır.",
+				"action": "Gözlemlenebilirliği aç"
+			},
+			"http_ws_burst": {
+				"name": "HTTP ve gerçek zamanlı hatalar",
+				"description": "Sunucu hataları veya başarısız WebSocket yükseltmeleri iki pencere boyunca eşiğin üzerinde kaldı.",
+				"diagnosis": "Güvenilir rota şablonuna ve sonlu yükseltme aşamasına göre ayırın. Sıradan GET'ler, kasıtlı retler ve limit kapanışları ayrıdır.",
+				"action": "Gözlemlenebilirliği aç"
+			},
+			"exception_fingerprint": {
+				"name": "Tekrarlanan özel durum",
+				"description": "Aynı temizlenmiş hata parmak izi beş dakika içinde tekrarlandı.",
+				"diagnosis": "Operatör günlük olayının sabit kuralını ve sayısını kullanın. Ham yığınlar, yollar ve kiracı ayrıntıları bilinçli olarak yoktur.",
+				"action": "Gözlemlenebilirliği aç"
+			},
+			"monitor_gc": {
+				"name": "İzleyici ve temizlik",
+				"description": "Anomali örnekleyici pencereleri kaçırdı veya ek temizliği tekrar tekrar gecikiyor ya da başarısız oluyor.",
+				"diagnosis": "İş tazeliğini ve temizlik sonuçlarını inceleyin. Bilinmiyor, toplayıcının kanıt sağlayamadığı ve bir olayı asla kapatmadığı anlamına gelir.",
+				"action": "İşleri aç"
 			}
 		},
 		"details": {
@@ -6652,11 +6687,39 @@
 			"safeToRemovePreviousKey": "Safe to remove the previous key",
 			"secretsPendingRekey": "Secrets awaiting rekey",
 			"secretsTotal": "Secrets stored",
-			"expiredInvitationDeliveryEnvelopes": "Expired invitation deliveries"
+			"expiredInvitationDeliveryEnvelopes": "Expired invitation deliveries",
+			"agedDeliveriesPending": "Eski bekleyen teslimatlar",
+			"oldestPendingAgeSeconds": "En eski bekleyen yaşı (sn)",
+			"destinationUnresolvedCount": "Çözülmemiş hedefler",
+			"consecutiveDegradedDrainRuns": "Bozulmuş drain serisi",
+			"pendingCount": "Bekleyen sayısı",
+			"oldestAgeSeconds": "En eski yaş (sn)",
+			"consecutiveSamples": "Ardışık örnekler",
+			"staleCount": "Takılmış içe aktarmalar",
+			"previewCount": "Önizleme",
+			"committedCount": "İşlenmiş kayıtlar",
+			"engineCount": "Altyapı",
+			"unknownApiSuccesses": "Bilinmeyen API başarıları",
+			"unknownApiSuccessRatePercent": "Bilinmeyen API oranı (%)",
+			"registeredUnattributedSuccesses": "Atıfsız kayıtlı",
+			"serverErrors": "Sunucu hataları",
+			"serverErrorRatePercent": "Sunucu hata oranı (%)",
+			"failedWebSocketUpgrades": "Başarısız yükseltmeler",
+			"webSocketFailureRatePercent": "Yükseltme hata oranı (%)",
+			"webSocketUpgradeAttempts": "Yükseltme denemeleri",
+			"maxFingerprintCount": "En yüksek parmak izi sayısı",
+			"activeFingerprintGroups": "Parmak izi grupları",
+			"overflowFingerprintCount": "Taşma parmak izleri",
+			"monitorSampleAgeSeconds": "Örnek yaşı (sn)",
+			"cleanupFailed": "Temizlik başarısız",
+			"cleanupOverdue": "Temizlik gecikmiş",
+			"cleanupSuccessAgeSeconds": "Son temizlik yaşı (sn)",
+			"suppressedEvents": "Bastırılmış operatör olayları"
 		},
 		"loadFailed": "The health checks could not be loaded.",
 		"no": "no",
 		"overall": "Overall",
+		"processLocalScope": "Anomali algılayıcıları, sınırlı paylaşılan veritabanı okumalarıyla bu API işleminin kayan pencerelerini kullanır.",
 		"refresh": "Refresh",
 		"retry": "Retry",
 		"states": {

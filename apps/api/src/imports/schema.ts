@@ -1,5 +1,8 @@
 import { z } from "../openapi";
-import { createWorkItemBody } from "../work-item/schema";
+import {
+  createWorkItemBody,
+  workItemDatePairIsInvalid,
+} from "../work-item/schema";
 
 const opaque = (maximum: number) =>
   z
@@ -212,6 +215,22 @@ export const dryRunImportBody = z
 export const executeImportBody = dryRunImportBody
   .extend({ previewDigest: sha256 })
   .strict();
+export const finishImportRunBody = z
+  .object({ expectedVersion: z.number().int().positive().safe() })
+  .strict();
+
+/** Canonical comparison key for the informational same-title preview warning. */
+export function normalizeImportTitleForCollision(title: string): string {
+  return title.normalize("NFKC").trim().replaceAll(/\s+/gu, " ").toLowerCase();
+}
+
+/** True only when both endpoints are present and cross; null and equality remain valid. */
+export function importItemDatePairIsInvalid(item: {
+  startDate?: Date | null;
+  dueDate?: Date | null;
+}): boolean {
+  return workItemDatePairIsInvalid(item.startDate, item.dueDate);
+}
 export const linkImportBody = z
   .object({
     links: z

@@ -1,4 +1,4 @@
-const RESOURCE_EVENT_KINDS = {
+export const RESOURCE_EVENT_KINDS = {
   work_item: [
     "work_item.assigned",
     "work_item.unassigned",

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   evaluateQuietHours,
   localMinutes,
@@ -99,6 +99,73 @@ describe("NO-3 quiet hours", () => {
     expect(
       nextLocalOccurrence(at("2026-10-24T23:30:00Z"), "Europe/London", 7 * 60),
     ).toEqual(at("2026-10-25T07:00:00Z"));
+  });
+
+  it("returns the first real instant across a spring-forward gap", () => {
+    expect(
+      evaluateQuietHours(
+        { start: "01:00", end: "02:30", timezone: "America/New_York" },
+        "UTC",
+        at("2026-03-08T06:45:00Z"),
+      ),
+    ).toEqual({ kind: "quiet", until: at("2026-03-08T07:00:00Z") });
+    expect(
+      nextLocalOccurrence(
+        at("2026-03-08T06:45:00Z"),
+        "America/New_York",
+        2 * 60 + 30,
+      ),
+    ).toEqual(at("2026-03-08T07:00:00Z"));
+  });
+
+  it("uses the first matching fold instant in autumn and the repeated one later", () => {
+    const setting = {
+      start: "00:30",
+      end: "01:30",
+      timezone: "America/New_York",
+    };
+    expect(
+      evaluateQuietHours(setting, "UTC", at("2026-11-01T05:15:00Z")),
+    ).toEqual({ kind: "quiet", until: at("2026-11-01T05:30:00Z") });
+    expect(
+      evaluateQuietHours(setting, "UTC", at("2026-11-01T06:15:00Z")),
+    ).toEqual({ kind: "quiet", until: at("2026-11-01T06:30:00Z") });
+  });
+
+  it("exits at the exact fall-back fold when the repeated clock leaves the window", () => {
+    expect(
+      evaluateQuietHours(
+        { start: "01:30", end: "02:30", timezone: "America/New_York" },
+        "UTC",
+        at("2026-11-01T05:45:00Z"),
+      ),
+    ).toEqual({ kind: "quiet", until: at("2026-11-01T06:00:00Z") });
+  });
+
+  it("resolves normal non-DST quiet windows in O(1) without scanning every minute", () => {
+    const spy = vi.spyOn(Intl.DateTimeFormat.prototype, "formatToParts");
+    try {
+      expect(
+        evaluateQuietHours(
+          { start: "22:00", end: "08:00", timezone: "UTC" },
+          "UTC",
+          at("2026-06-15T22:00:00Z"),
+        ),
+      ).toEqual({ kind: "quiet", until: at("2026-06-16T08:00:00Z") });
+      expect(spy.mock.calls.length).toBeLessThanOrEqual(8);
+
+      spy.mockClear();
+      expect(
+        evaluateQuietHours(
+          { start: "00:00", end: "23:59", timezone: "UTC" },
+          "UTC",
+          at("2026-06-15T00:00:00Z"),
+        ),
+      ).toEqual({ kind: "quiet", until: at("2026-06-15T23:59:00Z") });
+      expect(spy.mock.calls.length).toBeLessThanOrEqual(8);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("exempts only SLA breach and approval expiry (not mentions)", () => {

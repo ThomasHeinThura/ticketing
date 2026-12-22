@@ -1,4 +1,8 @@
 import type { DbTransaction } from "../events/outbox";
+import {
+  CANONICAL_EMAIL_EVENT_KINDS,
+  DEFAULT_ENABLED_EMAIL_EVENT_KINDS,
+} from "./email-event-contract";
 import { findMostSpecificPreferenceRow } from "./fanout.repository";
 
 export type NotificationCadence = "off" | "hourly" | "daily";
@@ -16,12 +20,12 @@ export function defaultExternalPreference(
     return { enabled: true, digest: "off", source: "in_app" };
   if (channel !== "notify.email")
     return { enabled: false, digest: "off", source: "default" };
+  // Unknown notify.email kinds fail closed; only registered canonical email kinds can
+  // default on. This keeps producer/matrix parity explicit instead of treating every
+  // future event as a mail event by accident.
   const enabled =
-    eventKind === "work_item.assigned" ||
-    eventKind === "work_item.unassigned" ||
-    eventKind === "work_item.mentioned" ||
-    eventKind.startsWith("approval.") ||
-    eventKind === "sla.breached";
+    CANONICAL_EMAIL_EVENT_KINDS.has(eventKind) &&
+    DEFAULT_ENABLED_EMAIL_EVENT_KINDS.has(eventKind);
   return { enabled, digest: "off", source: "default" };
 }
 

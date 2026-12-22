@@ -5,11 +5,18 @@ const {
   readJobConfigurationsMock,
   runScheduledJobWithHistoryMock,
   startJobRunWorkerMock,
+  drainOutboxMock,
 } = vi.hoisted(() => ({
   logTaskDeskMock: vi.fn(),
   readJobConfigurationsMock: vi.fn(),
   runScheduledJobWithHistoryMock: vi.fn(),
-  startJobRunWorkerMock: vi.fn((): (() => Promise<void>) => async () => {}),
+  startJobRunWorkerMock: vi.fn(
+    (
+      _executeHandler?: (name: string) => (() => Promise<unknown>) | undefined,
+    ): (() => Promise<void>) =>
+      async () => {},
+  ),
+  drainOutboxMock: vi.fn(async () => ({ degraded: false })),
 }));
 
 vi.mock(
@@ -29,6 +36,15 @@ vi.mock("../../../apps/api/src/instance/jobs/runtime", () => ({
   startJobRunWorker: startJobRunWorkerMock,
 }));
 
+vi.mock("../../../apps/api/src/scheduler/outbox-drain", () => ({
+  drainOutbox: drainOutboxMock,
+}));
+
+import {
+  readOutboxDrainSignals,
+  recordOutboxDrainJobSignal,
+  resetObservabilitySignalWindows,
+} from "../../../apps/api/src/instance/observability/signal-windows";
 import {
   DEFAULT_SCHEDULER_SHUTDOWN_TIMEOUT_MS,
   initializeScheduler,
@@ -46,6 +62,8 @@ describe("scheduler structured error logging and graceful in-flight drain", () =
     readJobConfigurationsMock.mockReset();
     runScheduledJobWithHistoryMock.mockReset();
     startJobRunWorkerMock.mockReset();
+    drainOutboxMock.mockClear();
+    resetObservabilitySignalWindows();
     startJobRunWorkerMock.mockImplementation(() => async () => {});
     readJobConfigurationsMock.mockResolvedValue(new Map());
     setSchedulerShutdownTimeoutForTest(DEFAULT_SCHEDULER_SHUTDOWN_TIMEOUT_MS);
@@ -55,6 +73,40 @@ describe("scheduler structured error logging and graceful in-flight drain", () =
     setSchedulerShutdownTimeoutForTest(50);
     await shutdownScheduler();
     setSchedulerShutdownTimeoutForTest(DEFAULT_SCHEDULER_SHUTDOWN_TIMEOUT_MS);
+    resetObservabilitySignalWindows();
+  });
+
+  it("forwards healthy and degraded outbox outcomes to the shared streak detector", async () => {
+    const at = Date.now();
+    recordOutboxDrainJobSignal({ at, result: "degraded" });
+    recordOutboxDrainJobSignal({ at: at + 1_000, result: "degraded" });
+    expect(readOutboxDrainSignals(at + 1_000).consecutiveDegraded).toBe(2);
+
+    runScheduledJobWithHistoryMock.mockResolvedValueOnce({ degraded: false });
+    initializeScheduler();
+    const job = registeredJobByName("outbox-drain") as unknown as {
+      fn: () => Promise<void>;
+    };
+    await job.fn();
+    expect(readOutboxDrainSignals(Date.now()).consecutiveDegraded).toBe(0);
+
+    runScheduledJobWithHistoryMock.mockResolvedValueOnce({ degraded: true });
+    await job.fn();
+    expect(readOutboxDrainSignals(Date.now()).consecutiveDegraded).toBe(1);
+  });
+
+  it("records a degraded manual outbox drain instead of treating manual completion as healthy", async () => {
+    drainOutboxMock.mockResolvedValueOnce({ degraded: true });
+    initializeScheduler();
+    const executeHandler = startJobRunWorkerMock.mock.calls[0]?.[0];
+    expect(executeHandler).toBeDefined();
+    const manualHandler = executeHandler?.("outbox-drain");
+    expect(manualHandler).toBeDefined();
+
+    await manualHandler?.();
+
+    expect(drainOutboxMock).toHaveBeenCalledTimes(1);
+    expect(readOutboxDrainSignals(Date.now()).consecutiveDegraded).toBe(1);
   });
 
   it("logs structured jobs.failure warning when persisted cron override is malformed (API-1)", async () => {

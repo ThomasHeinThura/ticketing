@@ -7443,6 +7443,7 @@
 	"godModeHealth": {
 		"title": "Health",
 		"overall": "Overall",
+		"processLocalScope": "Anomaly detectors use this API process's rolling windows with bounded shared database reads.",
 		"unavailable": "Health is unavailable",
 		"loadFailed": "The health checks could not be loaded.",
 		"retry": "Retry",
@@ -7468,6 +7469,41 @@
 			"outbox": {
 				"name": "Event delivery",
 				"description": "Pending and dead-lettered events and notification deliveries."
+			},
+			"immediate_delivery": {
+				"name": "Immediate delivery",
+				"description": "Aged unresolved non-digest email or repeated degraded outbox-drain runs.",
+				"diagnosis": "Inspect drain outcomes, finite eligibility reasons and provider configuration. Normal quiet-hour deferrals are excluded.",
+				"action": "Open jobs"
+			},
+			"stale_import": {
+				"name": "Stale import",
+				"description": "A running import has no visible progress after twenty-four hours.",
+				"diagnosis": "Compare preview, committed-records and engine counts before acting. The monitor never completes a run automatically."
+			},
+			"route_attribution": {
+				"name": "Route attribution",
+				"description": "Registered API successes are missing attribution, or unknown API successes exceed the calibrated noise floor.",
+				"diagnosis": "Check middleware order and the route inventory. Static, shell and preflight serving is reported separately.",
+				"action": "Open observability"
+			},
+			"http_ws_burst": {
+				"name": "HTTP and realtime errors",
+				"description": "Server errors or failed WebSocket upgrades stayed above threshold for two windows.",
+				"diagnosis": "Split by trusted route template and finite upgrade stage. Ordinary GETs, deliberate denials and limit closes are separate.",
+				"action": "Open observability"
+			},
+			"exception_fingerprint": {
+				"name": "Repeated exception",
+				"description": "The same sanitized error fingerprint repeated within five minutes.",
+				"diagnosis": "Use the operator log event's fixed rule and count. Raw stacks, paths and tenant details are intentionally absent.",
+				"action": "Open observability"
+			},
+			"monitor_gc": {
+				"name": "Monitor and cleanup",
+				"description": "The anomaly sampler missed windows or attachment cleanup is repeatedly overdue or failing.",
+				"diagnosis": "Inspect job freshness and cleanup outcomes. Unknown means the collector cannot provide evidence and never clears an incident.",
+				"action": "Open jobs"
 			}
 		},
 		"details": {
@@ -7482,7 +7518,34 @@
 			"outboxPending": "Pending events",
 			"deliveriesDead": "Dead deliveries",
 			"deliveriesPending": "Pending deliveries",
-			"expiredInvitationDeliveryEnvelopes": "Expired invitation deliveries"
+			"expiredInvitationDeliveryEnvelopes": "Expired invitation deliveries",
+			"agedDeliveriesPending": "Aged pending deliveries",
+			"oldestPendingAgeSeconds": "Oldest pending age (s)",
+			"destinationUnresolvedCount": "Unresolved destinations",
+			"consecutiveDegradedDrainRuns": "Degraded drain streak",
+			"pendingCount": "Pending count",
+			"oldestAgeSeconds": "Oldest age (s)",
+			"consecutiveSamples": "Consecutive samples",
+			"staleCount": "Stale imports",
+			"previewCount": "Preview",
+			"committedCount": "Committed records",
+			"engineCount": "Engine",
+			"unknownApiSuccesses": "Unknown API successes",
+			"unknownApiSuccessRatePercent": "Unknown API rate (%)",
+			"registeredUnattributedSuccesses": "Registered unattributed",
+			"serverErrors": "Server errors",
+			"serverErrorRatePercent": "Server error rate (%)",
+			"failedWebSocketUpgrades": "Failed upgrades",
+			"webSocketFailureRatePercent": "Upgrade failure rate (%)",
+			"webSocketUpgradeAttempts": "Upgrade attempts",
+			"maxFingerprintCount": "Highest fingerprint count",
+			"activeFingerprintGroups": "Fingerprint groups",
+			"overflowFingerprintCount": "Overflow fingerprints",
+			"monitorSampleAgeSeconds": "Sample age (s)",
+			"cleanupFailed": "Cleanup failed",
+			"cleanupOverdue": "Cleanup overdue",
+			"cleanupSuccessAgeSeconds": "Last cleanup age (s)",
+			"suppressedEvents": "Suppressed operator events"
 		},
 		"rotateSecrets": {
 			"action": "Rotate secrets",
