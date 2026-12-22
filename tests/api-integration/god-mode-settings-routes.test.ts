@@ -83,6 +83,12 @@ describe("God Mode settings, features and health routes", () => {
       "database",
       "secrets_encryption",
       "outbox",
+      "immediate_delivery",
+      "stale_import",
+      "route_attribution",
+      "http_ws_burst",
+      "exception_fingerprint",
+      "monitor_gc",
     ]);
     expect(body.checks[0]?.state).toBe("ok");
     expect(JSON.stringify(body)).not.toMatch(/secret.*[a-f0-9]{16}/);

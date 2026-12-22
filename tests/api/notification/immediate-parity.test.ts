@@ -35,6 +35,12 @@ vi.mock("../../../apps/api/src/notification/fanout.repository", () => ({
   configuredMentionChannels: mocks.configuredMentionChannels,
   findMostSpecificPreferenceRow: mocks.findMostSpecificPreferenceRow,
 }));
+vi.mock(
+  "../../../apps/api/src/notification/immediate-runtime.repository",
+  () => ({
+    isHistoricalImmediateEmailDelivery: async () => mocks.historical,
+  }),
+);
 vi.mock("../../../apps/api/src/notification/legacy-task-runtime", () => ({
   legacyTaskNotificationRuntime: () => ({
     evaluateCurrentEligibility: vi.fn(),
@@ -51,10 +57,7 @@ import {
   isImmediateEmailResourceEvent,
   NEWLY_ENABLED_IMMEDIATE_EMAIL_EVENT_KINDS,
 } from "../../../apps/api/src/notification/email-event-contract";
-import {
-  immediateEmailCutoffAt,
-  immediateNotificationRuntime,
-} from "../../../apps/api/src/notification/immediate-runtime";
+import { immediateNotificationRuntime } from "../../../apps/api/src/notification/immediate-runtime";
 import {
   signNotificationPreferenceLink,
   verifyNotificationPreferenceLink,
@@ -66,6 +69,7 @@ import {
   notificationBudgetResourceKey,
 } from "../../../apps/api/src/notification/repository";
 import { RESOURCE_EVENT_KINDS } from "../../../apps/api/src/notification/resource-contract";
+import { parseStrictIso8601Instant } from "../../../apps/api/src/notification/strict-instant";
 
 function flattenSql(chunk: unknown): string {
   if (typeof chunk === "string") return chunk;
@@ -175,7 +179,6 @@ describe("immediate email event/channel parity", () => {
       "TASKDESK_AUTH_SECRET",
       "synthetic-signing-secret-at-least-32-bytes",
     );
-    vi.stubEnv("TASKDESK_IMMEDIATE_EMAIL_CUTOFF_AT", "2000-01-01T00:00:00Z");
   });
 
   it("adjudicates every canonical resource/event pair exactly once", () => {
@@ -365,9 +368,8 @@ describe("immediate email event/channel parity", () => {
     ).resolves.toMatchObject({ kind: "eligible" });
   });
 
-  it("does not reconstruct the rollout boundary from process start after a restart", async () => {
-    vi.stubEnv("TASKDESK_IMMEDIATE_EMAIL_CUTOFF_AT", "");
-    mocks.historical = true;
+  it("does not hold rows when the persisted watermark reports post-cutoff or unset", async () => {
+    mocks.historical = false;
     const runtime = immediateNotificationRuntime(vi.fn());
     await expect(
       runtime.evaluateCurrentEligibility(
@@ -377,26 +379,7 @@ describe("immediate email event/channel parity", () => {
     ).resolves.toMatchObject({ kind: "eligible" });
   });
 
-  it("rejects a bare or invalid cutoff without terminally suppressing deferred mail", async () => {
-    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
-    for (const invalid of ["2026-11-01 00:00:00", "not-a-date"]) {
-      vi.stubEnv("TASKDESK_IMMEDIATE_EMAIL_CUTOFF_AT", invalid);
-      expect(immediateEmailCutoffAt()).toBeNull();
-      mocks.historical = true;
-      await expect(
-        immediateNotificationRuntime(vi.fn()).evaluateCurrentEligibility(
-          tx,
-          delivery("work_item.assigned", "work_item"),
-        ),
-      ).resolves.toMatchObject({ kind: "eligible" });
-    }
-    expect(warning).toHaveBeenCalledWith(
-      "TASKDESK_IMMEDIATE_EMAIL_CUTOFF_AT is invalid; historical immediate-email cutoff disabled",
-    );
-    warning.mockRestore();
-  });
-
-  it("accepts only timezone-explicit ISO instants as the activation boundary", () => {
+  it("accepts only timezone-explicit, calendar-valid ISO instants in parseStrictIso8601Instant", () => {
     for (const valid of [
       "2026-11-01T00:00:00Z",
       "2024-02-29T00:00:00Z",
@@ -404,12 +387,13 @@ describe("immediate email event/channel parity", () => {
       "2026-11-01T05:30:00+05:30",
       "2026-11-01T00:00:00.123-04:00",
     ]) {
-      vi.stubEnv("TASKDESK_IMMEDIATE_EMAIL_CUTOFF_AT", valid);
-      expect(immediateEmailCutoffAt()?.toISOString()).toBe(
+      expect(parseStrictIso8601Instant(valid)?.toISOString()).toBe(
         new Date(valid).toISOString(),
       );
     }
     for (const invalid of [
+      "2026-11-01 00:00:00",
+      "not-a-date",
       "2026-11-01T00:00:00",
       "2026-11-01T00:00:00+0530",
       "2026-11-01T00:00:00+05:60",
@@ -417,8 +401,7 @@ describe("immediate email event/channel parity", () => {
       "2026-02-29T00:00:00Z",
       "2026-13-01T00:00:00Z",
     ]) {
-      vi.stubEnv("TASKDESK_IMMEDIATE_EMAIL_CUTOFF_AT", invalid);
-      expect(immediateEmailCutoffAt()).toBeNull();
+      expect(parseStrictIso8601Instant(invalid)).toBeNull();
     }
   });
 

@@ -323,190 +323,176 @@ export function CanonicalMentionPreference() {
         {announcement?.message ?? ""}
       </span>
       {handoffOnlyPreference ? (
-        <div
+        <Card
           ref={handoffOnlyTarget}
           tabIndex={-1}
-          className="rounded-lg ring-2 ring-ring"
+          className="outline-hidden -outline-offset-2 ring-2 ring-inset ring-ring"
         >
-          <Card>
-            <CardHeader className="p-4">
-              <CardTitle>
-                {handoffOnlyKind === "work_item.assigned"
-                  ? t("settings:notificationsPage.eventTaskAssignments")
-                  : t(`emailEvent.${handoffOnlyKind}.title`, {
-                      defaultValue: `${handoffOnlyLabel} emails`,
-                    })}
-              </CardTitle>
-              <CardDescription>
-                {handoffOnlyKind === "work_item.assigned"
-                  ? t("settings:notificationsPage.eventPreferencesDescription")
-                  : t(`emailEvent.${handoffOnlyKind}.description`, {
-                      defaultValue: `Choose how ${handoffOnlyLabel} email is delivered.`,
-                    })}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <MentionEmailForm
-                key={`${handoffOnlyPreference.scope}:${handoffOnlyPreference.scopeId ?? ""}:${handoffOnlyPreference.enabled}:${handoffOnlyPreference.digest}`}
-                preference={handoffOnlyPreference}
-                kind="assignment"
-                notice={notices.assignment}
-                onNotice={(message) => updateNotice("assignment", message)}
-                copyOverride={handoffOnlyCopy}
-              />
-            </CardContent>
-          </Card>
-        </div>
+          <CardHeader className="p-4">
+            <CardTitle>
+              {handoffOnlyKind === "work_item.assigned"
+                ? t("settings:notificationsPage.eventTaskAssignments")
+                : t(`emailEvent.${handoffOnlyKind}.title`, {
+                    defaultValue: `${handoffOnlyLabel} emails`,
+                  })}
+            </CardTitle>
+            <CardDescription>
+              {handoffOnlyKind === "work_item.assigned"
+                ? t("settings:notificationsPage.eventPreferencesDescription")
+                : t(`emailEvent.${handoffOnlyKind}.description`, {
+                    defaultValue: `Choose how ${handoffOnlyLabel} email is delivered.`,
+                  })}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <MentionEmailForm
+              key={`${handoffOnlyPreference.scope}:${handoffOnlyPreference.scopeId ?? ""}:${handoffOnlyPreference.enabled}:${handoffOnlyPreference.digest}`}
+              preference={handoffOnlyPreference}
+              kind="assignment"
+              notice={notices.assignment}
+              onNotice={(message) => updateNotice("assignment", message)}
+              copyOverride={handoffOnlyCopy}
+            />
+          </CardContent>
+        </Card>
       ) : null}
-      <div
+      <Card
         ref={mentionTarget}
         tabIndex={-1}
         className={
           supportedHandoff && selector?.eventKind === "work_item.mentioned"
-            ? "rounded-lg ring-2 ring-ring"
+            ? "outline-hidden -outline-offset-2 ring-2 ring-inset ring-ring"
             : undefined
         }
       >
-        <Card>
-          <CardHeader className="p-4">
-            <CardTitle>{t("mention.title")}</CardTitle>
-            <CardDescription>{t("mention.description")}</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {selector &&
-              !supportedHandoff &&
-              selector.eventKind !== "report.export_ready" && (
-                <Alert>
-                  <AlertDescription>
-                    {t("mention.unsupported")}
-                  </AlertDescription>
-                </Alert>
-              )}
-            {handoff.isError && (
+        <CardHeader className="p-4">
+          <CardTitle>{t("mention.title")}</CardTitle>
+          <CardDescription>{t("mention.description")}</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {selector &&
+            !supportedHandoff &&
+            selector.eventKind !== "report.export_ready" && (
               <Alert>
-                <AlertDescription>
-                  {t("mention.linkUnavailable")}
-                </AlertDescription>
+                <AlertDescription>{t("mention.unsupported")}</AlertDescription>
               </Alert>
             )}
-            {!preferences.isError &&
-            (preferences.isLoading || (placeholderVisible && preference)) ? (
-              <Skeleton
-                aria-hidden="true"
-                className="h-12 w-full"
-                style={{
-                  visibility: placeholderVisible ? "visible" : "hidden",
-                }}
-              />
-            ) : preferences.isError || !editableMentionPreference ? (
-              <Alert variant="error">
-                <AlertDescription>{t("mention.unavailable")}</AlertDescription>
-                <Button
-                  variant="outline"
-                  onClick={() => void preferences.refetch()}
-                >
-                  {t("retry")}
-                </Button>
-              </Alert>
-            ) : (
-              <MentionEmailForm
-                key={`${editableMentionPreference.scope}:${editableMentionPreference.scopeId ?? ""}:${editableMentionPreference.enabled}:${editableMentionPreference.digest}`}
-                preference={editableMentionPreference}
-                kind="mention"
-                notice={notices.mention}
-                onNotice={(message) => updateNotice("mention", message)}
-              />
-            )}
-          </CardContent>
-        </Card>
-      </div>
-      <div
+          {handoff.isError && (
+            <Alert>
+              <AlertDescription>
+                {t("mention.linkUnavailable")}
+              </AlertDescription>
+            </Alert>
+          )}
+          {!preferences.isError &&
+          (preferences.isLoading || (placeholderVisible && preference)) ? (
+            <Skeleton
+              aria-hidden="true"
+              className="h-12 w-full"
+              style={{
+                visibility: placeholderVisible ? "visible" : "hidden",
+              }}
+            />
+          ) : preferences.isError || !editableMentionPreference ? (
+            <Alert variant="error">
+              <AlertDescription>{t("mention.unavailable")}</AlertDescription>
+              <Button
+                variant="outline"
+                onClick={() => void preferences.refetch()}
+              >
+                {t("retry")}
+              </Button>
+            </Alert>
+          ) : (
+            <MentionEmailForm
+              key={`${editableMentionPreference.scope}:${editableMentionPreference.scopeId ?? ""}:${editableMentionPreference.enabled}:${editableMentionPreference.digest}`}
+              preference={editableMentionPreference}
+              kind="mention"
+              notice={notices.mention}
+              onNotice={(message) => updateNotice("mention", message)}
+            />
+          )}
+        </CardContent>
+      </Card>
+      <Card
         ref={teamNotificationTarget}
         tabIndex={-1}
         className={
           supportedHandoff &&
           selector?.eventKind === "automation.notification_sent"
-            ? "rounded-lg ring-2 ring-ring"
+            ? "outline-hidden -outline-offset-2 ring-2 ring-inset ring-ring"
             : undefined
         }
       >
-        <Card>
-          <CardHeader className="p-4">
-            <CardTitle>{t("teamNotification.title")}</CardTitle>
-            <CardDescription>
-              {t("teamNotification.description")}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {!preferences.isError &&
-            (preferences.isLoading ||
-              (placeholderVisible && teamNotificationPreference)) ? (
-              <Skeleton
-                aria-hidden="true"
-                className="h-12 w-full"
-                style={{
-                  visibility: placeholderVisible ? "visible" : "hidden",
-                }}
-              />
-            ) : preferences.isError || !editableTeamNotificationPreference ? (
-              <Alert variant="error">
-                <AlertDescription>{t("mention.unavailable")}</AlertDescription>
-              </Alert>
-            ) : (
-              <MentionEmailForm
-                key={`${editableTeamNotificationPreference.scope}:${editableTeamNotificationPreference.scopeId ?? ""}:${editableTeamNotificationPreference.enabled}:${editableTeamNotificationPreference.digest}`}
-                preference={editableTeamNotificationPreference}
-                kind="teamNotification"
-                notice={notices.teamNotification}
-                onNotice={(message) =>
-                  updateNotice("teamNotification", message)
-                }
-              />
-            )}
-          </CardContent>
-        </Card>
-      </div>
-      <div
+        <CardHeader className="p-4">
+          <CardTitle>{t("teamNotification.title")}</CardTitle>
+          <CardDescription>{t("teamNotification.description")}</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {!preferences.isError &&
+          (preferences.isLoading ||
+            (placeholderVisible && teamNotificationPreference)) ? (
+            <Skeleton
+              aria-hidden="true"
+              className="h-12 w-full"
+              style={{
+                visibility: placeholderVisible ? "visible" : "hidden",
+              }}
+            />
+          ) : preferences.isError || !editableTeamNotificationPreference ? (
+            <Alert variant="error">
+              <AlertDescription>{t("mention.unavailable")}</AlertDescription>
+            </Alert>
+          ) : (
+            <MentionEmailForm
+              key={`${editableTeamNotificationPreference.scope}:${editableTeamNotificationPreference.scopeId ?? ""}:${editableTeamNotificationPreference.enabled}:${editableTeamNotificationPreference.digest}`}
+              preference={editableTeamNotificationPreference}
+              kind="teamNotification"
+              notice={notices.teamNotification}
+              onNotice={(message) => updateNotice("teamNotification", message)}
+            />
+          )}
+        </CardContent>
+      </Card>
+      <Card
         ref={commentTarget}
         tabIndex={-1}
         className={
           supportedHandoff && selector?.eventKind === "work_item.commented"
-            ? "rounded-lg ring-2 ring-ring"
+            ? "outline-hidden -outline-offset-2 ring-2 ring-inset ring-ring"
             : undefined
         }
       >
-        <Card>
-          <CardHeader className="p-4">
-            <CardTitle>{t("comment.title")}</CardTitle>
-            <CardDescription>{t("comment.description")}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {!preferences.isError &&
-            (preferences.isLoading ||
-              (placeholderVisible && commentPreference)) ? (
-              <Skeleton
-                aria-hidden="true"
-                className="h-12 w-full"
-                style={{
-                  visibility: placeholderVisible ? "visible" : "hidden",
-                }}
-              />
-            ) : preferences.isError || !editableCommentPreference ? (
-              <Alert variant="error">
-                <AlertDescription>{t("mention.unavailable")}</AlertDescription>
-              </Alert>
-            ) : (
-              <MentionEmailForm
-                key={`${editableCommentPreference.scope}:${editableCommentPreference.scopeId ?? ""}:${editableCommentPreference.enabled}:${editableCommentPreference.digest}`}
-                preference={editableCommentPreference}
-                kind="comment"
-                notice={notices.comment}
-                onNotice={(message) => updateNotice("comment", message)}
-              />
-            )}
-          </CardContent>
-        </Card>
-      </div>
+        <CardHeader className="p-4">
+          <CardTitle>{t("comment.title")}</CardTitle>
+          <CardDescription>{t("comment.description")}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {!preferences.isError &&
+          (preferences.isLoading ||
+            (placeholderVisible && commentPreference)) ? (
+            <Skeleton
+              aria-hidden="true"
+              className="h-12 w-full"
+              style={{
+                visibility: placeholderVisible ? "visible" : "hidden",
+              }}
+            />
+          ) : preferences.isError || !editableCommentPreference ? (
+            <Alert variant="error">
+              <AlertDescription>{t("mention.unavailable")}</AlertDescription>
+            </Alert>
+          ) : (
+            <MentionEmailForm
+              key={`${editableCommentPreference.scope}:${editableCommentPreference.scopeId ?? ""}:${editableCommentPreference.enabled}:${editableCommentPreference.digest}`}
+              preference={editableCommentPreference}
+              kind="comment"
+              notice={notices.comment}
+              onNotice={(message) => updateNotice("comment", message)}
+            />
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

@@ -13,7 +13,7 @@ import {
   NEWLY_ENABLED_IMMEDIATE_EMAIL_EVENT_KINDS,
 } from "./email-event-contract";
 import { configuredMentionChannels } from "./fanout.repository";
-import { notificationDeliveryCreatedBefore } from "./immediate-runtime.repository";
+import { isHistoricalImmediateEmailDelivery } from "./immediate-runtime.repository";
 import { legacyTaskNotificationRuntime } from "./legacy-task-runtime";
 import type {
   NotificationEligibility,
@@ -24,7 +24,6 @@ import {
   signNotificationPreferenceLink,
 } from "./preference-link";
 import { resolveNotificationPreference } from "./preferences";
-import { parseStrictIso8601Instant } from "./strict-instant";
 
 async function emailDestination(tx: DbTransaction, personId: string) {
   const result =
@@ -34,40 +33,6 @@ async function emailDestination(tx: DbTransaction, personId: string) {
     | { email: string; locale: string | null; side: "staff" | "customer" }
     | undefined;
   return row && z.email().safeParse(row.email).success ? row : null;
-}
-const INVALID_CUTOFF_WARNING =
-  "TASKDESK_IMMEDIATE_EMAIL_CUTOFF_AT is invalid; historical immediate-email cutoff disabled";
-const invalidCutoffWarnings = new Set<string>();
-
-/**
- * Optional rollout activation boundary for the pre-fix immediate-email backlog. The value
- * must be an ISO-8601 instant with an explicit zone (`Z` or `±HH:MM`). Without a valid
- * value the fence is disabled: process start is deliberately never substituted, because a
- * replacement worker must not treat valid post-rollout deferred mail as historical.
- */
-export function immediateEmailCutoffAt(
-  env: NodeJS.ProcessEnv = process.env,
-): Date | null {
-  const configured = env.TASKDESK_IMMEDIATE_EMAIL_CUTOFF_AT;
-  if (!configured) return null;
-  const parsed = parseStrictIso8601Instant(configured);
-  if (!parsed) {
-    if (!invalidCutoffWarnings.has(configured)) {
-      invalidCutoffWarnings.add(configured);
-      console.warn(INVALID_CUTOFF_WARNING);
-    }
-    return null;
-  }
-  return parsed;
-}
-
-async function isHistoricalImmediateEmailDelivery(
-  tx: DbTransaction,
-  delivery: ClaimedNotificationDelivery,
-): Promise<boolean> {
-  const cutoff = immediateEmailCutoffAt();
-  if (!cutoff) return false;
-  return notificationDeliveryCreatedBefore(tx, delivery.id, cutoff);
 }
 
 async function current(
@@ -88,7 +53,7 @@ async function current(
     return { kind: "suppress", reason: "unsupported_immediate_email_event" };
   if (
     NEWLY_ENABLED_IMMEDIATE_EMAIL_EVENT_KINDS.has(delivery.eventKind) &&
-    (await isHistoricalImmediateEmailDelivery(tx, delivery))
+    (await isHistoricalImmediateEmailDelivery(tx, delivery.id))
   )
     return {
       kind: "defer",

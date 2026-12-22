@@ -275,7 +275,7 @@ export function PortalCanonicalPreferencesPage({
                 tabIndex={-1}
                 className={
                   supported && selector?.eventKind === definition.eventKind
-                    ? "rounded-lg ring-2 ring-ring"
+                    ? "rounded-2xl ring-2 ring-ring"
                     : undefined
                 }
               >

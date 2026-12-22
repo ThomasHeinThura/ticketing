@@ -157,6 +157,17 @@ function givenHandoff(
     ...overrides,
   };
 }
+function expectForcedColorsFocus(element: Element | null) {
+  expect(element).toHaveClass(
+    "outline-hidden",
+    "-outline-offset-2",
+    "ring-2",
+    "ring-inset",
+    "ring-ring",
+  );
+  expect(element).not.toHaveClass("outline-none");
+}
+
 describe("email preference landing", () => {
   it("focuses the exact selector but never saves merely by opening it", () => {
     givenHandoff();
@@ -166,7 +177,7 @@ describe("email preference landing", () => {
     ).toBeChecked();
     expect(screen.getByRole("button", { name: "mention.save" })).toBeDisabled();
     expect(mocks.save).not.toHaveBeenCalled();
-    expect(document.activeElement).toHaveClass("ring-ring");
+    expectForcedColorsFocus(document.activeElement);
   });
   it("requires an explicit change and save", async () => {
     render(<CanonicalMentionPreference />);
@@ -269,7 +280,7 @@ describe("email preference landing", () => {
   it("renders and saves a verified global assignment handoff", async () => {
     givenHandoff("work_item.assigned", { enabled: true });
     render(<CanonicalMentionPreference />);
-    expect(document.activeElement).toHaveClass("ring-ring");
+    expectForcedColorsFocus(document.activeElement);
     const switchControl = screen.getByRole("switch", {
       name: "settings:notificationsPage.eventTaskAssignments",
     });
@@ -303,7 +314,7 @@ describe("email preference landing", () => {
     async (eventKind) => {
       givenHandoff(eventKind, { enabled: true, digest: "off" });
       render(<CanonicalMentionPreference />);
-      expect(document.activeElement).toHaveClass("ring-ring");
+      expectForcedColorsFocus(document.activeElement);
       const switchControl = screen.getByRole("switch", {
         name: `emailEvent.${eventKind}.enabled`,
       });
@@ -355,7 +366,7 @@ describe("email preference landing", () => {
     });
     render(<CanonicalMentionPreference />);
     expect(screen.queryByText("mention.unsupported")).toBeNull();
-    expect(document.activeElement).toHaveClass("ring-ring");
+    expectForcedColorsFocus(document.activeElement);
     const switchControl = screen.getByRole("switch", {
       name: "mention.enabled",
     });
