@@ -24,11 +24,10 @@ const TILE_TONE_CLASS: Record<GodModeTileTone, string> = {
   muted: "bg-muted text-foreground",
 };
 
-export const GOD_MODE_PAGE_CLASS =
-  "flex w-full max-w-[960px] flex-col gap-6 px-1 pb-6 sm:px-2 lg:px-0";
-
-export const GOD_MODE_WIDE_PAGE_CLASS =
-  "flex min-h-full w-full max-w-[1160px] flex-col gap-6 px-1 pb-6 sm:px-2 lg:px-0";
+export {
+  SETTINGS_PAGE_CLASS as GOD_MODE_PAGE_CLASS,
+  SETTINGS_WIDE_PAGE_CLASS as GOD_MODE_WIDE_PAGE_CLASS,
+} from "@/components/settings/settings-surface";
 
 /**
  * Tinted 36px (32px on narrow viewports) icon tile matching the approved v2 design.

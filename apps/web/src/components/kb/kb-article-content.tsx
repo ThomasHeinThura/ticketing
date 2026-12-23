@@ -1,5 +1,6 @@
 import { Table, TableBody, TableCell, TableHead, TableRow } from "@taskdesk/ui";
 import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/cn";
 import "@/components/task/editor-styles.css";
 
@@ -98,9 +99,10 @@ function renderNodes(
   path: string,
   headings: { next: () => string },
   renderers: Renderers,
+  tableLabel: string,
 ): ReactNode[] {
   return (nodes ?? []).map((node, index) =>
-    renderNode(node, `${path}.${index}`, headings, renderers),
+    renderNode(node, `${path}.${index}`, headings, renderers, tableLabel),
   );
 }
 
@@ -109,8 +111,10 @@ function renderNode(
   key: string,
   headings: { next: () => string },
   renderers: Renderers,
+  tableLabel: string,
 ): ReactNode {
-  const children = () => renderNodes(node.content, key, headings, renderers);
+  const children = () =>
+    renderNodes(node.content, key, headings, renderers, tableLabel);
   switch (node.type) {
     case "text":
       return renderText(node, key);
@@ -185,7 +189,7 @@ function renderNode(
     }
     case "table":
       return (
-        <Table key={key}>
+        <Table key={key} scrollLabel={tableLabel}>
           <TableBody>{children()}</TableBody>
         </Table>
       );
@@ -214,6 +218,7 @@ export function KbArticleContent({
   className?: string;
   renderers?: Renderers;
 }) {
+  const { t } = useTranslation();
   const root = (body && typeof body === "object" ? body : {}) as KbNode;
   const anchors = documentHeadings(root).map((heading) => heading.id);
   let cursor = 0;
@@ -227,7 +232,13 @@ export function KbArticleContent({
         className,
       )}
     >
-      {renderNodes(root.content, "n", headings, renderers)}
+      {renderNodes(
+        root.content,
+        "n",
+        headings,
+        renderers,
+        t("common:a11y.table"),
+      )}
     </div>
   );
 }

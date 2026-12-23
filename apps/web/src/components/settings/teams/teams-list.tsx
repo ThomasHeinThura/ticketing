@@ -33,6 +33,7 @@ import { useTranslation } from "react-i18next";
 import { NoAccessPage } from "@/components/common/page-states";
 import PageTitle from "@/components/page-title";
 import { isForbiddenError } from "@/components/settings/settings-access";
+import { SETTINGS_WIDE_PAGE_CLASS } from "@/components/settings/settings-surface";
 import { createTeam } from "@/fetchers/team";
 import { teamsKey, useTeams } from "@/hooks/queries/team/use-teams";
 import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
@@ -184,7 +185,7 @@ export function TeamsList() {
   return (
     <>
       <PageTitle title={t("teams:list.title")} />
-      <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-6">
+      <div className={SETTINGS_WIDE_PAGE_CLASS}>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
             <h1 className="text-xl/7 font-semibold">{t("teams:list.title")}</h1>

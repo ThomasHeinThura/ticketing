@@ -6,14 +6,26 @@
  */
 
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, it } from "node:test";
 import {
   baseUiImportsIn,
+  checkLayoutAgainstBaseline,
+  checkLayoutBaselineRatchet,
   isBaseUiBoundaryViolation,
   isBaseUiSpecifier,
+  layoutViolationsIn,
   parseKnownRadixTable,
+  parsePortalSourceExclusions,
+  portalUtilityTokenDelta,
+  portalUtilityTokenDeltaForExclusions,
+  portalUtilityTokensAtBaseRef,
   radixImportsIn,
   rawElementsIn,
+  stripTailwindVariants,
 } from "./check-ui.mjs";
 
 function table(rows) {
@@ -435,5 +447,487 @@ describe("check:ui — parseKnownRadixTable — malformed input is a hard failur
   it("throws when a data row has an empty File or Package cell", () => {
     const source = table(["|  | radix-ui | reason |"]);
     assert.throws(() => parseKnownRadixTable(source), /empty File or Package/);
+  });
+});
+
+describe("check:ui — layoutViolationsIn L1 nested scroll owners", () => {
+  const file = "apps/web/src/components/example.tsx";
+
+  it("flags overflow plus sizing without data-scroll-owner", () => {
+    const source =
+      'export const X = () => <div className="h-full overflow-y-auto">x</div>;';
+    assert.deepEqual(
+      layoutViolationsIn(source, file).map(({ rule }) => rule),
+      ["L1"],
+    );
+  });
+
+  it("flags responsive overflow plus sizing utilities", () => {
+    const source =
+      'export const X = () => <div className="md:h-full md:overflow-y-auto">x</div>;';
+    assert.deepEqual(
+      layoutViolationsIn(source, file).map(({ rule }) => rule),
+      ["L1"],
+    );
+  });
+
+  it("accepts the same owner when data-scroll-owner is present", () => {
+    const source =
+      'export const X = () => <div data-scroll-owner="page" className="h-full overflow-y-auto">x</div>;';
+    assert.equal(
+      layoutViolationsIn(source, file).some(({ rule }) => rule === "L1"),
+      false,
+    );
+  });
+
+  it("extracts static classes through cn() and both ternary branches", () => {
+    const source =
+      'export const X = ({on}) => <div className={cn("flex-1", on ? "overflow-auto" : "overflow-y-scroll")}>x</div>;';
+    assert.deepEqual(
+      layoutViolationsIn(source, file).map(({ rule }) => rule),
+      ["L1"],
+    );
+  });
+
+  it("ignores horizontal-only overflow-x-auto for the vertical-scroll owner rule", () => {
+    const source =
+      'export const X = () => <div className="h-full overflow-x-auto">x</div>;';
+    assert.equal(
+      layoutViolationsIn(source, file).some(({ rule }) => rule === "L1"),
+      false,
+    );
+  });
+
+  it("does not flag primitive files excluded because they own overlay or navigation scroll", () => {
+    const source =
+      'export const X = () => <div className="h-full overflow-y-auto">x</div>;';
+    assert.equal(
+      layoutViolationsIn(source, "packages/ui/src/components/sidebar.tsx")
+        .length,
+      0,
+    );
+  });
+});
+
+describe("check:ui — layoutViolationsIn L2 viewport sizing", () => {
+  it("flags h-svh in ordinary routed content", () => {
+    const source = 'export const X = () => <div className="h-svh">x</div>;';
+    assert.deepEqual(
+      layoutViolationsIn(source, "apps/web/src/components/example.tsx").map(
+        ({ rule }) => rule,
+      ),
+      ["L2"],
+    );
+  });
+
+  it("flags arbitrary 100vh sizing in ordinary routed content", () => {
+    const source = 'export const X = () => <div className="h-[100vh]">x</div>;';
+    assert.equal(
+      layoutViolationsIn(source, "apps/web/src/components/example.tsx").some(
+        ({ rule }) => rule === "L2",
+      ),
+      true,
+    );
+  });
+
+  it("flags a literal inline viewport height in ordinary routed content", () => {
+    const source =
+      'export const X = () => <div style={{ height: "100vh" }}>x</div>;';
+    assert.deepEqual(
+      layoutViolationsIn(source, "apps/web/src/components/example.tsx").map(
+        ({ rule }) => rule,
+      ),
+      ["L2"],
+    );
+  });
+
+  it("allows viewport sizing in the documented agent root shell", () => {
+    const source =
+      'export const X = () => <div className="min-h-screen">x</div>;';
+    assert.equal(
+      layoutViolationsIn(source, "apps/web/src/routes/agent/__root.tsx").some(
+        ({ rule }) => rule === "L2",
+      ),
+      false,
+    );
+  });
+});
+
+describe("check:ui — layoutViolationsIn L3 tables", () => {
+  const file = "apps/web/src/components/example.tsx";
+
+  it("flags a Table without scrollLabel", () => {
+    const source = "export const X = () => <Table><tr /></Table>;";
+    assert.deepEqual(
+      layoutViolationsIn(source, file).map(({ rule }) => rule),
+      ["L3"],
+    );
+  });
+
+  it("accepts a Table with scrollLabel", () => {
+    const source =
+      'export const X = () => <Table scrollLabel="Users"><tr /></Table>;';
+    assert.equal(
+      layoutViolationsIn(source, file).some(({ rule }) => rule === "L3"),
+      false,
+    );
+  });
+
+  it("flags an overflow-x ancestor wrapping a Table", () => {
+    const source =
+      'export const X = () => <div className="overflow-x-auto"><section><Table scrollLabel="Users" /></section></div>;';
+    const violations = layoutViolationsIn(source, file);
+    assert.equal(violations.length, 1);
+    assert.match(violations[0].message, /second horizontal scroll owner/);
+  });
+
+  it("flags a responsive overflow-x ancestor wrapping a Table", () => {
+    const source =
+      'export const X = () => <div className="sm:overflow-x-auto"><Table scrollLabel="Items" /></div>;';
+    assert.deepEqual(
+      layoutViolationsIn(source, file).map(({ rule }) => rule),
+      ["L3"],
+    );
+  });
+
+  it("does not treat a non-wrapping overflow-x sibling as a table wrapper", () => {
+    const source =
+      'export const X = () => <div><div className="overflow-x-auto" /><Table scrollLabel="Users" /></div>;';
+    assert.equal(
+      layoutViolationsIn(source, file).some(({ rule }) => rule === "L3"),
+      false,
+    );
+  });
+
+  it("does not apply the Table rule under packages/ui", () => {
+    const source = "export const X = () => <Table><tr /></Table>;";
+    assert.equal(
+      layoutViolationsIn(source, "packages/ui/src/components/table.tsx").some(
+        ({ rule }) => rule === "L3",
+      ),
+      false,
+    );
+  });
+});
+
+describe("check:ui — layoutViolationsIn L4 labels and alerts", () => {
+  const file = "apps/web/src/components/example.tsx";
+
+  it("flags raw label and paragraph role alert", () => {
+    const source =
+      'export const X = () => <div><label>Name</label><p role="alert">Bad</p></div>;';
+    assert.deepEqual(
+      layoutViolationsIn(source, file).map(({ rule }) => rule),
+      ["L4", "L4"],
+    );
+  });
+
+  it("does not change rawElementsIn: those two elements remain outside the G1a raw-control set", () => {
+    const source =
+      'export const X = () => <div><label>Name</label><p role="alert">Bad</p></div>;';
+    assert.deepEqual(rawElementsIn(source), []);
+  });
+});
+
+describe("check:ui — layoutViolationsIn L6 fallback route headers", () => {
+  const source = 'export const X = () => <Layout.Header title="Inbox" />;';
+
+  it("flags Layout.Header in a WorkspaceLayout fallback route", () => {
+    assert.deepEqual(
+      layoutViolationsIn(
+        source,
+        "apps/web/src/routes/agent/_layout/_authenticated/agent/inbox.tsx",
+      ).map(({ rule }) => rule),
+      ["L6"],
+    );
+  });
+
+  it("allows Layout.Header in the bypassed triage route", () => {
+    assert.equal(
+      layoutViolationsIn(
+        source,
+        "apps/web/src/routes/agent/_layout/_authenticated/agent/triage.tsx",
+      ).some(({ rule }) => rule === "L6"),
+      false,
+    );
+  });
+
+  it("allows Layout.Header in bypassed settings, work-item, and project routes", () => {
+    for (const file of [
+      "apps/web/src/routes/agent/_layout/_authenticated/agent/settings/index.tsx",
+      "apps/web/src/routes/agent/_layout/_authenticated/agent/work-items/$key.tsx",
+      "apps/web/src/routes/agent/_layout/_authenticated/agent/projects/$projectKey/work.tsx",
+    ]) {
+      assert.equal(
+        layoutViolationsIn(source, file).some(({ rule }) => rule === "L6"),
+        false,
+        file,
+      );
+    }
+  });
+
+  it("flags Layout.Header in project settings because that path uses the fallback shell", () => {
+    assert.deepEqual(
+      layoutViolationsIn(
+        source,
+        "apps/web/src/routes/agent/_layout/_authenticated/agent/projects/$projectKey/settings.tsx",
+      ).map(({ rule }) => rule),
+      ["L6"],
+    );
+  });
+
+  it("allows Layout.Header in every canonical project-frame route", () => {
+    const routeFiles = [
+      "apps/web/src/routes/agent/_layout/_authenticated/agent/projects/$projectKey.tsx",
+      "apps/web/src/routes/agent/_layout/_authenticated/agent/projects/$projectKey/work.tsx",
+      "apps/web/src/routes/agent/_layout/_authenticated/agent/projects/$projectKey/backlog.tsx",
+      "apps/web/src/routes/agent/_layout/_authenticated/agent/projects/$projectKey/prerequisites.tsx",
+      "apps/web/src/routes/agent/_layout/_authenticated/agent/projects/$projectKey/team.tsx",
+      "apps/web/src/routes/agent/_layout/_authenticated/agent/projects/$projectKey/documents.tsx",
+      "apps/web/src/routes/agent/_layout/_authenticated/agent/projects/$projectKey/timeline.tsx",
+      "apps/web/src/routes/agent/_layout/_authenticated/agent/projects/$projectKey/cycles.tsx",
+      "apps/web/src/routes/agent/_layout/_authenticated/agent/projects/$projectKey/cycles_.$cycleId.tsx",
+      "apps/web/src/routes/agent/_layout/_authenticated/agent/projects/$projectKey/modules.tsx",
+      "apps/web/src/routes/agent/_layout/_authenticated/agent/projects/$projectKey/modules_.$moduleId.tsx",
+      "apps/web/src/routes/agent/_layout/_authenticated/agent/projects/$projectKey/pages.tsx",
+      "apps/web/src/routes/agent/_layout/_authenticated/agent/projects/$projectKey/pages_.$pageId.tsx",
+    ];
+    for (const file of routeFiles) {
+      assert.equal(
+        layoutViolationsIn(source, file).some(({ rule }) => rule === "L6"),
+        false,
+        file,
+      );
+    }
+  });
+});
+
+describe("check:ui — checkLayoutAgainstBaseline", () => {
+  const empty = { L1: {}, L2: {}, L3: {}, L4: {}, L6: {} };
+
+  it("passes an exact baseline count", () => {
+    const result = checkLayoutAgainstBaseline(
+      { ...empty, L4: { "apps/web/src/a.tsx": 2 } },
+      { ...empty, L4: { "apps/web/src/a.tsx": 2 } },
+    );
+    assert.deepEqual(result.failures, []);
+    assert.deepEqual(result.notices, []);
+  });
+
+  it("passes a count below baseline and emits a shrink notice", () => {
+    const result = checkLayoutAgainstBaseline(
+      { ...empty, L4: { "apps/web/src/a.tsx": 1 } },
+      { ...empty, L4: { "apps/web/src/a.tsx": 2 } },
+    );
+    assert.deepEqual(result.failures, []);
+    assert.equal(result.notices.length, 1);
+  });
+
+  it("fails a count above baseline", () => {
+    const over = checkLayoutAgainstBaseline(
+      { ...empty, L4: { "apps/web/src/a.tsx": 3 } },
+      { ...empty, L4: { "apps/web/src/a.tsx": 2 } },
+    );
+    assert.equal(over.failures.length, 1);
+    assert.equal(over.failures[0].actual, 3);
+  });
+
+  it("fails a file absent from the baseline as a new violation", () => {
+    const result = checkLayoutAgainstBaseline(
+      { ...empty, L4: { "apps/web/src/new.tsx": 1 } },
+      empty,
+    );
+    assert.equal(result.failures.length, 1);
+    assert.equal(result.failures[0].baseline, 0);
+  });
+});
+
+describe("check:ui — checkLayoutBaselineRatchet", () => {
+  const empty = { L1: {}, L2: {}, L3: {}, L4: {}, L6: {} };
+
+  it("fails when a branch raises a baseline to match equally raised actual violations", () => {
+    const actual = { ...empty, L4: { "apps/web/src/a.tsx": 2 } };
+    const currentBaseline = { ...empty, L4: { "apps/web/src/a.tsx": 2 } };
+    const baseBaseline = { ...empty, L4: { "apps/web/src/a.tsx": 1 } };
+    assert.deepEqual(
+      checkLayoutAgainstBaseline(actual, currentBaseline).failures,
+      [],
+    );
+    const ratchet = checkLayoutBaselineRatchet(currentBaseline, baseBaseline);
+    assert.equal(ratchet.failures.length, 1);
+    assert.equal(ratchet.failures[0].current, 2);
+    assert.equal(ratchet.failures[0].base, 1);
+  });
+
+  it("fails a newly added baseline file whose base count is zero", () => {
+    const ratchet = checkLayoutBaselineRatchet(
+      { ...empty, L2: { "apps/web/src/new.tsx": 1 } },
+      empty,
+    );
+    assert.equal(ratchet.failures.length, 1);
+    assert.equal(ratchet.failures[0].base, 0);
+  });
+
+  it("passes equal or shrunken allowances", () => {
+    const baseBaseline = { ...empty, L4: { "apps/web/src/a.tsx": 2 } };
+    assert.deepEqual(
+      checkLayoutBaselineRatchet(
+        { ...empty, L4: { "apps/web/src/a.tsx": 2 } },
+        baseBaseline,
+      ).failures,
+      [],
+    );
+    const shrunken = checkLayoutBaselineRatchet(
+      { ...empty, L4: { "apps/web/src/a.tsx": 1 } },
+      baseBaseline,
+    );
+    assert.deepEqual(shrunken.failures, []);
+    assert.equal(shrunken.notices.length, 1);
+  });
+});
+
+describe("check:ui — responsive utility stripping", () => {
+  it("strips responsive, state, important, and bracketed arbitrary variants", () => {
+    assert.equal(stripTailwindVariants("md:h-full"), "h-full");
+    assert.equal(
+      stripTailwindVariants("sm:overflow-x-auto"),
+      "overflow-x-auto",
+    );
+    assert.equal(stripTailwindVariants("max-lg:h-screen"), "h-screen");
+    assert.equal(
+      stripTailwindVariants("[&>div]:overflow-y-auto"),
+      "overflow-y-auto",
+    );
+    assert.equal(stripTailwindVariants("md:!h-full"), "h-full");
+    assert.equal(stripTailwindVariants("md:h-full!"), "h-full");
+    assert.equal(stripTailwindVariants("!md:h-full"), "h-full");
+    assert.equal(
+      stripTailwindVariants("[&>div]:overflow-y-auto!"),
+      "overflow-y-auto",
+    );
+    assert.equal(
+      stripTailwindVariants("supports-[display:grid]:h-full"),
+      "h-full",
+    );
+  });
+
+  it("finds trailing important utilities in L1 and L3 classes", () => {
+    assert.deepEqual(
+      layoutViolationsIn(
+        '<div className="md:h-full! md:overflow-y-auto!" />',
+        "apps/web/src/components/example.tsx",
+      ).map(({ rule }) => rule),
+      ["L1"],
+    );
+    assert.deepEqual(
+      layoutViolationsIn(
+        '<div className="sm:overflow-x-auto!"><Table scrollLabel="Items" /></div>',
+        "apps/web/src/components/example.tsx",
+      ).map(({ rule }) => rule),
+      ["L3"],
+    );
+  });
+});
+
+describe("check:ui — portal utility scan helpers", () => {
+  it("parses portal.css source exclusions relative to apps/web/src", () => {
+    const css = [
+      '@import "./index.css";',
+      '@source not "./routes/agent";',
+      '@source not "./components/app-sidebar.tsx";',
+      '@source not "../../../packages/ui/src/components/split-view.tsx";',
+    ].join("\n");
+    assert.deepEqual(parsePortalSourceExclusions(css), [
+      "apps/web/src/components/app-sidebar.tsx",
+      "apps/web/src/routes/agent",
+      "packages/ui/src/components/split-view.tsx",
+    ]);
+  });
+
+  it("computes total, added samples, and removed count for the advisory delta", () => {
+    const delta = portalUtilityTokenDelta(
+      new Set(["flex", "grid", "overflow-y-auto"]),
+      new Set(["flex", "h-screen", "min-h-screen"]),
+    );
+    assert.equal(delta.total, 3);
+    assert.deepEqual(delta.added, ["grid", "overflow-y-auto"]);
+    assert.equal(delta.removedCount, 2);
+  });
+
+  it("reports tokens leaving or entering when portal.css exclusions change", () => {
+    const tokens = new Map([
+      ["apps/web/src/components/example.tsx", new Set(["grid", "gap-4"])],
+    ]);
+    const base = '@import "./index.css";';
+    const excluded = `${base}\n@source not "./components/example.tsx";`;
+    assert.deepEqual(
+      portalUtilityTokenDeltaForExclusions(base, excluded, tokens),
+      { total: 0, added: [], removedCount: 2 },
+    );
+    assert.deepEqual(
+      portalUtilityTokenDeltaForExclusions(excluded, base, tokens),
+      { total: 2, added: ["gap-4", "grid"], removedCount: 0 },
+    );
+  });
+
+  it("reads the base revision's own portal.css exclusions from git", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "check-ui-portal-git-"));
+    try {
+      const git = (...args) =>
+        execFileSync("git", args, {
+          cwd: dir,
+          env: {
+            ...process.env,
+            GIT_AUTHOR_NAME: "Test",
+            GIT_AUTHOR_EMAIL: "test@example.test",
+            GIT_COMMITTER_NAME: "Test",
+            GIT_COMMITTER_EMAIL: "test@example.test",
+          },
+          stdio: "pipe",
+        });
+      mkdirSync(path.join(dir, "apps/web/src/components"), { recursive: true });
+      writeFileSync(
+        path.join(dir, "apps/web/src/portal.css"),
+        '@import "./index.css";\n',
+      );
+      writeFileSync(
+        path.join(dir, "apps/web/src/components/example.tsx"),
+        'export const Example = () => <div className="grid gap-4" />;\n',
+      );
+      git("init");
+      git("add", ".");
+      git("commit", "--no-gpg-sign", "-m", "base without exclusion");
+
+      // Passing candidate exclusions that exclude example.tsx must NOT erase example.tsx
+      // from the base revision's own token set.
+      const baseWithCandidateExclusion = portalUtilityTokensAtBaseRef(
+        "HEAD",
+        ["apps/web/src/components/example.tsx"],
+        new Map(),
+        dir,
+      );
+      assert.deepEqual([...baseWithCandidateExclusion].sort(), [
+        "gap-4",
+        "grid",
+      ]);
+
+      writeFileSync(
+        path.join(dir, "apps/web/src/portal.css"),
+        '@import "./index.css";\n@source not "./components/example.tsx";\n',
+      );
+      git("add", "apps/web/src/portal.css");
+      git("commit", "--no-gpg-sign", "-m", "base with exclusion");
+
+      // Passing empty candidate exclusions must NOT pull the excluded base file into base.
+      const baseWithBaseExclusion = portalUtilityTokensAtBaseRef(
+        "HEAD",
+        [],
+        new Map(),
+        dir,
+      );
+      assert.deepEqual([...baseWithBaseExclusion].sort(), []);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

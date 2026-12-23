@@ -237,8 +237,8 @@ export function ImportRunsPanel({
           </EmptyHeader>
         </Empty>
       ) : (
-        <Frame className="min-w-0 overflow-x-auto">
-          <Table className="min-w-[860px]">
+        <Frame className="min-w-0">
+          <Table scrollLabel={t("historyTitle")} className="min-w-[860px]">
             <TableHeader>
               <TableRow>
                 <TableHead>{t("sourceRef")}</TableHead>

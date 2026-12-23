@@ -161,8 +161,11 @@ export function ReconcileStep({
             </p>
           ) : null}
           {reconciliation ? (
-            <Frame className="overflow-x-auto">
-              <Table className="min-w-[480px]">
+            <Frame>
+              <Table
+                scrollLabel={t("wizard.reconcile.sourceVsTarget")}
+                className="min-w-[480px]"
+              >
                 <TableHeader>
                   <TableRow>
                     <TableHead>{t("wizard.reconcile.item")}</TableHead>
@@ -251,8 +254,11 @@ export function ReconcileStep({
             </p>
           ) : (
             <>
-              <Frame className="overflow-x-auto">
-                <Table className="min-w-[560px]">
+              <Frame>
+                <Table
+                  scrollLabel={t("wizard.losses.title")}
+                  className="min-w-[560px]"
+                >
                   <TableHeader>
                     <TableRow>
                       <TableHead>{t("wizard.dryRun.sourceType")}</TableHead>
@@ -287,8 +293,11 @@ export function ReconcileStep({
                   </TableBody>
                 </Table>
               </Frame>
-              <Frame className="overflow-x-auto">
-                <Table className="min-w-[560px]">
+              <Frame>
+                <Table
+                  scrollLabel={t("wizard.losses.record")}
+                  className="min-w-[560px]"
+                >
                   <TableHeader>
                     <TableRow>
                       <TableHead>{t("wizard.losses.record")}</TableHead>

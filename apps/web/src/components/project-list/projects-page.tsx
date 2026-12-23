@@ -883,7 +883,10 @@ export default function ProjectsPage({
             visible={placeholderVisible}
             label={t("common:empty.loading")}
           >
-            <Table data-testid="workspace-projects-loading">
+            <Table
+              scrollLabel={t("workspace:projects.pageTitle")}
+              data-testid="workspace-projects-loading"
+            >
               <TableHeader>
                 <TableRow>
                   <TableHead className="text-foreground font-medium">

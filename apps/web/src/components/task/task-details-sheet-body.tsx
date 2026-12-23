@@ -101,7 +101,10 @@ export default function TaskDetailsSheetBody({
           compact={true}
         />
 
-        <div className="flex-1 overflow-y-auto min-h-0">
+        <div
+          className="flex-1 overflow-y-auto min-h-0"
+          data-scroll-owner="sheet"
+        >
           <div className="px-4 py-4">
             <TaskDetailsContent
               taskId={taskId}

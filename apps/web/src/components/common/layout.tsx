@@ -55,11 +55,6 @@ type HeaderProps = {
   className?: string;
 };
 
-type ContentProps = {
-  children: ReactNode;
-  className?: string;
-};
-
 function LayoutHeader({ children, className }: HeaderProps) {
   return (
     <header
@@ -73,9 +68,13 @@ function LayoutHeader({ children, className }: HeaderProps) {
   );
 }
 
-function LayoutContent({ children, className }: ContentProps) {
+function LayoutContent({
+  children,
+  className,
+  ...props
+}: React.ComponentProps<"div">) {
   return (
-    <div className={cn("flex-1 min-h-0", className)}>
+    <div className={cn("flex-1 min-h-0", className)} {...props}>
       <div className="h-full">{children}</div>
     </div>
   );
@@ -131,8 +130,9 @@ function LayoutShell({ children, className }: LayoutProps) {
     ) : null;
 
   return (
-    <div className="flex w-full bg-background">
+    <div className="flex h-full min-h-0 w-full bg-background">
       <SidebarProvider
+        className="h-full min-h-0"
         data-resizing={previewWidth !== undefined ? "" : undefined}
         defaultOpen={sidebarDefaultOpen}
         mobileBreakpoint={SIDEBAR_SHEET_BREAKPOINT}
@@ -159,7 +159,7 @@ function LayoutShell({ children, className }: LayoutProps) {
         <SidebarInset
           className={cn(
             // Phones drop the card's margin, radius and border so content gets the full width.
-            "m-2 flex flex-1 flex-col overflow-auto rounded-xl border border-border/80 bg-background shadow-sm/5 max-md:m-0 max-md:rounded-none max-md:border-0 max-md:shadow-none",
+            "m-2 flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border/80 bg-background shadow-sm/5 max-md:m-0 max-md:rounded-none max-md:border-0 max-md:shadow-none",
             className,
           )}
         >

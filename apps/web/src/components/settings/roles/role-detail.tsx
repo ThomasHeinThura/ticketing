@@ -24,6 +24,7 @@ import { useTranslation } from "react-i18next";
 import { NoAccessPage } from "@/components/common/page-states";
 import PageTitle from "@/components/page-title";
 import { isForbiddenError } from "@/components/settings/settings-access";
+import { SETTINGS_WIDE_PAGE_CLASS } from "@/components/settings/settings-surface";
 import type { WorkspaceRoleDetail } from "@/fetchers/workspace-roles";
 import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
 import useWorkspaceRoles from "@/hooks/queries/workspace/use-workspace-roles";
@@ -171,7 +172,7 @@ export function RoleDetailView({
   return (
     <>
       <PageTitle title={role.data?.name ?? t("roles:detail.pageTitle")} />
-      <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-6">
+      <div className={SETTINGS_WIDE_PAGE_CLASS}>
         <div className="space-y-2">
           <Button
             render={<Link to={routes.workspaceRoles.path} />}

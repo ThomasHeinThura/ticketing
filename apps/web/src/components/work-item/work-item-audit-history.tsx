@@ -150,7 +150,7 @@ function WorkItemAuditHistory({
           {!historyPlaceholder &&
             history.data &&
             history.data.rows.length > 0 && (
-              <Table>
+              <Table scrollLabel={t("workItemsExtra:auditHistory.title")}>
                 <TableHeader>
                   <TableRow>
                     <TableHead>
@@ -264,7 +264,7 @@ function WorkItemAuditHistory({
                 </p>
               )}
               {!snapshotPlaceholder && fields.length > 0 && (
-                <Table>
+                <Table scrollLabel={t("workItemsExtra:auditHistory.title")}>
                   <TableHeader className="sr-only">
                     <TableRow>
                       <TableHead>

@@ -116,7 +116,10 @@ function BoardColumn({
           <h3 className="font-medium text-sm">{label}</h3>
           <Badge variant="outline">{column.count}</Badge>
         </FrameHeader>
-        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-1 pb-1">
+        <div
+          className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-1 pb-1"
+          data-scroll-owner="board-column"
+        >
           <ul className="flex flex-col gap-2">
             {items.map((card) => (
               <li key={`${card.source}:${card.ref}`}>

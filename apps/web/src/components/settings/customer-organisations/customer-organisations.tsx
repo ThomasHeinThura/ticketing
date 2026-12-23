@@ -37,6 +37,7 @@ import {
   useSettingsAccess,
 } from "@/components/settings/settings-access";
 import { SettingsAccessPage } from "@/components/settings/settings-access-page";
+import { SETTINGS_WIDE_PAGE_CLASS } from "@/components/settings/settings-surface";
 import {
   listManageableOrganisations,
   type ManagedOrganisation,
@@ -160,7 +161,7 @@ function CustomerOrganisationsContent() {
   return (
     <>
       <PageTitle title={t("customerOrganisations:title")} />
-      <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-6">
+      <div className={SETTINGS_WIDE_PAGE_CLASS}>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
             <h1 className="text-xl/7 font-semibold">
@@ -219,7 +220,7 @@ function CustomerOrganisationsContent() {
             </EmptyHeader>
           </Empty>
         ) : (
-          <Table>
+          <Table scrollLabel={t("customerOrganisations:title")}>
             <TableHeader>
               <TableRow>
                 <TableHead>{t("customerOrganisations:columns.name")}</TableHead>

@@ -282,6 +282,9 @@ export function WorkflowValidationDialog({
                     {t("settings:workflows.validation.stuckDescription")}
                   </p>
                   <Table
+                    scrollLabel={t("settings:workflows.validation.stuckTitle", {
+                      count: stuck.length,
+                    })}
                     aria-label={t("settings:workflows.validation.stuckTitle", {
                       count: stuck.length,
                     })}

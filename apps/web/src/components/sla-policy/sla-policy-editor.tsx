@@ -43,6 +43,7 @@ import {
   useCapabilityCheckFailed,
 } from "@/components/settings/settings-access";
 import { SettingsAccessPage } from "@/components/settings/settings-access-page";
+import { SETTINGS_WIDE_PAGE_CLASS } from "@/components/settings/settings-surface";
 import type {
   SlaPolicy,
   SlaPolicyGoal,
@@ -314,7 +315,7 @@ export function SlaPolicyEditor({ id }: { id: string }) {
   }
   if (!isError && (loading || (placeholderVisible && policy))) {
     return (
-      <div className="flex h-full w-full min-w-0 flex-col gap-4 overflow-y-auto p-6">
+      <div className={SETTINGS_WIDE_PAGE_CLASS}>
         <PageTitle title={t("editor.title")} />
         <h1 className="sr-only">
           {isNew ? t("editor.newTitle") : t("editor.title")}
@@ -333,7 +334,7 @@ export function SlaPolicyEditor({ id }: { id: string }) {
 
   if (!isNew && (isError || !policy)) {
     return (
-      <div className="flex h-full w-full min-w-0 flex-col gap-4 overflow-y-auto p-6">
+      <div className={SETTINGS_WIDE_PAGE_CLASS}>
         <PageTitle title={t("editor.title")} />
         <h1 className="sr-only">{t("editor.loadErrorTitle")}</h1>
         <Alert variant="error">
@@ -364,7 +365,7 @@ export function SlaPolicyEditor({ id }: { id: string }) {
           isNew ? t("editor.newTitle") : (policy?.name ?? t("editor.title"))
         }
       />
-      <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-6">
+      <div className={SETTINGS_WIDE_PAGE_CLASS}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-2">
             <Button

@@ -18,8 +18,8 @@ import {
 import { Filter } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import Layout from "@/components/common/layout";
 import { NoAccessPage } from "@/components/common/page-states";
+import WorkspaceLayout from "@/components/common/workspace-layout";
 import { IntakeQueuePanel } from "@/components/intake/queue-panel";
 import { IntakeQueuePicker } from "@/components/intake/queue-picker";
 import { SubmissionDetailSheet } from "@/components/intake/submission-detail-sheet";
@@ -177,286 +177,273 @@ function IntakeRoute() {
     (error) => error instanceof HttpError && error.status === 403,
   );
   const canManageFeatures = permissions.canManageWorkspaceSettings();
+  const headerActions = (
+    <div className="flex items-center gap-1">
+      <TriageFilterMenu
+        filters={filters}
+        requestTypes={requestTypeOptions}
+        onChange={changeFilters}
+      />
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="xs" aria-label={t("statusFilter")}>
+            <Filter className="size-3" />
+            {t("status", { defaultValue: "Status" })}
+            {state ? `: ${t(`states.${state}`, { defaultValue: state })}` : ""}
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {[
+            "new",
+            "clarifying",
+            "accepted",
+            "declined",
+            "duplicate",
+            "withdrawn",
+          ].map((value) => (
+            <DropdownMenuCheckboxItem
+              key={value}
+              checked={state === value}
+              onCheckedChange={() =>
+                void navigate({
+                  search: searchWith({
+                    state: value as typeof state,
+                    cursor: undefined,
+                  }),
+                })
+              }
+            >
+              {t(`states.${value}`, { defaultValue: value })}
+            </DropdownMenuCheckboxItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
   if (access === "checking" || access === "error")
     return (
-      <div className="flex h-full w-full min-w-0 flex-col">
+      <WorkspaceLayout title={t("title")}>
         <PageTitle title={t("title")} />
-        <Layout.Header className="items-center justify-between">
-          <h1 className="px-2 font-medium text-sm">{t("title")}</h1>
-        </Layout.Header>
-        <Layout.Content>
-          {access === "error" ? (
-            <SettingsAccessError />
-          ) : (
-            <SettingsAccessChecking />
-          )}
-        </Layout.Content>
-      </div>
+        <h1 className="sr-only">{t("title")}</h1>
+        {access === "error" ? (
+          <SettingsAccessError />
+        ) : (
+          <SettingsAccessChecking />
+        )}
+      </WorkspaceLayout>
     );
   if (
     access === "denied" ||
     deniedByServer ||
     (queuePair && deniedQueue === queuePair)
   )
-    return <NoAccessPage />;
+    return (
+      <WorkspaceLayout title={t("title")}>
+        <NoAccessPage />
+      </WorkspaceLayout>
+    );
   if (workspace.data?.id && !intakeOn)
     return (
-      <div className="flex h-full w-full min-w-0 flex-col">
+      <WorkspaceLayout title={t("title")}>
         <PageTitle title={t("title")} />
-        <Layout.Header className="items-center justify-between">
-          <h1 className="px-2 font-medium text-sm">{t("title")}</h1>
-        </Layout.Header>
-        <Layout.Content className="overflow-y-auto">
-          <div className="flex flex-col gap-3 px-4 py-3">
-            {!features.isError && (features.isLoading || placeholderVisible) ? (
-              <p
-                role="status"
-                style={{
-                  visibility: placeholderVisible ? "visible" : "hidden",
-                }}
-              >
-                {t("loading")}
-              </p>
-            ) : features.isError ? (
-              // A failed read is not "off": offer Retry instead of the off notice.
-              <Alert variant="error" role="alert">
-                <AlertDescription>{t("loadError")}</AlertDescription>
-                <Button
-                  variant="outline"
-                  onClick={() => void features.refetch()}
-                >
-                  {t("retry", { defaultValue: "Retry" })}
-                </Button>
-              </Alert>
-            ) : (
-              // The same empty state as the other switched-off features (UX-1a, SR-02).
-              <FeatureOff
-                data-testid="feature-off-intake"
-                title={t("featureOff.title")}
-                description={
-                  canManageFeatures
-                    ? t("featureOff.manageDescription")
-                    : t("featureOff.description")
-                }
-                action={
-                  canManageFeatures
-                    ? {
-                        label: t("common:featureOff.turnOn"),
-                        render: <Link to={routes.workspaceFeatures.path} />,
-                      }
-                    : undefined
-                }
-              />
-            )}
-          </div>
-        </Layout.Content>
-      </div>
-    );
-  return (
-    <div className="flex h-full w-full min-w-0 flex-col">
-      <PageTitle title={t("title")} />
-      <Layout.Header className="items-center justify-between">
-        <h1 className="px-2 font-medium text-sm">{t("title")}</h1>
-        <div className="flex items-center gap-1">
-          <TriageFilterMenu
-            filters={filters}
-            requestTypes={requestTypeOptions}
-            onChange={changeFilters}
-          />
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="xs" aria-label={t("statusFilter")}>
-                <Filter className="size-3" />
-                {t("status", { defaultValue: "Status" })}
-                {state
-                  ? `: ${t(`states.${state}`, { defaultValue: state })}`
-                  : ""}
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {[
-                "new",
-                "clarifying",
-                "accepted",
-                "declined",
-                "duplicate",
-                "withdrawn",
-              ].map((value) => (
-                <DropdownMenuCheckboxItem
-                  key={value}
-                  checked={state === value}
-                  onCheckedChange={() =>
-                    void navigate({
-                      search: searchWith({
-                        state: value as typeof state,
-                        cursor: undefined,
-                      }),
-                    })
-                  }
-                >
-                  {t(`states.${value}`, { defaultValue: value })}
-                </DropdownMenuCheckboxItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      </Layout.Header>
-      <Layout.Content className="overflow-y-auto">
-        {/* The content keeps the header's 16 px gutter, so the queue picker, chips and table
-            line up with the page title instead of sitting on the panel edge. */}
-        <div
-          className="flex min-w-0 flex-col gap-3 px-4 py-3"
-          data-testid="triage-content"
-        >
-          <p className="sr-only">{t("description")}</p>
-          <TriageFilterChips
-            filters={filters}
-            requestTypes={requestTypeOptions}
-            onChange={changeFilters}
-          />
-          {workspace.data?.id && (
-            <IntakeQueuePicker
-              workspaceId={workspace.data.id}
-              queueId={queuePair}
-              canCreate={
-                permissions.canTriageIntake() &&
-                !workItemDefinition.invalid &&
-                !pending &&
-                !residual.requestType
-              }
-              canShare={permissions.canShareSavedViews()}
-              currentSubmissionQuery={
-                state || requestType || assignee || age
-                  ? {
-                      entity: "submission",
-                      filter: { ...(state ? { state } : {}), ...server },
-                    }
-                  : undefined
-              }
-              currentWorkItemQuery={workItemDefinition.query}
-              onSelect={(id) =>
-                void navigate({
-                  search: {
-                    queue: id,
-                    ...(id ? {} : { state: "new" as const }),
-                  },
-                })
-              }
-            />
-          )}
-          {!workspace.data?.id && <p role="status">{t("selectWorkspace")}</p>}
-          {queuePair && pending ? (
-            <p role="status">{t("loading")}</p>
-          ) : queuePair && residual.requestType ? (
-            <Empty>
-              <EmptyHeader>
-                <EmptyTitle>{t("filters.noMatch")}</EmptyTitle>
-                <EmptyDescription>{t("filters.noMatchHint")}</EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          ) : queuePair && workspace.data?.id ? (
-            <IntakeQueuePanel
-              onAccessDenied={setDeniedQueue}
-              workspaceId={workspace.data.id}
-              queueId={queuePair}
-              state={state}
-              requestTypeKey={server.requestTypeKey}
-              assignee={assignee}
-              olderThanDays={server.olderThanDays}
-              workItemQuery={{
-                filter: workItemFilter,
-                sorts: workItemSorts,
-                columns: workItemColumns,
-                filterMode: workItemFilterMode,
+        <h1 className="sr-only">{t("title")}</h1>
+        <div className="flex flex-col gap-3 px-4 py-3">
+          {!features.isError && (features.isLoading || placeholderVisible) ? (
+            <p
+              role="status"
+              style={{
+                visibility: placeholderVisible ? "visible" : "hidden",
               }}
-              onWorkItemQueryChange={(change) =>
-                void navigate({
-                  search: searchWith({
-                    ...("filter" in change
-                      ? { workItemFilter: change.filter }
-                      : {}),
-                    ...("sorts" in change
-                      ? { workItemSorts: change.sorts }
-                      : {}),
-                    ...("columns" in change
-                      ? { workItemColumns: change.columns }
-                      : {}),
-                    ...("filterMode" in change
-                      ? { workItemFilterMode: change.filterMode }
-                      : {}),
-                  }),
-                })
-              }
-              selectedRef={ref}
-              onOpenSubmission={(nextRef) =>
-                void navigate({ search: searchWith({ ref: nextRef }) })
-              }
-              onOpenWorkItem={(key) =>
-                void navigate({
-                  to: routes.workItemDetail.path,
-                  params: { key },
-                })
-              }
-            />
-          ) : queue.isError ? (
+            >
+              {t("loading")}
+            </p>
+          ) : features.isError ? (
+            // A failed read is not "off": offer Retry instead of the off notice.
             <Alert variant="error" role="alert">
               <AlertDescription>{t("loadError")}</AlertDescription>
-              <Button variant="outline" onClick={() => void queue.refetch()}>
+              <Button variant="outline" onClick={() => void features.refetch()}>
                 {t("retry", { defaultValue: "Retry" })}
               </Button>
             </Alert>
-          ) : queue.isLoading || pending ? (
-            <p role="status">{t("loading")}</p>
-          ) : visibleRows.length === 0 && hasFilters ? (
-            <Empty>
-              <EmptyHeader>
-                <EmptyTitle>
-                  {t("filters.noMatch", {
-                    defaultValue: "No submissions match the filters",
-                  })}
-                </EmptyTitle>
-                <EmptyDescription>
-                  {t("filters.noMatchHint", {
-                    defaultValue:
-                      "No submission in this state matches every filter. Remove one to see more.",
-                  })}
-                </EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          ) : rows.length === 0 ? (
-            <Empty>
-              <EmptyHeader>
-                <EmptyTitle>{t("noState", { state })}</EmptyTitle>
-                <EmptyDescription>{t("newRequests")}</EmptyDescription>
-              </EmptyHeader>
-            </Empty>
           ) : (
-            <SubmissionQueueTable
-              rows={visibleRows}
-              now={queueNow}
-              selectedRef={ref}
-              onOpenSubmission={(nextRef) =>
-                void navigate({ search: searchWith({ ref: nextRef }) })
+            // The same empty state as the other switched-off features (UX-1a, SR-02).
+            <FeatureOff
+              data-testid="feature-off-intake"
+              title={t("featureOff.title")}
+              description={
+                canManageFeatures
+                  ? t("featureOff.manageDescription")
+                  : t("featureOff.description")
+              }
+              action={
+                canManageFeatures
+                  ? {
+                      label: t("common:featureOff.turnOn"),
+                      render: <Link to={routes.workspaceFeatures.path} />,
+                    }
+                  : undefined
               }
             />
           )}
-          {!queuePair && queue.data?.page?.hasMore && (
-            <Button
-              variant="outline"
-              className="self-start"
-              onClick={() =>
-                void navigate({
-                  search: searchWith({
-                    cursor: queue.data?.page.nextCursor ?? undefined,
-                  }),
-                })
-              }
-            >
-              {t("nextPage", { defaultValue: "Next page" })}
-            </Button>
-          )}
         </div>
-      </Layout.Content>
+      </WorkspaceLayout>
+    );
+  return (
+    <WorkspaceLayout title={t("title")} headerActions={headerActions}>
+      <PageTitle title={t("title")} />
+      <h1 className="sr-only">{t("title")}</h1>
+      {/* The content keeps the header's 16 px gutter, so the queue picker, chips and table
+            line up with the page title instead of sitting on the panel edge. */}
+      <div
+        className="flex min-w-0 flex-col gap-3 px-4 py-3"
+        data-testid="triage-content"
+      >
+        <p className="sr-only">{t("description")}</p>
+        <TriageFilterChips
+          filters={filters}
+          requestTypes={requestTypeOptions}
+          onChange={changeFilters}
+        />
+        {workspace.data?.id && (
+          <IntakeQueuePicker
+            workspaceId={workspace.data.id}
+            queueId={queuePair}
+            canCreate={
+              permissions.canTriageIntake() &&
+              !workItemDefinition.invalid &&
+              !pending &&
+              !residual.requestType
+            }
+            canShare={permissions.canShareSavedViews()}
+            currentSubmissionQuery={
+              state || requestType || assignee || age
+                ? {
+                    entity: "submission",
+                    filter: { ...(state ? { state } : {}), ...server },
+                  }
+                : undefined
+            }
+            currentWorkItemQuery={workItemDefinition.query}
+            onSelect={(id) =>
+              void navigate({
+                search: {
+                  queue: id,
+                  ...(id ? {} : { state: "new" as const }),
+                },
+              })
+            }
+          />
+        )}
+        {!workspace.data?.id && <p role="status">{t("selectWorkspace")}</p>}
+        {queuePair && pending ? (
+          <p role="status">{t("loading")}</p>
+        ) : queuePair && residual.requestType ? (
+          <Empty>
+            <EmptyHeader>
+              <EmptyTitle>{t("filters.noMatch")}</EmptyTitle>
+              <EmptyDescription>{t("filters.noMatchHint")}</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        ) : queuePair && workspace.data?.id ? (
+          <IntakeQueuePanel
+            onAccessDenied={setDeniedQueue}
+            workspaceId={workspace.data.id}
+            queueId={queuePair}
+            state={state}
+            requestTypeKey={server.requestTypeKey}
+            assignee={assignee}
+            olderThanDays={server.olderThanDays}
+            workItemQuery={{
+              filter: workItemFilter,
+              sorts: workItemSorts,
+              columns: workItemColumns,
+              filterMode: workItemFilterMode,
+            }}
+            onWorkItemQueryChange={(change) =>
+              void navigate({
+                search: searchWith({
+                  ...("filter" in change
+                    ? { workItemFilter: change.filter }
+                    : {}),
+                  ...("sorts" in change ? { workItemSorts: change.sorts } : {}),
+                  ...("columns" in change
+                    ? { workItemColumns: change.columns }
+                    : {}),
+                  ...("filterMode" in change
+                    ? { workItemFilterMode: change.filterMode }
+                    : {}),
+                }),
+              })
+            }
+            selectedRef={ref}
+            onOpenSubmission={(nextRef) =>
+              void navigate({ search: searchWith({ ref: nextRef }) })
+            }
+            onOpenWorkItem={(key) =>
+              void navigate({
+                to: routes.workItemDetail.path,
+                params: { key },
+              })
+            }
+          />
+        ) : queue.isError ? (
+          <Alert variant="error" role="alert">
+            <AlertDescription>{t("loadError")}</AlertDescription>
+            <Button variant="outline" onClick={() => void queue.refetch()}>
+              {t("retry", { defaultValue: "Retry" })}
+            </Button>
+          </Alert>
+        ) : queue.isLoading || pending ? (
+          <p role="status">{t("loading")}</p>
+        ) : visibleRows.length === 0 && hasFilters ? (
+          <Empty>
+            <EmptyHeader>
+              <EmptyTitle>
+                {t("filters.noMatch", {
+                  defaultValue: "No submissions match the filters",
+                })}
+              </EmptyTitle>
+              <EmptyDescription>
+                {t("filters.noMatchHint", {
+                  defaultValue:
+                    "No submission in this state matches every filter. Remove one to see more.",
+                })}
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        ) : rows.length === 0 ? (
+          <Empty>
+            <EmptyHeader>
+              <EmptyTitle>{t("noState", { state })}</EmptyTitle>
+              <EmptyDescription>{t("newRequests")}</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        ) : (
+          <SubmissionQueueTable
+            rows={visibleRows}
+            now={queueNow}
+            selectedRef={ref}
+            onOpenSubmission={(nextRef) =>
+              void navigate({ search: searchWith({ ref: nextRef }) })
+            }
+          />
+        )}
+        {!queuePair && queue.data?.page?.hasMore && (
+          <Button
+            variant="outline"
+            className="self-start"
+            onClick={() =>
+              void navigate({
+                search: searchWith({
+                  cursor: queue.data?.page.nextCursor ?? undefined,
+                }),
+              })
+            }
+          >
+            {t("nextPage", { defaultValue: "Next page" })}
+          </Button>
+        )}
+      </div>
       {/* One sheet for the plain queue and saved queues: both select through `?ref=`. */}
       <SubmissionDetailSheet
         submissionRef={ref}
@@ -471,6 +458,6 @@ function IntakeRoute() {
           void navigate({ to: routes.workItemDetail.path, params: { key } })
         }
       />
-    </div>
+    </WorkspaceLayout>
   );
 }

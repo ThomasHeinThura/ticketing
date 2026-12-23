@@ -226,24 +226,26 @@ export function PortalProjectsList({
           </CardContent>
         </Card>
       ) : (
-        <div className="overflow-x-auto rounded-md border border-border">
-          <Table className="min-w-[40rem]">
+        <div className="rounded-md border border-border">
+          <Table scrollLabel={t("projects.title")}>
             <TableHeader>
               <TableRow>
-                <TableHead className="w-28">
+                <TableHead className="w-px whitespace-nowrap">
                   {t("projects.columns.key")}
                 </TableHead>
-                <TableHead>{t("projects.columns.name")}</TableHead>
-                <TableHead className="w-36">
+                <TableHead className="min-w-0">
+                  {t("projects.columns.name")}
+                </TableHead>
+                <TableHead className="w-px whitespace-nowrap">
                   {t("projects.columns.type")}
                 </TableHead>
-                <TableHead className="w-40">
+                <TableHead className="w-px whitespace-nowrap">
                   {t("projects.columns.status")}
                 </TableHead>
-                <TableHead className="w-32 text-right">
+                <TableHead className="w-px whitespace-nowrap text-right">
                   {t("projects.columns.actionRequired")}
                 </TableHead>
-                <TableHead className="w-28 text-right">
+                <TableHead className="w-px whitespace-nowrap text-right">
                   {t("projects.columns.outstanding")}
                 </TableHead>
               </TableRow>
@@ -251,12 +253,12 @@ export function PortalProjectsList({
             <TableBody>
               {visible.map((project) => (
                 <TableRow key={project.key}>
-                  <TableCell>
+                  <TableCell className="w-px whitespace-nowrap">
                     <Badge variant="outline" className="font-mono">
                       {project.key}
                     </Badge>
                   </TableCell>
-                  <TableCell className="font-medium">
+                  <TableCell className="min-w-0 font-medium">
                     <Link
                       to={routes.portalProject.path}
                       params={{ projectKey: project.key }}
@@ -265,16 +267,16 @@ export function PortalProjectsList({
                       {project.name}
                     </Link>
                   </TableCell>
-                  <TableCell className="text-muted-foreground text-sm">
+                  <TableCell className="w-px whitespace-nowrap text-muted-foreground text-sm">
                     {t(`projects.kind.${project.kind}`)}
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="w-px whitespace-nowrap">
                     <span className="flex flex-wrap items-center gap-1.5">
                       <PortalProjectStatusBadge status={project.status} />
                       <PortalProjectHealthBadge health={project.health} />
                     </span>
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">
+                  <TableCell className="w-px whitespace-nowrap text-right tabular-nums">
                     {project.counts.actionRequired > 0 ? (
                       <Badge variant="warning">
                         {project.counts.actionRequired}
@@ -283,7 +285,7 @@ export function PortalProjectsList({
                       <span className="text-muted-foreground">0</span>
                     )}
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">
+                  <TableCell className="w-px whitespace-nowrap text-right tabular-nums">
                     {project.counts.outstanding}
                   </TableCell>
                 </TableRow>

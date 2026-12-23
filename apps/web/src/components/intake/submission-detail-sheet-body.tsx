@@ -340,7 +340,10 @@ export default function SubmissionDetailSheetBody({
           <X className="size-4" aria-hidden="true" />
         </Button>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <div
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+        data-scroll-owner="sheet"
+      >
         <div className="flex min-w-0 flex-col gap-6 px-4 py-4">
           {/* Load and download failures belong to the body; triage action errors sit next to
               the action buttons in the footer (see `TriageActionAlert`). */}

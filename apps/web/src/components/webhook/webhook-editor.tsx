@@ -37,6 +37,7 @@ import {
 } from "@/components/god-mode/step-up-fields";
 import PageTitle from "@/components/page-title";
 import { isForbiddenError } from "@/components/settings/settings-access";
+import { SETTINGS_WIDE_PAGE_CLASS } from "@/components/settings/settings-surface";
 import {
   createWebhook,
   listWebhooks,
@@ -182,7 +183,7 @@ export function WebhookEditor({ id }: { id: string }) {
 
   if (!webhooks.isError && (loading || (placeholderVisible && canManage))) {
     return (
-      <div className="flex h-full w-full min-w-0 flex-col gap-4 overflow-y-auto p-6">
+      <div className={SETTINGS_WIDE_PAGE_CLASS}>
         <PageTitle title={pageTitle} />
         <div
           role="status"
@@ -197,7 +198,7 @@ export function WebhookEditor({ id }: { id: string }) {
   }
   if (!canManage) {
     return (
-      <div className="flex h-full w-full min-w-0 flex-col gap-4 overflow-y-auto p-6">
+      <div className={SETTINGS_WIDE_PAGE_CLASS}>
         <PageTitle title={pageTitle} />
         <Alert variant="info">
           <AlertTitle>{t("list.readOnlyTitle")}</AlertTitle>
@@ -208,7 +209,7 @@ export function WebhookEditor({ id }: { id: string }) {
   }
   if (!isNew && (webhooks.isError || !webhook)) {
     return (
-      <div className="flex h-full w-full min-w-0 flex-col gap-4 overflow-y-auto p-6">
+      <div className={SETTINGS_WIDE_PAGE_CLASS}>
         <PageTitle title={pageTitle} />
         <Alert variant="error">
           <AlertTitle>{t("editor.loadErrorTitle")}</AlertTitle>
@@ -239,7 +240,7 @@ export function WebhookEditor({ id }: { id: string }) {
   }
 
   return (
-    <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-6">
+    <div className={SETTINGS_WIDE_PAGE_CLASS}>
       <PageTitle title={pageTitle} />
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">

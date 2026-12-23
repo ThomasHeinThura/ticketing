@@ -2,6 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import {
   Button,
   KbdSequence,
+  ScrollOwnerProvider,
   SidebarTrigger,
   Tooltip,
   TooltipContent,
@@ -138,14 +139,19 @@ export function TaskPageFrame({
 }) {
   const compact = useIsMobile(1024);
   return (
-    <Layout className="flex h-svh max-h-svh min-h-0 flex-col overflow-hidden lg:flex-row">
+    <Layout className="lg:flex-row">
       <div className="flex min-h-0 flex-1 flex-col">
         {header}
         {notice}
         <Layout.Content>
           <div className="flex h-full min-h-0 flex-col overflow-hidden lg:flex-row">
-            <div className="order-2 min-h-0 flex-1 overflow-y-auto overscroll-contain lg:order-1">
-              {children}
+            <div
+              className="order-2 min-h-0 flex-1 overflow-y-auto overscroll-contain lg:order-1"
+              data-scroll-owner="page"
+              // biome-ignore lint/a11y/noNoninteractiveTabindex: a scroll region must be focusable to scroll by keyboard
+              tabIndex={0}
+            >
+              <ScrollOwnerProvider>{children}</ScrollOwnerProvider>
             </div>
             <div className="order-1 border-b border-border/80 lg:order-2 lg:hidden">
               {compact ? rightSidebar : null}

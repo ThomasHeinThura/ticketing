@@ -4,6 +4,7 @@ import {
   BreadcrumbLink,
   BreadcrumbList,
   BreadcrumbSeparator,
+  ScrollOwnerProvider,
 } from "@taskdesk/ui";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -18,6 +19,8 @@ type WorkspaceLayoutProps = {
   children: ReactNode;
   onCreateProject?: () => void;
   className?: string;
+  /** Whether this layout owns page scrolling (default). Virtualized/full-height pages pass false. */
+  scroll?: boolean;
 };
 
 export default function WorkspaceLayout({
@@ -25,6 +28,7 @@ export default function WorkspaceLayout({
   headerActions,
   children,
   className,
+  scroll = true,
 }: WorkspaceLayoutProps) {
   const { t } = useTranslation();
   const { data: workspace } = useActiveWorkspace();
@@ -64,7 +68,21 @@ export default function WorkspaceLayout({
           </div>
         </div>
       </Layout.Header>
-      <Layout.Content className="overflow-y-auto">{children}</Layout.Content>
+      {scroll ? (
+        <Layout.Content
+          className="overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+          data-scroll-owner="page"
+          role="region"
+          tabIndex={0}
+          aria-label={
+            typeof title === "string" ? title : t("navigation:sidebar.overview")
+          }
+        >
+          <ScrollOwnerProvider>{children}</ScrollOwnerProvider>
+        </Layout.Content>
+      ) : (
+        <Layout.Content className="overflow-hidden">{children}</Layout.Content>
+      )}
     </Layout>
   );
 }

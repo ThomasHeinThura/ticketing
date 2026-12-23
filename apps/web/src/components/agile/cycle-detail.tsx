@@ -15,6 +15,7 @@ import {
   Button,
   LoadingStatus,
   Skeleton,
+  SplitView,
   Table,
   TableBody,
   TableCell,
@@ -128,7 +129,7 @@ export function ScopeChangeLog({ cycle }: { cycle: CycleDetail }) {
       </p>
     );
   return (
-    <Table data-testid="scope-changes">
+    <Table scrollLabel={t("scope.title")} data-testid="scope-changes">
       <TableHeader>
         <TableRow>
           <TableHead>{t("scope.item")}</TableHead>
@@ -409,7 +410,22 @@ export function CycleDetailScreen({
       </section>
 
       <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <SplitView
+          side="end"
+          detailWidth="20rem"
+          mobileMode="stack"
+          detailLabel={t("backlog.title")}
+          detail={
+            project ? (
+              <CycleBacklogPanel
+                project={{ id: project.id, slug: project.slug }}
+                workspaceId={workspaceId}
+                canAdd={canEditItems}
+                onAdd={(key) => add.mutate([key])}
+              />
+            ) : null
+          }
+        >
           <section
             aria-label={t("work.title")}
             className="flex min-w-0 flex-col gap-2"
@@ -455,15 +471,7 @@ export function CycleDetailScreen({
               )}
             </DropSurface>
           </section>
-          {project ? (
-            <CycleBacklogPanel
-              project={{ id: project.id, slug: project.slug }}
-              workspaceId={workspaceId}
-              canAdd={canEditItems}
-              onAdd={(key) => add.mutate([key])}
-            />
-          ) : null}
-        </div>
+        </SplitView>
       </DndContext>
 
       {editing ? (

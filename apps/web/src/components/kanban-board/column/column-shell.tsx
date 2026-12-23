@@ -22,7 +22,10 @@ export function ColumnShell({
       }${className ? ` ${className}` : ""}`}
     >
       <div className="shrink-0 px-3 pt-3 pb-2">{header}</div>
-      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 pb-2 [-webkit-overflow-scrolling:touch]">
+      <div
+        className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 pb-2 [-webkit-overflow-scrolling:touch]"
+        data-scroll-owner="board-column"
+      >
         {children}
       </div>
     </div>

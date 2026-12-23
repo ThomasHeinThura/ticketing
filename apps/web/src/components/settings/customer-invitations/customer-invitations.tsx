@@ -47,6 +47,7 @@ import {
   useSettingsAccess,
 } from "@/components/settings/settings-access";
 import { SettingsAccessPage } from "@/components/settings/settings-access-page";
+import { SETTINGS_WIDE_PAGE_CLASS } from "@/components/settings/settings-surface";
 import {
   type CustomerInvitation,
   type CustomerInvitationStatus,
@@ -490,7 +491,7 @@ function CustomerInvitationsContent({
   return (
     <>
       <PageTitle title={t("customerInvitations:title")} />
-      <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-6">
+      <div className={SETTINGS_WIDE_PAGE_CLASS}>
         {canInvite && selected && !inviting && !resentInvitation ? (
           <NoEmailNotice />
         ) : null}
@@ -632,7 +633,7 @@ function CustomerInvitationsContent({
                 </AlertDescription>
               </Alert>
             ) : invitations.data?.length ? (
-              <Table>
+              <Table scrollLabel={t("customerInvitations:title")}>
                 <TableHeader>
                   <TableRow>
                     <TableHead>

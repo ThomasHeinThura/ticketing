@@ -1,4 +1,6 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router";
+import { ScrollOwnerProvider } from "@taskdesk/ui";
+import { useTranslation } from "react-i18next";
 import { IdentityAccessDenied } from "@/components/god-mode/identity-access-denied";
 import { InstanceSettingsFrame } from "@/components/settings/instance-settings-frame";
 import { SETTINGS_CONTENT_ID } from "@/components/settings/settings-content-id";
@@ -15,6 +17,7 @@ export const Route = createFileRoute("/_layout/_authenticated/god-mode")({
   component: InstanceSettingsRoute,
 });
 function InstanceSettingsRoute() {
+  const { t } = useTranslation();
   const isAdmin = useInstanceAdminSignal();
   return (
     <SettingsShell scope="instance" hasSidebar={isAdmin}>
@@ -23,12 +26,18 @@ function InstanceSettingsRoute() {
           <Outlet />
         </InstanceSettingsFrame>
       ) : (
-        <div
+        <section
           id={SETTINGS_CONTENT_ID}
-          className="outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: a scroll region must be focusable to scroll by keyboard
+          tabIndex={0}
+          data-scroll-owner="page"
+          aria-label={t("navigation:sidebar.godMode")}
+          className="mx-auto h-full min-h-0 w-full max-w-[1440px] overflow-y-auto px-1 pb-6 sm:px-2 lg:px-0 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
         >
-          <IdentityAccessDenied asHeading />
-        </div>
+          <ScrollOwnerProvider>
+            <IdentityAccessDenied asHeading />
+          </ScrollOwnerProvider>
+        </section>
       )}
     </SettingsShell>
   );

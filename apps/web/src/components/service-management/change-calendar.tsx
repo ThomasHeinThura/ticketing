@@ -263,7 +263,10 @@ function CalendarTab({
       {!placeholderVisible &&
       calendar.data &&
       calendar.data.changes.length > 0 ? (
-        <Table aria-label={t("calendar.table.label")}>
+        <Table
+          scrollLabel={t("calendar.table.label")}
+          aria-label={t("calendar.table.label")}
+        >
           <TableHeader>
             <TableRow>
               <TableHead>{t("calendar.table.change")}</TableHead>
@@ -492,7 +495,10 @@ function OverridesTab({
         <p className="text-sm text-muted-foreground">{t("overrides.empty")}</p>
       ) : null}
       {!placeholderVisible && overrides.data && overrides.data.length > 0 ? (
-        <Table aria-label={t("overrides.title")}>
+        <Table
+          scrollLabel={t("overrides.title")}
+          aria-label={t("overrides.title")}
+        >
           <TableHeader>
             <TableRow>
               <TableHead>{t("overrides.when")}</TableHead>

@@ -39,7 +39,7 @@ function ProjectsRouteLoading() {
   return (
     <div
       aria-label={t("common:empty.loading")}
-      className="flex h-full flex-col gap-4 overflow-y-auto p-6"
+      className="flex flex-col gap-4 p-6"
       data-testid="workspace-projects-route-pending"
       role="status"
     >

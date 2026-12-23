@@ -35,7 +35,10 @@ const linkClass =
 function WorkItemRows({ items }: { items: DrillItem[] }) {
   const { t } = useTranslation();
   return (
-    <Table aria-label={t("reports:drill.title")}>
+    <Table
+      scrollLabel={t("reports:drill.title")}
+      aria-label={t("reports:drill.title")}
+    >
       <TableHeader>
         <TableRow>
           <TableHead>{t("reports:drill.key")}</TableHead>
@@ -76,7 +79,10 @@ function WorkItemRows({ items }: { items: DrillItem[] }) {
 function TimeEntryRows({ items }: { items: DrillItem[] }) {
   const { t } = useTranslation();
   return (
-    <Table aria-label={t("reports:drill.title")}>
+    <Table
+      scrollLabel={t("reports:drill.title")}
+      aria-label={t("reports:drill.title")}
+    >
       <TableHeader>
         <TableRow>
           <TableHead>{t("reports:drill.date")}</TableHead>
@@ -125,7 +131,10 @@ function TimeEntryRows({ items }: { items: DrillItem[] }) {
 function CostEntryRows({ items }: { items: DrillItem[] }) {
   const { t } = useTranslation();
   return (
-    <Table aria-label={t("reports:drill.title")}>
+    <Table
+      scrollLabel={t("reports:drill.title")}
+      aria-label={t("reports:drill.title")}
+    >
       <TableHeader>
         <TableRow>
           <TableHead>{t("reports:drill.date")}</TableHead>
@@ -169,7 +178,10 @@ function CostEntryRows({ items }: { items: DrillItem[] }) {
 function ArticleRows({ items }: { items: DrillItem[] }) {
   const { t } = useTranslation();
   return (
-    <Table aria-label={t("reports:drill.title")}>
+    <Table
+      scrollLabel={t("reports:drill.title")}
+      aria-label={t("reports:drill.title")}
+    >
       <TableHeader>
         <TableRow>
           <TableHead>{t("reports:drill.article")}</TableHead>

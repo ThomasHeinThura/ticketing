@@ -32,6 +32,7 @@ import {
   useSettingsAccess,
 } from "@/components/settings/settings-access";
 import { SettingsAccessPage } from "@/components/settings/settings-access-page";
+import { SETTINGS_WIDE_PAGE_CLASS } from "@/components/settings/settings-surface";
 import {
   createHourlyRate,
   TimeTrackingDisabledError,
@@ -274,7 +275,7 @@ function RatesSettingsContent() {
               {t("timeTracking:rates.empty")}
             </p>
           ) : (
-            <Table>
+            <Table scrollLabel={t("timeTracking:rates.title")}>
               <TableHeader>
                 <TableRow>
                   <TableHead>{t("timeTracking:fields.person")}</TableHead>
@@ -357,7 +358,7 @@ function RatesSettingsFrame({ children }: { children: React.ReactNode }) {
   return (
     <>
       <PageTitle title={t("timeTracking:rates.title")} />
-      <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-6">
+      <div className={SETTINGS_WIDE_PAGE_CLASS}>
         <div className="space-y-1">
           <h1 className="font-semibold text-xl/7">
             {t("timeTracking:rates.title")}

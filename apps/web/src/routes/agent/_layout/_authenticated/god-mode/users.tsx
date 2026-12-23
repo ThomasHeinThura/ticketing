@@ -24,6 +24,7 @@ import {
   SelectValue,
   Separator,
   Skeleton,
+  SplitView,
   Table,
   TableBody,
   TableCell,
@@ -406,74 +407,82 @@ function InstanceUsersPage() {
         />
       </section>
 
-      {search.user && selected.isError ? (
-        <UserDetails
-          user={selected.data}
-          isLoading={selected.isPending}
-          isError={selected.isError}
-          onClose={() => navigateSearch({ user: undefined })}
-          onAction={(nextAction) =>
-            navigateSearch({ action: nextAction ?? undefined })
-          }
-        />
-      ) : null}
-      {!directory.isError &&
-      (directory.isPending || (directoryPlaceholder && directory.data)) ? (
-        <div
-          role="status"
-          style={{ visibility: directoryPlaceholder ? "visible" : "hidden" }}
-          aria-label={t("instanceUsers:copy.352046dda7cf")}
-          className="space-y-3"
-        >
-          <Skeleton className="h-10 w-full" />
-          <Skeleton className="h-10 w-full" />
-          <Skeleton className="h-10 w-full" />
-        </div>
-      ) : directory.isError ? (
-        <Alert variant="error" role="alert">
-          <AlertTitle>{t("instanceUsers:copy.a93b05eaba35")}</AlertTitle>
-          <AlertDescription>
-            <p>{t("instanceUsers:copy.5de26f1895d9")}</p>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => void directory.refetch()}
-            >
-              {t("instanceUsers:copy.9f5cd8a2e880")}
-            </Button>
-          </AlertDescription>
-        </Alert>
-      ) : directory.data.data.length === 0 ? (
-        <Card>
-          <CardContent className="py-10 text-center">
-            <h2 className="font-medium">
-              {t("instanceUsers:copy.612eb3c64c41")}
-            </h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {t("instanceUsers:copy.82457330d2e6")}
-            </p>
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(20rem,28rem)]">
+      <SplitView
+        breakpoint="xl"
+        detailWidth="28rem"
+        detailLabel={t("instanceUsers:copy.9f8a2389a20c")}
+        detail={
+          search.user ? (
+            <UserDetails
+              user={selected.data}
+              isLoading={selected.isPending}
+              isError={selected.isError}
+              onClose={() => navigateSearch({ user: undefined })}
+              onAction={(nextAction) =>
+                navigateSearch({ action: nextAction ?? undefined })
+              }
+            />
+          ) : null
+        }
+        onCloseDetail={() => navigateSearch({ user: undefined })}
+        closeLabel={t("common:actions.close")}
+      >
+        {!directory.isError &&
+        (directory.isPending || (directoryPlaceholder && directory.data)) ? (
+          <div
+            role="status"
+            style={{ visibility: directoryPlaceholder ? "visible" : "hidden" }}
+            aria-label={t("instanceUsers:copy.352046dda7cf")}
+            className="space-y-3"
+          >
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+          </div>
+        ) : directory.isError ? (
+          <Alert variant="error" role="alert">
+            <AlertTitle>{t("instanceUsers:copy.a93b05eaba35")}</AlertTitle>
+            <AlertDescription>
+              <p>{t("instanceUsers:copy.5de26f1895d9")}</p>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => void directory.refetch()}
+              >
+                {t("instanceUsers:copy.9f5cd8a2e880")}
+              </Button>
+            </AlertDescription>
+          </Alert>
+        ) : directory.data.data.length === 0 ? (
+          <Card>
+            <CardContent className="py-10 text-center">
+              <h2 className="font-medium">
+                {t("instanceUsers:copy.612eb3c64c41")}
+              </h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {t("instanceUsers:copy.82457330d2e6")}
+              </p>
+            </CardContent>
+          </Card>
+        ) : (
           <Card className="min-w-0 overflow-hidden">
             <CardContent className="p-2 sm:p-3">
               <Table
                 scrollLabel={t("instanceUsers:copy.d094be66b726")}
-                className="tabular-nums sm:min-w-[44rem] sm:table-fixed"
+                className="tabular-nums"
               >
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="sm:w-[44%]">
+                    <TableHead className="min-w-0">
                       {t("instanceUsers:copy.9f8a2389a20c")}
                     </TableHead>
-                    <TableHead className="max-sm:hidden sm:w-24">
+                    <TableHead className="max-sm:hidden">
                       {t("instanceUsers:copy.3deb74565196")}
                     </TableHead>
-                    <TableHead className="max-sm:hidden sm:w-[22%]">
+                    <TableHead className="max-sm:hidden">
                       {t("instanceUsers:copy.6e99c1d3b150")}
                     </TableHead>
-                    <TableHead className="sm:w-40">
+                    <TableHead className="w-px whitespace-nowrap">
                       {t("instanceUsers:copy.bae7d5be7082")}
                     </TableHead>
                   </TableRow>
@@ -486,7 +495,7 @@ function InstanceUsersPage() {
                         search.user === user.id ? "selected" : undefined
                       }
                     >
-                      <TableCell className="whitespace-normal">
+                      <TableCell className="min-w-0 whitespace-normal">
                         <Link
                           className="block min-w-0 max-w-full rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           to={Route.fullPath}
@@ -533,8 +542,8 @@ function InstanceUsersPage() {
                       >
                         {user.person?.organisationName ?? "—"}
                       </TableCell>
-                      <TableCell className="whitespace-normal">
-                        <div className="flex flex-wrap gap-1">
+                      <TableCell className="w-px whitespace-nowrap">
+                        <div className="flex flex-nowrap gap-1">
                           {user.isInstanceAdmin && (
                             <Badge>
                               {t("instanceUsers:copy.1eda23758be9")}
@@ -585,20 +594,8 @@ function InstanceUsersPage() {
               </div>
             </CardContent>
           </Card>
-
-          {search.user && !selected.isError && (
-            <UserDetails
-              user={selected.data}
-              isLoading={selected.isPending}
-              isError={selected.isError}
-              onClose={() => navigateSearch({ user: undefined })}
-              onAction={(nextAction) =>
-                navigateSearch({ action: nextAction ?? undefined })
-              }
-            />
-          )}
-        </div>
-      )}
+        )}
+      </SplitView>
 
       {action && selected.data && (
         <UserActionDialog

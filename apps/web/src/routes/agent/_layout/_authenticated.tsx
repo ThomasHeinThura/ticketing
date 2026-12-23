@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-router";
 import { primeCsrfToken } from "@taskdesk/libs";
 import { Button } from "@taskdesk/ui";
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { ImpersonationBanner } from "@/components/god-mode/impersonation-banner";
 import { getApiUrl } from "@/fetchers/get-api-url";
@@ -119,10 +120,52 @@ function SessionRouteError({ error, reset }: ErrorComponentProps) {
 }
 
 /**
- * GM-11: an impersonation session is marked by `impersonatedBy` on the resolved session. Only
- * then is the shell wrapped so the banner sits above the inherited frame; every other session
- * renders the bare outlet exactly as before.
+ * GM-11: an impersonation session is marked by `impersonatedBy` on the resolved session. The
+ * shell always owns the viewport height; the banner and its top offset appear only then.
  */
+function ImpersonationShell({ impersonated }: { impersonated: boolean }) {
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const bannerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const wrapper = wrapperRef.current;
+    const banner = bannerRef.current;
+    if (!wrapper) return;
+    if (!impersonated || !banner) {
+      if (wrapper.style.getPropertyValue("--shell-top")) {
+        wrapper.style.removeProperty("--shell-top");
+      }
+      return;
+    }
+    const updateShellTop = () => {
+      wrapper.style.setProperty(
+        "--shell-top",
+        `${banner.getBoundingClientRect().height}px`,
+      );
+    };
+    updateShellTop();
+    const observer = new ResizeObserver(updateShellTop);
+    observer.observe(banner);
+    return () => {
+      observer.disconnect();
+      wrapper.style.removeProperty("--shell-top");
+    };
+  }, [impersonated]);
+
+  return (
+    <div ref={wrapperRef} className="flex h-svh w-full min-w-0 flex-col">
+      {impersonated ? (
+        <div ref={bannerRef} className="shrink-0">
+          <ImpersonationBanner />
+        </div>
+      ) : null}
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
+        <Outlet />
+      </div>
+    </div>
+  );
+}
+
 function AuthenticatedShell() {
   const { session } = Route.useRouteContext();
   const { i18n } = useTranslation();
@@ -131,16 +174,7 @@ function AuthenticatedShell() {
     (session?.session as { impersonatedBy?: string | null } | undefined)
       ?.impersonatedBy,
   );
-  const content = !impersonated ? (
-    <Outlet />
-  ) : (
-    <div className="flex h-svh flex-col">
-      <ImpersonationBanner />
-      <div className="relative min-h-0 flex-1 overflow-auto">
-        <Outlet />
-      </div>
-    </div>
-  );
+  const content = <ImpersonationShell impersonated={impersonated} />;
   return (
     <TerminologyProvider
       audience="agent"

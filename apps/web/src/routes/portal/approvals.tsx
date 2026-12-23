@@ -160,7 +160,7 @@ function PortalApprovals() {
         />
       ) : (
         <Frame className="@container">
-          <Table>
+          <Table scrollLabel={t("approvals.title")}>
             <TableHeader>
               <TableRow>
                 <TableHead>{t("approvals.request")}</TableHead>

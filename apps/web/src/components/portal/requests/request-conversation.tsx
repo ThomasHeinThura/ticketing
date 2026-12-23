@@ -159,7 +159,10 @@ export function RequestConversation({
           {files}
           {canReply ? composer : null}
         </div>
-        <aside aria-label={t("request.details")} className="min-w-0">
+        <aside
+          aria-label={t("request.details")}
+          className="min-w-0 lg:sticky lg:top-16 lg:self-start"
+        >
           <Card>
             <CardHeader>
               <CardTitle render={(props) => <h2 {...props} />}>

@@ -579,6 +579,7 @@ export default function ProjectTimeline({
           </div>
         ) : (
           <div
+            data-scroll-owner="virtualized"
             data-testid="gantt-scroll-container"
             className="min-h-0 flex-1 overflow-auto overscroll-x-contain [-webkit-overflow-scrolling:touch]"
             style={{ scrollPaddingLeft: `${scrollPaddingLeftRem}rem` }}

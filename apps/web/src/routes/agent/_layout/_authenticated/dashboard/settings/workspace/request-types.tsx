@@ -17,6 +17,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  SplitView,
   Textarea,
   useDelayedPending,
 } from "@taskdesk/ui";
@@ -30,6 +31,7 @@ import {
   useSettingsAccess,
 } from "@/components/settings/settings-access";
 import { SettingsAccessPage } from "@/components/settings/settings-access-page";
+import { SETTINGS_WIDE_PAGE_CLASS } from "@/components/settings/settings-surface";
 import { WorkspaceFeatureGate } from "@/components/settings/workspace-feature-gate";
 import {
   getRequestType,
@@ -426,7 +428,7 @@ function RequestTypesEditor() {
   );
   if (isForbiddenError(types.error)) return <NoAccessPage />;
   return (
-    <div className="flex h-full flex-col gap-6 overflow-y-auto p-4 sm:p-6 lg:p-8">
+    <div className={SETTINGS_WIDE_PAGE_CLASS}>
       <PageTitle title={t("title")} />
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -474,154 +476,173 @@ function RequestTypesEditor() {
           {t("loading")}
         </p>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-[minmax(16rem,1fr)_2fr]">
-          <div className="flex min-w-0 flex-col gap-4">
-            {groupOrder.data ? (
-              <section
-                aria-label={t("groupOrderTitle")}
-                className="flex flex-col gap-3 rounded-md border p-4"
-              >
-                <div>
-                  <h2 className="font-semibold">
-                    {t("groupOrderTitle", {
-                      defaultValue: "Catalogue group order",
-                    })}
-                  </h2>
-                  <p className="text-sm text-muted-foreground">
-                    {t("groupOrderDescription", {
-                      defaultValue:
-                        "Move groups independently from request type order.",
-                    })}
-                  </p>
-                </div>
-                {groupOrderDraft.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">
-                    {t("groupOrderEmpty", {
-                      defaultValue:
-                        "Create a request type to add its catalogue group.",
-                    })}
-                  </p>
-                ) : (
-                  <ol className="flex flex-col gap-2">
-                    {groupOrderDraft.map((group, index) => (
-                      <li
-                        className="flex min-w-0 items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm"
-                        key={group}
-                      >
-                        <span className="min-w-0 truncate">{group}</span>
-                        {groupOrderDraft.length > 1 ? (
-                          <span className="flex shrink-0 gap-1">
-                            <Button
-                              aria-label={t("moveGroupUp", {
-                                group,
-                                defaultValue: `Move ${group} up`,
-                              })}
-                              disabled={index === 0 || saveGroupOrder.isPending}
-                              onClick={() => moveGroup(index, -1)}
-                              size="icon-sm"
-                              type="button"
-                              variant="ghost"
-                            >
-                              <ArrowUp aria-hidden="true" className="size-4" />
-                            </Button>
-                            <Button
-                              aria-label={t("moveGroupDown", {
-                                group,
-                                defaultValue: `Move ${group} down`,
-                              })}
-                              disabled={
-                                index === groupOrderDraft.length - 1 ||
-                                saveGroupOrder.isPending
-                              }
-                              onClick={() => moveGroup(index, 1)}
-                              size="icon-sm"
-                              type="button"
-                              variant="ghost"
-                            >
-                              <ArrowDown
-                                aria-hidden="true"
-                                className="size-4"
-                              />
-                            </Button>
-                          </span>
-                        ) : null}
-                      </li>
-                    ))}
-                  </ol>
-                )}
-                {saveGroupOrder.isError ? (
-                  <Alert variant="error" role="alert">
-                    <AlertDescription>
-                      {t("groupOrderSaveFailed", {
-                        defaultValue:
-                          "Group order could not be saved. Reload the groups and try again.",
-                      })}
-                    </AlertDescription>
-                    <Button
-                      onClick={() => void groupOrder.refetch()}
-                      type="button"
-                      variant="outline"
-                    >
-                      {t("groupOrderReload", { defaultValue: "Reload groups" })}
-                    </Button>
-                  </Alert>
-                ) : null}
-                <p role="status" className="text-sm text-muted-foreground">
-                  {saveGroupOrder.isSuccess
-                    ? t("groupOrderSaved", {
-                        defaultValue: "Group order saved.",
-                      })
-                    : null}
-                </p>
-                {groupOrderDraft.length > 1 ? (
-                  <SaveButton
-                    disabled={!groupOrderChanged && !saveGroupOrder.isPending}
-                    pending={saveGroupOrder.isPending}
-                    success={saveGroupOrder.isSuccess}
-                    announceSuccess={false}
-                    savedLabel={t("common:actions.saved")}
-                    workingLabel={t("common:actions.saving")}
-                    onClick={() => void saveGroupOrder.mutate()}
-                    type="button"
-                  >
-                    {t("saveGroupOrder", { defaultValue: "Save group order" })}
-                  </SaveButton>
-                ) : null}
-              </section>
-            ) : null}
-            <nav aria-label={t("list")} className="flex flex-col gap-2">
-              {(
-                (
-                  types.data as unknown as
-                    | { requestTypes: RequestType[] }
-                    | undefined
-                )?.requestTypes ?? []
-              ).map((item) => (
-                <Button
-                  key={item.id}
-                  variant={selected === item.id ? "secondary" : "outline"}
-                  className="h-auto justify-between"
-                  onClick={() => void choose(item.id)}
+        <SplitView
+          breakpoint="lg"
+          side="start"
+          detailWidth="24rem"
+          mobileMode="stack"
+          detailLabel={t("list")}
+          detail={
+            <div className="flex min-w-0 flex-col gap-4">
+              {groupOrder.data ? (
+                <section
+                  aria-label={t("groupOrderTitle")}
+                  className="flex flex-col gap-3 rounded-md border p-4"
                 >
-                  <span>{item.name}</span>
-                  <span className="text-xs">
-                    {item.published ? t("published") : t("draft")} · v
-                    {item.version}
-                  </span>
-                </Button>
-              ))}
-              {!types.data ||
-              !(types.data as unknown as { requestTypes: RequestType[] })
-                .requestTypes.length ? (
-                <Empty>
-                  <EmptyHeader>
-                    <EmptyTitle>{t("emptyTitle")}</EmptyTitle>
-                    <EmptyDescription>{t("emptyDescription")}</EmptyDescription>
-                  </EmptyHeader>
-                </Empty>
+                  <div>
+                    <h2 className="font-semibold">
+                      {t("groupOrderTitle", {
+                        defaultValue: "Catalogue group order",
+                      })}
+                    </h2>
+                    <p className="text-sm text-muted-foreground">
+                      {t("groupOrderDescription", {
+                        defaultValue:
+                          "Move groups independently from request type order.",
+                      })}
+                    </p>
+                  </div>
+                  {groupOrderDraft.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">
+                      {t("groupOrderEmpty", {
+                        defaultValue:
+                          "Create a request type to add its catalogue group.",
+                      })}
+                    </p>
+                  ) : (
+                    <ol className="flex flex-col gap-2">
+                      {groupOrderDraft.map((group, index) => (
+                        <li
+                          className="flex min-w-0 items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm"
+                          key={group}
+                        >
+                          <span className="min-w-0 truncate">{group}</span>
+                          {groupOrderDraft.length > 1 ? (
+                            <span className="flex shrink-0 gap-1">
+                              <Button
+                                aria-label={t("moveGroupUp", {
+                                  group,
+                                  defaultValue: `Move ${group} up`,
+                                })}
+                                disabled={
+                                  index === 0 || saveGroupOrder.isPending
+                                }
+                                onClick={() => moveGroup(index, -1)}
+                                size="icon-sm"
+                                type="button"
+                                variant="ghost"
+                              >
+                                <ArrowUp
+                                  aria-hidden="true"
+                                  className="size-4"
+                                />
+                              </Button>
+                              <Button
+                                aria-label={t("moveGroupDown", {
+                                  group,
+                                  defaultValue: `Move ${group} down`,
+                                })}
+                                disabled={
+                                  index === groupOrderDraft.length - 1 ||
+                                  saveGroupOrder.isPending
+                                }
+                                onClick={() => moveGroup(index, 1)}
+                                size="icon-sm"
+                                type="button"
+                                variant="ghost"
+                              >
+                                <ArrowDown
+                                  aria-hidden="true"
+                                  className="size-4"
+                                />
+                              </Button>
+                            </span>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                  {saveGroupOrder.isError ? (
+                    <Alert variant="error" role="alert">
+                      <AlertDescription>
+                        {t("groupOrderSaveFailed", {
+                          defaultValue:
+                            "Group order could not be saved. Reload the groups and try again.",
+                        })}
+                      </AlertDescription>
+                      <Button
+                        onClick={() => void groupOrder.refetch()}
+                        type="button"
+                        variant="outline"
+                      >
+                        {t("groupOrderReload", {
+                          defaultValue: "Reload groups",
+                        })}
+                      </Button>
+                    </Alert>
+                  ) : null}
+                  <p role="status" className="text-sm text-muted-foreground">
+                    {saveGroupOrder.isSuccess
+                      ? t("groupOrderSaved", {
+                          defaultValue: "Group order saved.",
+                        })
+                      : null}
+                  </p>
+                  {groupOrderDraft.length > 1 ? (
+                    <SaveButton
+                      disabled={!groupOrderChanged && !saveGroupOrder.isPending}
+                      pending={saveGroupOrder.isPending}
+                      success={saveGroupOrder.isSuccess}
+                      announceSuccess={false}
+                      savedLabel={t("common:actions.saved")}
+                      workingLabel={t("common:actions.saving")}
+                      onClick={() => void saveGroupOrder.mutate()}
+                      type="button"
+                    >
+                      {t("saveGroupOrder", {
+                        defaultValue: "Save group order",
+                      })}
+                    </SaveButton>
+                  ) : null}
+                </section>
               ) : null}
-            </nav>
-          </div>
+              <nav aria-label={t("list")} className="flex flex-col gap-2">
+                {(
+                  (
+                    types.data as unknown as
+                      | { requestTypes: RequestType[] }
+                      | undefined
+                  )?.requestTypes ?? []
+                ).map((item) => (
+                  <Button
+                    key={item.id}
+                    variant={selected === item.id ? "secondary" : "outline"}
+                    className="h-auto justify-between"
+                    onClick={() => void choose(item.id)}
+                  >
+                    <span>{item.name}</span>
+                    <span className="text-xs">
+                      {item.published ? t("published") : t("draft")} · v
+                      {item.version}
+                    </span>
+                  </Button>
+                ))}
+                {!types.data ||
+                !(types.data as unknown as { requestTypes: RequestType[] })
+                  .requestTypes.length ? (
+                  <Empty>
+                    <EmptyHeader>
+                      <EmptyTitle>{t("emptyTitle")}</EmptyTitle>
+                      <EmptyDescription>
+                        {t("emptyDescription")}
+                      </EmptyDescription>
+                    </EmptyHeader>
+                  </Empty>
+                ) : null}
+              </nav>
+            </div>
+          }
+        >
           <section
             className="flex flex-col gap-4 rounded-md border p-4"
             aria-label={t("title")}
@@ -1473,7 +1494,7 @@ function RequestTypesEditor() {
               </Suspense>
             ) : null}
           </section>
-        </div>
+        </SplitView>
       )}
     </div>
   );

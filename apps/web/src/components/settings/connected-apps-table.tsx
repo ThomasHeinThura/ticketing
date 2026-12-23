@@ -85,7 +85,7 @@ export function ConnectedAppsTable({
   return (
     <>
       <Frame>
-        <Table>
+        <Table scrollLabel={t("settings:connectedApps.cardTitle")}>
           <TableHeader>
             <TableRow>
               <TableHead>{t("settings:connectedApps.columnApp")}</TableHead>

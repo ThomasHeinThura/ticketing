@@ -66,7 +66,10 @@ export function CreateTaskHeader({
 }
 export function CreateTaskBody({ children }: { children: ReactNode }) {
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto space-y-6 px-6">
+    <div
+      className="flex-1 min-h-0 overflow-y-auto space-y-6 px-6"
+      data-scroll-owner="dialog"
+    >
       {children}
     </div>
   );

@@ -81,7 +81,7 @@ export function InstanceApiKeysPanel() {
   return (
     <div className="space-y-3">
       <Frame>
-        <Table>
+        <Table scrollLabel={t("settings:instanceApiKeys.title")}>
           <TableHeader>
             <TableRow>
               <TableHead>{t("settings:apiKey.table.columnName")}</TableHead>

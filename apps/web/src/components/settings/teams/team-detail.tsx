@@ -36,6 +36,7 @@ import { useTranslation } from "react-i18next";
 import { NoAccessPage } from "@/components/common/page-states";
 import PageTitle from "@/components/page-title";
 import { isForbiddenError } from "@/components/settings/settings-access";
+import { SETTINGS_WIDE_PAGE_CLASS } from "@/components/settings/settings-surface";
 import {
   addTeamMember,
   removeTeamMember,
@@ -369,7 +370,7 @@ function RosterCard({
             {t("teams:roster.empty")}
           </p>
         ) : (
-          <Table>
+          <Table scrollLabel={t("teams:roster.title")}>
             <TableHeader>
               <TableRow>
                 <TableHead>{t("teams:roster.person")}</TableHead>
@@ -473,7 +474,7 @@ export function TeamDetailView({
   return (
     <>
       <PageTitle title={team.data?.name ?? t("teams:detail.pageTitle")} />
-      <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-6">
+      <div className={SETTINGS_WIDE_PAGE_CLASS}>
         <div className="space-y-2">
           <Button
             render={<Link to={routes.workspaceTeams.path} />}

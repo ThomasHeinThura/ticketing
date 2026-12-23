@@ -149,7 +149,7 @@ export function SettingsShell({
 
           {/* Each settings area owns its existing sidebar; mobile opens that same scoped menu.
               `main-content` is the id the skip link targets (SidebarInset's id). */}
-          <main id="main-content" className="min-h-0 flex-1 overflow-y-auto">
+          <main id="main-content" className="min-h-0 flex-1 overflow-hidden">
             <SettingsSidebarProvider
               workspaceId={workspace?.id}
               workspaceLoading={Boolean(isWorkspaceLoading)}

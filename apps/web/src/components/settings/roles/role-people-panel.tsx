@@ -188,7 +188,7 @@ export function RolePeoplePanel({
               </EmptyHeader>
             </Empty>
           ) : (
-            <Table>
+            <Table scrollLabel={t("roles:people.title")}>
               <TableHeader>
                 <TableRow>
                   {canMove ? (

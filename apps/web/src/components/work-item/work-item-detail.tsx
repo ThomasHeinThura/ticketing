@@ -12,6 +12,7 @@ import {
   EmptyDescription,
   EmptyHeader,
   EmptyTitle,
+  ScrollOwnerProvider,
   useDelayedPending,
   useIsMobile,
 } from "@taskdesk/ui";
@@ -366,6 +367,7 @@ export default function WorkItemDetail({
       />
       <div
         className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain"
+        data-scroll-owner="aside"
         data-testid="work-item-properties-scroll"
       >
         {properties}
@@ -520,9 +522,10 @@ export default function WorkItemDetail({
           </div>
           <div
             className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]"
+            data-scroll-owner="sheet"
             data-testid="work-item-pane-content"
           >
-            {main}
+            <ScrollOwnerProvider>{main}</ScrollOwnerProvider>
           </div>
         </div>
       </WorkItemFeedbackProvider>
@@ -547,8 +550,13 @@ export default function WorkItemDetail({
           data-testid="work-item-detail"
           data-work-item-intake-scope=""
         >
-          <div className="order-2 min-h-0 flex-1 overflow-y-auto overscroll-contain lg:order-1">
-            {main}
+          <div
+            className="order-2 min-h-0 flex-1 overflow-y-auto overscroll-contain lg:order-1"
+            data-scroll-owner="page"
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: a scroll region must be focusable to scroll by keyboard
+            tabIndex={0}
+          >
+            <ScrollOwnerProvider>{main}</ScrollOwnerProvider>
           </div>
           <aside className="order-1 min-h-0 border-border/80 border-b bg-card lg:order-2 lg:h-full lg:overflow-hidden lg:border-b-0 lg:border-l">
             {propertiesSidebar}

@@ -326,16 +326,24 @@ for (const scheme of ["light", "dark"] as const) {
       await page.goto("/agent/triage?state=new");
       const table = page.getByRole("table");
       await expect(table).toBeVisible();
-      const title = page.locator("header h1").first();
+      const header = page.locator("header");
+      await expect(header).toHaveCount(1);
+      await expect(header.getByText("Intake queue")).toBeVisible();
+      await expect(
+        page.getByRole("heading", { level: 1, name: "Intake queue" }),
+      ).toHaveCount(1);
       const content = page.getByTestId("triage-content");
-      const [titleBox, contentBox] = await Promise.all([
-        title.boundingBox(),
+      const [headerBox, contentBox, tableBox] = await Promise.all([
+        header.boundingBox(),
         content.boundingBox(),
+        table.boundingBox(),
       ]);
-      // The content starts at the header's text gutter, not on the panel edge.
       expect(
-        Math.abs((contentBox?.x ?? 0) + 16 - (titleBox?.x ?? 0) - 8),
-      ).toBeLessThanOrEqual(8);
+        Math.abs((contentBox?.x ?? 0) - (headerBox?.x ?? 0)),
+      ).toBeLessThanOrEqual(2);
+      expect(
+        Math.abs((tableBox?.x ?? 0) - ((headerBox?.x ?? 0) + 16)),
+      ).toBeLessThanOrEqual(4);
       const frame = await table.evaluate((element) => {
         const scroller = element.parentElement as HTMLElement;
         return {

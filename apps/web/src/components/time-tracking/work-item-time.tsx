@@ -297,7 +297,7 @@ export default function WorkItemTime({
           {t("timeTracking:section.empty")}
         </p>
       ) : (
-        <Table>
+        <Table scrollLabel={t("workItemExtras:detail.time.heading")}>
           <TableHeader>
             <TableRow>
               <TableHead>{t("timeTracking:fields.date")}</TableHead>

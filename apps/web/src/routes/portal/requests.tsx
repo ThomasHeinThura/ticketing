@@ -402,17 +402,17 @@ function PortalRequestsPage() {
                 </AlertDescription>
               </Alert>
             ) : null}
-            <div className="overflow-x-auto rounded-md border border-border">
-              <Table className="table-fixed w-full">
+            <div className="rounded-md border border-border">
+              <Table scrollLabel={t("cases.listTitle")} className="w-full">
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="w-20">
+                    <TableHead className="w-px whitespace-nowrap">
                       {t("requests.reference")}
                     </TableHead>
-                    <TableHead>
+                    <TableHead className="min-w-0">
                       {t("requests.backlogItem", { defaultValue: "Work item" })}
                     </TableHead>
-                    <TableHead className="w-24 text-right">
+                    <TableHead className="w-px whitespace-nowrap text-right">
                       {t("requests.reorder", { defaultValue: "Reorder" })}
                     </TableHead>
                   </TableRow>
@@ -435,7 +435,7 @@ function PortalRequestsPage() {
                       </TableRow>
                       {group.items.map((item, index) => (
                         <TableRow key={item.id}>
-                          <TableCell className="w-20 whitespace-normal break-words font-medium">
+                          <TableCell className="w-px whitespace-normal break-words font-medium">
                             <Link
                               to={routes.portalSubmission.path}
                               params={{ ref: item.sourceRef }}

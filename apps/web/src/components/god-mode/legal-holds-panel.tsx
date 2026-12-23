@@ -512,7 +512,7 @@ export function LegalHoldsPanel() {
             </EmptyHeader>
           </Empty>
         ) : (
-          <Frame className="min-w-0 overflow-x-auto">
+          <Frame className="min-w-0">
             <Table scrollLabel={t("legalHolds.tableLabel")} scrollFade>
               <TableHeader>
                 <TableRow>

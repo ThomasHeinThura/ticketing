@@ -5,7 +5,12 @@ import {
   useLocation,
   useNavigate,
 } from "@tanstack/react-router";
-import { LoadingStatus, Skeleton, useDelayedPending } from "@taskdesk/ui";
+import {
+  LoadingStatus,
+  ScrollOwnerProvider,
+  Skeleton,
+  useDelayedPending,
+} from "@taskdesk/ui";
 import { lazy, Suspense, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import Layout from "@/components/common/layout";
@@ -16,6 +21,12 @@ import activateWorkspace from "@/fetchers/workspace/activate-workspace";
 import useGetProjects from "@/hooks/queries/project/use-get-projects";
 import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
 import useGetWorkspaces from "@/hooks/queries/workspace/use-get-workspaces";
+import {
+  type CanonicalAgentProjectView,
+  isAgentHomePath,
+  isAgentShellBypassPath,
+  matchCanonicalAgentProjectPath,
+} from "@/lib/agent-shell-routes";
 import { parseAgentHomeSearch } from "@/lib/routes";
 
 // `/agent` home is kaneo's own projects page, and every other `/agent/*` page renders inside
@@ -201,24 +212,12 @@ function AgentSectionTitle({ pathname }: { pathname: string }) {
   return t(agentSectionTitleKey(pathname));
 }
 
-type CanonicalProjectView =
-  | "overview"
-  | "work"
-  | "backlog"
-  | "cycles"
-  | "modules"
-  | "pages"
-  | "prerequisites"
-  | "team"
-  | "documents"
-  | "timeline";
-
 function CanonicalProjectFrame({
   projectKey,
   view,
 }: {
   projectKey: string;
-  view: CanonicalProjectView;
+  view: CanonicalAgentProjectView;
 }) {
   const backlog = view === "backlog";
   // The Timeline keeps Kaneo's Gantt live through the frame, as its old dashboard URL did.
@@ -255,9 +254,17 @@ function CanonicalProjectFrame({
         realtimeMode={backlog || timeline ? "canonical" : "page"}
       >
         {agile ? (
-          <div className="h-full overflow-y-auto">
-            <Outlet />
-          </div>
+          <section
+            className="h-full overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            data-scroll-owner="page"
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: a scroll region must be focusable to scroll by keyboard
+            tabIndex={0}
+            aria-label={project?.name ?? projectKey}
+          >
+            <ScrollOwnerProvider>
+              <Outlet />
+            </ScrollOwnerProvider>
+          </section>
         ) : (
           <Outlet />
         )}
@@ -270,7 +277,7 @@ function CanonicalProjectFrame({
 // whole page under `<Outlet />` (500 work-list rows, G11 LCP). Only the title subscribes.
 function AgentRootRoute() {
   const pathname = useLocation({ select: (location) => location.pathname });
-  if (pathname === "/agent" || pathname === "/agent/") {
+  if (isAgentHomePath(pathname)) {
     return (
       <Layout>
         <AgentHome />
@@ -279,21 +286,14 @@ function AgentRootRoute() {
   }
   // Settings use kaneo's full-page settings shell, as /dashboard/settings does. A work item's
   // full page and a project's Calendar bring their own header, so they get no frame here.
-  if (
-    pathname.startsWith("/agent/settings") ||
-    /^\/agent\/work-items\/[^/]+\/?$/u.test(pathname) ||
-    /^\/agent\/projects\/[^/]+\/calendar\/?$/u.test(pathname)
-  ) {
+  if (isAgentShellBypassPath(pathname)) {
     return <Outlet />;
   }
   // The project Overview (the bare project URL), its tabs, and the P5 agile and pages screens
   // (list and one level of detail) share the frame.
-  const projectPath =
-    /^\/agent\/projects\/([^/]+)(?:\/(?:(work|backlog|prerequisites|team|documents|timeline)|(cycles|modules|pages)(?:\/[^/]+)?))?\/?$/u.exec(
-      pathname,
-    );
+  const projectPath = matchCanonicalAgentProjectPath(pathname);
   if (projectPath) {
-    let projectKey = projectPath[1] ?? "";
+    let projectKey = projectPath.projectKey;
     try {
       projectKey = decodeURIComponent(projectKey);
     } catch {
@@ -303,11 +303,7 @@ function AgentRootRoute() {
       <Layout>
         <CanonicalProjectFrame
           projectKey={projectKey}
-          view={
-            (projectPath[2] ??
-              projectPath[3] ??
-              "overview") as CanonicalProjectView
-          }
+          view={projectPath.view}
         />
       </Layout>
     );

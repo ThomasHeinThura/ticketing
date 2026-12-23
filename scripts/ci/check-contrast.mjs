@@ -2397,6 +2397,9 @@ export function observeInheritedForegroundSurfaces(
       const nonColorBackgroundUtilities = new Set([
         "bg-auto",
         "bg-center",
+        "bg-clip-border",
+        "bg-clip-content",
+        "bg-clip-padding",
         "bg-contain",
         "bg-cover",
         "bg-fixed",

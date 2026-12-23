@@ -267,7 +267,7 @@ export default function WorkItemCosts({ item }: { item: WorkItemDetailRow }) {
           {t("timeTracking:costs.empty")}
         </p>
       ) : (
-        <Table>
+        <Table scrollLabel={t("timeTracking:costs.title")}>
           <TableHeader>
             <TableRow>
               <TableHead>{t("timeTracking:fields.date")}</TableHead>

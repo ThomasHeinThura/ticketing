@@ -410,7 +410,7 @@ function MembersTable({ workspaceId, invitations, users }: Props) {
         </DialogPopup>
       </Dialog>
       {canInvite && pendingInvitations.length > 0 ? <NoEmailNotice /> : null}
-      <Table>
+      <Table scrollLabel={t("team:members.pageTitle")}>
         <TableHeader>
           <TableRow>
             {/* The Name column takes the remaining width and its text truncates
