@@ -994,6 +994,17 @@ export const AUDITED_ROUTES: AuditedRoute[] = [
     mutations: [`${H}workspace/use-update-workspace.ts`],
   },
   {
+    route: "POST /workspace/{workspaceId}/members",
+    op: "addWorkspaceMember",
+    api: "workspace/index.ts",
+    actions: ["membership.changed"],
+    producers: ["workspace/controllers/add-workspace-member.ts"],
+    fetchers: [],
+    mutations: [],
+    noWeb:
+      "no web screen adds an existing workspace member directly through this route",
+  },
+  {
     route: "PATCH /workspace/{workspaceId}/members/{userId}/role",
     op: "updateWorkspaceMemberRole",
     api: "workspace/index.ts",
