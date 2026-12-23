@@ -48,17 +48,9 @@ let warnedNestedPageScroll = false;
 function warnNestedPageScroll() {
   if (warnedNestedPageScroll) return;
   warnedNestedPageScroll = true;
-  const viteDev = (import.meta as ImportMeta & { env?: { DEV?: boolean } }).env
-    ?.DEV;
-  const nodeProcess = (
-    globalThis as typeof globalThis & {
-      process?: { env?: { NODE_ENV?: string } };
-    }
-  ).process;
-  const isDev =
-    viteDev === true ||
-    (nodeProcess !== undefined && nodeProcess.env?.NODE_ENV !== "production");
-  if (isDev) {
+  if (
+    (import.meta as ImportMeta & { env?: { DEV?: boolean } }).env?.DEV === true
+  ) {
     console.warn(
       "PageContainer scroll is nested inside another scroll owner; rendering without its own scroller.",
     );

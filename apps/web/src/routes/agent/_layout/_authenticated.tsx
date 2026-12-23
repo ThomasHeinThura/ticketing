@@ -132,7 +132,9 @@ function ImpersonationShell({ impersonated }: { impersonated: boolean }) {
     const banner = bannerRef.current;
     if (!wrapper) return;
     if (!impersonated || !banner) {
-      wrapper.style.setProperty("--shell-top", "0px");
+      if (wrapper.style.getPropertyValue("--shell-top")) {
+        wrapper.style.removeProperty("--shell-top");
+      }
       return;
     }
     const updateShellTop = () => {
@@ -146,7 +148,7 @@ function ImpersonationShell({ impersonated }: { impersonated: boolean }) {
     observer.observe(banner);
     return () => {
       observer.disconnect();
-      wrapper.style.setProperty("--shell-top", "0px");
+      wrapper.style.removeProperty("--shell-top");
     };
   }, [impersonated]);
 

@@ -896,7 +896,7 @@ describe("check:ui — portal utility scan helpers", () => {
       );
       git("init");
       git("add", ".");
-      git("commit", "-m", "base without exclusion");
+      git("commit", "--no-gpg-sign", "-m", "base without exclusion");
 
       // Passing candidate exclusions that exclude example.tsx must NOT erase example.tsx
       // from the base revision's own token set.
@@ -916,7 +916,7 @@ describe("check:ui — portal utility scan helpers", () => {
         '@import "./index.css";\n@source not "./components/example.tsx";\n',
       );
       git("add", "apps/web/src/portal.css");
-      git("commit", "-m", "base with exclusion");
+      git("commit", "--no-gpg-sign", "-m", "base with exclusion");
 
       // Passing empty candidate exclusions must NOT pull the excluded base file into base.
       const baseWithBaseExclusion = portalUtilityTokensAtBaseRef(
