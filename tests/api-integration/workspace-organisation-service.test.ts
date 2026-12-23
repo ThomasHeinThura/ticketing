@@ -33,6 +33,8 @@ beforeEach(async () => {
     kind: "workspace",
     userId: w.manager.id,
     workspaceId: w.workspaceId,
+    actorType: "person",
+    apiKeyId: null,
   };
   const [person] = await db
     .select({ id: schema.personTable.id })
@@ -159,6 +161,8 @@ describe("create: switch, cap and rate limit", () => {
       kind: "workspace",
       userId: w.foreignManager.id,
       workspaceId: w.foreignWorkspaceId,
+      actorType: "person",
+      apiKeyId: null,
     });
     expect(other.kind).toBe("created");
   });

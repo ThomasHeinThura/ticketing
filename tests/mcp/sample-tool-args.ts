@@ -194,6 +194,122 @@ export function sampleToolArguments(
         changes: { objective: "revised" },
         expected: { objective: null },
       };
+    case "list_service_calendars":
+    case "list_sla_policies":
+    case "list_teams":
+    case "list_workspace_labels":
+    case "list_project_organisations":
+      return { workspaceId: input.workspaceId };
+    case "get_service_calendar":
+      return { serviceCalendarId: "calendar" };
+    case "create_service_calendar":
+      return {
+        idempotencyKey: input.idempotencyKey,
+        workspaceId: input.workspaceId,
+        name: "Business hours",
+        timezone: "UTC",
+        windows: { mon: [{ from: 540, to: 1020 }] },
+        holidays: [],
+      };
+    case "update_service_calendar":
+      return {
+        idempotencyKey: input.idempotencyKey,
+        serviceCalendarId: "calendar",
+        changes: { name: "Extended hours" },
+      };
+    case "delete_service_calendar":
+      return {
+        idempotencyKey: input.idempotencyKey,
+        serviceCalendarId: "calendar",
+      };
+    case "get_sla_policy":
+      return { slaPolicyId: "sla-policy" };
+    case "create_sla_policy":
+      return {
+        idempotencyKey: input.idempotencyKey,
+        workspaceId: input.workspaceId,
+        name: "Standard support",
+        calendarId: "calendar",
+        goals: [],
+      };
+    case "update_sla_policy":
+      return {
+        idempotencyKey: input.idempotencyKey,
+        slaPolicyId: "sla-policy",
+        changes: { atRiskThresholdPct: 80 },
+      };
+    case "publish_sla_policy":
+      return {
+        idempotencyKey: input.idempotencyKey,
+        slaPolicyId: "sla-policy",
+      };
+    case "get_team":
+      return { teamId: "team" };
+    case "create_team":
+      return {
+        idempotencyKey: input.idempotencyKey,
+        workspaceId: input.workspaceId,
+        name: "Operations",
+      };
+    case "update_team":
+      return {
+        idempotencyKey: input.idempotencyKey,
+        teamId: "team",
+        changes: { name: "Operations duty" },
+      };
+    case "delete_team":
+      return { idempotencyKey: input.idempotencyKey, teamId: "team" };
+    case "add_team_member":
+      return {
+        idempotencyKey: input.idempotencyKey,
+        teamId: "team",
+        personId: "person",
+      };
+    case "remove_team_member":
+      return {
+        idempotencyKey: input.idempotencyKey,
+        teamId: "team",
+        personId: "person",
+      };
+    case "get_workspace_project_settings":
+      return { workspaceId: input.workspaceId };
+    case "update_workspace_project_settings":
+      return {
+        idempotencyKey: input.idempotencyKey,
+        workspaceId: input.workspaceId,
+        expectedVersion: 1,
+        defaultSlaPolicyId: null,
+      };
+    case "add_workspace_member":
+      return {
+        idempotencyKey: input.idempotencyKey,
+        workspaceId: input.workspaceId,
+        userId: "user",
+        role: "member",
+      };
+    case "invite_workspace_member":
+      return {
+        idempotencyKey: input.idempotencyKey,
+        workspaceId: input.workspaceId,
+        email: "person@example.test",
+        role: "member",
+      };
+    case "create_customer_organisation":
+      return {
+        idempotencyKey: input.idempotencyKey,
+        workspaceId: input.workspaceId,
+        name: "Customer",
+        key: "customer",
+        defaultCustomerVisibility: "private",
+      };
+    case "update_customer_organisation":
+      return {
+        idempotencyKey: input.idempotencyKey,
+        workspaceId: input.workspaceId,
+        organisationId: "organisation",
+        expectedProfileEtag: "etag",
+        name: "Customer renamed",
+      };
     case "bulk_create_work_items":
       return {
         action: "preview",

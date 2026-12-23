@@ -543,6 +543,46 @@ describe("validatePolicy — there is no sixth kind", () => {
     expect(problems.join("\n")).toMatch(/a public route cannot be sessionOnly/);
   });
 
+  it("accepts allowRemoteMcpOAuth only beside sessionOnly on a constrained policy", () => {
+    expect(
+      validatePolicy("GET /api/workspace/{workspaceId}/project-settings", {
+        capability: "workspace:manage_settings",
+        scope: "workspace",
+        scopeSource: "row",
+        reach: "required",
+        sessionOnly: true,
+        allowRemoteMcpOAuth: true,
+      }),
+    ).toEqual([]);
+
+    const withoutSessionOnly = validatePolicy(
+      "GET /api/workspace/{workspaceId}/project-settings",
+      {
+        capability: "workspace:manage_settings",
+        scope: "workspace",
+        scopeSource: "row",
+        reach: "required",
+        allowRemoteMcpOAuth: true,
+      } as unknown as Policy,
+    );
+    expect(withoutSessionOnly.join("\n")).toMatch(
+      /allowRemoteMcpOAuth is legal only alongside sessionOnly: true/,
+    );
+  });
+
+  it("rejects a public route declaring allowRemoteMcpOAuth", () => {
+    const problems = validatePolicy("GET /api/x", {
+      public: true,
+      reason: "liveness probe",
+      sessionOnly: true,
+      allowRemoteMcpOAuth: true,
+    } as unknown as Policy);
+    expect(problems.join("\n")).toMatch(/public route/);
+    expect(problems.join("\n")).toMatch(
+      /a public route cannot declare allowRemoteMcpOAuth/,
+    );
+  });
+
   it("rejects a public route declaring elevated: true", () => {
     const problems = validatePolicy("GET /api/x", {
       public: true,

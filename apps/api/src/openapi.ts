@@ -13,6 +13,11 @@ export type ApiKey = {
   permissions: Record<string, string[]> | null;
   /** From the `api_key` extension row (MC-14); absent means a legacy personal, non-MCP key. */
   isMcp?: boolean;
+  /** Present only for a workspace-owned service key (AK-7); personal and MCP keys omit it. */
+  service?: {
+    readonly workspaceId: string;
+    readonly capabilities: readonly string[] | null;
+  };
 };
 
 export type BaseVariables = {

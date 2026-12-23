@@ -13,7 +13,7 @@ import {
   jsonResponse,
   z,
 } from "../openapi";
-import { normaliseTraceId } from "../permissions/shadow-middleware";
+import { ensurePolicyRequestId } from "../permissions/shadow-context";
 import { requireSessionOnly } from "../utils/require-session-only";
 import { requireWorkspaceCapability } from "../utils/require-workspace-capability";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
@@ -50,6 +50,12 @@ type Vars = BaseVariables & { workspaceId: string };
 
 const manage = [
   requireSessionOnly(),
+  workspaceAccess.fromParam("workspaceId"),
+  requireWorkspaceCapability("organisation:manage"),
+] as const;
+
+const manageRemoteMcpOAuth = [
+  requireSessionOnly({ allowRemoteMcpOAuth: true }),
   workspaceAccess.fromParam("workspaceId"),
   requireWorkspaceCapability("organisation:manage"),
 ] as const;
@@ -158,7 +164,7 @@ const createOrganisationRoute = createRoute({
   summary: "Create a customer organisation owned by this workspace",
   middleware: [
     noStoreHeader,
-    ...manage,
+    ...manageRemoteMcpOAuth,
     revalidateCreateCustomerOrganisationReplay,
   ] as const,
   request: {
@@ -185,7 +191,7 @@ const patchRoute = createRoute({
   summary: "Edit a customer organisation this workspace created",
   middleware: [
     noStoreHeader,
-    ...manage,
+    ...manageRemoteMcpOAuth,
     revalidatePatchCustomerOrganisationReplay,
   ] as const,
   request: {
@@ -240,15 +246,18 @@ async function actorOf(c: Context) {
   const userId = c.get("userId") as string;
   const [person] = await getActiveStaffPerson(userId);
   if (!person) throw new HTTPException(403, { message: "Forbidden" });
+  const apiKey = c.get("apiKey");
   const actor: WorkspaceActor = {
     kind: "workspace",
     userId,
     workspaceId: c.get("workspaceId") as string,
+    actorType: apiKey ? "api_key" : "person",
+    apiKeyId: apiKey?.id ?? null,
   };
   return { actor, personId: person.id };
 }
 
-const traceOf = (c: Context) => normaliseTraceId(c.req.header("x-request-id"));
+const traceOf = (c: Context) => ensurePolicyRequestId(c);
 
 const conflictBody = (profileEtag: string) => ({
   message: "organisation_profile_conflict" as const,

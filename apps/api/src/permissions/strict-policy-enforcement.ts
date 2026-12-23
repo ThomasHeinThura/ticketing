@@ -39,6 +39,7 @@ import {
   loadProjectOwnerTeamIdFor,
 } from "../project/hierarchy.repository";
 import { rejectNulByte } from "../utils/reject-nul-byte";
+import { isRemoteMcpOAuthRequest } from "../utils/require-session-only";
 import { enforcedPolicySources } from "./enforcement-config";
 import {
   type AuthenticatedApiKey,
@@ -587,7 +588,11 @@ async function buildContext(
 ): Promise<PolicyContext> {
   const { policy } = entry;
   if (entry.kind === "public" || entry.kind === "delegated") {
-    return { identity, target: {} };
+    return {
+      identity,
+      target: {},
+      remoteMcpOAuth: isRemoteMcpOAuthRequest(c),
+    };
   }
   if (!identity) refuse(401);
 
@@ -617,6 +622,7 @@ async function buildContext(
     return {
       identity,
       target: {},
+      remoteMcpOAuth: isRemoteMcpOAuthRequest(c),
       targetPersonId:
         typeof personParam === "string"
           ? (c.req.param(personParam) ?? null)
@@ -629,6 +635,7 @@ async function buildContext(
     return {
       identity,
       target: {},
+      remoteMcpOAuth: isRemoteMcpOAuthRequest(c),
       portalPredicateSatisfied: evidence.portalPredicateSatisfied,
     };
   }
@@ -709,6 +716,7 @@ async function buildContext(
   return {
     identity,
     target: {},
+    remoteMcpOAuth: isRemoteMcpOAuthRequest(c),
     scope,
     ...(ancestorProjectIds === undefined ? {} : { ancestorProjectIds }),
     inReach,

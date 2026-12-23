@@ -1,5 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import db, { schema } from "../../database";
+import { appendAuditSavepoint } from "../../events/audit-savepoint";
+import { notifyCurrentInstanceAdminsOfAuditFailure } from "../../instance/observability/audit-failure-notifier";
 import { findWorkspaceRoleByKey } from "../../permissions/workspace-role-authority.repository";
 import { roleGrantsOwner } from "../../utils/workspace-member-roles";
 import { assertMayAssignRole } from "../role-assignment-guard";
@@ -18,6 +20,9 @@ export type AddWorkspaceMemberInput = {
   role: string;
   /** Who is adding the person: the rank guard compares the role given with theirs. */
   actorUserId: string;
+  actorType: "person" | "api_key";
+  apiKeyId: string | null;
+  traceId: string;
 };
 
 export type AddedWorkspaceMember = {
@@ -62,7 +67,7 @@ async function addWorkspaceMember(
     throw new OwnerRoleNotAssignableHereError();
   }
 
-  return db.transaction(async (tx) => {
+  const { member, auditFailed } = await db.transaction(async (tx) => {
     await lockWorkspaceRoleAssignment(tx, input.workspaceId);
 
     const roleRow = await findWorkspaceRoleByKey(
@@ -120,13 +125,32 @@ async function addWorkspaceMember(
     if (!member) throw new Error("Workspace member insert returned no row");
     await syncWorkspaceAdminReach(tx, input.workspaceId, input.userId);
 
+    const auditFailed = await appendAuditSavepoint(tx, {
+      actorId: input.actorUserId,
+      actorType: input.actorType,
+      apiKeyId: input.apiKeyId,
+      traceId: input.traceId,
+      workspaceId: input.workspaceId,
+      action: "membership.changed",
+      entityType: "workspace_member",
+      entityId: input.userId,
+      before: null,
+      after: { kind: "member_added", userId: input.userId, role: input.role },
+    });
+
     return {
-      ...user,
-      workspaceMemberId: member.id,
-      role: input.role,
-      joinedAt,
+      member: {
+        ...user,
+        workspaceMemberId: member.id,
+        role: input.role,
+        joinedAt,
+      },
+      auditFailed,
     };
   });
+
+  if (auditFailed) await notifyCurrentInstanceAdminsOfAuditFailure("mutation");
+  return member;
 }
 
 export default addWorkspaceMember;

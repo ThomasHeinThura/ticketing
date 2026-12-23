@@ -8,6 +8,7 @@ it("classifies exactly the remote registrations using known TaskDesk capabilitie
   registerTools({ registerTool: (name: string) => names.push(name) } as never, {
     client: {} as never,
     includeLocalImport: false,
+    includeRemoteOAuthOnly: true,
   });
   expect(names.sort()).toEqual(Object.keys(TOOL_CAPABILITIES).sort());
   for (const [tool, capabilities] of Object.entries(TOOL_CAPABILITIES)) {

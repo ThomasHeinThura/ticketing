@@ -1,5 +1,7 @@
 import type { Context, Next } from "hono";
 import { HTTPException } from "hono/http-exception";
+import { portalForHost } from "../auth/portal-host";
+import { mcpTransportPrincipalOf } from "../mcp-oauth/transport-principal";
 import {
   markShadowLegacyAuthorizationUnknown,
   setShadowLegacyAuthorization,
@@ -22,22 +24,23 @@ import {
  * context variables the current runtime actually has
  * (`apps/api/src/utils/authenticate-api-request.ts`), not the future `ResolvedIdentity` shape.
  *
- * **What "session-only" preserves.** The four routes this middleware guards are native
- * replacements for reads the still-mounted better-auth `organization()` plugin used to serve.
- * That plugin is configured `enableSessionForAPIKeys: false` (`apps/api/src/auth.ts`), so an
- * API key never became a session there -- `/organization/*` was, in effect, session-only. Every
- * route added below the app-wide auth guard in `index.ts` is reachable by API key too
- * (retrofit plan, risk R10), so without this guard the four new routes would silently *widen*
- * reach relative to what they replace. The architecture default (2026-09-08) is to preserve
- * that inherited restriction, not widen it ahead of a deliberate runtime-policy decision.
+ * **What "session-only" preserves.** Routes using this middleware are browser-administration
+ * surfaces that must not become ordinary API-key surfaces merely because they sit below the
+ * app-wide auth guard in `index.ts` (retrofit plan, risk R10). The architecture default
+ * (2026-09-08) is to preserve that restriction unless a deliberate runtime-policy decision
+ * names a narrow exception. The locked 22 Dec 2026 Option A exception is exactly six routes
+ * and only the reviewed remote OAuth MCP in-process transport; it is opt-in per route through
+ * `allowRemoteMcpOAuth`.
  *
  * **Credential kinds refused.** Mirrors the four-kind model `packages/permissions/src/
  * identity.ts` documents (`session` / `api_key` / `mcp_key` / `impersonation`), translated to
  * what the current runtime can actually observe:
  * - `c.get("apiKey")` set -- an API key (`x-api-key` header, or a Bearer token that resolved to
- *   one). The current runtime has no separate `mcp_key` credential kind of its own (there is
- *   no `is_mcp` concept in `apps/api/src/utils/verify-api-key.ts`); every API key is refused
- *   here, which is a superset of refusing `mcp_key` alone and cannot under-refuse it.
+ *   one). It is refused unless the route opted into `allowRemoteMcpOAuth` and the request is
+ *   the remote OAuth MCP transport carrying a personal MCP key: the module-private transport
+ *   principal must be present, `isMcp` must be true, the key must not be a workspace service
+ *   key, and the host must not be the customer portal. Ordinary REST keys and stdio MCP keys
+ *   have no transport principal and remain refused.
  * - `session.impersonatedBy` set -- an impersonation session. No `admin()` / impersonation
  *   plugin is mounted in `apps/api/src/auth.ts` today (`grep -rn "admin(" apps/api/src/auth.ts`
  *   finds nothing), so this branch is currently unreachable. Kept as defence in depth: the
@@ -50,19 +53,46 @@ import {
  *   rather than assumed innocent.
  *
  * A real browser session (cookie or better-auth bearer session token; both populate
- * `c.get("session")` with `apiKey` absent) is the only credential this middleware accepts.
+ * `c.get("session")` with `apiKey` absent) is accepted, as is the narrow per-route remote
+ * OAuth MCP exception above. Nothing else is.
  */
+export function isRemoteMcpOAuthRequest(c: Context): boolean {
+  const apiKey = c.get("apiKey") as
+    | { id?: string; isMcp?: boolean; service?: unknown }
+    | undefined;
+  return (
+    apiKey !== undefined &&
+    mcpTransportPrincipalOf(c) !== null &&
+    apiKey.isMcp === true &&
+    !apiKey.service &&
+    portalForHost(c.req.header("host")) !== "customer"
+  );
+}
+
 export function requireSessionOnly(
-  options: { allowImpersonation?: boolean } = {},
+  options: { allowImpersonation?: boolean; allowRemoteMcpOAuth?: boolean } = {},
 ) {
   return async (c: Context, next: Next) => {
     markShadowLegacyAuthorizationUnknown(c);
-    if (c.get("apiKey")) {
-      setShadowLegacyAuthorization(c, "denied");
-      throw new HTTPException(403, {
-        message:
-          "session_required: this route accepts a browser session only, not an API key",
-      });
+    const apiKey = c.get("apiKey") as
+      | {
+          id: string;
+          isMcp?: boolean;
+          service?: unknown;
+        }
+      | undefined;
+    if (apiKey) {
+      const remoteMcpOAuthAllowed =
+        options.allowRemoteMcpOAuth === true && isRemoteMcpOAuthRequest(c);
+      if (!remoteMcpOAuthAllowed) {
+        setShadowLegacyAuthorization(c, "denied");
+        throw new HTTPException(403, {
+          message:
+            "session_required: this route accepts a browser session only, not an API key",
+        });
+      }
+      setShadowLegacyAuthorization(c, "allowed");
+      return next();
     }
 
     const session = c.get("session") as {

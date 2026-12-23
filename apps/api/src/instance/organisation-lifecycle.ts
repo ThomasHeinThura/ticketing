@@ -1391,8 +1391,19 @@ export function isOrganisationKeyConflict(error: unknown) {
 
 /** Who is writing: an instance admin, or a workspace manager acting inside one workspace. */
 export type OrganisationActor =
-  | { kind: "admin"; userId: string }
-  | { kind: "workspace"; userId: string; workspaceId: string };
+  | {
+      kind: "admin";
+      userId: string;
+      actorType: "person" | "api_key";
+      apiKeyId: string | null;
+    }
+  | {
+      kind: "workspace";
+      userId: string;
+      workspaceId: string;
+      actorType: "person" | "api_key";
+      apiKeyId: string | null;
+    };
 
 /** Audit scope for a write: workspace actors are recorded against their workspace. */
 function actorAudit(actor: OrganisationActor): {
@@ -1471,8 +1482,8 @@ export async function createOrganisationInTransaction(
     invitationRef.value = await prepareCustomerInvitation(tx, {
       actor: {
         userId: actor.userId,
-        actorType: "person",
-        apiKeyId: null,
+        actorType: actor.actorType,
+        apiKeyId: actor.apiKeyId,
       },
       identity,
       scope: {
@@ -1512,7 +1523,8 @@ export async function createOrganisationInTransaction(
   await appendAuditLog(tx, {
     action: "organisation.created",
     actorId: actor.userId,
-    actorType: "person",
+    actorType: actor.actorType,
+    apiKeyId: actor.apiKeyId,
     traceId,
     workspaceId: audit.workspaceId,
     organisationId: id,
@@ -1700,7 +1712,12 @@ const routes = apiRouter()
         createOrganisationInTransaction(tx, {
           id,
           body,
-          actor: { kind: "admin", userId: actorUserId },
+          actor: {
+            kind: "admin",
+            userId: actorUserId,
+            actorType: "person",
+            apiKeyId: null,
+          },
           actorPersonId: actor.id,
           identity,
           invitationRef,
@@ -1787,7 +1804,12 @@ const routes = apiRouter()
       result = await patchOrganisationProfile({
         id,
         body,
-        actor: { kind: "admin", userId: actorUserId },
+        actor: {
+          kind: "admin",
+          userId: actorUserId,
+          actorType: "person",
+          apiKeyId: null,
+        },
         actorId: actor.id,
         traceId: normaliseTraceId(c.req.header("x-request-id")),
       });
@@ -1827,7 +1849,12 @@ const routes = apiRouter()
     const result = await updateOrganisationStatus({
       id,
       expectedProfileEtag,
-      actor: { kind: "admin", userId: actorUserId },
+      actor: {
+        kind: "admin",
+        userId: actorUserId,
+        actorType: "person",
+        apiKeyId: null,
+      },
       action: "suspend",
       traceId: normaliseTraceId(c.req.header("x-request-id")),
     });
@@ -1862,7 +1889,12 @@ const routes = apiRouter()
     const result = await updateOrganisationStatus({
       id,
       expectedProfileEtag,
-      actor: { kind: "admin", userId: actorUserId },
+      actor: {
+        kind: "admin",
+        userId: actorUserId,
+        actorType: "person",
+        apiKeyId: null,
+      },
       action: "unsuspend",
       traceId: normaliseTraceId(c.req.header("x-request-id")),
     });
@@ -2022,7 +2054,8 @@ export async function patchOrganisationProfile(input: {
     await appendAuditLog(tx, {
       action: "organisation.updated",
       actorId: actor.userId,
-      actorType: "person",
+      actorType: actor.actorType,
+      apiKeyId: actor.apiKeyId,
       traceId,
       workspaceId: audit.workspaceId,
       organisationId: id,
@@ -2076,7 +2109,8 @@ export async function updateOrganisationStatus(input: {
     await appendAuditLog(tx, {
       action: active ? "organisation.unsuspended" : "organisation.suspended",
       actorId: actor.userId,
-      actorType: "person",
+      actorType: actor.actorType,
+      apiKeyId: actor.apiKeyId,
       traceId,
       workspaceId: audit.workspaceId,
       organisationId: id,

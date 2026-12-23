@@ -237,8 +237,15 @@ export function validatePolicy(routeKey: string, policy: Policy): string[] {
   // met that type.
   const flags = policy as {
     readonly elevated?: unknown;
+    readonly sessionOnly?: unknown;
+    readonly allowRemoteMcpOAuth?: unknown;
     readonly elevationExemptionReason?: unknown;
   };
+  if (flags.allowRemoteMcpOAuth === true && flags.sessionOnly !== true) {
+    problems.push(
+      `${at}: allowRemoteMcpOAuth is legal only alongside sessionOnly: true`,
+    );
+  }
   const hasExemptionReason =
     typeof flags.elevationExemptionReason === "string" &&
     flags.elevationExemptionReason.trim() !== "";
@@ -260,11 +267,17 @@ export function validatePolicy(routeKey: string, policy: Policy): string[] {
   if (kind === "public") {
     const flags = policy as {
       readonly sessionOnly?: unknown;
+      readonly allowRemoteMcpOAuth?: unknown;
       readonly elevated?: unknown;
     };
     if (flags.sessionOnly === true) {
       problems.push(
         `${at}: a public route cannot be sessionOnly — kind 4 accepts a request with no credential at all, so there is no session to require`,
+      );
+    }
+    if (flags.allowRemoteMcpOAuth === true) {
+      problems.push(
+        `${at}: a public route cannot declare allowRemoteMcpOAuth — kind 4 accepts a request with no credential at all`,
       );
     }
     if (flags.elevated === true) {

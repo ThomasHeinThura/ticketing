@@ -10,20 +10,24 @@ import {
   utf8StoredForm,
 } from "../middleware/replay-200";
 import { z } from "../openapi";
+import { isRemoteMcpOAuthRequest } from "../utils/require-session-only";
 import { buildStaffInvitationLink } from "../utils/send-workspace-invitation-email";
 import {
+  hasReplayWorkspaceMemberByEmail,
   isActiveStaffUserUnbanned,
   listReplayMembershipRows,
   loadLatestRoleReassignReplayAudit,
   loadLatestRoleUpdateReplayAudit,
   loadReplayInvitation,
   loadReplaySessionActiveWorkspace,
+  loadReplayStaffInvitationsByEmail,
   loadReplayUserIdentity,
   loadReplayWorkspace,
 } from "./replay.repository";
 import {
   activatedWorkspaceSchema,
   invitedWorkspaceMemberSchema,
+  remoteInvitedWorkspaceMemberSchema,
   workspaceMemberRoleSchema,
   workspaceMemberSchema,
   workspaceRoleSchema,
@@ -88,6 +92,13 @@ const replayedInvitationSchema = z.strictObject({
   createdAt: replayTimestamp,
 });
 export type ReplayedInvitation = z.infer<typeof replayedInvitationSchema>;
+
+const replayedRemoteInvitationSchema = z.strictObject({
+  ...remoteInvitedWorkspaceMemberSchema.shape,
+  expiresAt: replayTimestamp,
+  createdAt: replayTimestamp,
+});
+type ReplayedRemoteInvitation = z.infer<typeof replayedRemoteInvitationSchema>;
 
 const replayedRoleSchema = z.strictObject({
   ...workspaceRoleSchema.shape,
@@ -198,7 +209,7 @@ export function updatedWorkspaceMemberRoleReceiptMatches(
 
 export function invitationReceiptMatches(
   input: z.infer<typeof inviteWorkspaceMemberBody>,
-  receipt: ReplayedInvitation,
+  receipt: Pick<ReplayedRemoteInvitation, "email" | "role" | "inviterId">,
   inviterId: string,
 ): boolean {
   const email = input.email.trim().toLowerCase();
@@ -397,27 +408,36 @@ function sessionUserId(c: Context): string {
 }
 
 async function validateInviteWorkspaceMember(c: Context, value: unknown) {
+  if (!isRemoteMcpOAuthRequest(c)) unavailableWorkspaceReplay();
   const input = await parseReplayBody(
     c,
     inviteWorkspaceMemberBody,
     unavailableWorkspaceReplay,
   );
   const workspaceId = c.req.param("workspaceId") ?? "";
-  const body = parseReceipt(replayedInvitationSchema, value);
-  if (!invitationReceiptMatches(input, body, sessionUserId(c)))
+  const body = parseReceipt(replayedRemoteInvitationSchema, value);
+  if (
+    body.status !== "pending" ||
+    !invitationReceiptMatches(input, body, sessionUserId(c))
+  )
     unavailableWorkspaceReplay();
   const role = input.role ?? body.role;
   if (!role) unavailableWorkspaceReplay();
   await guardMayAssign(workspaceId, sessionUserId(c), role);
-  const row = await loadReplayInvitation(workspaceId, body.id);
+  if (await hasReplayWorkspaceMemberByEmail(workspaceId, body.email))
+    unavailableWorkspaceReplay();
+  const rows = await loadReplayStaffInvitationsByEmail(workspaceId, body.email);
   if (
-    !row ||
-    row.email !== body.email ||
-    row.role !== body.role ||
-    row.status !== body.status ||
-    row.inviterId !== body.inviterId ||
-    !timestampEqual(body.expiresAt, row.expiresAt) ||
-    !timestampEqual(body.createdAt, row.createdAt)
+    !rows.some(
+      (row) =>
+        row.email === body.email &&
+        row.role === body.role &&
+        row.status === body.status &&
+        row.inviterId === body.inviterId &&
+        timestampEqual(body.expiresAt, row.expiresAt) &&
+        timestampEqual(body.createdAt, row.createdAt) &&
+        row.expiresAt.getTime() > Date.now(),
+    )
   )
     unavailableWorkspaceReplay();
 }
@@ -733,6 +753,7 @@ export const revalidateUpdateWorkspaceMemberRoleReplay =
 export const revalidateInviteWorkspaceMemberReplay = revalidateIdempotent200(
   unavailableWorkspaceReplay,
   validateInviteWorkspaceMember,
+  201,
 );
 export const revalidateCopyWorkspaceInvitationLinkReplay =
   revalidateIdempotent200(

@@ -40,6 +40,7 @@ export function createRemoteMcpServer(opts: {
   registerTools(visible as unknown as McpServer, {
     client: opts.client,
     includeLocalImport: false,
+    includeRemoteOAuthOnly: true,
     ...(opts.telemetry ? { telemetry: opts.telemetry } : {}),
   });
   return server;

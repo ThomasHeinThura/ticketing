@@ -5463,6 +5463,47 @@
           "delivered"
         ]
       },
+      "RemoteInvitedWorkspaceMember": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "inviterId": {
+            "type": "string"
+          },
+          "delivered": {
+            "type": "boolean",
+            "description": "Whether the invitation email was handed to the configured mail provider."
+          }
+        },
+        "required": [
+          "email",
+          "role",
+          "status",
+          "expiresAt",
+          "createdAt",
+          "inviterId",
+          "delivered"
+        ]
+      },
       "WorkspaceInvitationCopiedLink": {
         "type": "object",
         "properties": {
@@ -11758,7 +11799,7 @@
           "MCP"
         ],
         "summary": "Remote MCP endpoint (Streamable HTTP, stateless)",
-        "description": "Bearer: a tdo_ access token from the MCP OAuth flow. POST carries one JSON-RPC message; GET and DELETE answer 405. The tools are the stdio server's, run in process through the normal API guard.",
+        "description": "Bearer: a tdo_ access token from the MCP OAuth flow. POST carries one JSON-RPC message; GET and DELETE answer 405. Remote OAuth tools run in process through the normal API guard; the six reviewed workspace-administration tools are specific to this transport and are not registered on stdio.",
         "security": [],
         "responses": {
           "200": {
@@ -11883,7 +11924,7 @@
           "MCP"
         ],
         "summary": "Remote MCP endpoint (Streamable HTTP, stateless)",
-        "description": "Bearer: a tdo_ access token from the MCP OAuth flow. POST carries one JSON-RPC message; GET and DELETE answer 405. The tools are the stdio server's, run in process through the normal API guard.",
+        "description": "Bearer: a tdo_ access token from the MCP OAuth flow. POST carries one JSON-RPC message; GET and DELETE answer 405. Remote OAuth tools run in process through the normal API guard; the six reviewed workspace-administration tools are specific to this transport and are not registered on stdio.",
         "security": [],
         "responses": {
           "200": {
@@ -12008,7 +12049,7 @@
           "MCP"
         ],
         "summary": "Remote MCP endpoint (Streamable HTTP, stateless)",
-        "description": "Bearer: a tdo_ access token from the MCP OAuth flow. POST carries one JSON-RPC message; GET and DELETE answer 405. The tools are the stdio server's, run in process through the normal API guard.",
+        "description": "Bearer: a tdo_ access token from the MCP OAuth flow. POST carries one JSON-RPC message; GET and DELETE answer 405. Remote OAuth tools run in process through the normal API guard; the six reviewed workspace-administration tools are specific to this transport and are not registered on stdio.",
         "security": [],
         "responses": {
           "200": {
@@ -40291,11 +40332,21 @@
         },
         "responses": {
           "200": {
-            "description": "The created (or resent) invitation",
+            "description": "The created (or resent) invitation (browser sessions)",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/InvitedWorkspaceMember"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Secret-free delivery receipt returned to approved remote OAuth MCP callers (omits the acceptance-link invitation identifier)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteInvitedWorkspaceMember"
                 }
               }
             }
@@ -40321,7 +40372,7 @@
             }
           },
           "403": {
-            "description": "An API key or impersonation session (session_required), no workspace access, missing invitation:create permission, a guest account inviting on cloud, or a disposable-email invitee on cloud",
+            "description": "A non-exempt API key (anything other than the approved remote OAuth MCP transport) or impersonation session (session_required), no workspace access, missing invitation:create permission, a guest account inviting on cloud, or a disposable-email invitee on cloud",
             "content": {
               "text/plain": {
                 "schema": {
@@ -104180,6 +104231,31 @@
                       "add_project_member",
                       "update_project_member",
                       "remove_project_member",
+                      "list_service_calendars",
+                      "get_service_calendar",
+                      "create_service_calendar",
+                      "update_service_calendar",
+                      "delete_service_calendar",
+                      "list_sla_policies",
+                      "get_sla_policy",
+                      "create_sla_policy",
+                      "update_sla_policy",
+                      "publish_sla_policy",
+                      "list_teams",
+                      "get_team",
+                      "create_team",
+                      "update_team",
+                      "delete_team",
+                      "add_team_member",
+                      "remove_team_member",
+                      "list_workspace_labels",
+                      "list_project_organisations",
+                      "get_workspace_project_settings",
+                      "update_workspace_project_settings",
+                      "add_workspace_member",
+                      "invite_workspace_member",
+                      "create_customer_organisation",
+                      "update_customer_organisation",
                       "search_work_items",
                       "get_work_item",
                       "get_work_item_activity",

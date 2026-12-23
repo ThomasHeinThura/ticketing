@@ -275,6 +275,7 @@ export const workspacePolicies = {
     scopeSource: "request",
     reach: "required",
     sessionOnly: true,
+    allowRemoteMcpOAuth: true,
     elevated: false,
     elevationExemptionReason:
       "inserts an ordinary member row with an existing role; grants no sees_all/reach change (permissions.md's one elevated action under workspace:manage_members) and the elevated table carries no row for member add",
@@ -372,6 +373,7 @@ export const workspacePolicies = {
     scopeSource: "request",
     reach: "required",
     sessionOnly: true,
+    allowRemoteMcpOAuth: true,
   },
 
   // C-6 (D-N) — audit and return the staff workspace invitation link on copy. Agent-host browser
@@ -489,6 +491,7 @@ export const workspacePolicies = {
     scopeSource: "row",
     reach: "required",
     sessionOnly: true,
+    allowRemoteMcpOAuth: true,
   },
   "PATCH /api/workspace/{workspaceId}/project-settings": {
     capability: "workspace:manage_settings",
@@ -496,6 +499,7 @@ export const workspacePolicies = {
     scopeSource: "row",
     reach: "required",
     sessionOnly: true,
+    allowRemoteMcpOAuth: true,
   },
   "GET /api/workspace/{workspaceId}/state-templates": {
     capability: "workspace:manage_settings",

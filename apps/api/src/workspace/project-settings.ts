@@ -14,6 +14,7 @@ import {
   z,
 } from "../openapi";
 import { withWorkspaceDeletionAccessLifecycle } from "../pending-action/workspace-access-invalidation";
+import { ensurePolicyRequestId } from "../permissions/shadow-context";
 import {
   countPendingScheduledTransitionsForStates,
   loadTemplateStateRowsForProjectsForUpdate,
@@ -116,6 +117,7 @@ type AuditActor = {
   actorId: string;
   actorType: "person" | "api_key";
   apiKeyId: string | null;
+  traceId: string;
 };
 type SettingsTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -148,6 +150,7 @@ function auditActor(c: Context): AuditActor {
     actorId: c.get("userId") as string,
     actorType: apiKey ? "api_key" : "person",
     apiKeyId: apiKey?.id ?? null,
+    traceId: ensurePolicyRequestId(c),
   };
 }
 
@@ -169,6 +172,7 @@ async function appendSettingsAudit(
         actorId: input.actor.actorId,
         actorType: input.actor.actorType,
         apiKeyId: input.actor.apiKeyId,
+        traceId: input.actor.traceId,
         workspaceId: input.workspaceId,
         action: input.action,
         entityType: input.entityType,
@@ -261,7 +265,7 @@ const getProjectSettingsRoute = createRoute({
   summary: "Get project defaults and the enabled workspace state set",
   middleware: [
     workspaceAccess.fromParam("workspaceId"),
-    requireSessionOnly(),
+    requireSessionOnly({ allowRemoteMcpOAuth: true }),
     requireWorkspaceCapability("workspace:manage_settings"),
   ] as const,
   request: { params: workspaceParam },
@@ -283,7 +287,7 @@ const updateProjectSettingsRoute = createRoute({
   summary: "Update workspace defaults for new and inheriting projects",
   middleware: [
     workspaceAccess.fromParam("workspaceId"),
-    requireSessionOnly(),
+    requireSessionOnly({ allowRemoteMcpOAuth: true }),
     requireWorkspaceCapability("workspace:manage_settings"),
     revalidateUpdateWorkspaceProjectSettingsReplay,
   ] as const,
