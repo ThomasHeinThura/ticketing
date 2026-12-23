@@ -37,4 +37,10 @@ describe("work-item dates in a UTC−x zone", () => {
     );
     expect(dayToIso(isoToDay(due), due)).toBe(due);
   });
+
+  it("labels timed due dates in the instance timezone", () => {
+    expect(formatWorkItemDay("2026-12-01T22:00:00.000Z", "Asia/Yangon")).toBe(
+      "Dec 2, 2026",
+    );
+  });
 });

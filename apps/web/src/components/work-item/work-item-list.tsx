@@ -45,10 +45,11 @@ import {
 import { useTranslation } from "react-i18next";
 import { LazyActionTooltip } from "@/components/common/lazy-action-tooltip";
 import useRestoreWorkItem from "@/hooks/mutations/work-item/use-restore-work-item";
+import useInstanceTimezone from "@/hooks/queries/config/use-instance-timezone";
 import { useProjectViewPreferenceWithSave } from "@/hooks/use-project-view-preference-with-save";
 import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
 import { formatValue } from "@/lib/custom-field";
-import { formatCalendarDateShort } from "@/lib/format";
+import { formatDueDateShort } from "@/lib/format";
 import { getPriorityIcon } from "@/lib/priority";
 import {
   type NativeWorkItemSearchColumn,
@@ -460,6 +461,7 @@ function WorkItemListPresentation({
   onColumnWidthCommit,
   onColumnWidthCancel,
 }: WorkItemListProps & ResizeProps) {
+  const timeZone = useInstanceTimezone();
   const placeholderVisible = useDelayedPending(Boolean(isLoading), {
     releaseNow: !isLoading && Boolean(workItems) && workItems?.length === 0,
   });
@@ -988,7 +990,7 @@ function WorkItemListPresentation({
         ) : controls?.dueDateControl ? (
           controls.dueDateControl
         ) : item.dueDate ? (
-          formatCalendarDateShort(item.dueDate)
+          formatDueDateShort(item.dueDate, timeZone)
         ) : (
           noDueDateLabel
         );

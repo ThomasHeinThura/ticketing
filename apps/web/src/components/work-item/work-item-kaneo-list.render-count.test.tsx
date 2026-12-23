@@ -33,6 +33,9 @@ const probe = vi.hoisted(() => ({
     isLoading: false,
   },
 }));
+vi.mock("@/hooks/queries/config/use-instance-timezone", () => ({
+  default: () => "UTC",
+}));
 vi.mock("@/components/list-view/task-row", async (importOriginal) => {
   const actual =
     await importOriginal<typeof import("@/components/list-view/task-row")>();

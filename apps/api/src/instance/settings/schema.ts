@@ -1,4 +1,4 @@
-import { isKnownTimezone } from "../../notification/digest-window";
+import { isIanaTimeZone } from "@taskdesk/domain";
 import { z } from "../../openapi";
 
 /**
@@ -33,7 +33,7 @@ export const settingsFields = {
     .trim()
     .min(1)
     .max(64)
-    .refine(isKnownTimezone, "unknown_timezone"),
+    .refine(isIanaTimeZone, "unknown_timezone"),
   workspaceManagersMayCreateOrganisations: z.boolean(),
   workspaceOrganisationCap: z.number().int().min(1).max(1000),
   attachmentMaxBytes: z.number().int().min(1024).max(2_147_483_647),

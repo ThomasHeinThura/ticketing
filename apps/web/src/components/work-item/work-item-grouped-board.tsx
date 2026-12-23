@@ -37,6 +37,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/avatar";
 import { ColumnShell } from "@/components/kanban-board/column/column-shell";
 import { getProjectLabels } from "@/fetchers/label/project-labels";
 import getAssignablePeople from "@/fetchers/work-item/get-assignable-people";
+import useInstanceTimezone from "@/hooks/queries/config/use-instance-timezone";
 import { useDndAccessibility } from "@/hooks/use-dnd-accessibility";
 import { cn } from "@/lib/cn";
 import { getInitials } from "@/lib/get-initials";
@@ -133,6 +134,7 @@ export default function WorkItemGroupedBoard({
   onSelectionChange: (key: string, checked: boolean) => void;
   onOpenItem?: (key: string) => void;
 }) {
+  const timeZone = useInstanceTimezone();
   const { t } = useTranslation();
   const preferences = useBoardCardPreferences();
   const unassignedLabel = t("tasks:assignee.unassigned");
@@ -358,6 +360,7 @@ export default function WorkItemGroupedBoard({
                   unavailableLabel={unavailableLabel}
                   unassignedLabel={unassignedLabel}
                   keyboardHintIds={keyboardHintIds}
+                  timeZone={timeZone}
                   t={t}
                 />
               ))}
@@ -397,6 +400,7 @@ export default function WorkItemGroupedBoard({
                 unavailableLabel={unavailableLabel}
                 unassignedLabel={unassignedLabel}
                 keyboardHintIds={keyboardHintIds}
+                timeZone={timeZone}
                 t={t}
               />
             </div>
@@ -454,6 +458,7 @@ function GroupColumn({
   unavailableLabel,
   unassignedLabel,
   keyboardHintIds,
+  timeZone,
   t,
 }: {
   group: WorkItemBoardGroup;
@@ -477,6 +482,7 @@ function GroupColumn({
   unavailableLabel: string;
   unassignedLabel: string;
   keyboardHintIds: { interactive: string; readonly: string };
+  timeZone: string;
   t: TFunction;
 }) {
   const { setNodeRef } = useDroppable({
@@ -514,6 +520,7 @@ function GroupColumn({
       unavailableLabel={unavailableLabel}
       unassignedLabel={unassignedLabel}
       keyboardHintIds={keyboardHintIds}
+      timeZone={timeZone}
       t={t}
     />
   );

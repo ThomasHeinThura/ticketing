@@ -1,11 +1,11 @@
+import { isPastDue } from "@taskdesk/domain";
 import {
   and,
-  between,
+  asc,
   eq,
   gte,
   isNotNull,
   isNull,
-  lt,
   lte,
   or,
   sql,
@@ -26,6 +26,7 @@ import {
   workItemTable,
 } from "../database/schema";
 import { dbNowUtc } from "../utils/db-time";
+import { overdueThresholdInScanWindow } from "./overdue-scan";
 
 /** Bounded idle-time cleanup of expired ingress budgets; active budgets remain intact. */
 export async function purgeExpiredRequestRateCounters(): Promise<number> {
@@ -181,12 +182,28 @@ export async function renewJobLease(
 
 export type ReminderType = "configured_before" | "overdue";
 
+/**
+ * Marker (not a sent reminder) left when an item's assignee or due date changed: the
+ * overdue scan then also picks the item up when it is more than a window overdue.
+ */
+const REMINDER_REARMED = "rearmed";
+const REMINDER_ITEM_FINAL_GROUPS = ["completed", "cancelled"];
+/** Upper bound of `dueDateReminderLeadTimeMinutes` (notification-preferences/schema.ts). */
+const MAX_REMINDER_LEAD_MINUTES = 43_200;
+/** Superset allowance for the zoned next-midnight threshold behind/ahead of UTC. */
+const MAX_OVERDUE_THRESHOLD_LAG_MS = 48 * 60 * 60_000;
+
 export async function lockReminderTask(taskId: string, executor: Executor) {
   const [task] = await executor
-    .select({ dueDate: taskTable.dueDate })
+    .select({
+      dueDate: taskTable.dueDate,
+      userId: taskTable.userId,
+      isFinal: columnTable.isFinal,
+    })
     .from(taskTable)
+    .leftJoin(columnTable, eq(taskTable.columnId, columnTable.id))
     .where(eq(taskTable.id, taskId))
-    .for("update");
+    .for("update", { of: taskTable });
   return task;
 }
 
@@ -195,8 +212,10 @@ export async function listTasksNeedingReminder(
   windowStart: Date,
   windowEnd: Date,
   reminderType: ReminderType,
+  timeZone = "UTC",
+  rearmed = false,
 ) {
-  return db
+  const rows = await db
     .select({
       id: taskTable.id,
       title: taskTable.title,
@@ -225,7 +244,26 @@ export async function listTasksNeedingReminder(
         isNotNull(taskTable.dueDate),
         reminderType === "configured_before"
           ? sql`${taskTable.dueDate} - (COALESCE(${userNotificationPreferenceTable.dueDateReminderLeadTimeMinutes}, 1440) * interval '1 minute') BETWEEN ${windowStart.toISOString()} AND ${windowEnd.toISOString()}`
-          : between(taskTable.dueDate, windowStart, windowEnd),
+          : rearmed
+            ? and(
+                lte(
+                  taskTable.dueDate,
+                  new Date(windowEnd.getTime() + MAX_OVERDUE_THRESHOLD_LAG_MS),
+                ),
+                sql`EXISTS (SELECT 1 FROM ${taskReminderSentTable} AS rearm WHERE rearm.task_id = ${taskTable.id} AND rearm.reminder_type = ${REMINDER_REARMED})`,
+              )
+            : and(
+                gte(
+                  taskTable.dueDate,
+                  new Date(
+                    windowStart.getTime() - MAX_OVERDUE_THRESHOLD_LAG_MS,
+                  ),
+                ),
+                lte(
+                  taskTable.dueDate,
+                  new Date(windowEnd.getTime() + MAX_OVERDUE_THRESHOLD_LAG_MS),
+                ),
+              ),
         isNull(taskReminderSentTable.id),
         or(
           isNull(userNotificationPreferenceTable.id),
@@ -235,6 +273,18 @@ export async function listTasksNeedingReminder(
         or(isNull(columnTable.isFinal), eq(columnTable.isFinal, false)),
       ),
     );
+  if (reminderType === "configured_before") return rows;
+  return rows.filter(
+    (row) =>
+      row.dueDate &&
+      overdueThresholdInScanWindow({
+        dueDate: row.dueDate,
+        windowStart,
+        windowEnd,
+        timeZone,
+        rearmed,
+      }),
+  );
 }
 
 /** Records the reminder; `undefined` when it was already recorded for this task and type. */
@@ -257,15 +307,6 @@ export async function insertReminderSent(
 }
 
 /**
- * Marker (not a sent reminder) left when an item's assignee or due date changed: the
- * overdue scan then also picks the item up when it is more than a window overdue.
- */
-const REMINDER_REARMED = "rearmed";
-const REMINDER_ITEM_FINAL_GROUPS = ["completed", "cancelled"];
-/** Upper bound of `dueDateReminderLeadTimeMinutes` (notification-preferences/schema.ts). */
-const MAX_REMINDER_LEAD_MINUTES = 43_200;
-
-/**
  * #1294: live, unarchived, assigned work items with a due date in the window, in a non-final
  * state, not yet reminded of this type. The assignee's `person.user_id` supplies the
  * preferences and lead time; the window arithmetic is the legacy task query's.
@@ -277,8 +318,9 @@ export async function listWorkItemsNeedingReminder(
   windowEnd: Date,
   reminderType: ReminderType,
   rearmed = false,
+  timeZone = "UTC",
 ) {
-  return db
+  const rows = await db
     .select({
       id: workItemTable.id,
       key: workItemTable.key,
@@ -316,11 +358,27 @@ export async function listWorkItemsNeedingReminder(
         isNotNull(workItemTable.dueDate),
         // Coarse, indexable bound (partial index work_item_dueDate_idx) around the exact
         // predicate below: the lead time is never negative and at most MAX_REMINDER_LEAD_MINUTES.
-        ...(rearmed
-          ? [
-              lt(workItemTable.dueDate, windowStart),
-              sql`EXISTS (SELECT 1 FROM ${workItemReminderSentTable} AS rearm WHERE rearm.work_item_id = ${workItemTable.id} AND rearm.reminder_type = ${REMINDER_REARMED})`,
-            ]
+        ...(reminderType === "overdue"
+          ? rearmed
+            ? [
+                lte(
+                  workItemTable.dueDate,
+                  new Date(windowEnd.getTime() + MAX_OVERDUE_THRESHOLD_LAG_MS),
+                ),
+                sql`EXISTS (SELECT 1 FROM ${workItemReminderSentTable} AS rearm WHERE rearm.work_item_id = ${workItemTable.id} AND rearm.reminder_type = ${REMINDER_REARMED})`,
+              ]
+            : [
+                gte(
+                  workItemTable.dueDate,
+                  new Date(
+                    windowStart.getTime() - MAX_OVERDUE_THRESHOLD_LAG_MS,
+                  ),
+                ),
+                lte(
+                  workItemTable.dueDate,
+                  new Date(windowEnd.getTime() + MAX_OVERDUE_THRESHOLD_LAG_MS),
+                ),
+              ]
           : [
               gte(workItemTable.dueDate, windowStart),
               lte(
@@ -339,11 +397,11 @@ export async function listWorkItemsNeedingReminder(
           REMINDER_ITEM_FINAL_GROUPS.map((group) => sql`${group}`),
           sql`, `,
         )})`,
-        reminderType === "configured_before"
-          ? sql`${workItemTable.dueDate} - (COALESCE(${userNotificationPreferenceTable.dueDateReminderLeadTimeMinutes}, 1440) * interval '1 minute') BETWEEN ${windowStart.toISOString()} AND ${windowEnd.toISOString()}`
-          : rearmed
-            ? lte(workItemTable.dueDate, windowEnd)
-            : between(workItemTable.dueDate, windowStart, windowEnd),
+        ...(reminderType === "configured_before"
+          ? [
+              sql`${workItemTable.dueDate} - (COALESCE(${userNotificationPreferenceTable.dueDateReminderLeadTimeMinutes}, 1440) * interval '1 minute') BETWEEN ${windowStart.toISOString()} AND ${windowEnd.toISOString()}`,
+            ]
+          : []),
         isNull(workItemReminderSentTable.workItemId),
         or(
           isNull(userNotificationPreferenceTable.id),
@@ -351,6 +409,18 @@ export async function listWorkItemsNeedingReminder(
         ),
       ),
     );
+  if (reminderType === "configured_before") return rows;
+  return rows.filter(
+    (row) =>
+      row.dueDate &&
+      overdueThresholdInScanWindow({
+        dueDate: row.dueDate,
+        windowStart,
+        windowEnd,
+        timeZone,
+        rearmed,
+      }),
+  );
 }
 
 /**
@@ -449,4 +519,116 @@ export async function clearWorkItemReminders(
   await executor
     .insert(workItemReminderSentTable)
     .values({ workItemId, reminderType: REMINDER_REARMED });
+}
+
+/** Re-arms only items made overdue by this timezone change, without replaying older backlog. */
+export async function rearmNewlyOverdueWorkItemsForTimezoneChange(
+  previousTimezone: string,
+  nextTimezone: string,
+  now: Date,
+  executor: Executor,
+) {
+  if (previousTimezone === nextTimezone) return 0;
+  const rows = await executor
+    .select({ id: workItemTable.id, dueDate: workItemTable.dueDate })
+    .from(workItemTable)
+    .innerJoin(personTable, eq(personTable.id, workItemTable.assigneeId))
+    .innerJoin(stateTable, eq(stateTable.id, workItemTable.stateId))
+    .innerJoin(
+      stateTemplateTable,
+      eq(stateTemplateTable.id, stateTable.stateTemplateId),
+    )
+    .innerJoin(projectTable, eq(projectTable.id, workItemTable.projectId))
+    .where(
+      and(
+        isNotNull(personTable.userId),
+        eq(personTable.active, true),
+        isNotNull(workItemTable.dueDate),
+        gte(
+          workItemTable.dueDate,
+          new Date(now.getTime() - MAX_OVERDUE_THRESHOLD_LAG_MS),
+        ),
+        lte(
+          workItemTable.dueDate,
+          new Date(now.getTime() + MAX_OVERDUE_THRESHOLD_LAG_MS),
+        ),
+        isNull(workItemTable.archivedAt),
+        isNull(workItemTable.deletedAt),
+        isNull(workItemTable.resolvedAt),
+        isNull(projectTable.archivedAt),
+        isNull(projectTable.deletedAt),
+        sql`${stateTemplateTable.group} NOT IN ('completed', 'cancelled')`,
+        sql`NOT EXISTS (SELECT 1 FROM ${workItemReminderSentTable} AS sent WHERE sent.work_item_id = ${workItemTable.id} AND sent.reminder_type = 'overdue')`,
+      ),
+    );
+  const newlyOverdue = rows.filter(
+    (row) =>
+      row.dueDate &&
+      !isPastDue(row.dueDate, now, previousTimezone) &&
+      isPastDue(row.dueDate, now, nextTimezone),
+  );
+  if (!newlyOverdue.length) return 0;
+  await executor
+    .insert(workItemReminderSentTable)
+    .values(
+      newlyOverdue.map(({ id }) => ({
+        workItemId: id,
+        reminderType: REMINDER_REARMED,
+      })),
+    )
+    .onConflictDoNothing();
+  return newlyOverdue.length;
+}
+
+export async function rearmNewlyOverdueTasksForTimezoneChange(
+  previousTimezone: string,
+  nextTimezone: string,
+  now: Date,
+  executor: Executor,
+) {
+  if (previousTimezone === nextTimezone) return 0;
+  const rows = await executor
+    .select({ id: taskTable.id, dueDate: taskTable.dueDate })
+    .from(taskTable)
+    .leftJoin(columnTable, eq(taskTable.columnId, columnTable.id))
+    .where(
+      and(
+        isNotNull(taskTable.userId),
+        isNotNull(taskTable.dueDate),
+        gte(
+          taskTable.dueDate,
+          new Date(now.getTime() - MAX_OVERDUE_THRESHOLD_LAG_MS),
+        ),
+        lte(
+          taskTable.dueDate,
+          new Date(now.getTime() + MAX_OVERDUE_THRESHOLD_LAG_MS),
+        ),
+        or(isNull(columnTable.isFinal), eq(columnTable.isFinal, false)),
+        sql`NOT EXISTS (SELECT 1 FROM ${taskReminderSentTable} AS sent WHERE sent.task_id = ${taskTable.id} AND sent.reminder_type = 'overdue')`,
+      ),
+    )
+    .orderBy(asc(taskTable.id))
+    .for("share", { of: taskTable });
+  const newlyOverdue = rows.filter(
+    (row) =>
+      row.dueDate &&
+      !isPastDue(row.dueDate, now, previousTimezone) &&
+      isPastDue(row.dueDate, now, nextTimezone),
+  );
+  if (!newlyOverdue.length) return 0;
+  await executor
+    .insert(taskReminderSentTable)
+    .values(
+      newlyOverdue.map(({ id }) => ({
+        taskId: id,
+        reminderType: REMINDER_REARMED,
+      })),
+    )
+    .onConflictDoNothing({
+      target: [
+        taskReminderSentTable.taskId,
+        taskReminderSentTable.reminderType,
+      ],
+    });
+  return newlyOverdue.length;
 }

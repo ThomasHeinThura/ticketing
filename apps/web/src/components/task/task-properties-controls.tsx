@@ -10,6 +10,7 @@ import TaskPriorityPopover from "@/components/task/task-priority-popover";
 import TaskStartDatePopover from "@/components/task/task-start-date-popover";
 import TaskStatusPopover from "@/components/task/task-status-popover";
 import type { useGetColumns } from "@/hooks/queries/column/use-get-columns";
+import useInstanceTimezone from "@/hooks/queries/config/use-instance-timezone";
 import useGetTask from "@/hooks/queries/task/use-get-task";
 import type { useGetActiveWorkspaceUsers } from "@/hooks/queries/workspace-users/use-get-active-workspace-users";
 import { cn } from "@/lib/cn";
@@ -19,7 +20,7 @@ import {
   getDueDateStatus,
   isTaskCompleted,
 } from "@/lib/due-date-status";
-import { formatDateShort } from "@/lib/format";
+import { formatDateShort, formatDueDateShort } from "@/lib/format";
 import { getInitials } from "@/lib/get-initials";
 import { getPriorityLabel, getStatusDisplayLabel } from "@/lib/i18n/domain";
 import { getPriorityIcon } from "@/lib/priority";
@@ -83,6 +84,7 @@ export default function TaskPropertiesControls({
     (key: string) => (ready ? t(key, { lng: language }) : key),
     [t, ready, language],
   );
+  const timeZone = useInstanceTimezone();
   const taskId = task?.id ?? taskIdProp ?? taskForMutation?.id;
   const { data: queriedTask } = useGetTask(
     taskId ?? "",
@@ -237,7 +239,7 @@ export default function TaskPropertiesControls({
     if (!taskId || !latestTask) return null;
     const completed = isTaskCompleted(status ?? "", columns);
     const dueDateStatus = dueDate
-      ? getDueDateStatus(dueDate, completed)
+      ? getDueDateStatus(dueDate, completed, timeZone)
       : undefined;
 
     return (
@@ -272,13 +274,22 @@ export default function TaskPropertiesControls({
             )}
           >
             {dueDate
-              ? formatDateShort(dueDate)
+              ? formatDueDateShort(dueDate, timeZone)
               : translate("tasksExtra:properties.noDate")}
           </span>
         </Button>
       </TaskDueDatePopover>
     );
-  }, [taskId, dueDate, status, columns, compact, startDate, translate]);
+  }, [
+    taskId,
+    dueDate,
+    status,
+    columns,
+    compact,
+    startDate,
+    translate,
+    timeZone,
+  ]);
 
   if (!propertiesTask || !taskRef.current) return null;
 

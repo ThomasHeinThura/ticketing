@@ -249,9 +249,11 @@ describe("API integration: scheduler repository", () => {
       role: "member",
     });
     const other = await createWorkspaceMember({ role: "member" });
-    const now = new Date();
-    const inWindow = new Date(now.getTime() - 5 * 60 * 1000);
-    const start = new Date(now.getTime() - 10 * 60 * 1000);
+    const now = new Date("2026-01-02T00:05:00.000Z");
+    // A UTC-midnight date-only due date becomes overdue at 2026-01-02T00:00Z,
+    // inside this ten-minute scan window.
+    const inWindow = new Date("2026-01-01T00:00:00.000Z");
+    const start = new Date("2026-01-01T23:55:00.000Z");
 
     const hit = await dueTask(member.workspace.id, member.user.id, inWindow);
     await dueTask(member.workspace.id, null, inWindow);
@@ -259,7 +261,7 @@ describe("API integration: scheduler repository", () => {
     await dueTask(
       member.workspace.id,
       member.user.id,
-      new Date(now.getTime() - 60 * 60 * 1000),
+      new Date("2025-12-31T00:00:00.000Z"),
     );
     const optedOut = await dueTask(other.workspace.id, other.user.id, inWindow);
     await db.insert(schema.userNotificationPreferenceTable).values({

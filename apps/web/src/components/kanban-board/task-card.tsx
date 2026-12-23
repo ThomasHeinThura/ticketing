@@ -21,7 +21,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/avatar";
 import type { useGetActiveWorkspaceUsers } from "@/hooks/queries/workspace-users/use-get-active-workspace-users";
 import { cn } from "@/lib/cn";
 import { dueDateStatusColors, getDueDateStatus } from "@/lib/due-date-status";
-import { formatCalendarDateShort } from "@/lib/format";
+import { formatDueDateShort } from "@/lib/format";
 import { getInitials } from "@/lib/get-initials";
 import { getTaskItemStats } from "@/lib/get-task-item-stats";
 import { getPriorityIcon } from "@/lib/priority";
@@ -43,6 +43,7 @@ export type TaskCardProps = {
   onContextMenuTask: (taskId: string) => void;
   projectSlug: string;
   taskIsCompleted: boolean;
+  timeZone?: string;
   displayPreferences: TaskCardDisplayPreferences;
   isSelected: boolean;
   isFocused: boolean;
@@ -146,6 +147,7 @@ function TaskCard({
   onContextMenuTask,
   projectSlug,
   taskIsCompleted,
+  timeZone = "UTC",
   displayPreferences,
   isSelected,
   isFocused,
@@ -338,6 +340,7 @@ function TaskCard({
         assignee={assignee}
         projectSlug={projectSlug}
         taskIsCompleted={taskIsCompleted}
+        timeZone={timeZone}
         displayPreferences={displayPreferences}
         onOpenTask={onOpenTask}
         taskHref={taskHref}
@@ -356,6 +359,7 @@ type TaskCardBodyProps = Pick<
   | "assignee"
   | "projectSlug"
   | "taskIsCompleted"
+  | "timeZone"
   | "displayPreferences"
   | "onOpenTask"
   | "taskHref"
@@ -374,6 +378,7 @@ const TaskCardBody = memo(function TaskCardBody({
   assignee,
   projectSlug,
   taskIsCompleted,
+  timeZone = "UTC",
   displayPreferences,
   onOpenTask,
   taskHref,
@@ -429,7 +434,7 @@ const TaskCardBody = memo(function TaskCardBody({
 
   const dueDate = showDueDates && task.dueDate ? new Date(task.dueDate) : null;
   const dueDateStatus = dueDate
-    ? getDueDateStatus(dueDate, taskIsCompleted)
+    ? getDueDateStatus(dueDate, taskIsCompleted, timeZone)
     : null;
   const hasMetadataRow =
     showPriority ||
@@ -565,7 +570,7 @@ const TaskCardBody = memo(function TaskCardBody({
                 dueDateStatus === "no-due-date") && (
                 <Calendar className="w-3 h-3" />
               )}
-              <span>{formatCalendarDateShort(dueDate)}</span>
+              <span>{formatDueDateShort(dueDate, timeZone)}</span>
             </div>
           )}
 

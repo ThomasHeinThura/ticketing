@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => ({
   transitions: [] as unknown[],
   people: [] as unknown[],
   guard: vi.fn(),
+  timeZone: "UTC",
 }));
 
 const human = vi.hoisted(() => ({
@@ -44,10 +45,21 @@ vi.mock("@taskdesk/ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@taskdesk/ui")>();
   return {
     ...actual,
-    Calendar: ({ onSelect }: { onSelect: (day: Date) => void }) => (
+    Calendar: ({
+      onSelect,
+      selected,
+      disabled,
+    }: {
+      onSelect: (day: Date) => void;
+      selected?: Date;
+      disabled?: (day: Date) => boolean;
+    }) => (
       <actual.Button
         type="button"
         data-testid="inline-calendar-select"
+        data-selected-day={selected?.getDate()}
+        data-disabled-dec1={disabled?.(new Date(2026, 11, 1)) ?? false}
+        data-disabled-dec2={disabled?.(new Date(2026, 11, 2)) ?? false}
         onClick={() => onSelect(new Date(2026, 9, 15))}
       >
         Select October 15
@@ -98,6 +110,9 @@ vi.mock("./open-children-warning", () => ({
   useOpenChildrenGuard: () => ({ guard: mocks.guard, dialog: null }),
 }));
 vi.mock("@/lib/toast", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+vi.mock("@/hooks/queries/config/use-instance-timezone", () => ({
+  default: () => mocks.timeZone,
+}));
 
 function item(overrides: Partial<WorkItemRow> = {}) {
   return {
@@ -185,10 +200,24 @@ beforeEach(() => {
   mocks.isCheckingPermissions = false;
   mocks.transitions = [];
   mocks.people = [];
+  mocks.timeZone = "UTC";
   mocks.guard.mockReset().mockImplementation((input) => input.proceed());
 });
 
 describe("WorkItemInlineFields", () => {
+  it("passes exact Yangon due-date bounds to the Calendar matcher", async () => {
+    mocks.timeZone = "Asia/Yangon";
+    const row = item({
+      startDate: "2026-12-01T12:00:00.000Z",
+      dueDate: "2026-12-05T22:00:00.000Z",
+    });
+    renderInline(row, false, "table");
+    fireEvent.click(screen.getByTestId("work-item-inline-due-date"));
+    const calendar = await screen.findByTestId("inline-calendar-select");
+    expect(calendar).toHaveAttribute("data-disabled-dec1", "true");
+    expect(calendar).toHaveAttribute("data-disabled-dec2", "false");
+  });
+
   it("announces a translated unassigned list row before the deferred catalog loads", async () => {
     const instance = createInstance();
     await instance.init({
@@ -512,6 +541,25 @@ describe("WorkItemInlineFields", () => {
         key: "HELP-7",
         version: 4,
         dueDate: null,
+      }),
+    );
+  });
+
+  it("uses the instance calendar day and saves a canonical UTC date", async () => {
+    mocks.timeZone = "Asia/Yangon";
+    renderInline(item({ dueDate: "2026-12-01T22:00:00.000Z" }), false, "table");
+    expect(screen.getByTestId("work-item-inline-due-date")).toHaveTextContent(
+      "Dec 2",
+    );
+    fireEvent.click(screen.getByTestId("work-item-inline-due-date"));
+    const calendar = await screen.findByTestId("inline-calendar-select");
+    expect(calendar).toHaveAttribute("data-selected-day", "2");
+    fireEvent.click(calendar);
+    await waitFor(() =>
+      expect(mocks.update).toHaveBeenCalledWith({
+        key: "HELP-7",
+        version: 4,
+        dueDate: "2026-10-15T00:00:00.000Z",
       }),
     );
   });

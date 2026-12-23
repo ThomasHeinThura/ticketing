@@ -40,6 +40,9 @@ vi.mock("../../../apps/api/src/permissions/resolve-identity", async () => {
     resolveIdentity: mocks.identity,
   };
 });
+vi.mock("../../../apps/api/src/instance/settings/repository", () => ({
+  findInstanceTimezone: vi.fn(async () => "UTC"),
+}));
 vi.mock("../../../apps/api/src/scheduler/repository", () => ({
   claimJobLease: mocks.claim,
   ownsJobLease: mocks.owns,

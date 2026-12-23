@@ -198,6 +198,14 @@ describe("God Mode settings, features and health routes", () => {
       }),
     });
     expect(bad.status).toBe(400);
+    const badOffset = await request(app, "/api/instance/settings", {
+      method: "PATCH",
+      body: JSON.stringify({
+        expectedUpdatedAt: first.updatedAt,
+        changes: { timezone: "+06:30" },
+      }),
+    });
+    expect(badOffset.status).toBe(400);
     for (const cspMode of ["disabled", "report-only"]) {
       const invalidCspMode = await request(app, "/api/instance/settings", {
         method: "PATCH",

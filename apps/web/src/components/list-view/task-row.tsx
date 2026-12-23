@@ -25,7 +25,7 @@ import { useShallow } from "zustand/react/shallow";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/avatar";
 import { cn } from "@/lib/cn";
 import { dueDateStatusColors, getDueDateStatus } from "@/lib/due-date-status";
-import { formatCalendarDateShort } from "@/lib/format";
+import { formatDueDateShort } from "@/lib/format";
 import { getInitials } from "@/lib/get-initials";
 import { getPriorityIcon } from "@/lib/priority";
 import useBulkSelectionStore from "@/store/bulk-selection";
@@ -41,6 +41,7 @@ type TaskRowProps = {
   task: Task;
   projectSlug: string;
   taskIsCompleted: boolean;
+  timeZone?: string;
   assignee?: TaskCardWorkspaceUser;
   displayPreferences: {
     showAssignees: boolean;
@@ -70,6 +71,7 @@ function TaskRow({
   task,
   projectSlug,
   taskIsCompleted,
+  timeZone = "UTC",
   assignee,
   displayPreferences,
   onOpenTask,
@@ -123,6 +125,9 @@ function TaskRow({
     })),
   );
   const selected = isSelected ?? storeSelected;
+  const dueDateStatus = task.dueDate
+    ? getDueDateStatus(task.dueDate, taskIsCompleted, timeZone)
+    : "no-due-date";
   const {
     showAssignees,
     showPriority,
@@ -467,19 +472,17 @@ function TaskRow({
 
         {showDueDates && task.dueDate && (
           <div
-            className={`flex items-center gap-1 text-[10px] px-2 py-1 rounded flex-shrink-0 ${dueDateStatusColors[getDueDateStatus(task.dueDate, taskIsCompleted)]}`}
+            className={`flex items-center gap-1 text-[10px] px-2 py-1 rounded flex-shrink-0 ${dueDateStatusColors[dueDateStatus]}`}
           >
-            {getDueDateStatus(task.dueDate, taskIsCompleted) === "overdue" && (
-              <CalendarX className="w-3 h-3" />
-            )}
-            {getDueDateStatus(task.dueDate, taskIsCompleted) === "due-soon" && (
+            {dueDateStatus === "overdue" && <CalendarX className="w-3 h-3" />}
+            {dueDateStatus === "due-soon" && (
               <CalendarClock className="w-3 h-3" />
             )}
-            {(getDueDateStatus(task.dueDate, taskIsCompleted) ===
-              "far-future" ||
-              getDueDateStatus(task.dueDate, taskIsCompleted) ===
-                "no-due-date") && <Calendar className="w-3 h-3" />}
-            <span>{formatCalendarDateShort(task.dueDate)}</span>
+            {(dueDateStatus === "far-future" ||
+              dueDateStatus === "no-due-date") && (
+              <Calendar className="w-3 h-3" />
+            )}
+            <span>{formatDueDateShort(task.dueDate, timeZone)}</span>
           </div>
         )}
 

@@ -23,7 +23,6 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
   initReactI18next: { type: "3rdParty", init: vi.fn() },
 }));
-
 function item(number: number, stateId: string): WorkItemRow {
   return {
     id: `id-${number}`,
@@ -166,26 +165,40 @@ describe("WorkItemLightList", () => {
     }
   });
 
-  it("creates no Intl.DateTimeFormat on its first paint", async () => {
+  it("creates no Intl.DateTimeFormat for far dates on its first paint", async () => {
     // The first one a page creates costs about 22 ms at the G11 bench's 4x CPU throttle, all
     // of it before the preview's frame (G11 work-list LCP).
     vi.resetModules();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-23T00:00:00.000Z"));
+    expect(new Date().toISOString()).toBe("2026-12-23T00:00:00.000Z");
     const dateTimeFormat = vi.spyOn(Intl, "DateTimeFormat");
     try {
       const { default: FreshLightList } = await import(
         "./work-item-light-list"
       );
+      const { unmount } = render(
+        <FreshLightList
+          projectId="project-1"
+          workItems={[{ ...item(1, "open"), dueDate: "2026-12-22T15:00:00Z" }]}
+          states={states}
+        />,
+      );
+      expect(screen.getByText("Dec 22")).toBeInTheDocument();
+      unmount();
       render(
         <FreshLightList
           projectId="project-1"
-          workItems={[{ ...item(1, "open"), dueDate: "2026-11-09T12:00:00Z" }]}
+          workItems={[{ ...item(2, "open"), dueDate: "2026-11-09T00:00:00Z" }]}
           states={states}
+          timeZone="Asia/Yangon"
         />,
       );
       expect(screen.getByText("Nov 9")).toBeInTheDocument();
       expect(dateTimeFormat).not.toHaveBeenCalled();
     } finally {
       dateTimeFormat.mockRestore();
+      vi.useRealTimers();
     }
   });
 });

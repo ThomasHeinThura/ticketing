@@ -59,6 +59,9 @@ const mocks = vi.hoisted(() => ({
     isLoading: false,
   },
 }));
+vi.mock("@/hooks/queries/config/use-instance-timezone", () => ({
+  default: () => "UTC",
+}));
 vi.mock("@/hooks/use-project-view-preference", async (importOriginal) => {
   const React = await import("react");
   return {

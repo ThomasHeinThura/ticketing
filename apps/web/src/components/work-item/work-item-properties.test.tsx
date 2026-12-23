@@ -29,6 +29,25 @@ const mocks = vi.hoisted(() => ({
   people: [] as unknown[],
   peopleError: null as unknown,
   requesters: [] as unknown[],
+  timeZone: "UTC",
+}));
+
+vi.mock("@taskdesk/ui", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@taskdesk/ui")>();
+  return {
+    ...actual,
+    Calendar: ({ disabled }: { disabled?: (day: Date) => boolean }) => (
+      <div
+        data-testid="properties-calendar"
+        data-disabled-dec1={disabled?.(new Date(2026, 11, 1)) ?? false}
+        data-disabled-dec2={disabled?.(new Date(2026, 11, 2)) ?? false}
+        data-disabled-dec3={disabled?.(new Date(2026, 11, 3)) ?? false}
+      />
+    ),
+  };
+});
+vi.mock("@/hooks/queries/config/use-instance-timezone", () => ({
+  default: () => mocks.timeZone,
 }));
 
 vi.mock("./work-item-actions", () => ({ default: () => null }));
@@ -154,9 +173,54 @@ beforeEach(() => {
   mocks.people = [];
   mocks.peopleError = null;
   mocks.requesters = [];
+  mocks.timeZone = "UTC";
 });
 
 describe("WorkItemProperties", () => {
+  it("passes Yangon and Los Angeles start bounds to the Calendar matcher", async () => {
+    mocks.timeZone = "Asia/Yangon";
+    const first = renderProps(
+      <WorkItemProperties
+        item={item({ dueDate: "2026-12-01T22:00:00.000Z" })}
+        onAccessLost={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("work-item-startDate-control"));
+    let calendar = await screen.findByTestId("properties-calendar");
+    expect(calendar).toHaveAttribute("data-disabled-dec1", "false");
+    expect(calendar).toHaveAttribute("data-disabled-dec2", "true");
+
+    first.unmount();
+    mocks.timeZone = "America/Los_Angeles";
+    renderProps(
+      <WorkItemProperties
+        item={item({ dueDate: "2026-12-02T02:00:00.000Z" })}
+        onAccessLost={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("work-item-startDate-control"));
+    calendar = await screen.findByTestId("properties-calendar");
+    expect(calendar).toHaveAttribute("data-disabled-dec2", "false");
+    expect(calendar).toHaveAttribute("data-disabled-dec3", "true");
+  });
+
+  it("passes Yangon due bounds to the Calendar matcher", async () => {
+    mocks.timeZone = "Asia/Yangon";
+    renderProps(
+      <WorkItemProperties
+        item={item({
+          startDate: "2026-12-01T12:00:00.000Z",
+          dueDate: "2026-12-05T22:00:00.000Z",
+        })}
+        onAccessLost={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("work-item-dueDate-control"));
+    const calendar = await screen.findByTestId("properties-calendar");
+    expect(calendar).toHaveAttribute("data-disabled-dec1", "true");
+    expect(calendar).toHaveAttribute("data-disabled-dec2", "false");
+  });
+
   it("preserves the original property groups and labels while archived controls are disabled", async () => {
     mocks.labels.mockResolvedValue([
       { id: "label-1", name: "Support", color: "teal", assigned: true },

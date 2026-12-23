@@ -39,6 +39,7 @@ const project = {
   name: "Help Desk",
   description: "Customer support work",
   createdAt: "2026-01-01T00:00:00.000Z",
+  status: "active",
   archivedAt: null,
   deletedAt: null,
   purgeAfter: null,

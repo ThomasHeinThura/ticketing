@@ -5,8 +5,13 @@ import db, { schema } from "../../database";
 import { appendAuditSavepoint } from "../../events/audit-savepoint";
 import { apiRouter, createRoute, jsonResponse, z } from "../../openapi";
 import { setShadowLegacyAuthorization } from "../../permissions/shadow-context";
+import {
+  rearmNewlyOverdueTasksForTimezoneChange,
+  rearmNewlyOverdueWorkItemsForTimezoneChange,
+} from "../../scheduler/repository";
 import { notifyCurrentInstanceAdminsOfAuditFailure } from "../observability/audit-failure-notifier";
 import { requireCurrentInstanceAdmin } from "../require-instance-admin";
+import { lockInstanceTimezone } from "./repository";
 import {
   patchSettingsBody,
   type SettingsChanges,
@@ -116,6 +121,11 @@ const routes = apiRouter()
     const { expectedUpdatedAt, changes } = c.req.valid("json");
     const changedKeys = Object.keys(changes) as Array<keyof SettingsChanges>;
     const result = await db.transaction(async (tx) => {
+      let previousTimezone: string | undefined;
+      if (changes.timezone !== undefined) {
+        previousTimezone = await lockInstanceTimezone(tx);
+        if (!previousTimezone) return { updated: false, auditFailed: false };
+      }
       const updated = await tx
         .update(T)
         .set(changes)
@@ -124,6 +134,25 @@ const routes = apiRouter()
         )
         .returning({ id: T.id });
       if (!updated.length) return { updated: false, auditFailed: false };
+      if (
+        previousTimezone !== undefined &&
+        changes.timezone !== undefined &&
+        previousTimezone !== changes.timezone
+      ) {
+        const now = new Date();
+        await rearmNewlyOverdueWorkItemsForTimezoneChange(
+          previousTimezone,
+          changes.timezone,
+          now,
+          tx,
+        );
+        await rearmNewlyOverdueTasksForTimezoneChange(
+          previousTimezone,
+          changes.timezone,
+          now,
+          tx,
+        );
+      }
       const auditFailed = await appendAuditSavepoint(tx, {
         ...requestAuditActor(c),
         action: SETTINGS_AUDIT_ACTION,

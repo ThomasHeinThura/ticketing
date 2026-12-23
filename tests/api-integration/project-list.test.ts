@@ -153,13 +153,13 @@ describe("API integration: project list payload", () => {
     );
     const payload = (await response.json()) as ProjectListEntry[];
 
-    // Completed + cancelled mapped groups count as finished: 2 of 4 => 50%.
+    // Cancelled rows leave both counts; the next date comes only from open work.
     const entry = requireRow(payload, "payload");
     expect(entry.statistics).toMatchObject({
-      totalTasks: 4,
-      completionPercentage: 50,
+      totalTasks: 3,
+      completionPercentage: 33,
     });
-    expect(new Date(entry.statistics.dueDate as string)).toEqual(earliest);
+    expect(new Date(entry.statistics.dueDate as string)).toEqual(later);
   });
 
   it("reports zeroed statistics for a project with no tasks", async () => {
@@ -288,9 +288,9 @@ it("ignores stale legacy rows and archived/deleted canonical items while using t
     "project list",
   );
   expect(entry.statistics).toEqual({
-    totalTasks: 3,
-    completionPercentage: 67,
-    dueDate: earliest.toISOString(),
+    totalTasks: 2,
+    completionPercentage: 50,
+    dueDate: later.toISOString(),
   });
   expect(JSON.stringify(entry)).not.toContain("STALE_LEGACY_SENTINEL");
 });
@@ -363,7 +363,7 @@ it("keeps hidden, deleted and foreign projects out of canonical statistics and o
   );
   expect(
     withArchived.find((row) => row.id === archived.id)?.statistics,
-  ).toEqual({ totalTasks: 1, completionPercentage: 100, dueDate: null });
+  ).toEqual({ totalTasks: 0, completionPercentage: 0, dueDate: null });
   expect(JSON.stringify(withArchived)).not.toContain("HIDDEN_PROJECT_SENTINEL");
   expect(JSON.stringify(withArchived)).not.toContain(
     "FOREIGN_PROJECT_SENTINEL",

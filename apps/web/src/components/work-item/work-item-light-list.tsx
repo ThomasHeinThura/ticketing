@@ -1,3 +1,4 @@
+import { dueCalendarDate } from "@taskdesk/domain/due-date";
 import { buttonVariants } from "@taskdesk/ui";
 import {
   Archive,
@@ -58,9 +59,9 @@ const SHORT_MONTHS = [
   "Nov",
   "Dec",
 ];
-function formatDueDate(value: string) {
-  const date = new Date(value);
-  return `${SHORT_MONTHS[date.getUTCMonth()]} ${date.getUTCDate()}`;
+function formatDueDate(value: string, timeZone: string) {
+  const date = dueCalendarDate(new Date(value), timeZone);
+  return `${SHORT_MONTHS[date.month - 1]} ${date.day}`;
 }
 
 /**
@@ -80,10 +81,12 @@ export default function WorkItemLightList({
   projectId,
   workItems,
   states,
+  timeZone = "UTC",
 }: {
   projectId: string | undefined;
   workItems: WorkItemRow[];
   states: LightListState[];
+  timeZone?: string;
 }) {
   const { t } = useTranslation();
   const collapsedIds = useProjectViewPreference({
@@ -171,6 +174,7 @@ export default function WorkItemLightList({
                       item={item}
                       isFinal={isFinal}
                       preferences={preferences}
+                      timeZone={timeZone}
                     />
                   ))}
                   {items.length > visibleCount ? (
@@ -200,9 +204,11 @@ function LightRow({
   item,
   isFinal,
   preferences,
+  timeZone,
 }: {
   item: WorkItemRow;
   isFinal: boolean;
+  timeZone: string;
   preferences: {
     showAssignees: boolean;
     showPriority: boolean;
@@ -212,7 +218,7 @@ function LightRow({
 }) {
   const StateIcon = CATEGORY_ICON[item.stateCategory] ?? Circle;
   const dueDateStatus = item.dueDate
-    ? getDueDateStatus(item.dueDate, isFinal)
+    ? getDueDateStatus(item.dueDate, isFinal, timeZone)
     : undefined;
   return (
     <div className="border-b border-border/50 transition-colors duration-fast">
@@ -256,7 +262,7 @@ function LightRow({
             ) : (
               <Calendar className="w-3 h-3" />
             )}
-            <span>{formatDueDate(item.dueDate)}</span>
+            <span>{formatDueDate(item.dueDate, timeZone)}</span>
           </div>
         ) : null}
         {preferences.showAssignees ? (

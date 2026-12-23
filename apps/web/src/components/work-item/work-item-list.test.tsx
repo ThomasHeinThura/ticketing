@@ -15,6 +15,7 @@ import WorkItemList from "./work-item-list";
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  mocks.timeZone = "UTC";
 });
 
 const mocks = vi.hoisted(() => ({
@@ -23,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   preloadRoute: vi.fn().mockResolvedValue(undefined),
   navigate: vi.fn().mockResolvedValue(undefined),
   restore: vi.fn().mockResolvedValue(undefined),
+  timeZone: "UTC",
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -104,6 +106,9 @@ vi.mock("@/hooks/use-workspace-permission", () => ({
 }));
 vi.mock("@/hooks/mutations/work-item/use-restore-work-item", () => ({
   default: () => ({ mutateAsync: mocks.restore, isPending: false }),
+}));
+vi.mock("@/hooks/queries/config/use-instance-timezone", () => ({
+  default: () => mocks.timeZone,
 }));
 
 function renderWithQueryClient(ui: React.ReactElement) {
@@ -418,6 +423,20 @@ describe("WorkItemList", () => {
     expect(screen.getByText("Fix the thing")).toBeInTheDocument();
     expect(screen.getByText("Backlog")).toBeInTheDocument();
     expect(screen.getByText("workItems:list.unassigned")).toBeInTheDocument();
+  });
+
+  it("labels timed due dates in the instance timezone", () => {
+    mocks.timeZone = "Asia/Yangon";
+    renderWithQueryClient(
+      <WorkItemList
+        {...baseProps}
+        workItems={[{ ...workItem, dueDate: "2026-12-01T22:00:00.000Z" }]}
+        isLoading={false}
+        isError={false}
+        columns={["dueDate"]}
+      />,
+    );
+    expect(screen.getByText("Dec 2")).toBeInTheDocument();
   });
 
   it("VW-18: bounds the rendered rows for a large result while keeping the table data available", async () => {

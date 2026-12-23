@@ -27,12 +27,13 @@ import assignWorkItem from "@/fetchers/work-item/assign-work-item";
 import transitionWorkItem from "@/fetchers/work-item/transition-work-item";
 import unassignWorkItem from "@/fetchers/work-item/unassign-work-item";
 import updateWorkItem from "@/fetchers/work-item/update-work-item";
+import useInstanceTimezone from "@/hooks/queries/config/use-instance-timezone";
 import useGetAssignablePeople from "@/hooks/queries/work-item/use-get-assignable-people";
 import useGetWorkItemTransitions from "@/hooks/queries/work-item/use-get-work-item-transitions";
 import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
 import { getColumnIcon } from "@/lib/column";
 import { formatValue, isValueSet } from "@/lib/custom-field";
-import { formatCalendarDateShort } from "@/lib/format";
+import { formatDueDateShort } from "@/lib/format";
 import { getInitials } from "@/lib/get-initials";
 import { HttpError } from "@/lib/http-error";
 import { getPriorityLabel } from "@/lib/i18n/domain";
@@ -42,7 +43,11 @@ import {
   assigneeDisplayText,
   resolveAssigneeDisplay,
 } from "@/lib/work-item-assignee-display";
-import { dayToIso, isoToDay } from "@/lib/work-item-date";
+import {
+  dayToIso,
+  isDueDateOptionDisabled,
+  isoToDay,
+} from "@/lib/work-item-date";
 import {
   isWorkItemAccessLost,
   WorkItemVersionConflictError,
@@ -131,6 +136,7 @@ export default function WorkItemInlineFields({
   customFieldPeople = [],
   children,
 }: Props) {
+  const timeZone = useInstanceTimezone();
   const { t } = useTranslation();
   const client = useQueryClient();
   const permission = useWorkspacePermission(item.workspaceId, item.projectId);
@@ -657,11 +663,10 @@ export default function WorkItemInlineFields({
       titleButton
     );
 
-  const dueDateStartDay = item.startDate ? isoToDay(item.startDate) : undefined;
-  const dueDateDisabled =
-    dueDateStartDay && !Number.isNaN(dueDateStartDay.getTime())
-      ? { before: dueDateStartDay }
-      : undefined;
+  const dueDateDisabled = item.startDate
+    ? (day: Date) =>
+        isDueDateOptionDisabled(day, item.startDate, item.dueDate, timeZone)
+    : undefined;
   const dueDateControl = canEditDueDate ? (
     <Popover open={dueDateOpen} onOpenChange={setDueDateOpen}>
       <PopoverTrigger asChild>
@@ -670,14 +675,14 @@ export default function WorkItemInlineFields({
           variant="ghost"
           size="sm"
           className="h-7 w-full min-w-0 max-w-full justify-start gap-1.5 px-1.5 text-xs"
-          aria-label={`${t("workItems:list.columnDueDate")}: ${item.dueDate ? formatCalendarDateShort(item.dueDate) : t("workItems:list.noDueDate")}`}
+          aria-label={`${t("workItems:list.columnDueDate")}: ${item.dueDate ? formatDueDateShort(item.dueDate, timeZone) : t("workItems:list.noDueDate")}`}
           data-testid="work-item-inline-due-date"
           disabled={!canEditDueDate || mutation.isPending}
         >
           <CalendarClock className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
           <span className="min-w-0 truncate">
             {item.dueDate
-              ? formatCalendarDateShort(item.dueDate)
+              ? formatDueDateShort(item.dueDate, timeZone)
               : t("workItems:list.noDueDate")}
           </span>
         </Button>
@@ -685,10 +690,14 @@ export default function WorkItemInlineFields({
       <PopoverContent className="w-auto p-0" align="start">
         <Calendar
           mode="single"
-          selected={isoToDay(item.dueDate)}
+          required
+          selected={isoToDay(item.dueDate, timeZone)}
           onSelect={(day) => {
             if (!canEditDueDate || mutation.isPending) return;
-            run({ kind: "dueDate", value: dayToIso(day, item.dueDate) });
+            run({
+              kind: "dueDate",
+              value: dayToIso(day, item.dueDate, timeZone),
+            });
           }}
           disabled={dueDateDisabled}
           className="w-full bg-popover"

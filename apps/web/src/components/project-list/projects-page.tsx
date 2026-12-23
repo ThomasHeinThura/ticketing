@@ -78,6 +78,7 @@ import icons from "@/constants/project-icons";
 import { shortcuts } from "@/constants/shortcuts";
 import useRestoreProject from "@/hooks/mutations/project/use-restore-project";
 import useUnarchiveProject from "@/hooks/mutations/project/use-unarchive-project";
+import useInstanceTimezone from "@/hooks/queries/config/use-instance-timezone";
 import useGetProjects from "@/hooks/queries/project/use-get-projects";
 import { useDeferredEnhancement } from "@/hooks/use-deferred-enhancement";
 import { useRegisterShortcuts } from "@/hooks/use-keyboard-shortcuts";
@@ -85,7 +86,7 @@ import { useLiveAnnouncement } from "@/hooks/use-live-announcement";
 import { useProjectListPreference } from "@/hooks/use-project-list-preference";
 import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
 import { cn } from "@/lib/cn";
-import { formatDateMedium } from "@/lib/format";
+import { formatDateMedium, formatDueDateMedium } from "@/lib/format";
 import { HttpError } from "@/lib/http-error";
 import type { AgentHomeKindFilter } from "@/lib/routes";
 import { toast } from "@/lib/toast";
@@ -308,6 +309,7 @@ export default function ProjectsPage({
   kindFilter?: AgentHomeKindFilter;
   onKindFilterChange?: (kind: AgentHomeKindFilter | undefined) => void;
 }) {
+  const timeZone = useInstanceTimezone();
   const archivedMode = view === "archived";
   const recoveryMode = view === "deleted";
   const { t, i18n } = useTranslation();
@@ -1207,20 +1209,27 @@ export default function ProjectsPage({
     const { canMoveUp = false, canMoveDown = false } =
       moveAvailability.get(project.id) ?? {};
 
-    const getStatusText = () => {
-      if (!project.statistics || project.statistics.totalTasks === 0)
-        return t("workspace:projects.projectStatus.notStarted");
-      if (project.statistics.completionPercentage === 100)
-        return t("workspace:projects.projectStatus.complete");
-      return t("workspace:projects.projectStatus.inProgress");
-    };
-
-    const getStatusVariant = () => {
-      if (!project.statistics || project.statistics.totalTasks === 0)
-        return "secondary";
-      if (project.statistics.completionPercentage === 100) return "default";
-      return "outline";
-    };
+    const lifecycleStatus = project.status?.trim() || "active";
+    const lifecycleVariant =
+      lifecycleStatus === "planning"
+        ? "info"
+        : lifecycleStatus === "active"
+          ? "success"
+          : lifecycleStatus === "on_hold"
+            ? "warning"
+            : lifecycleStatus === "closed"
+              ? "secondary"
+              : "outline";
+    const lifecycleText =
+      lifecycleStatus === "planning"
+        ? t("projectOverview:status.planning")
+        : lifecycleStatus === "active"
+          ? t("projectOverview:status.active")
+          : lifecycleStatus === "on_hold"
+            ? t("projectOverview:status.on_hold")
+            : lifecycleStatus === "closed"
+              ? t("projectOverview:status.closed")
+              : lifecycleStatus;
 
     return (
       <>
@@ -1370,12 +1379,17 @@ export default function ProjectsPage({
         <TableCell className="py-3">
           <span className="text-sm text-muted-foreground">
             {project.statistics?.dueDate
-              ? formatDateMedium(project.statistics.dueDate)
+              ? formatDueDateMedium(project.statistics.dueDate, timeZone)
               : t("workspace:projects.noDueDate")}
           </span>
         </TableCell>
         <TableCell className="py-3">
-          <Badge variant={getStatusVariant()}>{getStatusText()}</Badge>
+          <Badge
+            variant={lifecycleVariant}
+            data-testid="project-lifecycle-status"
+          >
+            {lifecycleText}
+          </Badge>
         </TableCell>
       </>
     );

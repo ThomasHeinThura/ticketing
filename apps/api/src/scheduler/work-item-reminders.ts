@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { isPastDue } from "@taskdesk/domain";
+import { isPastDue, overdueThresholdInstant } from "@taskdesk/domain";
 import db from "../database";
+import { findInstanceTimezone } from "../instance/settings/repository";
 import { enqueueNotificationEvent } from "../notification/fanout";
 import { resolveWorkItemReminderRecipients } from "../notification/work-item-reminder-recipients";
 import { buildWindows } from "./due-date-reminders";
@@ -38,6 +39,7 @@ export async function processWorkItemReminder(
   item: ReminderItem,
   reminderType: ReminderType,
   now: Date,
+  timeZone = "UTC",
 ) {
   if (!item.userId || !item.dueDate) return;
   const kind =
@@ -49,13 +51,18 @@ export async function processWorkItemReminder(
   await db.transaction(async (tx) => {
     const locked = await lockReminderWorkItem(item.id, tx);
     if (!locked || !workItemReminderStillApplies(locked, item)) return;
-    if (reminderType === "overdue" && !isPastDue(dueDate, now)) return;
+    if (reminderType === "overdue" && !isPastDue(dueDate, now, timeZone))
+      return;
     if (!(await lockLiveReminderProject(locked.projectId, tx))) return;
     if (!(await insertWorkItemReminderSent(item.id, reminderType, tx))) return;
+    const comparison =
+      reminderType === "overdue"
+        ? overdueThresholdInstant(dueDate, timeZone)
+        : dueDate;
     const hours = Math.max(
       0,
       Math.round(
-        Math.abs(dueDate.getTime() - now.getTime()) / (60 * MINUTE_MS),
+        Math.abs(comparison.getTime() - now.getTime()) / (60 * MINUTE_MS),
       ),
     );
     await enqueueNotificationEvent(
@@ -95,6 +102,7 @@ export async function scanWorkItemReminders(
   now = new Date(),
 ): Promise<{ degraded: boolean }> {
   let degraded = false;
+  const timeZone = await findInstanceTimezone();
   // The overdue window is followed by a pass over re-armed items older than the window.
   const scans = Object.values(buildWindows(now)).flatMap((window) =>
     window.type === "overdue"
@@ -112,11 +120,12 @@ export async function scanWorkItemReminders(
         window.end,
         window.type,
         rearmed,
+        timeZone,
       );
       for (const item of items) {
         await assertJobExecutionOwned();
         try {
-          await processWorkItemReminder(item, window.type, now);
+          await processWorkItemReminder(item, window.type, now, timeZone);
         } catch (error) {
           if (error instanceof JobExecutionReservationLostError) throw error;
           degraded = true;

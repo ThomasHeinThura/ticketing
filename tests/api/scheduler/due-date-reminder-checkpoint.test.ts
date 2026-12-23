@@ -26,6 +26,9 @@ vi.mock("../../../apps/api/src/database", () => ({
 vi.mock("../../../apps/api/src/events", () => ({
   publishEvent: vi.fn(async () => {}),
 }));
+vi.mock("../../../apps/api/src/instance/settings/repository", () => ({
+  findInstanceTimezone: vi.fn(async () => "UTC"),
+}));
 vi.mock("../../../apps/api/src/scheduler/repository", () => ({
   insertReminderSent: (...args: unknown[]) => mocks.insertSent(...args),
   listTasksNeedingReminder: (...args: unknown[]) => mocks.listTasks(...args),
@@ -43,35 +46,50 @@ describe("due-date reminder checkpoints", () => {
     mocks.lockTask.mockReset().mockResolvedValue({ dueDate: null });
   });
 
-  it("scans the past 24 hours for both reminder types", async () => {
+  it("scans upcoming, regular overdue, and rearmed overdue windows", async () => {
     mocks.listTasks.mockResolvedValue([]);
     await checkDueDateReminders();
-    expect(mocks.listTasks).toHaveBeenCalledTimes(2);
+    expect(mocks.listTasks).toHaveBeenCalledTimes(3);
     for (const [start, end] of mocks.listTasks.mock.calls) {
       expect(end.getTime() - start.getTime()).toBe(24 * 60 * 60_000);
     }
+    expect(mocks.listTasks.mock.calls.map((call) => call[4])).toEqual([
+      false,
+      false,
+      true,
+    ]);
   });
 
   it("finishes the current reminder pair and refuses the next task", async () => {
-    mocks.listTasks.mockResolvedValue([
-      {
-        id: "task-one",
-        title: "First",
-        userId: "user-one",
-        dueDate: null,
-        projectId: "project-one",
-        leadTimeMinutes: null,
-      },
-      {
-        id: "task-two",
-        title: "Second",
-        userId: "user-two",
-        dueDate: null,
-        projectId: "project-two",
-        leadTimeMinutes: null,
-      },
-    ]);
+    const dueDate = new Date(Date.now() - 25 * 60 * 60_000);
+    mocks.lockTask.mockResolvedValue({
+      dueDate,
+      userId: "user-one",
+      isFinal: false,
+    });
+    mocks.listTasks
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        {
+          id: "task-one",
+          title: "First",
+          userId: "user-one",
+          dueDate,
+          projectId: "project-one",
+          leadTimeMinutes: null,
+        },
+        {
+          id: "task-two",
+          title: "Second",
+          userId: "user-two",
+          dueDate,
+          projectId: "project-two",
+          leadTimeMinutes: null,
+        },
+      ])
+      .mockResolvedValueOnce([]);
     mocks.assertOwned
+      .mockResolvedValueOnce(undefined)
       .mockResolvedValueOnce(undefined)
       .mockResolvedValueOnce(undefined)
       .mockRejectedValueOnce(new mocks.ReservationLost("reservation lost"));

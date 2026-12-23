@@ -24,6 +24,7 @@ import WorkItemLightList, {
 } from "@/components/work-item/work-item-light-list";
 import WorkItemListLoading from "@/components/work-item/work-item-list-loading";
 import type { WorkItemsResult } from "@/fetchers/work-item/get-work-items";
+import useInstanceTimezone from "@/hooks/queries/config/use-instance-timezone";
 import useGetProjectStates from "@/hooks/queries/project/use-get-project-states";
 import type { WorkItemRealtimeStatus } from "@/hooks/use-native-work-item-realtime";
 import type {
@@ -137,6 +138,7 @@ function WorkItemsPanel({
   onCreateInState,
 }: WorkItemsPanelProps) {
   const { t } = useTranslation();
+  const timeZone = useInstanceTimezone();
   const workItems = workItemsResult?.items;
   // The grouped list's states, read here too so its first viewport can paint from the
   // already-fetched rows while the list's own modules load (see `WorkItemLightList`).
@@ -313,6 +315,7 @@ function WorkItemsPanel({
         projectId={project?.id}
         workItems={workItems}
         states={previewStates}
+        timeZone={timeZone}
       />
     ) : (
       <WorkItemListLoading visible={modulePlaceholder} />
