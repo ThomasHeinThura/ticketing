@@ -8,6 +8,7 @@ import {
   buildBrandingLogoUrl,
   findCurrentInstanceBrandingLogoId,
 } from "../instance/branding/repository";
+import { findInstanceTimezone } from "../instance/settings/repository";
 import { isRuntimeSmtpConfigured } from "../notification-provider/runtime";
 import { isGithubSsoConfigured } from "./github-sso-env";
 
@@ -41,6 +42,7 @@ async function getSettings() {
     brandingLogoUrl: buildBrandingLogoUrl(
       await findCurrentInstanceBrandingLogoId(),
     ),
+    timezone: await findInstanceTimezone(),
   };
 }
 

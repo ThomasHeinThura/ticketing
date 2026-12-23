@@ -1,3 +1,4 @@
+import { dueCalendarDate } from "@taskdesk/domain/due-date";
 import { i18n } from "./i18n";
 
 type DateInput = Date | string | number;
@@ -71,6 +72,44 @@ export function formatDateMedium(value: DateInput, locale?: string) {
     },
     locale,
   );
+}
+
+function formatDueDate(
+  value: DateInput,
+  timeZone: string | undefined,
+  locale: string | undefined,
+  withYear: boolean,
+) {
+  const date = dueCalendarDate(toDate(value), timeZone);
+  const calendarDate = new Date(0);
+  calendarDate.setUTCFullYear(date.year, date.month - 1, date.day);
+  calendarDate.setUTCHours(0, 0, 0, 0);
+  return formatDate(
+    calendarDate,
+    {
+      month: "short",
+      day: "numeric",
+      ...(withYear ? { year: "numeric" as const } : {}),
+      timeZone: "UTC",
+    },
+    locale,
+  );
+}
+
+export function formatDueDateShort(
+  value: DateInput,
+  timeZone?: string,
+  locale?: string,
+) {
+  return formatDueDate(value, timeZone, locale, false);
+}
+
+export function formatDueDateMedium(
+  value: DateInput,
+  timeZone?: string,
+  locale?: string,
+) {
+  return formatDueDate(value, timeZone, locale, true);
 }
 
 /** Locale-aware full date and time (for tooltips next to relative labels like "yesterday"). */

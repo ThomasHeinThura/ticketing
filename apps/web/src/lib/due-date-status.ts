@@ -24,6 +24,7 @@ export function isTaskCompleted(
 export function getDueDateStatus(
   dueDate: string | Date | null,
   isCompleted = false,
+  timeZone = "UTC",
 ): DueDateStatus {
   if (!dueDate) return "no-due-date";
   // A finished task cannot be late, so it keeps the neutral badge.
@@ -33,7 +34,7 @@ export function getDueDateStatus(
   const due = dueDate instanceof Date ? dueDate : new Date(dueDate);
 
   // Same rule as the `work_item.overdue` reminder; compared before rounding days.
-  if (isPastDue(due, now)) return "overdue";
+  if (isPastDue(due, now, timeZone)) return "overdue";
   if (due.getTime() - now.getTime() <= 3 * 24 * 60 * 60 * 1000)
     return "due-soon";
   return "far-future";

@@ -4,7 +4,7 @@
  * under two concurrent scans.
  */
 import { and, eq, ne } from "drizzle-orm";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import { updateImportedWorkItemInTransaction } from "../../apps/api/src/imports/reconcile";
 import type { ImportItem } from "../../apps/api/src/imports/schema";
@@ -14,6 +14,7 @@ import {
   processWorkItemReminder,
   scanWorkItemReminders,
 } from "../../apps/api/src/scheduler/work-item-reminders";
+import { ensureStaffPersonForUser } from "../../apps/api/src/utils/seed-internal-organisation";
 import { mockAuthenticatedSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
 import {
@@ -36,7 +37,16 @@ async function setup() {
       .where(eq(schema.personTable.userId, user.id)),
     "person",
   );
-  const overdue = () => new Date(Date.now() - 2 * 60_000);
+  const overdue = (daysAgo = 1) => {
+    const now = new Date();
+    return new Date(
+      Date.UTC(
+        now.getUTCFullYear(),
+        now.getUTCMonth(),
+        now.getUTCDate() - daysAgo,
+      ),
+    );
+  };
   async function item(
     title: string,
     values: Partial<typeof schema.workItemTable.$inferInsert> = {},
@@ -48,7 +58,7 @@ async function setup() {
       .where(eq(schema.workItemTable.id, created.id));
     return created.id;
   }
-  return { workspace, project, person, user, world, item };
+  return { workspace, project, person, user, world, item, overdue };
 }
 
 // Sent reminders only: the `rearmed` marker is scheduler bookkeeping, not a reminder.
@@ -152,6 +162,93 @@ describe("API integration: work item due-date reminders (#1294)", () => {
     expect(await notifications(id)).toHaveLength(1);
   });
 
+  it("re-arms only newly overdue items when the instance timezone changes", async () => {
+    const { item } = await setup();
+    const admin = requireRow(
+      await db
+        .insert(schema.userTable)
+        .values({
+          id: "timezone-switch-admin",
+          email: "timezone-switch-admin@example.test",
+          name: "Timezone Switch Admin",
+          role: "admin",
+        })
+        .returning(),
+      "timezone switch admin",
+    );
+    await ensureStaffPersonForUser(admin.id);
+    const sent = await item("Previously sent", {
+      dueDate: new Date("2026-12-01T00:00:00Z"),
+    });
+    const newlyOverdue = await item("Newly overdue", {
+      dueDate: new Date("2026-12-01T00:00:00Z"),
+    });
+    const historical = await item("Already overdue", {
+      dueDate: new Date("2026-11-25T00:00:00Z"),
+    });
+    await db
+      .insert(schema.workItemReminderSentTable)
+      .values({ workItemId: sent, reminderType: "overdue" });
+    await db
+      .update(schema.instanceSettingTable)
+      .set({ timezone: "Etc/GMT+12" })
+      .where(eq(schema.instanceSettingTable.id, "singleton"));
+
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-02T11:55:00Z"));
+    try {
+      mockAuthenticatedSession(admin);
+      const [settings] = await db
+        .select({ updatedAt: schema.instanceSettingTable.updatedAt })
+        .from(schema.instanceSettingTable)
+        .where(eq(schema.instanceSettingTable.id, "singleton"));
+      if (!settings) throw new Error("instance settings fixture missing");
+      const response = await createApp().app.request("/api/instance/settings", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          expectedUpdatedAt: settings.updatedAt.toISOString(),
+          changes: { timezone: "Etc/GMT-14" },
+        }),
+      });
+      expect(response.status).toBe(200);
+      const rearmed = await db
+        .select({ workItemId: schema.workItemReminderSentTable.workItemId })
+        .from(schema.workItemReminderSentTable)
+        .where(eq(schema.workItemReminderSentTable.reminderType, "rearmed"));
+      expect(rearmed.map((row) => row.workItemId)).toEqual([newlyOverdue]);
+      await scanWorkItemReminders();
+      expect(await markers(newlyOverdue)).toHaveLength(1);
+      expect(await notifications(newlyOverdue)).toHaveLength(1);
+      expect(await markers(sent)).toHaveLength(1);
+      expect(await notifications(historical)).toHaveLength(0);
+      expect(
+        await db
+          .select()
+          .from(schema.workItemReminderSentTable)
+          .where(
+            and(
+              eq(schema.workItemReminderSentTable.workItemId, sent),
+              eq(schema.workItemReminderSentTable.reminderType, "rearmed"),
+            ),
+          ),
+      ).toHaveLength(0);
+      expect(
+        await db
+          .select()
+          .from(schema.workItemReminderSentTable)
+          .where(
+            and(
+              eq(schema.workItemReminderSentTable.workItemId, historical),
+              eq(schema.workItemReminderSentTable.reminderType, "rearmed"),
+            ),
+          ),
+      ).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("sends nothing for an item cancelled between selection and send", async () => {
     const { item, project, workspace } = await setup();
     const id = await item("Cancelled in flight");
@@ -208,7 +305,7 @@ describe("API integration: work item due-date reminders (#1294)", () => {
   });
 
   it("re-arms the reminder when an import moves the due date", async () => {
-    const { item, project, workspace, user } = await setup();
+    const { item, project, workspace, user, overdue } = await setup();
     const id = await item("Imported");
     await scanWorkItemReminders();
     expect(await markers(id)).toHaveLength(1);
@@ -227,7 +324,7 @@ describe("API integration: work item due-date reminders (#1294)", () => {
         apiKeyId: null,
         item: {
           title: row?.title ?? "Imported",
-          dueDate: new Date(Date.now() - 3 * 60_000),
+          dueDate: overdue(2),
         } as ImportItem,
       }),
     );

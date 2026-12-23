@@ -1,5 +1,10 @@
 import { LoadingStatus } from "@taskdesk/ui";
-import { dayToIso, isoToDay } from "@/lib/work-item-date";
+import {
+  dayToIso,
+  isDueDateOptionDisabled,
+  isoToDay,
+  isStartDateOptionDisabled,
+} from "@/lib/work-item-date";
 
 export { dayToIso, isoToDay } from "@/lib/work-item-date";
 
@@ -47,6 +52,7 @@ import { Avatar, AvatarFallback } from "@/components/avatar";
 import { ActionTooltip } from "@/components/common/action-tooltip";
 import { TaskPropertiesPresentation } from "@/components/task/task-detail-presentation";
 import { getWorkItemLabels } from "@/fetchers/work-item/get-work-item-labels";
+import useInstanceTimezone from "@/hooks/queries/config/use-instance-timezone";
 import { useProjectFeature } from "@/hooks/queries/feature-flag/use-project-pages-feature";
 import useGetAssignablePeople from "@/hooks/queries/work-item/use-get-assignable-people";
 import useGetRequesterCandidates from "@/hooks/queries/work-item/use-get-requester-candidates";
@@ -55,7 +61,7 @@ import { useNumberedShortcuts } from "@/hooks/use-numbered-shortcuts";
 import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
 import { cn } from "@/lib/cn";
 import { getColumnIcon } from "@/lib/column";
-import { formatDateMedium } from "@/lib/format";
+import { formatDateMedium, formatDueDateMedium } from "@/lib/format";
 import { getInitials } from "@/lib/get-initials";
 import { getPriorityLabel } from "@/lib/i18n/domain";
 import { resolveLabelColor } from "@/lib/label-color";
@@ -174,7 +180,8 @@ function useAccessLostOnQueryError(error: unknown, onAccessLost: () => void) {
  * same day, so the label and the calendar never disagree in a UTC−x zone. A changed day
  * keeps the stored time of day (UTC); a new date lands on UTC midnight.
  */
-export function formatWorkItemDay(value: string) {
+export function formatWorkItemDay(value: string, timeZone?: string) {
+  if (timeZone) return formatDueDateMedium(value, timeZone);
   return formatDateMedium(isoToDay(value) as Date);
 }
 
@@ -1104,6 +1111,8 @@ const DateControl = memo(
     onAccessLost,
     field,
   }: ControlProps & { field: "startDate" | "dueDate" }) {
+    const timeZone = useInstanceTimezone();
+    const fieldTimeZone = field === "dueDate" ? timeZone : undefined;
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
     const weekStartsOn = useUserPreferencesStore((state) => state.weekStartsOn);
@@ -1136,21 +1145,22 @@ const DateControl = memo(
             !value && "text-muted-foreground",
           )}
         >
-          {value ? formatWorkItemDay(value) : emptyLabel}
+          {value ? formatWorkItemDay(value, fieldTimeZone) : emptyLabel}
         </span>
       </Button>
     );
     if (!canUpdateTasks()) return trigger;
     const save = (day: Date | undefined) =>
       update.mutate(
-        { [field]: dayToIso(day, value) },
+        { [field]: dayToIso(day, value, fieldTimeZone) },
         { onSuccess: () => setOpen(false) },
       );
     const bound =
       field === "dueDate" && item.startDate
-        ? { before: isoToDay(item.startDate) as Date }
+        ? (day: Date) =>
+            isDueDateOptionDisabled(day, item.startDate, value, timeZone)
         : field === "startDate" && item.dueDate
-          ? { after: isoToDay(item.dueDate) as Date }
+          ? (day: Date) => isStartDateOptionDisabled(day, value, item.dueDate)
           : undefined;
     return (
       <Popover open={open} onOpenChange={setOpen}>
@@ -1158,7 +1168,8 @@ const DateControl = memo(
         <PopoverContent className="p-0" align="start">
           <Calendar
             mode="single"
-            selected={isoToDay(value)}
+            required
+            selected={isoToDay(value, fieldTimeZone)}
             onSelect={save}
             disabled={bound}
             className="w-full bg-popover"

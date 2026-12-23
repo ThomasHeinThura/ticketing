@@ -91,6 +91,9 @@
               "string",
               "null"
             ]
+          },
+          "timezone": {
+            "type": "string"
           }
         },
         "required": [
@@ -106,7 +109,8 @@
           "disableLoginForm",
           "customOAuthAutoLogin",
           "customOAuthLogoutUrl",
-          "brandingLogoUrl"
+          "brandingLogoUrl",
+          "timezone"
         ]
       },
       "AgentSignInConnections": {

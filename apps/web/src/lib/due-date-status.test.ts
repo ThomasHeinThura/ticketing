@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getDueDateStatus, isTaskCompleted } from "./due-date-status";
 
-const YESTERDAY = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+const now = new Date();
+const YESTERDAY = new Date(
+  Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 2),
+).toISOString();
 const TOMORROW = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
 const NEXT_MONTH = new Date(
   Date.now() + 30 * 24 * 60 * 60 * 1000,
@@ -29,13 +32,24 @@ describe("getDueDateStatus", () => {
 describe("getDueDateStatus at the reminder boundary", () => {
   afterEach(() => vi.useRealTimers());
 
-  it("is overdue from the due instant, in step with the overdue reminder", () => {
-    vi.useFakeTimers({ now: new Date("2026-10-01T20:00:00.000Z") });
+  it("is overdue from the next zoned midnight, in step with the overdue reminder", () => {
+    vi.useFakeTimers({ now: new Date("2026-10-02T00:00:00.000Z") });
     expect(getDueDateStatus("2026-10-01T00:00:00.000Z")).toBe("overdue");
     expect(getDueDateStatus("2026-10-01T20:00:00.000Z")).toBe("overdue");
-    expect(getDueDateStatus("2026-10-01T20:00:00.001Z")).toBe("due-soon");
-    expect(getDueDateStatus("2026-10-04T20:00:00.000Z")).toBe("due-soon");
-    expect(getDueDateStatus("2026-10-04T20:00:00.001Z")).toBe("far-future");
+    expect(getDueDateStatus("2026-10-02T00:00:00.000Z")).toBe("due-soon");
+    expect(getDueDateStatus("2026-10-05T00:00:00.000Z")).toBe("due-soon");
+    expect(getDueDateStatus("2026-10-05T00:00:00.001Z")).toBe("far-future");
+  });
+
+  it("uses the supplied instance timezone at the exact overdue boundary", () => {
+    vi.useFakeTimers({ now: new Date("2026-10-02T03:59:59.999Z") });
+    expect(
+      getDueDateStatus("2026-10-01T00:00:00.000Z", false, "America/New_York"),
+    ).toBe("due-soon");
+    vi.setSystemTime("2026-10-02T04:00:00.000Z");
+    expect(
+      getDueDateStatus("2026-10-01T00:00:00.000Z", false, "America/New_York"),
+    ).toBe("overdue");
   });
 });
 

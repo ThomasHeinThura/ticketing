@@ -346,6 +346,7 @@ function SettingsFields({
       patchInstanceSettings({ expectedUpdatedAt: loaded.updatedAt, changes }),
     onSuccess: (next, { scopeId: savedScope, settingsKey: savedKey }) => {
       queryClient.setQueryData(savedKey, next);
+      void queryClient.invalidateQueries({ queryKey: ["config"] });
       onSaved(savedScope);
     },
     // Only the submitting session's entry: a late conflict must not refetch another session's form.

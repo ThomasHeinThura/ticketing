@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { buildWindows } from "../../../apps/api/src/scheduler/due-date-reminders";
+import { overdueThresholdInScanWindow } from "../../../apps/api/src/scheduler/overdue-scan";
 import { isReminderDue } from "../../../apps/api/src/scheduler/reminder-timing";
 import { workItemReminderStillApplies } from "../../../apps/api/src/scheduler/work-item-reminders";
+import { isPastDue } from "../../../packages/domain/src/due-date";
 
 const due = new Date("2026-12-01T10:00:00.000Z");
 const scanned = { dueDate: due, assigneeId: "person-1" };
@@ -63,5 +65,152 @@ describe("workItemReminderStillApplies", () => {
         scanned,
       ),
     ).toBe(false);
+  });
+});
+
+describe("overdueThresholdInScanWindow", () => {
+  const windowStart = new Date("2026-12-02T00:00:00.000Z");
+  const windowEnd = new Date("2026-12-02T01:00:00.000Z");
+  const dateOnly = new Date("2026-12-01T00:00:00.000Z");
+
+  it("includes the exact zoned threshold at either edge and excludes instants outside", () => {
+    const inWindow = (at: Date, end: Date) =>
+      overdueThresholdInScanWindow({
+        dueDate: dateOnly,
+        windowStart: at,
+        windowEnd: end,
+        timeZone: "UTC",
+      });
+    expect(
+      overdueThresholdInScanWindow({
+        dueDate: dateOnly,
+        windowStart,
+        windowEnd,
+        timeZone: "UTC",
+      }),
+    ).toBe(true);
+    expect(inWindow(new Date("2026-12-01T23:00:00.000Z"), windowStart)).toBe(
+      true,
+    );
+    expect(
+      overdueThresholdInScanWindow({
+        dueDate: new Date("2026-12-01T00:00:00.001Z"),
+        windowStart,
+        windowEnd,
+        timeZone: "UTC",
+      }),
+    ).toBe(true);
+    expect(
+      overdueThresholdInScanWindow({
+        dueDate: new Date("2026-11-30T00:00:00.000Z"),
+        windowStart,
+        windowEnd,
+        timeZone: "UTC",
+      }),
+    ).toBe(false);
+  });
+
+  it("keeps a repeat scan idempotent by classifying the same threshold the same way", () => {
+    const input = {
+      dueDate: dateOnly,
+      windowStart,
+      windowEnd,
+      timeZone: "America/New_York",
+    };
+    expect(overdueThresholdInScanWindow(input)).toBe(
+      overdueThresholdInScanWindow(input),
+    );
+  });
+
+  it("keeps rearmed items strictly disjoint from the regular window", () => {
+    const input = {
+      dueDate: dateOnly,
+      windowStart,
+      windowEnd,
+      timeZone: "UTC",
+    };
+    expect(overdueThresholdInScanWindow(input)).toBe(true);
+    expect(overdueThresholdInScanWindow({ ...input, rearmed: true })).toBe(
+      false,
+    );
+    expect(
+      overdueThresholdInScanWindow({
+        ...input,
+        windowStart: new Date("2026-12-02T02:00:00.000Z"),
+        windowEnd: new Date("2026-12-02T03:00:00.000Z"),
+        rearmed: true,
+      }),
+    ).toBe(true);
+  });
+
+  it.each([
+    [
+      "America/New_York",
+      "2026-03-07T12:00:00.000Z",
+      "2026-03-08T05:00:00.000Z",
+    ],
+    [
+      "America/New_York",
+      "2026-10-31T12:00:00.000Z",
+      "2026-11-01T04:00:00.000Z",
+    ],
+    [
+      "Australia/Lord_Howe",
+      "2026-10-03T12:00:00.000Z",
+      "2026-10-03T13:30:00.000Z",
+    ],
+  ])("uses the DST-safe threshold in %s", (timeZone, dueDate, thresholdIso) => {
+    const threshold = new Date(thresholdIso);
+    expect(
+      overdueThresholdInScanWindow({
+        dueDate: new Date(dueDate),
+        windowStart: new Date(threshold.getTime() - 1),
+        windowEnd: threshold,
+        timeZone,
+      }),
+    ).toBe(true);
+    expect(
+      overdueThresholdInScanWindow({
+        dueDate: new Date(dueDate),
+        windowStart: new Date(threshold.getTime() + 1),
+        windowEnd: new Date(threshold.getTime() + 60_000),
+        timeZone,
+      }),
+    ).toBe(false);
+  });
+
+  it("changes the owned scan window when the instance timezone changes", () => {
+    const input = {
+      dueDate: new Date("2026-12-01T00:00:00.000Z"),
+      windowStart: new Date("2026-12-01T10:00:00.000Z"),
+      windowEnd: new Date("2026-12-01T11:00:00.000Z"),
+    };
+    expect(
+      overdueThresholdInScanWindow({ ...input, timeZone: "Etc/GMT-14" }),
+    ).toBe(true);
+    expect(overdueThresholdInScanWindow({ ...input, timeZone: "UTC" })).toBe(
+      false,
+    );
+  });
+
+  it("keeps a Goose Bay due instant inside the widened historical fallback scan", () => {
+    expect(
+      overdueThresholdInScanWindow({
+        dueDate: new Date("2009-11-01T03:30:00.000Z"),
+        windowStart: new Date("2009-11-01T02:10:00.000Z"),
+        windowEnd: new Date("2009-11-01T03:10:00.000Z"),
+        timeZone: "America/Goose_Bay",
+      }),
+    ).toBe(true);
+  });
+
+  it("classifies only items newly overdue at a timezone switch", () => {
+    const now = new Date("2026-12-02T11:55:00.000Z");
+    const newlyOverdue = new Date("2026-12-01T00:00:00.000Z");
+    const historical = new Date("2026-11-25T00:00:00.000Z");
+    expect(isPastDue(newlyOverdue, now, "Etc/GMT+12")).toBe(false);
+    expect(isPastDue(newlyOverdue, now, "Etc/GMT-14")).toBe(true);
+    expect(isPastDue(historical, now, "Etc/GMT+12")).toBe(true);
+    expect(isPastDue(historical, now, "Etc/GMT-14")).toBe(true);
   });
 });

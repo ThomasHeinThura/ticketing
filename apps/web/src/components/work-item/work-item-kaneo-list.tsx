@@ -22,6 +22,7 @@ import { useShallow } from "zustand/react/shallow";
 import { ListColumnSection } from "@/components/list-view/list-column-section";
 import TaskDragPreview from "@/components/list-view/task-drag-preview";
 import TaskRow from "@/components/list-view/task-row";
+import useInstanceTimezone from "@/hooks/queries/config/use-instance-timezone";
 import useGetProjectStates from "@/hooks/queries/project/use-get-project-states";
 import { useDndAccessibility } from "@/hooks/use-dnd-accessibility";
 import {
@@ -124,6 +125,7 @@ type ListRowProps = {
    * crosses a threshold.
    */
   dueStatus: DueDateStatus;
+  timeZone: string;
 };
 
 /** Only primitives, row objects and callbacks that are stable per list: an unchanged row skips. */
@@ -140,6 +142,7 @@ const WorkItemListRow = memo(function WorkItemListRow({
   openTaskOnLinkClick,
   onOpenItem,
   onToggleSelection,
+  timeZone,
 }: ListRowProps) {
   const { t } = useTranslation();
   const rowProps = {
@@ -160,6 +163,7 @@ const WorkItemListRow = memo(function WorkItemListRow({
       [onToggleSelection, item.key, isSelected],
     ),
     t,
+    timeZone,
   };
   return (
     <Suspense fallback={<TaskRow {...rowProps} />}>
@@ -186,6 +190,7 @@ export default function WorkItemKaneoList({
   ) => void;
 }) {
   const { t } = useTranslation();
+  const timeZone = useInstanceTimezone();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const rowModulesSettled = useRowModulesSettled();
@@ -305,6 +310,7 @@ export default function WorkItemKaneoList({
           projectId={projectId}
           workItems={props.workItems}
           states={states.data}
+          timeZone={timeZone}
         />
       );
     return <WorkItemList {...props} />;
@@ -363,7 +369,7 @@ export default function WorkItemKaneoList({
         key={task.id}
         item={item}
         task={task}
-        dueStatus={getDueDateStatus(item.dueDate, column.isFinal)}
+        dueStatus={getDueDateStatus(item.dueDate, column.isFinal, timeZone)}
         isFinal={column.isFinal}
         projectSlug={workItemProjectSlug(item)}
         displayPreferences={displayPreferences}
@@ -383,6 +389,7 @@ export default function WorkItemKaneoList({
         openTaskOnLinkClick={Boolean(props.onOpenItem)}
         onOpenItem={openItem}
         onToggleSelection={toggleSelection}
+        timeZone={timeZone}
       />
     );
     if (!virtualItem) return inlineRow;

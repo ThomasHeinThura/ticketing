@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { formatCalendarDateShort, formatDateShort } from "./format";
+import {
+  formatCalendarDateShort,
+  formatDateShort,
+  formatDueDateMedium,
+  formatDueDateShort,
+} from "./format";
 
 describe("formatDateShort", () => {
   it("formats the same date with the requested locale", () => {
@@ -7,6 +12,38 @@ describe("formatDateShort", () => {
 
     expect(formatDateShort(date, "en-US")).toBe("Oct 4");
     expect(formatDateShort(date, "en-GB")).toBe("4 Oct");
+  });
+});
+
+describe("formatDueDateShort", () => {
+  it("uses the instance calendar date for date-only and timestamp values", () => {
+    expect(
+      formatDueDateShort(
+        "2026-12-01T00:00:00.000Z",
+        "America/Los_Angeles",
+        "en-US",
+      ),
+    ).toBe("Dec 1");
+    expect(
+      formatDueDateShort("2026-12-01T22:00:00.000Z", "Asia/Yangon", "en-US"),
+    ).toBe("Dec 2");
+    expect(
+      formatDueDateMedium(
+        "2026-12-01T00:00:00.000Z",
+        "America/Los_Angeles",
+        "en-US",
+      ),
+    ).toBe("Dec 1, 2026");
+  });
+
+  it("falls back to UTC for an unsupported timezone", () => {
+    expect(
+      formatDueDateShort(
+        "2026-12-01T22:00:00.000Z",
+        "Invalid/ReviewZone",
+        "en-US",
+      ),
+    ).toBe("Dec 1");
   });
 });
 

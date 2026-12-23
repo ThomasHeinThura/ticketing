@@ -51,7 +51,7 @@ export function isIanaTimeZone(timeZone: string): boolean {
 }
 
 /** Creates a UTC timestamp without Date.UTC's special remapping of years 0–99. */
-function utcEpochMilliseconds(
+export function utcEpochMilliseconds(
   year: number,
   month: number,
   day: number,
@@ -77,6 +77,7 @@ function offsetFormatter(timeZone: string): Intl.DateTimeFormat {
       timeZone,
       hourCycle: "h23",
       year: "numeric",
+      era: "short",
       month: "2-digit",
       day: "2-digit",
       hour: "2-digit",
@@ -88,13 +89,20 @@ function offsetFormatter(timeZone: string): Intl.DateTimeFormat {
   return formatter;
 }
 
+function astronomicalYear(parts: Intl.DateTimeFormatPart[]): number {
+  const rawYear = Number(parts.find((part) => part.type === "year")?.value);
+  return parts.find((part) => part.type === "era")?.value === "BC"
+    ? 1 - rawYear
+    : rawYear;
+}
+
 /** The zone's UTC offset, in minutes east of UTC, at a given real instant. */
 function offsetMinutesAt(timeZone: string, instant: Date): number {
   const parts = offsetFormatter(timeZone).formatToParts(instant);
   const value = (type: string) =>
     Number(parts.find((p) => p.type === type)?.value);
   const asUtc = utcEpochMilliseconds(
-    value("year"),
+    astronomicalYear(parts),
     value("month"),
     value("day"),
     value("hour"),
@@ -109,11 +117,24 @@ export function instantToLocalDateTime(
   timeZone: string,
   instant: Date,
 ): LocalDateTime {
+  // UTC needs no zone database at all: plain UTC getters are exact and avoid the
+  // formatter construction the work list's first paint cannot afford (G11).
+  if (timeZone === "UTC") {
+    return {
+      year: instant.getUTCFullYear(),
+      month: instant.getUTCMonth() + 1,
+      day: instant.getUTCDate(),
+      minuteOfDay:
+        instant.getUTCHours() * 60 +
+        instant.getUTCMinutes() +
+        instant.getUTCSeconds() / 60,
+    };
+  }
   const parts = offsetFormatter(timeZone).formatToParts(instant);
   const value = (type: string) =>
     Number(parts.find((p) => p.type === type)?.value);
   return {
-    year: value("year"),
+    year: astronomicalYear(parts),
     month: value("month"),
     day: value("day"),
     minuteOfDay: value("hour") * 60 + value("minute") + value("second") / 60,

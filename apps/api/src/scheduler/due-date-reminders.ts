@@ -1,5 +1,7 @@
+import { isPastDue } from "@taskdesk/domain";
 import db from "../database";
 import { publishEvent } from "../events";
+import { findInstanceTimezone } from "../instance/settings/repository";
 import createNotification from "../notification/controllers/create-notification";
 import {
   assertJobExecutionOwned,
@@ -39,8 +41,16 @@ async function getTasksNeedingReminder(
   windowStart: Date,
   windowEnd: Date,
   reminderType: ReminderType,
+  timeZone: string,
+  rearmed = false,
 ) {
-  return listTasksNeedingReminder(windowStart, windowEnd, reminderType);
+  return listTasksNeedingReminder(
+    windowStart,
+    windowEnd,
+    reminderType,
+    timeZone,
+    rearmed,
+  );
 }
 
 async function processReminder(
@@ -54,6 +64,8 @@ async function processReminder(
   },
   reminderType: ReminderType,
   notificationType: "due_date_reminder" | "task_overdue",
+  now: Date,
+  timeZone: string,
 ) {
   if (!task.userId) return;
   const userId = task.userId;
@@ -63,7 +75,17 @@ async function processReminder(
   // notification (or a deliberate preference/reach skip). The realtime publish follows commit.
   const notification = await db.transaction(async (tx) => {
     const current = await lockReminderTask(task.id, tx);
-    if (!current || current.dueDate?.getTime() !== task.dueDate?.getTime())
+    if (
+      !current ||
+      current.dueDate?.getTime() !== task.dueDate?.getTime() ||
+      current.userId !== userId ||
+      current.isFinal
+    )
+      return null;
+    if (
+      reminderType === "overdue" &&
+      (!task.dueDate || !isPastDue(task.dueDate, now, timeZone))
+    )
       return null;
     const inserted = await insertReminderSent(task.id, reminderType, tx);
     if (!inserted) return null;
@@ -94,16 +116,23 @@ export async function checkDueDateReminders(): Promise<{ degraded: boolean }> {
     "due-date-reminders",
     async () => {
       const now = new Date();
+      const timeZone = await findInstanceTimezone();
       const windows = buildWindows(now);
       let degraded = false;
 
-      for (const window of Object.values(windows)) {
+      for (const window of [
+        { ...windows.upcoming, rearmed: false },
+        { ...windows.overdue, rearmed: false },
+        { ...windows.overdue, rearmed: true },
+      ]) {
         await assertJobExecutionOwned();
         try {
           const tasks = await getTasksNeedingReminder(
             window.start,
             window.end,
             window.type,
+            timeZone,
+            window.rearmed,
           );
 
           for (const task of tasks) {
@@ -111,7 +140,13 @@ export async function checkDueDateReminders(): Promise<{ degraded: boolean }> {
             // creation. Check only before beginning the next task.
             await assertJobExecutionOwned();
             try {
-              await processReminder(task, window.type, window.notificationType);
+              await processReminder(
+                task,
+                window.type,
+                window.notificationType,
+                now,
+                timeZone,
+              );
             } catch (error) {
               if (error instanceof JobExecutionReservationLostError)
                 throw error;

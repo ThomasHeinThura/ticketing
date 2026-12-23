@@ -10,8 +10,14 @@ import type { RefObject } from "react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useUpdateTaskDueDate } from "@/hooks/mutations/task/use-update-task-due-date";
+import useInstanceTimezone from "@/hooks/queries/config/use-instance-timezone";
 import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
 import { toast } from "@/lib/toast";
+import {
+  dayToIso,
+  isDueDateOptionDisabled,
+  isoToDay,
+} from "@/lib/work-item-date";
 import { useUserPreferencesStore } from "@/store/user-preferences";
 import type Task from "@/types/task";
 
@@ -31,6 +37,7 @@ export default function TaskDueDatePopover({
   const weekStartsOn = useUserPreferencesStore((state) => state.weekStartsOn);
   const { mutateAsync: updateTaskDueDate } = useUpdateTaskDueDate();
   const { canUpdateTasks } = useWorkspacePermission();
+  const timeZone = useInstanceTimezone();
   const canEdit = canUpdateTasks();
 
   const handleDateChange = async (date: Date | undefined) => {
@@ -38,7 +45,7 @@ export default function TaskDueDatePopover({
       const currentTask = taskRef?.current ?? task;
       await updateTaskDueDate({
         ...currentTask,
-        dueDate: date?.toISOString() || null,
+        dueDate: dayToIso(date, currentTask.dueDate ?? null, timeZone),
       });
       toast.success(t("tasksExtra:popover.dueDate.updateSuccess"));
       setOpen(false);
@@ -59,10 +66,19 @@ export default function TaskDueDatePopover({
       <PopoverContent className="p-0" align="start">
         <Calendar
           mode="single"
-          selected={task.dueDate ? new Date(task.dueDate) : undefined}
+          required
+          selected={isoToDay(task.dueDate ?? null, timeZone)}
           onSelect={handleDateChange}
           disabled={
-            task.startDate ? { before: new Date(task.startDate) } : undefined
+            task.startDate
+              ? (day: Date) =>
+                  isDueDateOptionDisabled(
+                    day,
+                    task.startDate ?? null,
+                    task.dueDate ?? null,
+                    timeZone,
+                  )
+              : undefined
           }
           className="w-full bg-popover"
           weekStartsOn={weekStartsOn}

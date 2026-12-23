@@ -41,6 +41,7 @@ import { useShallow } from "zustand/react/shallow";
 import { ActionTooltip } from "@/components/common/action-tooltip";
 import { ColumnShell } from "@/components/kanban-board/column/column-shell";
 import TaskCard from "@/components/kanban-board/task-card";
+import useInstanceTimezone from "@/hooks/queries/config/use-instance-timezone";
 import { useDndAccessibility } from "@/hooks/use-dnd-accessibility";
 import { cn } from "@/lib/cn";
 import { getColumnIcon } from "@/lib/column";
@@ -213,6 +214,7 @@ export default function WorkItemBoard({
   onOpenItem?: (key: string) => void;
 }) {
   const { t } = useTranslation();
+  const timeZone = useInstanceTimezone();
   const preferences = useBoardCardPreferences();
   const unassignedLabel = t("tasks:assignee.unassigned");
   const unavailableLabel = t("workItems:list.unavailable");
@@ -427,6 +429,7 @@ export default function WorkItemBoard({
                     unavailableLabel={unavailableLabel}
                     unassignedLabel={unassignedLabel}
                     keyboardHintIds={keyboardHintIds}
+                    timeZone={timeZone}
                     t={t}
                   />
                 );
@@ -584,6 +587,7 @@ export default function WorkItemBoard({
                 unavailableLabel={unavailableLabel}
                 unassignedLabel={unassignedLabel}
                 keyboardHintIds={keyboardHintIds}
+                timeZone={timeZone}
                 t={t}
               />
             </div>
@@ -686,6 +690,7 @@ export const BoardCard = memo(function BoardCard({
   unavailableLabel,
   unassignedLabel,
   keyboardHintIds,
+  timeZone = "UTC",
   t,
 }: {
   item: WorkItemRow;
@@ -710,6 +715,7 @@ export const BoardCard = memo(function BoardCard({
   unavailableLabel: string;
   unassignedLabel: string;
   keyboardHintIds?: { interactive: string; readonly: string };
+  timeZone?: string;
   t: TFunction;
 }) {
   const actionable = !item.unavailableFields.includes("key");
@@ -815,6 +821,7 @@ export const BoardCard = memo(function BoardCard({
           item.stateCategory === "completed" ||
           item.stateCategory === "cancelled"
         }
+        timeZone={timeZone}
         displayPreferences={displayPreferences}
         isSelected={selected}
         isFocused={false}

@@ -214,6 +214,7 @@ const deletedProject = {
   description: null,
   defaultCommentVisibility: "internal",
   kind: "project",
+  status: "active",
   health: null,
   supportLevel: null,
   serviceCalendarId: null,
@@ -275,6 +276,24 @@ describe("ProjectsPage recovery mode", () => {
       }),
     ).toHaveLength(1);
   });
+  it("shows the stored lifecycle status independently of progress", () => {
+    mocks.projects = [
+      {
+        ...deletedProject,
+        deletedAt: null,
+        purgeAfter: null,
+        status: "on_hold",
+        statistics: { completionPercentage: 0, totalTasks: 0, dueDate: null },
+      },
+    ];
+
+    render(<ProjectsPage workspaceId="workspace-1" />);
+
+    expect(screen.getByTestId("project-lifecycle-status")).toHaveTextContent(
+      translate("projectOverview:status.on_hold"),
+    );
+  });
+
   it("shows a separate visible project-tree progress aggregate when supplied", () => {
     mocks.projects = [
       {

@@ -1,14 +1,10 @@
 import type { SQL } from "drizzle-orm";
-import { and, count, eq, inArray, isNull, min, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import db from "../../database";
-import {
-  projectTable,
-  stateTable,
-  stateTemplateTable,
-  workItemTable,
-} from "../../database/schema";
+import { projectTable } from "../../database/schema";
 import { loadVisibleProjectSubtrees } from "../descendants.repository";
 import { getProjectListVisibleEditTimestamps } from "../list-recency.repository";
+import { listWorkItemProjectStatistics } from "../statistics.repository";
 
 type ProjectStatistics = {
   completionPercentage: number;
@@ -24,7 +20,19 @@ const EMPTY_STATISTICS: ProjectStatistics = {
 
 type ProjectStatisticsWithCompleted = ProjectStatistics & {
   completedTasks: number;
+  openTasks: number;
 };
+
+/** Completion over live non-cancelled work; 100 is reserved for genuinely empty open work. */
+export function projectCompletionPercentage(
+  completedTasks: number,
+  totalTasks: number,
+): number {
+  if (totalTasks === 0) return 0;
+  const openTasks = totalTasks - completedTasks;
+  if (openTasks === 0 && completedTasks > 0) return 100;
+  return Math.min(99, Math.round((completedTasks / totalTasks) * 100));
+}
 
 /** Pure reach-filtered aggregation of the visible subtree, including its root. */
 export function aggregateVisibleTreeStatistics(
@@ -39,6 +47,7 @@ export function aggregateVisibleTreeStatistics(
     if (!ids.some((id) => id !== rootId && readable.has(id))) continue;
     let totalTasks = 0;
     let completedTasks = 0;
+    let openTasks = 0;
     let dueDate: Date | null = null;
     for (const id of ids) {
       if (!readable.has(id)) continue;
@@ -46,13 +55,16 @@ export function aggregateVisibleTreeStatistics(
       if (!statistics) continue;
       totalTasks += statistics.totalTasks;
       completedTasks += statistics.completedTasks;
+      openTasks += statistics.openTasks;
       if (statistics.dueDate && (!dueDate || statistics.dueDate < dueDate))
         dueDate = statistics.dueDate;
     }
     result.set(rootId, {
       totalTasks,
-      completionPercentage:
-        totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0,
+      completionPercentage: projectCompletionPercentage(
+        completedTasks,
+        completedTasks + openTasks,
+      ),
       dueDate,
     });
   }
@@ -63,66 +75,24 @@ async function getProjectStatistics(
   workspaceId: string,
   includeArchived: boolean,
   reachFilter: SQL | undefined,
+  reachableProjectIds: readonly string[] | null,
 ) {
+  const rollups = await listWorkItemProjectStatistics({
+    workspaceId,
+    projectIds: reachableProjectIds,
+    includeArchived,
+    reachFilter,
+  });
   const statisticsByProject = new Map<string, ProjectStatistics>();
-
-  // Aggregate in the database instead of loading every task row into memory.
-  // This endpoint needs three numbers per project; the previous
-  // `with: { tasks: true }` made both the query and the response grow linearly
-  // with the number of tasks in the workspace. Scoping by workspaceId through
-  // a join (rather than an `IN (...projectIds)` list) keeps the statement size
-  // constant regardless of how many projects the workspace has.
-  const rows = await db
-    .select({
-      projectId: workItemTable.projectId,
-      totalTasks: count(),
-      completedTasks: count(
-        sql`case when ${stateTemplateTable.group} in ('completed', 'cancelled') then 1 end`,
+  for (const [projectId, row] of rollups)
+    statisticsByProject.set(projectId, {
+      totalTasks: row.completedTasks + row.openTasks,
+      completionPercentage: projectCompletionPercentage(
+        row.completedTasks,
+        row.completedTasks + row.openTasks,
       ),
-      dueDate: min(workItemTable.dueDate),
-    })
-    .from(workItemTable)
-    .innerJoin(projectTable, eq(workItemTable.projectId, projectTable.id))
-    .innerJoin(stateTable, eq(workItemTable.stateId, stateTable.id))
-    .innerJoin(
-      stateTemplateTable,
-      eq(stateTable.stateTemplateId, stateTemplateTable.id),
-    )
-    .where(
-      // #187: a soft-deleted project's statistics never surface, `includeArchived` or
-      // not -- `archivedAt` and `deletedAt` are independent (PR-16), and there is no
-      // "show deleted" toggle to extend `includeArchived` into.
-      includeArchived
-        ? and(
-            eq(projectTable.workspaceId, workspaceId),
-            isNull(workItemTable.archivedAt),
-            isNull(workItemTable.deletedAt),
-            isNull(projectTable.deletedAt),
-            reachFilter,
-          )
-        : and(
-            eq(projectTable.workspaceId, workspaceId),
-            isNull(workItemTable.archivedAt),
-            isNull(workItemTable.deletedAt),
-            isNull(projectTable.archivedAt),
-            isNull(projectTable.deletedAt),
-            reachFilter,
-          ),
-    )
-    .groupBy(workItemTable.projectId);
-
-  for (const row of rows) {
-    const totalTasks = Number(row.totalTasks);
-    const completedTasks = Number(row.completedTasks);
-
-    statisticsByProject.set(row.projectId, {
-      totalTasks,
-      completionPercentage:
-        totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0,
-      dueDate: row.dueDate ?? null,
+      dueDate: row.dueDate,
     });
-  }
-
   return statisticsByProject;
 }
 
@@ -143,49 +113,23 @@ async function getVisibleTreeStatistics(
   }
   if (visibleIds.size === 0) return result;
 
-  const rows = await db
-    .select({
-      projectId: workItemTable.projectId,
-      totalTasks: count(),
-      completedTasks: count(
-        sql`case when ${stateTemplateTable.group} in ('completed', 'cancelled') then 1 end`,
+  const rollups = await listWorkItemProjectStatistics({
+    workspaceId,
+    projectIds: [...visibleIds],
+    includeArchived: false,
+  });
+  const statisticsByProject = new Map<string, ProjectStatisticsWithCompleted>();
+  for (const [projectId, row] of rollups)
+    statisticsByProject.set(projectId, {
+      completedTasks: row.completedTasks,
+      openTasks: row.openTasks,
+      totalTasks: row.completedTasks + row.openTasks,
+      completionPercentage: projectCompletionPercentage(
+        row.completedTasks,
+        row.completedTasks + row.openTasks,
       ),
-      dueDate: min(workItemTable.dueDate),
-    })
-    .from(workItemTable)
-    .innerJoin(projectTable, eq(workItemTable.projectId, projectTable.id))
-    .innerJoin(stateTable, eq(workItemTable.stateId, stateTable.id))
-    .innerJoin(
-      stateTemplateTable,
-      eq(stateTable.stateTemplateId, stateTemplateTable.id),
-    )
-    .where(
-      and(
-        eq(projectTable.workspaceId, workspaceId),
-        inArray(workItemTable.projectId, [...visibleIds]),
-        isNull(workItemTable.archivedAt),
-        isNull(workItemTable.deletedAt),
-        isNull(projectTable.archivedAt),
-        isNull(projectTable.deletedAt),
-      ),
-    )
-    .groupBy(workItemTable.projectId);
-
-  const statisticsByProject = new Map<
-    string,
-    ProjectStatistics & { completedTasks: number }
-  >();
-  for (const row of rows) {
-    const totalTasks = Number(row.totalTasks);
-    const completedTasks = Number(row.completedTasks);
-    statisticsByProject.set(row.projectId, {
-      totalTasks,
-      completedTasks,
-      completionPercentage:
-        totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0,
-      dueDate: row.dueDate ?? null,
+      dueDate: row.dueDate,
     });
-  }
 
   return aggregateVisibleTreeStatistics(
     subtrees,
@@ -238,6 +182,7 @@ async function getProjects(
     workspaceId,
     includeArchived,
     reachFilter,
+    reachableProjectIds,
   );
   const descendantStatisticsByProject = await getVisibleTreeStatistics(
     workspaceId,

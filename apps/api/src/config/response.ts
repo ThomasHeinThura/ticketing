@@ -15,5 +15,6 @@ export const configSchema = z
     customOAuthAutoLogin: z.boolean(),
     customOAuthLogoutUrl: z.string().nullable(),
     brandingLogoUrl: z.string().nullable(),
+    timezone: z.string(),
   })
   .openapi("Config");
