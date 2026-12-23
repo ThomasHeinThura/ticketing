@@ -1,6 +1,7 @@
 import { Link, useLocation } from "@tanstack/react-router";
 import {
   Button,
+  ScrollOwnerProvider,
   SidebarGroup,
   SidebarGroupContent,
   SidebarGroupLabel,
@@ -59,7 +60,7 @@ export function AccountSettingsFrame({ children }: { children: ReactNode }) {
   ];
 
   return (
-    <div className="mx-auto flex h-full w-full max-w-[1248px] gap-6 lg:gap-8">
+    <div className="mx-auto flex h-full min-h-0 w-full max-w-[1248px] gap-6 lg:gap-8">
       <SettingsSidebar>
         <div className="p-2">
           <div className="mb-1 flex items-center gap-3 rounded-md px-2 py-2">
@@ -155,9 +156,10 @@ export function AccountSettingsFrame({ children }: { children: ReactNode }) {
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a scroll region must be focusable to scroll by keyboard
         tabIndex={0}
         aria-label={t("settings:account")}
+        data-scroll-owner="page"
         className="flex-1 min-w-0 overflow-y-auto px-1 pb-6 sm:px-2 lg:px-0 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
       >
-        {children}
+        <ScrollOwnerProvider>{children}</ScrollOwnerProvider>
       </section>
     </div>
   );

@@ -278,6 +278,9 @@
 						},
 						"skipToContent": {
 							"type": "string"
+						},
+						"table": {
+							"type": "string"
 						}
 					},
 					"required": [
@@ -288,7 +291,8 @@
 						"taskContainerLabel",
 						"taskOpenAndDragHint",
 						"taskOpenHint",
-						"skipToContent"
+						"skipToContent",
+						"table"
 					]
 				},
 				"sidebar": {
@@ -8474,6 +8478,39 @@
 								},
 								"impact": {
 									"type": "string"
+								},
+								"recheck": {
+									"type": "string"
+								},
+								"publishStranded": {
+									"type": "string"
+								},
+								"publishScheduledTransition": {
+									"type": "string"
+								},
+								"publishConflict": {
+									"type": "string"
+								},
+								"publishTemplateDeleted": {
+									"type": "string"
+								},
+								"publishFailed": {
+									"type": "string"
+								},
+								"reachableStatesNoExit": {
+									"type": "string"
+								},
+								"occupiedStatesUnavailable": {
+									"type": "string"
+								},
+								"noUsableDefaultState": {
+									"type": "string"
+								},
+								"defaultStateNoExit": {
+									"type": "string"
+								},
+								"scheduledTargetArchived": {
+									"type": "string"
 								}
 							},
 							"required": [
@@ -8495,7 +8532,18 @@
 								"noDefaultState",
 								"defaultNotEnabled",
 								"stateNoOutbound",
-								"impact"
+								"impact",
+								"recheck",
+								"publishStranded",
+								"publishScheduledTransition",
+								"publishConflict",
+								"publishTemplateDeleted",
+								"publishFailed",
+								"reachableStatesNoExit",
+								"occupiedStatesUnavailable",
+								"noUsableDefaultState",
+								"defaultStateNoExit",
+								"scheduledTargetArchived"
 							]
 						}
 					},
@@ -9226,6 +9274,12 @@
 								"completed",
 								"cancelled"
 							]
+						},
+						"workflowRequired": {
+							"type": "string"
+						},
+						"scheduledTransition": {
+							"type": "string"
 						}
 					},
 					"required": [
@@ -9260,7 +9314,9 @@
 						"generic",
 						"disableImpact",
 						"hiddenAffectedItems",
-						"groups"
+						"groups",
+						"workflowRequired",
+						"scheduledTransition"
 					]
 				},
 				"projectInheritance": {
@@ -9381,6 +9437,12 @@
 						},
 						"generic": {
 							"type": "string"
+						},
+						"workflowRequired": {
+							"type": "string"
+						},
+						"scheduledTransition": {
+							"type": "string"
 						}
 					},
 					"required": [
@@ -9403,7 +9465,9 @@
 						"loadError",
 						"forbidden",
 						"stale",
-						"generic"
+						"generic",
+						"workflowRequired",
+						"scheduledTransition"
 					]
 				},
 				"accessDenied": {
@@ -10036,18 +10100,6 @@
 						"options": {
 							"type": "string"
 						},
-						"pinToTop": {
-							"type": "string"
-						},
-						"unpin": {
-							"type": "string"
-						},
-						"moveUp": {
-							"type": "string"
-						},
-						"moveDown": {
-							"type": "string"
-						},
 						"pinned": {
 							"type": "string"
 						},
@@ -10055,30 +10107,6 @@
 							"type": "string"
 						},
 						"clearFilters": {
-							"type": "string"
-						},
-						"movedToPosition": {
-							"type": "string"
-						},
-						"crossGroupMove": {
-							"type": "string"
-						},
-						"dragProject": {
-							"type": "string"
-						},
-						"saveConflict": {
-							"type": "string"
-						},
-						"saveTooLarge": {
-							"type": "string"
-						},
-						"saveTooLargeDrag": {
-							"type": "string"
-						},
-						"saveFailed": {
-							"type": "string"
-						},
-						"savePending": {
 							"type": "string"
 						},
 						"savePendingShort": {
@@ -10097,21 +10125,9 @@
 						"deleteProject",
 						"backlog",
 						"options",
-						"pinToTop",
-						"unpin",
-						"moveUp",
-						"moveDown",
 						"pinned",
 						"filtersHideItems",
 						"clearFilters",
-						"movedToPosition",
-						"crossGroupMove",
-						"dragProject",
-						"saveConflict",
-						"saveTooLarge",
-						"saveTooLargeDrag",
-						"saveFailed",
-						"savePending",
 						"savePendingShort"
 					]
 				},
@@ -14113,6 +14129,42 @@
 						},
 						"resetToDefault": {
 							"type": "string"
+						},
+						"pinToTop": {
+							"type": "string"
+						},
+						"unpin": {
+							"type": "string"
+						},
+						"moveUp": {
+							"type": "string"
+						},
+						"moveDown": {
+							"type": "string"
+						},
+						"movedToPosition": {
+							"type": "string"
+						},
+						"crossGroupMove": {
+							"type": "string"
+						},
+						"dragProject": {
+							"type": "string"
+						},
+						"saveConflict": {
+							"type": "string"
+						},
+						"saveTooLarge": {
+							"type": "string"
+						},
+						"saveFailed": {
+							"type": "string"
+						},
+						"savePending": {
+							"type": "string"
+						},
+						"saveTooLargeDrag": {
+							"type": "string"
 						}
 					},
 					"required": [
@@ -14174,7 +14226,19 @@
 						"sortUpdatedDesc",
 						"sortCreatedDesc",
 						"pinnedOnly",
-						"resetToDefault"
+						"resetToDefault",
+						"pinToTop",
+						"unpin",
+						"moveUp",
+						"moveDown",
+						"movedToPosition",
+						"crossGroupMove",
+						"dragProject",
+						"saveConflict",
+						"saveTooLarge",
+						"saveFailed",
+						"savePending",
+						"saveTooLargeDrag"
 					]
 				},
 				"search": {

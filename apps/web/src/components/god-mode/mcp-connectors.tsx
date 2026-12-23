@@ -512,8 +512,11 @@ export function McpConnectors() {
             {t("connectors.grants.empty")}
           </p>
         ) : (
-          <div className="-mx-4 min-w-0 overflow-x-auto px-4 py-2 sm:-mx-5 sm:px-5">
-            <Table className="tabular-nums">
+          <div className="-mx-4 min-w-0 px-4 py-2 sm:-mx-5 sm:px-5">
+            <Table
+              scrollLabel={t("connectors.grants.title")}
+              className="tabular-nums"
+            >
               <TableHeader>
                 <TableRow>
                   <TableHead>{t("connectors.grants.client")}</TableHead>

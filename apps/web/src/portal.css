@@ -79,6 +79,7 @@
 @source not "./components/settings/settings-access.tsx";
 @source not "./components/settings/settings-content-id.ts";
 @source not "./components/settings/settings-shell.tsx";
+@source not "./components/settings/settings-surface.ts";
 @source not "./components/settings/teams";
 @source not "./components/settings/terminology-editor.tsx";
 @source not "./components/settings/workspace-feature-gate.tsx";
@@ -118,6 +119,7 @@
 @source not "../../../packages/ui/src/components/radio-group.tsx";
 @source not "../../../packages/ui/src/components/shortcut-number.tsx";
 @source not "../../../packages/ui/src/components/slider.tsx";
+@source not "../../../packages/ui/src/components/split-view.tsx";
 @source not "../../../packages/ui/src/components/switch-field.tsx";
 @source not "../../../packages/ui/src/components/timeline.tsx";
 @source not "../../../packages/ui/src/components/toolbar.tsx";

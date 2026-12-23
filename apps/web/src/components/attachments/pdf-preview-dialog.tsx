@@ -344,7 +344,10 @@ export default function PdfPreviewDialog({
                 </Button>
               </div>
             </div>
-            <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-muted/30 p-3">
+            <div
+              className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-muted/30 p-3"
+              data-scroll-owner="dialog"
+            >
               <iframe
                 key={attachment.id}
                 ref={frameRef}

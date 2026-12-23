@@ -16,6 +16,7 @@ import {
   SaveButton,
   Separator,
   Skeleton,
+  SplitView,
   useDelayedPending,
 } from "@taskdesk/ui";
 import { useEffect, useMemo, useState } from "react";
@@ -154,67 +155,74 @@ function GodModeOrganisationsRoute() {
         ) : null}
 
         {!placeholderVisible && query.data?.data.length ? (
-          <div className="grid min-w-0 gap-6 xl:grid-cols-[minmax(16rem,0.8fr)_minmax(0,1.6fr)]">
-            <Card className="min-w-0">
-              <CardHeader>
-                <CardTitle render={(props) => <h2 {...props} />}>
-                  {t("organisations")}
-                </CardTitle>
-                <CardDescription>{t("selectOrganisation")}</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-2">
-                {query.data?.data.map((organisation) => (
-                  <Button
-                    aria-pressed={organisation.id === selected?.id}
-                    className="h-auto w-full justify-start gap-3 px-3 py-3 text-left"
-                    key={organisation.id}
-                    onClick={() => {
-                      setCreating(false);
-                      void navigate({
-                        search: { organisationId: organisation.id },
-                        replace: true,
-                      });
-                    }}
-                    type="button"
-                    variant={
-                      organisation.id === selected?.id ? "secondary" : "ghost"
-                    }
-                  >
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium">
-                        {organisation.name}
-                      </span>
-                      <span className="block truncate text-xs text-muted-foreground">
-                        {organisation.key}
-                      </span>
-                      {organisation.createdByWorkspace ? (
-                        <span className="block truncate text-xs text-muted-foreground">
-                          {t("createdByWorkspace", {
-                            name: organisation.createdByWorkspace.name,
-                          })}
-                        </span>
-                      ) : null}
-                    </span>
-                    <Badge
+          <SplitView
+            breakpoint="xl"
+            side="start"
+            detailWidth="24rem"
+            mobileMode="stack"
+            detailLabel={t("organisations")}
+            detail={
+              <Card className="min-w-0">
+                <CardHeader>
+                  <CardTitle render={(props) => <h2 {...props} />}>
+                    {t("organisations")}
+                  </CardTitle>
+                  <CardDescription>{t("selectOrganisation")}</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-2">
+                  {query.data?.data.map((organisation) => (
+                    <Button
+                      aria-pressed={organisation.id === selected?.id}
+                      className="h-auto w-full justify-start gap-3 px-3 py-3 text-left"
+                      key={organisation.id}
+                      onClick={() => {
+                        setCreating(false);
+                        void navigate({
+                          search: { organisationId: organisation.id },
+                          replace: true,
+                        });
+                      }}
+                      type="button"
                       variant={
-                        organisation.deletedAt
-                          ? "destructive"
-                          : organisation.active
-                            ? "secondary"
-                            : "outline"
+                        organisation.id === selected?.id ? "secondary" : "ghost"
                       }
                     >
-                      {organisation.deletedAt
-                        ? t("deleted", { defaultValue: "Deleted" })
-                        : organisation.active
-                          ? organisation.catalogue.requestTypeIds.length
-                          : t("suspended")}
-                    </Badge>
-                  </Button>
-                ))}
-              </CardContent>
-            </Card>
-
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-medium">
+                          {organisation.name}
+                        </span>
+                        <span className="block truncate text-xs text-muted-foreground">
+                          {organisation.key}
+                        </span>
+                        {organisation.createdByWorkspace ? (
+                          <span className="block truncate text-xs text-muted-foreground">
+                            {t("createdByWorkspace", {
+                              name: organisation.createdByWorkspace.name,
+                            })}
+                          </span>
+                        ) : null}
+                      </span>
+                      <Badge
+                        variant={
+                          organisation.deletedAt
+                            ? "destructive"
+                            : organisation.active
+                              ? "secondary"
+                              : "outline"
+                        }
+                      >
+                        {organisation.deletedAt
+                          ? t("deleted", { defaultValue: "Deleted" })
+                          : organisation.active
+                            ? organisation.catalogue.requestTypeIds.length
+                            : t("suspended")}
+                      </Badge>
+                    </Button>
+                  ))}
+                </CardContent>
+              </Card>
+            }
+          >
             <div className="min-w-0 space-y-6">
               {creating && query.data ? (
                 <OrganisationProfileEditor
@@ -282,7 +290,7 @@ function GodModeOrganisationsRoute() {
                 )
               ) : null}
             </div>
-          </div>
+          </SplitView>
         ) : null}
         {!query.data?.data.length && creating && query.data ? (
           <OrganisationProfileEditor

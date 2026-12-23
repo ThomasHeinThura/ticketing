@@ -460,6 +460,10 @@ export {
 } from "./components/save-button";
 export { ScrollArea, ScrollBar } from "./components/scroll-area";
 export {
+  ScrollOwnerProvider,
+  useHasScrollOwner,
+} from "./components/scroll-owner-context";
+export {
   Select,
   SelectButton,
   SelectGroup,
@@ -521,6 +525,7 @@ export {
 export { Skeleton } from "./components/skeleton";
 export { Slider, SliderValue } from "./components/slider";
 export { Spinner } from "./components/spinner";
+export { SplitView, type SplitViewProps } from "./components/split-view";
 export { Switch, type SwitchProps } from "./components/switch";
 export {
   SwitchField,

@@ -266,8 +266,8 @@ function McpImportRunDetail({
           {log.length === 0 ? (
             <p className="text-muted-foreground text-sm">{t("noLogs")}</p>
           ) : (
-            <Frame className="overflow-x-auto">
-              <Table className="min-w-[520px]">
+            <Frame>
+              <Table scrollLabel={t("logs")} className="min-w-[520px]">
                 <TableHeader>
                   <TableRow>
                     <TableHead>{t("code")}</TableHead>
@@ -331,8 +331,8 @@ function McpImportRunDetail({
               {report.data.chunks.length === 0 ? (
                 <p className="text-muted-foreground text-sm">{t("noChunks")}</p>
               ) : (
-                <Frame className="overflow-x-auto">
-                  <Table className="min-w-[760px]">
+                <Frame>
+                  <Table scrollLabel={t("chunks")} className="min-w-[760px]">
                     <TableHeader>
                       <TableRow>
                         <TableHead>{t("chunkSequence")}</TableHead>

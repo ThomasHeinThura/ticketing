@@ -53,6 +53,7 @@ import {
   useSettingsAccess,
 } from "@/components/settings/settings-access";
 import { SettingsAccessPage } from "@/components/settings/settings-access-page";
+import { SETTINGS_WIDE_PAGE_CLASS } from "@/components/settings/settings-surface";
 import {
   type CannedResponseInput,
   getCannedResponseLibrary,
@@ -347,7 +348,7 @@ function CannedResponsesPageContent() {
   return (
     <>
       <PageTitle title={t("settings:cannedResponses.title")} />
-      <div className="flex h-full flex-col gap-6 overflow-y-auto p-4 sm:p-6 lg:p-8">
+      <div className={SETTINGS_WIDE_PAGE_CLASS}>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
             <h1 className="text-xl/7 font-semibold">

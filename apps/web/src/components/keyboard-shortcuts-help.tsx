@@ -183,7 +183,7 @@ export function KeyboardShortcutsHelp({
           className="mb-4"
         />
 
-        <div className="overflow-y-auto flex-1">
+        <div className="overflow-y-auto flex-1" data-scroll-owner="dialog">
           <div className="space-y-4">
             {filteredCategories.map((category) => (
               <div key={category.title}>

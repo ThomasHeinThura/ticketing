@@ -7,16 +7,23 @@ import { cn } from "../lib/cn";
 import { useKeyboardPress } from "../lib/use-keyboard-press";
 import { ScrollArea } from "./scroll-area";
 
+/**
+ * Tables scroll horizontally inside a named region. Keep badge, status, date and action columns
+ * compact with `w-px whitespace-nowrap`; let only the primary text column flex with
+ * `min-w-0 truncate`. Avoid `table-fixed` with percentage widths and wide `min-w-[44rem]`
+ * inside narrow panes: both force the region open instead of letting the column shrink.
+ */
 function Table({
   className,
   scrollLabel,
-  scrollFade = false,
+  scrollFade = true,
   ...props
 }: React.ComponentProps<"table"> & {
-  scrollLabel?: string;
+  /** Accessible name of the horizontal scroll region around the table. */
+  scrollLabel: string;
   /**
-   * With `scrollLabel`: fade the edge a wide table is cut at, so the cut reads as "more to
-   * scroll" rather than clipped text.
+   * Fade the edge a wide table is cut at, so the cut reads as "more to scroll" rather than
+   * clipped text.
    */
   scrollFade?: boolean;
 }) {
@@ -30,26 +37,16 @@ function Table({
       {...props}
     />
   );
-  if (scrollLabel) {
-    return (
-      <ScrollArea
-        className="relative h-auto w-full min-w-0"
-        data-slot="table-container"
-        role="region"
-        aria-label={scrollLabel}
-        scrollFade={scrollFade}
-      >
-        {table}
-      </ScrollArea>
-    );
-  }
   return (
-    <div
-      className="relative w-full overflow-x-auto"
+    <ScrollArea
+      className="relative h-auto w-full min-w-0"
       data-slot="table-container"
+      role="region"
+      aria-label={scrollLabel}
+      scrollFade={scrollFade}
     >
       {table}
-    </div>
+    </ScrollArea>
   );
 }
 

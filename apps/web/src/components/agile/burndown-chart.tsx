@@ -199,8 +199,11 @@ export function BurndownChart({ burndown }: { burndown: Burndown }) {
           {t("burndown.legend.ideal")}
         </li>
       </ul>
-      <div className="max-h-56 overflow-auto rounded-md border">
-        <Table data-testid="burndown-table">
+      <div className="max-h-56 overflow-y-auto rounded-md border">
+        <Table
+          scrollLabel={t("burndown.chartDescription")}
+          data-testid="burndown-table"
+        >
           <TableCaption className="sr-only">{description}</TableCaption>
           <TableHeader>
             <TableRow>

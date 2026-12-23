@@ -40,8 +40,8 @@ function ToolUsageTable({
   const { t } = useTranslation("godModeMcpUsage");
   if (tools.length === 0) return <p>{t("toolsEmpty")}</p>;
   return (
-    <Frame className="min-w-0 overflow-x-auto">
-      <Table className="tabular-nums">
+    <Frame className="min-w-0">
+      <Table scrollLabel={t("toolsTitle")} className="tabular-nums">
         <TableHeader>
           <TableRow>
             {(
@@ -143,8 +143,8 @@ export function McpUsagePanel() {
             {t("empty")}
           </p>
         ) : (
-          <div className="-mx-4 min-w-0 overflow-x-auto px-4 py-2 sm:-mx-5 sm:px-5">
-            <Table className="tabular-nums">
+          <div className="-mx-4 min-w-0 px-4 py-2 sm:-mx-5 sm:px-5">
+            <Table scrollLabel={t("title")} className="tabular-nums">
               <TableHeader>
                 <TableRow>
                   <TableHead>{t("columns.key")}</TableHead>

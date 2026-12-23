@@ -2821,4 +2821,18 @@ describe("source-bound shared component paint slots", () => {
       },
     );
   });
+
+  it("ignores background-clip box utilities when tracing opaque surfaces", async () => {
+    await inspectFixture(
+      'function Overlay({children}){return <div className="bg-popover not-dark:bg-clip-padding">{children}</div>;} function Leaf(){return <span className="text-foreground">Text</span>;} export function Page(){return <Overlay><Leaf/></Overlay>;}',
+      (result) => {
+        assert.equal(result.unresolved.size, 0);
+        assert.ok(
+          result.pairs.has(
+            "--color-foreground|--color-popover|bg-popover|light",
+          ),
+        );
+      },
+    );
+  });
 });

@@ -54,7 +54,10 @@ export function EstimatePreviewDialog({
           })}
         </p>
         {used.length > 0 ? (
-          <Table data-testid="estimate-preview-table">
+          <Table
+            scrollLabel={t("estimates.preview.title")}
+            data-testid="estimate-preview-table"
+          >
             <TableHeader>
               <TableRow>
                 <TableHead>{t("estimates.preview.from")}</TableHead>

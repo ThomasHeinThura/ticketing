@@ -515,7 +515,7 @@ export function CostTypesSection({ workspaceId }: { workspaceId: string }) {
               {t("timeTracking:costTypes.empty")}
             </p>
           ) : (
-            <Table>
+            <Table scrollLabel={t("timeTracking:costTypes.title")}>
               <TableHeader>
                 <TableRow>
                   <TableHead>{t("timeTracking:costTypes.name")}</TableHead>

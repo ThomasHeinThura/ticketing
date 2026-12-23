@@ -7,6 +7,7 @@ import {
   Badge,
   Button,
   Checkbox,
+  ScrollOwnerProvider,
   Table,
   TableBody,
   TableCell,
@@ -404,417 +405,430 @@ function ProjectBacklogRoute({ projectKey }: { projectKey: string }) {
       />
       <div
         className="mx-auto flex h-full w-full max-w-[1440px] min-w-0 flex-col gap-4 overflow-y-auto p-4 md:p-8"
+        data-scroll-owner="virtualized"
         data-testid="project-backlog-page"
       >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <h1 className="min-w-0 break-words font-semibold text-2xl tracking-tight">
-              {project?.name ?? projectKey} ·{" "}
-              {t("navigation:projectList.backlog", { defaultValue: "Backlog" })}
-            </h1>
-            <Link
-              to="/agent/projects/$projectKey/work"
-              params={{ projectKey }}
-              className="inline-flex items-center rounded-md bg-muted px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            >
-              {t("workItems:list.heading")}
-            </Link>
-            <Button
-              ref={filterToggleRef}
-              variant={isFiltered ? "secondary" : "ghost"}
-              size="sm"
-              aria-expanded={isFilterOpen}
-              aria-controls={
-                isFilterOpen ? "backlog-filter-controls" : undefined
-              }
-              onClick={toggleFilter}
-            >
-              <SlidersHorizontal aria-hidden="true" />
-              {isFiltered
-                ? t("workItems:filter.toggleActive")
-                : t("workItems:filter.toggle")}
-            </Button>
-          </div>
-          {/* Below `sm` the actions take their own full-width row and wrap, so the primary
+        <ScrollOwnerProvider>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <h1 className="min-w-0 break-words font-semibold text-2xl tracking-tight">
+                {project?.name ?? projectKey} ·{" "}
+                {t("navigation:projectList.backlog", {
+                  defaultValue: "Backlog",
+                })}
+              </h1>
+              <Link
+                to="/agent/projects/$projectKey/work"
+                params={{ projectKey }}
+                className="inline-flex items-center rounded-md bg-muted px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              >
+                {t("workItems:list.heading")}
+              </Link>
+              <Button
+                ref={filterToggleRef}
+                variant={isFiltered ? "secondary" : "ghost"}
+                size="sm"
+                aria-expanded={isFilterOpen}
+                aria-controls={
+                  isFilterOpen ? "backlog-filter-controls" : undefined
+                }
+                onClick={toggleFilter}
+              >
+                <SlidersHorizontal aria-hidden="true" />
+                {isFiltered
+                  ? t("workItems:filter.toggleActive")
+                  : t("workItems:filter.toggle")}
+              </Button>
+            </div>
+            {/* Below `sm` the actions take their own full-width row and wrap, so the primary
               action is never pushed past the edge. */}
-          <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
-            {project ? (
-              <Suspense fallback={null}>
-                <WorkItemSelectionToggle
-                  workspaceId={project.workspaceId}
-                  projectId={project.id}
-                  selectionMode={selectionMode}
-                  onToggle={toggleSelectionMode}
-                  onCapabilityChange={setCanAssign}
-                />
-              </Suspense>
-            ) : null}
-            {project ? (
-              <Suspense fallback={null}>
-                <WorkItemCreateTrigger
-                  workspaceId={project.workspaceId}
-                  projectId={project.id}
-                  buttonRef={createTriggerRef}
-                  pending={createDialogLoad === "loading"}
-                  onClick={() => openCreateDialog()}
-                />
-              </Suspense>
-            ) : null}
+            <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
+              {project ? (
+                <Suspense fallback={null}>
+                  <WorkItemSelectionToggle
+                    workspaceId={project.workspaceId}
+                    projectId={project.id}
+                    selectionMode={selectionMode}
+                    onToggle={toggleSelectionMode}
+                    onCapabilityChange={setCanAssign}
+                  />
+                </Suspense>
+              ) : null}
+              {project ? (
+                <Suspense fallback={null}>
+                  <WorkItemCreateTrigger
+                    workspaceId={project.workspaceId}
+                    projectId={project.id}
+                    buttonRef={createTriggerRef}
+                    pending={createDialogLoad === "loading"}
+                    onClick={() => openCreateDialog()}
+                  />
+                </Suspense>
+              ) : null}
+            </div>
           </div>
-        </div>
 
-        {isFilterOpen ? (
-          <div id="backlog-filter-controls">
+          {isFilterOpen ? (
+            <div id="backlog-filter-controls">
+              <Suspense fallback={null}>
+                <WorkItemListControls
+                  autoFocus={focusFilterEditor}
+                  onClose={toggleFilter}
+                  filter={filter ?? ""}
+                  mode={filterMode ?? "visual"}
+                  workItemsError={itemsQuery.error}
+                  onModeChange={(nextMode: WorkItemFilterMode) =>
+                    navigate({
+                      search: (prev: WorkItemListSearch) => ({
+                        ...prev,
+                        filterMode: nextMode,
+                      }),
+                    })
+                  }
+                  onApply={(
+                    nextFilter: string,
+                    options?: { replace?: boolean },
+                  ) =>
+                    navigate({
+                      search: (prev: WorkItemListSearch) => ({
+                        ...prev,
+                        filter: nextFilter.trim() ? nextFilter : undefined,
+                      }),
+                      replace: options?.replace ?? false,
+                    })
+                  }
+                  workspaceId={workspace?.id}
+                  projectSlug={project?.slug}
+                />
+              </Suspense>
+            </div>
+          ) : null}
+
+          {rankingNotice ? (
+            <Alert
+              variant={rankingNotice.kind === "error" ? "error" : "default"}
+              role={rankingNotice.kind === "error" ? "alert" : "status"}
+              data-testid="backlog-rank-notice"
+            >
+              <AlertDescription>{rankingNotice.text}</AlertDescription>
+            </Alert>
+          ) : null}
+
+          {project && selectedKeys.length > 0 && canBulkAct ? (
             <Suspense fallback={null}>
-              <WorkItemListControls
-                autoFocus={focusFilterEditor}
-                onClose={toggleFilter}
-                filter={filter ?? ""}
-                mode={filterMode ?? "visual"}
-                workItemsError={itemsQuery.error}
-                onModeChange={(nextMode: WorkItemFilterMode) =>
-                  navigate({
-                    search: (prev: WorkItemListSearch) => ({
-                      ...prev,
-                      filterMode: nextMode,
-                    }),
-                  })
+              <BulkAssignToolbar
+                projectId={project.id}
+                workspaceId={project.workspaceId}
+                selectedKeys={selectedKeys}
+                onAssigned={(succeeded) =>
+                  setSelectedKeys((current) =>
+                    current.filter((key) => !succeeded.includes(key)),
+                  )
                 }
-                onApply={(
-                  nextFilter: string,
-                  options?: { replace?: boolean },
-                ) =>
-                  navigate({
-                    search: (prev: WorkItemListSearch) => ({
-                      ...prev,
-                      filter: nextFilter.trim() ? nextFilter : undefined,
-                    }),
-                    replace: options?.replace ?? false,
-                  })
-                }
-                workspaceId={workspace?.id}
-                projectSlug={project?.slug}
+                onClear={() => setSelectedKeys([])}
               />
             </Suspense>
-          </div>
-        ) : null}
+          ) : null}
 
-        {rankingNotice ? (
-          <Alert
-            variant={rankingNotice.kind === "error" ? "error" : "default"}
-            role={rankingNotice.kind === "error" ? "alert" : "status"}
-            data-testid="backlog-rank-notice"
-          >
-            <AlertDescription>{rankingNotice.text}</AlertDescription>
-          </Alert>
-        ) : null}
-
-        {project && selectedKeys.length > 0 && canBulkAct ? (
-          <Suspense fallback={null}>
-            <BulkAssignToolbar
-              projectId={project.id}
-              workspaceId={project.workspaceId}
-              selectedKeys={selectedKeys}
-              onAssigned={(succeeded) =>
-                setSelectedKeys((current) =>
-                  current.filter((key) => !succeeded.includes(key)),
-                )
-              }
-              onClear={() => setSelectedKeys([])}
-            />
-          </Suspense>
-        ) : null}
-
-        {isError ? (
-          <Alert variant="error" data-testid="backlog-error">
-            <AlertTitle>{t("workItems:list.errorTitle")}</AlertTitle>
-            <AlertDescription className="flex items-center justify-between gap-3">
-              <span>{t("workItems:list.errorDescription")}</span>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  void refetchProjects();
-                  void itemsQuery.refetch();
-                }}
+          {isError ? (
+            <Alert variant="error" data-testid="backlog-error">
+              <AlertTitle>{t("workItems:list.errorTitle")}</AlertTitle>
+              <AlertDescription className="flex items-center justify-between gap-3">
+                <span>{t("workItems:list.errorDescription")}</span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    void refetchProjects();
+                    void itemsQuery.refetch();
+                  }}
+                >
+                  {t("workItems:list.retry")}
+                </Button>
+              </AlertDescription>
+            </Alert>
+          ) : flatBacklogItems.length === 0 ? (
+            <Alert data-testid="backlog-empty">
+              <AlertTitle>
+                {t("workItemsExtra:backlog.emptyTitle", {
+                  defaultValue: "No backlog items",
+                })}
+              </AlertTitle>
+              <AlertDescription>
+                {t("workItemsExtra:backlog.emptyDescription", {
+                  defaultValue:
+                    "Items in backlog or unstarted states appear here for manual ranking.",
+                })}
+              </AlertDescription>
+            </Alert>
+          ) : (
+            <div
+              className="flex flex-col bg-card"
+              data-testid="backlog-populated"
+            >
+              <Table
+                scrollLabel={t("navigation:projectList.backlog")}
+                className="min-w-[720px]"
               >
-                {t("workItems:list.retry")}
-              </Button>
-            </AlertDescription>
-          </Alert>
-        ) : flatBacklogItems.length === 0 ? (
-          <Alert data-testid="backlog-empty">
-            <AlertTitle>
-              {t("workItemsExtra:backlog.emptyTitle", {
-                defaultValue: "No backlog items",
-              })}
-            </AlertTitle>
-            <AlertDescription>
-              {t("workItemsExtra:backlog.emptyDescription", {
-                defaultValue:
-                  "Items in backlog or unstarted states appear here for manual ranking.",
-              })}
-            </AlertDescription>
-          </Alert>
-        ) : (
-          <div
-            className="flex flex-col bg-card"
-            data-testid="backlog-populated"
-          >
-            <Table className="min-w-[720px]">
-              <TableHeader>
-                <TableRow>
-                  {canBulkAct ? (
-                    <TableHead className="w-10">
-                      <span className="sr-only">
-                        {t("workItems:bulk.selectMode")}
-                      </span>
+                <TableHeader>
+                  <TableRow>
+                    {canBulkAct ? (
+                      <TableHead className="w-10">
+                        <span className="sr-only">
+                          {t("workItems:bulk.selectMode")}
+                        </span>
+                      </TableHead>
+                    ) : null}
+                    <TableHead className="w-28 text-muted-foreground text-xs font-normal">
+                      {t("workItems:list.columns.key")}
                     </TableHead>
-                  ) : null}
-                  <TableHead className="w-28 text-muted-foreground text-xs font-normal">
-                    {t("workItems:list.columns.key")}
-                  </TableHead>
-                  <TableHead className="text-muted-foreground text-xs font-normal">
-                    {t("workItems:list.columns.title")}
-                  </TableHead>
-                  <TableHead className="w-28 text-muted-foreground text-xs font-normal">
-                    {t("workItems:list.columns.priority")}
-                  </TableHead>
-                  <TableHead className="w-40 text-muted-foreground text-xs font-normal">
-                    {t("workItems:list.columns.assignee")}
-                  </TableHead>
-                  {canRank ? (
-                    <TableHead className="w-24 text-right text-muted-foreground text-xs font-normal">
-                      {t("workItemsExtra:backlog.rankColumn", {
-                        defaultValue: "Order",
-                      })}
+                    <TableHead className="text-muted-foreground text-xs font-normal">
+                      {t("workItems:list.columns.title")}
                     </TableHead>
-                  ) : null}
-                </TableRow>
-              </TableHeader>
-              {backlogGroups.map((group) => {
-                const colCount = 4 + (canBulkAct ? 1 : 0) + (canRank ? 1 : 0);
-                const groupHeadingId = `${groupHeadingPrefix}-${group.stateId}`;
-                return (
-                  <TableBody
-                    key={group.stateId}
-                    aria-labelledby={groupHeadingId}
-                  >
-                    <TableRow className="border-b-0">
-                      <TableCell colSpan={colCount} className="px-0 pt-3 pb-1">
-                        <div className="flex items-center justify-between gap-2 rounded-lg bg-muted px-3 py-1.5">
-                          <div className="flex min-w-0 items-center gap-2">
-                            <span
-                              className={
-                                group.stateCategory === "unstarted"
-                                  ? "text-info-foreground [&>svg]:text-info-foreground"
-                                  : "text-muted-foreground"
-                              }
-                            >
-                              {getColumnIcon(group.stateId, false)}
-                            </span>
-                            <h2
-                              id={groupHeadingId}
-                              className="truncate font-semibold text-sm"
-                            >
-                              {group.stateName}
-                            </h2>
-                            <Badge variant="secondary" size="sm">
-                              {group.items.length}
-                            </Badge>
-                          </div>
-                          {canCreate && project ? (
-                            <Button
-                              variant="ghost"
-                              size="icon-xs"
-                              aria-label={`${t("tasks:kanban.addTask")}: ${group.stateName}`}
-                              onClick={(event) =>
-                                openCreateDialog(
-                                  {
-                                    id: group.stateId,
-                                    name: group.stateName,
-                                  },
-                                  event.currentTarget,
-                                )
-                              }
-                            >
-                              <Plus className="size-4" aria-hidden="true" />
-                            </Button>
-                          ) : null}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                    {group.items.map((row, index) => {
-                      const priorityVariant =
-                        row.priority === "urgent"
-                          ? "error"
-                          : row.priority === "high" || row.priority === "medium"
-                            ? "warning"
-                            : row.priority === "low"
-                              ? "info"
-                              : "outline";
-                      return (
-                        <TableRow
-                          key={row.id}
-                          className="min-h-13.5"
-                          data-testid={`backlog-row-${row.key}`}
+                    <TableHead className="w-28 text-muted-foreground text-xs font-normal">
+                      {t("workItems:list.columns.priority")}
+                    </TableHead>
+                    <TableHead className="w-40 text-muted-foreground text-xs font-normal">
+                      {t("workItems:list.columns.assignee")}
+                    </TableHead>
+                    {canRank ? (
+                      <TableHead className="w-24 text-right text-muted-foreground text-xs font-normal">
+                        {t("workItemsExtra:backlog.rankColumn", {
+                          defaultValue: "Order",
+                        })}
+                      </TableHead>
+                    ) : null}
+                  </TableRow>
+                </TableHeader>
+                {backlogGroups.map((group) => {
+                  const colCount = 4 + (canBulkAct ? 1 : 0) + (canRank ? 1 : 0);
+                  const groupHeadingId = `${groupHeadingPrefix}-${group.stateId}`;
+                  return (
+                    <TableBody
+                      key={group.stateId}
+                      aria-labelledby={groupHeadingId}
+                    >
+                      <TableRow className="border-b-0">
+                        <TableCell
+                          colSpan={colCount}
+                          className="px-0 pt-3 pb-1"
                         >
-                          {canBulkAct ? (
-                            <TableCell className="py-3">
-                              <Checkbox
-                                checked={selectedKeys.includes(row.key)}
-                                aria-label={t("workItems:bulk.selectItem", {
-                                  key: row.key,
-                                })}
-                                onCheckedChange={(checked) =>
-                                  handleSelectionChange(
-                                    row.key,
-                                    Boolean(checked),
+                          <div className="flex items-center justify-between gap-2 rounded-lg bg-muted px-3 py-1.5">
+                            <div className="flex min-w-0 items-center gap-2">
+                              <span
+                                className={
+                                  group.stateCategory === "unstarted"
+                                    ? "text-info-foreground [&>svg]:text-info-foreground"
+                                    : "text-muted-foreground"
+                                }
+                              >
+                                {getColumnIcon(group.stateId, false)}
+                              </span>
+                              <h2
+                                id={groupHeadingId}
+                                className="truncate font-semibold text-sm"
+                              >
+                                {group.stateName}
+                              </h2>
+                              <Badge variant="secondary" size="sm">
+                                {group.items.length}
+                              </Badge>
+                            </div>
+                            {canCreate && project ? (
+                              <Button
+                                variant="ghost"
+                                size="icon-xs"
+                                aria-label={`${t("tasks:kanban.addTask")}: ${group.stateName}`}
+                                onClick={(event) =>
+                                  openCreateDialog(
+                                    {
+                                      id: group.stateId,
+                                      name: group.stateName,
+                                    },
+                                    event.currentTarget,
                                   )
                                 }
-                              />
-                            </TableCell>
-                          ) : null}
-                          <TableCell className="py-3 font-mono text-xs text-muted-foreground">
-                            <Button
-                              variant="ghost"
-                              size="xs"
-                              className="px-1.5 font-mono text-xs text-muted-foreground hover:text-foreground"
-                              data-testid={`backlog-open-pane-${row.key}`}
-                              onClick={() => openSidePane(row.key)}
-                            >
-                              {row.key}
-                            </Button>
-                          </TableCell>
-                          <TableCell className="py-3">
-                            <Link
-                              to={routes.workItemDetail.path}
-                              params={{ key: row.key }}
-                              onClick={(event) => {
-                                if (
-                                  event.button === 0 &&
-                                  !event.metaKey &&
-                                  !event.ctrlKey &&
-                                  !event.shiftKey &&
-                                  !event.altKey
-                                ) {
-                                  event.preventDefault();
-                                  openSidePane(row.key);
-                                }
-                              }}
-                              className="font-medium text-sm text-foreground hover:underline"
-                            >
-                              {row.title}
-                            </Link>
-                          </TableCell>
-                          <TableCell className="py-3">
-                            <Badge variant={priorityVariant} size="sm">
-                              {row.priority
-                                ? t(`workItemsExtra:priority.${row.priority}`)
-                                : t("workItems:list.noPriority")}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className="py-3 text-sm text-muted-foreground">
-                            {row.assigneeName ?? t("workItems:list.unassigned")}
-                          </TableCell>
-                          {canRank ? (
-                            <TableCell className="py-3 text-right">
-                              <div className="inline-flex items-center gap-1">
-                                <Button
-                                  variant="ghost"
-                                  size="xs"
-                                  disabled={rankingBusy || index === 0}
-                                  aria-label={t("workItems:board.moveUp", {
+                              >
+                                <Plus className="size-4" aria-hidden="true" />
+                              </Button>
+                            ) : null}
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                      {group.items.map((row, index) => {
+                        const priorityVariant =
+                          row.priority === "urgent"
+                            ? "error"
+                            : row.priority === "high" ||
+                                row.priority === "medium"
+                              ? "warning"
+                              : row.priority === "low"
+                                ? "info"
+                                : "outline";
+                        return (
+                          <TableRow
+                            key={row.id}
+                            className="min-h-13.5"
+                            data-testid={`backlog-row-${row.key}`}
+                          >
+                            {canBulkAct ? (
+                              <TableCell className="py-3">
+                                <Checkbox
+                                  checked={selectedKeys.includes(row.key)}
+                                  aria-label={t("workItems:bulk.selectItem", {
                                     key: row.key,
-                                    state: group.stateName,
                                   })}
-                                  data-testid={`backlog-move-up-${row.key}`}
-                                  onClick={() =>
-                                    void handleRankMove(
-                                      row,
-                                      group.items,
-                                      "up",
-                                      group.stateName,
+                                  onCheckedChange={(checked) =>
+                                    handleSelectionChange(
+                                      row.key,
+                                      Boolean(checked),
                                     )
                                   }
-                                >
-                                  <ArrowUp
-                                    className="size-3.5"
-                                    aria-hidden="true"
-                                  />
-                                </Button>
-                                <Button
-                                  variant="ghost"
-                                  size="xs"
-                                  disabled={
-                                    rankingBusy ||
-                                    index === group.items.length - 1
-                                  }
-                                  aria-label={t("workItems:board.moveDown", {
-                                    key: row.key,
-                                    state: group.stateName,
-                                  })}
-                                  data-testid={`backlog-move-down-${row.key}`}
-                                  onClick={() =>
-                                    void handleRankMove(
-                                      row,
-                                      group.items,
-                                      "down",
-                                      group.stateName,
-                                    )
-                                  }
-                                >
-                                  <ArrowDown
-                                    className="size-3.5"
-                                    aria-hidden="true"
-                                  />
-                                </Button>
-                              </div>
+                                />
+                              </TableCell>
+                            ) : null}
+                            <TableCell className="py-3 font-mono text-xs text-muted-foreground">
+                              <Button
+                                variant="ghost"
+                                size="xs"
+                                className="px-1.5 font-mono text-xs text-muted-foreground hover:text-foreground"
+                                data-testid={`backlog-open-pane-${row.key}`}
+                                onClick={() => openSidePane(row.key)}
+                              >
+                                {row.key}
+                              </Button>
                             </TableCell>
-                          ) : null}
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                );
-              })}
-            </Table>
-          </div>
-        )}
+                            <TableCell className="py-3">
+                              <Link
+                                to={routes.workItemDetail.path}
+                                params={{ key: row.key }}
+                                onClick={(event) => {
+                                  if (
+                                    event.button === 0 &&
+                                    !event.metaKey &&
+                                    !event.ctrlKey &&
+                                    !event.shiftKey &&
+                                    !event.altKey
+                                  ) {
+                                    event.preventDefault();
+                                    openSidePane(row.key);
+                                  }
+                                }}
+                                className="font-medium text-sm text-foreground hover:underline"
+                              >
+                                {row.title}
+                              </Link>
+                            </TableCell>
+                            <TableCell className="py-3">
+                              <Badge variant={priorityVariant} size="sm">
+                                {row.priority
+                                  ? t(`workItemsExtra:priority.${row.priority}`)
+                                  : t("workItems:list.noPriority")}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="py-3 text-sm text-muted-foreground">
+                              {row.assigneeName ??
+                                t("workItems:list.unassigned")}
+                            </TableCell>
+                            {canRank ? (
+                              <TableCell className="py-3 text-right">
+                                <div className="inline-flex items-center gap-1">
+                                  <Button
+                                    variant="ghost"
+                                    size="xs"
+                                    disabled={rankingBusy || index === 0}
+                                    aria-label={t("workItems:board.moveUp", {
+                                      key: row.key,
+                                      state: group.stateName,
+                                    })}
+                                    data-testid={`backlog-move-up-${row.key}`}
+                                    onClick={() =>
+                                      void handleRankMove(
+                                        row,
+                                        group.items,
+                                        "up",
+                                        group.stateName,
+                                      )
+                                    }
+                                  >
+                                    <ArrowUp
+                                      className="size-3.5"
+                                      aria-hidden="true"
+                                    />
+                                  </Button>
+                                  <Button
+                                    variant="ghost"
+                                    size="xs"
+                                    disabled={
+                                      rankingBusy ||
+                                      index === group.items.length - 1
+                                    }
+                                    aria-label={t("workItems:board.moveDown", {
+                                      key: row.key,
+                                      state: group.stateName,
+                                    })}
+                                    data-testid={`backlog-move-down-${row.key}`}
+                                    onClick={() =>
+                                      void handleRankMove(
+                                        row,
+                                        group.items,
+                                        "down",
+                                        group.stateName,
+                                      )
+                                    }
+                                  >
+                                    <ArrowDown
+                                      className="size-3.5"
+                                      aria-hidden="true"
+                                    />
+                                  </Button>
+                                </div>
+                              </TableCell>
+                            ) : null}
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  );
+                })}
+              </Table>
+            </div>
+          )}
 
-        {hasOpenedSidePane.current ? (
-          <Suspense fallback={null}>
-            <WorkItemSidePane
-              itemKey={item}
-              onClose={() =>
-                navigate({
-                  search: (prev: WorkItemListSearch) => ({
-                    ...prev,
-                    item: undefined,
-                  }),
-                  replace: true,
-                  resetScroll: false,
-                })
+          {hasOpenedSidePane.current ? (
+            <Suspense fallback={null}>
+              <WorkItemSidePane
+                itemKey={item}
+                onClose={() =>
+                  navigate({
+                    search: (prev: WorkItemListSearch) => ({
+                      ...prev,
+                      item: undefined,
+                    }),
+                    replace: true,
+                    resetScroll: false,
+                  })
+                }
+              />
+            </Suspense>
+          ) : null}
+
+          {project && isCreateOpen && CreateDialogShell ? (
+            <CreateDialogShell
+              projectId={project.id}
+              workspaceId={project.workspaceId}
+              initialState={createInitialState}
+              onClose={() => setIsCreateOpen(false)}
+              finalFocus={() =>
+                groupCreateTriggerRef.current?.isConnected
+                  ? groupCreateTriggerRef.current
+                  : createTriggerRef.current?.isConnected
+                    ? createTriggerRef.current
+                    : false
               }
             />
-          </Suspense>
-        ) : null}
-
-        {project && isCreateOpen && CreateDialogShell ? (
-          <CreateDialogShell
-            projectId={project.id}
-            workspaceId={project.workspaceId}
-            initialState={createInitialState}
-            onClose={() => setIsCreateOpen(false)}
-            finalFocus={() =>
-              groupCreateTriggerRef.current?.isConnected
-                ? groupCreateTriggerRef.current
-                : createTriggerRef.current?.isConnected
-                  ? createTriggerRef.current
-                  : false
-            }
-          />
-        ) : null}
+          ) : null}
+        </ScrollOwnerProvider>
       </div>
     </>
   );

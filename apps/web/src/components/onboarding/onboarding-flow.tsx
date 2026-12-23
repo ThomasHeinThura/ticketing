@@ -280,23 +280,32 @@ export function OnboardingFlow() {
   return (
     <>
       <PageTitle title={t("auth:onboarding.workspacePageTitle")} />
-      <div className="min-h-screen w-full bg-background flex flex-col items-center justify-center p-4">
-        {isLoading ? null : canCreateWorkspace ? (
-          <AnimatePresence mode="wait">
-            {step === "workspace" && renderWorkspaceStep()}
-            {step === "success" && renderSuccessStep()}
-          </AnimatePresence>
-        ) : workspacesLoading || workspacesFetching ? null : workspacesError ? (
-          <ErrorDisplay
-            error={workspacesError}
-            onRetry={() => void refetch()}
-          />
-        ) : workspaces?.length ? (
-          <Navigate to="/agent" replace />
-        ) : (
-          <NoWorkspaceEmpty />
-        )}
-      </div>
+      <main
+        id="main-content"
+        data-scroll-owner="page"
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a scroll region must be focusable to scroll by keyboard
+        tabIndex={0}
+        className="flex h-full min-h-0 w-full flex-col overflow-y-auto bg-background p-4 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      >
+        <div className="my-auto w-full">
+          {isLoading ? null : canCreateWorkspace ? (
+            <AnimatePresence mode="wait">
+              {step === "workspace" && renderWorkspaceStep()}
+              {step === "success" && renderSuccessStep()}
+            </AnimatePresence>
+          ) : workspacesLoading ||
+            workspacesFetching ? null : workspacesError ? (
+            <ErrorDisplay
+              error={workspacesError}
+              onRetry={() => void refetch()}
+            />
+          ) : workspaces?.length ? (
+            <Navigate to="/agent" replace />
+          ) : (
+            <NoWorkspaceEmpty />
+          )}
+        </div>
+      </main>
     </>
   );
 }

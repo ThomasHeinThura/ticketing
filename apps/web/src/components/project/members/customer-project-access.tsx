@@ -56,7 +56,7 @@ export function CustomerProjectAccess({ projectId }: { projectId: string }) {
           </AlertDescription>
         </Alert>
       ) : null}
-      <Table>
+      <Table scrollLabel={t("customerInvitations:create.accessTitle")}>
         <TableBody>
           {customers.data?.map((customer) => (
             <TableRow key={customer.personId}>

@@ -2,6 +2,7 @@ import { Button, Skeleton, useDelayedPending } from "@taskdesk/ui";
 import { UserPlus } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { SETTINGS_WIDE_PAGE_CLASS } from "@/components/settings/settings-surface";
 import InviteTeamMemberModal from "@/components/team/invite-team-member-modal";
 import MembersTable from "@/components/team/members-table";
 import useGetFullWorkspace from "@/hooks/queries/workspace/use-get-full-workspace";
@@ -83,7 +84,7 @@ export function WorkspaceMembersSettings({
   const { t } = useTranslation();
   const [isInviteOpen, setIsInviteOpen] = useState(false);
   return (
-    <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-6">
+    <div className={SETTINGS_WIDE_PAGE_CLASS}>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <h1 className="text-xl/7 font-semibold">
           {t("team:members.pageTitle")}

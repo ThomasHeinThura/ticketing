@@ -37,6 +37,7 @@ import {
   useSettingsAccess,
 } from "@/components/settings/settings-access";
 import { SettingsAccessPage } from "@/components/settings/settings-access-page";
+import { SETTINGS_WIDE_PAGE_CLASS } from "@/components/settings/settings-surface";
 import {
   createTimeActivity,
   type TimeActivity,
@@ -356,7 +357,7 @@ function TimeActivitiesSettingsContent() {
               </SaveButton>
             </form>
           ) : null}
-          <Table>
+          <Table scrollLabel={t("timeTracking:activities.title")}>
             <TableHeader>
               <TableRow>
                 <TableHead>{t("timeTracking:fields.activity")}</TableHead>
@@ -445,7 +446,7 @@ function TimeActivitiesSettingsFrame({
   return (
     <>
       <PageTitle title={t("timeTracking:activities.title")} />
-      <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-6">
+      <div className={SETTINGS_WIDE_PAGE_CLASS}>
         <div className="space-y-1">
           <h1 className="font-semibold text-xl/7">
             {t("timeTracking:activities.title")}

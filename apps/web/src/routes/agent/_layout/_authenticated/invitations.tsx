@@ -144,9 +144,12 @@ function InvitationsPage() {
       <PageTitle title={t("invitations:pageTitle")} />
       <main
         id="main-content"
-        className="flex w-full min-h-screen items-center justify-center p-4 sm:p-6 bg-background"
+        data-scroll-owner="page"
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a scroll region must be focusable to scroll by keyboard
+        tabIndex={0}
+        className="flex h-full min-h-0 w-full flex-col overflow-y-auto bg-background p-4 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:p-6"
       >
-        <div className="w-full max-w-2xl space-y-6">
+        <div className="my-auto mx-auto w-full min-w-0 max-w-2xl space-y-6">
           <div className="space-y-2 text-center">
             <h1 className="text-xl/7 font-semibold tracking-tight">
               {t("invitations:pendingInvitations")}
@@ -187,8 +190,11 @@ function InvitationsPage() {
             </div>
           ) : (
             <div className="space-y-6">
-              <div className="rounded-2xl border border-border bg-card shadow-xs/5">
-                <Table className="tabular-nums">
+              <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs/5">
+                <Table
+                  scrollLabel={t("invitations:pendingInvitations")}
+                  className="tabular-nums"
+                >
                   <TableHeader>
                     <TableRow className="border-b">
                       <TableHead className="font-semibold">

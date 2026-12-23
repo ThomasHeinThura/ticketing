@@ -152,7 +152,7 @@ export function ApiKeyTable({ apiKeys, isLoading }: ApiKeyTableProps) {
   return (
     <>
       <Frame>
-        <Table>
+        <Table scrollLabel={t("settings:apiKeys")}>
           <TableHeader>
             <TableRow>
               <TableHead>{t("settings:apiKey.table.columnName")}</TableHead>

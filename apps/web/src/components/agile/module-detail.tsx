@@ -16,6 +16,7 @@ import {
   LoadingStatus,
   Progress,
   Skeleton,
+  SplitView,
   ToggleGroup,
   ToggleGroupItem,
   useDelayedPending,
@@ -256,7 +257,23 @@ export function ModuleDetailScreen({
       />
 
       <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <SplitView
+          side="end"
+          detailWidth="20rem"
+          mobileMode="stack"
+          detailLabel={t("backlog.title")}
+          detail={
+            project ? (
+              <CycleBacklogPanel
+                kind="module"
+                project={{ id: project.id, slug: project.slug }}
+                workspaceId={workspaceId}
+                canAdd={canEditItems}
+                onAdd={(key) => add.mutate([key])}
+              />
+            ) : null
+          }
+        >
           <section
             aria-label={t("work.title")}
             className="flex min-w-0 flex-col gap-2"
@@ -302,16 +319,7 @@ export function ModuleDetailScreen({
               )}
             </DropSurface>
           </section>
-          {project ? (
-            <CycleBacklogPanel
-              kind="module"
-              project={{ id: project.id, slug: project.slug }}
-              workspaceId={workspaceId}
-              canAdd={canEditItems}
-              onAdd={(key) => add.mutate([key])}
-            />
-          ) : null}
-        </div>
+        </SplitView>
       </DndContext>
 
       {editing ? (

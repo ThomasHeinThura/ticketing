@@ -19,6 +19,7 @@ import {
   CardTitle,
   LoadingStatus,
   Skeleton,
+  SplitView,
   Tabs,
   TabsList,
   TabsTrigger,
@@ -126,34 +127,41 @@ function VersionHistory({
       <p className="text-muted-foreground text-sm">{t("kb:versions.empty")}</p>
     );
   return (
-    <div className="grid gap-4 lg:grid-cols-[18rem_1fr]">
-      <ul className="flex flex-col divide-y rounded-lg border">
-        {versions.data.versions.map((version) => (
-          <li
-            key={version.number}
-            className="flex items-center gap-2 px-3 py-2"
-          >
-            <Button
-              variant={selected === version.number ? "secondary" : "ghost"}
-              className="h-auto flex-1 justify-start whitespace-normal py-1 text-start"
-              onClick={() => onSelect(version.number)}
+    <SplitView
+      side="start"
+      detailWidth="18rem"
+      mobileMode="stack"
+      detailLabel={t("kb:article.tabs.versions")}
+      detail={
+        <ul className="flex flex-col divide-y rounded-lg border">
+          {versions.data.versions.map((version) => (
+            <li
+              key={version.number}
+              className="flex items-center gap-2 px-3 py-2"
             >
-              <span className="flex flex-col">
-                <span className="font-medium text-sm">
-                  {t("kb:versions.number", { number: version.number })}
+              <Button
+                variant={selected === version.number ? "secondary" : "ghost"}
+                className="h-auto flex-1 justify-start whitespace-normal py-1 text-start"
+                onClick={() => onSelect(version.number)}
+              >
+                <span className="flex flex-col">
+                  <span className="font-medium text-sm">
+                    {t("kb:versions.number", { number: version.number })}
+                  </span>
+                  <span className="text-muted-foreground text-xs">
+                    {formatKbDate(version.createdAt)}
+                    {version.createdByName ? ` · ${version.createdByName}` : ""}
+                  </span>
                 </span>
-                <span className="text-muted-foreground text-xs">
-                  {formatKbDate(version.createdAt)}
-                  {version.createdByName ? ` · ${version.createdByName}` : ""}
-                </span>
-              </span>
-            </Button>
-            {version.current ? (
-              <Badge variant="success">{t("kb:versions.live")}</Badge>
-            ) : null}
-          </li>
-        ))}
-      </ul>
+              </Button>
+              {version.current ? (
+                <Badge variant="success">{t("kb:versions.live")}</Badge>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      }
+    >
       <div>
         {selected === undefined ? (
           <p className="text-muted-foreground text-sm">
@@ -200,7 +208,7 @@ function VersionHistory({
           </Alert>
         )}
       </div>
-    </div>
+    </SplitView>
   );
 }
 
@@ -362,7 +370,7 @@ export function KbArticleView({
   return (
     <>
       <PageTitle title={article.title} />
-      <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-6">
+      <div className="flex w-full min-w-0 flex-col gap-6 p-6">
         <Breadcrumb label={t("kb:list.title")}>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -476,7 +484,34 @@ export function KbArticleView({
           </TabsList>
         </Tabs>
         {tab === "article" ? (
-          <div className="grid gap-6 lg:grid-cols-[1fr_16rem]">
+          <SplitView
+            side="end"
+            detailWidth="16rem"
+            mobileMode="stack"
+            detail={
+              <dl className="flex flex-col gap-3 rounded-lg border p-4">
+                <Meta label={t("kb:fields.category")}>
+                  {article.categoryName ?? t("kb:fields.none")}
+                </Meta>
+                <Meta label={t("kb:fields.owner")}>
+                  {article.ownerName ?? t("kb:fields.none")}
+                </Meta>
+                <Meta label={t("kb:fields.author")}>
+                  {article.authorName ?? t("kb:fields.none")}
+                </Meta>
+                <Meta label={t("kb:fields.reviewDue")}>
+                  {formatKbDueDate(article.reviewDueAt) || t("kb:fields.none")}
+                </Meta>
+                <Meta label={t("kb:fields.views")}>{article.viewCount}</Meta>
+                <Meta label={t("kb:fields.liveVersion")}>
+                  {article.publishedVersion ?? t("kb:fields.none")}
+                </Meta>
+                <Meta label={t("kb:fields.updated")}>
+                  {formatKbDate(article.updatedAt)}
+                </Meta>
+              </dl>
+            }
+          >
             <div className="min-w-0 space-y-4">
               <KbTableOfContents
                 body={article.body}
@@ -504,28 +539,7 @@ export function KbArticleView({
                 </section>
               ) : null}
             </div>
-            <dl className="flex flex-col gap-3 rounded-lg border p-4">
-              <Meta label={t("kb:fields.category")}>
-                {article.categoryName ?? t("kb:fields.none")}
-              </Meta>
-              <Meta label={t("kb:fields.owner")}>
-                {article.ownerName ?? t("kb:fields.none")}
-              </Meta>
-              <Meta label={t("kb:fields.author")}>
-                {article.authorName ?? t("kb:fields.none")}
-              </Meta>
-              <Meta label={t("kb:fields.reviewDue")}>
-                {formatKbDueDate(article.reviewDueAt) || t("kb:fields.none")}
-              </Meta>
-              <Meta label={t("kb:fields.views")}>{article.viewCount}</Meta>
-              <Meta label={t("kb:fields.liveVersion")}>
-                {article.publishedVersion ?? t("kb:fields.none")}
-              </Meta>
-              <Meta label={t("kb:fields.updated")}>
-                {formatKbDate(article.updatedAt)}
-              </Meta>
-            </dl>
-          </div>
+          </SplitView>
         ) : tab === "versions" ? (
           <VersionHistory
             article={article}

@@ -139,7 +139,10 @@ export default function SettingsSidebar({
     <>
       {/* Docked from lg up; below lg (768 px tablets too) the same menu opens as a sheet so
           the settings page gets the full width (UX-10). */}
-      <aside className="hidden h-full w-64 shrink-0 overflow-y-auto lg:block">
+      <aside
+        className="hidden h-full w-64 shrink-0 overflow-y-auto lg:block"
+        data-scroll-owner="nav"
+      >
         {children}
       </aside>
       <Sheet onOpenChange={setMenuOpen} open={menuOpen}>
@@ -164,7 +167,10 @@ export default function SettingsSidebar({
               iconClassName="size-4"
             />
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
+          <div
+            className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain"
+            data-scroll-owner="nav"
+          >
             {children}
           </div>
         </SheetPopup>

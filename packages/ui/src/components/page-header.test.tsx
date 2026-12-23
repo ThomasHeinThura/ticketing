@@ -1,8 +1,9 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { expectNoA11yViolations } from "../test/a11y";
 import { Button } from "./button";
 import { PageContainer, PageHeader } from "./page-header";
+import { ScrollOwnerProvider } from "./scroll-owner-context";
 
 afterEach(() => {
   cleanup();
@@ -197,10 +198,32 @@ describe("PageContainer", () => {
       "[data-slot=page-scroll]",
     ) as HTMLElement;
     expect(scroller).toHaveClass("h-full", "w-full", "overflow-y-auto");
+    expect(scroller).toHaveAttribute("data-scroll-owner", "page");
     // The column is the scroller's child: its scrollbar stays at the panel edge.
     expect(scroller.firstElementChild).toBe(screen.getByTestId("page"));
     expect(screen.getByTestId("page")).toHaveClass("min-h-full");
     expect(scroller.className).not.toMatch(/max-w-/);
+  });
+
+  it("drops its own scroller inside a scroll owner and warns once in development", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const { container } = render(
+        <ScrollOwnerProvider>
+          <PageContainer data-testid="page" width="4xl">
+            Body
+          </PageContainer>
+        </ScrollOwnerProvider>,
+      );
+      expect(container.querySelector("[data-slot=page-scroll]")).toBeNull();
+      expect(screen.getByTestId("page")).not.toHaveClass("min-h-full");
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(
+        "PageContainer scroll is nested inside another scroll owner; rendering without its own scroller.",
+      );
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("adds no scroller when the parent already scrolls", () => {

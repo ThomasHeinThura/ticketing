@@ -18,8 +18,11 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {
-  render: () => (
-    <Table>
+  args: {
+    scrollLabel: "Current work items",
+  },
+  render: (args) => (
+    <Table {...args}>
       <TableCaption>Current work items</TableCaption>
       <TableHeader>
         <TableRow>

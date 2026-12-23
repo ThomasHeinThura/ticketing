@@ -278,7 +278,7 @@ function ProjectMembersSettings({ projectId }: Props) {
       ) : null}
 
       <div className="border border-border rounded-md bg-sidebar">
-        <Table>
+        <Table scrollLabel={t("settings:projectMembers.sectionTitle")}>
           <TableHeader>
             <TableRow>
               <TableHead className="ps-6 text-foreground font-medium">

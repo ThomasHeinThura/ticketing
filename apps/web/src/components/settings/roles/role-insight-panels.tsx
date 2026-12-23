@@ -217,7 +217,7 @@ export function RoleComparePanel({
           </EmptyHeader>
         </Empty>
       ) : (
-        <Table>
+        <Table scrollLabel={t("roles:tabs.compare")}>
           <TableHeader>
             <TableRow>
               <TableHead>{t("roles:compare.capability")}</TableHead>
@@ -317,7 +317,7 @@ export function RoleHistoryPanel({
       </Empty>
     );
   return (
-    <Table>
+    <Table scrollLabel={t("roles:tabs.history")}>
       <TableHeader>
         <TableRow>
           <TableHead>{t("roles:history.when")}</TableHead>

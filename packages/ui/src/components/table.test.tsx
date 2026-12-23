@@ -18,7 +18,7 @@ afterEach(() => {
 describe("Table", () => {
   it("renders header and body rows as real table semantics", () => {
     render(
-      <Table>
+      <Table scrollLabel="Rows">
         <TableHeader>
           <TableRow>
             <TableHead>Name</TableHead>
@@ -37,7 +37,9 @@ describe("Table", () => {
       screen.getByRole("columnheader", { name: "Name" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "Alpha" })).toBeInTheDocument();
-    expect(screen.queryByRole("region")).toBeNull();
+    expect(screen.getByRole("region", { name: "Rows" })).toContainElement(
+      screen.getByRole("table"),
+    );
   });
 
   it("names an opted-in scroll region without changing table semantics or its label", async () => {
@@ -63,7 +65,7 @@ describe("Table", () => {
     await expectNoA11yViolations(baseElement);
   });
 
-  it("fades the cut edge of a scrolling table only when asked", () => {
+  it("fades the cut edge of a scrolling table by default and can turn the fade off", () => {
     const { rerender } = render(
       <Table scrollLabel="Wide rows">
         <TableBody>
@@ -77,9 +79,9 @@ describe("Table", () => {
       screen
         .getByRole("region", { name: "Wide rows" })
         .querySelector('[data-slot="scroll-area-viewport"]');
-    expect(viewport()?.className).not.toContain("mask-r-from-");
+    expect(viewport()?.className).toContain("mask-r-from-");
     rerender(
-      <Table scrollLabel="Wide rows" scrollFade>
+      <Table scrollLabel="Wide rows" scrollFade={false}>
         <TableBody>
           <TableRow>
             <TableCell>Alpha</TableCell>
@@ -87,7 +89,7 @@ describe("Table", () => {
         </TableBody>
       </Table>,
     );
-    expect(viewport()?.className).toContain("mask-r-from-");
+    expect(viewport()?.className).not.toContain("mask-r-from-");
   });
 
   it("leaves vertical overscroll chaining on for an inline scrolling table", () => {
@@ -119,7 +121,7 @@ describe("Table", () => {
     try {
       const onRowClick = vi.fn();
       const { rerender } = render(
-        <Table>
+        <Table scrollLabel="Rows">
           <TableHeader>
             <TableRow data-testid="header-row">
               <TableHead>Name</TableHead>
@@ -193,7 +195,7 @@ describe("Table", () => {
       expect(clickableRow).not.toHaveAttribute("data-pressed");
 
       rerender(
-        <Table>
+        <Table scrollLabel="Rows">
           <TableBody>
             <TableRow
               interactive
@@ -212,7 +214,7 @@ describe("Table", () => {
       );
 
       rerender(
-        <Table>
+        <Table scrollLabel="Rows">
           <TableBody>
             <TableRow
               interactive

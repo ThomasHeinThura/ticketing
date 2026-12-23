@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { AutomationRulesPanel } from "@/components/automation/automation-rules-panel";
 import { useSettingsAccess } from "@/components/settings/settings-access";
 import { SettingsAccessPage } from "@/components/settings/settings-access-page";
+import { SETTINGS_WIDE_PAGE_CLASS } from "@/components/settings/settings-surface";
 import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
 
 export const Route = createFileRoute(
@@ -31,7 +32,7 @@ function WorkspaceAutomationsRoute() {
     );
   if (!workspace) return null;
   return (
-    <div className="flex h-full w-full min-w-0 flex-col overflow-y-auto p-4 sm:p-6 lg:p-8">
+    <div className={SETTINGS_WIDE_PAGE_CLASS}>
       <AutomationRulesPanel
         scope={{ kind: "workspace", workspaceId: workspace.id }}
         workspaceId={workspace.id}

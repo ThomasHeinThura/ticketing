@@ -159,8 +159,11 @@ export function DryRunReportView({
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <Frame className="overflow-x-auto">
-              <Table className="min-w-[560px]">
+            <Frame>
+              <Table
+                scrollLabel={t("wizard.dryRun.byType")}
+                className="min-w-[560px]"
+              >
                 <TableHeader>
                   <TableRow>
                     <TableHead>{t("wizard.dryRun.sourceType")}</TableHead>
@@ -231,8 +234,11 @@ export function DryRunReportView({
               {t("wizard.dryRun.noLosses")}
             </p>
           ) : (
-            <Frame className="overflow-x-auto">
-              <Table className="min-w-[560px]">
+            <Frame>
+              <Table
+                scrollLabel={t("wizard.dryRun.losses")}
+                className="min-w-[560px]"
+              >
                 <TableHeader>
                   <TableRow>
                     <TableHead>{t("wizard.dryRun.sourceType")}</TableHead>

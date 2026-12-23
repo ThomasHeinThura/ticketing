@@ -41,6 +41,7 @@ import {
   useSettingsAccess,
 } from "@/components/settings/settings-access";
 import { SettingsAccessPage } from "@/components/settings/settings-access-page";
+import { SETTINGS_WIDE_PAGE_CLASS } from "@/components/settings/settings-surface";
 import {
   type CustomField,
   type CustomFieldInput,
@@ -824,7 +825,7 @@ function CustomFieldEditorContent({ fieldId }: { fieldId: string }) {
   return (
     <>
       <PageTitle title={title} />
-      <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-6">
+      <div className={SETTINGS_WIDE_PAGE_CLASS}>
         <div className="space-y-2">
           <Button
             render={<Link to={routes.workspaceCustomFields.path} />}

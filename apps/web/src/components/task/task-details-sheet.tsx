@@ -42,7 +42,10 @@ function TaskDetailsSheetLoading({ visible }: { visible: boolean }) {
         </div>
         <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
           <TaskPropertiesSidebarSkeleton className="w-full bg-sidebar border-b border-border flex flex-col gap-0 overflow-y-auto shrink-0" />
-          <div className="flex-1 overflow-y-auto min-h-0">
+          <div
+            className="flex-1 overflow-y-auto min-h-0"
+            data-scroll-owner="sheet"
+          >
             <TaskDetailsSkeleton className="px-4 py-4" />
           </div>
         </div>

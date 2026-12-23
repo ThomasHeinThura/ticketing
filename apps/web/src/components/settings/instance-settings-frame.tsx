@@ -1,6 +1,7 @@
 import { Link, useLocation } from "@tanstack/react-router";
 import {
   Button,
+  ScrollOwnerProvider,
   SidebarGroup,
   SidebarGroupContent,
   SidebarGroupLabel,
@@ -166,9 +167,10 @@ export function InstanceSettingsFrame({ children }: { children: ReactNode }) {
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a scroll region must be focusable to scroll by keyboard
         tabIndex={0}
         aria-label={t("navigation:sidebar.godMode")}
-        className="min-h-0 min-w-0 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
+        data-scroll-owner="page"
+        className="min-h-0 min-w-0 flex-1 overflow-y-auto px-1 pb-6 sm:px-2 lg:px-0 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
       >
-        {children}
+        <ScrollOwnerProvider>{children}</ScrollOwnerProvider>
       </section>
     </div>
   );

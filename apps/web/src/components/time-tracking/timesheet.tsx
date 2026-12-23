@@ -304,7 +304,7 @@ function TimesheetFrame({ children }: { children: React.ReactNode }) {
   return (
     <>
       <PageTitle title={t("timeTracking:timesheet.title")} />
-      <div className="flex h-full w-full min-w-0 flex-col gap-4 overflow-y-auto p-6">
+      <div className="flex w-full min-w-0 flex-col gap-4 p-6">
         <div className="space-y-1">
           <h1 className="font-semibold text-xl/7">
             {t("timeTracking:timesheet.title")}
@@ -380,7 +380,10 @@ function EveryoneGrid({
       </p>
     );
   return (
-    <Table data-testid="timesheet-everyone">
+    <Table
+      scrollLabel={t("timeTracking:timesheet.title")}
+      data-testid="timesheet-everyone"
+    >
       <TableHeader>
         <TableRow>
           <TableHead>{t("timeTracking:fields.person")}</TableHead>
@@ -537,7 +540,10 @@ function MyGrid({
           {t("timeTracking:timesheet.empty")}
         </p>
       ) : (
-        <Table data-testid="timesheet-grid">
+        <Table
+          scrollLabel={t("timeTracking:timesheet.title")}
+          data-testid="timesheet-grid"
+        >
           <TableHeader>
             <TableRow>
               <TableHead>{t("timeTracking:timesheet.workItem")}</TableHead>

@@ -292,7 +292,7 @@ function Editor({
   return (
     <>
       <PageTitle title={t("kb:editor.pageTitle", { title: base.title })} />
-      <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-6">
+      <div className="flex w-full min-w-0 flex-col gap-6 p-6">
         <Breadcrumb label={t("kb:list.title")}>
           <BreadcrumbList>
             <BreadcrumbItem>

@@ -2,6 +2,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import type * as React from "react";
 
 import { cn } from "../lib/cn";
+import { useHasScrollOwner } from "./scroll-owner-context";
 
 /**
  * The one page frame (UX-1, DS-01). `width` is the reading width: `full` for lists and tables,
@@ -42,6 +43,28 @@ type PageContainerProps = React.ComponentProps<"div"> &
     scroll?: boolean;
   };
 
+let warnedNestedPageScroll = false;
+
+function warnNestedPageScroll() {
+  if (warnedNestedPageScroll) return;
+  warnedNestedPageScroll = true;
+  const viteDev = (import.meta as ImportMeta & { env?: { DEV?: boolean } }).env
+    ?.DEV;
+  const nodeProcess = (
+    globalThis as typeof globalThis & {
+      process?: { env?: { NODE_ENV?: string } };
+    }
+  ).process;
+  const isDev =
+    viteDev === true ||
+    (nodeProcess !== undefined && nodeProcess.env?.NODE_ENV !== "production");
+  if (isDev) {
+    console.warn(
+      "PageContainer scroll is nested inside another scroll owner; rendering without its own scroller.",
+    );
+  }
+}
+
 function PageContainer({
   className,
   gutter = "default",
@@ -49,11 +72,14 @@ function PageContainer({
   width = "full",
   ...props
 }: PageContainerProps) {
+  const hasScrollOwner = useHasScrollOwner();
+  const nestedInScrollOwner = scroll && hasScrollOwner;
+  if (nestedInScrollOwner) warnNestedPageScroll();
   const frame = (
     <div
       className={cn(
         pageContainerVariants({ gutter, width }),
-        scroll && "min-h-full",
+        scroll && !nestedInScrollOwner && "min-h-full",
         className,
       )}
       data-gutter={gutter}
@@ -62,10 +88,11 @@ function PageContainer({
       {...props}
     />
   );
-  if (!scroll) return frame;
+  if (!scroll || nestedInScrollOwner) return frame;
   return (
     <div
       className="h-full w-full min-w-0 overflow-y-auto"
+      data-scroll-owner="page"
       data-slot="page-scroll"
     >
       {frame}

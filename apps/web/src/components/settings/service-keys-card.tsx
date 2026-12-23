@@ -395,7 +395,7 @@ export function ServiceKeysCard() {
               </Frame>
             ) : (
               <Frame>
-                <Table>
+                <Table scrollLabel={t("settings:serviceKeys.title")}>
                   <TableHeader>
                     <TableRow>
                       <TableHead>

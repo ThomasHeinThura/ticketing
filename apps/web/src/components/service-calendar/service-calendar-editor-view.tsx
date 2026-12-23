@@ -31,6 +31,7 @@ import { HolidayListCard } from "@/components/service-calendar/holiday-list-card
 import { WeeklyCoverCard } from "@/components/service-calendar/weekly-cover-card";
 import { isForbiddenError } from "@/components/settings/settings-access";
 import { SettingsAccessPage } from "@/components/settings/settings-access-page";
+import { SETTINGS_WIDE_PAGE_CLASS } from "@/components/settings/settings-surface";
 import type { ServiceCalendar } from "@/fetchers/service-calendar";
 import type {
   CalendarMetadata,
@@ -80,7 +81,7 @@ export function ServiceCalendarEditorView({
     (loading || (placeholderVisible && (isNew || calendar)))
   ) {
     return (
-      <div className="flex h-full w-full min-w-0 flex-col gap-4 overflow-y-auto p-6">
+      <div className={SETTINGS_WIDE_PAGE_CLASS}>
         <PageTitle title={t("editor.pageTitle")} />
         <h1 className="sr-only">
           {isNew ? t("editor.newTitle") : t("editor.pageTitle")}
@@ -99,7 +100,7 @@ export function ServiceCalendarEditorView({
 
   if (!isNew && (isCalendarError || !calendar)) {
     return (
-      <div className="flex h-full w-full min-w-0 flex-col gap-4 overflow-y-auto p-6">
+      <div className={SETTINGS_WIDE_PAGE_CLASS}>
         <PageTitle title={t("editor.pageTitle")} />
         <h1 className="sr-only">{t("editor.pageTitle")}</h1>
         <Alert variant="error">
@@ -132,7 +133,7 @@ export function ServiceCalendarEditorView({
             : (calendar?.name ?? t("editor.pageTitle"))
         }
       />
-      <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-6">
+      <div className={SETTINGS_WIDE_PAGE_CLASS}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-2">
             <Button

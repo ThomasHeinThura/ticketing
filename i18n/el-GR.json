@@ -42,7 +42,8 @@
 			"taskContainerLabel": "{{term_work_item_one}} {{key}}: {{title}}",
 			"taskOpenAndDragHint": "Press Enter to open. Press Space to start dragging, then use the arrow keys to move.",
 			"taskOpenHint": "Press Enter or Space to open.",
-			"skipToContent": "Skip to main content"
+			"skipToContent": "Skip to main content",
+			"table": "Πίνακας"
 		},
 		"sidebar": {
 			"title": "Πλαϊνή μπάρα",

@@ -55,7 +55,7 @@ export function SubmissionQueueTable({
     onOpenSubmission(ref);
   };
   return (
-    <Table aria-label={t("title")}>
+    <Table scrollLabel={t("title")} aria-label={t("title")}>
       <TableHeader>
         <TableRow>
           <TableHead>{t("reference")}</TableHead>

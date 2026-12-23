@@ -57,7 +57,7 @@ type Props<Row, Column extends string, RowControl = undefined> = {
    */
   bodyCellClassName?: string;
   testId?: string;
-  scrollLabel?: string;
+  scrollLabel: string;
   onMouseOver?: ComponentProps<typeof Table>["onMouseOver"];
   onFocusCapture?: ComponentProps<typeof Table>["onFocusCapture"];
   onClickCapture?: ComponentProps<typeof Table>["onClickCapture"];

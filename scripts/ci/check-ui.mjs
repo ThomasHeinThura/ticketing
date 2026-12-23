@@ -43,13 +43,16 @@
  *   node scripts/ci/check-ui.mjs
  */
 
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { readdir } from "node:fs/promises";
+import { readdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as ts from "typescript/unstable/ast";
 import { API } from "typescript/unstable/sync";
+import { agentShellFrameForPathname } from "../../apps/web/src/lib/agent-shell-routes.ts";
 import {
   finish,
   isCode,
@@ -92,6 +95,1000 @@ export function isBaseUiBoundaryViolation(relativeFile, specifier) {
   return (
     isBaseUiSpecifier(specifier) && !relativeFile.startsWith("packages/ui/")
   );
+}
+
+const LAYOUT_RULES = ["L1", "L2", "L3", "L4", "L6"];
+const LAYOUT_BASELINE_RELATIVE_PATH =
+  "scripts/ci/check-ui-layout.baseline.json";
+
+const L1_PRIMITIVE_EXCLUSIONS = new Set(
+  [
+    "scroll-area.tsx",
+    "sidebar.tsx",
+    "sidebar-shell.tsx",
+    "dialog.tsx",
+    "sheet.tsx",
+    "alert-dialog.tsx",
+    "popover.tsx",
+    "menu.tsx",
+    "select.tsx",
+    "combobox.tsx",
+    "autocomplete.tsx",
+    "command.tsx",
+  ].map((file) => `packages/ui/src/components/${file}`),
+);
+
+/**
+ * Viewport-height utility classes are reserved for application frames, standalone
+ * first-run/auth/error pages, and overlay/navigation primitives. Each entry records why
+ * that file is allowed to size itself against the viewport; ordinary routed content must
+ * fit the shell's content box instead.
+ */
+const L2_VIEWPORT_ALLOWLIST = new Map(
+  Object.entries({
+    "apps/web/src/routes/agent/__root.tsx":
+      "agent root shell owns the viewport frame",
+    "apps/web/src/routes/agent/_layout/_authenticated.tsx":
+      "authenticated shell, impersonation frame, and session error state",
+    "apps/web/src/components/portal/portal-layout.tsx":
+      "portal root shell owns the portal viewport frame",
+    "apps/web/src/components/auth/layout.tsx":
+      "standalone authentication shell",
+    "apps/web/src/main.tsx":
+      "pre-router application boot and fatal error fallback",
+    "apps/web/src/lib/lazy-retry-error.tsx":
+      "standalone route and chunk error page",
+    "apps/web/src/components/app-shell/loading-skeleton.tsx":
+      "full application shell loading state",
+    "apps/web/src/routes/portal/sign-in.tsx": "standalone portal sign-in page",
+    "apps/web/src/routes/portal/forgot-password.tsx":
+      "standalone portal password-reset request page",
+    "apps/web/src/routes/portal/reset-password.tsx":
+      "standalone portal password-reset page",
+    "apps/web/src/components/portal/accept-invitation.tsx":
+      "standalone portal invitation page",
+    "apps/web/src/components/portal/portal-not-found.tsx":
+      "standalone portal not-found state",
+    "apps/web/src/components/portal/portal-root-states.tsx":
+      "standalone portal root error and loading states",
+    "apps/web/src/components/portal/portal-feature-off.tsx":
+      "standalone portal feature-disabled state",
+    "packages/ui/src/components/sidebar.tsx":
+      "navigation primitive owns its full-height desktop rail and mobile sheet",
+    "packages/ui/src/components/sidebar-shell.tsx":
+      "sidebar shell primitive frames full-height layouts",
+    "packages/ui/src/components/dialog.tsx":
+      "overlay primitive may cap its surface to the viewport",
+    "packages/ui/src/components/sheet.tsx":
+      "overlay primitive may cap its surface to the viewport",
+    "packages/ui/src/components/alert-dialog.tsx":
+      "overlay primitive may cap its surface to the viewport",
+    "packages/ui/src/components/command.tsx":
+      "command overlay primitive may cap its surface to the viewport",
+  }),
+);
+
+const L1_OVERFLOW_TOKENS = new Set([
+  "overflow-auto",
+  "overflow-y-auto",
+  "overflow-scroll",
+  "overflow-y-scroll",
+]);
+const L1_SIZING_TOKENS = new Set(["h-full", "flex-1", "h-svh", "max-h-full"]);
+const L2_VIEWPORT_MARKERS = [
+  "h-svh",
+  "h-screen",
+  "min-h-screen",
+  "100vh",
+  "max-h-svh",
+];
+
+function jsxTagText(tagName) {
+  if (!tagName) return "";
+  if (tagName.kind === ts.SyntaxKind.Identifier) return tagName.text;
+  if (tagName.kind === ts.SyntaxKind.PropertyAccessExpression) {
+    return `${jsxTagText(tagName.expression)}.${tagName.name.text}`;
+  }
+  return tagName.getText();
+}
+
+function jsxAttribute(node, name) {
+  return (node.attributes?.properties ?? []).find(
+    (attribute) =>
+      attribute.kind === ts.SyntaxKind.JsxAttribute &&
+      attribute.name?.text === name,
+  );
+}
+
+function literalClassFragments(expression) {
+  if (!expression) return [];
+  switch (expression.kind) {
+    case ts.SyntaxKind.StringLiteral:
+    case ts.SyntaxKind.NoSubstitutionTemplateLiteral:
+      return [expression.text];
+    case ts.SyntaxKind.TemplateExpression:
+      return [
+        expression.head.text,
+        ...expression.templateSpans.map((span) => span.literal.text),
+      ];
+    case ts.SyntaxKind.ParenthesizedExpression:
+      return literalClassFragments(expression.expression);
+    case ts.SyntaxKind.ConditionalExpression:
+      return [
+        ...literalClassFragments(expression.whenTrue),
+        ...literalClassFragments(expression.whenFalse),
+      ];
+    case ts.SyntaxKind.BinaryExpression:
+      if (expression.operatorToken.kind !== ts.SyntaxKind.PlusToken) return [];
+      return [
+        ...literalClassFragments(expression.left),
+        ...literalClassFragments(expression.right),
+      ];
+    case ts.SyntaxKind.CallExpression: {
+      const callee = expression.expression;
+      const utilityMergeCall =
+        callee.kind === ts.SyntaxKind.Identifier &&
+        (callee.text === "cn" || callee.text === "clsx");
+      if (!utilityMergeCall) return [];
+      return expression.arguments.flatMap((argument) =>
+        literalClassFragments(argument),
+      );
+    }
+    default:
+      return [];
+  }
+}
+
+/** Statically visible Tailwind class tokens on one JSX opening element. */
+function classTokensOnJsx(node) {
+  const attribute = jsxAttribute(node, "className");
+  if (!attribute?.initializer) return new Set();
+  const fragments =
+    attribute.initializer.kind === ts.SyntaxKind.StringLiteral
+      ? [attribute.initializer.text]
+      : attribute.initializer.kind === ts.SyntaxKind.JsxExpression
+        ? literalClassFragments(attribute.initializer.expression)
+        : [];
+  return new Set(
+    fragments.flatMap((fragment) => fragment.split(/\s+/u)).filter(Boolean),
+  );
+}
+
+function lineOf(sourceFile, node) {
+  return (
+    sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1
+  );
+}
+
+function layoutViolation(rule, sourceFile, node, message) {
+  return {
+    rule,
+    line: lineOf(sourceFile, node),
+    message: `line ${lineOf(sourceFile, node)}: ${message}`,
+  };
+}
+
+/**
+ * Reduce a Tailwind candidate to its utility token by stripping responsive/state variant
+ * prefixes. Colons inside bracketed arbitrary variants (for example `[&:is(x)]:`) are part
+ * of the variant selector, not separators.
+ */
+export function stripTailwindVariants(token) {
+  let base = token.replace(/^!+|!+$/gu, "");
+  for (;;) {
+    let depth = 0;
+    let separator = -1;
+    for (let index = 0; index < base.length; index += 1) {
+      const character = base[index];
+      if (character === "[") depth += 1;
+      else if (character === "]" && depth > 0) depth -= 1;
+      else if (character === ":" && depth === 0) {
+        separator = index;
+        break;
+      }
+    }
+    if (separator < 0) return base.replace(/^!+|!+$/gu, "");
+    base = base.slice(separator + 1).replace(/^!+|!+$/gu, "");
+  }
+}
+
+function strippedClassTokens(tokens) {
+  return new Set([...tokens].map((token) => stripTailwindVariants(token)));
+}
+
+function hasAnyToken(tokens, choices) {
+  for (const token of tokens) {
+    if (choices.has(token)) return token;
+  }
+  return null;
+}
+
+function viewportMarkerIn(tokens) {
+  for (const token of tokens) {
+    if (
+      L2_VIEWPORT_MARKERS.some(
+        (marker) => token === marker || token.includes(marker),
+      )
+    ) {
+      return token;
+    }
+  }
+  return null;
+}
+
+const INLINE_VIEWPORT_HEIGHT_PATTERN = /100(?:s|d|l)?vh/u;
+const INLINE_HEIGHT_PROPERTIES = new Set(["height", "minHeight", "maxHeight"]);
+
+/** Literal viewport heights hidden in a JSX style object, which class-token scans cannot see. */
+function inlineViewportHeight(node) {
+  const attribute = jsxAttribute(node, "style");
+  const expression = attribute?.initializer?.expression;
+  if (
+    !expression ||
+    expression.kind !== ts.SyntaxKind.ObjectLiteralExpression
+  ) {
+    return null;
+  }
+  for (const property of expression.properties) {
+    if (property.kind !== ts.SyntaxKind.PropertyAssignment) continue;
+    const name = property.name;
+    const propertyName =
+      name?.kind === ts.SyntaxKind.Identifier ||
+      name?.kind === ts.SyntaxKind.StringLiteral
+        ? name.text
+        : null;
+    if (!propertyName || !INLINE_HEIGHT_PROPERTIES.has(propertyName)) continue;
+    const initializer = property.initializer;
+    if (
+      (initializer.kind === ts.SyntaxKind.StringLiteral ||
+        initializer.kind === ts.SyntaxKind.NoSubstitutionTemplateLiteral) &&
+      INLINE_VIEWPORT_HEIGHT_PATTERN.test(initializer.text)
+    ) {
+      return {
+        node: initializer,
+        propertyName,
+        value: initializer.text,
+      };
+    }
+  }
+  return null;
+}
+
+function jsxAncestorElements(node) {
+  const ancestors = [];
+  for (let current = node.parent; current; current = current.parent) {
+    if (current.kind === ts.SyntaxKind.JsxElement) {
+      ancestors.push(current.openingElement);
+    }
+  }
+  return ancestors;
+}
+
+function agentRoutePathnameFromFile(relativeFile) {
+  const prefix = "apps/web/src/routes/agent/_layout/_authenticated/agent/";
+  if (!relativeFile.startsWith(prefix)) return null;
+  const withoutExtension = relativeFile
+    .slice(prefix.length)
+    .replace(/\.tsx?$/u, "");
+  const segments = withoutExtension
+    .split(/[/.]/u)
+    .filter(Boolean)
+    .map((segment) => (segment.endsWith("_") ? segment.slice(0, -1) : segment))
+    .filter((segment) => segment !== "index");
+  return `/agent${segments.length > 0 ? `/${segments.join("/")}` : ""}`;
+}
+
+function isL6FallbackRoute(relativeFile) {
+  const pathname = agentRoutePathnameFromFile(relativeFile);
+  return (
+    pathname !== null && agentShellFrameForPathname(pathname) === "workspace"
+  );
+}
+
+/**
+ * Static layout violations in one parsed TSX source file. This deliberately shares no
+ * state or exemptions with the raw-element gate: L4 is ratcheted separately, while G1a's
+ * stricter raw-control semantics remain untouched.
+ */
+function layoutViolationsInSourceFile(sourceFile, relativeFile) {
+  const violations = [];
+  const appSource = relativeFile.startsWith("apps/web/src/");
+  const l6Route = isL6FallbackRoute(relativeFile);
+
+  function visit(node) {
+    if (
+      node.kind === ts.SyntaxKind.JsxOpeningElement ||
+      node.kind === ts.SyntaxKind.JsxSelfClosingElement
+    ) {
+      const tokens = classTokensOnJsx(node);
+      const baseTokens = strippedClassTokens(tokens);
+      const tag = jsxTagText(node.tagName);
+
+      if (!L1_PRIMITIVE_EXCLUSIONS.has(relativeFile)) {
+        const overflowToken = hasAnyToken(baseTokens, L1_OVERFLOW_TOKENS);
+        const sizingToken = hasAnyToken(baseTokens, L1_SIZING_TOKENS);
+        if (
+          overflowToken &&
+          sizingToken &&
+          !hasJsxAttribute(node, "data-scroll-owner")
+        ) {
+          violations.push(
+            layoutViolation(
+              "L1",
+              sourceFile,
+              node,
+              `\`${overflowToken}\` with \`${sizingToken}\` creates a scroll owner but has no data-scroll-owner attribute.`,
+            ),
+          );
+        }
+      }
+
+      if (!L2_VIEWPORT_ALLOWLIST.has(relativeFile)) {
+        const viewportToken = viewportMarkerIn(baseTokens);
+        if (viewportToken) {
+          violations.push(
+            layoutViolation(
+              "L2",
+              sourceFile,
+              node,
+              `\`${viewportToken}\` sizes routed content from the viewport outside the shell/standalone allowlist.`,
+            ),
+          );
+        }
+        const inlineHeight = inlineViewportHeight(node);
+        if (inlineHeight) {
+          violations.push(
+            layoutViolation(
+              "L2",
+              sourceFile,
+              inlineHeight.node,
+              `\`${inlineHeight.propertyName}: ${inlineHeight.value}\` sizes routed content from the viewport outside the shell/standalone allowlist.`,
+            ),
+          );
+        }
+      }
+
+      if (appSource && tag === "Table") {
+        if (!hasJsxAttribute(node, "scrollLabel")) {
+          violations.push(
+            layoutViolation(
+              "L3",
+              sourceFile,
+              node,
+              "<Table> has no scrollLabel; its horizontal scroll region cannot expose an accessible label.",
+            ),
+          );
+        }
+        const wrapper = jsxAncestorElements(node).find((ancestor) => {
+          const ancestorTokens = strippedClassTokens(
+            classTokensOnJsx(ancestor),
+          );
+          return (
+            ancestorTokens.has("overflow-x-auto") ||
+            ancestorTokens.has("overflow-auto")
+          );
+        });
+        if (wrapper) {
+          violations.push(
+            layoutViolation(
+              "L3",
+              sourceFile,
+              node,
+              "<Table> is wrapped in an overflow-x ancestor, creating a second horizontal scroll owner.",
+            ),
+          );
+        }
+      }
+
+      if (appSource && tag === "label") {
+        violations.push(
+          layoutViolation(
+            "L4",
+            sourceFile,
+            node,
+            "raw <label>; use the shared Label or FormLabel primitive.",
+          ),
+        );
+      }
+      if (
+        appSource &&
+        tag === "p" &&
+        jsxStringAttribute(node, "role") === "alert"
+      ) {
+        violations.push(
+          layoutViolation(
+            "L4",
+            sourceFile,
+            node,
+            'raw <p role="alert">; use Alert or FormMessage.',
+          ),
+        );
+      }
+
+      if (l6Route && tag === "Layout.Header") {
+        violations.push(
+          layoutViolation(
+            "L6",
+            sourceFile,
+            node,
+            "this /agent fallback route renders Layout.Header even though WorkspaceLayout already provides the shell header.",
+          ),
+        );
+      }
+    }
+    node.forEachChild(visit);
+  }
+
+  visit(sourceFile);
+  return violations;
+}
+
+/** Layout violations in a source string, parsed through the same TypeScript parser as the gate. */
+export function layoutViolationsIn(source, relativeFile) {
+  return withAdHocSourceFile(source, "tsx", (sourceFile) =>
+    layoutViolationsInSourceFile(sourceFile, relativeFile),
+  );
+}
+
+function emptyLayoutCounts() {
+  return Object.fromEntries(LAYOUT_RULES.map((rule) => [rule, {}]));
+}
+
+function sortedLayoutCounts(counts) {
+  const sorted = emptyLayoutCounts();
+  for (const rule of LAYOUT_RULES) {
+    for (const file of Object.keys(counts[rule] ?? {}).sort()) {
+      const count = counts[rule][file];
+      if (count > 0) sorted[rule][file] = count;
+    }
+  }
+  return sorted;
+}
+
+function normalizeLayoutBaseline(value) {
+  const normalized = emptyLayoutCounts();
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("baseline must be a JSON object");
+  }
+  for (const rule of LAYOUT_RULES) {
+    const entries = value[rule] ?? {};
+    if (!entries || typeof entries !== "object" || Array.isArray(entries)) {
+      throw new Error(`baseline ${rule} must be an object keyed by file`);
+    }
+    for (const [file, count] of Object.entries(entries)) {
+      if (!Number.isInteger(count) || count < 0) {
+        throw new Error(
+          `baseline ${rule} ${file} must be a nonnegative integer`,
+        );
+      }
+      if (count > 0) normalized[rule][file] = count;
+    }
+  }
+  return normalized;
+}
+
+/**
+ * Ratchet comparison: anything new, or a count above the recorded allowance, fails;
+ * shrinkage is only reported so the baseline can be tightened in the same PR.
+ */
+export function checkLayoutAgainstBaseline(actualCounts, baselineCounts) {
+  const failures = [];
+  const notices = [];
+  for (const rule of LAYOUT_RULES) {
+    const actualFiles = actualCounts[rule] ?? {};
+    const baselineFiles = baselineCounts[rule] ?? {};
+    for (const file of [
+      ...new Set([...Object.keys(actualFiles), ...Object.keys(baselineFiles)]),
+    ].sort()) {
+      const actual = actualFiles[file] ?? 0;
+      const baseline = baselineFiles[file] ?? 0;
+      if (actual > baseline) failures.push({ rule, file, actual, baseline });
+      if (actual < baseline) notices.push({ rule, file, actual, baseline });
+    }
+  }
+  return { failures, notices };
+}
+
+/**
+ * Shrink-only comparison of two checked-in ratchet baselines. A branch may reduce or
+ * remove an allowance, but may never raise one above the base revision's count.
+ */
+export function checkLayoutBaselineRatchet(currentBaseline, baseBaseline) {
+  const failures = [];
+  const notices = [];
+  for (const rule of LAYOUT_RULES) {
+    const currentFiles = currentBaseline[rule] ?? {};
+    const baseFiles = baseBaseline[rule] ?? {};
+    for (const file of [
+      ...new Set([...Object.keys(currentFiles), ...Object.keys(baseFiles)]),
+    ].sort()) {
+      const current = currentFiles[file] ?? 0;
+      const base = baseFiles[file] ?? 0;
+      if (current > base) failures.push({ rule, file, current, base });
+      if (current < base) notices.push({ rule, file, current, base });
+    }
+  }
+  return { failures, notices };
+}
+
+function countLayoutViolations(violations) {
+  const counts = emptyLayoutCounts();
+  const violationsByFile = new Map();
+  for (const item of violations) {
+    counts[item.rule][item.file] = (counts[item.rule][item.file] ?? 0) + 1;
+    if (!violationsByFile.has(item.file)) violationsByFile.set(item.file, []);
+    violationsByFile.get(item.file).push(item);
+  }
+  return { counts, violationsByFile };
+}
+
+function layoutSourceFile(relative) {
+  if (!/\.(ts|tsx)$/u.test(relative)) return false;
+  if (/\.(test|stories)\.[^.]+$/u.test(relative)) return false;
+  return (
+    relative.startsWith("apps/web/src/") ||
+    relative.startsWith("packages/ui/src/components/")
+  );
+}
+
+function layoutScanSourceFile(relative) {
+  return layoutSourceFile(relative) || portalScanSourceFile(relative);
+}
+
+function portalScanSourceFile(relative) {
+  if (!/\.(ts|tsx)$/u.test(relative)) return false;
+  if (/\.(test|stories)\.[^.]+$/u.test(relative)) return false;
+  return (
+    relative.startsWith("apps/web/src/") ||
+    relative.startsWith("packages/ui/src/")
+  );
+}
+
+/** Parse portal.css `@source not` directives into repo-relative excluded paths. */
+export function parsePortalSourceExclusions(
+  css,
+  baseDirectory = "apps/web/src",
+) {
+  const exclusions = [];
+  for (const match of css.matchAll(/@source\s+not\s+["']([^"']+)["']/gu)) {
+    const specifier = match[1];
+    if (!specifier.startsWith("./") && !specifier.startsWith("../")) continue;
+    exclusions.push(
+      path.posix.normalize(path.posix.join(baseDirectory, specifier)),
+    );
+  }
+  return [...new Set(exclusions)].sort();
+}
+
+function portalUtilityScanFile(relative, exclusions) {
+  if (!portalScanSourceFile(relative)) return false;
+  return !exclusions.some(
+    (exclusion) =>
+      relative === exclusion || relative.startsWith(`${exclusion}/`),
+  );
+}
+
+/** Added/removed utility-token delta between two unique token sets. */
+export function portalUtilityTokenDelta(currentTokens, baseTokens) {
+  const added = [...currentTokens]
+    .filter((token) => !baseTokens.has(token))
+    .sort();
+  const removedCount = [...baseTokens].filter(
+    (token) => !currentTokens.has(token),
+  ).length;
+  return { total: currentTokens.size, added, removedCount };
+}
+
+export function portalUtilityTokenDeltaForExclusions(
+  baseCss,
+  currentCss,
+  tokensByPath,
+) {
+  const collect = (css) => {
+    const tokens = new Set();
+    const exclusions = parsePortalSourceExclusions(css);
+    for (const [relative, fileTokens] of tokensByPath) {
+      if (!portalUtilityScanFile(relative, exclusions)) continue;
+      for (const token of fileTokens) tokens.add(token);
+    }
+    return tokens;
+  };
+  return portalUtilityTokenDelta(collect(currentCss), collect(baseCss));
+}
+
+function gitBlobHash(source) {
+  const buffer = Buffer.from(source, "utf8");
+  return createHash("sha1")
+    .update(`blob ${buffer.length}\0`)
+    .update(buffer)
+    .digest("hex");
+}
+
+function gitResult(arguments_, cwd = repoRoot) {
+  return spawnSync("git", arguments_, {
+    cwd,
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  });
+}
+
+function isMissingGitPathResult(result) {
+  return (
+    /exists on disk, but not in/u.test(result.stderr) ||
+    /does not exist in/u.test(result.stderr) ||
+    /pathspec .* did not match/u.test(result.stderr)
+  );
+}
+
+function baseRefCandidates() {
+  const candidates = [];
+  if (process.env.GITHUB_BASE_REF) {
+    candidates.push(`origin/${process.env.GITHUB_BASE_REF}`);
+  }
+  candidates.push("origin/main", "HEAD");
+  return [...new Set(candidates)];
+}
+
+function gitShowAtFirstRef(relativePath) {
+  let sawInvalidRef = false;
+  for (const ref of baseRefCandidates()) {
+    const result = gitResult(["show", `${ref}:${relativePath}`]);
+    if (result.status === 0) return { ...result, ref, missing: false };
+    if (isMissingGitPathResult(result)) {
+      return { ...result, ref, missing: true };
+    }
+    sawInvalidRef = true;
+  }
+  return {
+    status: 1,
+    stdout: "",
+    stderr: "",
+    ref: null,
+    missing: false,
+    sawInvalidRef,
+  };
+}
+
+function resolveBaseRef() {
+  for (const ref of baseRefCandidates()) {
+    const result = gitResult(["rev-parse", "--verify", `${ref}^{commit}`]);
+    if (result.status === 0) return ref;
+  }
+  return null;
+}
+
+function collectUtilityTokensInSourceFile(sourceFile) {
+  const tokens = new Set();
+  const collect = (node) => {
+    if (
+      node.kind === ts.SyntaxKind.JsxOpeningElement ||
+      node.kind === ts.SyntaxKind.JsxSelfClosingElement
+    ) {
+      for (const token of classTokensOnJsx(node)) tokens.add(token);
+    }
+    node.forEachChild(collect);
+  };
+  collect(sourceFile);
+  return tokens;
+}
+
+function collectUtilityTokensInSources(entries) {
+  const dir = mkdtempSync(path.join(tmpdir(), "check-ui-portal-base-"));
+  try {
+    const files = [];
+    for (const [index, entry] of entries.entries()) {
+      const file = path.join(dir, `fixture-${index}.tsx`);
+      writeFileSync(file, entry.source);
+      files.push(file);
+    }
+    if (files.length === 0) return entries.map(() => new Set());
+    const api = new API({ cwd: dir });
+    try {
+      const snapshot = api.updateSnapshot({ openFiles: files });
+      try {
+        return files.map((file) => {
+          const project = snapshot.getDefaultProjectForFile(file);
+          const sourceFile = project?.program.getSourceFile(file);
+          return sourceFile
+            ? collectUtilityTokensInSourceFile(sourceFile)
+            : new Set();
+        });
+      } finally {
+        snapshot.dispose();
+      }
+    } finally {
+      api.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+export function portalUtilityTokensAtBaseRef(
+  ref,
+  exclusions,
+  currentTokensByHash,
+  cwd = repoRoot,
+) {
+  const basePortalCss = gitResult(
+    ["show", `${ref}:apps/web/src/portal.css`],
+    cwd,
+  );
+  const baseExclusions =
+    basePortalCss.status === 0
+      ? parsePortalSourceExclusions(basePortalCss.stdout)
+      : exclusions;
+  const tree = gitResult(
+    ["ls-tree", "-r", ref, "--", "apps/web/src", "packages/ui/src"],
+    cwd,
+  );
+  if (tree.status !== 0) return null;
+  const entries = [];
+  const unchangedTokens = [];
+  for (const line of tree.stdout.split("\n")) {
+    const match = /^\d+ blob ([0-9a-f]{40})\t(.+)$/u.exec(line);
+    if (!match) continue;
+    const [, hash, relative] = match;
+    if (!portalUtilityScanFile(relative, baseExclusions)) continue;
+    if (currentTokensByHash.has(hash)) {
+      unchangedTokens.push(currentTokensByHash.get(hash));
+    } else {
+      entries.push({ hash, relative });
+    }
+  }
+
+  const fetched = [];
+  for (const entry of entries) {
+    const shown = gitResult(["show", `${ref}:${entry.relative}`], cwd);
+    if (shown.status !== 0) return null;
+    fetched.push({ ...entry, source: shown.stdout });
+  }
+  const parsed = collectUtilityTokensInSources(fetched);
+  const tokens = new Set();
+  for (const tokenSet of unchangedTokens) {
+    for (const token of tokenSet) tokens.add(token);
+  }
+  for (const tokenSet of parsed) {
+    for (const token of tokenSet) tokens.add(token);
+  }
+  return tokens;
+}
+
+function parseLayoutArguments(arguments_) {
+  const options = {
+    baselinePath: path.join(repoRoot, LAYOUT_BASELINE_RELATIVE_PATH),
+    writeBaseline: false,
+    unknown: [],
+  };
+  for (let index = 0; index < arguments_.length; index += 1) {
+    const argument = arguments_[index];
+    if (argument === "--layout") continue;
+    if (argument === "--write-layout-baseline") {
+      options.writeBaseline = true;
+      continue;
+    }
+    if (argument === "--layout-baseline") {
+      const value = arguments_[index + 1];
+      if (!value || value.startsWith("--")) {
+        options.unknown.push("--layout-baseline without a path");
+      } else {
+        options.baselinePath = path.resolve(repoRoot, value);
+        index += 1;
+      }
+      continue;
+    }
+    if (argument.startsWith("--layout-baseline=")) {
+      options.baselinePath = path.resolve(
+        repoRoot,
+        argument.slice("--layout-baseline=".length),
+      );
+      continue;
+    }
+    options.unknown.push(argument);
+  }
+  return options;
+}
+
+async function runLayoutCheck(options) {
+  const failures = [];
+  const allViolations = [];
+  const portalUtilityTokens = new Set();
+  const portalUtilityTokensByHash = new Map();
+  const warnings = [];
+
+  let portalExclusions = [];
+  try {
+    portalExclusions = parsePortalSourceExclusions(
+      await readText(path.join(repoRoot, "apps/web/src/portal.css")),
+    );
+  } catch (error) {
+    warnings.push(
+      `portal utility scan: apps/web/src/portal.css could not be read (${error.code ?? error.message}); scanning without source exclusions (advisory only).`,
+    );
+  }
+
+  const files = (await walk(repoRoot, isCode)).filter((absolute) =>
+    layoutScanSourceFile(rel(absolute)),
+  );
+  const api = new API({ cwd: repoRoot });
+  try {
+    const snapshot = api.updateSnapshot({ openFiles: files });
+    try {
+      for (const absolute of files) {
+        const relative = rel(absolute);
+        const project = snapshot.getDefaultProjectForFile(absolute);
+        const sourceFile = project?.program.getSourceFile(absolute);
+        const diagnostics = sourceFile
+          ? project.program.getSyntacticDiagnostics(absolute)
+          : [];
+        if (!sourceFile || diagnostics.length > 0) {
+          if (layoutSourceFile(relative)) {
+            failures.push(
+              violation(
+                relative,
+                "could not be parsed; whether it violates the layout rules cannot be proven.",
+              ),
+            );
+          }
+          continue;
+        }
+        if (layoutSourceFile(relative)) {
+          for (const item of layoutViolationsInSourceFile(
+            sourceFile,
+            relative,
+          )) {
+            allViolations.push({ ...item, file: relative });
+          }
+        }
+        if (portalUtilityScanFile(relative, portalExclusions)) {
+          const fileTokens = collectUtilityTokensInSourceFile(sourceFile);
+          for (const token of fileTokens) portalUtilityTokens.add(token);
+          const sourceText = sourceFile.text ?? sourceFile.getFullText();
+          if (typeof sourceText === "string") {
+            const hash = gitBlobHash(sourceText);
+            if (!portalUtilityTokensByHash.has(hash)) {
+              portalUtilityTokensByHash.set(hash, fileTokens);
+            }
+          }
+        }
+      }
+    } finally {
+      snapshot.dispose();
+    }
+  } finally {
+    api.close();
+  }
+
+  const { counts: actualCounts, violationsByFile } =
+    countLayoutViolations(allViolations);
+  const baseRef = resolveBaseRef();
+  if (baseRef) {
+    const basePortalTokens = portalUtilityTokensAtBaseRef(
+      baseRef,
+      portalExclusions,
+      portalUtilityTokensByHash,
+    );
+    if (basePortalTokens) {
+      const delta = portalUtilityTokenDelta(
+        portalUtilityTokens,
+        basePortalTokens,
+      );
+      const samples = delta.added.slice(0, 20);
+      warnings.push(
+        `portal utility scan: ${delta.total} unique class token(s); +${delta.added.length} added/-${delta.removedCount} removed vs ${baseRef} (advisory only).` +
+          (samples.length > 0 ? ` Added samples: ${samples.join(", ")}` : ""),
+      );
+    } else {
+      warnings.push(
+        `portal utility scan: ${portalUtilityTokens.size} unique class token(s); base token set at ${baseRef} was unreadable, so no delta is available (advisory only).`,
+      );
+    }
+  } else {
+    warnings.push(
+      `portal utility scan: ${portalUtilityTokens.size} unique class token(s); no base git ref is available, so no delta is available (advisory only).`,
+    );
+  }
+
+  if (options.writeBaseline) {
+    const generated = {
+      version: 1,
+      ...sortedLayoutCounts(actualCounts),
+    };
+    await writeFile(
+      options.baselinePath,
+      `${JSON.stringify(generated, null, "\t")}\n`,
+      "utf8",
+    );
+    finish({
+      name: "check:ui:layout",
+      failures,
+      warnings,
+      ok: `layout baseline written to ${rel(options.baselinePath)}.`,
+    });
+    return;
+  }
+
+  let baseline;
+  try {
+    baseline = normalizeLayoutBaseline(
+      JSON.parse(await readText(options.baselinePath)),
+    );
+  } catch (error) {
+    failures.push(
+      violation(
+        LAYOUT_BASELINE_RELATIVE_PATH,
+        `could not be read or parsed (${error.code ?? error.message}).`,
+      ),
+    );
+    finish({ name: "check:ui:layout", failures, warnings });
+    return;
+  }
+
+  const comparison = checkLayoutAgainstBaseline(actualCounts, baseline);
+  for (const notice of comparison.notices) {
+    warnings.push(
+      `${notice.rule} ${notice.file}: ${notice.actual} violation(s), below the baseline's ${notice.baseline}; tighten the baseline.`,
+    );
+  }
+  for (const failure of comparison.failures) {
+    const details = (violationsByFile.get(failure.file) ?? [])
+      .filter((item) => item.rule === failure.rule)
+      .slice(0, 5)
+      .map((item) => item.message)
+      .join("\n      ");
+    failures.push(
+      violation(
+        failure.file,
+        `${failure.rule}: ${failure.actual} violation(s), but the baseline allows ${failure.baseline}.` +
+          (details ? `\n      ${details}` : ""),
+      ),
+    );
+  }
+
+  const baseBaselineResult = gitShowAtFirstRef(LAYOUT_BASELINE_RELATIVE_PATH);
+  if (baseBaselineResult.status === 0) {
+    try {
+      const baseBaseline = normalizeLayoutBaseline(
+        JSON.parse(baseBaselineResult.stdout),
+      );
+      const ratchet = checkLayoutBaselineRatchet(baseline, baseBaseline);
+      for (const notice of ratchet.notices) {
+        warnings.push(
+          `${notice.rule} ${notice.file}: baseline allowance shrank from ${notice.base} at ${baseBaselineResult.ref} to ${notice.current}.`,
+        );
+      }
+      for (const failure of ratchet.failures) {
+        failures.push(
+          violation(
+            LAYOUT_BASELINE_RELATIVE_PATH,
+            `shrink-only ratchet: ${failure.rule} ${failure.file} allows ${failure.current}, above the ${failure.base} allowed at ${baseBaselineResult.ref}. Remove the violations instead of raising the baseline.`,
+          ),
+        );
+      }
+    } catch (error) {
+      failures.push(
+        violation(
+          LAYOUT_BASELINE_RELATIVE_PATH,
+          `base revision ${baseBaselineResult.ref} has a malformed layout baseline (${error.message}); the shrink-only ratchet cannot be proven.`,
+        ),
+      );
+    }
+  } else if (baseBaselineResult.missing) {
+    warnings.push(
+      `base layout baseline is absent at ${baseBaselineResult.ref}; shrink-only ratchet skipped for the change that introduces it.`,
+    );
+  } else {
+    warnings.push(
+      "base layout baseline could not be read from origin/main or HEAD; shrink-only ratchet skipped.",
+    );
+  }
+
+  finish({
+    name: "check:ui:layout",
+    failures,
+    warnings,
+    ok: "0 layout violations above the ratchet baseline.",
+  });
 }
 
 const RAW_ELEMENT_TAGS = new Set([
@@ -496,6 +1493,23 @@ async function main() {
   const failures = [];
   const arguments_ = process.argv.slice(2);
   const checkRawElements = arguments_.includes("--raw-elements");
+  if (arguments_.includes("--layout")) {
+    const layoutOptions = parseLayoutArguments(arguments_);
+    if (checkRawElements || layoutOptions.unknown.length > 0) {
+      finish({
+        name: "check:ui:layout",
+        failures: [
+          violation(
+            "check:ui:layout",
+            `unknown or incompatible argument(s): ${[...(checkRawElements ? ["--raw-elements"] : []), ...layoutOptions.unknown].join(", ")}. Supported: --layout, --layout-baseline <path>, --write-layout-baseline.`,
+          ),
+        ],
+      });
+      return;
+    }
+    await runLayoutCheck(layoutOptions);
+    return;
+  }
   const unknownArguments = arguments_.filter(
     (argument) => argument !== "--raw-elements",
   );

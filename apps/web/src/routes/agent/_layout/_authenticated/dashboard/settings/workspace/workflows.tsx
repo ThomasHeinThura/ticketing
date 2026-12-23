@@ -43,6 +43,7 @@ import {
   useCapabilityCheckFailed,
 } from "@/components/settings/settings-access";
 import { SettingsAccessPage } from "@/components/settings/settings-access-page";
+import { SETTINGS_WIDE_PAGE_CLASS } from "@/components/settings/settings-surface";
 import { CabTemplatePanel } from "@/components/workflow/cab-template-panel";
 import {
   type NamedOption,
@@ -150,7 +151,7 @@ function WorkflowSettingsRoute() {
       />
     );
   return (
-    <div className="flex h-full w-full min-w-0 flex-col gap-6 overflow-y-auto p-4 sm:p-6 lg:p-8">
+    <div className={SETTINGS_WIDE_PAGE_CLASS}>
       {workflowId ? (
         <WorkflowDetailView
           key={`${workspace?.id ?? ""}:${workflowId}:${session?.session?.id ?? ""}`}

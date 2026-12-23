@@ -59,6 +59,12 @@ vi.mock("@tanstack/react-router", () => ({
     useSearch: () => mocks.search,
   }),
   useNavigate: () => mocks.navigate,
+  useLocation: (options?: {
+    select?: (location: { pathname: string }) => string;
+  }) => {
+    const location = { pathname: "/agent/triage" };
+    return options?.select ? options.select(location) : location;
+  },
   Link: ({
     to,
     params,
@@ -264,14 +270,15 @@ describe("intake triage route", () => {
       arrange();
       const { container } = renderTriage();
       expect(headingLevels()).toEqual(outline);
-      const [title] = screen.getAllByRole("heading", { level: 1 });
       if (label === "no access") {
+        const [title] = screen.getAllByRole("heading", { level: 1 });
         expect(title).toHaveTextContent("states.noAccess.title");
         expect(title).toHaveFocus();
       } else {
+        const [title] = screen.getAllByRole("heading", { level: 1 });
         expect(title).toHaveTextContent("title");
-        expect(title).toHaveClass("px-2", "font-medium", "text-sm");
-        expect(title.closest("header")).not.toBeNull();
+        expect(title).toHaveClass("sr-only");
+        expect(container.querySelector("header")).toHaveTextContent("title");
       }
       expect(container.querySelector("[data-slot=page-header]")).toBeNull();
       await act(async () => {});
@@ -282,7 +289,9 @@ describe("intake triage route", () => {
     mocks.intakeOn = false;
     renderTriage();
     expect(screen.getByText("featureOff.description")).toBeInTheDocument();
-    expect(screen.queryByRole("link")).toBeNull();
+    expect(
+      screen.queryByRole("link", { name: "common:featureOff.turnOn" }),
+    ).toBeNull();
     cleanup();
 
     mocks.canManageSettings = true;

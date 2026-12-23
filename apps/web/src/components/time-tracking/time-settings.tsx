@@ -558,7 +558,7 @@ export function AvailableHoursSetting() {
           {t("timeTracking:availableHours.empty")}
         </p>
       ) : (
-        <Table>
+        <Table scrollLabel={t("timeTracking:availableHours.title")}>
           <TableHeader>
             <TableRow>
               <TableHead>{t("timeTracking:fields.person")}</TableHead>

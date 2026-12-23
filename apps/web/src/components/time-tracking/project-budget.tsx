@@ -468,7 +468,11 @@ export function ProjectBudget({
             { key: "activity", rows: data.byActivity },
             { key: "person", rows: data.byPerson },
           ].map(({ key, rows }) => (
-            <Table key={key} data-testid={`budget-by-${key}`}>
+            <Table
+              scrollLabel={t("timeTracking:budget.title")}
+              key={key}
+              data-testid={`budget-by-${key}`}
+            >
               <TableHeader>
                 <TableRow>
                   <TableHead>{t(`timeTracking:budget.by.${key}`)}</TableHead>

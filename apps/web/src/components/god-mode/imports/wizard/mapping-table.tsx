@@ -118,8 +118,11 @@ export function MappingTable({
       t(`wizard.priorities.${value}`),
   };
   return (
-    <Frame className="min-w-0 overflow-x-auto">
-      <Table className="min-w-[760px]">
+    <Frame className="min-w-0">
+      <Table
+        scrollLabel={t("wizard.mapping.summary")}
+        className="min-w-[760px]"
+      >
         <TableHeader>
           <TableRow>
             <TableHead>{t("wizard.mapping.domain")}</TableHead>

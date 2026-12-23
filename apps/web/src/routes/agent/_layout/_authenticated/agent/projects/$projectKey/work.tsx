@@ -8,6 +8,7 @@ import {
   Alert,
   AlertDescription,
   Button,
+  ScrollOwnerProvider,
   useDelayedPending,
 } from "@taskdesk/ui";
 import { PanelsTopLeft, Rows3, Table2 } from "lucide-react";
@@ -1107,321 +1108,329 @@ function ProjectWorkItemsRoute({ projectKey }: { projectKey: string }) {
       <div
         ref={routeContentRef}
         className="flex h-full min-h-0 min-w-0 w-full flex-col overflow-y-auto"
+        data-scroll-owner="virtualized"
         onClickCapture={handleWorkItemClickCapture}
         onKeyDownCapture={handlePendingSidePaneKeyDownCapture}
       >
-        <p className="sr-only" role="status" aria-live="polite">
-          {selectionAnnouncement}
-        </p>
-        <h1 className="sr-only">
-          {project ? project.name : projectKey} · {t("workItems:list.heading")}
-        </h1>
-        <div className="border-border/80 border-b bg-card/80 backdrop-blur supports-[backdrop-filter]:bg-card/70">
-          <div className="flex min-h-11 items-center px-3 py-2 md:px-5">
-            <div className="flex w-full flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1">
-                {showToolbarControls ? (
-                  <>
-                    <Suspense fallback={<WorkItemListControlsPlaceholder />}>
-                      <WorkItemListControls
-                        filter={filter ?? ""}
-                        mode={filterMode ?? "visual"}
-                        workItemsError={
-                          layout === "board" ? boardFilterError : workItemsError
-                        }
-                        onModeChange={handleFilterModeChange}
-                        onApply={handleFilterApply}
-                        columns={columns}
-                        onColumnsChange={
-                          layout === "table" ? handleColumnsChange : undefined
-                        }
-                        workspaceId={workspace?.id}
-                        projectSlug={project?.slug}
-                        sort={sort}
-                        dir={dir}
-                      />
-                    </Suspense>
-                    <Suspense fallback={<WorkItemSortControlPlaceholder />}>
-                      <SortControl
-                        fields={
-                          layout === "board" && isFiltered
-                            ? ["title", "priority", "dueDate", "number"]
-                            : [
-                                "position",
-                                "title",
-                                "priority",
-                                "dueDate",
-                                "number",
-                              ]
-                        }
-                        sort={{
-                          field: toControlSortField(
-                            layout === "board" ? boardSort : sort,
-                          ),
-                          direction: layout === "board" ? boardDir : dir,
-                        }}
-                        onSortChange={(next) => {
-                          if (next.field === "createdAt") return;
-                          handleSortChange(
-                            next.field === "number" ? "key" : next.field,
-                            next.direction,
-                          );
-                        }}
-                      />
-                    </Suspense>
-                  </>
-                ) : (
-                  <>
-                    <WorkItemListControlsPlaceholder />
-                    <WorkItemSortControlPlaceholder />
-                  </>
-                )}
-                {layout === "board" ? (
-                  <>
-                    {!combinedActive ? (
-                      <Suspense fallback={null}>
-                        <GroupControl
-                          group={group}
-                          onGroupChange={handleGroupChange}
-                          groups={groupOptions}
-                          groupLabels={groupLabels}
+        <ScrollOwnerProvider>
+          <p className="sr-only" role="status" aria-live="polite">
+            {selectionAnnouncement}
+          </p>
+          <h1 className="sr-only">
+            {project ? project.name : projectKey} ·{" "}
+            {t("workItems:list.heading")}
+          </h1>
+          <div className="border-border/80 border-b bg-card/80 backdrop-blur supports-[backdrop-filter]:bg-card/70">
+            <div className="flex min-h-11 items-center px-3 py-2 md:px-5">
+              <div className="flex w-full flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1">
+                  {showToolbarControls ? (
+                    <>
+                      <Suspense fallback={<WorkItemListControlsPlaceholder />}>
+                        <WorkItemListControls
+                          filter={filter ?? ""}
+                          mode={filterMode ?? "visual"}
+                          workItemsError={
+                            layout === "board"
+                              ? boardFilterError
+                              : workItemsError
+                          }
+                          onModeChange={handleFilterModeChange}
+                          onApply={handleFilterApply}
+                          columns={columns}
+                          onColumnsChange={
+                            layout === "table" ? handleColumnsChange : undefined
+                          }
+                          workspaceId={workspace?.id}
+                          projectSlug={project?.slug}
+                          sort={sort}
+                          dir={dir}
                         />
                       </Suspense>
-                    ) : (
-                      <span className="text-xs text-muted-foreground">
-                        {t("workItems:board.combinedScope")}
-                      </span>
-                    )}
-                    {group !== "state" ? (
-                      // A disabled Button ignores pointer events, so the reason tooltip sits on a wrapper.
-                      <LazyActionTooltip
-                        label={t(
-                          "workItems:board.combinedStateGroupingRequired",
-                        )}
+                      <Suspense fallback={<WorkItemSortControlPlaceholder />}>
+                        <SortControl
+                          fields={
+                            layout === "board" && isFiltered
+                              ? ["title", "priority", "dueDate", "number"]
+                              : [
+                                  "position",
+                                  "title",
+                                  "priority",
+                                  "dueDate",
+                                  "number",
+                                ]
+                          }
+                          sort={{
+                            field: toControlSortField(
+                              layout === "board" ? boardSort : sort,
+                            ),
+                            direction: layout === "board" ? boardDir : dir,
+                          }}
+                          onSortChange={(next) => {
+                            if (next.field === "createdAt") return;
+                            handleSortChange(
+                              next.field === "number" ? "key" : next.field,
+                              next.direction,
+                            );
+                          }}
+                        />
+                      </Suspense>
+                    </>
+                  ) : (
+                    <>
+                      <WorkItemListControlsPlaceholder />
+                      <WorkItemSortControlPlaceholder />
+                    </>
+                  )}
+                  {layout === "board" ? (
+                    <>
+                      {!combinedActive ? (
+                        <Suspense fallback={null}>
+                          <GroupControl
+                            group={group}
+                            onGroupChange={handleGroupChange}
+                            groups={groupOptions}
+                            groupLabels={groupLabels}
+                          />
+                        </Suspense>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">
+                          {t("workItems:board.combinedScope")}
+                        </span>
+                      )}
+                      {group !== "state" ? (
+                        // A disabled Button ignores pointer events, so the reason tooltip sits on a wrapper.
+                        <LazyActionTooltip
+                          label={t(
+                            "workItems:board.combinedStateGroupingRequired",
+                          )}
+                        >
+                          <span className="inline-flex">{combinedButton}</span>
+                        </LazyActionTooltip>
+                      ) : (
+                        combinedButton
+                      )}
+                    </>
+                  ) : null}
+                </div>
+                <div className="flex w-full min-w-0 max-w-full flex-wrap items-center gap-2 sm:w-auto">
+                  {project && showToolbarControls ? (
+                    <Suspense fallback={<WorkItemSelectionTogglePlaceholder />}>
+                      <WorkItemSelectionToggle
+                        workspaceId={project.workspaceId}
+                        projectId={project.id}
+                        selectionMode={selectionMode}
+                        onToggle={toggleSelectionMode}
+                        onCapabilityChange={setCanBulkAct}
+                      />
+                    </Suspense>
+                  ) : project || isWorkspaceLoading || isProjectsLoading ? (
+                    <WorkItemSelectionTogglePlaceholder />
+                  ) : null}
+                  <fieldset
+                    aria-label={t("workItems:list.layoutGroup")}
+                    className="m-0 inline-flex min-w-0 items-center gap-0.5 rounded-[10px] border-0 bg-muted p-[3px] max-sm:order-first"
+                  >
+                    {(
+                      [
+                        ["board", PanelsTopLeft, "tasks:view.board"],
+                        ["list", Rows3, "tasks:view.list"],
+                        ["table", Table2, "workItems:list.tableLayout"],
+                      ] as const
+                    ).map(([mode, Icon, label]) => (
+                      <Button
+                        key={mode}
+                        variant="ghost"
+                        type="button"
+                        className={`inline-flex h-7 items-center gap-1 rounded-lg px-2.5 text-xs font-medium transition-colors ${layout === mode ? "bg-card text-foreground shadow-xs/5" : "text-muted-foreground hover:text-foreground"}`}
+                        aria-pressed={layout === mode}
+                        onClick={() => handleLayoutChange(mode)}
                       >
-                        <span className="inline-flex">{combinedButton}</span>
-                      </LazyActionTooltip>
-                    ) : (
-                      combinedButton
-                    )}
-                  </>
-                ) : null}
-              </div>
-              <div className="flex w-full min-w-0 max-w-full flex-wrap items-center gap-2 sm:w-auto">
-                {project && showToolbarControls ? (
-                  <Suspense fallback={<WorkItemSelectionTogglePlaceholder />}>
-                    <WorkItemSelectionToggle
-                      workspaceId={project.workspaceId}
-                      projectId={project.id}
-                      selectionMode={selectionMode}
-                      onToggle={toggleSelectionMode}
-                      onCapabilityChange={setCanBulkAct}
-                    />
-                  </Suspense>
-                ) : project || isWorkspaceLoading || isProjectsLoading ? (
-                  <WorkItemSelectionTogglePlaceholder />
-                ) : null}
-                <fieldset
-                  aria-label={t("workItems:list.layoutGroup")}
-                  className="m-0 inline-flex min-w-0 items-center gap-0.5 rounded-[10px] border-0 bg-muted p-[3px] max-sm:order-first"
-                >
-                  {(
-                    [
-                      ["board", PanelsTopLeft, "tasks:view.board"],
-                      ["list", Rows3, "tasks:view.list"],
-                      ["table", Table2, "workItems:list.tableLayout"],
-                    ] as const
-                  ).map(([mode, Icon, label]) => (
-                    <Button
-                      key={mode}
-                      variant="ghost"
-                      type="button"
-                      className={`inline-flex h-7 items-center gap-1 rounded-lg px-2.5 text-xs font-medium transition-colors ${layout === mode ? "bg-card text-foreground shadow-xs/5" : "text-muted-foreground hover:text-foreground"}`}
-                      aria-pressed={layout === mode}
-                      onClick={() => handleLayoutChange(mode)}
-                    >
-                      <Icon className="h-3.5 w-3.5" />
-                      {t(label)}
-                    </Button>
-                  ))}
-                </fieldset>
-                {project && showToolbarControls ? (
-                  <Suspense fallback={<WorkItemCreateTriggerPlaceholder />}>
-                    <WorkItemCreateTrigger
-                      workspaceId={project.workspaceId}
-                      projectId={project.id}
-                      buttonRef={createTriggerRef}
-                      pending={createDialogLoad === "loading"}
-                      onClick={() => openCreateDialog()}
-                    />
-                  </Suspense>
-                ) : project || isWorkspaceLoading || isProjectsLoading ? (
-                  <WorkItemCreateTriggerPlaceholder />
-                ) : null}
+                        <Icon className="h-3.5 w-3.5" />
+                        {t(label)}
+                      </Button>
+                    ))}
+                  </fieldset>
+                  {project && showToolbarControls ? (
+                    <Suspense fallback={<WorkItemCreateTriggerPlaceholder />}>
+                      <WorkItemCreateTrigger
+                        workspaceId={project.workspaceId}
+                        projectId={project.id}
+                        buttonRef={createTriggerRef}
+                        pending={createDialogLoad === "loading"}
+                        onClick={() => openCreateDialog()}
+                      />
+                    </Suspense>
+                  ) : project || isWorkspaceLoading || isProjectsLoading ? (
+                    <WorkItemCreateTriggerPlaceholder />
+                  ) : null}
+                </div>
               </div>
             </div>
           </div>
-        </div>
-        {createDialogLoad === "failed" ? (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center gap-3 text-sm"
-          >
-            <span>{t("workItems:create.loadFailed")}</span>
-            {/* A failed dynamic import is remembered by the browser for this document, so a
-                second attempt cannot succeed; a reload is the retry that works. */}
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => window.location.reload()}
+          {createDialogLoad === "failed" ? (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center gap-3 text-sm"
             >
-              {t("workItems:create.reload")}
-            </Button>
-          </div>
-        ) : null}
-        {project && selectedKeys.length > 0 && canBulkAssign ? (
+              <span>{t("workItems:create.loadFailed")}</span>
+              {/* A failed dynamic import is remembered by the browser for this document, so a
+                second attempt cannot succeed; a reload is the retry that works. */}
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => window.location.reload()}
+              >
+                {t("workItems:create.reload")}
+              </Button>
+            </div>
+          ) : null}
+          {project && selectedKeys.length > 0 && canBulkAssign ? (
+            <Suspense fallback={null}>
+              <BulkAssignToolbar
+                projectId={project.id}
+                workspaceId={project.workspaceId}
+                selectedKeys={selectedKeys}
+                onAssigned={(succeeded) =>
+                  setSelectedKeys((current) =>
+                    current.filter((key) => !succeeded.includes(key)),
+                  )
+                }
+                onClear={clearBulkSelection}
+              />
+            </Suspense>
+          ) : null}
+          {combinedGroupMismatch ? (
+            <Alert variant="warning" role="status">
+              <AlertDescription>
+                {t("workItems:board.combinedStateGroupingRequired")}
+              </AlertDescription>
+            </Alert>
+          ) : null}
+          {isTabularLayout && hasNewerChanges ? (
+            <WorkListChangedNotice
+              onRefresh={() => void refreshChangedList()}
+            />
+          ) : null}
+          {isTabularLayout ? (
+            <Suspense fallback={<WorkItemListLoading visible />}>
+              <WorkItemsPanel
+                layout={layout === "list" ? "list" : "table"}
+                project={project}
+                workItemsResult={workItemsResult as WorkItemsResult | undefined}
+                isLoading={isLoading}
+                isError={isError}
+                realtimeProjectId={realtimeProjectId}
+                realtimeStatus={realtimeStatus}
+                sort={sort}
+                dir={dir}
+                sorts={sorts}
+                onSortChange={handleSortChange}
+                onSortsChange={handleSortsChange}
+                onRealtimeAvailabilityChange={handleRealtimeAvailabilityChange}
+                onRetry={handleRetry}
+                columns={columns}
+                isFiltered={isFiltered}
+                hasMore={hasMoreWorkItems}
+                onLoadMore={handleLoadMore}
+                isLoadingMore={isLoadingMoreWorkItems}
+                isLoadMoreError={isLoadMoreError}
+                isCursorChanged={isCursorChanged}
+                onRestartFromFirstPage={handleRestartFromFirstPage}
+                isPlaceholderData={isPlaceholderData}
+                selectedKeys={selectedKeys}
+                canBulkAssign={canBulkAssign}
+                onSelectionChange={handleSelectionChange}
+                onSelectAll={handleSelectAll}
+                onOpenItem={openSidePane}
+                onCreateInState={openCreateDialogInState}
+              />
+            </Suspense>
+          ) : !isError &&
+            project &&
+            (!boardModuleReady || boardModulePlaceholder) ? (
+            <div
+              style={{
+                visibility: boardModulePlaceholder ? "visible" : "hidden",
+              }}
+            >
+              <WorkItemListLoading visible={boardModulePlaceholder} />
+            </div>
+          ) : project ? (
+            <Suspense fallback={<WorkItemListLoading visible />}>
+              <WorkItemBoardView
+                group={boardGroup}
+                customField={registeredCustomField}
+                sort={boardSort}
+                dir={boardDir}
+                project={project}
+                workspaceId={workspace?.id}
+                filter={filter}
+                combined={combinedActive}
+                realtimeProjectId={realtimeProjectId}
+                realtimeStatus={realtimeStatus}
+                onRealtimeAvailabilityChange={handleRealtimeAvailabilityChange}
+                canSelect={canBulkAssign}
+                selectedKeys={selectedKeys}
+                onSelectionChange={handleSelectionChange}
+                onPruneSelection={pruneSelection}
+                onOpenItem={openSidePane}
+                onErrorChange={setBoardFilterError}
+                onCreateInState={
+                  boardGroup === "state" ? openCreateDialogInState : undefined
+                }
+              />
+            </Suspense>
+          ) : (
+            <Suspense fallback={<WorkItemListLoading visible />}>
+              <WorkItemsPanel
+                layout="table"
+                project={project}
+                workItemsResult={undefined}
+                isLoading={isLoading}
+                isError={isError}
+                realtimeProjectId={realtimeProjectId}
+                realtimeStatus={realtimeStatus}
+                sort={sort}
+                dir={dir}
+                sorts={sorts}
+                onSortChange={handleSortChange}
+                onSortsChange={handleSortsChange}
+                onRealtimeAvailabilityChange={handleRealtimeAvailabilityChange}
+                onRetry={handleRetry}
+              />
+            </Suspense>
+          )}
+          <WorkItemSidePaneHost
+            visibleItems={visibleItems}
+            onClose={handleCloseSidePane}
+            onReady={handleSidePaneReady}
+          />
+          <ProjectLayoutPreferenceRestorer
+            projectId={project?.id}
+            projectKey={projectKey}
+            layout={layout}
+            settled={layoutPreference.settled}
+            preferredLayout={layoutPreference.value}
+            navigate={navigate}
+          />
           <Suspense fallback={null}>
-            <BulkAssignToolbar
+            <SelectionShortcuts
+              enabled={canBulkAct && !isCreateOpenForProject}
+              selectAll={selectLoadedKeys}
+              clearSelection={clearBulkSelection}
+            />
+          </Suspense>
+          {project && isCreateOpenForProject && CreateDialogShell ? (
+            <CreateDialogShell
               projectId={project.id}
               workspaceId={project.workspaceId}
-              selectedKeys={selectedKeys}
-              onAssigned={(succeeded) =>
-                setSelectedKeys((current) =>
-                  current.filter((key) => !succeeded.includes(key)),
-                )
-              }
-              onClear={clearBulkSelection}
+              onClose={closeCreateDialog}
+              finalFocus={getCreateDialogFinalFocus}
+              initialState={createInitialState}
             />
-          </Suspense>
-        ) : null}
-        {combinedGroupMismatch ? (
-          <Alert variant="warning" role="status">
-            <AlertDescription>
-              {t("workItems:board.combinedStateGroupingRequired")}
-            </AlertDescription>
-          </Alert>
-        ) : null}
-        {isTabularLayout && hasNewerChanges ? (
-          <WorkListChangedNotice onRefresh={() => void refreshChangedList()} />
-        ) : null}
-        {isTabularLayout ? (
-          <Suspense fallback={<WorkItemListLoading visible />}>
-            <WorkItemsPanel
-              layout={layout === "list" ? "list" : "table"}
-              project={project}
-              workItemsResult={workItemsResult as WorkItemsResult | undefined}
-              isLoading={isLoading}
-              isError={isError}
-              realtimeProjectId={realtimeProjectId}
-              realtimeStatus={realtimeStatus}
-              sort={sort}
-              dir={dir}
-              sorts={sorts}
-              onSortChange={handleSortChange}
-              onSortsChange={handleSortsChange}
-              onRealtimeAvailabilityChange={handleRealtimeAvailabilityChange}
-              onRetry={handleRetry}
-              columns={columns}
-              isFiltered={isFiltered}
-              hasMore={hasMoreWorkItems}
-              onLoadMore={handleLoadMore}
-              isLoadingMore={isLoadingMoreWorkItems}
-              isLoadMoreError={isLoadMoreError}
-              isCursorChanged={isCursorChanged}
-              onRestartFromFirstPage={handleRestartFromFirstPage}
-              isPlaceholderData={isPlaceholderData}
-              selectedKeys={selectedKeys}
-              canBulkAssign={canBulkAssign}
-              onSelectionChange={handleSelectionChange}
-              onSelectAll={handleSelectAll}
-              onOpenItem={openSidePane}
-              onCreateInState={openCreateDialogInState}
-            />
-          </Suspense>
-        ) : !isError &&
-          project &&
-          (!boardModuleReady || boardModulePlaceholder) ? (
-          <div
-            style={{
-              visibility: boardModulePlaceholder ? "visible" : "hidden",
-            }}
-          >
-            <WorkItemListLoading visible={boardModulePlaceholder} />
-          </div>
-        ) : project ? (
-          <Suspense fallback={<WorkItemListLoading visible />}>
-            <WorkItemBoardView
-              group={boardGroup}
-              customField={registeredCustomField}
-              sort={boardSort}
-              dir={boardDir}
-              project={project}
-              workspaceId={workspace?.id}
-              filter={filter}
-              combined={combinedActive}
-              realtimeProjectId={realtimeProjectId}
-              realtimeStatus={realtimeStatus}
-              onRealtimeAvailabilityChange={handleRealtimeAvailabilityChange}
-              canSelect={canBulkAssign}
-              selectedKeys={selectedKeys}
-              onSelectionChange={handleSelectionChange}
-              onPruneSelection={pruneSelection}
-              onOpenItem={openSidePane}
-              onErrorChange={setBoardFilterError}
-              onCreateInState={
-                boardGroup === "state" ? openCreateDialogInState : undefined
-              }
-            />
-          </Suspense>
-        ) : (
-          <Suspense fallback={<WorkItemListLoading visible />}>
-            <WorkItemsPanel
-              layout="table"
-              project={project}
-              workItemsResult={undefined}
-              isLoading={isLoading}
-              isError={isError}
-              realtimeProjectId={realtimeProjectId}
-              realtimeStatus={realtimeStatus}
-              sort={sort}
-              dir={dir}
-              sorts={sorts}
-              onSortChange={handleSortChange}
-              onSortsChange={handleSortsChange}
-              onRealtimeAvailabilityChange={handleRealtimeAvailabilityChange}
-              onRetry={handleRetry}
-            />
-          </Suspense>
-        )}
-        <WorkItemSidePaneHost
-          visibleItems={visibleItems}
-          onClose={handleCloseSidePane}
-          onReady={handleSidePaneReady}
-        />
-        <ProjectLayoutPreferenceRestorer
-          projectId={project?.id}
-          projectKey={projectKey}
-          layout={layout}
-          settled={layoutPreference.settled}
-          preferredLayout={layoutPreference.value}
-          navigate={navigate}
-        />
-        <Suspense fallback={null}>
-          <SelectionShortcuts
-            enabled={canBulkAct && !isCreateOpenForProject}
-            selectAll={selectLoadedKeys}
-            clearSelection={clearBulkSelection}
-          />
-        </Suspense>
-        {project && isCreateOpenForProject && CreateDialogShell ? (
-          <CreateDialogShell
-            projectId={project.id}
-            workspaceId={project.workspaceId}
-            onClose={closeCreateDialog}
-            finalFocus={getCreateDialogFinalFocus}
-            initialState={createInitialState}
-          />
-        ) : null}
+          ) : null}
+        </ScrollOwnerProvider>
       </div>
     </>
   );
