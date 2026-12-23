@@ -200,7 +200,7 @@ export function createMcpTransportApi(app: AppLike) {
       tags: ["MCP"],
       summary: "Remote MCP endpoint (Streamable HTTP, stateless)",
       description:
-        "Bearer: a tdo_ access token from the MCP OAuth flow. POST carries one JSON-RPC message; GET and DELETE answer 405. The tools are the stdio server's, run in process through the normal API guard.",
+        "Bearer: a tdo_ access token from the MCP OAuth flow. POST carries one JSON-RPC message; GET and DELETE answer 405. Remote OAuth tools run in process through the normal API guard; the six reviewed workspace-administration tools are specific to this transport and are not registered on stdio.",
       security: [],
       middleware: [mcpOAuthEnabledGuard] as const,
       responses: transportResponses,

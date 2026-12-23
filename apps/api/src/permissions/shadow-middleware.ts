@@ -58,6 +58,7 @@ import {
   policyRegistry,
   selectSettingsHistoryPolicy,
 } from "../policy-registry";
+import { isRemoteMcpOAuthRequest } from "../utils/require-session-only";
 import {
   type AuthenticatedApiKey,
   resolveRequestIdentity,
@@ -431,6 +432,7 @@ async function runShadowEvaluation(
       workItemId,
       workspaceMembership,
       projectReachFacts,
+      remoteMcpOAuth: isRemoteMcpOAuthRequest(c),
     });
   } catch (error) {
     await writeErrorRecord({

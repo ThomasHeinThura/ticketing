@@ -271,7 +271,12 @@ describe("visibility update and admin project-default edit share one lock order"
           },
         ],
       },
-      actor: { kind: "admin", userId: w.admin.id },
+      actor: {
+        kind: "admin",
+        userId: w.admin.id,
+        actorType: "person",
+        apiKeyId: null,
+      },
       actorId: w.admin.id,
       traceId: "lock-order-test",
     });

@@ -2683,7 +2683,9 @@ async function resolveWorkspaceDeletionRequestScope(
   if (
     !(
       (input.origin === "web" && input.credentialType === "session") ||
-      ((input.origin === "api" || (!isCalendar && input.origin === "mcp")) &&
+      // bindKeyCredentialOrigin (F13 / PA-5a) rewrites origin to "mcp" for every is_mcp=true
+      // key before this check, so delete_service_calendar from MCP keys requires origin "mcp".
+      ((input.origin === "api" || input.origin === "mcp") &&
         input.credentialType === "api_key")
     )
   ) {

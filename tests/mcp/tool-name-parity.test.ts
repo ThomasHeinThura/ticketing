@@ -128,6 +128,34 @@ describe("MCP tool names", () => {
       "remove_project_member",
     ];
 
+    const v8 = [
+      "list_service_calendars",
+      "get_service_calendar",
+      "create_service_calendar",
+      "update_service_calendar",
+      "delete_service_calendar",
+      "list_sla_policies",
+      "get_sla_policy",
+      "create_sla_policy",
+      "update_sla_policy",
+      "publish_sla_policy",
+      "list_teams",
+      "get_team",
+      "create_team",
+      "update_team",
+      "delete_team",
+      "add_team_member",
+      "remove_team_member",
+      "list_workspace_labels",
+      "list_project_organisations",
+      "get_workspace_project_settings",
+      "update_workspace_project_settings",
+      "add_workspace_member",
+      "invite_workspace_member",
+      "create_customer_organisation",
+      "update_customer_organisation",
+    ];
+
     const exact = [
       namesIntroducedAt(0),
       namesIntroducedAt(1),
@@ -137,6 +165,7 @@ describe("MCP tool names", () => {
       namesIntroducedAt(5),
       namesIntroducedAt(6),
       namesIntroducedAt(7),
+      namesIntroducedAt(8),
     ];
     expect(exact[1]).toEqual(v1.sort());
     expect(exact[2]).toEqual(v2.sort());
@@ -145,6 +174,7 @@ describe("MCP tool names", () => {
     expect(exact[5]).toEqual(["create_project_prerequisite"]);
     expect(exact[6]).toEqual(["create_project_document_link"]);
     expect(exact[7]).toEqual(v7.sort());
+    expect(exact[8]).toEqual(v8.sort());
     expect(allowsToolCatalogVersion(5, "create_project_document_link")).toBe(
       false,
     );
@@ -153,6 +183,8 @@ describe("MCP tool names", () => {
     );
     expect(allowsToolCatalogVersion(6, "archive_project")).toBe(false);
     expect(allowsToolCatalogVersion(7, "archive_project")).toBe(true);
+    expect(allowsToolCatalogVersion(7, "list_service_calendars")).toBe(false);
+    expect(allowsToolCatalogVersion(8, "list_service_calendars")).toBe(true);
     for (const [index, names] of exact.entries()) {
       for (const later of exact.slice(index + 1)) {
         expect(names.filter((name) => later.includes(name))).toEqual([]);
@@ -171,7 +203,10 @@ describe("MCP tool names", () => {
       json: async () => ({}),
       reportToolInvocation: async () => {},
     };
-    registerTools(server as never, { client: client as never });
+    registerTools(server as never, {
+      client: client as never,
+      includeRemoteOAuthOnly: true,
+    });
     expect(names.length).toBeGreaterThan(0);
     expect([...names].sort()).toEqual([...MCP_TOOL_NAMES].sort());
   });

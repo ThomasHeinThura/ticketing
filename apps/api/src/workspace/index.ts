@@ -4,6 +4,7 @@ import { writeAuditRead } from "../audit/controllers/audit-read-common";
 import { auditRequestContext } from "../audit/request-context";
 import { runWithStepUp, stepUpTokenHeader } from "../auth/step-up-spend";
 import db from "../database";
+import { idempotentWriteReservation } from "../middleware/idempotency";
 import {
   apiRouter,
   type BaseVariables,
@@ -17,6 +18,7 @@ import {
   requestRegisteredDeletion,
 } from "../pending-action/deletion-targets";
 import {
+  ensurePolicyRequestId,
   markShadowLegacyAuthorizationUnknown,
   setShadowLegacyAuthorization,
 } from "../permissions/shadow-context";
@@ -27,7 +29,10 @@ import { requireInvitationCopyAccess } from "../utils/require-invitation-copy-ac
 import { requireInviteAbuseGate } from "../utils/require-invite-abuse-gate";
 import { requireInviteRateLimit } from "../utils/require-invite-rate-limit";
 import { requireWorkspaceCreationAllowed } from "../utils/require-session";
-import { requireSessionOnly } from "../utils/require-session-only";
+import {
+  isRemoteMcpOAuthRequest,
+  requireSessionOnly,
+} from "../utils/require-session-only";
 import {
   assertCallerHasCapability,
   capabilityCredential,
@@ -93,6 +98,7 @@ import {
   activatedWorkspaceSchema,
   invitedWorkspaceMemberSchema,
   leftWorkspaceSchema,
+  remoteInvitedWorkspaceMemberSchema,
   removedWorkspaceMemberSchema,
   roleRefusalSchema,
   transferredWorkspaceOwnershipSchema,
@@ -444,7 +450,7 @@ const addWorkspaceMemberRoute = createRoute({
   description:
     "Add an existing platform user directly to a workspace by id. New surface -- the inherited plugin never exposed this as a public route.",
   middleware: [
-    requireSessionOnly(),
+    requireSessionOnly({ allowRemoteMcpOAuth: true }),
     workspaceAccess.fromParam("workspaceId"),
     requireWorkspaceMembership,
     requireWorkspacePermission({ member: ["create"] }),
@@ -641,7 +647,7 @@ const inviteWorkspaceMemberRoute = createRoute({
   description:
     "Invite a user, by email, into a workspace. Native replacement for authClient.organization.inviteMember(). Reports `delivered: boolean` indicating whether the email was handed to the configured mail provider.",
   middleware: [
-    requireSessionOnly(),
+    requireSessionOnly({ allowRemoteMcpOAuth: true }),
     workspaceAccess.fromParam("workspaceId"),
     requireWorkspaceMembership,
     requireWorkspacePermission({ invitation: ["create"] }),
@@ -659,15 +665,19 @@ const inviteWorkspaceMemberRoute = createRoute({
   },
   responses: {
     200: jsonResponse(
-      "The created (or resent) invitation",
+      "The created (or resent) invitation (browser sessions)",
       invitedWorkspaceMemberSchema,
+    ),
+    201: jsonResponse(
+      "Secret-free delivery receipt returned to approved remote OAuth MCP callers (omits the acceptance-link invitation identifier)",
+      remoteInvitedWorkspaceMemberSchema,
     ),
     400: errorResponse(
       "Invalid body, an unknown role, or the role was 'owner'",
     ),
     401: errorResponse("No credential at all"),
     403: errorResponse(
-      "An API key or impersonation session (session_required), no workspace access, missing invitation:create permission, a guest account inviting on cloud, or a disposable-email invitee on cloud",
+      "A non-exempt API key (anything other than the approved remote OAuth MCP transport) or impersonation session (session_required), no workspace access, missing invitation:create permission, a guest account inviting on cloud, or a disposable-email invitee on cloud",
     ),
     409: errorResponse(
       "The target email is already a member, or already has a pending invitation and resend was not set",
@@ -675,6 +685,15 @@ const inviteWorkspaceMemberRoute = createRoute({
     429: errorResponse("Too many invitations from this client recently"),
   },
 });
+
+// The browser Hono client must keep inferring the unchanged 200 body; the remote 201 schema
+// remains on this same runtime route for OpenAPI export and is selected only by transport.
+const inviteWorkspaceMemberClientRoute = inviteWorkspaceMemberRoute as Omit<
+  typeof inviteWorkspaceMemberRoute,
+  "responses"
+> & {
+  responses: Omit<typeof inviteWorkspaceMemberRoute.responses, 201>;
+};
 
 const assignableInvitationRolesRoute = createRoute({
   method: "get",
@@ -1226,6 +1245,9 @@ const workspace = apiRouter<BaseVariables & { workspaceId: string }>()
         userId: body.userId,
         role: body.role,
         actorUserId: c.get("userId"),
+        actorType: c.get("apiKey") ? "api_key" : "person",
+        apiKeyId: c.get("apiKey")?.id ?? null,
+        traceId: ensurePolicyRequestId(c),
       });
       void invalidateNativeAuthorization({
         userId: body.userId,
@@ -1382,17 +1404,38 @@ const workspace = apiRouter<BaseVariables & { workspaceId: string }>()
       throw error;
     }
   })
-  .openapi(inviteWorkspaceMemberRoute, async (c) => {
+  .openapi(inviteWorkspaceMemberClientRoute, async (c) => {
     const body = c.req.valid("json");
     try {
+      const remoteRequest = isRemoteMcpOAuthRequest(c);
       const invitation = await inviteWorkspaceMemberCtrl({
         workspaceId: c.get("workspaceId"),
         email: body.email,
         role: body.role,
         resend: body.resend,
         inviterId: c.get("userId"),
+        actorType: c.get("apiKey") ? "api_key" : "person",
+        apiKeyId: c.get("apiKey")?.id ?? null,
+        traceId: ensurePolicyRequestId(c),
+        idempotentWriteReservation: remoteRequest
+          ? idempotentWriteReservation(c)
+          : undefined,
       });
-      return c.json(invitation, 200);
+      const browserResponse = c.json(invitation, 200);
+      if (remoteRequest)
+        return c.json(
+          {
+            email: invitation.email,
+            role: invitation.role,
+            status: invitation.status,
+            expiresAt: invitation.expiresAt,
+            createdAt: invitation.createdAt,
+            inviterId: invitation.inviterId,
+            delivered: invitation.delivered,
+          },
+          201,
+        ) as unknown as typeof browserResponse;
+      return browserResponse;
     } catch (error) {
       if (
         error instanceof RoleRankError ||

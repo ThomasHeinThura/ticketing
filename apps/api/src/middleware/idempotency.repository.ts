@@ -35,14 +35,39 @@ export async function completeIdempotentWrite(
   tx: Executor,
   reservation: IdempotentWriteReservation | undefined,
   result: unknown,
+  status: 200 | 201 = 200,
 ) {
   if (!reservation) return;
   const body = JSON.stringify(result);
   if (Buffer.byteLength(body, "utf8") > MAX_STORED_BODY_BYTES)
     throw new HTTPException(500, { message: "idempotency_response_too_large" });
-  if (!(await completeReservation(tx, { ...reservation, status: 200, body })))
+  if (!(await completeReservation(tx, { ...reservation, status, body })))
     throw new HTTPException(409, { message: "idempotency_key_in_flight" });
   reservation.completedInTransaction = true;
+}
+
+/** Update the body of a receipt already committed inside its business transaction. */
+export async function updateCompletedIdempotentWriteBody(
+  executor: Executor,
+  reservation: IdempotentWriteReservation | undefined,
+  result: unknown,
+  status: 200 | 201 = 200,
+): Promise<boolean> {
+  if (!reservation?.completedInTransaction) return false;
+  const body = JSON.stringify(result);
+  if (Buffer.byteLength(body, "utf8") > MAX_STORED_BODY_BYTES) return false;
+  const updated = await executor.execute(sql`
+    UPDATE idempotency_key
+       SET response_body = ${body}::jsonb
+     WHERE actor_type = ${reservation.actorType}
+       AND actor_id = ${reservation.actorId}
+       AND key = ${reservation.key}
+       AND id = ${reservation.token}
+       AND state = 'done'
+       AND response_status = ${status}
+     RETURNING id
+  `);
+  return updated.rows.length === 1;
 }
 
 /**

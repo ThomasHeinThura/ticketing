@@ -1870,6 +1870,13 @@
 			"when": 1797978733497,
 			"tag": "0266_immediate_email_parity_cutoff",
 			"breakpoints": true
+		},
+		{
+			"idx": 267,
+			"version": "7",
+			"when": 1797992301954,
+			"tag": "0267_mcp_wave_3_tools",
+			"breakpoints": true
 		}
 	]
 }

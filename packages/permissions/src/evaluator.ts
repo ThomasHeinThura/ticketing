@@ -907,6 +907,12 @@ export type PolicyContext = {
    *  portal policy names a predicate in every case, so there is no "not applicable" to
    *  declare — an omitted or non-boolean value is refused, never allowed. */
   readonly portalPredicateSatisfied?: boolean;
+  /**
+   * Whether this request is the reviewed remote OAuth MCP in-process transport exception.
+   * It can satisfy a `sessionOnly` policy only when that policy also declares
+   * `allowRemoteMcpOAuth: true`; it never skips capability, reach or scope evaluation.
+   */
+  readonly remoteMcpOAuth?: boolean;
   /** Now, for an `orOwner` `withinMinutes` window. */
   readonly now?: Date;
   readonly onUnknownCapability?: UnknownCapabilityHandler;
@@ -962,15 +968,22 @@ const DENY_UNAUTHENTICATED = {
  * Returns the reason, or `null` when the declaration is coherent.
  */
 function incoherentFlagReason(policy: Policy): string | null {
-  if (!isPublicPolicy(policy)) return null;
   // Read through an untyped view deliberately: this check exists precisely for the policy
-  // object whose `sessionOnly` and `elevated` were never checked by the compiler.
+  // object whose flags were never checked by the compiler.
   const flags = policy as {
     readonly sessionOnly?: unknown;
     readonly elevated?: unknown;
+    readonly allowRemoteMcpOAuth?: unknown;
   };
+  if (flags.allowRemoteMcpOAuth === true && flags.sessionOnly !== true) {
+    return "allowRemoteMcpOAuth is only meaningful alongside sessionOnly: true";
+  }
+  if (!isPublicPolicy(policy)) return null;
   if (flags.sessionOnly === true) {
     return "A public route cannot be session-only: kind 4 accepts a request with no credential at all, so there is no session to require";
+  }
+  if (flags.allowRemoteMcpOAuth === true) {
+    return "A public route cannot allow remote MCP OAuth: kind 4 accepts a request with no credential at all";
   }
   if (flags.elevated === true) {
     return "A public route cannot be elevated: elevation is a fresh authentication of the caller, and kind 4 has no caller";
@@ -1018,7 +1031,11 @@ export function evaluatePolicy(
 
   if (policy.sessionOnly === true) {
     if (identity === null) return DENY_UNAUTHENTICATED;
-    if (identity.credential !== "session") {
+    const remoteMcpOAuthAllowed =
+      identity.credential === "mcp_key" &&
+      policy.allowRemoteMcpOAuth === true &&
+      context.remoteMcpOAuth === true;
+    if (identity.credential !== "session" && !remoteMcpOAuthAllowed) {
       return {
         allowed: false,
         status: 403,

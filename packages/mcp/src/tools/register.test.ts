@@ -20,6 +20,7 @@ type RegisteredTool = {
 
 function harness(
   respond: (path: string, init?: RequestInit) => unknown = () => ({}),
+  includeRemoteOAuthOnly = false,
 ) {
   const tools = new Map<string, RegisteredTool>();
   const calls: Array<{ path: string; init?: RequestInit }> = [];
@@ -47,7 +48,10 @@ function harness(
       reports.push(report);
     }),
   };
-  registerTools(server as never, { client: client as never });
+  registerTools(server as never, {
+    client: client as never,
+    ...(includeRemoteOAuthOnly ? { includeRemoteOAuthOnly: true } : {}),
+  });
   async function call(name: string, args: Record<string, unknown>) {
     const tool = tools.get(name);
     if (!tool) throw new Error(`no tool ${name}`);
@@ -115,6 +119,17 @@ const WRITE_TOOLS = [
   "add_project_member",
   "update_project_member",
   "remove_project_member",
+  "create_service_calendar",
+  "update_service_calendar",
+  "delete_service_calendar",
+  "create_sla_policy",
+  "update_sla_policy",
+  "publish_sla_policy",
+  "create_team",
+  "update_team",
+  "delete_team",
+  "add_team_member",
+  "remove_team_member",
   "delete_work_item",
   "decide_approval",
   "delete_comment",
@@ -958,10 +973,18 @@ describe("canonical tool set", () => {
         }),
       );
     }
-    for (const { path } of calls)
+    for (const { path, init } of calls) {
+      // The Wave 3 workspace-label lookup is the canonical read-only label route; the
+      // legacy-write prohibition below is about task/comment/time and label mutations.
+      if (
+        path === "/api/label/workspace/w" &&
+        (init?.method ?? "GET") === "GET"
+      )
+        continue;
       expect(path).not.toMatch(
         /^\/api\/(task|task-relation|comment|time-entry|label|auth\/organization)\b/,
       );
+    }
   });
 
   it("log_time posts whole minutes to the canonical time-entries route with an idempotency key", async () => {
@@ -1960,5 +1983,142 @@ it("sends only requested summary edits and matching current values", async () =>
   expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({
     changes: { objective: "new" },
     expected: { objective: null },
+  });
+});
+
+describe("Wave 3 path IDs", () => {
+  it("rejects dot segments and slash escapes before any API request", async () => {
+    const { call, calls, tools } = harness(() => ({}), true);
+    const cases: Array<[string, Record<string, unknown>, string]> = [
+      ["get_service_calendar", { serviceCalendarId: "." }, "serviceCalendarId"],
+      [
+        "get_service_calendar",
+        { serviceCalendarId: "..\\escape" },
+        "serviceCalendarId",
+      ],
+      [
+        "update_service_calendar",
+        {
+          idempotencyKey: FIXTURE_ID,
+          serviceCalendarId: "..",
+          expectedVersion: 1,
+          changes: { name: "x" },
+        },
+        "serviceCalendarId",
+      ],
+      ["get_sla_policy", { slaPolicyId: "../escape" }, "slaPolicyId"],
+      [
+        "update_sla_policy",
+        {
+          idempotencyKey: FIXTURE_ID,
+          slaPolicyId: "..",
+          changes: { name: "x" },
+        },
+        "slaPolicyId",
+      ],
+      ["get_team", { teamId: "." }, "teamId"],
+      [
+        "remove_team_member",
+        {
+          idempotencyKey: FIXTURE_ID,
+          teamId: FIXTURE_ID,
+          personId: "../escape",
+        },
+        "personId",
+      ],
+      ["list_workspace_labels", { workspaceId: ".." }, "workspaceId"],
+      [
+        "get_workspace_project_settings",
+        { workspaceId: "../escape" },
+        "workspaceId",
+      ],
+      [
+        "update_workspace_project_settings",
+        {
+          idempotencyKey: FIXTURE_ID,
+          workspaceId: ".",
+          expectedVersion: 1,
+          defaultServiceCalendarId: null,
+        },
+        "workspaceId",
+      ],
+      [
+        "add_workspace_member",
+        {
+          idempotencyKey: FIXTURE_ID,
+          workspaceId: "..",
+          userId: FIXTURE_ID,
+          role: "member",
+        },
+        "workspaceId",
+      ],
+      [
+        "invite_workspace_member",
+        {
+          idempotencyKey: FIXTURE_ID,
+          workspaceId: "../escape",
+          email: "a@example.test",
+          role: "member",
+        },
+        "workspaceId",
+      ],
+      [
+        "invite_workspace_member",
+        {
+          idempotencyKey: FIXTURE_ID,
+          workspaceId: "ws\\escape",
+          email: "a@example.test",
+          role: "member",
+        },
+        "workspaceId",
+      ],
+      [
+        "create_customer_organisation",
+        {
+          idempotencyKey: FIXTURE_ID,
+          workspaceId: ".",
+          name: "A",
+          key: "a",
+          defaultCustomerVisibility: "private",
+        },
+        "workspaceId",
+      ],
+      [
+        "update_customer_organisation",
+        {
+          idempotencyKey: FIXTURE_ID,
+          workspaceId: FIXTURE_ID,
+          organisationId: "..",
+          expectedProfileEtag: "etag",
+          name: "B",
+        },
+        "organisationId",
+      ],
+      [
+        "update_customer_organisation",
+        {
+          idempotencyKey: FIXTURE_ID,
+          workspaceId: FIXTURE_ID,
+          organisationId: "org\\escape",
+          expectedProfileEtag: "etag",
+          name: "B",
+        },
+        "organisationId",
+      ],
+    ];
+    for (const [name, args, field] of cases) {
+      expect(
+        () => tools.get(name)?.config.inputSchema?.parse(args),
+        `${name}.${field}`,
+      ).toThrow();
+    }
+    expect(calls).toHaveLength(0);
+    await expect(
+      call("get_service_calendar", { serviceCalendarId: "../escape" }),
+    ).rejects.toThrow();
+    await expect(
+      call("get_service_calendar", { serviceCalendarId: "..\\escape" }),
+    ).rejects.toThrow();
+    expect(calls).toHaveLength(0);
   });
 });

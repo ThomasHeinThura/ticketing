@@ -952,6 +952,119 @@ describe("evaluatePolicy", () => {
     }
   });
 
+  it("allows only the reviewed remote OAuth MCP credential through a session-only exception", () => {
+    const policy: Policy = {
+      capability: "workspace:manage_settings",
+      scope: "workspace",
+      scopeSource: "row",
+      reach: "required",
+      sessionOnly: true,
+      allowRemoteMcpOAuth: true,
+    };
+    const holder = (
+      credential: ResolvedIdentity["credential"],
+      capabilities: string[] = ["workspace:manage_settings"],
+      keyCapabilities?: string[],
+    ) =>
+      identity({
+        credential,
+        authority: [grant({ capabilities })],
+        ...(credential === "mcp_key" || credential === "api_key"
+          ? { keyCapabilities }
+          : {}),
+      });
+    const evaluate = (
+      credential: ResolvedIdentity["credential"],
+      overrides: Partial<PolicyContext> = {},
+      keyCapabilities?: string[],
+    ) =>
+      evaluatePolicy(
+        policy,
+        context({
+          identity: holder(
+            credential,
+            ["workspace:manage_settings"],
+            keyCapabilities,
+          ),
+          scope: WORKSPACE_SCOPE,
+          ...overrides,
+        }),
+      );
+
+    expect(evaluate("session")).toMatchObject({ allowed: true });
+    expect(
+      evaluate("mcp_key", { remoteMcpOAuth: true }, [
+        "workspace:manage_settings",
+      ]),
+    ).toMatchObject({ allowed: true });
+    for (const missingCapabilities of [[], undefined]) {
+      const denied = evaluate(
+        "mcp_key",
+        { remoteMcpOAuth: true },
+        missingCapabilities,
+      );
+      expect(denied).toMatchObject({ allowed: false });
+      expect(denied).not.toMatchObject({ code: "session_required" });
+    }
+    for (const remoteMcpOAuth of [undefined, false] as const) {
+      expect(evaluate("mcp_key", { remoteMcpOAuth })).toMatchObject({
+        allowed: false,
+        status: 403,
+        code: "session_required",
+      });
+    }
+    for (const credential of ["api_key", "impersonation"] as const) {
+      expect(evaluate(credential, { remoteMcpOAuth: true })).toMatchObject({
+        allowed: false,
+        status: 403,
+        code: "session_required",
+      });
+    }
+
+    // The exception opens the credential gate only: reach, scope and capability evaluation
+    // still run in full for the remote OAuth key.
+    expect(
+      evaluate("mcp_key", { remoteMcpOAuth: true, inReach: false }).allowed,
+    ).toBe(false);
+    const noCapability = evaluatePolicy(
+      policy,
+      context({
+        identity: holder("mcp_key", []),
+        scope: WORKSPACE_SCOPE,
+        remoteMcpOAuth: true,
+      }),
+    );
+    expect(noCapability.allowed).toBe(false);
+    expect(noCapability).not.toMatchObject({ code: "session_required" });
+  });
+
+  it("does not let a transport marker widen an ordinary session-only route", () => {
+    const policy: Policy = {
+      capability: "workspace:manage_settings",
+      scope: "workspace",
+      scopeSource: "row",
+      reach: "required",
+      sessionOnly: true,
+    };
+    expect(
+      evaluatePolicy(
+        policy,
+        context({
+          identity: identity({
+            credential: "mcp_key",
+            authority: [grant({ capabilities: ["workspace:manage_settings"] })],
+          }),
+          scope: WORKSPACE_SCOPE,
+          remoteMcpOAuth: true,
+        }),
+      ),
+    ).toMatchObject({
+      allowed: false,
+      status: 403,
+      code: "session_required",
+    });
+  });
+
   it("throws rather than guessing when a policy is not one of the five kinds", () => {
     expect(() =>
       evaluatePolicy({ scope: "project" } as unknown as Policy, context()),

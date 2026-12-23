@@ -2,19 +2,25 @@ import { type Context, Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { beforeEach, describe, expect, it } from "vitest";
 import { IMPORT_SOURCE_BODY_LIMIT_BYTES } from "../../../apps/api/src/imports/engine/body-limit";
+import { markMcpTransport } from "../../../apps/api/src/mcp-oauth/transport-principal";
 import {
   createMemoryIdempotencyStore,
   IDEMPOTENCY_RESPONSE_TTL_MS,
   type IdempotencyStore,
   idempotencyKeyMiddleware,
+  idempotencyPreconditionFingerprint,
   idempotencyRequestHash,
+  isIfMatchFingerprintedRoute,
   isNonReplayablePostRoute,
   isReadOnlyPostRoute,
   isSecretBearingRoute,
 } from "../../../apps/api/src/middleware/idempotency";
 import { installStrictPolicyRegistration } from "../../../apps/api/src/permissions/strict-route-registration";
 
-type Vars = { userId: string; apiKey?: { id: string } };
+type Vars = {
+  userId: string;
+  apiKey?: { id: string; isMcp?: boolean; service?: unknown };
+};
 
 let clock = 0;
 let store: ReturnType<typeof createMemoryIdempotencyStore>;
@@ -60,6 +66,146 @@ beforeEach(() => {
   calls = 0;
   nextStatus = 202;
   gate = undefined;
+});
+
+describe("If-Match idempotency fingerprints", () => {
+  const base = {
+    method: "PATCH",
+    path: "/api/service-calendars/cal-1",
+    search: "",
+    body: new TextEncoder().encode("{}"),
+  };
+  it("distinguishes revisions, absence and legacy hashes", () => {
+    const first = idempotencyRequestHash({
+      ...base,
+      precondition: 'if-match:version:"1"',
+    });
+    const second = idempotencyRequestHash({
+      ...base,
+      precondition: 'if-match:version:"2"',
+    });
+    const absent = idempotencyRequestHash({
+      ...base,
+      precondition: "if-match:absent",
+    });
+    const legacy = idempotencyRequestHash(base);
+    expect(new Set([first, second, absent, legacy]).size).toBe(4);
+    expect(
+      idempotencyPreconditionFingerprint("PATCH", base.path, undefined),
+    ).toBe("if-match:absent");
+    expect(idempotencyPreconditionFingerprint("PATCH", base.path, '"1"')).toBe(
+      'if-match:version:"1"',
+    );
+    expect(
+      idempotencyPreconditionFingerprint("PATCH", base.path, '"2147483648"'),
+    ).toBe('if-match:invalid:"2147483648"');
+    expect(
+      isIfMatchFingerprintedRoute("POST", "/api/sla-policies/sla-1/publish"),
+    ).toBe(true);
+    expect(
+      idempotencyPreconditionFingerprint("POST", "/api/other/1", undefined),
+    ).toBeUndefined();
+  });
+
+  it.each([
+    ["PATCH", "/api/service-calendars/:id"],
+    ["PATCH", "/api/sla-policies/:id"],
+    ["POST", "/api/sla-policies/:id/publish"],
+  ])("binds %s %s to If-Match", async (method, route) => {
+    const r = new Hono<{ Variables: Vars }>();
+    r.use("*", (c, next) => {
+      c.set("userId", "user-1");
+      return next();
+    });
+    r.on(method as "PATCH", route, idempotencyKeyMiddleware({ store }), (c) => {
+      calls += 1;
+      return c.json({ version: calls }, 200);
+    });
+    const path = route.replace(":id", "target-1");
+    const request = (ifMatch?: string) =>
+      r.request(path, {
+        method,
+        headers: {
+          "Idempotency-Key": "revision-key",
+          ...(ifMatch === undefined ? {} : { "If-Match": ifMatch }),
+        },
+      });
+    expect((await request('"1"')).status).toBe(200);
+    const same = await request('"1"');
+    expect(same.status).toBe(200);
+    expect(same.headers.get("idempotent-replayed")).toBe("true");
+    const changed = await request('"2"');
+    expect(changed.status).toBe(422);
+    expect(await changed.text()).toContain("idempotency_key_reused");
+    const omitted = await request();
+    expect(omitted.status).toBe(422);
+    expect(await omitted.text()).toContain("idempotency_key_reused");
+  });
+  it("rejects absent-to-present and legacy pre-rollout hashes", async () => {
+    const path = "/api/service-calendars/cal-legacy";
+    const r = new Hono<{ Variables: Vars }>();
+    r.use("*", (c, next) => {
+      c.set("userId", "user-1");
+      return next();
+    });
+    r.patch(path, idempotencyKeyMiddleware({ store }), (c) =>
+      c.json({ ok: true }, 200),
+    );
+    const legacyHash = idempotencyRequestHash({
+      method: "PATCH",
+      path,
+      search: "",
+      body: new Uint8Array(),
+    });
+    await store.reserve({
+      actorType: "user",
+      actorId: "user-1",
+      key: "legacy-key",
+      token: "legacy-token",
+      route: "PATCH /api/service-calendars/:id",
+      requestHash: legacyHash,
+      leaseMs: 60_000,
+    });
+    await store.complete({
+      actorType: "user",
+      actorId: "user-1",
+      key: "legacy-key",
+      token: "legacy-token",
+      status: 200,
+      body: '{"ok":true}',
+      ttlMs: 60_000,
+    });
+    const legacyHeaders: Array<Record<string, string>> = [
+      { "Idempotency-Key": "legacy-key" },
+      { "Idempotency-Key": "legacy-key", "If-Match": '"1"' },
+    ];
+    for (const headers of legacyHeaders) {
+      const response = await r.request(path, { method: "PATCH", headers });
+      expect(response.status).toBe(422);
+      expect(await response.text()).toContain("idempotency_key_reused");
+    }
+  });
+
+  it("rejects a supplied revision after an omitted revision", async () => {
+    const r = new Hono<{ Variables: Vars }>();
+    r.use("*", (c, next) => {
+      c.set("userId", "user-1");
+      return next();
+    });
+    r.patch("/api/sla-policies/:id", idempotencyKeyMiddleware({ store }), (c) =>
+      c.json({ ok: true }, 200),
+    );
+    const first = await r.request("/api/sla-policies/sla-1", {
+      method: "PATCH",
+      headers: { "Idempotency-Key": "absent-first" },
+    });
+    const second = await r.request("/api/sla-policies/sla-1", {
+      method: "PATCH",
+      headers: { "Idempotency-Key": "absent-first", "If-Match": '"1"' },
+    });
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(422);
+  });
 });
 
 describe("Idempotency-Key middleware for 202 pending-action requests", () => {
@@ -335,6 +481,124 @@ describe("Idempotency-Key middleware for 202 pending-action requests", () => {
     expect(
       idempotencyRequestHash({ ...base, body: new Uint8Array([1]) }),
     ).not.toBe(hash);
+  });
+});
+
+describe("remote invitation receipts", () => {
+  const path = "/api/workspace/ws-1/invitations";
+  const receipt = {
+    email: "new@example.test",
+    role: "member",
+    status: "pending",
+    delivered: true,
+  };
+  function remoteApp(responseBody: Record<string, unknown> = receipt) {
+    const r = new Hono<{ Variables: Vars }>();
+    r.use("*", async (c, next) => {
+      c.set("apiKey", { id: "mcp-key", isMcp: true });
+      await next();
+    });
+    r.post(path, idempotencyKeyMiddleware({ store }), (c) => {
+      calls += 1;
+      return c.json(responseBody, 201);
+    });
+    r.post(
+      "/api/workspace/ws-1/invitations/inv-1/copy-link",
+      idempotencyKeyMiddleware({ store }),
+      (c) => {
+        calls += 1;
+        return c.json({ link: "secret" }, 200);
+      },
+    );
+    return r;
+  }
+  function request(
+    r: Hono<{ Variables: Vars }>,
+    target = path,
+    key = "invite-key",
+  ) {
+    return r.fetch(
+      new Request(`http://ticketing.localhost${target}`, {
+        method: "POST",
+        headers: {
+          Host: "ticketing.localhost",
+          "Idempotency-Key": key,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ email: "new@example.test", role: "member" }),
+      }),
+      markMcpTransport({
+        keyId: "mcp-key",
+        grantId: "grant",
+        clientId: "client",
+        clientIp: null,
+      }),
+    );
+  }
+  it("bypasses browser and copy-link requests, while the remote secret-free receipt replays", async () => {
+    const r = remoteApp();
+    const browser = new Hono<{ Variables: Vars }>();
+    browser.post(path, idempotencyKeyMiddleware({ store }), (c) =>
+      c.json({ id: "secret-id" }, 200),
+    );
+    const browserResponse = await browser.request(path, {
+      method: "POST",
+      headers: { "Idempotency-Key": "browser-key" },
+    });
+    expect(browserResponse.status).toBe(200);
+    expect(store.size()).toBe(0);
+    const first = await request(
+      r,
+      "/api/workspace/ws-1/invitations/inv-1/copy-link",
+      "copy-key",
+    );
+    expect(first.status).toBe(200);
+    expect(store.size()).toBe(0);
+    const created = await request(r);
+    const replay = await request(r);
+    expect(created.status).toBe(201);
+    expect(replay.status).toBe(201);
+    expect(replay.headers.get("idempotent-replayed")).toBe("true");
+    expect(await replay.json()).toEqual(receipt);
+    expect(store.size()).toBe(1);
+  });
+  it("refuses concurrent, changed-payload and secret-bearing remote receipts", async () => {
+    let unblock!: () => void;
+    gate = new Promise<void>((resolve) => {
+      unblock = resolve;
+    });
+    const r = remoteApp();
+    const firstPromise = request(r);
+    await Promise.resolve();
+    const concurrent = await request(r);
+    expect(concurrent.status).toBe(409);
+    expect(await concurrent.text()).toContain("idempotency_key_in_flight");
+    unblock();
+    await firstPromise;
+    const mismatch = await r.fetch(
+      new Request(`http://ticketing.localhost${path}`, {
+        method: "POST",
+        headers: {
+          Host: "ticketing.localhost",
+          "Idempotency-Key": "invite-key",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ email: "other@example.test", role: "member" }),
+      }),
+      markMcpTransport({
+        keyId: "mcp-key",
+        grantId: "grant",
+        clientId: "client",
+        clientIp: null,
+      }),
+    );
+    expect(mismatch.status).toBe(422);
+    const withId = remoteApp({ ...receipt, id: "secret" });
+    const rejected = await request(withId, path, "bad-receipt");
+    expect(rejected.status).toBe(201);
+    const withLink = remoteApp({ ...receipt, link: "secret" });
+    await request(withLink, path, "bad-link-receipt");
+    expect(store.size()).toBe(1);
   });
 });
 

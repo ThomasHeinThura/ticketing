@@ -53,6 +53,10 @@ const mcpId = nonEmptyString
     (value) => !value.includes("\u0000"),
     "IDs must not contain NUL bytes",
   );
+const pathSegmentId = mcpId.refine(
+  (id) => id !== "." && id !== ".." && !id.includes("/") && !id.includes("\\"),
+  "Expected a single path segment ID",
+);
 const projectReadId = mcpId.refine(
   (id) => id !== "." && id !== "..",
   "Expected a project ID",
@@ -158,6 +162,14 @@ function writeInit(
     headers: { ...headers, "Idempotency-Key": idempotencyKey },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   };
+}
+
+function versionedHeaders(
+  expectedVersion: number | undefined,
+): Record<string, string> {
+  return expectedVersion === undefined
+    ? {}
+    : { "If-Match": `"${expectedVersion}"` };
 }
 
 function scopedIdempotencyKey(key: string, operation: string): string {
@@ -417,6 +429,8 @@ export function registerTools(
     includeLocalImport?: boolean;
     /** Replaces the client-reported `POST /api/mcp/tool-reports` (remote server). */
     telemetry?: (invocation: ToolInvocation) => void;
+    /** Remote OAuth transport only: registers the six session-lifted workspace tools. */
+    includeRemoteOAuthOnly?: boolean;
   },
 ): void {
   const { client } = ctx;
@@ -1558,7 +1572,7 @@ export function registerTools(
     "create_project",
     {
       description:
-        "Create a project or managed service using project:create. Managed services need a support level and an explicit or inherited service calendar. Reuse the same key for the same request after a timeout.",
+        "Create a project or managed service using project:create. A managed service needs a supportLevel and a service calendar that resolves at runtime: pass a serviceCalendarId from list_service_calendars, or confirm an inherited calendar is available. If neither exists, create or select one first; the server still validates the final binding. Reuse the same key for the same request after a timeout.",
       inputSchema: z
         .object({
           idempotencyKey: idempotencyKeySchema,
@@ -1666,7 +1680,7 @@ export function registerTools(
     {
       name: "update_project_settings",
       description:
-        "Set project kind, support level, manager, dates, default assignee or comment visibility using project:manage_settings. Use the inheritance tool for service calendar and inherited SLA settings.",
+        "Set project kind, support level, manager, dates, default assignee or comment visibility using project:manage_settings. For a managed service, provide a supportLevel and make sure a service calendar resolves through the project inheritance settings or the workspace/organisation default; if none exists, create or select one first. Use the inheritance tool for serviceCalendarId and inherited SLA settings.",
       changes: projectSettingsFields,
       expected: projectSettingsFields,
     },
@@ -2441,6 +2455,663 @@ export function registerTools(
       );
     },
   );
+
+  /* ---------------------------------------------------------------- *
+   * Wave 3 workspace administration tools
+   * ---------------------------------------------------------------- */
+
+  const pageInput = {
+    cursor: z.string().min(1).max(2048).optional(),
+    limit: z.number().int().min(1).max(200).optional(),
+  } as const;
+
+  const calendarWindowSchema = z.strictObject({
+    from: z.number().int().min(0).max(1439),
+    to: z.number().int().min(1).max(1440),
+  });
+  const calendarWindowsSchema = z.strictObject({
+    sun: z.array(calendarWindowSchema).optional(),
+    mon: z.array(calendarWindowSchema).optional(),
+    tue: z.array(calendarWindowSchema).optional(),
+    wed: z.array(calendarWindowSchema).optional(),
+    thu: z.array(calendarWindowSchema).optional(),
+    fri: z.array(calendarWindowSchema).optional(),
+    sat: z.array(calendarWindowSchema).optional(),
+  });
+  const calendarDateSchema = z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/u, "YYYY-MM-DD");
+  const calendarHolidaySchema = z.union([
+    z.strictObject({
+      date: calendarDateSchema,
+      name: z.string().optional(),
+    }),
+    z.strictObject({
+      from: calendarDateSchema,
+      to: calendarDateSchema,
+      name: z.string().optional(),
+    }),
+    z.strictObject({
+      recurs: z.literal("annually"),
+      month: z.number().int().min(1).max(12),
+      day: z.number().int().min(1).max(31),
+      name: z.string().optional(),
+    }),
+  ]);
+  const calendarDataInput = {
+    timezone: nonEmptyString.describe(
+      "IANA timezone, for example Europe/London",
+    ),
+    windows: calendarWindowsSchema,
+    holidays: z.array(calendarHolidaySchema),
+  } as const;
+
+  registerTool(
+    "list_service_calendars",
+    {
+      description:
+        "List service calendars in a workspace (GET /api/service-calendars; needs sla_policy:read and feature.sla). Read-only. Use nextCursor to continue.",
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      inputSchema: z.strictObject({
+        workspaceId: nonEmptyString,
+        ...pageInput,
+      }),
+    },
+    async ({ workspaceId, cursor, limit }) => {
+      const query = new URLSearchParams({ workspaceId });
+      if (cursor !== undefined) query.set("cursor", cursor);
+      if (limit !== undefined) query.set("limit", String(limit));
+      return run(() =>
+        client.json(`/api/service-calendars?${query}`, { method: "GET" }),
+      );
+    },
+  );
+
+  registerTool(
+    "get_service_calendar",
+    {
+      description:
+        "Get one service calendar (GET /api/service-calendars/{id}; needs sla_policy:read and feature.sla). Read-only.",
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      inputSchema: z.strictObject({ serviceCalendarId: pathSegmentId }),
+    },
+    async ({ serviceCalendarId }) =>
+      run(() =>
+        client.json(`/api/service-calendars/${enc(serviceCalendarId)}`, {
+          method: "GET",
+        }),
+      ),
+  );
+
+  registerTool(
+    "create_service_calendar",
+    {
+      description: `Create a service calendar (POST /api/service-calendars; needs sla_policy:manage and feature.sla). ${WRITE_NOTICE} Windows use minutes after midnight in the calendar timezone; holidays may be dated, ranged, or annually recurring. Retry the same request with the same key.`,
+      inputSchema: z.strictObject({
+        idempotencyKey: idempotencyKeySchema,
+        workspaceId: nonEmptyString,
+        name: nonEmptyString.max(120),
+        key: z
+          .string()
+          .regex(/^[a-z0-9][a-z0-9_-]{0,63}$/u)
+          .optional(),
+        ...calendarDataInput,
+      }),
+    },
+    async ({ idempotencyKey, ...body }) =>
+      run(() =>
+        client.json(
+          "/api/service-calendars",
+          writeInit("POST", idempotencyKey, body),
+        ),
+      ),
+  );
+
+  const serviceCalendarChangesSchema = z
+    .strictObject({
+      name: nonEmptyString.max(120).optional(),
+      timezone: calendarDataInput.timezone.optional(),
+      windows: calendarWindowsSchema.optional(),
+      holidays: z.array(calendarHolidaySchema).optional(),
+    })
+    .refine((changes) => Object.keys(changes).length > 0, {
+      message: "Send at least one field",
+    });
+
+  registerTool(
+    "update_service_calendar",
+    {
+      description: `Update a service calendar (PATCH /api/service-calendars/{id}; needs sla_policy:manage and feature.sla). ${WRITE_NOTICE} Read it first; pass its current version as expectedVersion for optimistic concurrency. After a conflict, reread and use a new key for the revised edit.`,
+      inputSchema: z.strictObject({
+        idempotencyKey: idempotencyKeySchema,
+        serviceCalendarId: pathSegmentId,
+        expectedVersion: z.number().int().min(1).max(2_147_483_647).optional(),
+        changes: serviceCalendarChangesSchema,
+      }),
+    },
+    async ({ idempotencyKey, serviceCalendarId, expectedVersion, changes }) =>
+      run(() =>
+        client.json(
+          `/api/service-calendars/${enc(serviceCalendarId)}`,
+          writeInit(
+            "PATCH",
+            idempotencyKey,
+            changes,
+            versionedHeaders(expectedVersion),
+          ),
+        ),
+      ),
+  );
+
+  registerTool(
+    "delete_service_calendar",
+    {
+      description: `Request deletion of an unused service calendar (DELETE /api/service-calendars/{id} → 202 pending action; needs sla_policy:manage and feature.sla). ${PENDING_DELETION_NOTICE}`,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        openWorldHint: false,
+      },
+      inputSchema: z.strictObject({
+        idempotencyKey: idempotencyKeySchema,
+        serviceCalendarId: pathSegmentId,
+      }),
+    },
+    async ({ idempotencyKey, serviceCalendarId }) =>
+      run(() =>
+        requestPendingDeletion(
+          client,
+          `/api/service-calendars/${enc(serviceCalendarId)}`,
+          `service calendar ${serviceCalendarId}`,
+          idempotencyKey,
+        ),
+      ),
+  );
+
+  const slaGoalSchema = z.strictObject({
+    metric: z.enum(["first_response", "resolution"]),
+    workItemTypeId: nonEmptyString,
+    priority: prioritySchema,
+    targetMinutes: z.number().int().min(1).max(2_147_483_647),
+  });
+  const slaPolicyFields = {
+    name: nonEmptyString.max(120),
+    key: z
+      .string()
+      .regex(/^[a-z0-9][a-z0-9_-]{0,63}$/u)
+      .optional(),
+    description: z.string().max(2_000).nullable().optional(),
+    calendarId: nonEmptyString,
+    atRiskThresholdPct: z.number().int().min(1).max(99).optional(),
+    goals: z.array(slaGoalSchema).optional(),
+  } as const;
+
+  registerTool(
+    "list_sla_policies",
+    {
+      description:
+        "List SLA policies in a workspace (GET /api/sla-policies; needs sla_policy:read and feature.sla). Read-only. Use nextCursor to continue.",
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      inputSchema: z.strictObject({
+        workspaceId: nonEmptyString,
+        ...pageInput,
+      }),
+    },
+    async ({ workspaceId, cursor, limit }) => {
+      const query = new URLSearchParams({ workspaceId });
+      if (cursor !== undefined) query.set("cursor", cursor);
+      if (limit !== undefined) query.set("limit", String(limit));
+      return run(() =>
+        client.json(`/api/sla-policies?${query}`, { method: "GET" }),
+      );
+    },
+  );
+
+  registerTool(
+    "get_sla_policy",
+    {
+      description:
+        "Get one SLA policy with its active and draft versions (GET /api/sla-policies/{id}; needs sla_policy:read and feature.sla). Read-only.",
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      inputSchema: z.strictObject({ slaPolicyId: pathSegmentId }),
+    },
+    async ({ slaPolicyId }) =>
+      run(() =>
+        client.json(`/api/sla-policies/${enc(slaPolicyId)}`, {
+          method: "GET",
+        }),
+      ),
+  );
+
+  registerTool(
+    "create_sla_policy",
+    {
+      description: `Create an SLA policy and its first draft (POST /api/sla-policies?workspaceId=...; needs sla_policy:manage and feature.sla). ${WRITE_NOTICE} Goals bind first-response or resolution targets to a work-item type and priority. Retry the same request with the same key.`,
+      inputSchema: z.strictObject({
+        idempotencyKey: idempotencyKeySchema,
+        workspaceId: nonEmptyString,
+        ...slaPolicyFields,
+      }),
+    },
+    async ({ idempotencyKey, workspaceId, ...body }) =>
+      run(() =>
+        client.json(
+          `/api/sla-policies?workspaceId=${encodeURIComponent(workspaceId)}`,
+          writeInit("POST", idempotencyKey, body),
+        ),
+      ),
+  );
+
+  const slaPolicyChangesSchema = z
+    .strictObject({
+      name: nonEmptyString.max(120).optional(),
+      description: z.string().max(2_000).nullable().optional(),
+      calendarId: nonEmptyString.optional(),
+      atRiskThresholdPct: z.number().int().min(1).max(99).optional(),
+      goals: z.array(slaGoalSchema).optional(),
+    })
+    .refine((changes) => Object.keys(changes).length > 0, {
+      message: "Send at least one field",
+    });
+
+  registerTool(
+    "update_sla_policy",
+    {
+      description: `Update SLA policy metadata or its draft (PATCH /api/sla-policies/{id}; needs sla_policy:manage and feature.sla). ${WRITE_NOTICE} Read it first; pass its current version as expectedVersion for optimistic concurrency. After a conflict, reread and use a new key for the revised edit.`,
+      inputSchema: z.strictObject({
+        idempotencyKey: idempotencyKeySchema,
+        slaPolicyId: pathSegmentId,
+        expectedVersion: z.number().int().min(1).max(2_147_483_647).optional(),
+        changes: slaPolicyChangesSchema,
+      }),
+    },
+    async ({ idempotencyKey, slaPolicyId, expectedVersion, changes }) =>
+      run(() =>
+        client.json(
+          `/api/sla-policies/${enc(slaPolicyId)}`,
+          writeInit(
+            "PATCH",
+            idempotencyKey,
+            changes,
+            versionedHeaders(expectedVersion),
+          ),
+        ),
+      ),
+  );
+
+  registerTool(
+    "publish_sla_policy",
+    {
+      description: `Publish the current SLA policy draft (POST /api/sla-policies/{id}/publish; needs sla_policy:manage and feature.sla). ${WRITE_NOTICE} There is deliberately no delete_sla_policy tool. Read the policy first; pass its current version as expectedVersion for optimistic concurrency.`,
+      inputSchema: z.strictObject({
+        idempotencyKey: idempotencyKeySchema,
+        slaPolicyId: pathSegmentId,
+        expectedVersion: z.number().int().min(1).max(2_147_483_647).optional(),
+      }),
+    },
+    async ({ idempotencyKey, slaPolicyId, expectedVersion }) =>
+      run(() =>
+        client.json(
+          `/api/sla-policies/${enc(slaPolicyId)}/publish`,
+          writeInit(
+            "POST",
+            idempotencyKey,
+            undefined,
+            versionedHeaders(expectedVersion),
+          ),
+        ),
+      ),
+  );
+
+  registerTool(
+    "list_teams",
+    {
+      description:
+        "List teams in a workspace (GET /api/teams; needs workspace:read). Read-only.",
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      inputSchema: z.strictObject({
+        workspaceId: nonEmptyString,
+        includeInactive: z.boolean().optional(),
+      }),
+    },
+    async ({ workspaceId, includeInactive }) => {
+      const query = new URLSearchParams({ workspaceId });
+      if (includeInactive !== undefined)
+        query.set("includeInactive", includeInactive ? "true" : "false");
+      return run(() => client.json(`/api/teams?${query}`, { method: "GET" }));
+    },
+  );
+
+  registerTool(
+    "get_team",
+    {
+      description:
+        "Get one team with its roster and roster candidates when permitted (GET /api/teams/{id}; needs workspace:read). Read-only.",
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      inputSchema: z.strictObject({
+        teamId: pathSegmentId,
+        includeInactive: z.boolean().optional(),
+      }),
+    },
+    async ({ teamId, includeInactive }) => {
+      const query = new URLSearchParams();
+      if (includeInactive !== undefined)
+        query.set("includeInactive", includeInactive ? "true" : "false");
+      const suffix = query.size ? `?${query}` : "";
+      return run(() =>
+        client.json(`/api/teams/${enc(teamId)}${suffix}`, { method: "GET" }),
+      );
+    },
+  );
+
+  const teamCapacitySchema = z.number().min(0).max(7).nullable();
+
+  registerTool(
+    "create_team",
+    {
+      description: `Create a team (POST /api/teams; needs workspace:manage_settings). ${WRITE_NOTICE} capacityDaysPerWeek is 0 to 7 or null; isCab marks the workspace change-advisory-board team and at most one team may hold it. Retry the same request with the same key.`,
+      inputSchema: z.strictObject({
+        idempotencyKey: idempotencyKeySchema,
+        workspaceId: nonEmptyString,
+        name: nonEmptyString.max(120),
+        capacityDaysPerWeek: teamCapacitySchema.optional(),
+        isCab: z.boolean().optional(),
+      }),
+    },
+    async ({ idempotencyKey, ...body }) =>
+      run(() =>
+        client.json("/api/teams", writeInit("POST", idempotencyKey, body)),
+      ),
+  );
+
+  const teamChangesSchema = z
+    .strictObject({
+      name: nonEmptyString.max(120).optional(),
+      capacityDaysPerWeek: teamCapacitySchema.optional(),
+      isCab: z.boolean().optional(),
+    })
+    .refine((changes) => Object.keys(changes).length > 0, {
+      message: "Send at least one field",
+    });
+
+  registerTool(
+    "update_team",
+    {
+      description: `Rename a team, set capacity, or change the CAB flag (PATCH /api/teams/{id}; needs workspace:manage_settings). ${WRITE_NOTICE} Read the team first; retry the same request with the same key.`,
+      inputSchema: z.strictObject({
+        idempotencyKey: idempotencyKeySchema,
+        teamId: pathSegmentId,
+        changes: teamChangesSchema,
+      }),
+    },
+    async ({ idempotencyKey, teamId, changes }) =>
+      run(() =>
+        client.json(
+          `/api/teams/${enc(teamId)}`,
+          writeInit("PATCH", idempotencyKey, changes),
+        ),
+      ),
+  );
+
+  registerTool(
+    "delete_team",
+    {
+      description: `Request deletion of a team (DELETE /api/teams/{id} → 202 pending action; needs workspace:manage_settings). Deletion is refused while the team owns a project, is the CAB, or has saved views shared with it. ${PENDING_DELETION_NOTICE}`,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        openWorldHint: false,
+      },
+      inputSchema: z.strictObject({
+        idempotencyKey: idempotencyKeySchema,
+        teamId: pathSegmentId,
+      }),
+    },
+    async ({ idempotencyKey, teamId }) =>
+      run(() =>
+        requestPendingDeletion(
+          client,
+          `/api/teams/${enc(teamId)}`,
+          `team ${teamId}`,
+          idempotencyKey,
+        ),
+      ),
+  );
+
+  registerTool(
+    "add_team_member",
+    {
+      description: `Add a staff person to a team roster (POST /api/teams/{id}/members; needs workspace:manage_settings, or team-lead roster authority in a browser session). ${WRITE_NOTICE} personId comes from get_team candidates or list_people. Customer-side people and self-adds are refused. Retry the same request with the same key.`,
+      inputSchema: z.strictObject({
+        idempotencyKey: idempotencyKeySchema,
+        teamId: pathSegmentId,
+        personId: pathSegmentId,
+        isLead: z.boolean().optional(),
+        allocationPct: z.number().int().min(0).max(100).nullable().optional(),
+      }),
+    },
+    async ({ idempotencyKey, teamId, ...body }) =>
+      run(() =>
+        client.json(
+          `/api/teams/${enc(teamId)}/members`,
+          writeInit("POST", idempotencyKey, body),
+        ),
+      ),
+  );
+
+  registerTool(
+    "remove_team_member",
+    {
+      description: `Remove a person from a team roster immediately (DELETE /api/teams/{id}/members/{personId}; needs workspace:manage_settings, or team-lead roster authority in a browser session). ${WRITE_NOTICE} This is the canonical route's immediate roster update, not a pending deletion; past decisions are kept and pending CAB approvals of a removed CAB member become undecidable by them. Retry the same request with the same key.`,
+      inputSchema: z.strictObject({
+        idempotencyKey: idempotencyKeySchema,
+        teamId: pathSegmentId,
+        personId: pathSegmentId,
+      }),
+    },
+    async ({ idempotencyKey, teamId, personId }) =>
+      run(() =>
+        client.json(
+          `/api/teams/${enc(teamId)}/members/${enc(personId)}`,
+          writeInit("DELETE", idempotencyKey),
+        ),
+      ),
+  );
+
+  registerTool(
+    "list_workspace_labels",
+    {
+      description:
+        "List labels in a workspace (GET /api/label/workspace/{workspaceId}; needs workspace:read). Read-only.",
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      inputSchema: z.strictObject({ workspaceId: pathSegmentId }),
+    },
+    async ({ workspaceId }) =>
+      run(() =>
+        client.json(`/api/label/workspace/${enc(workspaceId)}`, {
+          method: "GET",
+        }),
+      ),
+  );
+
+  registerTool(
+    "list_project_organisations",
+    {
+      description:
+        "List customer organisations a new project in this workspace may serve (GET /api/project/organisations; needs project:create). Read-only. Each row includes the service calendar a new project would inherit, or null when a managed service must name one.",
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      inputSchema: z.strictObject({ workspaceId: nonEmptyString }),
+    },
+    async ({ workspaceId }) =>
+      run(() =>
+        client.json(
+          `/api/project/organisations?workspaceId=${encodeURIComponent(workspaceId)}`,
+          { method: "GET" },
+        ),
+      ),
+  );
+
+  if (ctx.includeRemoteOAuthOnly === true) {
+    registerTool(
+      "get_workspace_project_settings",
+      {
+        description:
+          "Read workspace project defaults: default SLA policy, default service calendar, enabled state templates and settings version (GET /api/workspace/{workspaceId}/project-settings). Remote OAuth MCP only; needs workspace:manage_settings. Read-only.",
+        annotations: { readOnlyHint: true, openWorldHint: false },
+        inputSchema: z.strictObject({ workspaceId: pathSegmentId }),
+      },
+      async ({ workspaceId }) =>
+        run(() =>
+          client.json(`/api/workspace/${enc(workspaceId)}/project-settings`, {
+            method: "GET",
+          }),
+        ),
+    );
+
+    registerTool(
+      "update_workspace_project_settings",
+      {
+        description: `Set the workspace default SLA policy or service calendar (PATCH /api/workspace/{workspaceId}/project-settings). Remote OAuth MCP only; needs workspace:manage_settings. ${WRITE_NOTICE} Read the settings first and pass their version as expectedVersion. Use list_sla_policies and list_service_calendars for ids; create or select a resolvable service calendar before clearing or changing defaults. After a conflict, reread and use a new key.`,
+        inputSchema: z
+          .strictObject({
+            idempotencyKey: idempotencyKeySchema,
+            workspaceId: pathSegmentId,
+            expectedVersion: z.number().int().min(1).max(2_147_483_647),
+            defaultSlaPolicyId: nonEmptyString.nullable().optional(),
+            defaultServiceCalendarId: nonEmptyString.nullable().optional(),
+          })
+          .refine(
+            (body) =>
+              body.defaultSlaPolicyId !== undefined ||
+              body.defaultServiceCalendarId !== undefined,
+            "At least one setting must be provided",
+          ),
+      },
+      async ({ idempotencyKey, workspaceId, ...body }) =>
+        run(() =>
+          client.json(
+            `/api/workspace/${enc(workspaceId)}/project-settings`,
+            writeInit("PATCH", idempotencyKey, body),
+          ),
+        ),
+    );
+
+    registerTool(
+      "add_workspace_member",
+      {
+        description: `Add an existing platform user to a workspace with one of its roles (POST /api/workspace/{workspaceId}/members). Remote OAuth MCP only; needs workspace:manage_members authority and the legacy member:create key scope. ${WRITE_NOTICE} Owner is never assignable here, and the target role may not exceed the caller's rank. Retry the same request with the same key.`,
+        inputSchema: z.strictObject({
+          idempotencyKey: idempotencyKeySchema,
+          workspaceId: pathSegmentId,
+          userId: nonEmptyString,
+          role: nonEmptyString,
+        }),
+      },
+      async ({ idempotencyKey, workspaceId, ...body }) =>
+        run(() =>
+          client.json(
+            `/api/workspace/${enc(workspaceId)}/members`,
+            writeInit("POST", idempotencyKey, body),
+          ),
+        ),
+    );
+
+    registerTool(
+      "invite_workspace_member",
+      {
+        description: `Invite a person by email into a workspace (POST /api/workspace/{workspaceId}/invitations). Remote OAuth MCP only; needs member:invite authority and the legacy invitation:create key scope. The remote delivery receipt omits the acceptance-link identifier and safely replays with the same idempotencyKey. ${WRITE_NOTICE} role is required for a new invitation; with resend true it may be omitted to keep the pending invitation's role. Owner is never assignable, rate and abuse gates still apply, and the response reports whether email delivery was handed to the provider. Retry the same request with the same key.`,
+        inputSchema: z
+          .strictObject({
+            idempotencyKey: idempotencyKeySchema,
+            workspaceId: pathSegmentId,
+            email: z.string().email(),
+            role: nonEmptyString.optional(),
+            resend: z.boolean().optional(),
+          })
+          .refine(
+            (body) => body.resend === true || body.role !== undefined,
+            "role is required unless resend is true",
+          ),
+      },
+      async ({ idempotencyKey, workspaceId, ...body }) =>
+        run(() =>
+          client.json(
+            `/api/workspace/${enc(workspaceId)}/invitations`,
+            writeInit("POST", idempotencyKey, body),
+          ),
+        ),
+    );
+
+    registerTool(
+      "create_customer_organisation",
+      {
+        description: `Create a customer organisation owned by a workspace (POST /api/workspace/{workspaceId}/customer-organisations). Remote OAuth MCP only; needs organisation:manage. ${WRITE_NOTICE} Only name, key and defaultCustomerVisibility can be set; portal access starts off and instance administration owns domains, quota and catalogue assignment. Workspace creation caps and rate limits still apply. Retry the same request with the same key.`,
+        inputSchema: z.strictObject({
+          idempotencyKey: idempotencyKeySchema,
+          workspaceId: pathSegmentId,
+          name: nonEmptyString.max(200),
+          key: z
+            .string()
+            .trim()
+            .toLowerCase()
+            .min(1)
+            .max(128)
+            .regex(
+              /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/u,
+              "lowercase letters, digits and single hyphens",
+            ),
+          defaultCustomerVisibility: z.enum(["private", "organisation"]),
+        }),
+      },
+      async ({ idempotencyKey, workspaceId, ...body }) =>
+        run(() =>
+          client.json(
+            `/api/workspace/${enc(workspaceId)}/customer-organisations`,
+            writeInit("POST", idempotencyKey, body),
+          ),
+        ),
+    );
+
+    registerTool(
+      "update_customer_organisation",
+      {
+        description: `Edit the name, key or default customer visibility of an organisation the workspace created and no other workspace serves (PATCH /api/workspace/{workspaceId}/customer-organisations/{id}). Remote OAuth MCP only; needs organisation:manage. ${WRITE_NOTICE} Obtain profileEtag from a prior create_customer_organisation or update_customer_organisation write, or from the approved browser management surface; list_project_organisations does not return profileEtag and the management list remains browser-only. After a conflict, use the current ETag and a new key. Organisations managed by instance administration answer managed_by_instance_admin.`,
+        inputSchema: z
+          .strictObject({
+            idempotencyKey: idempotencyKeySchema,
+            workspaceId: pathSegmentId,
+            organisationId: pathSegmentId,
+            expectedProfileEtag: nonEmptyString.max(128),
+            name: nonEmptyString.max(200).optional(),
+            key: z
+              .string()
+              .trim()
+              .toLowerCase()
+              .min(1)
+              .max(128)
+              .regex(/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/u)
+              .optional(),
+            defaultCustomerVisibility: z
+              .enum(["private", "organisation"])
+              .optional(),
+          })
+          .refine(
+            (body) =>
+              body.name !== undefined ||
+              body.key !== undefined ||
+              body.defaultCustomerVisibility !== undefined,
+            "At least one organisation field must be provided",
+          ),
+      },
+      async ({ idempotencyKey, workspaceId, organisationId, ...body }) =>
+        run(() =>
+          client.json(
+            `/api/workspace/${enc(workspaceId)}/customer-organisations/${enc(organisationId)}`,
+            writeInit("PATCH", idempotencyKey, body),
+          ),
+        ),
+    );
+  }
 
   /* ---------------------------------------------------------------- *
    * Destructive tools: they only ask for a pending action (MC-7, MC-17, PA-10)

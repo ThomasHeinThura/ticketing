@@ -710,6 +710,9 @@ describe("OIDC staff first-time login via pending workspace invitation (JIT off)
         email: "other-invitee@example.test",
         role: "member",
         inviterId: INVITER_USER_ID,
+        actorType: "person",
+        apiKeyId: null,
+        traceId: "invitation-concurrency-test",
       }),
     ]);
 

@@ -226,18 +226,33 @@ export type DelegatedPolicy = {
  * `registry.ts` refuses both again at runtime, because a policy map can arrive from JSON or a
  * plugin and never meet this type.
  */
-export type ElevationFlags =
+type ElevationFlagBase =
   | {
       readonly elevated?: true;
-      readonly sessionOnly?: true;
       readonly elevationExemptionReason?: undefined;
     }
   | {
       readonly elevated: false;
-      readonly sessionOnly?: true;
       /** Required: the explicit, reasoned opt-out the elevation rule demands. */
       readonly elevationExemptionReason: string;
     };
+
+/**
+ * The one reviewed non-browser credential exception to `sessionOnly`: the request must be a
+ * remote OAuth MCP in-process transport call. Outside a `sessionOnly: true` policy the flag is
+ * meaningless, so both the type union and runtime validation refuse it there.
+ */
+type RemoteMcpOAuthFlag =
+  | {
+      readonly sessionOnly: true;
+      readonly allowRemoteMcpOAuth?: true;
+    }
+  | {
+      readonly sessionOnly?: undefined;
+      readonly allowRemoteMcpOAuth?: never;
+    };
+
+export type ElevationFlags = ElevationFlagBase & RemoteMcpOAuthFlag;
 
 /**
  * The flags a **public** route may declare — a strictly smaller set than `ElevationFlags`,
@@ -259,11 +274,13 @@ export type PublicElevationFlags =
   | {
       readonly elevated?: undefined;
       readonly sessionOnly?: never;
+      readonly allowRemoteMcpOAuth?: never;
       readonly elevationExemptionReason?: undefined;
     }
   | {
       readonly elevated: false;
       readonly sessionOnly?: never;
+      readonly allowRemoteMcpOAuth?: never;
       readonly elevationExemptionReason: string;
     };
 

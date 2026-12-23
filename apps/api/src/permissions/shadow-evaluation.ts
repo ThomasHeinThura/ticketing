@@ -141,6 +141,8 @@ export function buildShadowPolicySide(args: {
   readonly workspaceMembership?: boolean;
   /** Independently loaded persisted facts for the target project's reach calculation. */
   readonly projectReachFacts?: ProjectReachFacts;
+  /** Whether the request arrived through the reviewed remote OAuth MCP in-process transport. */
+  readonly remoteMcpOAuth?: boolean;
 }):
   | { readonly context: PolicyContext; readonly entry: RegistryEntry }
   | UnevaluatedReasonCode {
@@ -151,6 +153,7 @@ export function buildShadowPolicySide(args: {
     workspaceIdSource,
     workspaceMembership,
     projectReachFacts,
+    remoteMcpOAuth,
     projectId = null,
     projectIdFromRequest = null,
     workItemId = null,
@@ -174,7 +177,7 @@ export function buildShadowPolicySide(args: {
   if (entry.kind === "public") {
     return {
       entry,
-      context: { identity, target: {} },
+      context: { identity, target: {}, remoteMcpOAuth },
     };
   }
 
@@ -201,6 +204,7 @@ export function buildShadowPolicySide(args: {
         context: {
           identity,
           target: {},
+          remoteMcpOAuth,
           targetPersonId: NO_PERSON_PARAMETER,
           ...(workspaceMembership === undefined ? {} : { workspaceMembership }),
         },
@@ -330,6 +334,7 @@ export function buildShadowPolicySide(args: {
     context: {
       identity,
       target: {},
+      remoteMcpOAuth,
       scope,
       inReach,
       // PR-2/PR-3: same inherited-authority input the strict path uses.

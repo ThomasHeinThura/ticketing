@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import db, { schema } from "../database";
 
 /**
@@ -259,4 +259,52 @@ export async function loadLatestRoleReassignReplayAudit(
     to: typeof after.to === "string" ? after.to : undefined,
     moved: typeof after.moved === "number" ? after.moved : undefined,
   };
+}
+
+export async function hasReplayWorkspaceMemberByEmail(
+  workspaceId: string,
+  email: string,
+): Promise<boolean> {
+  const [row] = await db
+    .select({ id: schema.workspaceUserTable.id })
+    .from(schema.workspaceUserTable)
+    .innerJoin(
+      schema.userTable,
+      eq(schema.userTable.id, schema.workspaceUserTable.userId),
+    )
+    .where(
+      and(
+        eq(schema.workspaceUserTable.workspaceId, workspaceId),
+        sql`lower(trim(${schema.userTable.email})) = lower(trim(${email}))`,
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
+}
+
+export async function loadReplayStaffInvitationsByEmail(
+  workspaceId: string,
+  email: string,
+): Promise<ReplayInvitationRow[]> {
+  return db
+    .select({
+      id: schema.invitationTable.id,
+      email: schema.invitationTable.email,
+      role: schema.invitationTable.role,
+      status: schema.invitationTable.status,
+      inviterId: schema.invitationTable.inviterId,
+      scope: schema.invitationTable.scope,
+      expiresAt: schema.invitationTable.expiresAt,
+      createdAt: schema.invitationTable.createdAt,
+    })
+    .from(schema.invitationTable)
+    .where(
+      and(
+        eq(schema.invitationTable.workspaceId, workspaceId),
+        eq(schema.invitationTable.email, email),
+        eq(schema.invitationTable.scope, "staff"),
+        eq(schema.invitationTable.status, "pending"),
+      ),
+    )
+    .orderBy(desc(schema.invitationTable.createdAt));
 }

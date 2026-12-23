@@ -1,4 +1,9 @@
 import { createHmac } from "node:crypto";
+import { type AuthPortal, portalForHost } from "./auth/portal-host";
+
+export type { AuthPortal } from "./auth/portal-host";
+export { portalForHost } from "./auth/portal-host";
+
 import { apiKey } from "@better-auth/api-key";
 import {
   sendMagicLinkEmail,
@@ -211,7 +216,6 @@ function customerInvitationContextFromAuthRequest(ctx: {
   });
 }
 
-export type AuthPortal = "agent" | "customer";
 export type LocalAuthProviders = {
   password: boolean;
   magicLink: boolean;
@@ -1963,31 +1967,6 @@ export function isCustomerInviteSignUpEndpoint(
     method === "POST" &&
     path === "/api/auth/sign-up/email"
   );
-}
-
-export function portalForHost(
-  host: string | null | undefined,
-): AuthPortal | null {
-  if (!host) {
-    return process.env.NODE_ENV === "test" &&
-      new URL(agentOrigin).hostname === "localhost"
-      ? "agent"
-      : null;
-  }
-  const normalized = host.toLowerCase();
-  for (const [portal, origin] of [
-    ["agent", agentOrigin],
-    ["customer", customerOrigin],
-  ] as const) {
-    try {
-      if (new URL(origin).host.toLowerCase() === normalized) {
-        return portal;
-      }
-    } catch {
-      return null;
-    }
-  }
-  return null;
 }
 
 export function authForHost(host: string | null | undefined) {

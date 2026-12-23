@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { Context, Next } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { routePath } from "hono/route";
+import { isRemoteMcpOAuthRequest } from "../utils/require-session-only";
 import { idempotencyBodyLimit } from "./body-limits";
 
 /**
@@ -50,6 +51,49 @@ const SECRET_BEARING_ROUTES: readonly RegExp[] = [
 
 export function isSecretBearingRoute(pathname: string): boolean {
   return SECRET_BEARING_ROUTES.some((pattern) => pattern.test(pathname));
+}
+
+function allowsSecretFreeRemoteInvitationReceipt(
+  c: Context,
+  pathname: string,
+): boolean {
+  return (
+    c.req.method.toUpperCase() === "POST" &&
+    /^\/api\/workspace\/[^/]+\/invitations$/.test(pathname) &&
+    isRemoteMcpOAuthRequest(c)
+  );
+}
+
+export function isIfMatchFingerprintedRoute(
+  method: string,
+  pathname: string,
+): boolean {
+  const verb = method.toUpperCase();
+  return (
+    (verb === "PATCH" &&
+      (/^\/api\/service-calendars\/[^/]+$/.test(pathname) ||
+        /^\/api\/sla-policies\/[^/]+$/.test(pathname))) ||
+    (verb === "POST" &&
+      (/^\/api\/service-calendars\/[^/]+\/holidays\/(import|preset)$/.test(
+        pathname,
+      ) ||
+        /^\/api\/sla-policies\/[^/]+\/publish$/.test(pathname)))
+  );
+}
+
+export function idempotencyPreconditionFingerprint(
+  method: string,
+  pathname: string,
+  ifMatchHeader: string | undefined,
+): string | undefined {
+  if (!isIfMatchFingerprintedRoute(method, pathname)) return undefined;
+  if (ifMatchHeader === undefined) return "if-match:absent";
+  if (
+    /^"[1-9]\d*"$/.test(ifMatchHeader) &&
+    Number(ifMatchHeader.slice(1, -1)) <= 2_147_483_647
+  )
+    return `if-match:version:${ifMatchHeader}`;
+  return `if-match:invalid:${ifMatchHeader}`;
 }
 
 /**
@@ -266,10 +310,13 @@ export function idempotencyRequestHash(input: {
   path: string;
   search: string;
   body: Uint8Array;
+  precondition?: string;
 }): string {
   const hash = createHash("sha256");
+  // Rollout invariant: every fingerprinted route, including one with no If-Match, now hashes
+  // an explicit precondition, so a legacy four-part row fails closed with 422 during its 24h TTL.
   hash.update(
-    `${input.method.toUpperCase()}\n${input.path}\n${input.search}\n`,
+    `${input.method.toUpperCase()}\n${input.path}\n${input.search}\n${input.precondition === undefined ? "" : `precondition:${input.precondition}\n`}`,
   );
   hash.update(input.body);
   return hash.digest("hex");
@@ -327,8 +374,11 @@ export function idempotencyKeyMiddleware(
     // reserve or replay, even a response stored earlier. Use Hono's decoded `c.req.path` so
     // percent-encoded segments cannot bypass route exclusions.
     const requestUrl = new URL(c.req.url);
+    const secretBearing =
+      isSecretBearingRoute(c.req.path) &&
+      !allowsSecretFreeRemoteInvitationReceipt(c, c.req.path);
     if (
-      isSecretBearingRoute(c.req.path) ||
+      secretBearing ||
       isReadOnlyPostRoute(c.req.path, requestUrl.search) ||
       isNonReplayablePostRoute(c.req.path)
     )
@@ -357,6 +407,11 @@ export function idempotencyKeyMiddleware(
         path: url.pathname,
         search: url.search,
         body,
+        precondition: idempotencyPreconditionFingerprint(
+          c.req.method,
+          c.req.path,
+          c.req.header("if-match"),
+        ),
       }),
       leaseMs,
     });
@@ -399,13 +454,38 @@ export function idempotencyKeyMiddleware(
     if (
       response.status < 200 ||
       response.status > 299 ||
-      isSecretBearingRoute(c.req.path) ||
+      (isSecretBearingRoute(c.req.path) &&
+        !allowsSecretFreeRemoteInvitationReceipt(c, c.req.path)) ||
       isReadOnlyPostRoute(c.req.path, url.search) ||
       isNonReplayablePostRoute(c.req.path) ||
       !contentType.toLowerCase().startsWith("application/json")
     ) {
       await release();
       return;
+    }
+    if (allowsSecretFreeRemoteInvitationReceipt(c, c.req.path)) {
+      if (response.status !== 201) {
+        await release();
+        return;
+      }
+      let parsed: unknown;
+      try {
+        parsed = await response.clone().json();
+      } catch {
+        await release();
+        return;
+      }
+      if (
+        !parsed ||
+        typeof parsed !== "object" ||
+        Array.isArray(parsed) ||
+        Object.getPrototypeOf(parsed) !== Object.prototype ||
+        "id" in parsed ||
+        "link" in parsed
+      ) {
+        await release();
+        return;
+      }
     }
     if (writeReservation.completedInTransaction) return;
     const text = await response.clone().text();
