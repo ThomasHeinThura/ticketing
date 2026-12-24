@@ -360,3 +360,15 @@ describe("timeline dependency arrows URL state (VW-28)", () => {
     });
   });
 });
+
+describe("timeline scale URL state", () => {
+  it("accepts weeks and months and drops unknown scales", () => {
+    expect(parseProjectBoardSearch({ scale: "weeks" }).scale).toBe("weeks");
+    expect(parseProjectBoardSearch({ scale: "months" }).scale).toBe("months");
+    expect(parseProjectBoardSearch({ scale: "years" })).not.toHaveProperty(
+      "scale",
+    );
+    const routed = parseProjectRouterSearch("scale=months");
+    expect(parseProjectBoardSearch(routed).scale).toBe("months");
+  });
+});

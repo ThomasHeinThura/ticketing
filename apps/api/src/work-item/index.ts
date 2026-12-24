@@ -51,6 +51,10 @@ import {
 import { callerReach } from "../utils/caller-reach";
 import { hasProjectReadCapability } from "../utils/has-project-reach";
 import { isCustomerPrincipal } from "../utils/is-customer-principal";
+import {
+  listReachOf,
+  requireReachFilteredList,
+} from "../utils/reach-filtered-list";
 import { markReach } from "../utils/reach-mark";
 import { apiKeyHasCapabilityScope } from "../utils/require-api-key-permission-scope";
 import {
@@ -214,6 +218,7 @@ import {
   checklistTemplateService,
   workItemTemplateService,
 } from "./templates/service";
+import { getWorkspaceTimeline } from "./timeline.repository";
 
 /**
  * #23's first slice: minimal create + read + list for `work_item`
@@ -1948,6 +1953,68 @@ const deleteCommentRoute = createRoute({
   },
 });
 
+const workspaceTimelineRoute = createRoute({
+  method: "get",
+  operationId: "getWorkspaceTimeline",
+  path: "/workspaces/{workspaceId}/timeline",
+  tags: ["Work items"],
+  summary: "List reachable work items and milestones for a workspace timeline",
+  middleware: [
+    workspaceAccess.fromParam("workspaceId"),
+    requireReachFilteredList,
+  ],
+  request: {
+    params: workspaceIdParam,
+    query: z.object({
+      from: z.string(),
+      to: z.string(),
+      limit: z.coerce.number().int().min(1).max(200).default(100),
+      cursor: z.string().optional(),
+      includeUndated: z.enum(["true", "false"]).optional(),
+    }),
+  },
+  responses: {
+    200: jsonResponse(
+      "A bounded page of reachable timeline items",
+      z.object({
+        items: z.array(
+          z.object({
+            id: z.string(),
+            key: z.string(),
+            title: z.string(),
+            projectId: z.string(),
+            projectKey: z.string(),
+            projectName: z.string(),
+            stateId: z.string(),
+            stateGroup: z.string(),
+            stateColor: z.string().nullable(),
+            startDate: z.date().nullable(),
+            dueDate: z.date().nullable(),
+            assigneeId: z.string().nullable(),
+            assigneeName: z.string().nullable(),
+          }),
+        ),
+        milestones: z.array(
+          z.object({
+            id: z.string(),
+            projectId: z.string(),
+            projectKey: z.string(),
+            projectName: z.string(),
+            name: z.string(),
+            date: z.date(),
+          }),
+        ),
+        nextCursor: z.string().nullable(),
+        outsideRangeCount: z.number(),
+        undatedCount: z.number(),
+      }),
+    ),
+    400: errorResponse("Invalid timeline range or cursor"),
+    403: errorResponse("Missing work_item:read permission"),
+    404: errorResponse("Workspace not found or unreachable"),
+  },
+});
+
 const workItem = apiRouter<
   BaseVariables & {
     workspaceId: string;
@@ -1955,6 +2022,30 @@ const workItem = apiRouter<
     projectId: string;
   }
 >()
+  .openapi(workspaceTimelineRoute, async (c) => {
+    const query = c.req.valid("query");
+    const session = c.get("session") as {
+      impersonatedBy?: string | null;
+    } | null;
+    const workspaceId = c.get("workspaceId");
+    return c.json(
+      await getWorkspaceTimeline({
+        userId: c.get("userId"),
+        apiKey: c.get("apiKey"),
+        impersonatedBy: session?.impersonatedBy,
+        workspaceId,
+        reachableProjectIds: await listReachOf(c).reachableProjectIds([
+          workspaceId,
+        ]),
+        from: query.from,
+        to: query.to,
+        limit: query.limit,
+        cursor: query.cursor,
+        includeUndated: query.includeUndated === "true",
+      }),
+      200,
+    );
+  })
   .openapi(createWorkItemRoute, async (c) => {
     const { projectId } = c.req.valid("param");
     const workspaceId = c.get("workspaceId");

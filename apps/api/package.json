@@ -26,6 +26,7 @@
     "db:identity-provenance-preflight": "tsx scripts/preflight-membership-provenance.ts",
     "db:studio": "drizzle-kit studio",
     "db:seed:user-data": "tsx scripts/seed-user-data.ts",
+    "repair:v2-1-data": "tsx scripts/repair-v2-1-data.ts",
     "openapi:export": "tsx scripts/export-openapi.ts",
     "audit:reserved-role-names": "tsx scripts/audit-reserved-workspace-role-names.ts"
   },

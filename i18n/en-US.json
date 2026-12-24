@@ -2485,6 +2485,7 @@
 			"savedViews": "Saved views",
 			"inbox": "Inbox",
 			"myWork": "My work",
+			"timeline": "Timeline",
 			"triage": "Triage",
 			"settings": "Settings",
 			"workItem": "{{term_work_item_one}}",
@@ -3343,7 +3344,18 @@
 				"label": "Dependency arrows between {{term_work_item_other}}"
 			},
 			"epicUnavailable": "Unavailable {{term_epic_one}}",
-			"noEpic": "No {{term_epic_one}}"
+			"noEpic": "No {{term_epic_one}}",
+			"scale": {
+				"weeks": "Weeks",
+				"months": "Months"
+			},
+			"outsideRange": "{{count}} items outside range",
+			"workspaceTimeline": "Workspace timeline",
+			"workspaceTimelineEmpty": "No scheduled work is available in this workspace range.",
+			"workspaceTimelineLoadFailed": "Unable to load the workspace timeline.",
+			"weeks": "Weeks",
+			"months": "Months",
+			"outsideRangeList": "View work list"
 		},
 		"delete": {
 			"title": "Delete {{term_work_item_one}}?",

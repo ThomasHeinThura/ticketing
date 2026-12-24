@@ -2492,6 +2492,7 @@
 			"observability": "Observabilidade",
 			"inbox": "Inbox",
 			"myWork": "My work",
+			"timeline": "Linha do tempo",
 			"search": "Search",
 			"settings": "Settings",
 			"triage": "Triage",
@@ -3327,7 +3328,18 @@
 			},
 			"noModule": "No {{term_module_one}}",
 			"epicUnavailable": "Unavailable {{term_epic_one}}",
-			"noEpic": "No {{term_epic_one}}"
+			"noEpic": "No {{term_epic_one}}",
+			"scale": {
+				"weeks": "Semanas",
+				"months": "Meses"
+			},
+			"outsideRange": "{{count}} itens fora do intervalo",
+			"workspaceTimeline": "Linha do tempo do espaço de trabalho",
+			"workspaceTimelineEmpty": "Não há trabalho agendado disponível neste intervalo do espaço de trabalho.",
+			"workspaceTimelineLoadFailed": "Não foi possível carregar a linha do tempo do espaço de trabalho.",
+			"weeks": "Semanas",
+			"months": "Meses",
+			"outsideRangeList": "Ver lista de tarefas"
 		},
 		"delete": {
 			"title": "Excluir {{term_work_item_one}}?",

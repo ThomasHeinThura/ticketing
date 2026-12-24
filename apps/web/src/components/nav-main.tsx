@@ -14,6 +14,7 @@ import {
 import {
   Bookmark,
   BookOpen,
+  Calendar,
   ChartColumn,
   ChevronRight,
   CircleCheck,
@@ -92,6 +93,7 @@ export function NavMain() {
   // The resolved read is open to every workspace member; the admin switch list is not.
   const features = useWorkspaceFeatures(workspace?.id, shellPainted);
   const knowledgeBaseOn = features.isOn("feature.knowledge_base");
+  const timelineOn = features.isOn("feature.timeline");
   // `feature.time_tracking` off: the Timesheet entry is gone (P5 time and cost).
   // The time APIs need time_entry:create (the built-in Viewer role lacks it), so the entry also
   // follows the strict `logTime` capability.
@@ -164,6 +166,17 @@ export function NavMain() {
       isActive: path === routes.agentAllTasks.path,
       badge: null,
     },
+    ...(timelineOn
+      ? [
+          {
+            icon: Calendar,
+            title: t("navigation:sidebar.timeline"),
+            url: routes.agentTimeline.path,
+            isActive: path === routes.agentTimeline.path,
+            badge: null,
+          },
+        ]
+      : []),
     ...(triageOn
       ? [
           {

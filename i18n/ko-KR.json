@@ -2482,6 +2482,7 @@
 			"observability": "관측성",
 			"inbox": "Inbox",
 			"myWork": "My work",
+			"timeline": "타임라인",
 			"search": "Search",
 			"settings": "Settings",
 			"triage": "Triage",
@@ -3333,7 +3334,18 @@
 			},
 			"noModule": "No {{term_module_one}}",
 			"epicUnavailable": "Unavailable {{term_epic_one}}",
-			"noEpic": "No {{term_epic_one}}"
+			"noEpic": "No {{term_epic_one}}",
+			"scale": {
+				"weeks": "주",
+				"months": "개월"
+			},
+			"outsideRange": "범위를 벗어난 항목 {{count}}개",
+			"workspaceTimeline": "워크스페이스 타임라인",
+			"workspaceTimelineEmpty": "이 워크스페이스 범위에 예약된 작업이 없습니다.",
+			"workspaceTimelineLoadFailed": "워크스페이스 타임라인을 불러오지 못했습니다.",
+			"weeks": "주",
+			"months": "개월",
+			"outsideRangeList": "작업 목록 보기"
 		},
 		"delete": {
 			"title": "작업을 삭제하시겠습니까?",

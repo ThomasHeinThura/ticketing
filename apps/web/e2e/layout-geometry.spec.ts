@@ -1650,3 +1650,103 @@ for (const viewport of VIEWPORTS) {
     expect(unmatched).toEqual([]);
   });
 }
+
+for (const viewport of [
+  { name: "desktop", width: 1440, height: 900 },
+  { name: "phone", width: 390, height: 844 },
+] as const) {
+  test(`workspace timeline scrolls inside its own frame and opens on today (${viewport.name})`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({
+      width: viewport.width,
+      height: viewport.height,
+    });
+    await installPerformanceApiFixture(page);
+    const day = (offset: number) =>
+      `${new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10)}T00:00:00.000Z`;
+    const project = {
+      projectId: "project-g11",
+      projectKey: "WLP",
+      projectName: "Platform migration for Contoso managed services",
+    };
+    await page.route("**/api/**", (route) => {
+      const path = new URL(route.request().url()).pathname;
+      const body =
+        path === "/api/features/resolved" ||
+        path === `/api/workspaces/${WORKSPACE_ID}/features/resolved`
+          ? {
+              features: DEFAULT_RESOLVED_FEATURES.map((feature) =>
+                feature.key === "feature.timeline"
+                  ? { ...feature, enabled: true }
+                  : feature,
+              ),
+            }
+          : path === `/api/workspaces/${WORKSPACE_ID}/timeline`
+            ? {
+                items: ["started", "completed", "cancelled"].map(
+                  (stateGroup, index) => ({
+                    ...project,
+                    id: `timeline-${index}`,
+                    key: `WLP-${index + 1}`,
+                    title: `Move the production database cluster ${index + 1}`,
+                    stateId: `state-${index}`,
+                    stateGroup,
+                    stateColor: null,
+                    startDate: day(index * 10 - 14),
+                    dueDate: day(index * 10 + 7),
+                    assigneeId: null,
+                    assigneeName: null,
+                  }),
+                ),
+                milestones: [
+                  {
+                    ...project,
+                    id: "milestone-1",
+                    name: "Go-live",
+                    date: day(12),
+                  },
+                ],
+                nextCursor: null,
+                outsideRangeCount: 2,
+                undatedCount: 0,
+              }
+            : null;
+      return body
+        ? route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            headers: jsonHeaders,
+            body: JSON.stringify(body),
+          })
+        : route.fallback();
+    });
+
+    for (const scale of ["weeks", "months"] as const) {
+      await page.goto(`/agent/timeline?scale=${scale}`);
+      const frame = page.getByTestId("workspace-timeline-scroll");
+      await expect(frame).toBeVisible();
+      await expect(
+        page.getByTestId("workspace-timeline-today"),
+      ).toBeInViewport();
+      await expect(
+        page.getByRole("link", { name: /^WLP-1 · / }),
+      ).toBeInViewport();
+      expect(
+        await frame.evaluate(
+          (element) => element.scrollWidth > element.clientWidth,
+        ),
+      ).toBe(true);
+      expect(
+        await page.evaluate(
+          () =>
+            document.documentElement.scrollWidth <=
+            document.documentElement.clientWidth,
+        ),
+      ).toBe(true);
+      await page.screenshot({
+        path: testInfo.outputPath(`timeline-${viewport.name}-${scale}.png`),
+      });
+    }
+  });
+}

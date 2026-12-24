@@ -21391,7 +21391,8 @@
 			"packages/ui/src/components/select.tsx::SelectPopup::SelectPrimitive.Portal[0]/SelectPrimitive.Positioner[0]/SelectPrimitive.Popup[0]::text-foreground#0",
 			"packages/ui/src/components/separator.stories.tsx::<module>::div[0]::text-foreground#0",
 			"packages/ui/src/components/textarea.tsx::Textarea::span[0]::text-foreground#0",
-			"apps/web/src/components/notification/notification-inbox.tsx::NotificationInbox::div[0]/SplitView[0]/ul[0]/li[0]/Button[0]/div[0]/div[0]/span[0]::text-foreground#0"
+			"apps/web/src/components/notification/notification-inbox.tsx::NotificationInbox::div[0]/SplitView[0]/ul[0]/li[0]/Button[0]/div[0]/div[0]/span[0]::text-foreground#0",
+			"apps/web/src/components/gantt/gantt-milestone-row.tsx::GanttMilestoneRow::div[0]/div[0]/div[0]::text-foreground#0"
 		],
 		"occurrences": [
 			{
@@ -24617,6 +24618,17 @@
 				"id": "apps/web/src/components/notification/notification-inbox.tsx::NotificationInbox::div[0]/SplitView[0]/ul[0]/li[0]/Button[0]/div[0]/div[0]/span[0]::text-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "apps/web/src/components/notification/notification-inbox.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project/project-timeline.tsx:ProjectTimeline",
+					"jsx:div[0]/div[0]/div[0]/div[1]/div[1]/GanttMilestoneRow[0]"
+				],
+				"id": "apps/web/src/components/gantt/gantt-milestone-row.tsx::GanttMilestoneRow::div[0]/div[0]/div[0]::text-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/gantt/gantt-milestone-row.tsx"
 			}
 		]
 	},
@@ -24917,7 +24929,8 @@
 			"packages/ui/src/components/separator.stories.tsx::<module>::div[0]::text-foreground#0",
 			"packages/ui/src/components/tabs.tsx::TabsTab::TabsPrimitive.Tab[0]::data-active:text-foreground#0",
 			"packages/ui/src/components/textarea.tsx::Textarea::span[0]::text-foreground#0",
-			"apps/web/src/components/notification/notification-inbox.tsx::NotificationInbox::div[0]/SplitView[0]/ul[0]/li[0]/Button[0]/div[0]/div[0]/span[0]::text-foreground#0"
+			"apps/web/src/components/notification/notification-inbox.tsx::NotificationInbox::div[0]/SplitView[0]/ul[0]/li[0]/Button[0]/div[0]/div[0]/span[0]::text-foreground#0",
+			"apps/web/src/components/gantt/gantt-milestone-row.tsx::GanttMilestoneRow::div[0]/div[0]/div[0]::text-foreground#0"
 		],
 		"occurrences": [
 			{
@@ -28283,6 +28296,17 @@
 				"id": "apps/web/src/components/notification/notification-inbox.tsx::NotificationInbox::div[0]/SplitView[0]/ul[0]/li[0]/Button[0]/div[0]/div[0]/span[0]::text-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "apps/web/src/components/notification/notification-inbox.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project/project-timeline.tsx:ProjectTimeline",
+					"jsx:div[0]/div[0]/div[0]/div[1]/div[1]/GanttMilestoneRow[0]"
+				],
+				"id": "apps/web/src/components/gantt/gantt-milestone-row.tsx::GanttMilestoneRow::div[0]/div[0]/div[0]::text-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/gantt/gantt-milestone-row.tsx"
 			}
 		]
 	},
@@ -44705,7 +44729,17 @@
 			"apps/web/src/components/notification/notification-inbox.tsx::NotificationInbox::div[0]/SplitView[0]/ul[0]/li[0]/Button[0]/div[0]/div[0]/span[1]::text-muted-foreground#0",
 			"apps/web/src/components/notification/notification-inbox.tsx::NotificationInbox::div[0]/SplitView[0]/ul[0]/li[0]/Button[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/notification/notification-inbox.tsx::NotificationInbox::div[0]/SplitView[0]/ul[0]/li[0]/Button[0]/div[0]/p[0]::text-muted-foreground#1",
-			"apps/web/src/components/reports/reports-index.tsx::ReportsIndexScreen::PageContainer[0]/section[1]/div[0]/p[0]::text-muted-foreground#0"
+			"apps/web/src/components/reports/reports-index.tsx::ReportsIndexScreen::PageContainer[0]/section[1]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/gantt/gantt-milestone-row.tsx::GanttMilestoneRow::div[0]/div[0]::text-muted-foreground#0",
+			"apps/web/src/components/project/project-timeline.tsx::ProjectTimeline::div[0]/div[0]/div[0]/div[1]/div[1]/div[0]::text-muted-foreground#0",
+			"apps/web/src/components/project/workspace-timeline.tsx::WorkspaceTimeline::PageContainer[0]/section[0]/div[0]/div[1]/div[1]::text-muted-foreground#0",
+			"apps/web/src/components/project/workspace-timeline.tsx::WorkspaceTimeline::PageContainer[0]/section[0]/div[0]/Collapsible[0]/div[0]/CollapsibleTrigger[0]/Button[0]/span[2]::text-muted-foreground#0",
+			"apps/web/src/components/project/workspace-timeline.tsx::WorkspaceTimeline::PageContainer[0]/section[0]/div[0]/Collapsible[0]/CollapsiblePanel[0]/div[0]/div[0]/Link[0]::text-muted-foreground#0",
+			"apps/web/src/components/project/workspace-timeline.tsx::WorkspaceTimeline::PageContainer[0]/section[0]/div[0]/Collapsible[0]/CollapsiblePanel[0]/div[0]/div[0]::text-muted-foreground#0",
+			"apps/web/src/components/project/workspace-timeline.tsx::WorkspaceTimeline::PageContainer[0]/section[0]/div[0]/Collapsible[0]/CollapsiblePanel[0]/div[0]/div[1]/span[0]::text-muted-foreground#0",
+			"apps/web/src/components/project/workspace-timeline.tsx::WorkspaceTimeline::PageContainer[0]/div[0]::text-muted-foreground#0",
+			"apps/web/src/components/project/workspace-timeline.tsx::WorkspaceTimeline::PageContainer[0]/div[0]::text-muted-foreground#1",
+			"apps/web/src/components/project/workspace-timeline.tsx::WorkspaceTimeline::PageContainer[0]/p[0]::text-muted-foreground#0"
 		],
 		"occurrences": [
 			{
@@ -59020,6 +59054,154 @@
 				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "packages/ui/src/components/table.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/gantt/gantt-milestone-row.tsx:GanttMilestoneRow",
+					"jsx:div[0]/div[0]>bg-background"
+				],
+				"id": "apps/web/src/components/gantt/gantt-milestone-row.tsx::GanttMilestoneRow::div[0]/div[0]::text-muted-foreground#0",
+				"surfaceContext": "same-element",
+				"usage": "apps/web/src/components/gantt/gantt-milestone-row.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project/project-timeline.tsx:ProjectTimeline",
+					"jsx:div[0]/div[0]/div[0]/div[1]/div[1]/div[0]>bg-background"
+				],
+				"id": "apps/web/src/components/project/project-timeline.tsx::ProjectTimeline::div[0]/div[0]/div[0]/div[1]/div[1]/div[0]::text-muted-foreground#0",
+				"surfaceContext": "same-element",
+				"usage": "apps/web/src/components/project/project-timeline.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/timeline.tsx:/_layout/_authenticated/agent/timeline",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/project/workspace-timeline.tsx::WorkspaceTimeline::PageContainer[0]/section[0]/div[0]/div[1]/div[1]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project/workspace-timeline.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/timeline.tsx:/_layout/_authenticated/agent/timeline",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/project/workspace-timeline.tsx::WorkspaceTimeline::PageContainer[0]/section[0]/div[0]/Collapsible[0]/div[0]/CollapsibleTrigger[0]/Button[0]/span[2]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project/workspace-timeline.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/timeline.tsx:/_layout/_authenticated/agent/timeline",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/project/workspace-timeline.tsx::WorkspaceTimeline::PageContainer[0]/section[0]/div[0]/Collapsible[0]/CollapsiblePanel[0]/div[0]/div[0]/Link[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project/workspace-timeline.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/timeline.tsx:/_layout/_authenticated/agent/timeline",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/project/workspace-timeline.tsx::WorkspaceTimeline::PageContainer[0]/section[0]/div[0]/Collapsible[0]/CollapsiblePanel[0]/div[0]/div[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project/workspace-timeline.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/timeline.tsx:/_layout/_authenticated/agent/timeline",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/project/workspace-timeline.tsx::WorkspaceTimeline::PageContainer[0]/section[0]/div[0]/Collapsible[0]/CollapsiblePanel[0]/div[0]/div[1]/span[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project/workspace-timeline.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/timeline.tsx:/_layout/_authenticated/agent/timeline",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/project/workspace-timeline.tsx::WorkspaceTimeline::PageContainer[0]/div[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project/workspace-timeline.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/timeline.tsx:/_layout/_authenticated/agent/timeline",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/project/workspace-timeline.tsx::WorkspaceTimeline::PageContainer[0]/div[0]::text-muted-foreground#1",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project/workspace-timeline.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/timeline.tsx:/_layout/_authenticated/agent/timeline",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/project/workspace-timeline.tsx::WorkspaceTimeline::PageContainer[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project/workspace-timeline.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/timeline.tsx:/_layout/_authenticated/agent/timeline",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "packages/ui/src/components/page-header.tsx::PageHeader::div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/page-header.tsx"
 			}
 		]
 	},
@@ -59675,7 +59857,17 @@
 			"apps/web/src/components/notification/notification-inbox.tsx::NotificationInbox::div[0]/SplitView[0]/ul[0]/li[0]/Button[0]/div[0]/div[0]/span[1]::text-muted-foreground#0",
 			"apps/web/src/components/notification/notification-inbox.tsx::NotificationInbox::div[0]/SplitView[0]/ul[0]/li[0]/Button[0]/div[0]/p[0]::text-muted-foreground#0",
 			"apps/web/src/components/notification/notification-inbox.tsx::NotificationInbox::div[0]/SplitView[0]/ul[0]/li[0]/Button[0]/div[0]/p[0]::text-muted-foreground#1",
-			"apps/web/src/components/reports/reports-index.tsx::ReportsIndexScreen::PageContainer[0]/section[1]/div[0]/p[0]::text-muted-foreground#0"
+			"apps/web/src/components/reports/reports-index.tsx::ReportsIndexScreen::PageContainer[0]/section[1]/div[0]/p[0]::text-muted-foreground#0",
+			"apps/web/src/components/gantt/gantt-milestone-row.tsx::GanttMilestoneRow::div[0]/div[0]::text-muted-foreground#0",
+			"apps/web/src/components/project/project-timeline.tsx::ProjectTimeline::div[0]/div[0]/div[0]/div[1]/div[1]/div[0]::text-muted-foreground#0",
+			"apps/web/src/components/project/workspace-timeline.tsx::WorkspaceTimeline::PageContainer[0]/section[0]/div[0]/div[1]/div[1]::text-muted-foreground#0",
+			"apps/web/src/components/project/workspace-timeline.tsx::WorkspaceTimeline::PageContainer[0]/section[0]/div[0]/Collapsible[0]/div[0]/CollapsibleTrigger[0]/Button[0]/span[2]::text-muted-foreground#0",
+			"apps/web/src/components/project/workspace-timeline.tsx::WorkspaceTimeline::PageContainer[0]/section[0]/div[0]/Collapsible[0]/CollapsiblePanel[0]/div[0]/div[0]/Link[0]::text-muted-foreground#0",
+			"apps/web/src/components/project/workspace-timeline.tsx::WorkspaceTimeline::PageContainer[0]/section[0]/div[0]/Collapsible[0]/CollapsiblePanel[0]/div[0]/div[0]::text-muted-foreground#0",
+			"apps/web/src/components/project/workspace-timeline.tsx::WorkspaceTimeline::PageContainer[0]/section[0]/div[0]/Collapsible[0]/CollapsiblePanel[0]/div[0]/div[1]/span[0]::text-muted-foreground#0",
+			"apps/web/src/components/project/workspace-timeline.tsx::WorkspaceTimeline::PageContainer[0]/div[0]::text-muted-foreground#0",
+			"apps/web/src/components/project/workspace-timeline.tsx::WorkspaceTimeline::PageContainer[0]/div[0]::text-muted-foreground#1",
+			"apps/web/src/components/project/workspace-timeline.tsx::WorkspaceTimeline::PageContainer[0]/p[0]::text-muted-foreground#0"
 		],
 		"occurrences": [
 			{
@@ -74379,6 +74571,154 @@
 				"id": "packages/ui/src/components/table.tsx::TableHead::th[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "packages/ui/src/components/table.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/gantt/gantt-milestone-row.tsx:GanttMilestoneRow",
+					"jsx:div[0]/div[0]>bg-background"
+				],
+				"id": "apps/web/src/components/gantt/gantt-milestone-row.tsx::GanttMilestoneRow::div[0]/div[0]::text-muted-foreground#0",
+				"surfaceContext": "same-element",
+				"usage": "apps/web/src/components/gantt/gantt-milestone-row.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project/project-timeline.tsx:ProjectTimeline",
+					"jsx:div[0]/div[0]/div[0]/div[1]/div[1]/div[0]>bg-background"
+				],
+				"id": "apps/web/src/components/project/project-timeline.tsx::ProjectTimeline::div[0]/div[0]/div[0]/div[1]/div[1]/div[0]::text-muted-foreground#0",
+				"surfaceContext": "same-element",
+				"usage": "apps/web/src/components/project/project-timeline.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/timeline.tsx:/_layout/_authenticated/agent/timeline",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/project/workspace-timeline.tsx::WorkspaceTimeline::PageContainer[0]/section[0]/div[0]/div[1]/div[1]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project/workspace-timeline.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/timeline.tsx:/_layout/_authenticated/agent/timeline",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/project/workspace-timeline.tsx::WorkspaceTimeline::PageContainer[0]/section[0]/div[0]/Collapsible[0]/div[0]/CollapsibleTrigger[0]/Button[0]/span[2]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project/workspace-timeline.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/timeline.tsx:/_layout/_authenticated/agent/timeline",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/project/workspace-timeline.tsx::WorkspaceTimeline::PageContainer[0]/section[0]/div[0]/Collapsible[0]/CollapsiblePanel[0]/div[0]/div[0]/Link[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project/workspace-timeline.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/timeline.tsx:/_layout/_authenticated/agent/timeline",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/project/workspace-timeline.tsx::WorkspaceTimeline::PageContainer[0]/section[0]/div[0]/Collapsible[0]/CollapsiblePanel[0]/div[0]/div[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project/workspace-timeline.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/timeline.tsx:/_layout/_authenticated/agent/timeline",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/project/workspace-timeline.tsx::WorkspaceTimeline::PageContainer[0]/section[0]/div[0]/Collapsible[0]/CollapsiblePanel[0]/div[0]/div[1]/span[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project/workspace-timeline.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/timeline.tsx:/_layout/_authenticated/agent/timeline",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/project/workspace-timeline.tsx::WorkspaceTimeline::PageContainer[0]/div[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project/workspace-timeline.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/timeline.tsx:/_layout/_authenticated/agent/timeline",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/project/workspace-timeline.tsx::WorkspaceTimeline::PageContainer[0]/div[0]::text-muted-foreground#1",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project/workspace-timeline.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/timeline.tsx:/_layout/_authenticated/agent/timeline",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "apps/web/src/components/project/workspace-timeline.tsx::WorkspaceTimeline::PageContainer[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "apps/web/src/components/project/workspace-timeline.tsx"
+			},
+			{
+				"backdropLayers": [],
+				"category": "body",
+				"chain": [
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/timeline.tsx:/_layout/_authenticated/agent/timeline",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "packages/ui/src/components/page-header.tsx::PageHeader::div[0]/div[0]/div[0]/p[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/page-header.tsx"
 			}
 		]
 	},
@@ -94016,6 +94356,22 @@
 				"id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
 				"surfaceContext": "caller-chain",
 				"usage": "packages/ui/src/components/alert.tsx"
+			},
+			{
+				"backdropLayers": ["bg-background"],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project/workspace-timeline.tsx:WorkspaceTimeline",
+					"Alert->packages/ui/src/components/alert.tsx:Alert",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/timeline.tsx:/_layout/_authenticated/agent/timeline",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/alert.tsx"
 			}
 		],
 		"backdropLayers": ["bg-background"]
@@ -100667,6 +101023,22 @@
 					"apps/web/src/components/work-item/work-item-list.tsx:WorkItemListPresentation",
 					"Alert->packages/ui/src/components/alert.tsx:Alert",
 					"apps/web/src/routes/agent/_layout/_authenticated/agent/all-tasks.tsx:/_layout/_authenticated/agent/all-tasks",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
+					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
+					"apps/web/src/routes/agent/_layout.tsx:/_layout",
+					"apps/web/src/index.css:body>@apply bg-background"
+				],
+				"id": "packages/ui/src/components/alert.tsx::AlertDescription::div[0]::text-muted-foreground#0",
+				"surfaceContext": "caller-chain",
+				"usage": "packages/ui/src/components/alert.tsx"
+			},
+			{
+				"backdropLayers": ["bg-background"],
+				"category": "body",
+				"chain": [
+					"apps/web/src/components/project/workspace-timeline.tsx:WorkspaceTimeline",
+					"Alert->packages/ui/src/components/alert.tsx:Alert",
+					"apps/web/src/routes/agent/_layout/_authenticated/agent/timeline.tsx:/_layout/_authenticated/agent/timeline",
 					"apps/web/src/routes/agent/_layout/_authenticated/agent.tsx:/_layout/_authenticated/agent",
 					"apps/web/src/routes/agent/_layout/_authenticated.tsx:/_layout/_authenticated",
 					"apps/web/src/routes/agent/_layout.tsx:/_layout",

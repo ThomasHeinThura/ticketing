@@ -59,6 +59,22 @@ describe("ScheduleViewState", () => {
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
+  it("renders the Gantt error Alert and Retry instead of its empty state", () => {
+    const onRetry = vi.fn();
+    render(
+      <ScheduleViewState
+        layout="gantt"
+        status="error"
+        isFiltered={false}
+        onRetry={onRetry}
+      />,
+    );
+    expect(screen.getByTestId("gantt-error")).toBeInTheDocument();
+    expect(screen.queryByTestId("gantt-empty")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(onRetry).toHaveBeenCalledOnce();
+  });
+
   it("uses layout copy for an empty project and filter copy for a filtered one", () => {
     const { rerender } = render(
       <ScheduleViewState

@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type Task from "@/types/task";
 import { CanonicalGanttTaskBar } from "./canonical-gantt-task-bar";
-import { GanttTaskBar } from "./gantt-task-bar";
+import { GanttTaskBar, getGanttTaskBarStateClass } from "./gantt-task-bar";
 
 const updateWorkItem = vi.hoisted(() => vi.fn());
 const permission = vi.hoisted(() => ({
@@ -47,6 +47,17 @@ vi.mock("react-i18next", () => ({
 }));
 
 const PIXELS_PER_DAY = 10;
+
+it.each([
+  ["open", "border-info/35 bg-info/15 dark:bg-info/20"],
+  ["completed", "border-success/35 bg-success/15 dark:bg-success/20"],
+  ["cancelled", "border-muted-foreground/30 bg-muted/60 dark:bg-muted/40"],
+] as const)(
+  "uses workflow state tokens for %s timeline bars",
+  (state, expected) => {
+    expect(getGanttTaskBarStateClass(state)).toBe(expected);
+  },
+);
 // Built per render so a test can switch TZ first: local-midnight dates follow the zone.
 function fixture() {
   const rangeStart = new Date(2026, 9, 1);

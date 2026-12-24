@@ -2487,6 +2487,7 @@
 			"observability": "Khả năng quan sát",
 			"inbox": "Inbox",
 			"myWork": "My work",
+			"timeline": "Dòng thời gian",
 			"search": "Search",
 			"settings": "Settings",
 			"triage": "Triage",
@@ -3317,7 +3318,18 @@
 			},
 			"noModule": "No {{term_module_one}}",
 			"epicUnavailable": "Unavailable {{term_epic_one}}",
-			"noEpic": "No {{term_epic_one}}"
+			"noEpic": "No {{term_epic_one}}",
+			"scale": {
+				"weeks": "Tuần",
+				"months": "Tháng"
+			},
+			"outsideRange": "{{count}} mục ngoài phạm vi",
+			"workspaceTimeline": "Dòng thời gian không gian làm việc",
+			"workspaceTimelineEmpty": "Không có công việc đã lên lịch trong phạm vi không gian làm việc này.",
+			"workspaceTimelineLoadFailed": "Không thể tải dòng thời gian không gian làm việc.",
+			"weeks": "Tuần",
+			"months": "Tháng",
+			"outsideRangeList": "Xem danh sách công việc"
 		},
 		"delete": {
 			"title": "Xóa công việc?",

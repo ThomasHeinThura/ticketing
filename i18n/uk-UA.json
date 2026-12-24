@@ -2497,6 +2497,7 @@
 			"observability": "Спостережуваність",
 			"inbox": "Inbox",
 			"myWork": "My work",
+			"timeline": "Часова шкала",
 			"search": "Search",
 			"settings": "Settings",
 			"triage": "Triage",
@@ -3337,7 +3338,18 @@
 			},
 			"noModule": "No {{term_module_one}}",
 			"epicUnavailable": "Unavailable {{term_epic_one}}",
-			"noEpic": "No {{term_epic_one}}"
+			"noEpic": "No {{term_epic_one}}",
+			"scale": {
+				"weeks": "Тижні",
+				"months": "Місяці"
+			},
+			"outsideRange": "Поза діапазоном: {{count}} елементів",
+			"workspaceTimeline": "Часова шкала робочого простору",
+			"workspaceTimelineEmpty": "У цьому діапазоні робочого простору немає запланованих завдань.",
+			"workspaceTimelineLoadFailed": "Не вдалося завантажити часову шкалу робочого простору.",
+			"weeks": "Тижні",
+			"months": "Місяці",
+			"outsideRangeList": "Переглянути список завдань"
 		},
 		"delete": {
 			"title": "Видалити {{term_work_item_one}}?",

@@ -630,6 +630,7 @@
 			"observability": "Obserwowalność",
 			"inbox": "Inbox",
 			"myWork": "My work",
+			"timeline": "Oś czasu",
 			"search": "Search",
 			"settings": "Settings",
 			"triage": "Triage",
@@ -3597,7 +3598,18 @@
 			},
 			"noModule": "No {{term_module_one}}",
 			"epicUnavailable": "Unavailable {{term_epic_one}}",
-			"noEpic": "No {{term_epic_one}}"
+			"noEpic": "No {{term_epic_one}}",
+			"scale": {
+				"weeks": "Tygodnie",
+				"months": "Miesiące"
+			},
+			"outsideRange": "{{count}} elementów poza zakresem",
+			"workspaceTimeline": "Oś czasu obszaru roboczego",
+			"workspaceTimelineEmpty": "W tym zakresie obszaru roboczego nie ma zaplanowanych zadań.",
+			"workspaceTimelineLoadFailed": "Nie udało się wczytać osi czasu obszaru roboczego.",
+			"weeks": "Tygodnie",
+			"months": "Miesiące",
+			"outsideRangeList": "Wyświetl listę zadań"
 		},
 		"labels": {
 			"empty": "Brak dostępnych etykiet",

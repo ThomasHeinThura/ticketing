@@ -2487,6 +2487,7 @@
 			"observability": "Observeerbaarheid",
 			"inbox": "Inbox",
 			"myWork": "My work",
+			"timeline": "Tijdlijn",
 			"search": "Search",
 			"settings": "Settings",
 			"triage": "Triage",
@@ -3306,7 +3307,18 @@
 			},
 			"noModule": "No {{term_module_one}}",
 			"epicUnavailable": "Unavailable {{term_epic_one}}",
-			"noEpic": "No {{term_epic_one}}"
+			"noEpic": "No {{term_epic_one}}",
+			"scale": {
+				"weeks": "Weken",
+				"months": "Maanden"
+			},
+			"outsideRange": "{{count}} items buiten bereik",
+			"workspaceTimeline": "Tijdlijn van de werkruimte",
+			"workspaceTimelineEmpty": "Er is geen gepland werk beschikbaar in dit bereik van de werkruimte.",
+			"workspaceTimelineLoadFailed": "De tijdlijn van de werkruimte kon niet worden geladen.",
+			"weeks": "Weken",
+			"months": "Maanden",
+			"outsideRangeList": "Werklijst bekijken"
 		},
 		"delete": {
 			"title": "{{term_work_item_one}} verwijderen?",

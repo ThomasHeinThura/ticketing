@@ -2487,6 +2487,7 @@
 			"observability": "Gözlemlenebilirlik",
 			"inbox": "Inbox",
 			"myWork": "My work",
+			"timeline": "Zaman çizelgesi",
 			"search": "Search",
 			"settings": "Settings",
 			"triage": "Triage",
@@ -3317,7 +3318,18 @@
 			},
 			"noModule": "No {{term_module_one}}",
 			"epicUnavailable": "Unavailable {{term_epic_one}}",
-			"noEpic": "No {{term_epic_one}}"
+			"noEpic": "No {{term_epic_one}}",
+			"scale": {
+				"weeks": "Haftalar",
+				"months": "Aylar"
+			},
+			"outsideRange": "Aralık dışında {{count}} öğe",
+			"workspaceTimeline": "Çalışma alanı zaman çizelgesi",
+			"workspaceTimelineEmpty": "Bu çalışma alanı aralığında planlanmış iş yok.",
+			"workspaceTimelineLoadFailed": "Çalışma alanı zaman çizelgesi yüklenemedi.",
+			"weeks": "Haftalar",
+			"months": "Aylar",
+			"outsideRangeList": "İş listesini görüntüle"
 		},
 		"delete": {
 			"title": "Talep Silinsin mi?",

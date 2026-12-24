@@ -2482,6 +2482,7 @@
 			"observability": "オブザーバビリティ",
 			"inbox": "Inbox",
 			"myWork": "My work",
+			"timeline": "タイムライン",
 			"search": "Search",
 			"settings": "Settings",
 			"triage": "Triage",
@@ -3333,7 +3334,18 @@
 			},
 			"noModule": "No {{term_module_one}}",
 			"epicUnavailable": "Unavailable {{term_epic_one}}",
-			"noEpic": "No {{term_epic_one}}"
+			"noEpic": "No {{term_epic_one}}",
+			"scale": {
+				"weeks": "週",
+				"months": "月"
+			},
+			"outsideRange": "範囲外の項目: {{count}}件",
+			"workspaceTimeline": "ワークスペースのタイムライン",
+			"workspaceTimelineEmpty": "このワークスペースの期間に予定された作業はありません。",
+			"workspaceTimelineLoadFailed": "ワークスペースのタイムラインを読み込めませんでした。",
+			"weeks": "週",
+			"months": "月",
+			"outsideRangeList": "作業一覧を表示"
 		},
 		"delete": {
 			"title": "{{term_work_item_one}}を削除しますか？",

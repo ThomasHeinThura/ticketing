@@ -54,6 +54,16 @@ import {
 import { getSafeRedirectPath } from "./safe-redirect";
 import { parseCalendarEditorSearch } from "./service-calendar-form";
 
+describe("routes.agentTimeline", () => {
+  it("builds the default and selected scale", () => {
+    expect(routes.agentTimeline.path).toBe("/agent/timeline");
+    expect(routes.agentTimeline.build()).toBe("/agent/timeline?scale=weeks");
+    expect(routes.agentTimeline.build("months")).toBe(
+      "/agent/timeline?scale=months",
+    );
+  });
+});
+
 describe("routes.workItemList", () => {
   it("round-trips every sort field and direction through build -> parse", () => {
     for (const sort of WORK_ITEM_SORT_FIELDS) {

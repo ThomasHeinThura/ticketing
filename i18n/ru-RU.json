@@ -2505,6 +2505,7 @@
 			"observability": "Наблюдаемость",
 			"inbox": "Inbox",
 			"myWork": "My work",
+			"timeline": "Временная шкала",
 			"search": "Search",
 			"settings": "Settings",
 			"triage": "Triage",
@@ -3389,7 +3390,18 @@
 			},
 			"noModule": "No {{term_module_one}}",
 			"epicUnavailable": "Unavailable {{term_epic_one}}",
-			"noEpic": "No {{term_epic_one}}"
+			"noEpic": "No {{term_epic_one}}",
+			"scale": {
+				"weeks": "Недели",
+				"months": "Месяцы"
+			},
+			"outsideRange": "За пределами диапазона: {{count}}",
+			"workspaceTimeline": "Временная шкала рабочего пространства",
+			"workspaceTimelineEmpty": "В этом диапазоне рабочего пространства нет запланированных задач.",
+			"workspaceTimelineLoadFailed": "Не удалось загрузить временную шкалу рабочего пространства.",
+			"weeks": "Недели",
+			"months": "Месяцы",
+			"outsideRangeList": "Открыть список задач"
 		},
 		"delete": {
 			"title": "Удалить задачу?",

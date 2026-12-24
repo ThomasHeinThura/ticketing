@@ -80,6 +80,12 @@ export function parseTimelineDependencies(value: unknown): "1" | undefined {
   return value === "1" || value === 1 || value === true ? "1" : undefined;
 }
 
+export type TimelineScale = "weeks" | "months";
+
+export function parseTimelineScale(value: unknown): TimelineScale | undefined {
+  return value === "weeks" || value === "months" ? value : undefined;
+}
+
 /** `VW-25`: the calendar's range. `month` is the default and is never written. */
 export const CALENDAR_VIEWS = ["month", "week", "day"] as const;
 export type CalendarView = (typeof CALENDAR_VIEWS)[number];
@@ -117,6 +123,7 @@ export type ProjectViewSearch = ProjectViewFilters &
     dir?: SortDirection;
     group?: ProjectViewGroup;
     deps?: "1";
+    scale?: TimelineScale;
     calendarView?: CalendarView;
     date?: string;
   };
@@ -150,6 +157,7 @@ const SCALAR_KEYS = [
   "dir",
   "group",
   "deps",
+  "scale",
   "calendarView",
   "date",
 ] as const;
@@ -198,6 +206,7 @@ export function parseProjectViewSearch(
       (key !== "dir" || SORT_DIRECTIONS.includes(value as SortDirection)) &&
       (key !== "group" || parseProjectViewGroup(value)) &&
       (key !== "deps" || parseTimelineDependencies(value)) &&
+      (key !== "scale" || parseTimelineScale(value)) &&
       (key !== "calendarView" || parseCalendarView(value)) &&
       (key !== "date" || parseCalendarDay(value)) &&
       (!calendar || key !== "month" || parseMonth(value))

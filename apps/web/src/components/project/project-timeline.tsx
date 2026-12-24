@@ -1,7 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { Button, Toggle, useDelayedPending, useIsMobile } from "@taskdesk/ui";
 import {
   addDays,
+  addMonths,
   differenceInCalendarDays,
   eachDayOfInterval,
   endOfWeek,
@@ -39,6 +41,7 @@ import {
   GanttDependencyArrows,
 } from "@/components/gantt/gantt-dependency-arrows";
 import { buildGanttRows } from "@/components/gantt/gantt-groups";
+import { GanttMilestoneRow } from "@/components/gantt/gantt-milestone-row";
 import PageTitle from "@/components/page-title";
 import {
   ScheduleSelectionBar,
@@ -47,6 +50,8 @@ import {
 } from "@/components/work-item/work-item-calendar-selection";
 import WorkItemSidePane from "@/components/work-item/work-item-side-pane";
 import { getDependencies, getModules } from "@/fetchers/agile";
+import { listMilestones } from "@/fetchers/project/overview";
+import { projectOverviewKeys } from "@/fetchers/project/overview-read";
 import useAgileFeatures from "@/hooks/queries/agile/use-agile-features";
 import { useScheduleProject } from "@/hooks/queries/work-item/use-schedule-project";
 import { cn } from "@/lib/cn";
@@ -60,6 +65,7 @@ import {
   withProjectBoardTask,
   withProjectViewState,
 } from "@/lib/project-board-search-state";
+import { routes } from "@/lib/routes";
 import { parseTaskDate } from "@/lib/task-schedule";
 import { useUserPreferencesStore } from "@/store/user-preferences";
 
@@ -107,7 +113,8 @@ export default function ProjectTimeline({
   const [isTaskRailOpen, setIsTaskRailOpen] = useState(false);
 
   // Wider day columns on small screens so dragging and reading dates is easier.
-  const dayColumnWidthRem = isMobile ? 3.125 : 2.75;
+  const scale = search.scale ?? "weeks";
+  const dayColumnWidthRem = scale === "months" ? 0.55 : isMobile ? 3.125 : 2.75;
   const taskColumnWidthRem = isMobile ? 12 : 14;
   const showTaskRail = !isMobile || isTaskRailOpen;
   const timelineTrackRef = useRef<HTMLDivElement>(null);
@@ -202,6 +209,12 @@ export default function ProjectTimeline({
     enabled: group === "module" && Boolean(project?.slug),
     retry: false,
   });
+  const milestonesQuery = useQuery({
+    queryKey: projectOverviewKeys.milestones(projectId),
+    queryFn: () => listMilestones(projectId),
+    enabled: Boolean(projectId),
+    retry: false,
+  });
   const moduleNames = useMemo(
     () =>
       new Map((modulesQuery.data?.data ?? []).map((mod) => [mod.id, mod.name])),
@@ -278,18 +291,29 @@ export default function ProjectTimeline({
       parsedTasks[0].scheduleEnd,
     );
 
-    // Week-aligned bounds around task dates, then pad with extra days so bars can
-    // be resized or moved past the current last task without running out of grid.
-    const weekStart = startOfWeek(earliest, { weekStartsOn });
-    const weekEnd = endOfWeek(latest, { weekStartsOn });
-    const rangeStart = subDays(weekStart, 7);
-    const rangeEnd = addDays(weekEnd, 28);
+    const today = new Date();
+    const earliestAllowed = addMonths(today, -36);
+    const latestAllowed = addMonths(today, 36);
+    const clampedEarliest =
+      earliest < earliestAllowed ? earliestAllowed : earliest;
+    const clampedLatest = latest > latestAllowed ? latestAllowed : latest;
+    const weekStart = startOfWeek(clampedEarliest, { weekStartsOn });
+    const weekEnd = endOfWeek(clampedLatest, { weekStartsOn });
+    const paddedStart = subDays(weekStart, 7);
+    const paddedEnd = addDays(weekEnd, 28);
+    const rangeStart =
+      paddedStart < earliestAllowed ? earliestAllowed : paddedStart;
+    const rangeEnd = paddedEnd > latestAllowed ? latestAllowed : paddedEnd;
 
     const days = eachDayOfInterval({ start: rangeStart, end: rangeEnd });
 
     return {
       days,
       rangeStart,
+      outsideCount: parsedTasks.filter(
+        (task) =>
+          task.scheduleStart < rangeStart || task.scheduleEnd > rangeEnd,
+      ).length,
       gridTemplateColumns: `repeat(${days.length}, minmax(${dayColumnWidthRem}rem, ${dayColumnWidthRem}rem))`,
       timelineMinWidthRem: days.length * dayColumnWidthRem,
     };
@@ -477,6 +501,23 @@ export default function ProjectTimeline({
               clearLabel={t("common:actions.clearAll")}
             />
 
+            <div className="flex gap-1">
+              {(["weeks", "months"] as const).map((nextScale) => (
+                <Toggle
+                  key={nextScale}
+                  size="sm"
+                  variant="outline"
+                  pressed={scale === nextScale}
+                  onPressedChange={(pressed) =>
+                    updateViewState({ scale: pressed ? nextScale : undefined })
+                  }
+                  aria-label={t(`tasksExtra:gantt.scale.${nextScale}`)}
+                >
+                  {t(`tasksExtra:gantt.scale.${nextScale}`)}
+                </Toggle>
+              ))}
+            </div>
+
             <GroupControl
               group={group === "none" ? "state" : group}
               groups={
@@ -653,6 +694,16 @@ export default function ProjectTimeline({
                     width: `${timeline.timelineMinWidthRem}rem`,
                   }}
                 >
+                  {todayInRange ? (
+                    <div
+                      aria-hidden="true"
+                      data-testid="gantt-today-line"
+                      className="pointer-events-none absolute inset-y-0 z-20 w-px bg-primary"
+                      style={{
+                        left: `${differenceInCalendarDays(new Date(), timeline.rangeStart) * pixelsPerDay}px`,
+                      }}
+                    />
+                  ) : null}
                   {timeline.days.map((day) => (
                     <div
                       key={`bg-line-${day.toISOString()}`}
@@ -665,6 +716,32 @@ export default function ProjectTimeline({
                 </div>
 
                 <div ref={rowsRef} className="relative z-10 flex flex-col">
+                  <GanttMilestoneRow
+                    milestones={milestonesQuery.data ?? []}
+                    rangeStart={timeline.rangeStart}
+                    rangeEnd={timeline.days.at(-1) ?? timeline.rangeStart}
+                    columns={timeline.gridTemplateColumns}
+                    width={`${timeline.timelineMinWidthRem}rem`}
+                    taskWidth={isMobile ? String(taskColumnWidthRem) : "20"}
+                    showTaskRail={showTaskRail}
+                  />
+                  {timeline.outsideCount > 0 ? (
+                    <div className="sticky left-0 z-20 border-b border-border bg-background px-3 py-1 text-xs text-muted-foreground">
+                      {t("tasksExtra:gantt.outsideRange", {
+                        count: timeline.outsideCount,
+                      })}{" "}
+                      {project?.slug ? (
+                        <Link
+                          className="underline underline-offset-2"
+                          to={routes.workItemList.build({
+                            projectKey: project.slug,
+                          })}
+                        >
+                          {t("tasksExtra:gantt.outsideRangeList")}
+                        </Link>
+                      ) : null}
+                    </div>
+                  ) : null}
                   {arrowLayout ? (
                     <div
                       className="pointer-events-none absolute top-0"

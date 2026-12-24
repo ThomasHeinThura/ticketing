@@ -2482,6 +2482,7 @@
 			"observability": "可观测性",
 			"inbox": "Inbox",
 			"myWork": "My work",
+			"timeline": "时间线",
 			"search": "Search",
 			"settings": "Settings",
 			"triage": "Triage",
@@ -3307,7 +3308,18 @@
 			},
 			"noModule": "No {{term_module_one}}",
 			"epicUnavailable": "Unavailable {{term_epic_one}}",
-			"noEpic": "No {{term_epic_one}}"
+			"noEpic": "No {{term_epic_one}}",
+			"scale": {
+				"weeks": "周",
+				"months": "月"
+			},
+			"outsideRange": "{{count}} 项超出范围",
+			"workspaceTimeline": "工作区时间线",
+			"workspaceTimelineEmpty": "此工作区范围内没有可用的已排期工作。",
+			"workspaceTimelineLoadFailed": "无法加载工作区时间线。",
+			"weeks": "周",
+			"months": "月",
+			"outsideRangeList": "查看工作列表"
 		},
 		"delete": {
 			"title": "删除{{term_work_item_one}}？",

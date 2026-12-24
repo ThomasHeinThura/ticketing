@@ -2487,6 +2487,7 @@
 			"observability": "ऑब्ज़र्वेबिलिटी",
 			"inbox": "Inbox",
 			"myWork": "My work",
+			"timeline": "समयरेखा",
 			"search": "Search",
 			"settings": "Settings",
 			"triage": "Triage",
@@ -3317,7 +3318,18 @@
 			},
 			"noModule": "No {{term_module_one}}",
 			"epicUnavailable": "Unavailable {{term_epic_one}}",
-			"noEpic": "No {{term_epic_one}}"
+			"noEpic": "No {{term_epic_one}}",
+			"scale": {
+				"weeks": "सप्ताह",
+				"months": "महीने"
+			},
+			"outsideRange": "सीमा से बाहर {{count}} आइटम",
+			"workspaceTimeline": "वर्कस्पेस समयरेखा",
+			"workspaceTimelineEmpty": "इस वर्कस्पेस अवधि में कोई शेड्यूल किया गया काम उपलब्ध नहीं है।",
+			"workspaceTimelineLoadFailed": "वर्कस्पेस समयरेखा लोड नहीं हो सकी।",
+			"weeks": "सप्ताह",
+			"months": "महीने",
+			"outsideRangeList": "काम की सूची देखें"
 		},
 		"delete": {
 			"title": "{{term_work_item_one}} हटाएँ?",

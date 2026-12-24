@@ -1721,6 +1721,11 @@ export const routes = {
     },
   },
   agentAllTasks: { path: "/agent/all-tasks" as const },
+  agentTimeline: {
+    path: "/agent/timeline" as const,
+    build: (scale: "weeks" | "months" = "weeks") =>
+      `/agent/timeline?scale=${scale}`,
+  },
   agentSearch: {
     path: "/agent/search" as const,
     build: (search: AgentGlobalSearch = {}) => {
@@ -2020,7 +2025,7 @@ export const routes = {
     build: (params: { projectKey: string }) =>
       `/agent/projects/${encodeURIComponent(params.projectKey)}/documents`,
   },
-  /** The project Timeline (Kaneo's Gantt) in the canonical project frame, gated by `feature.timeline`; the old dashboard gantt URL renders the same view. */
+  /** The project Timeline (Kaneo's Gantt) in the canonical project frame; `scale=weeks|months` stays in URL state. */
   projectTimeline: {
     path: "/agent/projects/$projectKey/timeline" as const,
     build: (params: { projectKey: string }) =>

@@ -1,0 +1,527 @@
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+  Button,
+  Collapsible,
+  CollapsiblePanel,
+  CollapsibleTrigger,
+  LoadingStatus,
+  PageContainer,
+  PageHeader,
+  Skeleton,
+} from "@taskdesk/ui";
+import {
+  addMonths,
+  differenceInCalendarDays,
+  eachMonthOfInterval,
+  eachWeekOfInterval,
+  format,
+  parseISO,
+} from "date-fns";
+import {
+  AlertCircle,
+  ChevronDown,
+  ChevronRight,
+  RefreshCw,
+} from "lucide-react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { FeatureOff } from "@/components/agile/feature-off";
+import { getGanttTaskBarStateClass } from "@/components/gantt/gantt-task-bar";
+import PageTitle from "@/components/page-title";
+import {
+  getWorkspaceTimeline,
+  type WorkspaceTimelineResponse,
+} from "@/fetchers/work-item/get-workspace-timeline";
+import useWorkspaceFeatures from "@/hooks/queries/feature-flag/use-workspace-features";
+import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
+import { formatCalendarDateShort, formatDate } from "@/lib/format";
+import { routes } from "@/lib/routes";
+import { useUserPreferencesStore } from "@/store/user-preferences";
+
+const DAY_WIDTH_REM = { weeks: 0.5, months: 0.15 } as const;
+const RAIL_CLASS =
+  "sticky left-0 z-10 w-36 shrink-0 border-r border-border bg-background sm:w-64";
+
+type WorkspaceTimelineProps = {
+  scale: "weeks" | "months";
+  onScaleChange: (scale: "weeks" | "months") => void;
+};
+
+export function getWorkspaceTimelineBarPosition(
+  startDate: string | null,
+  dueDate: string | null,
+  from: string,
+  to: string,
+) {
+  const day = (value: string) => value.slice(0, 10);
+  const rangeStart = new Date(`${day(from)}T00:00:00.000Z`).getTime();
+  const rangeEnd = new Date(`${day(to)}T23:59:59.999Z`).getTime();
+  const start = new Date(
+    `${day(startDate ?? dueDate ?? "")}T00:00:00.000Z`,
+  ).getTime();
+  const end = new Date(
+    `${day(dueDate ?? startDate ?? "")}T23:59:59.999Z`,
+  ).getTime();
+  const duration = rangeEnd - rangeStart;
+  if (
+    ![rangeStart, rangeEnd, start, end, duration].every(Number.isFinite) ||
+    duration <= 0
+  )
+    return { left: "0%", width: "0.35%" };
+  const left = Math.max(
+    0,
+    Math.min(100, ((start - rangeStart) / duration) * 100),
+  );
+  const right = Math.max(
+    0,
+    Math.min(100, ((end - rangeStart) / duration) * 100),
+  );
+  return { left: `${left}%`, width: `${Math.max(right - left, 0.35)}%` };
+}
+
+export default function WorkspaceTimeline({
+  scale,
+  onScaleChange,
+}: WorkspaceTimelineProps) {
+  const { t } = useTranslation();
+  const { data: workspace, isLoading: workspaceLoading } = useActiveWorkspace();
+  const features = useWorkspaceFeatures(workspace?.id);
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
+  const [range] = useState(() => ({
+    from: format(addMonths(new Date(), -18), "yyyy-MM-dd"),
+    to: format(addMonths(new Date(), 18), "yyyy-MM-dd"),
+  }));
+  const { from, to } = range;
+  const weekStartsOn = useUserPreferencesStore((state) => state.weekStartsOn);
+  const scrollRef = useRef<HTMLElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const { ticks, trackWidth } = useMemo(() => {
+    const interval = { start: parseISO(from), end: parseISO(to) };
+    const dates =
+      scale === "months"
+        ? eachMonthOfInterval(interval)
+        : eachWeekOfInterval(interval, { weekStartsOn });
+    return {
+      ticks: dates
+        .filter((date) => date >= interval.start)
+        .map((date) => {
+          const day = format(date, "yyyy-MM-dd");
+          return {
+            day,
+            date,
+            left: getWorkspaceTimelineBarPosition(day, day, from, to).left,
+          };
+        }),
+      trackWidth: `${(differenceInCalendarDays(interval.end, interval.start) + 1) * DAY_WIDTH_REM[scale]}rem`,
+    };
+  }, [from, to, scale, weekStartsOn]);
+  const today = format(new Date(), "yyyy-MM-dd");
+  const todayLeft = getWorkspaceTimelineBarPosition(
+    today,
+    today,
+    from,
+    to,
+  ).left;
+  const query = useInfiniteQuery({
+    queryKey: ["workspace-timeline", workspace?.id, from, to],
+    queryFn: ({ pageParam }) =>
+      getWorkspaceTimeline(workspace?.id ?? "", {
+        from,
+        to,
+        cursor: pageParam,
+      }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+    enabled: Boolean(
+      workspace?.id && features.hasData && features.isOn("feature.timeline"),
+    ),
+    retry: false,
+  });
+  const { items, milestones, outsideRangeCount } = useMemo(() => {
+    const itemById = new Map<
+      string,
+      WorkspaceTimelineResponse["items"][number]
+    >();
+    const milestoneById = new Map<
+      string,
+      WorkspaceTimelineResponse["milestones"][number]
+    >();
+    for (const page of query.data?.pages ?? []) {
+      for (const item of page.items) itemById.set(item.id, item);
+      for (const milestone of page.milestones)
+        milestoneById.set(milestone.id, milestone);
+    }
+    return {
+      items: [...itemById.values()],
+      milestones: [...milestoneById.values()],
+      outsideRangeCount: query.data?.pages[0]?.outsideRangeCount ?? 0,
+    };
+  }, [query.data]);
+  const lanes = useMemo(() => {
+    const groups = new Map<
+      string,
+      {
+        projectId: string;
+        name: string;
+        key: string;
+        items: typeof items;
+        milestones: typeof milestones;
+      }
+    >();
+    for (const item of items) {
+      const lane = groups.get(item.projectId) ?? {
+        projectId: item.projectId,
+        name: item.projectName,
+        key: item.projectKey,
+        items: [],
+        milestones: [],
+      };
+      lane.items.push(item);
+      groups.set(item.projectId, lane);
+    }
+    for (const milestone of milestones) {
+      const lane = groups.get(milestone.projectId) ?? {
+        projectId: milestone.projectId,
+        name: milestone.projectName,
+        key: milestone.projectKey,
+        items: [],
+        milestones: [],
+      };
+      lane.milestones.push(milestone);
+      groups.set(milestone.projectId, lane);
+    }
+    return [...groups.values()];
+  }, [items, milestones]);
+  const hasLanes = lanes.length > 0;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a scale change resizes the track, so today must be centred again.
+  useLayoutEffect(() => {
+    const scroller = scrollRef.current;
+    const track = trackRef.current;
+    if (!hasLanes || !scroller || !track) return;
+    const railWidth = scroller.scrollWidth - track.offsetWidth;
+    scroller.scrollLeft =
+      (Number.parseFloat(todayLeft) / 100) * track.offsetWidth -
+      (scroller.clientWidth - railWidth) / 2;
+  }, [hasLanes, scale, todayLeft]);
+  const title = t("tasksExtra:gantt.workspaceTimeline");
+  if (workspaceLoading || features.isLoading)
+    return (
+      <LoadingStatus visible label={t("common:pageLoading")}>
+        <PageTitle title={title} />
+        <PageContainer>
+          <PageHeader title={title} />
+          <Skeleton className="h-24 w-full" />
+        </PageContainer>
+      </LoadingStatus>
+    );
+  if (!workspace?.id)
+    return (
+      <>
+        <PageTitle title={title} />
+        <PageContainer>
+          <PageHeader title={title} />
+          <div
+            data-testid="workspace-timeline-empty"
+            className="rounded-md border border-border p-8 text-center text-sm text-muted-foreground"
+          >
+            {t("tasksExtra:gantt.workspaceTimelineEmpty")}
+          </div>
+        </PageContainer>
+      </>
+    );
+  if (features.isError || !features.hasData)
+    return (
+      <>
+        <PageTitle title={title} />
+        <PageContainer>
+          <PageHeader title={title} />
+          <Alert variant="error" role="alert">
+            <AlertCircle className="size-4" />
+            <AlertTitle>
+              {t("tasksExtra:gantt.workspaceTimelineLoadFailed")}
+            </AlertTitle>
+            <AlertDescription>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void features.refetch()}
+              >
+                <RefreshCw className="mr-2 size-4" />
+                {t("common:actions.retry")}
+              </Button>
+            </AlertDescription>
+          </Alert>
+        </PageContainer>
+      </>
+    );
+  if (!features.isOn("feature.timeline"))
+    return (
+      <>
+        <PageTitle title={title} />
+        <PageContainer>
+          <PageHeader title={title} />
+          <FeatureOff feature="timeline" headingLevel={2} />
+        </PageContainer>
+      </>
+    );
+  return (
+    <>
+      <PageTitle title={title} />
+      <PageContainer>
+        <PageHeader
+          title={title}
+          actions={
+            <div className="flex gap-2">
+              <Button
+                size="sm"
+                variant={scale === "weeks" ? "default" : "outline"}
+                aria-pressed={scale === "weeks"}
+                onClick={() => onScaleChange("weeks")}
+              >
+                {t("tasksExtra:gantt.scale.weeks")}
+              </Button>
+              <Button
+                size="sm"
+                variant={scale === "months" ? "default" : "outline"}
+                aria-pressed={scale === "months"}
+                onClick={() => onScaleChange("months")}
+              >
+                {t("tasksExtra:gantt.scale.months")}
+              </Button>
+            </div>
+          }
+        />
+        {query.isLoading ? (
+          <LoadingStatus visible label={t("common:pageLoading")}>
+            <Skeleton className="h-24 w-full" />
+          </LoadingStatus>
+        ) : null}
+        {query.isError && !query.isFetchNextPageError ? (
+          <Alert variant="error" role="alert">
+            <AlertCircle className="size-4" />
+            <AlertTitle>
+              {t("tasksExtra:gantt.workspaceTimelineLoadFailed")}
+            </AlertTitle>
+            <AlertDescription>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void query.refetch()}
+              >
+                <RefreshCw className="mr-2 size-4" />
+                {t("common:actions.retry")}
+              </Button>
+            </AlertDescription>
+          </Alert>
+        ) : null}
+        {!query.isError && !query.isLoading && lanes.length === 0 ? (
+          <div
+            data-testid="workspace-timeline-empty"
+            className="rounded-md border border-border p-8 text-center text-sm text-muted-foreground"
+          >
+            {t("tasksExtra:gantt.workspaceTimelineEmpty")}
+          </div>
+        ) : null}
+        {outsideRangeCount > 0 ? (
+          <p
+            data-testid="workspace-timeline-outside"
+            className="text-sm text-muted-foreground"
+          >
+            {t("tasksExtra:gantt.outsideRange", { count: outsideRangeCount })}{" "}
+            <Link className="underline" to={routes.agentAllTasks.path}>
+              {t("tasksExtra:gantt.outsideRangeList")}
+            </Link>
+          </p>
+        ) : null}
+        {hasLanes ? (
+          <section
+            ref={scrollRef}
+            aria-label={title}
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: a horizontal scroller must be reachable by keyboard.
+            tabIndex={0}
+            data-testid="workspace-timeline-scroll"
+            className="overflow-x-auto overscroll-x-contain rounded-md border border-border focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            <div className="relative w-max">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 flex"
+              >
+                <div className="w-36 shrink-0 sm:w-64" />
+                <div className="relative" style={{ width: trackWidth }}>
+                  {ticks.map((tick) => (
+                    <span
+                      key={tick.day}
+                      className="absolute inset-y-0 border-l border-border/70"
+                      style={{ left: tick.left }}
+                    />
+                  ))}
+                  <span
+                    data-testid="workspace-timeline-today"
+                    className="absolute inset-y-0 w-px bg-primary"
+                    style={{ left: todayLeft }}
+                  />
+                </div>
+              </div>
+              <div className="flex border-b border-border">
+                <div className={RAIL_CLASS} />
+                <div
+                  ref={trackRef}
+                  data-testid="workspace-timeline-axis"
+                  className="relative h-8 text-xs text-muted-foreground"
+                  style={{ width: trackWidth }}
+                >
+                  {ticks.map((tick) => (
+                    <span
+                      key={tick.day}
+                      className="absolute top-2 whitespace-nowrap pl-1"
+                      style={{ left: tick.left }}
+                    >
+                      {formatDate(
+                        tick.date,
+                        scale === "months"
+                          ? { month: "short", year: "2-digit" }
+                          : { month: "short", day: "numeric" },
+                      )}
+                    </span>
+                  ))}
+                </div>
+              </div>
+              {lanes.map((lane) => (
+                <Collapsible
+                  key={lane.projectId}
+                  className="border-b border-border last:border-b-0"
+                  open={!collapsed.has(lane.projectId)}
+                  onOpenChange={(open) =>
+                    setCollapsed((current) => {
+                      const next = new Set(current);
+                      if (open) next.delete(lane.projectId);
+                      else next.add(lane.projectId);
+                      return next;
+                    })
+                  }
+                >
+                  <div className={RAIL_CLASS}>
+                    <CollapsibleTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        className="w-full justify-start gap-2 px-2"
+                      >
+                        <span aria-hidden="true">
+                          {collapsed.has(lane.projectId) ? (
+                            <ChevronRight className="size-4" />
+                          ) : (
+                            <ChevronDown className="size-4" />
+                          )}
+                        </span>
+                        <span className="truncate font-medium">
+                          {lane.name}
+                        </span>
+                        <span className="text-muted-foreground">
+                          {lane.key} · {lane.items.length}
+                        </span>
+                      </Button>
+                    </CollapsibleTrigger>
+                  </div>
+                  <CollapsiblePanel className="overflow-visible">
+                    {lane.items.map((item) => (
+                      <div key={item.id} className="flex min-h-9">
+                        <div className={`${RAIL_CLASS} flex items-center px-2`}>
+                          <Link
+                            className="truncate text-xs text-muted-foreground underline"
+                            to={routes.workItemDetail.path}
+                            params={{ key: item.key }}
+                          >
+                            {item.key} · {item.title}
+                          </Link>
+                        </div>
+                        <div className="relative" style={{ width: trackWidth }}>
+                          <div
+                            className={`absolute inset-y-1.5 rounded-sm border ${getGanttTaskBarStateClass(item.stateGroup === "completed" ? "completed" : item.stateGroup === "cancelled" ? "cancelled" : "open")}`}
+                            style={getWorkspaceTimelineBarPosition(
+                              item.startDate,
+                              item.dueDate,
+                              from,
+                              to,
+                            )}
+                            title={[item.startDate, item.dueDate]
+                              .flatMap((date) =>
+                                date ? [formatCalendarDateShort(date)] : [],
+                              )
+                              .join(" – ")}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                    {lane.milestones.length > 0 ? (
+                      <div className="flex min-h-9">
+                        <div
+                          className={`${RAIL_CLASS} flex items-center px-2 text-xs text-muted-foreground`}
+                        >
+                          {t("projectOverview:milestones.title")}
+                        </div>
+                        <div className="relative" style={{ width: trackWidth }}>
+                          {lane.milestones.map((milestone) => (
+                            <span
+                              key={milestone.id}
+                              className="absolute top-2 whitespace-nowrap text-xs text-muted-foreground"
+                              style={{
+                                left: getWorkspaceTimelineBarPosition(
+                                  milestone.date,
+                                  milestone.date,
+                                  from,
+                                  to,
+                                ).left,
+                              }}
+                            >
+                              ◆ {milestone.name} ·{" "}
+                              {formatCalendarDateShort(milestone.date)}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    ) : null}
+                  </CollapsiblePanel>
+                </Collapsible>
+              ))}
+            </div>
+          </section>
+        ) : null}
+        {query.isFetchNextPageError ? (
+          <Alert variant="error" role="alert">
+            <AlertCircle className="size-4" />
+            <AlertTitle>
+              {t("tasksExtra:gantt.workspaceTimelineLoadFailed")}
+            </AlertTitle>
+            <AlertDescription>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void query.fetchNextPage()}
+              >
+                <RefreshCw className="mr-2 size-4" />
+                {t("common:actions.retry")}
+              </Button>
+            </AlertDescription>
+          </Alert>
+        ) : null}
+        {query.hasNextPage ? (
+          <Button
+            className="self-start"
+            variant="outline"
+            disabled={query.isFetchingNextPage}
+            onClick={() => void query.fetchNextPage()}
+          >
+            {query.isFetchingNextPage
+              ? t("workItems:list.loadingMore")
+              : t("workItems:list.loadMore")}
+          </Button>
+        ) : null}
+      </PageContainer>
+    </>
+  );
+}

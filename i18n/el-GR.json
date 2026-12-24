@@ -2487,6 +2487,7 @@
 			"observability": "Παρατηρησιμότητα",
 			"inbox": "Inbox",
 			"myWork": "My work",
+			"timeline": "Χρονοδιάγραμμα",
 			"search": "Search",
 			"settings": "Settings",
 			"triage": "Triage",
@@ -3317,7 +3318,18 @@
 			},
 			"noModule": "No {{term_module_one}}",
 			"epicUnavailable": "Unavailable {{term_epic_one}}",
-			"noEpic": "No {{term_epic_one}}"
+			"noEpic": "No {{term_epic_one}}",
+			"scale": {
+				"weeks": "Εβδομάδες",
+				"months": "Μήνες"
+			},
+			"outsideRange": "{{count}} στοιχεία εκτός εύρους",
+			"workspaceTimeline": "Χρονοδιάγραμμα χώρου εργασίας",
+			"workspaceTimelineEmpty": "Δεν υπάρχουν προγραμματισμένες εργασίες σε αυτό το εύρος του χώρου εργασίας.",
+			"workspaceTimelineLoadFailed": "Δεν ήταν δυνατή η φόρτωση του χρονοδιαγράμματος χώρου εργασίας.",
+			"weeks": "Εβδομάδες",
+			"months": "Μήνες",
+			"outsideRangeList": "Προβολή λίστας εργασιών"
 		},
 		"delete": {
 			"title": "Διαγραφή εργασίας;",

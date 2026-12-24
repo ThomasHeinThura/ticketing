@@ -20,6 +20,7 @@ type Task = {
   number: number | null;
   description: string | null;
   status: string;
+  stateCategory?: "open" | "completed" | "cancelled";
   priority: string | null;
   startDate: string | null;
   dueDate: string | null;

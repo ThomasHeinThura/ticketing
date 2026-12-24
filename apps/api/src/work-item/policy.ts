@@ -37,6 +37,12 @@ import type { PolicyMap } from "@taskdesk/permissions";
  * work item mints no fresh authority.
  */
 export const workItemPolicies = {
+  "GET /api/workspaces/{workspaceId}/timeline": {
+    capability: "work_item:read",
+    scope: "workspace",
+    scopeSource: "request",
+    reach: "required",
+  },
   "POST /api/work-items/export": {
     capability: "work_item:export",
     scope: "workspace",
