@@ -29505,6 +29505,9 @@
 				"lock": {
 					"type": "string"
 				},
+				"securityConfirmationInheritedOn": {
+					"type": "string"
+				},
 				"lockedByInstance": {
 					"type": "string"
 				},
@@ -29943,6 +29946,7 @@
 				"lockedConflictTitle",
 				"lockedConflict",
 				"lock",
+				"securityConfirmationInheritedOn",
 				"lockedByInstance",
 				"overridden",
 				"inheritedFrom",

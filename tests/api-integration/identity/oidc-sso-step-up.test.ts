@@ -383,6 +383,25 @@ describe("PA-15 Entra prompt=login step-up", () => {
     expect(response.status, await response.clone().text()).toBe(200);
   });
 
+  it("requires a recent session to enroll a factor without a password", async () => {
+    const sessionCookie = await signInThroughOidc();
+    await db
+      .update(schema.sessionTable)
+      .set({ createdAt: new Date(Date.now() - 16 * 60_000) })
+      .where(eq(schema.sessionTable.userId, ADMIN_ID));
+    const response = await app.request("/api/auth/two-factor/enable", {
+      method: "POST",
+      headers: {
+        origin: getConfiguredAgentOrigin(),
+        cookie: sessionCookie,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ issuer: "TaskDesk" }),
+    });
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ message: "stale_session" });
+  });
+
   it("lets an SSO-only account enroll and verify local TOTP without inventing a password", async () => {
     const sessionCookie = await signInThroughOidc();
     const factors = await app.request(`${origin}/api/me/security/factors`, {

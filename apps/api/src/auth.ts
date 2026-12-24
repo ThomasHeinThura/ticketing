@@ -69,9 +69,12 @@ import {
   getCustomerPortalIdentityRow,
   getFirstUserWorkspaceMembership,
   getIdentityConnectionConfigVersions,
+  getPasswordCredential,
+  getSessionCreatedAt,
   getSetupCompletionMarker,
   getStoredAuthPluginConfigRows,
   hasCustomerSidePerson,
+  INITIAL_CREDENTIAL_SESSION_MAX_AGE_MS,
   isPendingFirstAdministrator,
   promoteFirstAuthUser,
   replaceCredentialPasswordHash,
@@ -1297,16 +1300,38 @@ function createAuth(
           }
         }
 
-        if (ctx.path === "/two-factor/enable" && ctx.context.session?.user.id) {
-          const state = await loadLocalFactorState(ctx.context.session.user.id);
-          if (
-            state.policy.mode === "off" &&
-            !(await isPendingFirstAdministrator(ctx.context.session.user.id))
-          ) {
+        if (ctx.path === "/two-factor/enable") {
+          const current = await getAuthoritativeSessionFromCtx(ctx);
+          if (!current?.session || !current.user)
+            throw new APIError("UNAUTHORIZED", { message: "Unauthorized" });
+          const state = await loadLocalFactorState(current.user.id);
+          const pendingFirstAdmin = await isPendingFirstAdministrator(
+            current.user.id,
+          );
+          if (state.policy.mode === "off" && !pendingFirstAdmin) {
             throw new APIError("FORBIDDEN", {
               message:
                 "Local factor enrollment is disabled by instance policy.",
             });
+          }
+          if (
+            !pendingFirstAdmin &&
+            !(await getPasswordCredential(current.user.id)).some((account) =>
+              Boolean(account.password),
+            )
+          ) {
+            const createdAt = await getSessionCreatedAt(
+              current.session.id,
+              current.user.id,
+            );
+            // Limits old-session enrollment; a recently stolen session can still enroll.
+            if (
+              !createdAt ||
+              createdAt.getTime() <
+                Date.now() - INITIAL_CREDENTIAL_SESSION_MAX_AGE_MS
+            ) {
+              throw new APIError("FORBIDDEN", { message: "stale_session" });
+            }
           }
         }
 

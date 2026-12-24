@@ -226,6 +226,24 @@ describe("FeatureFlagsPanel", () => {
     expect(mocks.save).not.toHaveBeenCalled();
   });
 
+  it("prevents disabling inherited security confirmation while allowing the override to be cleared", () => {
+    mocks.rows = [
+      row({
+        key: "feature.security_confirmation",
+        enabled: true,
+        locked: false,
+        override: false,
+        inherited: { enabled: true, source: "instance" },
+      }),
+    ];
+    render(
+      <FeatureFlagsPanel target={{ level: "workspace", workspaceId: "w1" }} />,
+    );
+    expect(screen.getByRole("switch")).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByText(/securityConfirmationInheritedOn/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "useInherited" })).toBeEnabled();
+  });
+
   it("shows where an inherited value comes from and offers no reset when inherited", () => {
     mocks.rows = [
       row({

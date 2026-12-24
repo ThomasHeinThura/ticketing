@@ -49,7 +49,7 @@ import {
   Users,
   Workflow,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   FailureAlert,
@@ -169,6 +169,7 @@ export function FeatureFlagsPanel({
   const queryClient = useQueryClient();
   const [overridesOnly, setOverridesOnly] = useState(false);
   const [confirmation, setConfirmation] = useState<FeatureChange | null>(null);
+  const confirmationTrigger = useRef<HTMLElement | null>(null);
   const queryKey = ["feature-flags", target] as const;
   const query = useQuery({
     queryKey,
@@ -195,9 +196,9 @@ export function FeatureFlagsPanel({
       void queryClient.invalidateQueries({ queryKey: ["features"] });
       void queryClient.invalidateQueries({ queryKey: ["agile", "features"] });
     },
-    onError: (error) => {
+    onError: async (error) => {
       if (error instanceof FeatureConflictError)
-        void queryClient.invalidateQueries({ queryKey });
+        await queryClient.invalidateQueries({ queryKey });
     },
   });
 
@@ -315,7 +316,19 @@ export function FeatureFlagsPanel({
         <FeatureConfirmation
           change={confirmation}
           onClose={() => setConfirmation(null)}
-          onSave={(token) => save.mutateAsync({ change: confirmation, token })}
+          trigger={confirmationTrigger}
+          onSave={async (token) => {
+            try {
+              return await save.mutateAsync({ change: confirmation, token });
+            } catch (error) {
+              if (
+                error instanceof FeatureConflictError &&
+                error.code === "version_conflict"
+              )
+                setConfirmation(null);
+              throw error;
+            }
+          }}
         />
       )}
       {conflict ? (
@@ -392,16 +405,17 @@ export function FeatureFlagsPanel({
                     level={target.level}
                     busy={save.isPending}
                     readOnly={readOnly}
-                    onChange={(change) => {
+                    onChange={(change, trigger) => {
                       if (
                         target.level === "instance" &&
                         row.key === "feature.security_confirmation" &&
                         ((row.enabled && change.enabled === false) ||
                           (row.locked && change.locked === false) ||
                           (!row.enabled && change.locked === true))
-                      )
+                      ) {
+                        confirmationTrigger.current = trigger;
                         setConfirmation(change);
-                      else save.mutate({ change });
+                      } else save.mutate({ change });
                     }}
                   />
                 ))}
@@ -429,8 +443,10 @@ function FeatureRowItem({
   level: FeatureLevel["level"];
   busy: boolean;
   readOnly: boolean;
-  onChange: (change: FeatureChange) => void;
+  onChange: (change: FeatureChange, trigger: HTMLElement | null) => void;
 }) {
+  const toggleRef = useRef<HTMLElement | null>(null);
+  const lockRef = useRef<HTMLElement | null>(null);
   const { t } = useTranslation("featureFlags");
   const toggleId = `feature-${row.key}`;
   const lockId = `feature-lock-${row.key}`;
@@ -438,6 +454,10 @@ function FeatureRowItem({
   const nameId = `feature-name-${row.key}`;
   const lockLabelId = `feature-lock-label-${row.key}`;
   const lockedBelow = level !== "instance" && row.locked;
+  const securityInheritedOn =
+    level === "workspace" &&
+    row.key === "feature.security_confirmation" &&
+    row.inherited?.enabled === true;
   const overridden = level !== "instance" && row.override != null;
   const lastChanged = row.updatedAt
     ? t("lastChanged", {
@@ -481,6 +501,9 @@ function FeatureRowItem({
           </div>
           <p className="text-xs/4.5 text-muted-foreground">
             {t(`flags.${row.key}.description`)}
+            {securityInheritedOn
+              ? ` ${t("securityConfirmationInheritedOn")}`
+              : null}
           </p>
           {lastChanged ? (
             <p className="text-xs/4.5 text-muted-foreground tabular-nums">
@@ -495,15 +518,19 @@ function FeatureRowItem({
           <div className="flex items-center gap-2">
             <Switch
               id={lockId}
+              ref={lockRef}
               aria-labelledby={`${lockLabelId} ${nameId}`}
               checked={row.locked}
               disabled={busy || readOnly}
               onCheckedChange={(locked) =>
-                onChange({
-                  key: row.key,
-                  locked,
-                  expectedVersion: row.version,
-                })
+                onChange(
+                  {
+                    key: row.key,
+                    locked,
+                    expectedVersion: row.version,
+                  },
+                  lockRef.current,
+                )
               }
             />
             <Label
@@ -520,11 +547,14 @@ function FeatureRowItem({
             size="sm"
             disabled={busy || readOnly || lockedBelow}
             onClick={() =>
-              onChange({
-                key: row.key,
-                enabled: null,
-                expectedVersion: row.version,
-              })
+              onChange(
+                {
+                  key: row.key,
+                  enabled: null,
+                  expectedVersion: row.version,
+                },
+                null,
+              )
             }
           >
             {t("useInherited")}
@@ -539,11 +569,15 @@ function FeatureRowItem({
         <div className="flex items-center gap-2">
           <Switch
             id={toggleId}
+            ref={toggleRef}
             aria-labelledby={nameId}
             checked={row.enabled}
-            disabled={busy || readOnly || lockedBelow}
+            disabled={busy || readOnly || lockedBelow || securityInheritedOn}
             onCheckedChange={(enabled) =>
-              onChange({ key: row.key, enabled, expectedVersion: row.version })
+              onChange(
+                { key: row.key, enabled, expectedVersion: row.version },
+                toggleRef.current,
+              )
             }
           />
           <Label
@@ -563,9 +597,11 @@ function FeatureConfirmation({
   change,
   onClose,
   onSave,
+  trigger,
 }: {
   change: FeatureChange;
   onClose: () => void;
+  trigger: React.RefObject<HTMLElement | null>;
   onSave: (token: string) => Promise<FeatureRow[]>;
 }) {
   const { t } = useTranslation("identityConnections");
@@ -588,7 +624,10 @@ function FeatureConfirmation({
         if (!open && !action.busy) onClose();
       }}
     >
-      <DialogContent closeLabel={t("signInMethods.cancel")}>
+      <DialogContent
+        closeLabel={t("signInMethods.cancel")}
+        finalFocus={trigger}
+      >
         <DialogHeader>
           <DialogTitle>
             {featureText("flags.feature.security_confirmation.name")}:{" "}

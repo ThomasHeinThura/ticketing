@@ -115,6 +115,10 @@ function AccountSecurity() {
         ...(status?.passwordRequiredForEnrollment ? { password } : {}),
         issuer: "TaskDesk",
       });
+      if (result.error?.message === "stale_session") {
+        setError(t("common:error.messages.auth"));
+        return;
+      }
       if (result.error || !result.data || result.data.method !== "totp")
         throw new Error(t("auth:accountSecurity.enrollmentStartError"));
       setTotpUri(result.data.totpURI);

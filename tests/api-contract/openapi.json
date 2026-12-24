@@ -108236,6 +108236,16 @@
               }
             }
           },
+          "400": {
+            "description": "A weakening change requires expectedVersion",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Missing or invalid credentials"
           },

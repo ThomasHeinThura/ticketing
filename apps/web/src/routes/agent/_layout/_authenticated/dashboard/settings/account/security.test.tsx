@@ -183,6 +183,22 @@ describe("account security factor enrollment", () => {
     ).toBeInTheDocument();
   });
 
+  it("asks the user to sign in again when enrollment has a stale session", async () => {
+    fixture.enable.mockResolvedValue({
+      data: null,
+      error: { message: "stale_session" },
+    });
+    render(<SecurityPage />);
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "auth:accountSecurity.setupButton",
+      }),
+    );
+    expect(
+      await screen.findByText("common:error.messages.auth"),
+    ).toBeInTheDocument();
+  });
+
   it("requires the password for an account that has a credential password", async () => {
     vi.stubGlobal(
       "fetch",

@@ -9,6 +9,7 @@ import {
   resolveFeatureFlag,
 } from "@taskdesk/permissions";
 import { and, eq, inArray, sql } from "drizzle-orm";
+import { HTTPException } from "hono/http-exception";
 import { appendAuditLog } from "../audit/audit-writer";
 import type { StepUpSpender } from "../auth/step-up-spend";
 import db, { schema } from "../database";
@@ -434,19 +435,21 @@ export async function patchInstanceFeatures(
     const beforeLocked =
       securityRow?.locked ??
       LOCKED_FEATURE_DEFAULTS.has("feature.security_confirmation");
-    if (
-      changes.some(
-        (change) =>
-          change.key === "feature.security_confirmation" &&
-          ((beforeEnabled && change.enabled === false) ||
-            (beforeLocked && change.locked === false) ||
-            // Locked off overrides every workspace that turned confirmation on.
-            (!beforeLocked &&
-              change.locked === true &&
-              !(change.enabled ?? beforeEnabled))),
-      )
-    ) {
-      await spend(tx, { forceRequired: true });
+    const weakening = changes.filter(
+      (change) =>
+        change.key === "feature.security_confirmation" &&
+        ((beforeEnabled && change.enabled === false) ||
+          (beforeLocked && change.locked === false) ||
+          // Locked off overrides every workspace that turned confirmation on.
+          (!beforeLocked &&
+            change.locked === true &&
+            !(change.enabled ?? beforeEnabled))),
+    );
+    if (weakening.some((change) => change.expectedVersion === undefined)) {
+      throw new HTTPException(400, {
+        message:
+          "expectedVersion is required when weakening security confirmation.",
+      });
     }
     for (const change of changes) {
       const row = rows.get(change.key);
@@ -460,6 +463,10 @@ export async function patchInstanceFeatures(
           row?.version ?? 0,
         );
       }
+    }
+    if (weakening.length) await spend(tx, { forceRequired: true });
+    for (const change of changes) {
+      const row = rows.get(change.key);
       const enabled =
         change.enabled ?? row?.enabled ?? FEATURE_FLAG_DEFAULTS[change.key];
       const locked =

@@ -142,6 +142,7 @@ const patchInstanceRoute = createRoute({
   },
   responses: {
     200: jsonResponse("Updated instance flags", instanceFeaturesSchema),
+    400: errorResponse("A weakening change requires expectedVersion"),
     403: errorResponse("Forbidden"),
     409: jsonResponse("Locked flag or version conflict", featureConflictSchema),
   },

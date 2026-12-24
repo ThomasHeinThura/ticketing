@@ -253,6 +253,20 @@ export async function updateSessionActiveOrganizationId(
     .where(eq(schema.sessionTable.id, sessionId));
 }
 
+export async function getSessionCreatedAt(sessionId: string, userId: string) {
+  const [session] = await db
+    .select({ createdAt: schema.sessionTable.createdAt })
+    .from(schema.sessionTable)
+    .where(
+      and(
+        eq(schema.sessionTable.id, sessionId),
+        eq(schema.sessionTable.userId, userId),
+      ),
+    )
+    .limit(1);
+  return session?.createdAt;
+}
+
 export async function getActiveSessionForStepUp(
   sessionId: string,
   userId: string,
@@ -990,7 +1004,10 @@ export async function lockOperationProof(
         eq(schema.stepUpConfirmationTable.routeKey, input.route),
         eq(schema.stepUpConfirmationTable.expectedVersion, input.version),
         eq(schema.stepUpConfirmationTable.state, "issued"),
-        gt(schema.stepUpConfirmationTable.tokenExpiresAt, sql`now()`),
+        gt(
+          schema.stepUpConfirmationTable.tokenExpiresAt,
+          sql`clock_timestamp()`,
+        ),
       ),
     )
     .for("update")
@@ -1344,7 +1361,10 @@ export async function consumeOperationProofRecord(
       and(
         eq(schema.stepUpConfirmationTable.id, proof.id),
         eq(schema.stepUpConfirmationTable.state, "issued"),
-        gt(schema.stepUpConfirmationTable.tokenExpiresAt, sql`now()`),
+        gt(
+          schema.stepUpConfirmationTable.tokenExpiresAt,
+          sql`clock_timestamp()`,
+        ),
       ),
     )
     .returning({ id: schema.stepUpConfirmationTable.id });
@@ -1576,6 +1596,8 @@ export async function listLocalAuthPluginConfigRows() {
     );
 }
 
+export const INITIAL_CREDENTIAL_SESSION_MAX_AGE_MS = 15 * 60_000;
+
 /** Sets an initial local password for a verified passwordless user inside a fresh session window. */
 export async function setInitialLocalPasswordForUser(input: {
   userId: string;
@@ -1613,7 +1635,8 @@ export async function setInitialLocalPasswordForUser(input: {
     }
     if (
       !sessionRow ||
-      sessionRow.createdAt.getTime() < Date.now() - 15 * 60_000
+      sessionRow.createdAt.getTime() <
+        Date.now() - INITIAL_CREDENTIAL_SESSION_MAX_AGE_MS
     ) {
       return "stale_session";
     }

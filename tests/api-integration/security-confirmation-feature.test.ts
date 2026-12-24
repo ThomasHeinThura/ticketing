@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import { isSecurityConfirmationRequired } from "../../apps/api/src/feature-flag/enforce";
@@ -84,7 +84,13 @@ describe("security confirmation protection", () => {
           method: "PATCH",
           headers: { "content-type": "application/json", cookie: admin.cookie },
           body: JSON.stringify({
-            changes: [{ key: "feature.security_confirmation", ...change }],
+            changes: [
+              {
+                key: "feature.security_confirmation",
+                expectedVersion: 0,
+                ...change,
+              },
+            ],
           }),
         },
         admin.cookie,
@@ -112,7 +118,13 @@ describe("security confirmation protection", () => {
           method: "PATCH",
           headers: { "content-type": "application/json", cookie: admin.cookie },
           body: JSON.stringify({
-            changes: [{ key: "feature.security_confirmation", ...change }],
+            changes: [
+              {
+                key: "feature.security_confirmation",
+                expectedVersion: 1,
+                ...change,
+              },
+            ],
           }),
         },
         admin.cookie,
@@ -121,6 +133,115 @@ describe("security confirmation protection", () => {
     // Making it stronger never needs proof.
     expect((await patch({ enabled: true, locked: true })).status).toBe(200);
   });
+  it("requires the security flag version and checks the whole batch before proof", async () => {
+    await resetTestDatabase();
+    const { app } = createApp();
+    const admin = await makeAdminSession(app);
+    const patch = (changes: unknown[], token?: string) =>
+      csrfRequest(
+        app,
+        "/api/instance/features",
+        {
+          method: "PATCH",
+          headers: {
+            "content-type": "application/json",
+            cookie: admin.cookie,
+            ...(token ? { "x-taskdesk-step-up-token": token } : {}),
+          },
+          body: JSON.stringify({ changes }),
+        },
+        admin.cookie,
+      );
+    const missing = await patch([
+      { key: "feature.security_confirmation", locked: false },
+    ]);
+    expect(missing.status).toBe(400);
+    expect(await missing.text()).toContain("expectedVersion");
+    const missingWithStaleBatch = await patch([
+      { key: "feature.security_confirmation", locked: false },
+      { key: "feature.knowledge_base", enabled: true, expectedVersion: 99 },
+    ]);
+    expect(missingWithStaleBatch.status).toBe(400);
+    const changes = [
+      {
+        key: "feature.security_confirmation",
+        locked: false,
+        expectedVersion: 0,
+      },
+      { key: "feature.knowledge_base", enabled: true, expectedVersion: 99 },
+    ];
+    const token = await mintStepUpToken(
+      app,
+      admin.cookie,
+      "instance_features_update",
+      { changes },
+    );
+    const stale = await patch(changes, token as string);
+    expect(stale.status).toBe(409);
+    expect(
+      await db
+        .select({ state: schema.stepUpConfirmationTable.state })
+        .from(schema.stepUpConfirmationTable),
+    ).toEqual([{ state: "issued" }]);
+  });
+
+  it("refuses a proof that expires while waiting for the feature lock", async () => {
+    await resetTestDatabase();
+    const { app } = createApp();
+    const admin = await makeAdminSession(app);
+    const changes = [
+      {
+        key: "feature.security_confirmation",
+        locked: false,
+        expectedVersion: 0,
+      },
+    ];
+    const token = await mintStepUpToken(
+      app,
+      admin.cookie,
+      "instance_features_update",
+      { changes },
+    );
+    await db
+      .update(schema.stepUpConfirmationTable)
+      .set({ tokenExpiresAt: new Date(Date.now() + 1000) })
+      .where(eq(schema.stepUpConfirmationTable.state, "issued"));
+    let release!: () => void;
+    let locked!: () => void;
+    const acquired = new Promise<void>((resolve) => {
+      locked = resolve;
+    });
+    const hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const blocker = db.transaction(async (tx) => {
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtext('feature_flag_write'))`,
+      );
+      locked();
+      await hold;
+    });
+    await acquired;
+    const response = csrfRequest(
+      app,
+      "/api/instance/features",
+      {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          cookie: admin.cookie,
+          "x-taskdesk-step-up-token": token as string,
+        },
+        body: JSON.stringify({ changes }),
+      },
+      admin.cookie,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 1600));
+    release();
+    await blocker;
+    expect((await response).status).toBe(403);
+  });
+
   it("lets a verified email-code-only administrator unlock confirmation", async () => {
     await resetTestDatabase();
     capturedOtps.length = 0;
@@ -192,6 +313,75 @@ describe("security confirmation protection", () => {
     expect(response.status, await response.clone().text()).toBe(200);
   });
 
+  it("rolls back proof, audit and flag when the flag write fails", async () => {
+    await resetTestDatabase();
+    const { app } = createApp();
+    const admin = await makeAdminSession(app);
+    const changes = [
+      {
+        key: "feature.security_confirmation",
+        locked: false,
+        expectedVersion: 0,
+      },
+    ];
+    const token = await mintStepUpToken(
+      app,
+      admin.cookie,
+      "instance_features_update",
+      { changes },
+    );
+    await db.execute(
+      sql`CREATE FUNCTION fail_flag_write_test() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'test write failure'; END $$`,
+    );
+    await db.execute(
+      sql`CREATE TRIGGER fail_flag_write_test BEFORE INSERT OR UPDATE ON instance_feature_flag FOR EACH ROW EXECUTE FUNCTION fail_flag_write_test()`,
+    );
+    try {
+      const response = await csrfRequest(
+        app,
+        "/api/instance/features",
+        {
+          method: "PATCH",
+          headers: {
+            "content-type": "application/json",
+            cookie: admin.cookie,
+            "x-taskdesk-step-up-token": token as string,
+          },
+          body: JSON.stringify({ changes }),
+        },
+        admin.cookie,
+      );
+      expect(response.status).toBe(500);
+      expect(
+        await db
+          .select({ state: schema.stepUpConfirmationTable.state })
+          .from(schema.stepUpConfirmationTable),
+      ).toEqual([{ state: "issued" }]);
+      expect(
+        await db
+          .select()
+          .from(schema.auditLogTable)
+          .where(eq(schema.auditLogTable.action, "auth.step_up_consumed")),
+      ).toHaveLength(0);
+      expect(
+        await db
+          .select()
+          .from(schema.instanceFeatureFlagTable)
+          .where(
+            eq(
+              schema.instanceFeatureFlagTable.featureKey,
+              "feature.security_confirmation",
+            ),
+          ),
+      ).toHaveLength(0);
+    } finally {
+      await db.execute(
+        sql`DROP TRIGGER fail_flag_write_test ON instance_feature_flag`,
+      );
+      await db.execute(sql`DROP FUNCTION fail_flag_write_test()`);
+    }
+  });
+
   it("spends one proof bound to the change and refuses its reuse", async () => {
     await resetTestDatabase();
     const { app } = createApp();
@@ -234,6 +424,15 @@ describe("security confirmation protection", () => {
     ]);
     expect(mismatch.status).toBe(403);
     expect((await patch(changes)).status).toBe(200);
+    const proofs = await db
+      .select({ state: schema.stepUpConfirmationTable.state })
+      .from(schema.stepUpConfirmationTable);
+    expect(proofs).toEqual([{ state: "consumed" }]);
+    const audits = await db
+      .select()
+      .from(schema.auditLogTable)
+      .where(eq(schema.auditLogTable.action, "auth.step_up_consumed"));
+    expect(audits).toHaveLength(1);
     const reuse = await patch([
       {
         key: "feature.security_confirmation",
